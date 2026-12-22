@@ -1,4 +1,39 @@
-"""Answer the LLM's tool calls, and charge and record each one."""
+"""
+Run the tools that the LLM calls, give it their results, and charge each call and save a row for it.
+
+When the LLM wants a tool, its response carries a tool call instead of an answer: the function's name, e.g.
+``smarter_plugin_0000000016``, and its arguments as JSON. The harness must answer every tool call with a ``tool``
+message before it sends the conversation back, or the provider refuses it. This module answers one call at a time,
+in :meth:`ToolCallsMixin.process_tool_call`, which does these steps in order:
+
+1. **Check that the function was offered** in this prompt (``available_functions``). A name that wasn't is a bug, and
+   raises.
+2. **Check the budgets.** A budget that forbids charges to the call's plugin or MCP server answers the call with a
+   refusal that the LLM can explain to the person (:meth:`~ToolCallsMixin.tool_budget_refusal`).
+3. **Run the call** with whatever owns the function (:meth:`~ToolCallsMixin._run_tool_call`):
+
+   - an **Extension**'s tool, through the extension toolkit (names start with ``ext_``);
+   - an **MCP server**'s tool, through the MCP toolkit;
+   - a tool that **Smarter answers itself**: a Vectorsearch's search, an order's cart, or memory's
+     (:meth:`~ToolCallsMixin.is_smarter_tool`);
+   - a **plugin**'s tool, e.g. a SqlPlugin or an ApiPlugin, whose name ends with the plugin's id.
+
+4. **Decide whether the prompt's answer can still be cached.** A tool whose result may change, or that writes,
+   makes it uncacheable (:meth:`~.caching.PromptCacheMixin.tool_call_is_cacheable`).
+5. **Screen the result with the tool Guardrails**, because a web page or an api's answer may carry instructions
+   written to steer the LLM, then add it to the thread as the ``tool`` message that answers the call.
+6. **Charge the call, and save a row for it.** The LLM's tokens were already charged with its completion, so a tool call is
+   charged only to the resources that it used, e.g. a plugin and its connection, or an MCPClient, for their usage
+   reports. A :class:`~smarter.apps.backoffice.prompt.models.PromptToolCall` row says which resource answered the
+   call and which of the LLM's messages made it, so that a person's feedback on an answer can be traced to the tools
+   behind it. This row is separate from the journal, which keeps the whole prompt's request and response (:meth:`~ToolCallsMixin.handle_tool_called`,
+   :meth:`~ToolCallsMixin.handle_plugin_called`).
+
+Signals mark the start and end of each call, for the chat's progress messages.
+
+What happens before a call reaches this module, e.g. the arguments Guardrails, or a call that waits for the person to
+allow it, is in :mod:`~.confirmations`.
+"""
 
 from typing import Callable, Optional, Union
 
@@ -394,14 +429,16 @@ class ToolCallsMixin(PromptCacheMixin):
 
     def is_smarter_tool(self, function_name: str) -> bool:
         """
-        Return whether a function is one of the tools that Smarter answers itself: a Vectorsearch's, or an order's cart's.
+        Return whether a function is one of the tools that Smarter answers itself: a Vectorsearch's, an order's cart's, or memory's.
 
         :param function_name: The function that the LLM called.
-        :returns: True if the prompt's Vectorsearch toolkit or cart toolkit has it.
+        :returns: True if the prompt's Vectorsearch, cart or memory toolkit has it.
         """
         if self.vectorsearch_toolkit is not None and self.vectorsearch_toolkit.is_vectorsearch_function(function_name):
             return True
         if self.cart_toolkit is not None and self.cart_toolkit.is_cart_function(function_name):
+            return True
+        if self.memory_toolkit is not None and self.memory_toolkit.is_memory_function(function_name):
             return True
         return False
 
@@ -416,7 +453,8 @@ class ToolCallsMixin(PromptCacheMixin):
         Run a call of one of the tools that Smarter answers itself, and record which resource answered it.
 
         A Vectorsearch's call is charged to the Vectorsearch (see :meth:`call_vectorsearch_tool`), and a cart's call to
-        the order's Catalog, so that its usage reports count the calls that its carts took.
+        the order's Catalog, so that its usage reports count the calls that its carts took. A memory tool's call uses
+        no resource.
 
         :param function_name: The function that the LLM called: see :meth:`is_smarter_tool`.
         :param function_args: The function's arguments.
@@ -427,6 +465,8 @@ class ToolCallsMixin(PromptCacheMixin):
         if self.cart_toolkit is not None and self.cart_toolkit.is_cart_function(function_name):
             extra_resource_locators.append(self.cart_toolkit.catalog.record_locator)
             return self.cart_toolkit.call(function_name, function_args)
+        if self.memory_toolkit is not None and self.memory_toolkit.is_memory_function(function_name):
+            return self.memory_toolkit.call(function_name, function_args)
         return self.call_vectorsearch_tool(function_name, function_args, serialized_tool_call, extra_resource_locators)
 
     def call_vectorsearch_tool(

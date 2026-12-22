@@ -418,6 +418,13 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             "none."
         ),
     )
+    memory: Optional[dict[str, JsonValue]] = Field(
+        None,
+        description=(
+            "LLMClient.memory: the facts that it remembers about its visitors, the manifest's spec.config.memory, or "
+            "null for none."
+        ),
+    )
     dns_verification_status: Optional[LLMClientApiDnsVerificationStatus] = Field(
         None, description="LLMClient.dns_verification_status."
     )
@@ -566,6 +573,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             interview=llmclient.interview_id,  # type: ignore[attr-defined]
             experiment=llmclient.experiment,
             profile=llmclient.profile,
+            memory=llmclient.memory,
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]
             subdomain=llmclient.subdomain_id,  # type: ignore[attr-defined]

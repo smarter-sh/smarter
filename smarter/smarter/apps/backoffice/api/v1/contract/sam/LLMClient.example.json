@@ -31,6 +31,7 @@
         "swipe": false
       },
       "interview": null,
+      "memory": null,
       "profile": null,
       "prompt": {
         "allowedOrigins": [],

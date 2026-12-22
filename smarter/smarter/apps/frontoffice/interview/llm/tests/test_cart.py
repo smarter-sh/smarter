@@ -27,14 +27,13 @@ from smarter.apps.frontoffice.interview.llm.cart import (
     TOOLS,
     VIEW_CART,
     CartToolkit,
-    arguments_of,
     cart_instructions,
-    validation_errors,
 )
 from smarter.apps.frontoffice.interview.models import Interview, InterviewSession
 from smarter.apps.frontoffice.interview.modes import cart_of
 from smarter.apps.frontoffice.interview.tests.helpers import interview_of
 from smarter.apps.frontoffice.llmclient.models import LLMClient
+from smarter.lib.openai.tools import arguments_of, validation_errors
 from smarter.lib.typing import SmarterDictType, required
 
 LARGE_MARGHERITAS: SmarterDictType = {

@@ -473,14 +473,15 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         """
         Whether, and how, the chat asks people if they like the LLM's messages, and whether it profiles them.
 
-        :returns: The LLMClient's ``spec.config.feedback``, and whether its ``spec.config.profile`` is on.
+        :returns: The LLMClient's ``spec.config.feedback``, and whether it keeps anything about its visitors: its
+            ``spec.config.profile`` or ``spec.config.memory``.
         """
         if self.llmclient is None:
             return PromptChatApiFeedbackSettings(buttons=False, swipe=False)
         return PromptChatApiFeedbackSettings(
             buttons=self.llmclient.feedback_buttons,
             swipe=self.llmclient.feedback_swipe,
-            profile=self.llmclient.profiles_visitors,
+            profile=self.llmclient.keeps_visitors,
         )
 
     def chat_feedback(self) -> list[PromptChatApiSmarterFeedback]:

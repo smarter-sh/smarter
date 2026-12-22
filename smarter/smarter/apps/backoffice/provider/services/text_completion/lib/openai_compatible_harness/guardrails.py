@@ -29,7 +29,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib import logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import content_text
+from smarter.lib.openai.messages import content_text, user_message
 from smarter.lib.typing import SmarterDictType
 
 from .const import (
@@ -179,6 +179,36 @@ class GuardrailsMixin(SmarterChatProviderBase):
                 messages[i] = with_content(messages[i], BLOCKED_MESSAGE_PLACEHOLDER)
                 break
         self._set_input_text(BLOCKED_MESSAGE_PLACEHOLDER)
+
+    def handle_memory_guardrails(self, fact: str) -> Optional[str]:
+        """
+        Run the LLMClient's input guardrails on a fact that the LLM is about to save about the visitor.
+
+        A saved fact is read in each of the visitor's later prompts, so it is screened as the input that it will
+        become, by the same guardrails as a user's message. See :mod:`smarter.apps.backoffice.visitor.memories.toolkit`.
+
+        :param fact: The fact.
+        :returns: The fact to save, redacted or transformed if a guardrail changed it, or None if a guardrail blocked it.
+        """
+        pipeline = self.guardrail_pipeline
+        if pipeline is None:
+            return fact
+        llmclient_locator = ""
+        if pipeline.llmclient is not None:
+            llmclient_locator = pipeline.llmclient.record_locator
+        with self.charged_guardrail_calls(llmclient_locator):
+            result = pipeline.run_pre([user_message(fact)])
+        self.append_guardrail_message("memory", result)
+        if result.blocked:
+            logger.info("an input guardrail blocked a fact that the LLM was saving.")
+            return None
+        if result.disposition not in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
+            return fact
+        screened_messages = result.messages()
+        screened = content_of(screened_messages[-1])
+        if not isinstance(screened, str):
+            return fact
+        return screened
 
     def handle_arguments_guardrails(self, tool_name: str, arguments: SmarterDictType) -> Optional[SmarterDictType]:
         """

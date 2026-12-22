@@ -19,6 +19,10 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compat
 from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
     caching as provider_module,
 )
+from smarter.apps.backoffice.visitor.memories import (
+    VisitorMemories,
+    visitor_memories_context,
+)
 from smarter.apps.backoffice.visitor.personalization.context import (
     Preference,
     VisitorProfile,
@@ -350,6 +354,11 @@ class TestProviderPromptCache(SmarterTestBase):
             self.assertIsNone(self.client.first_message_cache_key())
         with visitor_profile_context(VisitorProfile(llmclient_id=1, visitor_id=2)):
             self.assertIsNotNone(self.client.first_message_cache_key())
+
+    def test_a_remembered_visitor_skips_the_cache(self):
+        """The LLM may save a fact from a remembered visitor's first message, or answer it from their facts."""
+        with visitor_memories_context(VisitorMemories(visitor_id=2, prompt_id=None, max_memories=50)):
+            self.assertIsNone(self.client.first_message_cache_key())
 
     def test_lookup_and_store(self):
         """A first message's answer is stored, and the next identical first message is a hit."""

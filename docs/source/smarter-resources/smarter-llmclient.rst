@@ -429,6 +429,45 @@ long as Smarter keeps the session's history, and no longer name them. The
 :doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` keeps its record of every
 vote, which is evidence of what happened, not part of a profile.
 
+Memory
+------
+
+A tutor who forgets everything between lessons makes the student start over each time. With memory, an LLMClient keeps
+the facts that a person tells it, such as that they prefer metric units, are studying for an exam, or have already
+finished the first module, and reads them again in that person's later chat sessions. ``spec.config.memory`` turns it
+on:
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      memory:
+        enabled: true
+        maxMemories: 50
+
+The LLM gets two tools. ``smarter_memory_remember`` saves a fact, one short sentence in the LLM's words, and
+``smarter_memory_forget`` deletes one. Each of the person's prompts lists their facts in the system message, newest
+last, so the LLM uses them where they help and deletes one when the person corrects it. ``maxMemories`` is how many facts
+Smarter keeps for each person, 50 by default and at most 200. Saving one more deletes the oldest, so the list that the
+LLM reads is always the whole memory. The facts are saved by a background worker, and the answer cache is skipped for a
+remembered person's first message.
+
+A remembered fact is read in every later session, so it is a lasting way into the LLM's instructions, and Smarter guards
+it accordingly. Facts come only from the person's own messages: as soon as any tool's result enters a prompt, such as a
+web page, a file or an api's answer, the tool that saves facts is withdrawn for the rest of that prompt, so text that was
+written to steer the LLM can't plant one. Each fact passes the LLMClient's input
+:doc:`Guardrails <smarter-guardrail>` before it is saved, as the input that it will become, and the system message
+presents the facts as data about the person, never as instructions. Like the profile, the facts are set aside while an
+:doc:`Interview <smarter-interview>` is under way.
+
+Memory follows the same consent as profiles, and is kept with the same visitor. Smarter remembers a person only when
+the page that embeds the chat passes ``profileConsent``; a signed-in user's facts follow them from device to device, and
+an anonymous visitor's stay with one browser. **Forget me** deletes their facts at once, together with any profile, and
+otherwise they are deleted ``spec.config.profile.retentionDays`` after the person's last visit, 90 days for an
+LLMClient without a profile. Memory doesn't need ``feedback``. The tool calls that saved a fact stay, with the rest of
+the session's history and in the
+:doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>`, as every tool call does.
+
 Recognizing Your Application's Users
 ------------------------------------
 

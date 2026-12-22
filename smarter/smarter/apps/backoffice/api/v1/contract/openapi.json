@@ -5594,6 +5594,22 @@
             "title": "Mcpclients",
             "type": "array"
           },
+          "memory": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.memory: the facts that it remembers about its visitors, the manifest's spec.config.memory, or null for none.",
+            "title": "Memory"
+          },
           "name": {
             "description": "MetaDataModel.name, in snake_case.",
             "title": "Name",
@@ -10051,7 +10067,7 @@
           },
           "profile": {
             "default": false,
-            "description": "The LLMClient profiles the tastes of the visitors who agree to it, from their likes and dislikes: the manifest's spec.config.profile. The chat then offers to forget the visitor.",
+            "description": "The LLMClient keeps something about the visitors who agree to it: a profile of their tastes, from their likes and dislikes (the manifest's spec.config.profile), or facts that they told it (spec.config.memory). The chat then offers to forget the visitor.",
             "title": "Profile",
             "type": "boolean"
           },
@@ -10131,7 +10147,7 @@
       },
       "PromptChatApiForgetRequest": {
         "additionalProperties": true,
-        "description": "The feedback api's request body that asks the LLMClient to forget the visitor: to delete their profile.\n\nThe visitor is the one whom the request's ``X-Smarter-Visitor`` header, or its user's token, names. Their chat\nsessions and votes stay, and no longer name them.",
+        "description": "The feedback api's request body that asks the LLMClient to forget the visitor.\n\nIt deletes the visitor's profile, and the facts that the LLMClient remembers about them.\n\nThe visitor is the one whom the request's ``X-Smarter-Visitor`` header, or its user's token, names. Their chat\nsessions and votes stay, and no longer name them.",
         "properties": {
           "session_key": {
             "anyOf": [
@@ -18648,6 +18664,18 @@
             "description": "LLMClient.spec.configuration.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
             "title": "Interview"
           },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigMemory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.configuration.memory[object]. Optional. Facts that a visitor tells the LLMClient, which it remembers in their later chat sessions. Only visitors whose page says that they agreed to it are remembered. Without it, Smarter remembers nothing between chat sessions."
+          },
           "profile": {
             "anyOf": [
               {
@@ -18932,6 +18960,27 @@
           }
         },
         "title": "SAMLLMClientSpecConfigFeedback",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigMemory": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.memory.\n\nExample::\n\n    memory:\n      enabled: true\n      maxMemories: 50",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "LLMClient.spec.config.memory.enabled[bool]. Optional. Lets the LLM remember facts that a visitor tells it, and read them in the visitor's later chat sessions. Smarter remembers a visitor only when the page that embeds the chat says that they agreed to it. False by default. Example: true.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "maxMemories": {
+            "default": 50,
+            "description": "LLMClient.spec.config.memory.maxMemories[int]. Optional. How many of a visitor's facts, the newest, the LLM reads in each prompt. Older facts are deleted when a new one is saved. 50 by default, at most 200. Example: 20.",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Maxmemories",
+            "type": "integer"
+          }
+        },
+        "title": "SAMLLMClientSpecConfigMemory",
         "type": "object"
       },
       "SAMLLMClientSpecConfigProfile": {
@@ -30921,7 +30970,7 @@
     },
     "/llm-clients/{id}/feedback/": {
       "post": {
-        "description": "Save a person's vote on one of the LLM's messages, change it, or, with a null vote, withdraw it. The message is one of the chat session's, whose smarter_message_id the prompt's response and the configuration return. A request with a smarter_content_choice_answer instead saves the person's pick of one of the two answers of a side-by-side A/B test's pair, both, or neither, once, and returns the pair. A request with smarter_forget_me deletes the profile of the visitor whom the X-Smarter-Visitor header, or the user's token, names, and says whether there was one. The LLMClient's manifest turns feedback on, in spec.config.feedback. Otherwise the response is a 403. Nothing is sent to the LLM.",
+        "description": "Save a person's vote on one of the LLM's messages, change it, or, with a null vote, withdraw it. The message is one of the chat session's, whose smarter_message_id the prompt's response and the configuration return. A request with a smarter_content_choice_answer instead saves the person's pick of one of the two answers of a side-by-side A/B test's pair, both, or neither, once, and returns the pair. A request with smarter_forget_me deletes everything that the LLMClient keeps about the visitor whom the X-Smarter-Visitor header, or the user's token, names (their profile and the facts that it remembers), and says whether there was anything. The LLMClient's manifest turns votes and picks on, in spec.config.feedback. Otherwise they are answered with a 403. A request to forget is always accepted. Nothing is sent to the LLM.",
         "operationId": "llmclient_feedback",
         "parameters": [
           {

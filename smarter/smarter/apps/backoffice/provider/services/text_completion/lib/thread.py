@@ -192,6 +192,27 @@ def tool_rounds_since_user(messages: list[SmarterThreadMessage]) -> int:
     return rounds
 
 
+def tool_results_since_user(messages: list[SmarterThreadMessage]) -> list[str]:
+    """
+    Return the names of the tools whose results entered the thread since its last user message.
+
+    :param messages: The thread.
+    :returns: The ``name`` of each ``tool`` message after the last ``user`` message, newest first. A tool message
+        without a name is listed as an empty string.
+    """
+    names: list[str] = []
+    for message in reversed(messages):
+        role = role_of(message)
+        if role == OpenAIMessageKeys.USER_MESSAGE_KEY:
+            break
+        if role != OpenAIMessageKeys.TOOL_MESSAGE_KEY:
+            continue
+        fields = cast(Mapping[str, object], message)
+        name = fields.get(OpenAIMessageKeys.MESSAGE_NAME_KEY)
+        names.append(str(name or ""))
+    return names
+
+
 def with_tool_calls(
     message: SmarterThreadMessage, tool_calls: list[ChatCompletionMessageToolCallUnionParam]
 ) -> SmarterThreadMessage:
@@ -381,6 +402,7 @@ __all__ = [
     "tool_call_id_of",
     "tool_calls_of",
     "tool_result_message",
+    "tool_results_since_user",
     "tool_rounds_since_user",
     "with_arguments",
     "with_tool_call",

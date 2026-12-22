@@ -680,8 +680,9 @@ belongs to another user, is a 404, and nothing is saved.
 Visitor Profiles
 ----------------
 
-An LLMClient that keeps :doc:`visitor profiles </smarter-resources/smarter-llmclient>` says so in the configuration's
-``llmclient.feedback.profile``. It profiles only a visitor whose requests carry the ``X-Smarter-Visitor`` header, which
+An LLMClient that keeps :doc:`visitor profiles </smarter-resources/smarter-llmclient>`, or remembers facts about its
+visitors (``spec.config.memory``), says so in the configuration's ``llmclient.feedback.profile``. Everything below
+applies to both. It profiles only a visitor whose requests carry the ``X-Smarter-Visitor`` header, which
 is the client's statement that the person agreed. Its value is a random id of 16 to 128 letters, digits, underscores and
 hyphens, which the client makes once and keeps, e.g. in a cookie; a value of any other form is ignored. Send it with
 every request: the configuration, each prompt, and each vote. Smarter stores a keyed hash of the id, never the id. For a

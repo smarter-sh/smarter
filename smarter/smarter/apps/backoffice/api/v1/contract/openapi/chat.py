@@ -177,10 +177,11 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
         "The message is one of the chat session's, whose smarter_message_id the prompt's response and the "
         f"configuration return. A request with a smarter_content_choice_answer instead saves the person's pick of "
         f"one of the two answers of a side-by-side A/B test's pair, both, or neither, once, and returns the pair. A "
-        "request with smarter_forget_me deletes the profile of the visitor whom the X-Smarter-Visitor header, or the "
-        "user's token, names, and says whether there was one. "
-        f"The {family.resource}'s manifest turns feedback on, in spec.config.feedback. Otherwise the response is a "
-        "403. Nothing is sent to the LLM.",
+        "request with smarter_forget_me deletes everything that the LLMClient keeps about the visitor whom the "
+        "X-Smarter-Visitor header, or the user's token, names (their profile and the facts that it remembers), and "
+        "says whether there was anything. "
+        f"The {family.resource}'s manifest turns votes and picks on, in spec.config.feedback. Otherwise they are "
+        "answered with a 403. A request to forget is always accepted. Nothing is sent to the LLM.",
         tags=[TAG_CHAT],
         parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, END_USER_TOKEN_PARAMETER],
         requestBody=OpenApiRequestBody(

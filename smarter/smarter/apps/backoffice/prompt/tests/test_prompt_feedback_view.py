@@ -404,6 +404,13 @@ class TestPromptFeedbackViewProfiles(FeedbackViewTestBase, TestVisitorQueuedTask
         data = self.config()
         self.assertEqual(data["llmclient"]["feedback"], {"buttons": True, "swipe": False, "profile": True})
 
+    def test_the_configuration_says_that_an_llmclient_that_only_remembers_keeps_visitors(self):
+        """The chat offers "forget me" for an LLMClient that remembers facts without keeping profiles."""
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(profile=None, memory={"enabled": True})
+        self.llmclient.refresh_from_db()
+        data = self.config()
+        self.assertEqual(data["llmclient"]["feedback"], {"buttons": True, "swipe": False, "profile": True})
+
     def test_the_configuration_links_a_visitor_who_agreed(self):
         self.config(None)
         self.assertFalse(Visitor.objects.filter(llmclient=self.llmclient).exists())

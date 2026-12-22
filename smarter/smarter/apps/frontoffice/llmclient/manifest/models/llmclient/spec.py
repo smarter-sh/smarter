@@ -31,6 +31,9 @@ from .experiment import (
 from .feedback import (
     SAMLLMClientSpecConfigFeedback,
 )
+from .memory import (
+    SAMLLMClientSpecConfigMemory,
+)
 from .profile import (
     SAMLLMClientSpecConfigProfile,
 )
@@ -285,6 +288,14 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             f"{class_identifier}.profile[object]. Optional. A profile of each visitor's tastes, learned from their "
             "likes and dislikes, that the LLMClient uses to choose what it shows them next. Only visitors whose page "
             "says that they agreed to it are profiled. Without it, Smarter keeps no profiles."
+        ),
+    )
+    memory: Optional[SAMLLMClientSpecConfigMemory] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.memory[object]. Optional. Facts that a visitor tells the LLMClient, which it "
+            "remembers in their later chat sessions. Only visitors whose page says that they agreed to it are "
+            "remembered. Without it, Smarter remembers nothing between chat sessions."
         ),
     )
 

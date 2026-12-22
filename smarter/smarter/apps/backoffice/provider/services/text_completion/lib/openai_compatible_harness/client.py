@@ -342,6 +342,9 @@ class OpenAICompatibleHarness(SideBySideMixin, RequestResponseMixin, Completions
         # add the tools with which the LLM asks the user to pick from options
         self.handle_content_choices()
 
+        # add the tools with which the LLM remembers facts about the visitor
+        self.handle_memories()
+
         self.prep_first_request()
 
         # after prep_first_request(), which marks every earlier message as one that the chat already has.
@@ -460,6 +463,8 @@ class OpenAICompatibleHarness(SideBySideMixin, RequestResponseMixin, Completions
             if not answered:
                 # a call waits for the user, so the prompt pauses.
                 return
+            # once a tool's result is in the thread, the LLM can no longer save a fact.
+            self.withdraw_remember_after_tool_results()
             # a checkout ends an order's cart step, and raises InterviewTurn with the step that follows it.
             self.after_cart_calls()
 

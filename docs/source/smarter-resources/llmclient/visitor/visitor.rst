@@ -1,7 +1,7 @@
 Visitor Profiles
 ================
 
-The Django app behind :doc:`visitor profiles </smarter-resources/smarter-llmclient>`.
+The Django app behind :doc:`visitor profiles and memory </smarter-resources/smarter-llmclient>`.
 
 .. toctree::
    :maxdepth: 1
@@ -11,6 +11,7 @@ The Django app behind :doc:`visitor profiles </smarter-resources/smarter-llmclie
    dossiers
    profiles
    personalization
+   memories
    tasks
 
 .. automodule:: smarter.apps.backoffice.visitor

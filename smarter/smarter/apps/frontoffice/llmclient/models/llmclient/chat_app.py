@@ -11,6 +11,9 @@ if TYPE_CHECKING:
     from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
         SAMLLMClientSpecConfigExperiment,
     )
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.memory import (
+        SAMLLMClientSpecConfigMemory,
+    )
     from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
         SAMLLMClientSpecConfigProfile,
     )
@@ -141,6 +144,46 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
         if settings is None:
             return False
         return settings.enabled
+
+    #: The facts that the LLMClient remembers about its visitors, the manifest's ``spec.config.memory`` as JSON, or null
+    #: when it remembers nothing. Read it with :meth:`memory_settings`. See :mod:`smarter.apps.backoffice.visitor.memories`.
+    memory = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
+
+    def memory_settings(self) -> Optional["SAMLLMClientSpecConfigMemory"]:
+        """
+        Return the LLMClient's memory settings, as the manifest's model.
+
+        :returns: The settings, or None when the LLMClient remembers nothing.
+        """
+        # imported here, so that loading the models doesn't load the manifest's package.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.memory import (
+            SAMLLMClientSpecConfigMemory,
+        )
+
+        if not self.memory:
+            return None
+        settings = SAMLLMClientSpecConfigMemory.model_validate(self.memory)
+        return settings
+
+    @property
+    def remembers_visitors(self) -> bool:
+        """Whether the LLMClient remembers facts about the visitors who agree to it: see :mod:`smarter.apps.backoffice.visitor.memories`."""
+        settings = self.memory_settings()
+        if settings is None:
+            return False
+        return settings.enabled
+
+    @property
+    def keeps_visitors(self) -> bool:
+        """
+        Whether the LLMClient keeps anything about the visitors who agree to it: a profile, or facts that it remembers.
+
+        A :class:`~smarter.apps.backoffice.visitor.models.Visitor` row exists only for an LLMClient that does.
+        """
+        if self.profiles_visitors:
+            return True
+        return self.remembers_visitors
 
 
 __all__ = ["LLMClientChatApp"]

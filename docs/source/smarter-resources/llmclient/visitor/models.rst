@@ -20,3 +20,8 @@ Django ORM
     :members:
     :undoc-members:
     :show-inheritance:
+
+.. automodule:: smarter.apps.backoffice.visitor.models.visitor_memory
+    :members:
+    :undoc-members:
+    :show-inheritance:

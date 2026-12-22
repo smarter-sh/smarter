@@ -6,6 +6,11 @@ Celery Tasks
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: smarter.apps.backoffice.visitor.tasks.memories
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 .. automodule:: smarter.apps.backoffice.visitor.tasks.profiles
     :members:
     :undoc-members:

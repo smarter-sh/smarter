@@ -76,6 +76,14 @@ class TestSessions(VisitorsTestBase):
                 self.assertIsNone(link_visitor(chat_request(), self.create_prompt()))
         self.assertFalse(Visitor.objects.filter(llmclient=self.llmclient).exists())
 
+    def test_an_llmclient_that_only_remembers(self):
+        """An LLMClient that remembers facts, without keeping profiles, has visitors too."""
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(profile=None, memory={"enabled": True})
+        self.llmclient.refresh_from_db()
+        visitor = link_visitor(chat_request(), self.create_prompt())
+        assert visitor is not None
+        self.assertEqual(visitor.key, visitor_key(self.llmclient.pk, VISITOR_ID))
+
     def test_the_last_visit_is_kept_roughly(self):
         """A visit writes last_seen_at only when it is staler than LAST_SEEN_PRECISION, so that each prompt needn't."""
         prompt = self.create_prompt()

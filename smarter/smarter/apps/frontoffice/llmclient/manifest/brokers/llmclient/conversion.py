@@ -17,6 +17,9 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.authentication
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.feedback import (
     SAMLLMClientSpecConfigFeedback,
 )
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.memory import (
+    SAMLLMClientSpecConfigMemory,
+)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.metadata import (
     SAMLLMClientMetadata,
 )
@@ -76,7 +79,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     :meth:`manifest_to_django_orm` turns the manifest's ``spec.config`` into the LLMClient's fields, which
     :meth:`~LLMClientBrokerCommands.apply` writes. Each optional section of the config has its own pair of
     converters, one in each direction: ``authentication`` (with the Secret that it names), ``feedback``,
-    ``experiment``, ``profile``, and the ``interview`` that the LLMClient starts each chat with.
+    ``experiment``, ``profile``, ``memory``, and the ``interview`` that the LLMClient starts each chat with.
 
     :meth:`django_orm_to_manifest_dict` goes the other way: it builds the manifest from the LLMClient's row and
     the rows of what it uses, as ``describe`` prints it. :attr:`manifest` is that manifest, or the one that the
@@ -140,6 +143,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             "interview": self.resolve_interview(self.manifest.spec.config.interview),
             "experiment": self.experiment_to_django_orm(),
             "profile": self.profile_to_django_orm(),
+            "memory": self.memory_to_django_orm(),
         }
         logger.debug(
             "converted manifest to Django ORM dict: %s",
@@ -308,6 +312,21 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         profile_json = profile.model_dump(mode="json")
         return profile_json
 
+    def memory_to_django_orm(self) -> Optional[SmarterDictType]:
+        """
+        Return the LLMClient's ``memory`` field for the manifest's ``spec.config.memory``.
+
+        A manifest without it stops remembering. The facts that the LLMClient has kept stay until their visitors'
+        retention period ends, or the visitors ask to be forgotten.
+
+        :returns: The settings as JSON, or None.
+        """
+        memory: Optional[SAMLLMClientSpecConfigMemory] = self.manifest.spec.config.memory if self.manifest else None
+        if memory is None:
+            return None
+        memory_json = memory.model_dump(mode="json")
+        return memory_json
+
     # the return value is a Pydantic model_dump(), whose keys are already camelCase. It is
     # not passed through @camel_case(), which would also convert the names in lists, e.g.
     # spec.plugins and spec.mcpClients.
@@ -410,6 +429,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             interview=self.llmclient.interview.name if self.llmclient.interview else None,
             experiment=self.llmclient.experiment_settings(),
             profile=self.llmclient.profile_settings(),
+            memory=self.llmclient.memory_settings(),
         )
         spec = SAMLLMClientSpec(
             sharing=self.llmclient.sharing,  # type: ignore[arg-type]

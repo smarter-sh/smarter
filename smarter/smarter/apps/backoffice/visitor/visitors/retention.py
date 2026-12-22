@@ -4,10 +4,11 @@ Retention: deleting the profiles of visitors who stopped coming back.
 An LLMClient's manifest sets ``spec.config.profile.retentionDays``, 90 days unless it says otherwise. Every day, Celery
 Beat runs :func:`smarter.apps.backoffice.visitor.tasks.profiles.purge_visitor_profiles`, which calls
 :func:`purge_expired_visitors`: for each LLMClient that has visitors, it deletes those whose ``last_seen_at`` is older
-than the LLMClient's retention period, with their preferences, and drops their sessions' cached copies first.
+than the LLMClient's retention period, with their preferences and the facts that it remembers about them, and drops their sessions' cached copies first.
 
 :func:`retention_days` reads the period, and falls back to the default for an LLMClient that no longer keeps profiles,
-so that turning profiles off doesn't keep the existing ones forever.
+so that turning profiles off doesn't keep the existing ones forever. An LLMClient that remembers facts without keeping
+profiles uses the default too.
 """
 
 from datetime import timedelta

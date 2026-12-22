@@ -295,6 +295,18 @@
           "description": "LLMClient.spec.configuration.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
           "title": "Interview"
         },
+        "memory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigMemory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.configuration.memory[object]. Optional. Facts that a visitor tells the LLMClient, which it remembers in their later chat sessions. Only visitors whose page says that they agreed to it are remembered. Without it, Smarter remembers nothing between chat sessions."
+        },
         "profile": {
           "anyOf": [
             {
@@ -579,6 +591,27 @@
         }
       },
       "title": "SAMLLMClientSpecConfigFeedback",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigMemory": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.memory.\n\nExample::\n\n    memory:\n      enabled: true\n      maxMemories: 50",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "LLMClient.spec.config.memory.enabled[bool]. Optional. Lets the LLM remember facts that a visitor tells it, and read them in the visitor's later chat sessions. Smarter remembers a visitor only when the page that embeds the chat says that they agreed to it. False by default. Example: true.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "maxMemories": {
+          "default": 50,
+          "description": "LLMClient.spec.config.memory.maxMemories[int]. Optional. How many of a visitor's facts, the newest, the LLM reads in each prompt. Older facts are deleted when a new one is saved. 50 by default, at most 200. Example: 20.",
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Maxmemories",
+          "type": "integer"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigMemory",
       "type": "object"
     },
     "SAMLLMClientSpecConfigProfile": {

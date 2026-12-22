@@ -1175,7 +1175,7 @@
         },
         "profile": {
           "default": false,
-          "description": "The LLMClient profiles the tastes of the visitors who agree to it, from their likes and dislikes: the manifest's spec.config.profile. The chat then offers to forget the visitor.",
+          "description": "The LLMClient keeps something about the visitors who agree to it: a profile of their tastes, from their likes and dislikes (the manifest's spec.config.profile), or facts that they told it (spec.config.memory). The chat then offers to forget the visitor.",
           "title": "Profile",
           "type": "boolean"
         },
@@ -1255,7 +1255,7 @@
     },
     "PromptChatApiForgetRequest": {
       "additionalProperties": true,
-      "description": "The feedback api's request body that asks the LLMClient to forget the visitor: to delete their profile.\n\nThe visitor is the one whom the request's ``X-Smarter-Visitor`` header, or its user's token, names. Their chat\nsessions and votes stay, and no longer name them.",
+      "description": "The feedback api's request body that asks the LLMClient to forget the visitor.\n\nIt deletes the visitor's profile, and the facts that the LLMClient remembers about them.\n\nThe visitor is the one whom the request's ``X-Smarter-Visitor`` header, or its user's token, names. Their chat\nsessions and votes stay, and no longer name them.",
       "properties": {
         "session_key": {
           "anyOf": [

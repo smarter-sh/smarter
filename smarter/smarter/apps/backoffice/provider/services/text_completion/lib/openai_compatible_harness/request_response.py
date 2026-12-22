@@ -29,6 +29,10 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     is_marked,
     is_new,
 )
+from smarter.apps.backoffice.visitor.memories import (
+    current_visitor_memories,
+    memories_summary,
+)
 from smarter.apps.backoffice.visitor.personalization import (
     current_visitor_profile,
     profile_summary,
@@ -134,11 +138,14 @@ class RequestResponseMixin(ToolkitsMixin):
         """
         if not isinstance(self.messages, list):
             raise SmarterValueError(f"{self.formatted_class_name}: messages must be a list, got {type(self.messages)}")
-        # a copy of the list, so that the visitor's profile is added to this request only, never to the history.
+        # a copy of the list, so that the visitor's profile and facts are added to this request only, never to the history.
         messages = list(self.messages)
         summary = self.visitor_profile_summary()
         if summary is not None:
             messages = add_to_system_prompt(messages, summary)
+        facts = self.visitor_memories_summary()
+        if facts is not None:
+            messages = add_to_system_prompt(messages, facts)
         return provider_messages(messages)
 
     def visitor_profile_summary(self) -> Optional[str]:
@@ -158,6 +165,25 @@ class RequestResponseMixin(ToolkitsMixin):
         if self.personalization_paused():
             return None
         summary = profile_summary(profile)
+        return summary
+
+    def visitor_memories_summary(self) -> Optional[str]:
+        """
+        Return the facts about the visitor that this request's system prompt gets, if any.
+
+        The LLMClient api view loads the facts that the LLMClient remembers about the visitor whom the session names,
+        if they agreed to it. See :mod:`smarter.apps.backoffice.visitor.memories`. They are left out while
+        :meth:`personalization_paused`, e.g. during an Interview.
+
+        :returns: The facts, or None for a prompt that remembers nobody, a visitor without facts, or a prompt whose
+            personalization is paused.
+        """
+        memories = current_visitor_memories()
+        if memories is None:
+            return None
+        if self.personalization_paused():
+            return None
+        summary = memories_summary(memories)
         return summary
 
     @staticmethod

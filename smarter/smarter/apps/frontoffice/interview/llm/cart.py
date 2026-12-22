@@ -55,8 +55,8 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
 )
 from smarter.apps.frontoffice.interview.models import InterviewSession
 from smarter.apps.frontoffice.interview.modes import cart_of
-from smarter.lib import json, logging
-from smarter.lib.openai.tools import function_tool
+from smarter.lib import logging
+from smarter.lib.openai.tools import arguments_of, function_tool, validation_errors
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
@@ -145,43 +145,6 @@ def cart_instructions(step: SAMInterviewSpecStep, catalog: Catalog) -> str:
         lines.append(step.instructions)
     text = "\n\n".join(lines)
     return text
-
-
-def arguments_of(arguments: Union[SmarterDictType, str, None]) -> SmarterDictType:
-    """
-    Return a tool call's arguments as a dict.
-
-    :param arguments: The arguments, as a dict, as the JSON text of one, or None.
-    :returns: The dict, which is empty for no arguments.
-    :raises ValueError: If the text is not a JSON object.
-    """
-    if arguments is None:
-        return {}
-    if isinstance(arguments, dict):
-        return arguments
-    if not arguments.strip():
-        return {}
-    parsed = json.loads(arguments)
-    if not isinstance(parsed, dict):
-        raise ValueError("The arguments are not a JSON object.")
-    return parsed
-
-
-def validation_errors(error: ValidationError) -> list[str]:
-    """
-    Return what is wrong with a tool call's arguments, one line per problem, for the LLM.
-
-    :param error: Pydantic's error.
-    :returns: Each problem, with the field that it is in, e.g. ``quantity: Input should be greater than or equal to 1``.
-    """
-    errors = []
-    for problem in error.errors():
-        location = ".".join(str(part) for part in problem["loc"])
-        if location:
-            errors.append(f"{location}: {problem['msg']}")
-        else:
-            errors.append(problem["msg"])
-    return errors
 
 
 class CartToolkit:

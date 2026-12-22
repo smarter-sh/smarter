@@ -13,6 +13,8 @@ PREFIX = f"{TASK_NAME_PREFIX}."
 
 QUEUED_TASKS = {
     "count_visitor_profile": f"{PREFIX}count_visitor_profile",
+    "delete_visitor_memory": f"{PREFIX}delete_visitor_memory",
+    "save_visitor_memory": f"{PREFIX}save_visitor_memory",
 }
 """The Celery name of each task that queue.py queues."""
 
@@ -54,3 +56,13 @@ class TestVisitorQueue(TestVisitorQueuedTasksMixin, QueueConventionTests):
             queue.queue_count_visitor_profile(None)
         on_commit.assert_not_called()
         self.visitor_tasks["count_visitor_profile"].delay.assert_not_called()
+
+    def test_save_visitor_memory(self):
+        with run_on_commit_now():
+            queue.queue_save_visitor_memory(5, 9, "Prefers metric units.", 50)
+        self.visitor_tasks["save_visitor_memory"].delay.assert_called_once_with(5, 9, "Prefers metric units.", 50)
+
+    def test_delete_visitor_memory(self):
+        with run_on_commit_now():
+            queue.queue_delete_visitor_memory(5, 12)
+        self.visitor_tasks["delete_visitor_memory"].delay.assert_called_once_with(5, 12)

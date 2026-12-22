@@ -30,8 +30,11 @@ For example, ``function_tool("smarter_cart_remove_line", "Removes a line of the 
     }
 """
 
-from pydantic import BaseModel
+from typing import Union
 
+from pydantic import BaseModel, ValidationError
+
+from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
 DEFS_KEY = "$defs"
@@ -137,4 +140,48 @@ def function_tool(name: str, description: str, model: type[BaseModel]) -> Smarte
     return tool
 
 
-__all__ = ["function_tool", "inline_reference", "inline_refs", "model_parameters"]
+def arguments_of(arguments: Union[SmarterDictType, str, None]) -> SmarterDictType:
+    """
+    Return a tool call's arguments as a dict.
+
+    :param arguments: The arguments, as a dict, as the JSON text of one, or None.
+    :returns: The dict, which is empty for no arguments.
+    :raises ValueError: If the text is not a JSON object.
+    """
+    if arguments is None:
+        return {}
+    if isinstance(arguments, dict):
+        return arguments
+    if not arguments.strip():
+        return {}
+    parsed = json.loads(arguments)
+    if not isinstance(parsed, dict):
+        raise ValueError("The arguments are not a JSON object.")
+    return parsed
+
+
+def validation_errors(error: ValidationError) -> list[str]:
+    """
+    Return what is wrong with a tool call's arguments, one line per problem, for the LLM.
+
+    :param error: Pydantic's error.
+    :returns: Each problem, with the field that it is in, e.g. ``quantity: Input should be greater than or equal to 1``.
+    """
+    errors = []
+    for problem in error.errors():
+        location = ".".join(str(part) for part in problem["loc"])
+        if location:
+            errors.append(f"{location}: {problem['msg']}")
+        else:
+            errors.append(problem["msg"])
+    return errors
+
+
+__all__ = [
+    "arguments_of",
+    "function_tool",
+    "inline_reference",
+    "inline_refs",
+    "model_parameters",
+    "validation_errors",
+]

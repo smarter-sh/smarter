@@ -34,6 +34,10 @@ from smarter.apps.backoffice.prompt.progress import (
     prompt_event_stream_response,
     wants_event_stream,
 )
+from smarter.apps.backoffice.visitor.memories import (
+    load_visitor_memories,
+    visitor_memories_context,
+)
 from smarter.apps.backoffice.visitor.personalization import (
     load_visitor_profile,
     visitor_profile_context,
@@ -712,6 +716,8 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         # the profile of the visitor whom the session names, if they agreed to one, personalizes the prompt. See
         # smarter.apps.backoffice.visitor.personalization.
         visitor_profile = load_visitor_profile(prompt)
+        # and the facts that the LLMClient remembers about them, if it does. See smarter.apps.backoffice.visitor.memories.
+        visitor_memories = load_visitor_memories(prompt)
         # the LLM's tools learn which chat session they answer, e.g. to record the files that they showed in it. See
         # smarter.apps.backoffice.llmtool.chat_session.
         chat_session_id = prompt.id if prompt is not None else None
@@ -727,6 +733,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                     end_user_context(end_user),
                     chat_session_context(chat_session_id),
                     visitor_profile_context(visitor_profile),
+                    visitor_memories_context(visitor_memories),
                     content_choices_context(displays_content_choices(request)),
                 ):
                     response = handler(

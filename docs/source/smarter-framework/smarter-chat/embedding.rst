@@ -290,7 +290,8 @@ Profiles
 --------
 
 An LLMClient with :doc:`visitor profiles <../../smarter-resources/smarter-llmclient>` learns what each visitor
-likes from their likes and dislikes, but only once your page says that the visitor agreed. Ask them in whatever
+likes from their likes and dislikes, and one with memory keeps the facts that they tell it, but only once your page
+says that the visitor agreed. One consent covers both. Ask them in whatever
 way suits your site, such as your privacy settings or a line in your cookie banner, and pass the answer as
 ``profileConsent``:
 
@@ -302,8 +303,8 @@ way suits your site, such as your privacy settings or a line in your cookie bann
   />
 
 The chat then keeps a random id in a cookie named ``smarter_visitor``, for your whole site, sends it with each
-request, and shows a **Forget me** button in its header, which deletes the visitor's profile at once and replaces
-the id. Without ``profileConsent`` the chat sends no id and offers nothing to forget, and Smarter profiles
+request, and shows a **Forget me** button in its header, which deletes the visitor's profile and remembered facts
+at once and replaces the id. Without ``profileConsent`` the chat sends no id and offers nothing to forget, and Smarter profiles
 nobody, signed in or not. Signing in is not consent; a signed-in user who agrees has one profile, which follows
 them to every device where they agree.
 

@@ -19,8 +19,11 @@ search, and the values that it gives its tools. Three models hold a profile, eac
 - :class:`VisitorPreference` is **how they feel** about it: for one visitor, how often they liked and disliked content
   with one label, or a tool call with one value of a parameter. A visitor's rows are their profile, which the worker
   counts again from their votes after each one.
+- :class:`VisitorMemory` is **what they told it**: a fact, e.g. that they prefer metric units, which the LLM saved with
+  its ``smarter_memory_remember`` tool, for an LLMClient whose manifest turns on ``spec.config.memory``. The LLM reads a visitor's
+  facts in each of their prompts.
 
-A profile is deleted with its visitor, which happens in two ways: at once, when the person asks the LLMClient to forget
+A profile, and every fact, is deleted with its visitor, which happens in two ways: at once, when the person asks the LLMClient to forget
 them, and otherwise ``retentionDays`` after their last visit. Their chat sessions and votes stay, and no longer name
 them, and the journal never names a visitor at all. See :mod:`smarter.apps.backoffice.visitor.visitors` for how a visitor is
 recognized, and how consent is given and withdrawn.
@@ -28,6 +31,7 @@ recognized, and how consent is given and withdrawn.
 
 from .content_dossier import ContentDossier
 from .visitor import Visitor
+from .visitor_memory import VisitorMemory
 from .visitor_preference import VisitorPreference
 
-__all__ = ["ContentDossier", "Visitor", "VisitorPreference"]
+__all__ = ["ContentDossier", "Visitor", "VisitorMemory", "VisitorPreference"]

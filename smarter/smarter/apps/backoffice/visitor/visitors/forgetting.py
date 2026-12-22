@@ -6,7 +6,7 @@ calls :func:`forget_visitor`. The visitor is found exactly as a chat request fin
 (:mod:`~smarter.apps.backoffice.visitor.visitors.identity`), so a person can only ask to forget themselves. It works whatever the
 LLMClient's settings are now, including after its owner turned profiles off, so that a person can always be forgotten.
 
-Deleting the visitor deletes their preferences by cascade and unlinks their chat sessions, whose cached copies are dropped
+Deleting the visitor deletes their preferences and the facts that the LLMClient remembers about them by cascade and unlinks their chat sessions, whose cached copies are dropped
 first. Their sessions and votes stay, no longer naming anybody. The journal is untouched, and it never named a visitor.
 
 The call answers whether there was anybody to forget, so the chat can tell the person.

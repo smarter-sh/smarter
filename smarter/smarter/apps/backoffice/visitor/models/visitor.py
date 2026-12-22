@@ -1,7 +1,8 @@
 """
 The Visitor model: the person a profile belongs to, and the root of everything Smarter learns about them.
 
-A row exists only when three things are true: the LLMClient's manifest turns on ``spec.config.profile``, the page that
+A row exists only when three things are true: the LLMClient's manifest turns on ``spec.config.profile`` or
+``spec.config.memory``, the page that
 embeds the chat says that the person agreed to be profiled, and the person has chatted at least once since. The row
 belongs to one LLMClient, so a person who uses two LLMClients is two unrelated visitors, and neither LLMClient's owner
 can follow them to the other.
@@ -14,7 +15,8 @@ device to device. ``consented_at`` and ``last_seen_at`` are refreshed at most ho
 prompt.
 
 Everything else hangs off this row and is deleted with it: their
-:class:`~smarter.apps.backoffice.visitor.models.VisitorPreference` rows by cascade, and the link from their chat sessions
+:class:`~smarter.apps.backoffice.visitor.models.VisitorPreference` and
+:class:`~smarter.apps.backoffice.visitor.models.VisitorMemory` rows by cascade, and the link from their chat sessions
 (``Prompt.visitor``), which is set to null, so that their sessions and votes stay without naming them. A visitor is
 deleted when they ask to be forgotten (:mod:`smarter.apps.backoffice.visitor.visitors.forgetting`), or ``retentionDays`` after their
 last visit (:mod:`smarter.apps.backoffice.visitor.visitors.retention`).
@@ -30,7 +32,7 @@ class Visitor(TimestampedModel):
     """
     A person whose tastes an LLMClient profiles, from their likes and dislikes: see :mod:`smarter.apps.backoffice.visitor.visitors`.
 
-    A visitor exists only for an LLMClient whose ``spec.config.profile`` turns profiles on, and only once the page that
+    A visitor exists only for an LLMClient whose ``spec.config.profile`` or ``spec.config.memory`` turns them on, and only once the page that
     embeds the chat says that the person agreed to be profiled. Their chat sessions name them, and their profile is
     their :class:`~smarter.apps.backoffice.visitor.models.VisitorPreference` rows. It is deleted, with the profile, when they ask the LLMClient to forget them,
     or ``retentionDays`` after their last visit. The journal never names a visitor.
