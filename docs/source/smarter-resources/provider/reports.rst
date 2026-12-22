@@ -137,17 +137,17 @@ Technical reference
 The report
 ~~~~~~~~~~
 
-.. automodule:: smarter.apps.provider.reports
+.. automodule:: smarter.apps.backoffice.provider.reports
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.reports.usage
+.. automodule:: smarter.apps.backoffice.provider.reports.usage
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.reports.model_costs
+.. automodule:: smarter.apps.backoffice.provider.reports.model_costs
     :members:
     :undoc-members:
     :show-inheritance:
@@ -155,22 +155,22 @@ The report
 The web console api
 ~~~~~~~~~~~~~~~~~~~
 
-.. automodule:: smarter.apps.provider.api.web.reports
+.. automodule:: smarter.apps.backoffice.provider.api.web.reports
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.api.web.reports.usage
+.. automodule:: smarter.apps.backoffice.provider.api.web.reports.usage
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.api.web.reports.model_costs
+.. automodule:: smarter.apps.backoffice.provider.api.web.reports.model_costs
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.api.web.reports.urls
+.. automodule:: smarter.apps.backoffice.provider.api.web.reports.urls
     :members:
     :undoc-members:
     :show-inheritance:
@@ -181,12 +181,12 @@ The contract
 The report's Pydantic models, whose JSON Schema, ``provider-usage.schema.json``, the web console generates its
 TypeScript types from.
 
-.. automodule:: smarter.apps.provider.api.web.reports.usage_contract
+.. automodule:: smarter.apps.backoffice.provider.api.web.reports.usage_contract
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.management.commands.export_provider_usage_schema
+.. automodule:: smarter.apps.backoffice.provider.management.commands.export_provider_usage_schema
     :members:
     :undoc-members:
     :show-inheritance:
@@ -194,22 +194,22 @@ TypeScript types from.
 The provider's billing
 ~~~~~~~~~~~~~~~~~~~~~~
 
-.. automodule:: smarter.apps.provider.billing
+.. automodule:: smarter.apps.backoffice.provider.billing
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.billing.base
+.. automodule:: smarter.apps.backoffice.provider.billing.base
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.billing.openai_costs
+.. automodule:: smarter.apps.backoffice.provider.billing.openai_costs
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.billing.anthropic_costs
+.. automodule:: smarter.apps.backoffice.provider.billing.anthropic_costs
     :members:
     :undoc-members:
     :show-inheritance:

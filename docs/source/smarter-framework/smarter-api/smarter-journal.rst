@@ -52,8 +52,8 @@ What Is Journaled
 -----------------
 
 An API view takes part in the journal by returning a
-:class:`~smarter.lib.journal.http.SmarterJournaledJsonResponse`, or its error
-counterpart :class:`~smarter.lib.journal.http.SmarterJournaledJsonErrorResponse`,
+:class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse`, or its error
+counterpart :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonErrorResponse`,
 instead of a plain Django ``JsonResponse``. All of the following do:
 
 - **Every CLI command** under ``/api/v1/cli/``: ``apply``, ``delete``,
@@ -97,7 +97,7 @@ The Journal Entry
 -----------------
 
 Each entry is one row of the
-:class:`~smarter.lib.journal.models.SAMJournal` model:
+:class:`~smarter.apps.core.journal.models.SAMJournal` model:
 
 .. list-table::
    :header-rows: 1
@@ -117,10 +117,10 @@ Each entry is one row of the
    * - ``thing``
      - The kind of resource the request acted on, such as ``LLMClient``,
        ``Guardrail`` or ``Secret``. The full list is
-       :class:`~smarter.lib.journal.enum.SmarterJournalThings`.
+       :class:`~smarter.apps.core.journal.enum.SmarterJournalThings`.
    * - ``command``
      - What was done to it, such as ``apply``, ``delete`` or ``prompt``. The
-       full list is :class:`~smarter.lib.journal.enum.SmarterJournalCliCommands`.
+       full list is :class:`~smarter.apps.core.journal.enum.SmarterJournalCliCommands`.
    * - ``request``
      - The HTTP request as a JSON document: the URL, method, path, query
        parameters (``GET``), form data (``POST``), an allowlist of its headers
@@ -139,7 +139,7 @@ Each entry is one row of the
 
 A request that costs tokens, i.e. an LLMClient's prompt, a Proxy's request or a guardrail's own LLM call, chooses its
 entry's key when it starts, not when its response is built, with
-:func:`~smarter.lib.journal.context.journal_context`. Every token charge that the request makes, to the LLMClient or
+:func:`~smarter.apps.core.journal.context.journal_context`. Every token charge that the request makes, to the LLMClient or
 Proxy, its Provider, the user, their account and their API key, carries the same key, as its ``journal_key``. The two
 records complete each other: the charges hold the tokens and their cost; the entry holds when, by whom, with which
 key, and how the request ended. That is all that the usage reports of
@@ -218,12 +218,12 @@ view's data:
    }
 
 The envelope, the ``error`` object and a journal entry are Pydantic models,
-the journal's API contract, in :mod:`smarter.lib.journal.contract.models`.
+the journal's API contract, in :mod:`smarter.apps.core.journal.contract.models`.
 Responses are built from those models, and their JSON Schema is committed as
-``smarter/lib/journal/contract/journal-contract.schema.json``, which
+``smarter/apps/core/journal/contract/journal-contract.schema.json``, which
 ``manage.py export_journal_contract_schema`` regenerates. The keys of the
 ``error`` object are also listed in
-:class:`~smarter.lib.journal.enum.SmarterJournalApiResponseErrorKeys`. How
+:class:`~smarter.apps.core.journal.enum.SmarterJournalApiResponseErrorKeys`. How
 exceptions map to status codes is described in :doc:`error-handling`.
 
 Journaling Never Breaks a Request

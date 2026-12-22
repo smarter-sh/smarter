@@ -20,23 +20,23 @@ Measuring Cost
        prompt, completion and total tokens, and the cost in USD. A charge is created for every
        resource that took part, so the same request is seen by the user's, the application's
        and the account's budgets. :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`.
-     - `account/models/charge.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/charge.py>`__
+     - `account/models/charge.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/charge.py>`__
    * - Prices
      - A price is USD per million tokens, markup included, for each combination of charge type,
        provider and model. A model without a price costs nothing, so the instructor loads the
        prices of the class's models before Lab 1, as shown in
        :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`.
-     - `account/models/llm_prices.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/llm_prices.py>`__
+     - `account/models/llm_prices.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/llm_prices.py>`__
        (``cost_of()``)
    * - Totals for a period
      - Charges are aggregated by hour, and summed for any resource and time range, which is what
        a budget compares with its limits.
-     - `account/models/charge.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/charge.py>`__
+     - `account/models/charge.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/charge.py>`__
        (``AggregatedCharges``, ``get_actuals()``)
    * - The dashboard
      - Charts of charges and budgets in the web console, served by the dashboard's API.
-     - `dashboard/views/views/api/charges.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/dashboard/views/views/api/charges.py>`__,
-       `budgets.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/dashboard/views/views/api/budgets.py>`__
+     - `dashboard/views/views/api/charges.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/dashboard/views/views/api/charges.py>`__,
+       `budgets.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/dashboard/views/views/api/budgets.py>`__
 
 Comparing Models and Hosting
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -56,7 +56,7 @@ Comparing Models and Hosting
      - Each LLM provider that Smarter can call is a Provider resource, and new providers that
        speak the OpenAI protocol are added with a manifest.
        :doc:`/smarter-resources/smarter-provider`.
-     - `apps/provider/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider>`__
+     - `apps/backoffice/provider/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider>`__
    * - The price of a GPU node
      - Seven built-in compute profiles, from small CPU nodes to eight H100s, each with its AWS
        on-demand price per hour, from which self-hosted models are charged hourly.
@@ -87,7 +87,7 @@ Controlling Spending
      - Limits in dollars or tokens, per hour, day, week or month and in total, for an account, a
        user, an application, a provider, a proxy or a self-hosted compute profile, that block or
        warn. :doc:`/smarter-resources/smarter-budget`.
-     - `account/manifest/models/budget/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/manifest/models/budget/spec.py>`__
+     - `account/manifest/models/budget/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/manifest/models/budget/spec.py>`__
    * - Six budget policies
      - A student allowance ($10 a month, $100 in total), an account-wide monthly cap, a provider
        limited to $200 a day, a GPU budget of $500 a month, a warn-only budget on a proxy, and a
@@ -96,5 +96,5 @@ Controlling Spending
    * - Warnings and limits
      - A ``budget_warning`` signal at the warning threshold, once per period, and a
        ``budget_exceeded`` signal and a lock when a limit is reached.
-     - `account/signals.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/signals.py>`__,
-       `account/models/budget.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/budget.py>`__
+     - `account/signals.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/signals.py>`__,
+       `account/models/budget.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/budget.py>`__

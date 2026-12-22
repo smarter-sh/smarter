@@ -112,7 +112,7 @@ Examples of protected resources include:
   Boot's ``actuator``
 
 Probes of a host that Smarter doesn't serve, which
-:class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
 middleware runs, count toward the same throttle: see
 :meth:`SmarterBlockSensitiveFilesMiddleware.throttle_rejected_request`.
 
@@ -585,7 +585,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         """
         Count a probe that an earlier middleware rejected, and answer it with a ``429`` if its client is throttled.
 
-        :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` comes before
+        :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` comes before
         this middleware, and rejects, with a 400, a request for a host that Smarter doesn't serve.
         Most scanners probe a deployed LLMClient's host, which they find in the certificate
         transparency logs, for files that don't belong to it (``/.env``, ``/wp-login.php``). Before

@@ -69,5 +69,5 @@
 <path d="M1040,332 C1070,356 1084,376 1086,406" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
 <text x="1020" y="492" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#8D8FA0" text-anchor="middle">{"next": "A", "message": ...}</text>
 <text x="1020" y="514" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#8D8FA0" text-anchor="middle">{"done": true, "result": ...}</text>
-<text x="50" y="608" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: ADR-037, items 7 and 8; smarter.apps.orchestrator.runtime, STRATEGY_RUNNERS.</text>
+<text x="50" y="608" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: ADR-037, items 7 and 8; smarter.apps.backoffice.orchestrator.runtime, STRATEGY_RUNNERS.</text>
 </svg>

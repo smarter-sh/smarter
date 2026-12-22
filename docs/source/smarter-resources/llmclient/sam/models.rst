@@ -1,37 +1,37 @@
 Pydantic Models
 ================
 
-.. automodule:: smarter.apps.llmclient.manifest.models.llmclient.const
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmclient.manifest.models.llmclient.metadata
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.metadata
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmclient.manifest.models.llmclient.spec
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmclient.manifest.models.llmclient.feedback
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.feedback
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmclient.manifest.models.llmclient.styles
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmclient.manifest.models.llmclient.status
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.status
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmclient.manifest.models.llmclient.model
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model
     :members:
     :undoc-members:
     :show-inheritance:

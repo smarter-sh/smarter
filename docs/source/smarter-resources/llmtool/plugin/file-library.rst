@@ -428,16 +428,16 @@ Platform administrators: the Smarter application's role must be allowed to assum
 Technical References
 --------------------
 
-- Class Reference: :py:class:`smarter.apps.llmtool.plugin.file_library.FileLibraryPlugin`
-- Django ORM Model: :py:class:`smarter.apps.llmtool.models.PluginDataFileLibrary`
-- What was shown and opened: :py:class:`smarter.apps.prompt.models.FileEvent`
-- The link: :py:class:`smarter.apps.llmtool.views.file_library.FileLibraryFileView`
-- Reading the bucket: :py:mod:`smarter.apps.infrastructure.services.remote_storage`
+- Class Reference: :py:class:`smarter.apps.backoffice.llmtool.plugin.file_library.FileLibraryPlugin`
+- Django ORM Model: :py:class:`smarter.apps.backoffice.llmtool.models.PluginDataFileLibrary`
+- What was shown and opened: :py:class:`smarter.apps.backoffice.prompt.models.FileEvent`
+- The link: :py:class:`smarter.apps.backoffice.llmtool.views.file_library.FileLibraryFileView`
+- Reading the bucket: :py:mod:`smarter.apps.core.infrastructure.services.remote_storage`
 - :doc:`SAM Broker <../sam/brokers/file-library-plugin>`
 - :doc:`SAM Pydantic Class Reference <../sam/models/file-library-plugin>`
 - :doc:`ADR-040: File Libraries </adr/040-file-libraries>`
 
-.. automodule:: smarter.apps.llmtool.plugin.file_library
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.file_library
     :members:
     :undoc-members:
     :show-inheritance:

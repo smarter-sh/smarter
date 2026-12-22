@@ -35,8 +35,8 @@ from requests.exceptions import RequestException, Timeout
 from social_core.backends.github import GithubOAuth2
 from social_core.backends.google import GoogleOAuth2
 
-from smarter.apps.account.const import namespace as account_namespace
-from smarter.apps.account.models import User
+from smarter.apps.core.account.const import namespace as account_namespace
+from smarter.apps.core.account.models import User
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 from smarter.lib import logging

@@ -61,8 +61,8 @@ The usage reports of LLMClients, Smarter API keys, Custom Domains, LLM tools, Ex
 :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`. Each of those apps declares its
 kind of resource, a :class:`~smarter.lib.reports.engine.usage.ResourceReportKind`, in its own ``reports`` package,
 and subclasses the engine's three views with it in its ``api/web/reports`` package; the engine builds the reports.
-To report on a new kind of resource, copy one of those two packages, e.g. ``smarter.apps.mcpclient.reports`` and
-``smarter.apps.mcpclient.api.web.reports``, and mount its urls under the app's ``reports/`` path.
+To report on a new kind of resource, copy one of those two packages, e.g. ``smarter.apps.backoffice.mcpclient.reports`` and
+``smarter.apps.backoffice.mcpclient.api.web.reports``, and mount its urls under the app's ``reports/`` path.
 
 .. automodule:: smarter.lib.reports.engine
     :members:
@@ -96,7 +96,7 @@ management command, and a test fails while the committed file is out of date.
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.management.commands.export_resource_usage_schema
+.. automodule:: smarter.apps.core.account.management.commands.export_resource_usage_schema
     :members:
     :undoc-members:
     :show-inheritance:

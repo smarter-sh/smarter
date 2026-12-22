@@ -13,24 +13,26 @@ from http import HTTPStatus
 from django.db.models import Model
 from django.test import Client, RequestFactory
 
-from smarter.apps.customdomain.api.web.reports.urls import (
-    CustomDomainReportsApiWebReverseNames,
+from smarter.apps.backoffice.llmtool.api.web.reports.urls import (
+    LLMToolReportsApiWebReverseNames,
 )
-from smarter.apps.llmclient.api.web.reports.urls import (
-    LLMClientReportsApiWebReverseNames,
-)
-from smarter.apps.llmtool.api.web.reports.urls import LLMToolReportsApiWebReverseNames
-from smarter.apps.mcpclient.api.web.reports.urls import (
+from smarter.apps.backoffice.mcpclient.api.web.reports.urls import (
     MCPClientReportsApiWebReverseNames,
 )
-from smarter.apps.vectorsearch.api.web.reports.urls import (
+from smarter.apps.backoffice.vectorsearch.api.web.reports.urls import (
     VectorsearchReportsApiWebReverseNames,
 )
-from smarter.apps.vectorstore.api.web.reports.urls import (
+from smarter.apps.backoffice.vectorstore.api.web.reports.urls import (
     VectorstoreReportsApiWebReverseNames,
 )
+from smarter.apps.core.customdomain.api.web.reports.urls import (
+    CustomDomainReportsApiWebReverseNames,
+)
+from smarter.apps.core.drf.api.web.reports.urls import ApiKeyReportsApiWebReverseNames
+from smarter.apps.frontoffice.llmclient.api.web.reports.urls import (
+    LLMClientReportsApiWebReverseNames,
+)
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.drf.api.web.reports.urls import ApiKeyReportsApiWebReverseNames
 from smarter.lib.reports.engine.contract import (
     ResourceHistoryPage,
     ResourceUsageReport,

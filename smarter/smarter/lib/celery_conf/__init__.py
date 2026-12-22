@@ -52,7 +52,7 @@ def set_result_backend(app: Celery) -> None:
     """
     Store task results in the broker's Redis, unless a result backend is configured.
 
-    The tool runner (``smarter.apps.llmtool.runner``) waits for the result of ``run_tool_call``, which the
+    The tool runner (``smarter.apps.backoffice.llmtool.runner``) waits for the result of ``run_tool_call``, which the
     tool worker returns. The broker's url, as the deployment sets it, e.g. with
     ``DJANGO_CELERY_BROKER_URL``, is read here, after the settings' overrides, so that the results go to
     the same Redis. ``CELERY_TASK_IGNORE_RESULT`` keeps every other task's result out of it.
@@ -177,7 +177,7 @@ worker_process_init.connect(hide_tool_calls_from_logs, weak=False)
 TOOL_WORKER_TASKS = ("smarter.apps.llmtool.tasks.run_tool_call",)
 """The names of the only tasks that the tool worker, ``smarter-worker-tools``, runs (ADR-038)."""
 
-TOOL_WORKER_TASK_PACKAGES = ("smarter.apps.llmtool",)
+TOOL_WORKER_TASK_PACKAGES = ("smarter.apps.backoffice.llmtool",)
 """The packages whose ``tasks`` modules the tool worker imports: those of :data:`TOOL_WORKER_TASKS`."""
 
 CELERY_BUILTIN_TASK_PREFIX = "celery."
@@ -373,13 +373,13 @@ def run_worker_startup_checks(**kwargs) -> None:
     (ADR-038) and its Redis user (ADR-030), then logs one line that sums them up, with the tasks it runs:
     :func:`restrict_worker_tasks`, connected before this, has already left only its own in the
     registry. Every other worker checks its database, cache and Kubernetes cluster. See
-    :mod:`smarter.apps.infrastructure.startup`.
+    :mod:`smarter.apps.core.infrastructure.startup`.
 
     :param kwargs: The signal's arguments, unused.
     :returns: None
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.infrastructure.startup import (
+    from smarter.apps.core.infrastructure.startup import (
         TOOL_WORKER_CHECKS,
         WORKER_CHECKS,
         log_tool_worker_readiness,

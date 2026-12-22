@@ -2,7 +2,7 @@ API View
 ========
 
 
-.. automodule:: smarter.apps.mcpclient.views.listview.api
+.. automodule:: smarter.apps.backoffice.mcpclient.views.listview.api
     :members:
     :undoc-members:
     :show-inheritance:

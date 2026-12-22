@@ -5,7 +5,7 @@ Smarter Vectorsearch is a Django application that provides a framework for execu
 semantic search queries against locally-hosted vector databases managed by
 :doc:`Smarter Vectorstore <smarter-vectorstore>`. It is fully integrated into the Smarter
 Framework, namely the
-:doc:`Smarter Application Manifest (SAM) <../smarter-framework/developer-reference/lib/drf/manifest>` yaml manifest-based API.
+:doc:`Smarter Application Manifest (SAM) <../smarter-framework/developer-reference/smarter-drf/manifest>` yaml manifest-based API.
 
 A Vectorsearch is a named, ownable configuration describing how to query a single
 :doc:`Vectorstore <smarter-vectorstore/models>`: which retrieval strategy to use
@@ -58,7 +58,7 @@ answer. Its one argument is a search query, which the model writes itself. A que
 documents can't help with costs no search, and a question that needs two searches can make both.
 
 When the model calls the tool, Smarter runs the Vectorsearch exactly as its REST api does, with
-:func:`~smarter.apps.vectorsearch.run.run_vectorsearch`: it refuses a disabled Vectorsearch, checks
+:func:`~smarter.apps.backoffice.vectorsearch.run.run_vectorsearch`: it refuses a disabled Vectorsearch, checks
 the Vectorsearch's budget, searches its Vectorstore with the Vectorsearch's search type, ``k``,
 score threshold, MMR settings and metadata filter, and returns the passages that it found, most
 similar first, each with its text, metadata and score. The model answers from them. An error, such

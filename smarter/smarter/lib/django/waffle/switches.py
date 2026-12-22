@@ -58,7 +58,7 @@ class SmarterWaffleSwitches:
     """Enables logging throughout the smarter.app.account namespace."""
 
     ACCOUNT_MIXIN_LOGGING = "log_account_mixin"
-    """Enables logging within the smarter.apps.account.mixins.AccountMixin class."""
+    """Enables logging within the smarter.apps.core.account.mixins.AccountMixin class."""
 
     API_LOGGING = "log_api"
     """Enables logging throughout the smarter.api namespace."""
@@ -94,7 +94,7 @@ class SmarterWaffleSwitches:
     """Enables logging throughout the smarter.app.llmclient namespace."""
 
     LLM_CLIENT_HELPER_LOGGING = "log_llmclienthelper"
-    """Enables logging within the smarter.apps.llmclient.model.LLMClientHelper class."""
+    """Enables logging within the smarter.apps.frontoffice.llmclient.model.LLMClientHelper class."""
 
     LLM_HOST_LOGGING = "log_llm_host"
     """Enables logging throughout the smarter.app.llmhost namespace."""
@@ -103,13 +103,13 @@ class SmarterWaffleSwitches:
     """Enables logging throughout the smarter.app.infrastructure namespace."""
 
     EXTENSION_LOGGING = "log_extension"
-    """Enables logging within the smarter.apps.llmtool.extension namespace."""
+    """Enables logging within the smarter.apps.backoffice.llmtool.extension namespace."""
 
     MCPCLIENT_LOGGING = "log_mcpclient"
-    """Enables logging within the smarter.apps.mcpclient namespace."""
+    """Enables logging within the smarter.apps.backoffice.mcpclient namespace."""
 
     MCPSERVER_LOGGING = "log_mcpserver"
-    """Enables logging within the smarter.apps.mcpserver namespace."""
+    """Enables logging within the smarter.apps.backoffice.mcpserver namespace."""
 
     ORCHESTRATOR = "log_orchestrator"
     """Enables logging within the smarter.apps.orchestror namespace."""
@@ -280,7 +280,7 @@ class SmarterWaffleSwitches:
         ),
         ACCOUNT_MIXIN_LOGGING: SmarterWaffleSwitch(
             name=ACCOUNT_MIXIN_LOGGING,
-            comment="Enables logging within the smarter.apps.account.mixins.AccountMixin class.",
+            comment="Enables logging within the smarter.apps.core.account.mixins.AccountMixin class.",
             default=False,
         ),
         API_LOGGING: SmarterWaffleSwitch(
@@ -345,7 +345,7 @@ class SmarterWaffleSwitches:
         ),
         EXTENSION_LOGGING: SmarterWaffleSwitch(
             name=EXTENSION_LOGGING,
-            comment="Enables logging throughout the smarter.apps.llmtool.extension namespace.",
+            comment="Enables logging throughout the smarter.apps.backoffice.llmtool.extension namespace.",
             default=True,
         ),
         MCPCLIENT_LOGGING: SmarterWaffleSwitch(
@@ -380,7 +380,7 @@ class SmarterWaffleSwitches:
         ),
         LLM_CLIENT_HELPER_LOGGING: SmarterWaffleSwitch(
             name=LLM_CLIENT_HELPER_LOGGING,
-            comment="Enables logging within the smarter.apps.llmclient.model.LLMClientHelper class.",
+            comment="Enables logging within the smarter.apps.frontoffice.llmclient.model.LLMClientHelper class.",
             default=False,
         ),
         CSRF_SUPPRESS_FOR_LLM_CLIENTS: SmarterWaffleSwitch(

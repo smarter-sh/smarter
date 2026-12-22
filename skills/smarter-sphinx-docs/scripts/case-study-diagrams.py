@@ -6,7 +6,7 @@ Usage: case-study-diagrams.py [output folder]   (default: the folder above, from
 
 Each exhibit is one function, named after its file. Edit it, run the script, and render the result to check it:
 rsvg-convert -w 1500 <svg> -o <scratchpad>/<name>.png. Most figures are Stackademy's, from its back office
-(smarter-sh/stackademy), and the doodle's are from smarter.apps.doodle: keep them true when either changes.
+(smarter-sh/stackademy), and the doodle's are from smarter.apps.frontoffice.doodle: keep them true when either changes.
 
 Every exhibit has the look of the Smarter presentation deck: a dark gradient with an orange glow at the bottom left
 and a purple one at the top right, Inter, a colored kicker over a short bold headline, translucent cards with tinted
@@ -331,7 +331,7 @@ def sharing():
         size=16,
         leading=22,
     )
-    source(svg, "Source: ADR-036, smarter.apps.account.utils.hierarchy.readable_account_ids().")
+    source(svg, "Source: ADR-036, smarter.apps.core.account.utils.hierarchy.readable_account_ids().")
     svg.save("sharing")
 
 
@@ -411,7 +411,7 @@ def org_as_code():
         curve(svg, 735, 415, 780, row_y + 31)
     source(
         svg,
-        "Source: smarter-sh/stackademy; smarter.apps.account.repositories.owners. owners.yaml is generated from the back office.",
+        "Source: smarter-sh/stackademy; smarter.apps.backoffice.api.repositories.owners. owners.yaml is generated from the back office.",
     )
     svg.save("org-as-code")
 
@@ -816,7 +816,7 @@ def board_pack_run():
     )
     source(
         svg,
-        "Source: ADR-037; smarter.apps.orchestrator.runtime; data/manifests/departments/executive/orchestrators/ in smarter-sh/stackademy.",
+        "Source: ADR-037; smarter.apps.backoffice.orchestrator.runtime; data/manifests/departments/executive/orchestrators/ in smarter-sh/stackademy.",
     )
     svg.save("board-pack-run")
 
@@ -895,7 +895,7 @@ def strategies():
     arrow(svg, f"M{cx + 20},{top + 136} C{cx + 50},{top + 160} {cx + 64},{top + 180} {cx + 66},{top + 210}")
     text(svg, cx, top + 296, '{"next": "A", "message": ...}', size=12, fill=INK3, family=MONO, anchor="middle")
     text(svg, cx, top + 318, '{"done": true, "result": ...}', size=12, fill=INK3, family=MONO, anchor="middle")
-    source(svg, "Source: ADR-037, items 7 and 8; smarter.apps.orchestrator.runtime, STRATEGY_RUNNERS.")
+    source(svg, "Source: ADR-037, items 7 and 8; smarter.apps.backoffice.orchestrator.runtime, STRATEGY_RUNNERS.")
     svg.save("strategies")
 
 
@@ -1051,7 +1051,7 @@ def shadow_ai_proxy():
         size=15,
         leading=22,
     )
-    source(svg, "Source: smarter.apps.proxy and docs/source/smarter-resources/smarter-proxy.rst.")
+    source(svg, "Source: smarter.apps.backoffice.proxy and docs/source/smarter-resources/smarter-proxy.rst.")
     svg.save("shadow-ai-proxy")
 
 
@@ -1177,7 +1177,7 @@ def doodle_pipeline():
 
     # the two lanes
     for x, y, label, sub, color in (
-        (left, 210, "Python and Django", "smarter.apps.doodle", BLUE),
+        (left, 210, "Python and Django", "smarter.apps.frontoffice.doodle", BLUE),
         (right, 374, "Smarter AI resources", "YAML manifests", PURPLE),
     ):
         text(svg, x + 2, y, label, size=15, weight=700, fill=color, spacing="1.4")
@@ -1294,7 +1294,7 @@ def doodle_pipeline():
     text(svg, right + 28, top + 82, "worse than the plain scene can reach the page.", size=16, fill=INK2)
     source(
         svg,
-        "Source: smarter.apps.doodle; smarter/ in smarter-sh/example-manifests. The sign-in page shows Japan's Culture Day.",
+        "Source: smarter.apps.frontoffice.doodle; smarter/ in smarter-sh/example-manifests. The sign-in page shows Japan's Culture Day.",
     )
     svg.save("doodle-pipeline")
 

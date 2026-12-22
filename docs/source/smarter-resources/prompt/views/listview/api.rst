@@ -1,7 +1,7 @@
 Prompt Listview API
 =======================
 
-.. automodule:: smarter.apps.prompt.views.listview.api
+.. automodule:: smarter.apps.backoffice.prompt.views.listview.api
    :members:
    :undoc-members:
    :show-inheritance:

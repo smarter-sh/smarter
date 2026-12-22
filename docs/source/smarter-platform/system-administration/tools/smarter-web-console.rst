@@ -50,7 +50,7 @@ deployments. The platform's worker reads the channel every five minutes with the
 which the web server itself never holds, when ``SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL`` names it,
 and the bot has the scopes ``channels:history`` and ``channels:read``. A widget with nothing to show,
 for example on a platform without a Slack channel, is hidden. See
-:mod:`smarter.apps.dashboard.community`.
+:mod:`smarter.apps.backoffice.dashboard.community`.
 
 The dashboard's search box finds resources of every kind at once, among those that you may read. Type
 text to find resources whose name or description contains it, or that have that tag;
@@ -182,7 +182,7 @@ skipped or failed. For a manifest that failed or was skipped, it shows why, what
 the file on GitHub, at the commit that was applied, so that you can fix it and apply the repository again: applying
 is idempotent, and updates what exists. The repository's ``scripts/`` never run from the console, the folders that
 its ``owners.yaml`` gives to other users are skipped, and no LLMClient is deployed. You can apply 20 repositories a
-day, one at a time. See :mod:`smarter.apps.account.repositories.apply`.
+day, one at a time. See :mod:`smarter.apps.backoffice.api.repositories.apply`.
 
 .. raw:: html
 

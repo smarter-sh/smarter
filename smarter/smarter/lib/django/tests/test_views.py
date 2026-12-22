@@ -8,7 +8,7 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.views import (
     SmarterAdminWebView,
@@ -103,7 +103,9 @@ class TestSmarterViews(TestAccountMixin):
     def test_get_to_a_post_only_web_api_is_not_allowed(self):
         """A signed-in GET to the Proxy list's delete api, which only answers POST, receives 405 (issue #963)."""
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.proxy.views.listview.api import ProxyListApiDeleteView
+        from smarter.apps.backoffice.proxy.views.listview.api import (
+            ProxyListApiDeleteView,
+        )
 
         request = self.request("/api/web/proxy/delete/1/", user=self.admin_user)
         with self.assertNoLogs(level="ERROR"):

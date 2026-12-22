@@ -231,7 +231,7 @@ class SmarterPodCapabilities:
     """
     Read the newest messages of the platform's Slack channel, for the dashboard's Latest Runtime Activity widget: the worker.
 
-    Celery Beat sends :func:`smarter.apps.dashboard.tasks.community.refresh_slack_activity` to the worker, which
+    Celery Beat sends :func:`smarter.apps.backoffice.dashboard.tasks.community.refresh_slack_activity` to the worker, which
     caches them. The app reads that cache, and never holds the Slack bot token.
     """
 

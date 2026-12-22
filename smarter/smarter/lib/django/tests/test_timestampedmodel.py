@@ -4,8 +4,8 @@
 import datetime
 from unittest.mock import patch
 
-from smarter.apps.account.models import Account
-from smarter.apps.account.tests.test_account_mixin import TestAccountMixin
+from smarter.apps.core.account.models import Account
+from smarter.apps.core.account.tests.test_account_mixin import TestAccountMixin
 from smarter.common.exceptions import SmarterValueError
 
 # our stuff

@@ -1,0 +1,162 @@
+"""
+Journal and charge an LLM provider call that a resource makes for itself, outside a prompt.
+
+A Guardrail's LLM judge and an Orchestrator's semantic router call an LLM provider on their own account, with no
+LLMClient between them and it. Such a call costs what any other call costs, so it gets a journal entry of its own,
+and is charged to everything that pays for it. A Proxy, which journals its requests itself, charges them here too.
+
+.. code-block:: python
+
+    journal_key = journal_model_call(
+        sender=charge_guardrail_usage,
+        thing=SmarterJournalThings.GUARDRAIL,
+        resource_locator=guardrail.record_locator,
+        user_id=user_profile.user_id,
+        request={"provider": "openai", "model": "gpt-6-luna"},
+        response={"usage": token_usage_document(40, 6, 46)},
+    )
+    charge_model_call(locators, 40, 6, 46, provider="openai", model="gpt-6-luna", journal_key=journal_key)
+"""
+
+from collections.abc import Iterable
+from http import HTTPStatus
+from typing import Optional
+
+from django.utils import timezone
+
+from smarter.apps.core.account.models import ChargeTypes
+from smarter.apps.core.journal.context import journal_is_enabled, new_journal_key
+from smarter.apps.core.journal.enum import (
+    SmarterJournalCliCommands,
+    SmarterJournalThings,
+)
+from smarter.apps.core.journal.signals import journal_entry_failed
+from smarter.apps.core.journal.tasks.entries import SAMJournalEntryRecord
+from smarter.apps.core.journal.tasks.queue import queue_journal_entry
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.typing import SmarterDictType
+
+logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
+
+
+def token_usage_document(prompt_tokens: int, completion_tokens: int, total_tokens: int) -> SmarterDictType:
+    """
+    Return a call's token usage, as a journal entry's response holds it.
+
+    :param prompt_tokens: The prompt's tokens.
+    :param completion_tokens: The completion's tokens; none for embeddings.
+    :param total_tokens: All of the tokens.
+    :returns: The counts, with camelCase keys.
+    """
+    return {
+        "promptTokens": prompt_tokens,
+        "completionTokens": completion_tokens,
+        "totalTokens": total_tokens,
+    }
+
+
+def journal_model_call(
+    *,
+    sender: object,
+    thing: SmarterJournalThings,
+    resource_locator: str,
+    user_id: Optional[int],
+    request: SmarterDictType,
+    response: SmarterDictType,
+    api_key_locator: str = "",
+) -> Optional[str]:
+    """
+    Queue the journal entry of one LLM provider call that a resource made for itself.
+
+    Its command is ``prompt``. Nothing is journaled while the ``ENABLE_JOURNAL`` switch is off. A failure sends
+    :data:`~smarter.apps.core.journal.signals.journal_entry_failed`, and is never raised.
+
+    :param sender: The function that made the call, as the sender of ``journal_entry_failed``.
+    :param thing: The kind of the resource that made the call.
+    :param resource_locator: The record locator of the resource that made the call.
+    :param user_id: The id of the user whose request led to the call, or None.
+    :param request: What was called, e.g. the provider and the model. Never the text that was sent.
+    :param response: What came back, e.g. the usage.
+    :param api_key_locator: The record locator of the Smarter API key that sent the request, or empty.
+    :returns: The entry's key, which the call's charges carry, or None if nothing was journaled.
+    """
+    if not journal_is_enabled():
+        return None
+    command = SmarterJournalCliCommands.PROMPT.value
+    status = HTTPStatus.OK.value
+    # pylint: disable=broad-exception-caught
+    try:
+        record = SAMJournalEntryRecord(
+            key=new_journal_key(),
+            resource_locator=resource_locator,
+            api_key_locator=api_key_locator,
+            created_at=timezone.now(),
+            user_id=user_id,
+            thing=thing.value,
+            command=command,
+            status_code=status,
+            request=request,
+            response=response,
+        )
+        queue_journal_entry(record)
+    except Exception as e:
+        # logged by smarter.apps.core.journal.receivers.journal_entry_failed_receiver().
+        journal_entry_failed.send(
+            sender=sender,
+            user=user_id,
+            thing=thing.value,
+            command=command,
+            status=status,
+            request=None,
+            response=response,
+            error=e,
+        )
+        return None
+    return record.key
+
+
+def charge_model_call(
+    resource_locators: Iterable[str],
+    prompt_tokens: int,
+    completion_tokens: int,
+    total_tokens: int,
+    *,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    journal_key: Optional[str] = None,
+) -> None:
+    """
+    Charge one LLM provider call's tokens to each of the resources that pay for it.
+
+    The charges are created by a Celery task. A failure is logged, and never fails the request.
+
+    :param resource_locators: The record locators of the resources.
+    :param prompt_tokens: The prompt's tokens.
+    :param completion_tokens: The completion's tokens; none for embeddings.
+    :param total_tokens: All of the tokens.
+    :param provider: The Provider's name, to price the tokens.
+    :param model: The model, to price the tokens.
+    :param journal_key: The key of the call's journal entry, or None while the journal is off.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.core.account.tasks.queue import queue_create_charge
+
+    for resource_locator in resource_locators:
+        # pylint: disable=broad-except
+        try:
+            queue_create_charge(
+                resource_locator,
+                ChargeTypes.PROMPT_COMPLETION.value,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+                provider=provider,
+                model=model,
+                journal_key=journal_key,
+            )
+        except Exception as e:
+            logger.error("failed to charge %s: %s", resource_locator, e)
+
+
+__all__ = ["charge_model_call", "journal_model_call", "token_usage_document"]

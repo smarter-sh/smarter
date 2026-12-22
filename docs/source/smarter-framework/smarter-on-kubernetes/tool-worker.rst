@@ -28,13 +28,13 @@ apart, in the Extension worker, ``smarter-worker-extensions`` (issue #1077):
 
 - the app sends each Extension's call to its own queue, ``extensions_celery_task_queue``
   (``SMARTER_APP_EXTENSIONS_TASKS_CELERY_TASK_QUEUE``), and every other kind to ``tools_celery_task_queue``
-  (``queue_for_kind`` in :mod:`smarter.apps.llmtool.runner`);
+  (``queue_for_kind`` in :mod:`smarter.apps.backoffice.llmtool.runner`);
 - each call runs in a process of its own (``--max-tasks-per-child=1``), forked from the worker's loaded
   parent and discarded after the call, so nothing an Extension leaves behind reaches a later call;
 - its Redis user is ``extensions``, which reaches only its own queue, the results and Extensions' archives:
   not the tools queue, where API, SQL and MCP calls wait;
 - it also imports an Extension when an administrator installs it, to list its tools for the app, which saves
-  them and so never imports the code itself (:mod:`smarter.apps.llmtool.extension.inspection`);
+  them and so never imports the code itself (:mod:`smarter.apps.backoffice.llmtool.extension.inspection`);
 - each worker refuses a call of the other's kind, which only something other than the app could have put on
   its queue, e.g. an Extension that pushes an API call onto the Extensions queue.
 
@@ -109,7 +109,7 @@ tool worker doesn't declare its queue, which would write kombu's routing set (th
 runs without remote control, mingle, gossip or heartbeats.
 
 When it starts, the tool worker checks this itself (``check_tool_worker_redis`` in
-:mod:`smarter.apps.infrastructure.startup`): it reads its own queue, then tries each read that its user
+:mod:`smarter.apps.core.infrastructure.startup`): it reads its own queue, then tries each read that its user
 must be refused, and logs one line per read, INFO when it is refused and ERROR when it isn't. The ACL's
 rules are in the Helm chart's ``values.yaml``; docker-compose's Redis has the same, which a test keeps
 in step. ``make redis-chart-check`` starts the chart's Redis the way its pod does, from the rendered

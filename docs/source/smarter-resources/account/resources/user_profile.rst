@@ -7,4 +7,4 @@ A UserProfile represents the unique user-account relationship within the Smarter
 Technical References
 --------------------
 
-- Django ORM Model: :py:class:`smarter.apps.account.models.UserProfile`
+- Django ORM Model: :py:class:`smarter.apps.core.account.models.UserProfile`

@@ -1,7 +1,7 @@
 Detail View
 ==============
 
-.. automodule:: smarter.apps.vectorsearch.views.detailview
+.. automodule:: smarter.apps.backoffice.vectorsearch.views.detailview
     :members:
     :undoc-members:
     :show-inheritance:

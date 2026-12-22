@@ -1,7 +1,7 @@
 Passthrough Service
 ===================
 
-.. automodule:: smarter.apps.proxy.services
+.. automodule:: smarter.apps.backoffice.proxy.services
     :members:
     :undoc-members:
     :show-inheritance:

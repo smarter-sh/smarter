@@ -46,7 +46,7 @@ def assert_console_page(testcase, url: str) -> None:
     :param url: The page's url.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.dashboard.views.console_app import ConsoleAppView
+    from smarter.apps.core.platform.console.app import ConsoleAppView
 
     view_class = resolve(url).func.view_class  # type: ignore[attr-defined]
     testcase.assertTrue(issubclass(view_class, ConsoleAppView), view_class)
@@ -67,7 +67,9 @@ def resource_api_url(record_locator: str) -> str:
     # pylint: disable=import-outside-toplevel
     from django.urls import reverse as django_reverse
 
-    from smarter.apps.dashboard.views.views.api.urls import DashboardApiReverseNames
+    from smarter.apps.backoffice.dashboard.views.views.api.urls import (
+        DashboardApiReverseNames,
+    )
 
     name = f"{DashboardApiReverseNames.namespace}:{DashboardApiReverseNames.resource_detail_by_locator}"
     return django_reverse(name, kwargs={"record_locator": record_locator})

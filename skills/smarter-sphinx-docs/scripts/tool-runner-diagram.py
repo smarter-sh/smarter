@@ -8,7 +8,7 @@ Usage: tool-runner-diagram.py [output folder]   (default: docs/source/_static, f
   the tool runner as a serializable ToolCall, executed by its kind's executor without the database, in the app
   or, through Redis, in the tool worker, and returned as a ToolCallResult.
 
-It describes smarter.apps.llmtool.runner, and the tools that go through it (TOOL_EXECUTORS): keep it true when
+It describes smarter.apps.backoffice.llmtool.runner, and the tools that go through it (TOOL_EXECUTORS): keep it true when
 a kind of tool moves behind the runner, or the runners change (ADR-038). Edit the function, run the
 script, and render the result to check it: rsvg-convert -w 1875 <svg> -o <scratchpad>/tool-runner.png.
 

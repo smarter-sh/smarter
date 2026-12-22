@@ -13,12 +13,12 @@ The Django app behind :doc:`visitor profiles </smarter-resources/smarter-llmclie
    personalization
    tasks
 
-.. automodule:: smarter.apps.visitor
+.. automodule:: smarter.apps.backoffice.visitor
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.admin
+.. automodule:: smarter.apps.backoffice.visitor.admin
     :members:
     :undoc-members:
     :show-inheritance:

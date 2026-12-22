@@ -1,7 +1,7 @@
 Dashboard Receivers
 ===================
 
-.. automodule:: smarter.apps.dashboard.receivers
+.. automodule:: smarter.apps.backoffice.dashboard.receivers
     :members:
     :undoc-members:
     :show-inheritance:

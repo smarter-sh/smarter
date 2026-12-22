@@ -9,7 +9,7 @@
 <text x="48" y="116" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="46" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-1.2">Code sets the menu. AI makes the call.</text>
 <text x="50" y="154" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Python plans, gathers and checks. Smarter AI resources choose, judge and draw. A person approves new art.</text>
 <text x="52" y="210" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15" font-weight="700" fill="#4FA3FF" text-anchor="start" letter-spacing="1.4">Python and Django</text>
-<text x="540" y="210" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#8D8FA0" text-anchor="end">smarter.apps.doodle</text>
+<text x="540" y="210" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#8D8FA0" text-anchor="end">smarter.apps.frontoffice.doodle</text>
 <text x="612" y="374" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15" font-weight="700" fill="#A78BFA" text-anchor="start" letter-spacing="1.4">Smarter AI resources</text>
 <text x="1100" y="374" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#8D8FA0" text-anchor="end">YAML manifests</text>
 <rect x="50" y="236" width="490" height="104" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
@@ -221,5 +221,5 @@
 <text x="638" y="272" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="400" fill="#C9CAD3" text-anchor="start">Any refusal or failure, at any step, keeps</text>
 <text x="638" y="295" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="400" fill="#C9CAD3" text-anchor="start">the doodle that the calendar planned. Nothing</text>
 <text x="638" y="318" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="400" fill="#C9CAD3" text-anchor="start">worse than the plain scene can reach the page.</text>
-<text x="50" y="988" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: smarter.apps.doodle; smarter/ in smarter-sh/example-manifests. The sign-in page shows Japan's Culture Day.</text>
+<text x="50" y="988" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: smarter.apps.frontoffice.doodle; smarter/ in smarter-sh/example-manifests. The sign-in page shows Japan's Culture Day.</text>
 </svg>

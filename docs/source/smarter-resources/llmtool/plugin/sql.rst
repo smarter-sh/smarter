@@ -16,13 +16,13 @@ For a full example, see the ``stackademy_sql`` plugin in :doc:`the Stackademy ma
 Technical References
 --------------------
 
-- Class Reference: :py:class:`smarter.apps.llmtool.plugin.sql.SqlPlugin`
-- Django ORM Model: :py:class:`smarter.apps.llmtool.models.PluginDataSql`
+- Class Reference: :py:class:`smarter.apps.backoffice.llmtool.plugin.sql.SqlPlugin`
+- Django ORM Model: :py:class:`smarter.apps.backoffice.llmtool.models.PluginDataSql`
 - :doc:`SAM Broker <../sam/brokers/sql-plugin>`
 - :doc:`SAM Pydantic Class Reference <../sam/models/sql-plugin>`
 
 
-.. automodule:: smarter.apps.llmtool.plugin.sql
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.sql
    :members:
    :undoc-members:
    :inherited-members:

@@ -50,10 +50,10 @@ design flaw to fix, not a special case.
 
 Copy the newest, most complete examples:
 
-- `smarter/smarter/apps/guardrail/`: a whole app built around one kind.
-- `smarter/smarter/apps/llmclient/` **CustomDomain**: a second kind added to an
+- `smarter/smarter/apps/backoffice/guardrail/`: a whole app built around one kind.
+- `smarter/smarter/apps/frontoffice/llmclient/` **CustomDomain**: a second kind added to an
   existing app, with verification status driven by a Celery task.
-- `smarter/smarter/apps/secret/`: a small, simple kind.
+- `smarter/smarter/apps/core/secret/`: a small, simple kind.
 
 ## Checklist for a new kind
 
@@ -72,21 +72,23 @@ summary:
    - release smarter-types, then raise its version in the platform's
      `requirements/in/base.in` and the SDK's `pyproject.toml`.
 
-   Then, in the platform: a `lib/journal` migration for the changed choices,
+   Then, in the platform: an `apps/core/journal` migration for the changed choices,
    the kind's icon in `SAM_KIND_ICONS` in
-   `smarter/smarter/apps/api/v1/manifests/enum.py`, and the kind's `const.py`,
+   `smarter/smarter/apps/core/platform/sam/kinds.py`, and the kind's `const.py`,
    `MANIFEST_KIND = SAMKinds.<NAME>.value`.
 
 2. **Manifest models**: `<app>/manifest/models/<kind>/{const,metadata,spec,status,model}.py`.
-3. **Broker**: `<app>/manifest/brokers/<kind>.py`, registered in
-   `smarter/smarter/apps/api/v1/cli/brokers.py`. Add the kind to the user
-   broker's dependency list in `smarter/smarter/apps/account/manifest/brokers/user.py`,
-   so that deleting a user accounts for it. Its `get()` passes its queryset
+3. **Broker**: `<app>/manifest/brokers/<kind>.py`, registered in its app's
+   `AppConfig.sam_brokers` (`{SAMKinds.<NAME>.value: "<dotted path of the broker class>"}`), which
+   `smarter.apps.core.platform.sam.registry` reads; a kind that no app registers fails the
+   system check `smarter.E001`. Every registered kind whose model is a `MetaDataWithOwnershipModel`
+   is in the user broker's dependencies (`account.manifest.brokers.owned.owned_models()`), so that
+   deleting a user accounts for it. Its `get()` passes its queryset
    through `self.filter_by_annotation_selector(queryset, kwargs)`, before it
    slices it, so that `?annotation=` works for the kind
    (`test_every_kind_applies_the_selector` checks every kind). Annotations are
    a map of strings (`MetaDataModel.annotations`, rows of
-   `smarter.lib.annotation.models.Annotation`): pass the model's map to the
+   `smarter.apps.core.annotation.models.Annotation`): pass the model's map to the
    metadata model as is, with no list handling.
 4. **Model and migration**: a `MetaDataWithOwnershipModel` subclass, plus a
    migration (see `smarter-migrations`).
@@ -109,7 +111,7 @@ summary:
    repository with `load_from_github`, in `SAMKinds.apply_order()`, so give the
    kind its place there. See `smarter-management-commands`.
 10. **Dashboard counts** (if the dashboard shows them):
-    `smarter/smarter/apps/dashboard/views/views/api/my_resources.py`.
+    `smarter/smarter/apps/backoffice/dashboard/views/views/api/my_resources.py`.
 11. **Sphinx page**: `docs/source/smarter-resources/smarter-<kind>.rst`, plus the
     toctree in `docs/source/smarter-resources.rst` and the autodoc pages. See
     `smarter-sphinx-docs`.

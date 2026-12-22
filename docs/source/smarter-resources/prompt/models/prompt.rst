@@ -1,7 +1,7 @@
 Prompt
 ======================
 
-.. automodule:: smarter.apps.prompt.models.prompt
+.. automodule:: smarter.apps.backoffice.prompt.models.prompt
     :members:
     :undoc-members:
     :show-inheritance:

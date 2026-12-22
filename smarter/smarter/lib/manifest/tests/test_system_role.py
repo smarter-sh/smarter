@@ -4,11 +4,11 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from smarter.apps.llmclient.manifest.models.llmclient.spec import (
-    SAMLLMClientSpecConfigPrompt,
-)
-from smarter.apps.llmtool.manifest.models.common.plugin.spec import (
+from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
     SAMPluginCommonSpecPrompt,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
+    SAMLLMClientSpecConfigPrompt,
 )
 from smarter.lib.manifest import system_role
 from smarter.lib.manifest.system_role import (

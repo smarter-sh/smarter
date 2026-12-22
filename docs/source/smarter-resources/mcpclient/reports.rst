@@ -5,12 +5,12 @@ The usage reports of an MCP Client: see :doc:`/smarter-platform/system-administr
 They are built by the common report engine, :doc:`/smarter-framework/developer-reference/lib/reports`, from the
 kind of resource that this module declares.
 
-.. automodule:: smarter.apps.mcpclient.reports
+.. automodule:: smarter.apps.backoffice.mcpclient.reports
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.mcpclient.reports.usage
+.. automodule:: smarter.apps.backoffice.mcpclient.reports.usage
     :members:
     :undoc-members:
     :show-inheritance:
@@ -20,17 +20,17 @@ The web console api
 
 The views of the MCP Clients' summary, usage reports and histories, and their urls.
 
-.. automodule:: smarter.apps.mcpclient.api.web.reports
+.. automodule:: smarter.apps.backoffice.mcpclient.api.web.reports
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.mcpclient.api.web.reports.views
+.. automodule:: smarter.apps.backoffice.mcpclient.api.web.reports.views
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.mcpclient.api.web.reports.urls
+.. automodule:: smarter.apps.backoffice.mcpclient.api.web.reports.urls
     :members:
     :undoc-members:
     :show-inheritance:

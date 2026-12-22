@@ -67,7 +67,7 @@ Each client is tracked independently using cache keys in the format:
    rejected_host_throttle:<client_ip>
 
 The second counts the requests for a host that Smarter doesn't serve, which
-:class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware`
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`
 rejects before this middleware runs: see
 :meth:`SmarterBlockExcessive404Middleware.throttle_rejected_request`. The two
 are separate, so that a scanner of unknown hosts never blocks the ordinary
@@ -310,7 +310,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         """
         Count a request for a host that Smarter doesn't serve, and answer it with a ``403`` after ``THROTTLE_LIMIT``.
 
-        :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` comes before this middleware,
+        :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` comes before this middleware,
         and rejects such a request with a 400, whatever its path. A real user almost never sends one, so every one
         counts (issue #1311), in a counter of its own: only the client's requests for hosts that Smarter doesn't
         serve are blocked, never the ordinary requests of the users who share its address (issue #1280).

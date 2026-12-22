@@ -1,7 +1,7 @@
 Utils
 ======
 
-.. automodule:: smarter.apps.provider.utils
+.. automodule:: smarter.apps.backoffice.provider.utils
     :members:
     :undoc-members:
     :show-inheritance:

@@ -18,24 +18,24 @@ Tools and Extensibility
        Smarter runs it and returns the result, and the LLM answers from it. Extension tools are
        loaded by ``handle_extensions()`` beside the MCP clients' tools, and dispatched by
        ``process_tool_call()``. :doc:`/smarter-resources/llmtool/how-tools-work`.
-     - `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
+     - `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/openai_compatible_harness>`__
    * - Plugins and Extensions
      - Two ways to add a tool, for two kinds of people. A Plugin is a SAM manifest that
        configures one of six built-in tool patterns; an Extension is a Python package that a
        platform superuser installs at run time. :doc:`/smarter-framework/extensibility` compares
        them line by line.
-     - `apps/llmtool/plugin/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/plugin>`__,
-       `apps/llmtool/extension/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__
+     - `apps/backoffice/llmtool/plugin/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/plugin>`__,
+       `apps/backoffice/llmtool/extension/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__
    * - The framework's map
      - The package's module docstring lists each module and what it is for: the manifest, the
        archive, the protocol, settings, the loader, inspection, the installer, the toolkit and the
        registry.
-     - `extension/__init__.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/__init__.py>`__
+     - `extension/__init__.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/__init__.py>`__
    * - The models
      - ``Extension``, ``ExtensionVersion`` (each version's archive is stored in the database),
        ``ExtensionSetting`` and ``ExtensionResource``. An Extension is available to every account,
        or to listed ones.
-     - `models/extension.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/models/extension.py>`__
+     - `models/extension.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/models/extension.py>`__
    * - Listing an Extension
      - An LLMClient lists Extensions by slug in ``spec.extensions``. The built-in weather
        LLMClient's system prompt names the tool exactly as the LLM sees it,
@@ -66,7 +66,7 @@ The Official Extensions
        written for the administrator who decides whether to install it. The platform renders it
        with raw HTML and file inclusion disabled.
      - `weather/__init__.py <https://github.com/smarter-sh/smarter-extension-weather/blob/main/weather/__init__.py>`__,
-       `extension/docs.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/docs.py>`__
+       `extension/docs.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/docs.py>`__
    * - Untrusted input
      - The calculator never calls ``eval()``. It parses the LLM's expression with ``ast`` and
        evaluates only the nodes it allows, with a cap on exponents so that ``9**9**9`` cannot
@@ -80,7 +80,7 @@ The Official Extensions
      - The framework's own test Extensions: ``echo``, whose tools succeed, fail, refuse, time out
        and return non-JSON, with a secret setting, a waffle switch and a SAM manifest;
        ``broken``, which does not import; ``incompatible``; and ``spy``, which looks for credentials.
-     - `tests/data/extensions/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension/tests/data/extensions>`__
+     - `tests/data/extensions/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension/tests/data/extensions>`__
 
 Writing an Extension
 ~~~~~~~~~~~~~~~~~~~~
@@ -98,41 +98,41 @@ Writing an Extension
        platform's installed libraries and never installed, and ``compatibility_problems()``
        explains every unmet Python, Smarter or library requirement.
        :doc:`/smarter-framework/extensions/pyproject-reference`.
-     - `extension/manifest.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/manifest.py>`__
+     - `extension/manifest.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/manifest.py>`__
    * - The tool protocol
      - A tool is a class with a ``name``, a Pydantic ``arguments_model`` and a ``call()``
        method. Its docstring is its description for the LLM, and its arguments model's JSON
        Schema is its parameters, so the definition offered to the LLM can never disagree with the
        validation. ``problems()`` explains why a class is not a valid tool.
        :doc:`/adr/031-pydantic-over-json`.
-     - `extension/protocol.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/protocol.py>`__
+     - `extension/protocol.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/protocol.py>`__
    * - Running a tool
      - ``ExtensionToolkit`` names each tool ``ext_<slug>_<tool>``, and sends each call to the
        sandbox, which validates the LLM's arguments, runs the call in a thread with the manifest's
        timeout, and checks that the result is JSON. Invalid arguments, exceptions, timeouts and ``ExtensionToolError`` are
        returned to the LLM as ``{"error": ...}`` rather than failing the prompt, and a broken
        Extension is skipped and reported.
-     - `extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/toolkit.py>`__
+     - `extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit.py>`__
    * - Settings and secrets
      - Settings are declared in ``pyproject.toml`` and configured by a superuser. Values are
        coerced to their declared types, and a ``secret`` setting is a Smarter Secret, encrypted at
        rest, that reaches the tool as a ``SecretStr``, read at call time and never cached.
-     - `extension/settings.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/settings.py>`__
+     - `extension/settings.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/settings.py>`__
    * - The sandbox
      - The app never imports an Extension. The Extension worker, which holds no credentials, imports it
        to list its tools, whose definitions the app checks and saves.
        :doc:`/smarter-framework/extensions/lifecycle`.
-     - `extension/inspection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/inspection.py>`__
+     - `extension/inspection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/inspection.py>`__
    * - Switches and resources
      - Waffle switches declared in ``pyproject.toml`` are created as ``ext_<slug>_<name>``, and
        SAM manifests in the package's ``manifests/`` folder are applied through the real brokers.
        Each is recorded, so that uninstalling deletes exactly what the Extension created.
-     - `extension/resources.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/resources.py>`__
+     - `extension/resources.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/resources.py>`__
    * - Testing helpers
      - ``tool_context()`` and ``call_tool()`` let an Extension's tests call its tools as the
        platform does, without installing the Extension, the database or an LLM, while letting
        unexpected exceptions reach the test. :doc:`/smarter-framework/extensions/testing`.
-     - `extension/testing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/testing.py>`__,
+     - `extension/testing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/testing.py>`__,
        `tests/test_tools.py <https://github.com/smarter-sh/smarter-extension-weather/blob/main/tests/test_tools.py>`__
        (weather)
    * - Management commands
@@ -140,7 +140,7 @@ Writing an Extension
        ``package_extension``, ``test_extension``, ``install_extension``,
        ``uninstall_extension`` and ``install_official_extensions`` cover the rest of a developer's
        loop.
-     - `management/commands/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/management/commands>`__
+     - `management/commands/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/management/commands>`__
 
 Installing, Loading and Publishing
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -156,23 +156,23 @@ Installing, Loading and Publishing
      - A zip file, validated without importing it: at most 10 MB, 50 MB expanded and 2,000
        files, with no links or paths that leave its directory. ``build_archive()`` fixes every
        timestamp, so the same source always builds the same sha256.
-     - `extension/archive.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/archive.py>`__
+     - `extension/archive.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/archive.py>`__
    * - The installer
      - The one place where an Extension's state changes: install, update, roll back, configure,
        enable, disable and uninstall. The web console, the management commands and the registry
        client all go through it.
-     - `extension/installer.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/installer.py>`__
+     - `extension/installer.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/installer.py>`__
    * - Loading code at run time
      - Each process extracts a version's archive once, atomically by rename, and imports it under
        a name unique to its version and sha256, so an update loads beside the old version instead
        of reloading modules. This is why an Extension's modules use relative imports.
-     - `extension/loader.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/loader.py>`__
+     - `extension/loader.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/loader.py>`__
    * - The registry
      - A public GitHub repository whose CI validates each submission, builds an index, and signs
        it with an Ed25519 key. Platforms verify the signature on every read, through the hardened
        HTTP client, and check every archive against the signed sha256.
        :doc:`/smarter-framework/extensions/publishing`.
-     - `extension/registry.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/registry.py>`__,
+     - `extension/registry.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/registry.py>`__,
        `extensions-registry <https://github.com/smarter-sh/extensions-registry>`__:
        `scripts/validate.py <https://github.com/smarter-sh/extensions-registry/blob/main/scripts/validate.py>`__,
        `scripts/build_index.py <https://github.com/smarter-sh/extensions-registry/blob/main/scripts/build_index.py>`__,
@@ -189,14 +189,14 @@ Installing, Loading and Publishing
      - Superusers browse the registry, install, upload, configure, enable, update, roll back and
        uninstall on two React pages, whose api is typed by Pydantic models exported as a JSON
        Schema. :doc:`/smarter-platform/system-administration/llm-providers-and-extensions/extensions`.
-     - `extension/views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/views.py>`__,
-       `extension/contract.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/contract.py>`__,
+     - `extension/views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/views.py>`__,
+       `extension/contract.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/contract.py>`__,
        `smarter-extension-console/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-extension-console>`__
    * - Observability
      - Eight signals, from ``extension_installed`` to ``extension_tool_failed``, feed Smarter's
        logs, progress messages and history. The ``log_extension`` waffle switch turns on the
        framework's logging.
-     - `apps/llmtool/signals/extension.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/signals/extension.py>`__
+     - `apps/backoffice/llmtool/signals/extension.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/signals/extension.py>`__
 
 Extensions in the History
 ~~~~~~~~~~~~~~~~~~~~~~~~~

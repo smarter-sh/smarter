@@ -7,15 +7,15 @@ carry the key of its journal entry (``journal_key``). The usage reports of
 :doc:`Providers </smarter-resources/provider/reports>` and :doc:`Proxies </smarter-resources/proxy/reports>` start
 from a resource's own charges, and read the user, the account, the Smarter API key and the LLMClient, Proxy or
 Guardrail of each one from its siblings, the charges with the same key. Their totals over all time also count the
-hourly :class:`~smarter.apps.account.models.AggregatedCharges`. See
+hourly :class:`~smarter.apps.core.account.models.AggregatedCharges`. See
 :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`.
 
-.. automodule:: smarter.apps.account.reports
+.. automodule:: smarter.apps.core.account.reports
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.reports.charges
+.. automodule:: smarter.apps.core.account.reports.charges
     :members:
     :undoc-members:
     :show-inheritance:
@@ -33,47 +33,47 @@ subjects list every budget's spending in its last billing periods, and every Sec
 failed, and why. See
 :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
 
-.. automodule:: smarter.apps.account.reports.accounts
+.. automodule:: smarter.apps.backoffice.dashboard.reports.accounts
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.reports.users
+.. automodule:: smarter.apps.core.account.reports.users
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.reports.progress
+.. automodule:: smarter.apps.backoffice.dashboard.reports.progress
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.reports.budgets
+.. automodule:: smarter.apps.core.account.reports.budgets
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.reports.credentials
+.. automodule:: smarter.apps.core.drf.reports.credentials
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.reports.latency
+.. automodule:: smarter.apps.backoffice.dashboard.reports.latency
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.reports.errors
+.. automodule:: smarter.apps.backoffice.dashboard.reports.errors
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.api.web.reports.contract
+.. automodule:: smarter.apps.core.account.api.web.reports.contract
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.api.web.reports.views
+.. automodule:: smarter.apps.backoffice.dashboard.api.web.reports.views
     :members:
     :undoc-members:
     :show-inheritance:

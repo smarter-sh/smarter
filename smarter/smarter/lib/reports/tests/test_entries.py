@@ -6,16 +6,19 @@ from typing import Optional
 
 from django.db.models import QuerySet
 
-from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.reports.charges import api_key_locator
-from smarter.apps.account.tests.factories import (
+from smarter.apps.core.account.models import Account, User, UserProfile
+from smarter.apps.core.account.reports.charges import api_key_locator
+from smarter.apps.core.account.tests.factories import (
     factory_account_teardown,
     mortal_user_factory,
 )
-from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.lib.drf.models import SmarterAuthToken
-from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
-from smarter.lib.journal.models import SAMJournal
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.journal.enum import (
+    SmarterJournalCliCommands,
+    SmarterJournalThings,
+)
+from smarter.apps.core.journal.models import SAMJournal
 from smarter.lib.reports.entries import (
     api_key_accounts,
     entry_account_counts,

@@ -7,8 +7,10 @@ from typing import ClassVar
 import yaml
 from pydantic import BaseModel, model_validator
 
-from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
-from smarter.apps.guardrail.models import Guardrail
+from smarter.apps.backoffice.guardrail.manifest.brokers.guardrail import (
+    SAMGuardrailBroker,
+)
+from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.lib.manifest.broker import AbstractBroker
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.models import is_client_manifest
@@ -20,6 +22,7 @@ GUARDRAIL_MANIFEST = os.path.join(
     "..",
     "..",
     "apps",
+    "backoffice",
     "guardrail",
     "manifest",
     "brokers",

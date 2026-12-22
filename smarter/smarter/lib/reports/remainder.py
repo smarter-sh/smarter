@@ -7,8 +7,8 @@ aggregated, and those of requests that weren't journaled: nothing says which use
 made them. Each breakdown then adds one row for that difference, named :data:`UNATTRIBUTED`, so that its rows add up
 to the report's totals, and the web console can check that they do.
 
-The resource reports (:mod:`smarter.lib.reports.engine.usage`), a Provider's (:mod:`smarter.apps.provider.reports.usage`)
-and a Proxy's (:mod:`smarter.apps.proxy.reports.usage`) use these helpers, each with the fields of its own totals.
+The resource reports (:mod:`smarter.lib.reports.engine.usage`), a Provider's (:mod:`smarter.apps.backoffice.provider.reports.usage`)
+and a Proxy's (:mod:`smarter.apps.backoffice.proxy.reports.usage`) use these helpers, each with the fields of its own totals.
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence

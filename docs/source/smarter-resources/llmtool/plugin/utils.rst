@@ -1,7 +1,7 @@
 Utils
 =======
 
-.. automodule:: smarter.apps.llmtool.plugin.utils
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.utils
     :members:
     :undoc-members:
     :show-inheritance:

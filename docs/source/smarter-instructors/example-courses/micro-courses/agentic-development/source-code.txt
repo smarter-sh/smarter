@@ -63,8 +63,8 @@ What the Code Base Gives the Agent
      - Every Django app has the same layout (``manifest/``, ``models/``, ``api/``,
        ``serializers.py``, ``tests/``), so a fourth resource kind is copied from three. The
        newest, cleanest examples are named in the skills.
-     - `apps/guardrail/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail>`__,
-       `apps/secret/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/secret>`__
+     - `apps/backoffice/guardrail/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail>`__,
+       `apps/core/secret/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/secret>`__
    * - A thorough test suite
      - More than five thousand unit tests, a coverage floor of 90% per app, and one test module
        per source module. :doc:`ADR 013 </adr/013-testing>`.
@@ -92,7 +92,7 @@ What the Code Base Gives the Agent
        certificate, Kubernetes and email call with an in-memory provider, and tests that touch
        real infrastructure are tagged and skipped.
      - `smarter-infrastructure-safety/SKILL.md <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-infrastructure-safety/SKILL.md>`__,
-       `infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__
+       `infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
 
 Agent Work in the History
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -114,7 +114,7 @@ full: each body explains what was wrong, what changed, and how it was tested.
        Pydantic manifest models, broker, migrations, sample manifests, React fixes, docs and
        tests, merged in pull request #775.
      - `commit 1da6bccc3 <https://github.com/smarter-sh/smarter/commit/1da6bccc3847f0d06e1b801496cbb838cffb0dab>`__,
-       `llmtool/plugin/image_search.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/image_search.py>`__,
+       `llmtool/plugin/image_search.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/image_search.py>`__,
        `PR #775 <https://github.com/smarter-sh/smarter/pull/775>`__
    * - A mistake turned into a skill
      - A fix for caching design mistakes in plugins and the MCP client, which also added the
@@ -130,8 +130,8 @@ full: each body explains what was wrong, what changed, and how it was tested.
        :doc:`SkillPlugin </smarter-resources/llmtool/plugin/skill>` gives an LLMClient a skill,
        fetched from GitHub through the hardened HTTP client. The SkillPlugin was itself designed
        and written by Claude Code.
-     - `llmtool/plugin/skill.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/skill.py>`__,
-       `llmtool/plugin/skill_sources.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/skill_sources.py>`__
+     - `llmtool/plugin/skill.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/skill.py>`__,
+       `llmtool/plugin/skill_sources.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/skill_sources.py>`__
    * - Attribution
      - The commit skill sets out who is the author, who is the co-author, and the
        ``Co-Authored-By`` trailers, and forbids the agent from committing at all.

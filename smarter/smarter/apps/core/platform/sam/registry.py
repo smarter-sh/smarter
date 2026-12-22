@@ -1,0 +1,130 @@
+"""
+The registry of SAM brokers: which broker class handles each kind of manifest.
+
+Each SAM resource app declares the brokers of its kinds in its AppConfig, as dotted paths:
+
+.. code-block:: python
+
+    class GuardrailConfig(SmarterAppConfig):
+        sam_brokers = {
+            SAMKinds.GUARDRAIL.value: "smarter.apps.backoffice.guardrail.manifest.brokers.guardrail.SAMGuardrailBroker",
+        }
+
+:meth:`smarter.lib.django.apps.SmarterAppConfig.ready` registers them with :func:`register_brokers`, so the registry is
+complete once Django's apps are ready. Code that needs a kind's broker asks the registry, with :func:`get_broker`,
+rather than importing the apps that define them: the account app, which every other app imports, finds the brokers of
+the resources that a user owns this way.
+
+A broker's module is imported the first time it is asked for, by :func:`broker_classes`, never at registration, so
+registering imports nothing. The kinds are listed in the order of :meth:`smarter_types.SAMKinds.all`, whatever the
+order in which the apps registered them.
+"""
+
+import functools
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Optional
+
+from django.utils.module_loading import import_string
+from smarter_types import SAMKinds
+
+from smarter.common.exceptions import SmarterConfigurationError
+
+if TYPE_CHECKING:
+    from smarter.lib.manifest.broker import AbstractBroker
+
+_broker_paths: dict[str, str] = {}
+"""The dotted path of each kind's broker class, by kind, as the apps registered them."""
+
+
+def register_brokers(brokers: Mapping[str, str]) -> None:
+    """
+    Register the broker of each of an app's kinds.
+
+    :param brokers: The dotted path of each kind's broker class, by kind, e.g. ``{"Guardrail": "smarter.apps...."}``.
+    :raises SmarterConfigurationError: If a kind is unknown, or already has another broker.
+    """
+    known_kinds = SAMKinds.all()
+    for kind, path in brokers.items():
+        if kind not in known_kinds:
+            raise SmarterConfigurationError(f"{path} is registered for {kind}, which is not a SAM kind.")
+        registered_path = _broker_paths.get(kind)
+        if registered_path is not None and registered_path != path:
+            raise SmarterConfigurationError(f"{kind} has two brokers: {registered_path} and {path}.")
+        _broker_paths[kind] = path
+    # a new kind invalidates the classes that were imported so far.
+    broker_classes.cache_clear()
+    lower_case_brokers.cache_clear()
+
+
+def registered_kinds() -> list[str]:
+    """
+    Return the kinds that have a registered broker, in the order of :meth:`smarter_types.SAMKinds.all`.
+
+    :returns: The kinds.
+    """
+    retval = []
+    for kind in SAMKinds.all():
+        if kind in _broker_paths:
+            retval.append(kind)
+    return retval
+
+
+@functools.cache
+def broker_classes() -> dict[str, type["AbstractBroker"]]:
+    """
+    Return each registered kind's broker class, importing each broker's module the first time.
+
+    :returns: The broker classes, by kind, in the order of :meth:`smarter_types.SAMKinds.all`.
+    """
+    retval: dict[str, type["AbstractBroker"]] = {}
+    for kind in registered_kinds():
+        path = _broker_paths[kind]
+        retval[kind] = import_string(path)
+    return retval
+
+
+@functools.cache
+def lower_case_brokers() -> dict[str, type["AbstractBroker"]]:
+    """
+    Return the broker classes keyed by each kind in lower case, for :func:`get_broker`'s case-insensitive lookup.
+
+    :returns: The broker classes, by kind in lower case.
+    """
+    retval: dict[str, type["AbstractBroker"]] = {}
+    for kind, broker_class in broker_classes().items():
+        retval[kind.lower()] = broker_class
+    return retval
+
+
+def get_broker(kind: str) -> Optional[type["AbstractBroker"]]:
+    """
+    Return the broker class of a kind, whatever its case, e.g. ``Guardrail`` or ``guardrail``.
+
+    :param kind: The kind.
+    :returns: The broker class, or None if no broker is registered for the kind.
+    """
+    lower_kind = kind.lower()
+    retval = lower_case_brokers().get(lower_kind)
+    return retval
+
+
+def unregistered_kinds() -> list[str]:
+    """
+    Return the SAM kinds that no app registered a broker for.
+
+    :returns: The kinds, in the order of :meth:`smarter_types.SAMKinds.all`. Empty when every kind has its broker.
+    """
+    retval = []
+    for kind in SAMKinds.all():
+        if kind not in _broker_paths:
+            retval.append(kind)
+    return retval
+
+
+__all__ = [
+    "broker_classes",
+    "get_broker",
+    "register_brokers",
+    "registered_kinds",
+    "unregistered_kinds",
+]

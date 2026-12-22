@@ -214,7 +214,7 @@ class CacheSettings(BaseModel):
     :default: ``60 * 5``
     :raises SmarterConfigurationError: If the value is not a positive integer.
 
-    see: :class:`smarter.apps.prompt.models.PromptHelper`
+    see: :class:`smarter.apps.backoffice.prompt.models.PromptHelper`
     """
 
     @before_field_validator("subsystem_cache_chat_expiration")
@@ -244,7 +244,7 @@ class CacheSettings(BaseModel):
     A first message has no conversation before it, so the same message, sent to the same
     LLMClient, gets the same answer, e.g. one of the LLMClient's ``appExamplePrompts``. Later
     messages are never cached, because their answers depend on the conversation. See
-    :mod:`smarter.apps.provider.services.text_completion.lib.prompt_cache`.
+    :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache`.
 
     :type: int
     :default: one hour

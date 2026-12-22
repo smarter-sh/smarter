@@ -9,12 +9,15 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.journal.enum import (
+    SmarterJournalCliCommands,
+    SmarterJournalThings,
+)
+from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.common.const import PYTHON_ROOT
 from smarter.lib import json, logging
 from smarter.lib.django.request import SmarterRequestMixin
-from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
-from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
     SAMBrokerNotFoundError,
@@ -46,7 +49,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
     def setUpClass(cls) -> None:
         """Set up test fixtures."""
         super().setUpClass()
-        path = os.path.join(PYTHON_ROOT, "smarter", "apps", "api", "v1", "cli", "tests", "data")
+        path = os.path.join(PYTHON_ROOT, "smarter", "apps", "backoffice", "api", "v1", "cli", "tests", "data")
         cls.good_manifest_path = os.path.join(path, "good-plugin-manifest.yaml")
         good_manifest = cls.get_readonly_yaml_file(cls.good_manifest_path)
         if not isinstance(good_manifest, dict):

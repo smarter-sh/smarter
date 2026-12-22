@@ -2,7 +2,7 @@ Context Processors
 ==================
 
 
-.. automodule:: smarter.apps.dashboard.context_processors
+.. automodule:: smarter.apps.backoffice.dashboard.context_processors
     :members:
     :undoc-members:
     :show-inheritance:

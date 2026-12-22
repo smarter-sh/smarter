@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from django.test import override_settings
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.django import waffle
 from smarter.lib.django.middleware.cors import SmarterCorsMiddleware
 from smarter.lib.django.waffle import SmarterWaffleSwitches

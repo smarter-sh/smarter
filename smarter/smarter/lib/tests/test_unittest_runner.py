@@ -8,8 +8,8 @@ import unittest
 import xml.etree.ElementTree as ET  # nosec B405: parses a report that this test writes
 from unittest import mock
 
-from smarter.apps.account.tests.cleanup import PurgeReport
-from smarter.apps.llmclient.manifest.models.llmclient import styles
+from smarter.apps.core.account.tests.cleanup import PurgeReport
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient import styles
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.runner import (
     INFRASTRUCTURE,
@@ -141,7 +141,7 @@ class TestSmarterTestRunner(SmarterTestBase):
         """The purge says what it deleted and what it could not, and never raises."""
         report = PurgeReport(profiles=1, accounts=2, users=3, failures=["User id 9: ProtectedError"])
         with (
-            mock.patch("smarter.apps.account.tests.cleanup.purge_test_artifacts", return_value=report),
+            mock.patch("smarter.apps.core.account.tests.cleanup.purge_test_artifacts", return_value=report),
             mock.patch("sys.stdout", io.StringIO()) as stdout,
         ):
             purge_test_leftovers("after")
@@ -149,7 +149,7 @@ class TestSmarterTestRunner(SmarterTestBase):
         self.assertIn("User id 9: ProtectedError", stdout.getvalue())
 
         with (
-            mock.patch("smarter.apps.account.tests.cleanup.purge_test_artifacts", side_effect=RuntimeError),
+            mock.patch("smarter.apps.core.account.tests.cleanup.purge_test_artifacts", side_effect=RuntimeError),
             mock.patch("sys.stdout", io.StringIO()) as stdout,
         ):
             purge_test_leftovers("before")

@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 
 from django.db import models
 
-from smarter.apps.api.v1.cli.urls import ApiV1CliReverseViews
+from smarter.apps.backoffice.api.v1.cli.urls import ApiV1CliReverseViews
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
 from smarter.lib.typing import SmarterDictType

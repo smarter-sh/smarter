@@ -9,10 +9,10 @@
 # Role, in this namespace only:
 #   - worker-infrastructure: every cluster write, on the infrastructure queue.
 #     LLMClient ingresses, their cert-manager Certificates and TLS Secrets
-#     (smarter.apps.llmclient); LLMHosts' Deployments, Services, Ingresses,
-#     Secrets and PersistentVolumeClaims (smarter.apps.llmhost); vectorstores'
+#     (smarter.apps.frontoffice.llmclient); LLMHosts' Deployments, Services, Ingresses,
+#     Secrets and PersistentVolumeClaims (smarter.apps.backoffice.llmhost); vectorstores'
 #     StatefulSets, Services, Secrets and PersistentVolumeClaims
-#     (smarter.apps.vectorstore); pods, for LLMHost capacity.
+#     (smarter.apps.backoffice.vectorstore); pods, for LLMHost capacity.
 #   - api: reads only, and no Secrets: LLMHost and vectorstore status and logs,
 #     and the staff MCP tool platform_status (pods, their logs, events and
 #     metrics). The web console's superuser terminal runs a shell in this pod,
@@ -97,7 +97,7 @@ subjects:
 {{- $nodesRule := dict "apiGroups" (list "") "resources" (list "nodes") "verbs" (list "get" "list") }}
 {{- $volumesRule := dict "apiGroups" (list "") "resources" (list "persistentvolumes") "verbs" (list "get" "list") }}
 {{- $nodeMetricsRule := dict "apiGroups" (list "metrics.k8s.io") "resources" (list "nodes") "verbs" (list "get" "list") }}
-{{- /* each custom domain's cert-manager ClusterIssuer, which customdomain's verification creates (smarter.apps.customdomain.cluster_issuer) */}}
+{{- /* each custom domain's cert-manager ClusterIssuer, which customdomain's verification creates (smarter.apps.core.customdomain.cluster_issuer) */}}
 {{- $clusterIssuersRule := dict "apiGroups" (list "cert-manager.io") "resources" (list "clusterissuers") "verbs" (list "get" "list" "watch" "create" "update" "patch" "delete") }}
 {{- $clusterRoles := dict
   "api" (list $namespaceRule $nodesRule $nodeMetricsRule)

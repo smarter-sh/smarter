@@ -1,7 +1,7 @@
 Serializers
 ===========
 
-.. automodule:: smarter.apps.prompt.api.v1.serializers
+.. automodule:: smarter.apps.backoffice.prompt.api.v1.serializers
     :members:
     :undoc-members:
     :show-inheritance:

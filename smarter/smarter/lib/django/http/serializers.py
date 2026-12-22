@@ -18,7 +18,7 @@ from django.http.request import RawPostDataException
 from pydantic import JsonValue, TypeAdapter, ValidationError
 from rest_framework import serializers
 
-from smarter.apps.account.models import User
+from smarter.apps.core.account.models import User
 from smarter.common.const import SmarterHttpMethods
 
 MAX_SERIALIZED_BODY_SIZE = 1024 * 1024
@@ -224,7 +224,7 @@ class UserSerializer(serializers.ModelSerializer):
     .. code-block:: python
 
         from smarter.lib.django.http.serializers import UserSerializer
-        from smarter.apps.account.models import User
+        from smarter.apps.core.account.models import User
 
         user = User(username="alice")
         serializer = UserSerializer(user)
@@ -433,7 +433,7 @@ class HttpAuthenticatedRequestSerializer(HttpAnonymousRequestSerializer):
 
         from smarter.lib.django.http.serializers import HttpAuthenticatedRequestSerializer
         from django.http import HttpRequest
-        from smarter.apps.account.models import User
+        from smarter.apps.core.account.models import User
 
         request = HttpRequest()
         request.method = "POST"

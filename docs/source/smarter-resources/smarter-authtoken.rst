@@ -65,5 +65,5 @@ last used. See :doc:`/smarter-platform/system-administration/costs-and-auditing/
 Technical Reference
 -------------------
 
-See: :doc:`Smarter Django REST Framework <../smarter-framework/developer-reference/lib/drf>`, and its
-:doc:`API Key Manager <../smarter-framework/developer-reference/lib/drf/api-key-manager>`.
+See: :doc:`Smarter Django REST Framework <../smarter-framework/developer-reference/smarter-drf>`, and its
+:doc:`API Key Manager <../smarter-framework/developer-reference/smarter-drf/api-key-manager>`.

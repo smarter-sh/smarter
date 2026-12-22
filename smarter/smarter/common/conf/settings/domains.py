@@ -41,7 +41,7 @@ class DomainSettings(PlatformSettings):
     The platform's domains are always added: see :meth:`add_platform_hosts`. ``localhost`` and
     ``testserver`` are there for Kubernetes' liveness and readiness probes, and for Django's test
     client. Smarter's own middleware validates hosts as well: see
-    :class:`smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware`.
+    :class:`smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`.
 
     :type: List[str]
     :default: ``["localhost", "testserver"]``, plus the platform's domains
@@ -669,7 +669,7 @@ class DomainSettings(PlatformSettings):
 
         See Also:
             - smarter_settings.aws_s3_bucket_name
-            - smarter.apps.infrastructure.providers.aws.storage.S3StorageService
+            - smarter.apps.core.infrastructure.providers.aws.storage.S3StorageService
         """
         return f"exports.{self.aws_s3_bucket_name}"
 

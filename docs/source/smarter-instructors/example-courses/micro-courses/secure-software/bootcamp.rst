@@ -8,9 +8,9 @@ requests. Smarter assumes that a model will eventually try to do something it sh
 defends with deterministic controls rather than instructions: `guardrails
 <https://github.com/smarter-sh/example-manifests/tree/main/smarter/guardrails>`__
 on both the prompt and the reply, a single `hardened function
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/safe_http.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__
 for every outbound request to a user-supplied URL, credentials kept in encrypted `Secrets
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/models.py>`__ that the
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__ that the
 model never sees, and parameterized queries and tool allow lists for least privilege. Every defense
 is in code that students can read and test. See :doc:`../course-formats` for the standard bootcamp
 day, the grading scale and the course policies, and :doc:`../secure-software` for an overview of the
@@ -108,7 +108,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - 45
      - **Lecture 4: Outbound requests and SSRF.** Server-side request forgery, cloud metadata
        addresses, DNS rebinding, and a reading of
-       ``smarter/smarter/apps/llmtool/plugin/safe_http.py``: public https only, fresh DNS resolution,
+       ``smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py``: public https only, fresh DNS resolution,
        and why that check must never be cached. Pre-reading: "URLs a model chooses" in
        `the guardrails case study <https://smarter.sh/case-studies/guardrails>`__, and its
        discussion question on why ``safe_http`` documents the DNS rebinding window instead of

@@ -246,7 +246,7 @@ count them, and the usage reports of the :doc:`Provider <provider/reports>` and 
 them, under the Guardrail's name. Each call is also an entry of its own in the
 :doc:`Smarter Journal </smarter-framework/smarter-api/smarter-journal>`, with the thing
 ``Guardrail`` and the command ``prompt``, which records the provider, the model and the tokens,
-never the screened text. See :mod:`smarter.apps.guardrail.services.charges`.
+never the screened text. See :mod:`smarter.apps.backoffice.guardrail.services.charges`.
 
 Actions
 ~~~~~~~

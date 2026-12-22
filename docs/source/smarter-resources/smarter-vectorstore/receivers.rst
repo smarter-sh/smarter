@@ -1,7 +1,7 @@
 Vectorstore Receivers
 ========================
 
-.. automodule:: smarter.apps.vectorstore.receivers
+.. automodule:: smarter.apps.backoffice.vectorstore.receivers
     :members:
     :undoc-members:
     :show-inheritance:

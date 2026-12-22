@@ -1,7 +1,7 @@
 Urls
 ======
 
-.. automodule:: smarter.apps.dashboard.urls
+.. automodule:: smarter.apps.backoffice.dashboard.urls
     :members:
     :undoc-members:
     :show-inheritance:

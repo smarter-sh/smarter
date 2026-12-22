@@ -633,7 +633,7 @@ egressProxy:
   # not the domain itself.
   allowedDomains:
     # the built-in LLM providers. A custom Provider's host is called through the tool worker (ADR-038), not
-    # from these pods. smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS is this list, and a test keeps them in step.
+    # from these pods. smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_HOSTS is this list, and a test keeps them in step.
     # -------------------------------------------
     - api.openai.com
     - api.anthropic.com
@@ -668,14 +668,14 @@ egressProxy:
     - wikimedia.org
     - www.wikidata.org
     # the MCP server's status feeds: AWS's, and the AI providers' status pages, which
-    # smarter.apps.mcpserver.services.status.feeds.STATUS_PAGES lists, and a test keeps in step (#1253).
+    # smarter.apps.backoffice.mcpserver.services.status.feeds.STATUS_PAGES lists, and a test keeps in step (#1253).
     # -------------------------------------------
     - status.aws.amazon.com
     - status.openai.com
     - status.claude.com
     - status.mistral.ai
     # the LLM Price Checker's pricing pages: the source pages of
-    # smarter/smarter/apps/account/data/llm_prices.yaml, which a test keeps in step (#1284).
+    # smarter/smarter/apps/core/account/data/llm_prices.yaml, which a test keeps in step (#1284).
     # -------------------------------------------
     - developers.openai.com
     - platform.claude.com
@@ -1206,12 +1206,12 @@ grafana:
 # Pod logs: Loki stores them, Alloy collects them
 # ----------------------------------------------------------------------------
 # The last six months (183 days) of the logs of the app, the Celery workers, beat and MariaDB,
-# which the Smarter MCP Server's log tools search (smarter.apps.mcpserver.services.logs).
+# which the Smarter MCP Server's log tools search (smarter.apps.backoffice.mcpserver.services.logs).
 #
 # - Loki runs as one pod (deploymentMode SingleBinary) with its chunks and index on
 #   its own gp3 volume. Nothing is sent to S3 or CloudWatch, which would add cost.
 #   Its compactor deletes logs older than limits_config.retention_period, which must
-#   equal LOG_RETENTION in smarter.apps.infrastructure.services.logs. Prod stores
+#   equal LOG_RETENTION in smarter.apps.core.infrastructure.services.logs. Prod stores
 #   under 1 MiB of logs a day (2026-12), so six months, about 200 MiB, fit the
 #   10Gi volume many times over.
 # - Alloy runs as one pod, not a DaemonSet on every node. loki.source.kubernetes
@@ -1221,7 +1221,7 @@ grafana:
 #   and two releases would each claim the same cluster-wide objects.
 # - Alloy redacts email addresses, IP addresses, tokens, api keys and passwords
 #   before a line is stored (loki.process "redact"). A failed sign-in is logged
-#   with a hash of the email address instead (smarter.apps.account.auth.login_audit).
+#   with a hash of the email address instead (smarter.apps.core.account.auth.login_audit).
 # - Both pods carry the application-group label, so the namespace's network
 #   policies admit them. The application group's egress policy must allow TCP 3100
 #   to Loki (smarter-infrastructure, aws/terraform/smarter/network_policy.tf).

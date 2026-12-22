@@ -49,12 +49,29 @@ class TestChangedFiles(unittest.TestCase):
 class TestBase(unittest.TestCase):
     """The base's files."""
 
-    def test_files_at_base_skips_new_files(self):
-        """A file that git cat-file doesn't find at the base is left out."""
-        results = [completed(returncode=0), completed(returncode=128), completed(returncode=0)]
+    def test_base_paths_skips_new_files(self):
+        """A file that git cat-file doesn't find at the base is left out; the others keep their paths."""
+        renames = completed("")
+        results = [renames, completed(returncode=0), completed(returncode=128), completed(returncode=0)]
         with mock.patch.object(new_findings.subprocess, "run", side_effect=results):
-            existing = new_findings.files_at_base("HEAD", ["a.py", "new.py", "b.py"])
-        self.assertEqual(existing, ["a.py", "b.py"])
+            found = new_findings.base_paths("HEAD", ["a.py", "new.py", "b.py"])
+        self.assertEqual(found, {"a.py": "a.py", "b.py": "b.py"})
+
+    def test_base_paths_follows_a_move(self):
+        """A moved file is found at the path it was moved from, which git cat-file is asked about."""
+        renames = completed("R097\tsmarter/lib/drf/models.py\tsmarter/apps/core/drf/models.py\nM\tignored\n")
+        with mock.patch.object(new_findings.subprocess, "run", side_effect=[renames, completed()]) as run:
+            found = new_findings.base_paths("HEAD", ["smarter/apps/core/drf/models.py"])
+        self.assertEqual(found, {"smarter/apps/core/drf/models.py": "smarter/lib/drf/models.py"})
+        self.assertEqual(run.call_args.args[0][-1], "HEAD:smarter/lib/drf/models.py")
+
+    def test_renames_have_no_limit(self):
+        """Rename detection runs without git's limit, so a large move still pairs every edited file."""
+        with mock.patch.object(new_findings.subprocess, "run", return_value=completed()) as run:
+            new_findings.renamed_files("HEAD")
+        arguments = run.call_args.args[0]
+        self.assertIn("-M", arguments)
+        self.assertIn("-l0", arguments)
 
     def test_export_base_extracts_the_archive(self):
         """Git archive's output is extracted at the same relative paths, and the archive is removed."""

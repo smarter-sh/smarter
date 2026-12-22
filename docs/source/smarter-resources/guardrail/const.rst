@@ -1,7 +1,7 @@
 Const
 =======
 
-.. automodule:: smarter.apps.guardrail.const
+.. automodule:: smarter.apps.backoffice.guardrail.const
     :members:
     :undoc-members:
     :show-inheritance:

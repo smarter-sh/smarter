@@ -37,7 +37,7 @@ class LLMSettings(BaseModel):
     :default: 5
     :raises SmarterConfigurationError: If the value is not a positive integer.
 
-    see: :meth:`smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.client.OpenAICompatibleHarness.harness`
+    see: :meth:`smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.client.OpenAICompatibleHarness.harness`
     """
 
     @before_field_validator("max_tool_rounds")
@@ -60,11 +60,11 @@ class LLMSettings(BaseModel):
     """
     Days to keep chat sessions and their prompt history before they are deleted.
 
-    Every prompt of a chat session (a :class:`~smarter.apps.prompt.models.Prompt`) saves a
-    :class:`~smarter.apps.prompt.models.PromptHistory` row with the request, the response and
-    the conversation's messages, plus a :class:`~smarter.apps.prompt.models.PromptToolCall` or
-    :class:`~smarter.apps.prompt.models.PromptPluginUsage` row for each tool or plugin it used.
-    Celery Beat runs :func:`~smarter.apps.prompt.tasks.history.purge_prompt_history` once a day, which
+    Every prompt of a chat session (a :class:`~smarter.apps.backoffice.prompt.models.Prompt`) saves a
+    :class:`~smarter.apps.backoffice.prompt.models.PromptHistory` row with the request, the response and
+    the conversation's messages, plus a :class:`~smarter.apps.backoffice.prompt.models.PromptToolCall` or
+    :class:`~smarter.apps.backoffice.prompt.models.PromptPluginUsage` row for each tool or plugin it used.
+    Celery Beat runs :func:`~smarter.apps.backoffice.prompt.tasks.history.purge_prompt_history` once a day, which
     deletes these rows when they are older than this, then the sessions that are older than this
     and have none left. A session that is still in use keeps its recent rows.
 
@@ -176,7 +176,7 @@ class LLMSettings(BaseModel):
     """
     The maximum number of requests per minute that one client IP address may send to the MCPServer's endpoints without a credential.
 
-    The MCPServer, :mod:`smarter.apps.mcpserver`, serves its public tools without authentication, so the limit
+    The MCPServer, :mod:`smarter.apps.backoffice.mcpserver`, serves its public tools without authentication, so the limit
     protects the platform's database from a client that floods it. Requests beyond the limit
     are answered ``429 Too Many Requests`` until the minute ends. A request with a staff api key,
     or one that the platform signed for its own MCPClients, counts against
@@ -255,7 +255,7 @@ class LLMSettings(BaseModel):
     answered ``403 Forbidden`` before the key is checked. Requests that the platform signs itself, for the staff
     user who is chatting with an LLMClient, aren't limited: their signature proves where they come from. The
     address is the one that the platform's own proxies report, never one that the client wrote (issue #1303).
-    Each key may also have :attr:`~smarter.lib.drf.models.SmarterAuthToken.allowed_networks` of its own. Empty,
+    Each key may also have :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.allowed_networks` of its own. Empty,
     the default, for anywhere.
     :type: list[str]
     :default: ``[]``
@@ -524,7 +524,7 @@ class LLMSettings(BaseModel):
     A prompt holds its thread for as long as it runs, mostly waiting on the LLM and its tools, so
     the threads are cheap. A process runs this many prompts at once, and queues the next ones. The
     pool is the prompts' own, apart from the event loop's default executor, where Django renders
-    error pages and asyncio resolves host names. See :func:`smarter.apps.prompt.progress.prompt_executor`.
+    error pages and asyncio resolves host names. See :func:`smarter.apps.backoffice.prompt.progress.prompt_executor`.
 
     Set it with ``SMARTER_PROMPT_THREADS``.
 

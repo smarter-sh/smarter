@@ -1,13 +1,13 @@
 Signals
 =======
 
-.. automodule:: smarter.apps.llmtool.signals
+.. automodule:: smarter.apps.backoffice.llmtool.signals
     :no-members:
 
 Plugin lifecycle
 ----------------
 
-.. automodule:: smarter.apps.llmtool.signals.plugin
+.. automodule:: smarter.apps.backoffice.llmtool.signals.plugin
     :members:
     :undoc-members:
     :show-inheritance:
@@ -15,7 +15,7 @@ Plugin lifecycle
 WebsearchPlugin
 ---------------
 
-.. automodule:: smarter.apps.llmtool.signals.websearch
+.. automodule:: smarter.apps.backoffice.llmtool.signals.websearch
     :members:
     :undoc-members:
     :show-inheritance:
@@ -23,7 +23,7 @@ WebsearchPlugin
 Extensions
 ----------
 
-.. automodule:: smarter.apps.llmtool.signals.extension
+.. automodule:: smarter.apps.backoffice.llmtool.signals.extension
     :members:
     :undoc-members:
     :show-inheritance:
@@ -31,7 +31,7 @@ Extensions
 SqlPlugin
 ---------
 
-.. automodule:: smarter.apps.llmtool.signals.sql
+.. automodule:: smarter.apps.backoffice.llmtool.signals.sql
     :members:
     :undoc-members:
     :show-inheritance:
@@ -39,7 +39,7 @@ SqlPlugin
 ApiPlugin
 ---------
 
-.. automodule:: smarter.apps.llmtool.signals.api
+.. automodule:: smarter.apps.backoffice.llmtool.signals.api
     :members:
     :undoc-members:
     :show-inheritance:
@@ -47,7 +47,7 @@ ApiPlugin
 ImageSearchPlugin
 -----------------
 
-.. automodule:: smarter.apps.llmtool.signals.image_search
+.. automodule:: smarter.apps.backoffice.llmtool.signals.image_search
     :members:
     :undoc-members:
     :show-inheritance:
@@ -55,7 +55,7 @@ ImageSearchPlugin
 SkillPlugin
 -----------
 
-.. automodule:: smarter.apps.llmtool.signals.skill
+.. automodule:: smarter.apps.backoffice.llmtool.signals.skill
     :members:
     :undoc-members:
     :show-inheritance:

@@ -77,12 +77,12 @@ class IntegrationSettings(BaseModel):
       limits them to 60 per hour per client IP address, which hosts that share an address, such as
       GitHub Actions runners, reach quickly. Any token raises the limit, with no scopes: in GitHub
       Actions, the workflow's own ``GITHUB_TOKEN`` will do. See
-      :py:func:`smarter.apps.llmtool.plugin.skill_sources.list_github_skill_files`.
+      :py:func:`smarter.apps.backoffice.llmtool.plugin.skill_sources.list_github_skill_files`.
     - **Bug reports.** The MCPServer's staff-only tool ``create_bug_report`` opens a GitHub issue in a
       repository of The Smarter Project with it, when Smarter Sysadmin has diagnosed a bug and the
       staff member agrees to report it. For that, it must be a classic personal access token,
       ``ghp_...``, with the ``public_repo`` scope, and the issue is written as its owner. See
-      :py:func:`smarter.apps.mcpserver.services.github.bug_reports.create_bug_report`.
+      :py:func:`smarter.apps.backoffice.mcpserver.services.github.bug_reports.create_bug_report`.
 
     The token is sent only to ``api.github.com``, and is never logged.
 
@@ -344,7 +344,7 @@ class IntegrationSettings(BaseModel):
     ``channels:read`` as well. The app never holds it: it reads the messages that the worker cached.
 
     The token is sent only to ``slack.com``. See
-    :py:class:`smarter.apps.infrastructure.services.slack.SlackWebApiService`.
+    :py:class:`smarter.apps.core.infrastructure.services.slack.SlackWebApiService`.
 
     :type: Optional[SecretStr]
     :default: None if it is not set.
@@ -383,7 +383,7 @@ class IntegrationSettings(BaseModel):
 
     A name, e.g. ``smarter``, with or without its ``#``, or a channel id, e.g. ``C0123456789``. Every
     few minutes, the worker reads the channel's newest messages with :attr:`subsystem_slack_bot_token`,
-    and caches them for the dashboard. See :mod:`smarter.apps.dashboard.community.slack`. The bot must be
+    and caches them for the dashboard. See :mod:`smarter.apps.backoffice.dashboard.community.slack`. The bot must be
     a member of the channel, with the scopes ``channels:history``, and ``channels:read`` to find a
     channel by its name.
 

@@ -1,7 +1,7 @@
 Utils
 =========
 
-.. automodule:: smarter.apps.llmclient.caching
+.. automodule:: smarter.apps.frontoffice.llmclient.caching
    :members:
    :undoc-members:
    :show-inheritance:

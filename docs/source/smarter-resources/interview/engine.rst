@@ -1,24 +1,24 @@
 The Engine
 ==========
 
-.. automodule:: smarter.apps.interview.engine
+.. automodule:: smarter.apps.frontoffice.interview.engine
 
-.. automodule:: smarter.apps.interview.engine.lookups
+.. automodule:: smarter.apps.frontoffice.interview.engine.lookups
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.engine.outcomes
+.. automodule:: smarter.apps.frontoffice.interview.engine.outcomes
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.engine.rules
+.. automodule:: smarter.apps.frontoffice.interview.engine.rules
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.llm.grading
+.. automodule:: smarter.apps.frontoffice.interview.llm.grading
     :members:
     :undoc-members:
     :show-inheritance:

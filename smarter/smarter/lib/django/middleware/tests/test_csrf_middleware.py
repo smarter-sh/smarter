@@ -10,8 +10,8 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonRes
 from django.middleware.csrf import CSRF_SECRET_LENGTH
 from django.test import RequestFactory, override_settings
 
-from smarter.apps.account.models import User
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.models import User
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.django.middleware.csrf import SmarterCsrfViewMiddleware
 
 MODULE = "smarter.lib.django.middleware.csrf"

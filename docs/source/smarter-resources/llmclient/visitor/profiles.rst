@@ -1,27 +1,27 @@
 Counting Profiles
 =================
 
-.. automodule:: smarter.apps.visitor.profiles
+.. automodule:: smarter.apps.backoffice.visitor.profiles
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.profiles.counter
+.. automodule:: smarter.apps.backoffice.visitor.profiles.counter
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.profiles.counting
+.. automodule:: smarter.apps.backoffice.visitor.profiles.counting
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.profiles.threads
+.. automodule:: smarter.apps.backoffice.visitor.profiles.threads
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.profiles.tools
+.. automodule:: smarter.apps.backoffice.visitor.profiles.tools
     :members:
     :undoc-members:
     :show-inheritance:

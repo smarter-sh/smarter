@@ -31,7 +31,7 @@ django_asgi_app = get_asgi_application()
 static_asgi_app = ASGIStaticFilesHandler(django_asgi_app)
 
 from smarter import consumers  # noqa: E402  pylint: disable=wrong-import-position
-from smarter.apps.infrastructure.startup import (  # noqa: E402  pylint: disable=wrong-import-position
+from smarter.apps.core.infrastructure.startup import (  # noqa: E402  pylint: disable=wrong-import-position
     WEB_SERVER_CHECKS,
     run_startup_checks,
 )

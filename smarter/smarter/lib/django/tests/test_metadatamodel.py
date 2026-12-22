@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from django.db.models.query import QuerySet
 
-from smarter.apps.account.models import Account
-from smarter.apps.account.tests.test_account_mixin import TestAccountMixin
+from smarter.apps.core.account.models import Account
+from smarter.apps.core.account.tests.test_account_mixin import TestAccountMixin
 
 # our stuff
 from smarter.lib import logging

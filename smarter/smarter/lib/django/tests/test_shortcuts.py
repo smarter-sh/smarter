@@ -2,8 +2,8 @@
 
 from django.urls import NoReverseMatch, get_urlconf, set_urlconf
 
-from smarter.apps.account.urls import AccountReverseNames
-from smarter.apps.dashboard.views.views.urls import DashboardReverseNames
+from smarter.apps.backoffice.dashboard.views.views.urls import DashboardReverseNames
+from smarter.apps.core.account.urls import AccountReverseNames
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.unittest.base_classes import SmarterTestBase
 

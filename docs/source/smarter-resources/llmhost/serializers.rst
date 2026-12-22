@@ -1,7 +1,7 @@
 DRF Serializers
 ================
 
-.. automodule:: smarter.apps.llmhost.serializers
+.. automodule:: smarter.apps.backoffice.llmhost.serializers
     :members:
     :undoc-members:
     :show-inheritance:

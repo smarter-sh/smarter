@@ -1,7 +1,7 @@
 LLMTool Plugin List View
 ========================
 
-.. automodule:: smarter.apps.llmtool.views.listview.view
+.. automodule:: smarter.apps.backoffice.llmtool.views.listview.view
     :members:
     :undoc-members:
     :show-inheritance:

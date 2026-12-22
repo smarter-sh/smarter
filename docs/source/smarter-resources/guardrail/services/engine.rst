@@ -1,7 +1,7 @@
 Engine
 ======
 
-.. automodule:: smarter.apps.guardrail.services.engine
+.. automodule:: smarter.apps.backoffice.guardrail.services.engine
     :members:
     :undoc-members:
     :show-inheritance:

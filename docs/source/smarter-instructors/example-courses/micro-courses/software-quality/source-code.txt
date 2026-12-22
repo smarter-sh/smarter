@@ -15,8 +15,8 @@ Tests
    * - The Python suite
      - More than five thousand unit tests in about 460 modules, one test module per source
        module, with test data as YAML. :doc:`ADR 013 </adr/013-testing>`.
-     - `guardrail/tests/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail/tests>`__,
-       `guardrail/tests/data/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail/tests/data>`__
+     - `guardrail/tests/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail/tests>`__,
+       `guardrail/tests/data/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail/tests/data>`__
    * - Base classes
      - ``SmarterTestBase``, which has no transaction rollback, so fixtures are built once in
        ``setUpClass`` and every test deletes what it creates, and mixins that test any resource's
@@ -27,7 +27,7 @@ Tests
    * - Test doubles
      - An in-memory cloud provider that replaces Route53, Certificate Manager, Kubernetes and
        email in tests, behind the same interface as the real one.
-     - `infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__
+     - `infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
    * - Tests that are skipped on purpose
      - A custom test runner skips tests tagged ``infrastructure``, which deploy to a real cluster
        and wait up to 40 minutes for a certificate, unless they are asked for.

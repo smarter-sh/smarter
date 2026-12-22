@@ -1,0 +1,189 @@
+"""
+The repository's guard of the core apps' layers: everything is built on the account app, and the account app on nothing.
+
+above it.
+
+The core apps form three layers, and an app imports only from its own layer and the layers below it:
+
+1. annotation, docs, infrastructure, journal and platform, which never import the account app;
+2. account;
+3. everything else: drf, secret and customdomain, then the back-office apps, then the front-office apps.
+
+When a lower app needs something that a higher one does, the higher app provides it, through the registries in
+:mod:`smarter.apps.core.platform.sam.registry` (the brokers of the SAM kinds) and
+:mod:`smarter.apps.core.platform.services` (any other function), and a lower app looks a higher app's model up by
+name with :meth:`django.apps.apps.get_model`.
+
+The admin site is the one exception. Its rules are the account's, so it lives in
+:mod:`smarter.apps.core.account.admin_site`, and every app registers its models on it, the lower apps included:
+their ``admin.py`` may import that module. Django imports every ``admin.py`` once all the apps are loaded.
+
+These tests parse the code, so an import inside ``if TYPE_CHECKING:``, which only type checkers read, doesn't count.
+The apps' own tests may import anything.
+"""
+
+import ast
+from pathlib import Path
+
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+APPS_PACKAGE = Path(__file__).resolve().parent.parent / "apps"
+"""The ``smarter.apps`` package's directory."""
+
+LOWER_APPS = ("annotation", "docs", "infrastructure", "journal", "platform")
+"""The core apps below the account app."""
+
+ACCOUNT_APP = "smarter.apps.core.account"
+"""The account app's dotted name."""
+
+ADMIN_SITE_MODULE = "smarter.apps.core.account.admin_site"
+"""The admin site's module, which a lower app's ``admin.py`` may import."""
+
+ABOVE_ACCOUNT = (
+    "smarter.apps.core.customdomain",
+    "smarter.apps.core.drf",
+    "smarter.apps.core.secret",
+    "smarter.apps.backoffice",
+    "smarter.apps.frontoffice",
+)
+"""The apps above the account app."""
+
+
+def is_type_checking_block(node: ast.AST) -> bool:
+    """
+    Return whether a statement is ``if TYPE_CHECKING:``, whose imports only type checkers read.
+
+    :param node: A statement.
+    :returns: True if it is that ``if`` statement.
+    """
+    if not isinstance(node, ast.If):
+        return False
+    test = node.test
+    if isinstance(test, ast.Name):
+        return test.id == "TYPE_CHECKING"
+    if isinstance(test, ast.Attribute):
+        return test.attr == "TYPE_CHECKING"
+    return False
+
+
+def imported_modules(tree: ast.AST) -> list[tuple[int, str]]:
+    """
+    Return every module that a module's code imports, at its top or inside a function.
+
+    The imports inside ``if TYPE_CHECKING:`` are left out.
+
+    :param tree: The module's syntax tree.
+    :returns: The line and dotted name of each import, e.g. ``(12, "smarter.apps.core.account.models")``.
+    """
+    retval: list[tuple[int, str]] = []
+    for node in ast.iter_child_nodes(tree):
+        if is_type_checking_block(node):
+            continue
+        if isinstance(node, ast.ImportFrom):
+            # a relative import, e.g. "from .models import X", stays inside its own package.
+            if node.level == 0 and node.module is not None:
+                retval.append((node.lineno, node.module))
+            continue
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                retval.append((node.lineno, alias.name))
+            continue
+        retval.extend(imported_modules(node))
+    return retval
+
+
+def app_modules(app_path: Path) -> list[Path]:
+    """
+    Return the modules of an app's code: everything but its tests and migrations.
+
+    :param app_path: The app's directory.
+    :returns: The path of each module, sorted.
+    """
+    retval = []
+    for path in sorted(app_path.rglob("*.py")):
+        relative_parts = path.relative_to(app_path).parts
+        if "tests" in relative_parts:
+            continue
+        if "migrations" in relative_parts:
+            continue
+        retval.append(path)
+    return retval
+
+
+def is_inside(module: str, packages: tuple[str, ...]) -> bool:
+    """
+    Return whether a dotted module name is one of some packages, or inside one.
+
+    :param module: A module's dotted name, e.g. ``smarter.apps.core.drf.models``.
+    :param packages: Packages' dotted names, e.g. ``("smarter.apps.core.drf",)``.
+    :returns: True if the module is in one of them.
+    """
+    for package in packages:
+        if module == package:
+            return True
+        if module.startswith(package + "."):
+            return True
+    return False
+
+
+def imports_of(app_path: Path, packages: tuple[str, ...]) -> list[str]:
+    """
+    Return an app's imports of some packages, as ``<file>:<line> <module>``.
+
+    :param app_path: The app's directory.
+    :param packages: The packages to look for.
+    :returns: Each import of one of them, by its file and line.
+    """
+    retval = []
+    for path in app_modules(app_path):
+        tree = ast.parse(path.read_text(), filename=str(path))
+        for line, module in imported_modules(tree):
+            if not is_inside(module, packages):
+                continue
+            if path.name == "admin.py" and module == ADMIN_SITE_MODULE:
+                continue
+            relative = path.relative_to(APPS_PACKAGE)
+            retval.append(f"{relative}:{line} {module}")
+    return retval
+
+
+class TestCoreLayering(SmarterTestBase):
+    """Test that the account app imports nothing above it, and that the apps below it don't import it."""
+
+    def test_account_imports_nothing_above_it(self):
+        """The account app imports no back-office or front-office app, and no core app built on it."""
+        account_path = APPS_PACKAGE / "core" / "account"
+        found = imports_of(account_path, ABOVE_ACCOUNT)
+        self.assertEqual(found, [], "The account app imports an app above it:\n" + "\n".join(found))
+
+    def test_lower_apps_do_not_import_account(self):
+        """The apps below the account app import neither it nor the core apps built on it."""
+        forbidden = (ACCOUNT_APP,) + ABOVE_ACCOUNT[:3]
+        for app in LOWER_APPS:
+            with self.subTest(app=app):
+                app_path = APPS_PACKAGE / "core" / app
+                found = imports_of(app_path, forbidden)
+                self.assertEqual(
+                    found, [], f"The {app} app imports the account app or one above it:\n" + "\n".join(found)
+                )
+
+    def test_imported_modules_skips_type_checking(self):
+        """An import inside ``if TYPE_CHECKING:`` is left out, and one inside a function is found."""
+        source = (
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from smarter.apps.core.drf.models import SmarterAuthToken\n"
+            "def f():\n"
+            "    from smarter.apps.core.account.models import Account\n"
+        )
+        tree = ast.parse(source)
+        modules = [module for _, module in imported_modules(tree)]
+        self.assertEqual(modules, ["typing", "smarter.apps.core.account.models"])
+
+    def test_admin_site_is_allowed_only_in_admin_modules(self):
+        """A lower app's ``admin.py`` may import the admin site; no other module may."""
+        self.assertTrue(is_inside(ADMIN_SITE_MODULE, (ACCOUNT_APP,)))
+        journal_path = APPS_PACKAGE / "core" / "journal"
+        admin_source = (journal_path / "admin.py").read_text()
+        self.assertIn(ADMIN_SITE_MODULE, admin_source)
+        self.assertEqual(imports_of(journal_path, (ACCOUNT_APP,)), [])

@@ -1,27 +1,27 @@
 Pydantic Models
 ================
 
-.. automodule:: smarter.apps.mcpclient.manifest.models.mcpclient.const
+.. automodule:: smarter.apps.backoffice.mcpclient.manifest.models.mcpclient.const
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.mcpclient.manifest.models.mcpclient.metadata
+.. automodule:: smarter.apps.backoffice.mcpclient.manifest.models.mcpclient.metadata
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.mcpclient.manifest.models.mcpclient.spec
+.. automodule:: smarter.apps.backoffice.mcpclient.manifest.models.mcpclient.spec
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.mcpclient.manifest.models.mcpclient.status
+.. automodule:: smarter.apps.backoffice.mcpclient.manifest.models.mcpclient.status
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.mcpclient.manifest.models.mcpclient.model
+.. automodule:: smarter.apps.backoffice.mcpclient.manifest.models.mcpclient.model
     :members:
     :undoc-members:
     :show-inheritance:

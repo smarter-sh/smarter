@@ -47,7 +47,7 @@ does without the cache:
 - the console's page asks the CDN's bucket whether its build is uploaded (see
   :mod:`smarter.lib.django.static_storage`);
 - the api's rate limits, the sign-in limit included, let every request through (see
-  :mod:`smarter.lib.drf.throttling`), and the middlewares that block clients probing for sensitive
+  :mod:`smarter.apps.core.platform.api.throttling`), and the middlewares that block clients probing for sensitive
   files or sending too many 404s stop counting, so no client is blocked until Redis is back;
 - Content Security Policy violations are logged every time, rather than once an hour.
 
@@ -86,18 +86,18 @@ may be cached and for how long:
   tools may change something, so they are called every time.
 - **Plugins.** Each plugin caches its remote calls: an ApiPlugin's GET requests and a SqlPlugin's
   queries for an hour, web searches for their manifest's ``cacheTtl``. See
-  :class:`smarter.apps.llmtool.const.PluginCacheTtl`.
+  :class:`smarter.apps.backoffice.llmtool.const.PluginCacheTtl`.
 - **Extensions.** A tool that sets
-  :attr:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool.cache_ttl` has its results
+  :attr:`~smarter.apps.backoffice.llmtool.extension.protocol.SmarterExtensionTool.cache_ttl` has its results
   cached, by its arguments and the Extension's settings. Extension tools can depend on who calls
   them, so the default is no caching.
 - **The MCPServer** caches the results of its own public tools for an hour, until a repository is
-  indexed again. See :mod:`smarter.apps.mcpserver.protocol.caching`.
+  indexed again. See :mod:`smarter.apps.backoffice.mcpserver.protocol.caching`.
 
 In an authenticated chat session, the result of a tool that may know who the user is gets the user's
 hash in its key, so that each user has cached results of their own: a plugin that uses
 ``{smarter_user_id}``, an MCPClient with ``sendUserId``, and every Extension's tools. The user's id
-itself is in no key. See :mod:`smarter.apps.llmtool.end_user`.
+itself is in no key. See :mod:`smarter.apps.backoffice.llmtool.end_user`.
 
 The LLM's answer to the first message of a conversation is cached too, for
 ``smarter_settings.subsystem_cache_prompt_response_expiration`` seconds (``SMARTER_SUBSYSTEM_CACHE_PROMPT_RESPONSE_EXPIRATION``,
@@ -109,7 +109,7 @@ and settings. If any of the LLMClient's tools may know who the user is, the key 
 user's hash too. A cached answer is returned without calling the LLM or its tools, and costs no tokens.
 Later messages are never cached, because their answers depend on the conversation, and a first
 message whose LLM called a tool that can't be cached, or failed, isn't either. See
-:mod:`smarter.apps.provider.services.text_completion.lib.prompt_cache`.
+:mod:`smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache`.
 
 .. toctree::
    :maxdepth: 1

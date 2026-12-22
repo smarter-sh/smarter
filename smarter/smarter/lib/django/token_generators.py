@@ -14,7 +14,7 @@ from django.utils.http import (
 )
 from rest_framework.request import Request
 
-from smarter.apps.account.models import User
+from smarter.apps.core.account.models import User
 from smarter.common.exceptions import SmarterException
 from smarter.lib.django.shortcuts import reverse
 

@@ -58,18 +58,18 @@ For each template, find the call (`grep -rn "<fixed text>" --include='*.py' smar
 real problem, or expected condition that should be INFO (or DEBUG). Warnings that are expected on every
 healthy deploy train people to ignore warnings. Known cases, as of this writing:
 
-| Message                                                                        | Where                                                      | Verdict                                                                                                                |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `No system role found in messages list, adding default system role`            | `apps/provider/services/text_completion/utils.py`          | Expected for the first prompt of a session: INFO or DEBUG. Also unprefixed.                                            |
-| `A record for <host> points at <alias>, not at the A record of ...`            | `apps/api/management/commands/verify_dns_configuration.py` | By design: CDN-fronted hosts are left alone (CLAUDE.md, DNS). INFO. It is also written to stdout, so it appears twice. |
-| `skipped built-in Vectorstore/Proxy <name>: ApiConnection ... does not exist.` | `apps/vectorstore/builtins.py`, `apps/proxy/builtins.py`   | Expected when an optional vendor key is unset (the command also prints `Skipped ...`). INFO.                           |
+| Message                                                                        | Where                                                                          | Verdict                                                                                                                |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `No system role found in messages list, adding default system role`            | `apps/backoffice/provider/services/text_completion/utils.py`                   | Expected for the first prompt of a session: INFO or DEBUG. Also unprefixed.                                            |
+| `A record for <host> points at <alias>, not at the A record of ...`            | `apps/backoffice/api/management/commands/verify_dns_configuration.py`          | By design: CDN-fronted hosts are left alone (CLAUDE.md, DNS). INFO. It is also written to stdout, so it appears twice. |
+| `skipped built-in Vectorstore/Proxy <name>: ApiConnection ... does not exist.` | `apps/backoffice/vectorstore/builtins.py`, `apps/backoffice/proxy/builtins.py` | Expected when an optional vendor key is unset (the command also prints `Skipped ...`). INFO.                           |
 
 A rejected request is the client's error, never an ERROR. The app server's log is full of scanners
 probing deployed LLMClients' hosts for other software's paths (`/wp-json/`, `/press/`, `/api/v1/.env`,
-`/metrics`): the security middleware (`apps/llmclient/middleware/security.py`) can't match the host and
+`/metrics`): the security middleware (`apps/frontoffice/llmclient/middleware/security.py`) can't match the host and
 path to an LLMClient, and answers 400, which is right. It logs `... failed security tests.` as a
 WARNING, as Django logs `Bad Request: ...` after it. `LLMClientHelper().__init__() is Not Ready - LLMClient
-not initialized ...` (`apps/llmclient/models/llmclient_helper.py`) is a lookup that found nothing, and is
+not initialized ...` (`apps/frontoffice/llmclient/models/llmclient_helper.py`) is a lookup that found nothing, and is
 DEBUG: the caller decides whether that is an error. Report them as one count of scanner traffic, by host,
 not as errors.
 
@@ -95,7 +95,7 @@ through Alloy.
 **Not leaks** (verified):
 
 - `"apiKeys": [{"apiKey": "<uuid>"}]` in `llmclient_saved()` dumps is the SmarterAuthToken's public
-  `key_id` (`apps/llmclient/serializers.py`), not the token. The same uuid on several LLMClients means
+  `key_id` (`apps/frontoffice/llmclient/serializers.py`), not the token. The same uuid on several LLMClients means
   they share one token.
 - `"api_key": "****abcd"` in `chat_response` dumps is masked.
 - Connection strings print as `mysql://user:******@host` and `https://host (Auth: ******)`.
@@ -106,13 +106,13 @@ through Alloy.
 
 **Worth reporting:**
 
-- `SmarterAuthTokenManager.create()` (`lib/drf/models.py`) logs `token_key`, the first
+- `SmarterAuthTokenManager.create()` (`apps/core/drf/models.py`) logs `token_key`, the first
   `TOKEN_KEY_LENGTH` characters of the new token itself. That's part of a credential; log the token's
   name or `key_id` instead.
 - The AWS account id, the EKS cluster ARN and load balancer / CloudFront host names
-  (`apps/infrastructure/receivers.py authenticated()`, kubeconfig output, `verify_dns_configuration`).
+  (`apps/core/infrastructure/receivers.py authenticated()`, kubeconfig output, `verify_dns_configuration`).
   Not secret, but infrastructure reconnaissance data in logs that may be shipped elsewhere.
-- Full LLM request and response bodies (`smarter.apps.prompt.receivers.chat_response`) and full
+- Full LLM request and response bodies (`smarter.apps.backoffice.prompt.receivers.chat_response`) and full
   system prompts at INFO. On the init job they're demo prompts; in production they're user
   conversations, i.e. PII. They belong behind a waffle switch at DEBUG.
 - People's names and emails: `UserProfile.__str__` renders as `<company_name>-<email>`, so every
@@ -127,12 +127,12 @@ unformatted `.function_name()`, with %-style args. Defects seen in practice:
   `User ... has been created.` (`create_user`).
 - Truncated prefixes: `lib.drf.models...` and `dashboard.receivers...` (no `smarter.`, and the latter
   is blue instead of the standard color). Use `logging.SmarterFormattedText.text(__name__)`.
-- Double formatting: `[1;31m[1;31msmarter.apps.connection.receivers[0m.sql_connection_attempted()[0m`
+- Double formatting: `[1;31m[1;31msmarter.apps.backoffice.connection.receivers[0m.sql_connection_attempted()[0m`
   - the function name was formatted along with the prefix.
 - `- ` or ` for iteration N` in place of `.function_name()`: `plugin.plugin_ready - <name>`,
   `chat_request for iteration 1`.
 - Logging a class object instead of a name: `.<class 'type'>`, `<class 'django.db.models.base.ModelBase'>`
-  in `apps/secret/receivers.py` (which also has the `secret_inializing` typo).
+  in `apps/core/secret/receivers.py` (which also has the `secret_inializing` typo).
 - Broker readiness that says `name=Unknown` or `"name": null` right after the loader read the name.
 - Logging `kwargs` wholesale (`cache_invalidation_receiver` prints the `Signal` object).
 - Empty banners: two divider lines with nothing between them.

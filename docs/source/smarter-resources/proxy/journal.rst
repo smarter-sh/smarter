@@ -1,7 +1,7 @@
 Journal
 =======
 
-.. automodule:: smarter.apps.proxy.journal
+.. automodule:: smarter.apps.backoffice.proxy.journal
     :members:
     :undoc-members:
     :show-inheritance:

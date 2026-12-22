@@ -1,0 +1,138 @@
+"""Test configuration Settings class."""
+
+import os
+
+from smarter.apps.backoffice.provider.services.text_completion.const import (
+    OpenAIEndPoint,
+    OpenAIObjectTypes,
+)
+from smarter.apps.backoffice.provider.services.text_completion.validators import (
+    validate_completion_request,
+    validate_endpoint,
+    validate_max_completion_tokens,
+    validate_messages,
+    validate_object_types,
+    validate_request_body,
+    validate_temperature,
+)
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from ..tests.test_setup import get_test_file
+
+
+class TestValidators(SmarterTestBase):
+    """Test validators."""
+
+    # Get the directory of the current script
+    here = os.path.dirname(os.path.abspath(__file__))
+
+    def setUp(self):
+        super().setUp()
+        # Save current environment variables
+        self.saved_env = dict(os.environ)
+
+    def tearDown(self):
+        # Restore environment variables
+        os.environ.clear()
+        os.environ.update(self.saved_env)
+        super().tearDown()
+
+    def env_path(self, filename):
+        """Return the path to the .env file."""
+        return os.path.join(self.here, filename)
+
+    def test_validate_temperature(self):
+        """Test validate_temperature."""
+        temperature = 0.5
+        # verify that no exception is raised
+        validate_temperature(temperature)
+
+        temperature = 1.5
+        with self.assertRaises(SmarterValueError):
+            validate_temperature(temperature)
+
+        temperature = -1.5
+        with self.assertRaises(SmarterValueError):
+            validate_temperature(temperature)
+
+        try:
+            validate_temperature("not_a_float")
+        except ValueError:
+            pass
+        else:
+            self.fail("ValueError not raised")
+
+    def test_validate_max_completion_tokens(self):
+        """Test validate_max_completion_tokens."""
+        max_completion_tokens = 100
+        # verify that no exception is raised
+        validate_max_completion_tokens(max_completion_tokens)
+
+        max_completion_tokens = 0
+        with self.assertRaises(SmarterValueError):
+            validate_max_completion_tokens(max_completion_tokens)
+
+        max_completion_tokens = 2049
+        with self.assertRaises(SmarterValueError):
+            validate_max_completion_tokens(max_completion_tokens)
+
+        with self.assertRaises(TypeError):
+            validate_max_completion_tokens("not_an_int")
+
+    def test_validate_endpoint(self):
+        """Test validate_endpoint."""
+        end_point = OpenAIEndPoint.ChatCompletion
+        # verify that no exception is raised
+        validate_endpoint(end_point)
+
+        end_point = "https://www.google.com/"
+        with self.assertRaises(SmarterValueError):
+            validate_endpoint(end_point)
+
+    def test_validate_object_types(self):
+        """Test validate_object_types."""
+        object_type = OpenAIObjectTypes.ChatCompletion
+        # verify that no exception is raised
+        validate_object_types(object_type)
+
+        object_type = "not_a_valid_object_type"
+        with self.assertRaises(SmarterValueError):
+            validate_object_types(object_type)
+
+    def test_validate_request_body(self):
+        """Test validate_request_body."""
+        request_body = {"key1": "value1", "key2": "value2"}
+        # verify that no exception is raised
+        validate_request_body(request_body)
+
+        with self.assertRaises(TypeError):
+            validate_request_body("not_a_dict")
+
+    def test_validate_messages(self):
+        """Test validate_messages."""
+        messages_good = get_test_file("json/messages_good.json")
+        messages_bad_role = get_test_file("json/messages_bad_role.json")
+
+        # verify that no exception is raised
+        request_body = messages_good
+        validate_messages(request_body)
+
+        request_body = messages_bad_role
+        with self.assertRaises(SmarterValueError):
+            validate_messages(request_body)
+
+    def test_validate_completion_request(self):
+        """Test validate_completion_request."""
+        request_body = get_test_file("json/passthrough_openai_v2_request.json")
+        # verify that no exception is raised
+        validate_completion_request(request_body)
+
+        request_body = {
+            "prompt": "This is a test",
+            "max_completion_tokens": 100,
+            "temperature": 0.5,
+            "stop": "not_a_list",
+        }
+        with self.assertRaises(SmarterValueError):
+            validate_completion_request(request_body)

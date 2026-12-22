@@ -10,12 +10,12 @@ own, from `one site with many hosts
 validates every setting with a `Pydantic Settings class
 <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf/settings>`__
 before Django reads it. It extends the ORM with an `ownership manager
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/metadata_with_ownership.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
 that makes every resource belong to an account and lets accounts share them. It runs ten
 `custom middleware
 <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/middleware>`__
 classes, Celery workers on two queues and a Beat schedule, `streams LLM progress
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/progress.py>`__ from
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/progress.py>`__ from
 an async ASGI view, and uses Redis for publish-subscribe as well as caching. Its web console's
 pages are React apps that Django hosts through `a template tag of its own
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/templatetags/smarter_react_templatetag_manager.py>`__.
@@ -54,9 +54,9 @@ lab, in six themes:
   configuration from environment to Django.
 - `smarter/smarter/lib/django/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django>`__,
   the middleware, abstract models, Waffle helpers and template tags.
-- `smarter/smarter/apps/account/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/account/models>`__,
+- `smarter/smarter/apps/core/account/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models>`__,
   the user profile and the ownership manager.
-- `smarter/smarter/apps/dashboard/views/terminal_emulator/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/dashboard/views/terminal_emulator>`__
+- `smarter/smarter/apps/backoffice/dashboard/views/terminal_emulator/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/dashboard/views/terminal_emulator>`__
   and `smarter/react/packages/smarter-terminal-emulator/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-terminal-emulator>`__,
   the terminal window, end to end.
 

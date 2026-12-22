@@ -122,7 +122,7 @@ If the LLMClient is already deployed **and** its DNS is verified, the task stops
 ~~~~~~~~~~~~~~
 
 Unless ``SMARTER_APP_LLMCLIENT_TASKS_CREATE_INGRESS_MANIFEST`` is false, the task renders
-``smarter/apps/llmclient/k8s/ingress.yaml.tpl`` and applies it with ``kubectl apply``:
+``smarter/apps/frontoffice/llmclient/k8s/ingress.yaml.tpl`` and applies it with ``kubectl apply``:
 
 .. code-block:: yaml
 
@@ -370,9 +370,9 @@ LLMClient hosts are two labels below the API domain (name and account number).
 Technical Reference
 -------------------
 
-- ``smarter.apps.llmclient.tasks``: ``deploy_default_api``, ``continue_default_api_deployment``,
+- ``smarter.apps.frontoffice.llmclient.tasks``: ``deploy_default_api``, ``continue_default_api_deployment``,
   ``deploy_custom_api``, ``undeploy_default_api``, ``delete_default_api``.
-- ``smarter.apps.llmclient.k8s.ingress.yaml.tpl``: the Ingress template.
-- ``smarter.apps.llmclient.receivers``: the signal receivers that queue the tasks.
+- ``smarter.apps.frontoffice.llmclient.k8s.ingress.yaml.tpl``: the Ingress template.
+- ``smarter.apps.frontoffice.llmclient.receivers``: the signal receivers that queue the tasks.
 - :doc:`Kubernetes <../technologies/kubernetes>` and
   :doc:`Infrastructure services <../technologies/infrastructure>`.

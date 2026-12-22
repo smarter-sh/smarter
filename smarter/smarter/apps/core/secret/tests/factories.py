@@ -1,0 +1,60 @@
+"""Dict factories for testing views."""
+
+from datetime import datetime
+from typing import Optional
+
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.secret.models import Secret
+from smarter.common.utils import to_snake_case
+from smarter.lib import logging
+from smarter.lib.django import waffle
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+
+# pylint: disable=W0613
+def should_log(level):
+    """Check if logging should be done based on the waffle switch."""
+    return waffle.switch_is_active(SmarterWaffleSwitches.ACCOUNT_LOGGING)
+
+
+logger = logging.getSmarterLogger(__name__, condition_func=should_log)
+
+
+def secret_factory(
+    user_profile: UserProfile, name: str, description: str, value: str, expiration: Optional[datetime] = None
+) -> Secret:
+    """
+    Create a Secret object for testing.
+
+    Args:
+        user_profile (UserProfile): The UserProfile associated with the secret.
+        name (str): The name of the secret.
+        description (str): A description of the secret.
+        value (str): The value of the secret.
+
+    Returns:
+        Secret: The created Secret object.
+    """
+    encrypted_value = Secret.encrypt(value)
+    secret = Secret.objects.create(
+        user_profile=user_profile,
+        name=to_snake_case(name),
+        description=description,
+        encrypted_value=encrypted_value,
+        expires_at=expiration,
+    )
+    logger.debug("Created secret: %s", secret)
+    return secret
+
+
+def factory_secret_teardown(secret: Secret):
+    try:
+        if secret:
+            lbl = str(secret)
+            secret.delete()
+            logger.debug("Deleted secret: %s", lbl)
+    except Secret.DoesNotExist:
+        pass
+    except Exception as e:
+        logger.error("Error deleting secret: %s", e)
+        raise

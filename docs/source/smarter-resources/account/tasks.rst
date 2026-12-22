@@ -1,7 +1,7 @@
 Asynchronous Tasks
 =====================
 
-.. automodule:: smarter.apps.account.tasks
+.. automodule:: smarter.apps.core.account.tasks
     :members:
     :undoc-members:
     :show-inheritance:
@@ -9,7 +9,7 @@ Asynchronous Tasks
 Queueing the Tasks
 ------------------
 
-.. automodule:: smarter.apps.account.tasks.queue
+.. automodule:: smarter.apps.core.account.tasks.queue
     :members:
     :undoc-members:
     :show-inheritance:
@@ -17,7 +17,7 @@ Queueing the Tasks
 Billing
 -------
 
-.. automodule:: smarter.apps.account.tasks.billing
+.. automodule:: smarter.apps.core.account.tasks.billing
     :members:
     :undoc-members:
     :show-inheritance:
@@ -25,7 +25,7 @@ Billing
 Account Contacts
 ----------------
 
-.. automodule:: smarter.apps.account.tasks.contacts
+.. automodule:: smarter.apps.core.account.tasks.contacts
     :members:
     :undoc-members:
     :show-inheritance:
@@ -33,7 +33,7 @@ Account Contacts
 Data Exports
 ------------
 
-.. automodule:: smarter.apps.account.tasks.data_exports
+.. automodule:: smarter.apps.core.account.tasks.data_exports
     :members:
     :undoc-members:
     :show-inheritance:
@@ -41,15 +41,7 @@ Data Exports
 LLM Prices
 ----------
 
-.. automodule:: smarter.apps.account.tasks.llm_prices
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-Repositories
-------------
-
-.. automodule:: smarter.apps.account.tasks.repositories
+.. automodule:: smarter.apps.frontoffice.platform_admin.tasks.llm_prices
     :members:
     :undoc-members:
     :show-inheritance:

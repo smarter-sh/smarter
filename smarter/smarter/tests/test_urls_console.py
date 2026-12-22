@@ -1,7 +1,7 @@
 """
-Test the SAM resource apps' url tables in :mod:`smarter.urls.console`, :mod:`smarter.apps.api.v1.urls` and.
+Test the SAM resource apps' url tables in :mod:`smarter.urls.console`, :mod:`smarter.apps.backoffice.api.v1.urls` and.
 
-:mod:`smarter.apps.api.web.urls`.
+:mod:`smarter.apps.backoffice.api.web.urls`.
 
 Each SAM app's urls are mounted only if its ``smarter_settings.enable_<app>`` flag is true. The urlconfs are
 built once, at import, with the default settings, in which every flag is true. The helper that reads the
@@ -12,9 +12,9 @@ from typing import Optional, Union
 
 from django.urls import get_resolver
 
-from smarter.apps.api.sam.apps import SAM_APPS, SamAppUrls, app_setting
-from smarter.apps.api.v1.urls import SAM_APP_API_URLS
-from smarter.apps.api.web.urls import SAM_APP_WEB_API_URLS
+from smarter.apps.backoffice.api.v1.urls import SAM_APP_API_URLS
+from smarter.apps.backoffice.api.web.urls import SAM_APP_WEB_API_URLS
+from smarter.apps.core.platform.sam.apps import SAM_APPS, SamAppUrls, app_setting
 from smarter.common.conf.settings import Settings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.unittest.base_classes import SmarterTestBase

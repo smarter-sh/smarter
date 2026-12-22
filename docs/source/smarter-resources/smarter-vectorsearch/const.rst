@@ -1,7 +1,7 @@
 Const
 =======
 
-.. automodule:: smarter.apps.vectorsearch.const
+.. automodule:: smarter.apps.backoffice.vectorsearch.const
     :members:
     :undoc-members:
     :show-inheritance:

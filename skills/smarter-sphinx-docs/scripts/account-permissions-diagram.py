@@ -6,8 +6,8 @@ Usage: account-permissions-diagram.py [output folder]   (default: docs/source/_s
 
 It is at the top of docs/source/smarter-platform/system-administration/accounts-and-access/account-management.rst, and
 shows the same organization twice: what a staff user may change in each account
-(smarter.apps.account.api.web.account_editor), and whose resources each account can use
-(smarter.apps.account.utils.hierarchy.readable_account_ids()). Keep it true when either rule changes, and
+(smarter.apps.core.account.api.web.account_editor), and whose resources each account can use
+(smarter.apps.core.account.utils.hierarchy.readable_account_ids()). Keep it true when either rule changes, and
 few-worded: it is read by people on their first day. Run the script, and render the result to check it:
 rsvg-convert -w 1200 <svg> -o <scratchpad>/account-permissions.png.
 

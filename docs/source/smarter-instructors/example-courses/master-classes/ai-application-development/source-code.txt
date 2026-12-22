@@ -19,7 +19,7 @@ Foundations
        handler answers. Six services in one Compose file, four of them from one image.
        :doc:`ADR 001 </adr/001-django>`, :doc:`ADR 002 </adr/002-docker>`,
        :doc:`ADR 019 </adr/019-react>`.
-     - `apps/prompt/views/detailviews/prompt_config_view.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/views/detailviews/prompt_config_view.py>`__,
+     - `apps/backoffice/prompt/views/detailviews/prompt_config_view.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/views/detailviews/prompt_config_view.py>`__,
        `lib/django/templatetags/smarter_react_templatetag_manager.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/templatetags/smarter_react_templatetag_manager.py>`__,
        `smarter.sh-chat: src/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter.sh-chat/src>`__,
        `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__,
@@ -54,9 +54,9 @@ Talking to the LLM
      - A passthrough client that adapts a request to the provider's current API (OpenAI's
        reasoning models refuse ``max_tokens``), the SDK's exceptions mapped to HTTP status codes,
        and a small client that calls embeddings, moderation and chat completions.
-     - `apps/provider/clients.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/clients.py>`__,
-       `apps/provider/services/text_completion/lib/exception_map.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/lib/exception_map.py>`__,
-       `apps/guardrail/services/strategies/clients.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/services/strategies/clients.py>`__
+     - `apps/backoffice/provider/clients.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/clients.py>`__,
+       `apps/backoffice/provider/services/text_completion/lib/exception_map.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/exception_map.py>`__,
+       `apps/backoffice/guardrail/services/strategies/clients.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/strategies/clients.py>`__
    * - 5. Pydantic and JSON
      - An LLM judge that asks for JSON mode and parses the verdict. The chat API's contract:
        Pydantic models with no ``dict[str, Any]``, ``extra="forbid"`` on models of ORM rows, a
@@ -64,8 +64,8 @@ Talking to the LLM
        :doc:`ADR 031 </adr/031-pydantic-over-json>`.
        `Commit 0630dcb55 <https://github.com/smarter-sh/smarter/commit/0630dcb55ff54f81bae9ce3c3b62e55331c2203a>`__
        made the contract explicit, and its body lists what the implicit one had allowed.
-     - `apps/guardrail/services/strategies/llm_judge_strategy.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/services/strategies/llm_judge_strategy.py>`__,
-       `apps/prompt/contract/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/prompt/contract>`__
+     - `apps/backoffice/guardrail/services/strategies/llm_judge_strategy.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/strategies/llm_judge_strategy.py>`__,
+       `apps/backoffice/prompt/contract/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/contract>`__
        (``models.py``, ``schema.py``, ``chat-contract.schema.json``)
    * - 6. Keeping secrets secret
      - Settings typed as ``SecretStr``; ``is_missing_value()``, which treats ``SET-ME-PLEASE``
@@ -78,8 +78,8 @@ Talking to the LLM
      - `common/conf/settings/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf/settings>`__,
        `common/conf/env.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/conf/env.py>`__,
        `.env.example <https://github.com/smarter-sh/smarter/blob/main/.env.example>`__,
-       `apps/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/models.py>`__,
-       `apps/proxy/services.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/proxy/services.py>`__
+       `apps/core/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__,
+       `apps/backoffice/proxy/services.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/proxy/services.py>`__
 
 The Back End
 ~~~~~~~~~~~~
@@ -96,28 +96,28 @@ The Back End
        APIs that browsers and API clients both call without a login redirect, and the LLMClient
        chat API views. :doc:`ADR 006 </adr/006-rest-api>`,
        :doc:`ADR 023 </adr/023-api-versioning>`.
-     - `lib/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/token_authentication.py>`__,
-       `lib/drf/parsers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/parsers.py>`__,
+     - `apps/core/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication.py>`__,
+       `apps/core/drf/parsers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/parsers.py>`__,
        `lib/django/views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/views.py>`__,
-       `apps/llmclient/api/v1/views/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/api/v1/views/base.py>`__
+       `apps/frontoffice/llmclient/api/v1/views/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/api/v1/views/base.py>`__
    * - 8. An OpenAI-compatible prompt handler
      - A base class for chat providers, one OpenAI-compatible handler that every provider
        extends, the protocols that describe them, and the Proxy, which forwards any request
        with the provider's key added.
-     - `apps/provider/services/text_completion/lib/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib>`__
+     - `apps/backoffice/provider/services/text_completion/lib/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib>`__
        (``chat_provider_base/``, ``openai_compatible_harness/``, ``protocols.py``),
-       `apps/provider/services/text_completion/providers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/providers.py>`__,
-       `apps/proxy/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/proxy>`__
+       `apps/backoffice/provider/services/text_completion/providers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/providers.py>`__,
+       `apps/backoffice/proxy/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/proxy>`__
    * - 9. Conversations and multi-step prompts
      - Prompts and their history saved by a mixin of the handler, a first request and a second
        request after tool calls, and the Orchestrator's runs and steps for workflows of several
        LLMClients.
-     - `apps/prompt/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/prompt/models>`__
+     - `apps/backoffice/prompt/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/models>`__
        (``prompt.py``, ``prompt_history.py``),
-       `apps/provider/services/text_completion/lib/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/lib/mixins.py>`__,
-       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
+       `apps/backoffice/provider/services/text_completion/lib/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/mixins.py>`__,
+       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/openai_compatible_harness>`__
        (``prep_first_request()``, ``prep_second_request()``),
-       `apps/orchestrator/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/orchestrator/models>`__,
+       `apps/backoffice/orchestrator/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/orchestrator/models>`__,
        :doc:`/smarter-resources/smarter-orchestrator`
 
 Making the LLM Do Things
@@ -138,13 +138,13 @@ Making the LLM Do Things
        `commit 533f0c54c <https://github.com/smarter-sh/smarter/commit/533f0c54c421293a59bbdd94827d7b3abe83ee30>`__
        fixed SQL injection through a tool's arguments.
        :doc:`ADR 008 </adr/008-function-calling>`.
-     - `apps/llmtool/extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/toolkit.py>`__,
-       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
+     - `apps/backoffice/llmtool/extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit.py>`__,
+       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/openai_compatible_harness>`__
        (``process_tool_call()``, ``handle_extensions()``),
-       `apps/provider/services/text_completion/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/utils.py>`__
+       `apps/backoffice/provider/services/text_completion/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/utils.py>`__
        (``pair_tool_messages()``),
-       `apps/llmtool/plugin/sql.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/sql.py>`__,
-       `apps/llmtool/plugin/api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/api.py>`__
+       `apps/backoffice/llmtool/plugin/sql.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/sql.py>`__,
+       `apps/backoffice/llmtool/plugin/api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/api.py>`__
    * - 11. Mutating the system prompt
      - A plugin that adds its own system prompt when it is selected; a Markdown note added to the
        copy of the messages that is sent, never to the saved history; and MCP servers'
@@ -153,19 +153,19 @@ Making the LLM Do Things
        explains why the note goes into the copy.
        `Commit 86c0ecdc9 <https://github.com/smarter-sh/smarter/commit/86c0ecdc9c88d3490f1d1e3a88df584a8f9ee77a>`__
        added MCP servers.
-     - `apps/llmtool/plugin/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/base.py>`__
+     - `apps/backoffice/llmtool/plugin/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base.py>`__
        (``customize_prompt()``),
-       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
+       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/openai_compatible_harness>`__
        (``openai_messages``, ``add_markdown_system_prompt()``, ``handle_plugin_selected()``,
        ``handle_mcp_clients()``),
-       `apps/mcpclient/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/mcpclient/toolkit.py>`__
+       `apps/backoffice/mcpclient/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/toolkit.py>`__
    * - 12. Retrieval-augmented generation
      - Embeddings from ``langchain-openai``, documents split with
        ``langchain-text-splitters``, and Pinecone and Qdrant behind one backend interface.
-     - `apps/vectorstore/service.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/vectorstore/service.py>`__,
-       `apps/vectorstore/embeddings.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/vectorstore/embeddings.py>`__,
-       `apps/vectorstore/backends/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/vectorstore/backends>`__,
-       `apps/provider/services/embedding.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/embedding.py>`__,
+     - `apps/backoffice/vectorstore/service.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/vectorstore/service.py>`__,
+       `apps/backoffice/vectorstore/embeddings.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/vectorstore/embeddings.py>`__,
+       `apps/backoffice/vectorstore/backends/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/vectorstore/backends>`__,
+       `apps/backoffice/provider/services/embedding.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/embedding.py>`__,
        :doc:`/smarter-resources/smarter-vectorstore`
 
 The Front End
@@ -182,9 +182,9 @@ The Front End
      - A prompt runs in a worker thread while an async generator streams its progress as
        Server-Sent Events, forwarded from signals; the Proxy streams a provider's own SSE
        response; and the chat component reads a stream.
-     - `apps/prompt/progress.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/progress.py>`__,
-       `apps/prompt/tests/test_progress.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/tests/test_progress.py>`__,
-       `apps/proxy/tests/data/openai-stream.txt <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/proxy/tests/data/openai-stream.txt>`__,
+     - `apps/backoffice/prompt/progress.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/progress.py>`__,
+       `apps/backoffice/prompt/tests/test_progress.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/tests/test_progress.py>`__,
+       `apps/backoffice/proxy/tests/data/openai-stream.txt <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/proxy/tests/data/openai-stream.txt>`__,
        `smarter-serverlogs: src/lib/logStream.ts <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/react/packages/smarter-serverlogs/src/lib/logStream.ts>`__
    * - 14. Building a chat UI with chatscope
      - Smarter Chat is built from three open-source packages. Its main component composes
@@ -231,16 +231,16 @@ Production
        added guardrails, and
        `commit ab24142d2 <https://github.com/smarter-sh/smarter/commit/ab24142d299c37a0b0719c9fe80b04d4b5fdda28>`__
        budgets.
-     - `apps/guardrail/services/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail/services>`__
+     - `apps/backoffice/guardrail/services/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail/services>`__
        (``pipeline.py``, ``strategies/detectors.py``, ``strategies/llm_judge_strategy.py``),
        :doc:`/smarter-resources/smarter-guardrail`, :doc:`/smarter-resources/smarter-budget`
    * - 17. Testing AI applications
      - Tests of the prompt handler, a Proxy test base class that installs a fake provider,
        recorded responses and streams, and Mock Service Worker handlers for Smarter Chat.
        :doc:`ADR 013 </adr/013-testing>`.
-     - `apps/provider/tests/test_openai_compatible_harness_units.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/tests/test_openai_compatible_harness_units.py>`__,
-       `apps/proxy/tests/base_classes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/proxy/tests/base_classes.py>`__,
-       `apps/proxy/tests/data/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/proxy/tests/data>`__,
+     - `apps/backoffice/provider/tests/test_openai_compatible_harness_units.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/tests/test_openai_compatible_harness_units.py>`__,
+       `apps/backoffice/proxy/tests/base_classes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/proxy/tests/base_classes.py>`__,
+       `apps/backoffice/proxy/tests/data/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/proxy/tests/data>`__,
        `smarter.sh-chat: src/mocks/handlers.ts <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/react/packages/smarter.sh-chat/src/mocks/handlers.ts>`__
    * - 18. Shipping the whole stack
      - A multi-stage Dockerfile that ends as a non-root user, a Compose file with health checks,

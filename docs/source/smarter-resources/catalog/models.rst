@@ -1,7 +1,7 @@
 Django ORM
 ==========
 
-.. automodule:: smarter.apps.catalog.models.catalog
+.. automodule:: smarter.apps.frontoffice.catalog.models.catalog
     :members:
     :undoc-members:
     :show-inheritance:

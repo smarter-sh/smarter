@@ -1,7 +1,7 @@
 Dashboard URLs
 =================
 
-.. automodule:: smarter.apps.dashboard.views.views.urls
+.. automodule:: smarter.apps.backoffice.dashboard.views.views.urls
    :members:
    :undoc-members:
    :show-inheritance:

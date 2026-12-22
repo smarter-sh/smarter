@@ -15,73 +15,84 @@ from django.views.static import serve
 from social_django import urls as social_django_urls
 from waffle import get_waffle_switch_model
 
-from smarter.apps.account import urls as account_urls
-from smarter.apps.account.console.language import set_language
-from smarter.apps.account.const import namespace as account_namespace
-from smarter.apps.account.urls import AccountReverseNames
-from smarter.apps.account.views.budget import urls as budget_urls
-from smarter.apps.account.views.budget.const import namespace as budget_namespace
-from smarter.apps.api import urls
-from smarter.apps.api.const import namespace as api_namespace
-from smarter.apps.api.sam.apps import (
-    SamAppUrls,
-    app_is_enabled,
-    get_sam_app,
-    sam_app_urlpatterns,
+from smarter.apps.backoffice.api import urls
+from smarter.apps.backoffice.api.const import namespace as api_namespace
+from smarter.apps.backoffice.connection import urls as connection_urls
+from smarter.apps.backoffice.connection.const import namespace as connection_namespace
+from smarter.apps.backoffice.dashboard import urls as dashboard_urls
+from smarter.apps.backoffice.dashboard.const import namespace as dashboard_namespace
+from smarter.apps.backoffice.guardrail import urls as guardrail_urls
+from smarter.apps.backoffice.guardrail.const import namespace as guardrail_namespace
+from smarter.apps.backoffice.llmhost import urls as llmhost_urls
+from smarter.apps.backoffice.llmhost.const import namespace as llmhost_namespace
+from smarter.apps.backoffice.llmtool import urls as llmtool_urls
+from smarter.apps.backoffice.llmtool.const import namespace as llmtool_namespace
+from smarter.apps.backoffice.llmtool.extension import urls as extension_urls
+from smarter.apps.backoffice.llmtool.views.file_library import FileLibraryFileView
+from smarter.apps.backoffice.mcpclient import urls as mcp_urls
+from smarter.apps.backoffice.mcpclient.const import namespace as mcp_namespace
+from smarter.apps.backoffice.orchestrator import urls as orchestrator_urls
+from smarter.apps.backoffice.orchestrator.const import (
+    namespace as orchestrator_namespace,
 )
-from smarter.apps.catalog import urls as catalog_urls
-from smarter.apps.catalog.const import namespace as catalog_namespace
-from smarter.apps.connection import urls as connection_urls
-from smarter.apps.connection.const import namespace as connection_namespace
-from smarter.apps.customdomain import urls as customdomain_urls
-from smarter.apps.customdomain.const import namespace as customdomain_namespace
-from smarter.apps.dashboard import urls as dashboard_urls
-from smarter.apps.dashboard.admin import (
+from smarter.apps.backoffice.prompt import urls as prompt_urls
+from smarter.apps.backoffice.prompt.const import namespace as prompt_workbench_namespace
+from smarter.apps.backoffice.prompt.views.detailviews import (
+    PromptConfigView,
+    PromptFeedbackView,
+)
+from smarter.apps.backoffice.provider import urls as provider_urls
+from smarter.apps.backoffice.provider.const import namespace as provider_namespace
+from smarter.apps.backoffice.proxy import urls as proxy_urls
+from smarter.apps.backoffice.proxy.const import namespace as proxy_namespace
+from smarter.apps.backoffice.vectorsearch import urls as vectorsearch_urls
+from smarter.apps.backoffice.vectorsearch.const import (
+    namespace as vectorsearch_namespace,
+)
+from smarter.apps.backoffice.vectorstore import urls as vectorstore_urls
+from smarter.apps.backoffice.vectorstore.const import namespace as vectorstore_namespace
+from smarter.apps.core.account import urls as account_urls
+from smarter.apps.core.account.admin_site import (
     smarter_auto_model_admin,
     smarter_restricted_admin_site,
 )
-from smarter.apps.dashboard.const import namespace as dashboard_namespace
-from smarter.apps.dashboard.views.console_app import ConsoleAppView
-from smarter.apps.docs import urls as docs_urls
-from smarter.apps.docs.const import namespace as docs_namespace
-from smarter.apps.docs.views.webserver import (
+from smarter.apps.core.account.console.language import set_language
+from smarter.apps.core.account.const import namespace as account_namespace
+from smarter.apps.core.account.urls import AccountReverseNames
+from smarter.apps.core.account.views.budget import urls as budget_urls
+from smarter.apps.core.account.views.budget.const import namespace as budget_namespace
+from smarter.apps.core.customdomain import urls as customdomain_urls
+from smarter.apps.core.customdomain.const import namespace as customdomain_namespace
+from smarter.apps.core.docs import urls as docs_urls
+from smarter.apps.core.docs.const import namespace as docs_namespace
+from smarter.apps.core.docs.views.webserver import (
     FaviconView,
     HealthzView,
     ReadinessView,
     RobotsTxtView,
     SitemapXmlView,
 )
-from smarter.apps.guardrail import urls as guardrail_urls
-from smarter.apps.guardrail.const import namespace as guardrail_namespace
-from smarter.apps.infrastructure import urls as infrastructure_urls
-from smarter.apps.infrastructure.const import namespace as infrastructure_namespace
-from smarter.apps.interview import urls as interview_urls
-from smarter.apps.interview.const import namespace as interview_namespace
-from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
-from smarter.apps.llmclient.views.endpoints import browser_friendly
-from smarter.apps.llmhost import urls as llmhost_urls
-from smarter.apps.llmhost.const import namespace as llmhost_namespace
-from smarter.apps.llmtool import urls as llmtool_urls
-from smarter.apps.llmtool.const import namespace as llmtool_namespace
-from smarter.apps.llmtool.extension import urls as extension_urls
-from smarter.apps.llmtool.views.file_library import FileLibraryFileView
-from smarter.apps.mcpclient import urls as mcp_urls
-from smarter.apps.mcpclient.const import namespace as mcp_namespace
-from smarter.apps.orchestrator import urls as orchestrator_urls
-from smarter.apps.orchestrator.const import namespace as orchestrator_namespace
-from smarter.apps.prompt import urls as prompt_urls
-from smarter.apps.prompt.const import namespace as prompt_workbench_namespace
-from smarter.apps.prompt.views.detailviews import PromptConfigView, PromptFeedbackView
-from smarter.apps.provider import urls as provider_urls
-from smarter.apps.provider.const import namespace as provider_namespace
-from smarter.apps.proxy import urls as proxy_urls
-from smarter.apps.proxy.const import namespace as proxy_namespace
-from smarter.apps.secret import urls as secret_urls
-from smarter.apps.secret.const import namespace as secret_namespace
-from smarter.apps.vectorsearch import urls as vectorsearch_urls
-from smarter.apps.vectorsearch.const import namespace as vectorsearch_namespace
-from smarter.apps.vectorstore import urls as vectorstore_urls
-from smarter.apps.vectorstore.const import namespace as vectorstore_namespace
+from smarter.apps.core.drf import urls as drf_urls
+from smarter.apps.core.drf.const import namespace as drf_namespace
+from smarter.apps.core.infrastructure import urls as infrastructure_urls
+from smarter.apps.core.infrastructure.const import namespace as infrastructure_namespace
+from smarter.apps.core.platform.console.app import ConsoleAppView
+from smarter.apps.core.platform.sam.apps import (
+    SamAppUrls,
+    app_is_enabled,
+    get_sam_app,
+    sam_app_urlpatterns,
+)
+from smarter.apps.core.secret import urls as secret_urls
+from smarter.apps.core.secret.const import namespace as secret_namespace
+from smarter.apps.frontoffice.catalog import urls as catalog_urls
+from smarter.apps.frontoffice.catalog.const import namespace as catalog_namespace
+from smarter.apps.frontoffice.interview import urls as interview_urls
+from smarter.apps.frontoffice.interview.const import namespace as interview_namespace
+from smarter.apps.frontoffice.llmclient.api.v1.views.default import (
+    DefaultLLMClientApiView,
+)
+from smarter.apps.frontoffice.llmclient.views.endpoints import browser_friendly
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 from smarter.common.utils import to_snake_case
@@ -89,8 +100,6 @@ from smarter.lib import logging
 from smarter.lib.django.csp import CSP_REPORT_PATH, CspReportView
 from smarter.lib.django.http import error_handlers
 from smarter.lib.django.waffle import SmarterSwitchAdmin
-from smarter.lib.drf import urls as drf_urls
-from smarter.lib.drf.const import namespace as drf_namespace
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -175,7 +184,7 @@ class ConsoleReverseNames:
     Reverse view names for the web console's root paths.
 
     The paths that have moved into the single-page console share one view,
-    :class:`~smarter.apps.dashboard.views.console_app.ConsoleAppView`, so their names can't be derived from
+    :class:`~smarter.apps.core.platform.console.app.ConsoleAppView`, so their names can't be derived from
     their views. They keep the names of the views that served them before, because emails, settings and
     templates reverse them, e.g. the password reset email's link and ``settings.LOGIN_URL``'s page.
     """
@@ -204,7 +213,7 @@ urlpatterns = [
     path("infrastructure/", include(infrastructure_urls, namespace=infrastructure_namespace)),
     path("dashboard/", include(dashboard_urls, namespace=dashboard_namespace)),
     path("docs/", include(docs_urls, namespace=docs_namespace)),
-    # the pages of the single-page console. See smarter.apps.dashboard.views.console_app.
+    # the pages of the single-page console. See smarter.apps.core.platform.console.app.
     path("login/", ConsoleAppView.as_view(), name=ConsoleReverseNames.login_view),
     # one doodle, e.g. 2026-11-03/latam/, as the sign-in page showed it: the dashboard's Newest Doodles link to it.
     path("doodles/<str:day>/<str:region>/", ConsoleAppView.as_view(), name=ConsoleReverseNames.doodle_view),
@@ -304,7 +313,7 @@ SAM_APP_CONSOLE_URLS: list[SamAppUrls] = [
 The web console pages of the SAM resource apps.
 
 Each app's pages are mounted only if its ``smarter_settings.enable_<app>`` flag is true. See
-:mod:`smarter.apps.api.sam.apps`.
+:mod:`smarter.apps.core.platform.sam.apps`.
 """
 
 urlpatterns += sam_app_urlpatterns(smarter_settings, SAM_APP_CONSOLE_URLS, "web console app")

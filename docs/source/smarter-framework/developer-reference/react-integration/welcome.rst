@@ -59,7 +59,7 @@ between its steps, and Tab keeps the focus inside it.
 API
 ---
 
-.. automodule:: smarter.apps.dashboard.views.views.api.welcome
+.. automodule:: smarter.apps.backoffice.dashboard.views.views.api.welcome
    :members:
    :show-inheritance:
    :no-index:

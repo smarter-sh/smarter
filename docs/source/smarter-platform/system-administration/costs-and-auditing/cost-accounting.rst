@@ -94,7 +94,7 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
   .. code-block:: python
 
       from decimal import Decimal
-      from smarter.apps.account.models import ChargeTypes, LLMPrices
+      from smarter.apps.core.account.models import ChargeTypes, LLMPrices
 
       LLMPrices.objects.create(
           charge_type=ChargeTypes.PROMPT_COMPLETION.value,
@@ -121,7 +121,7 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
 
   A new platform starts with the prices of the built-in providers' default models, e.g. OpenAI's
   gpt-6-luna and Anthropic's claude-sonnet-4-6, from the price catalog
-  ``smarter/apps/account/data/llm_prices.yaml``, which ``manage.py initialize_llm_prices`` loads,
+  ``smarter/apps/core/account/data/llm_prices.yaml``, which ``manage.py initialize_llm_prices`` loads,
   and ``initialize_platform`` runs. The catalog records each model's input and output price, as its
   provider publishes it, with the page that published it, and stores one blended price, of three
   input tokens to one output token: ``(3 × input + output) / 4``, for calls whose tokens are not split. Each model is priced for
@@ -230,7 +230,7 @@ Enforcement
 - Charges are created asynchronously, by Celery, so a request may go slightly over a limit before
   the lock takes effect.
 - The ``budget_warning``, ``budget_exceeded`` and ``budget_released`` signals of
-  :doc:`smarter.apps.account.signals </smarter-resources/account/signals>` can be used for notifications.
+  :doc:`smarter.apps.core.account.signals </smarter-resources/account/signals>` can be used for notifications.
 
 Budget versus actual
 ~~~~~~~~~~~~~~~~~~~~

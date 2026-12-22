@@ -29,7 +29,7 @@ and don't depend on `~/.smarter/config.yaml`:
 | example manifest, JSON schema | `POST /api/v1/cli/example-manifest/<Kind>/`, `/api/v1/cli/json-schema/<Kind>/`                                              |
 
 `<Kind>` is the manifest kind exactly as it appears in YAML, for example
-`CustomDomain` or `Guardrail`. Routes: `smarter/smarter/apps/api/v1/cli/urls.py`.
+`CustomDomain` or `Guardrail`. Routes: `smarter/smarter/apps/backoffice/api/v1/cli/urls.py`.
 
 Every request carries `Authorization: Token <key>`. Responses are journaled
 JSON: `{"data": {...}, ...}` on success, and an error with a matching HTTP status
@@ -42,9 +42,9 @@ it for deletion:
 
 ```console
 docker exec smarter-api bash -c 'cd /home/smarter_user/smarter && python manage.py shell -c "
-from smarter.lib.drf.models import SmarterAuthToken
-from smarter.apps.account.caching import smarter_cached_objects as s
-from smarter.apps.account.models import UserProfile
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.account.caching import smarter_cached_objects as s
+from smarter.apps.core.account.models import UserProfile
 u = s.smarter_admin
 up = UserProfile.objects.filter(user=u).first()
 _, key = SmarterAuthToken.objects.create(user=u, user_profile=up, name=\"api_test_probe\", description=\"DELETE ME\", is_active=True)
@@ -84,7 +84,7 @@ Make sure smarter-api is running your current code first (see
 
 ```console
 docker exec smarter-api bash -c 'cd /home/smarter_user/smarter && python manage.py shell -c "
-from smarter.lib.drf.models import SmarterAuthToken
+from smarter.apps.core.drf.models import SmarterAuthToken
 print(SmarterAuthToken.objects.filter(name=\"api_test_probe\", description=\"DELETE ME\").delete())
 "' 2>/dev/null
 ```
@@ -96,5 +96,5 @@ keep them.
 
 A manual probe confirms a behavior once. When a probe finds a bug, turn it into
 a unit test (a broker test or a CLI view test in
-`smarter/smarter/apps/api/v1/cli/tests/`) before fixing it. See
+`smarter/smarter/apps/backoffice/api/v1/cli/tests/`) before fixing it. See
 `smarter-python-testing`.

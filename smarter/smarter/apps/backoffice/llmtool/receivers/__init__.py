@@ -1,0 +1,52 @@
+"""
+Django signal receivers for the llmtool app.
+
+Each module holds the receivers of one kind of work, alongside its signals in
+:mod:`smarter.apps.backoffice.llmtool.signals`. Importing this package, as
+:meth:`smarter.apps.backoffice.llmtool.apps.PluginConfig.ready` does, connects them all.
+
+- :mod:`.plugin`: the lifecycle of every plugin.
+- :mod:`.models`: the llmtool Django models' post_save and pre_delete signals.
+- :mod:`.websearch`: WebsearchPlugin searches and page reads.
+- :mod:`.extension`: Smarter Extensions.
+- :mod:`.sql`, :mod:`.api`, :mod:`.image_search`, :mod:`.file_library` and :mod:`.skill`: the request lifecycle
+  of each plugin kind's tool calls.
+"""
+
+from smarter.lib.django.listview import connect_listview_cache
+
+from . import (  # noqa: F401
+    api,
+    extension,
+    file_library,
+    image_search,
+    models,
+    plugin,
+    skill,
+    sql,
+    websearch,
+)
+from .utils import response_characters
+
+# the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
+connect_listview_cache(
+    "Plugin",
+    "llmtool.PluginMeta",
+    "llmtool.PluginDataBase",
+    "llmtool.PluginPrompt",
+    "llmtool.PluginSelector",
+    "llmclient.LLMClientPlugin",
+)
+
+__all__ = [
+    "api",
+    "extension",
+    "file_library",
+    "image_search",
+    "models",
+    "plugin",
+    "response_characters",
+    "skill",
+    "sql",
+    "websearch",
+]

@@ -27,7 +27,7 @@ written with it. ``manage.py prune_journal_blobs [--dry-run] [--grace-days N]`` 
 Entries themselves are kept for ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default. Celery Beat runs
 ``prune_journal_entries`` daily, which deletes the older entries, and the token charges that carry their keys, since
 the usage reports of Providers and Proxies join a request's entry to its charges by that key
-(:func:`~smarter.lib.journal.context.journal_context`). The blobs that only they reached are then deleted by
+(:func:`~smarter.apps.core.journal.context.journal_context`). The blobs that only they reached are then deleted by
 ``prune_journal_blobs``, as above.
 
 Journal Technical References
@@ -36,6 +36,7 @@ Journal Technical References
 .. toctree::
    :maxdepth: 1
 
+   smarter-journal/package
    smarter-journal/enumerations
    smarter-journal/model
    smarter-journal/response

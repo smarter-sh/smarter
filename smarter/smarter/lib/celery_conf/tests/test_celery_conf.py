@@ -8,8 +8,8 @@ from celery.exceptions import NotRegistered
 from celery.signals import worker_init
 from django.apps import apps
 
-from smarter.apps.infrastructure.startup import TOOL_WORKER_CHECKS, WORKER_CHECKS
-from smarter.apps.llmtool.tasks.tool_calls import run_tool_call
+from smarter.apps.backoffice.llmtool.tasks.tool_calls import run_tool_call
+from smarter.apps.core.infrastructure.startup import TOOL_WORKER_CHECKS, WORKER_CHECKS
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
 from smarter.common.exceptions import SmarterConfigurationError
@@ -251,8 +251,8 @@ class TestQueueTasks(SmarterTestBase):
     def test_startup_checks(self):
         """A worker runs the workers' startup checks; the tool worker its own, then sums them up."""
         with (
-            mock.patch("smarter.apps.infrastructure.startup.run_startup_checks") as run,
-            mock.patch("smarter.apps.infrastructure.startup.log_tool_worker_readiness") as readiness,
+            mock.patch("smarter.apps.core.infrastructure.startup.run_startup_checks") as run,
+            mock.patch("smarter.apps.core.infrastructure.startup.log_tool_worker_readiness") as readiness,
         ):
             run_worker_startup_checks()
             run.assert_called_once_with(WORKER_CHECKS)

@@ -1,0 +1,390 @@
+"""
+The messages of a conversation's thread, as the harness keeps, saves and displays them.
+
+A thread is mostly the OpenAI protocol's own messages, typed with the openai package's
+``...MessageParam`` TypedDicts, never with JSON written by hand. Smarter adds three things. The
+first two are typed in :mod:`smarter_types.messages`, which the platform shares with the Smarter
+Python SDK, and are re-exported here:
+
+- two roles of its own, ``smarter`` (a note about what the backend did) and ``smarter_error``
+  (a failed prompt's error), which Smarter Chat displays and which are never sent to an LLM:
+  :class:`~smarter_types.messages.SmarterNoteMessageParam` and
+  :class:`~smarter_types.messages.SmarterErrorMessageParam`, built by :func:`note_message`.
+- the ``name`` of a tool message, the tool that Smarter Chat displays:
+  :class:`~smarter_types.messages.SmarterToolMessageParam`.
+- two bookkeeping fields, which only this module reads or writes, and which
+  :func:`without_bookkeeping` removes: ``smarter_is_new``, on every message, which says whether the
+  message was added by the current prompt (:func:`is_new`, :func:`marked`), and
+  ``smarter_message_id``, on each of the LLM's messages, which names it in a person's feedback
+  (:func:`message_id_of`, :func:`identified`).
+
+:func:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.messages.provider_messages`
+turns a thread into the messages that are sent to an LLM provider.
+"""
+
+import uuid
+from collections.abc import Mapping
+from typing import Optional, Union, cast
+
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageToolCallParam,
+    ChatCompletionMessageToolCallUnionParam,
+    ChatCompletionToolMessageParam,
+)
+from openai.types.chat.chat_completion_message_function_tool_call import Function
+from openai.types.chat.chat_completion_message_tool_call import (
+    ChatCompletionMessageToolCall,
+)
+from smarter_types.messages import (
+    SmarterErrorMessageParam,
+    SmarterNoteMessageParam,
+    SmarterNoteSource,
+    SmarterThreadMessage,
+    SmarterToolMessageParam,
+)
+
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import MessageContent, tool_message
+
+
+def note_message(
+    content: str, role: str = OpenAIMessageKeys.SMARTER_MESSAGE_KEY, source: Optional[SmarterNoteSource] = None
+) -> Union[SmarterNoteMessageParam, SmarterErrorMessageParam]:
+    """
+    Return a note, or an error, for Smarter Chat to display.
+
+    :param content: The text.
+    :param role: :attr:`OpenAIMessageKeys.SMARTER_MESSAGE_KEY` for a note, :attr:`OpenAIMessageKeys.SMARTER_ERROR_KEY`
+        for an error.
+    :param source: What wrote a note, e.g. ``interview``, which Smarter Chat displays in a style of its own, as the
+        note's :attr:`OpenAIMessageKeys.SMARTER_SOURCE_KEY`. None for the platform's own notes.
+    :returns: The message: a :class:`~smarter_types.messages.SmarterNoteMessageParam`, or a
+        :class:`~smarter_types.messages.SmarterErrorMessageParam` for an error.
+    :raises SmarterValueError: If the role is not one of Smarter's own.
+    """
+    if role not in OpenAIMessageKeys.smarter_roles:
+        raise SmarterValueError(f"A note's role must be one of {sorted(OpenAIMessageKeys.smarter_roles)}, not {role}.")
+    fields = {
+        OpenAIMessageKeys.MESSAGE_ROLE_KEY: role,
+        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: content,
+    }
+    if source is not None:
+        fields[OpenAIMessageKeys.SMARTER_SOURCE_KEY] = source
+    # the roles are read from smarter_types at runtime, so type checkers can't see which one this is.
+    if role == OpenAIMessageKeys.SMARTER_ERROR_KEY:
+        error = cast(SmarterErrorMessageParam, fields)
+        return error
+    note = cast(SmarterNoteMessageParam, fields)
+    return note
+
+
+def tool_result_message(content: str, tool_call_id: str, name: str) -> SmarterToolMessageParam:
+    """
+    Return a tool's result, as the tool message that answers its tool call.
+
+    :param content: The result, as the LLM reads it.
+    :param tool_call_id: The id of the tool call that it answers.
+    :param name: The tool's name, which Smarter Chat displays.
+    :returns: The message.
+    """
+    result = tool_message(content, tool_call_id=tool_call_id)
+    message = SmarterToolMessageParam(**result, name=name)
+    return message
+
+
+def role_of(message: SmarterThreadMessage) -> Optional[str]:
+    """
+    Return a message's role.
+
+    :param message: The message.
+    :returns: Its role, one of :attr:`OpenAIMessageKeys.all_roles`, or None for a message without one, which a
+        client may send.
+    """
+    role = message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY)
+    return role
+
+
+def content_of(message: SmarterThreadMessage) -> MessageContent:
+    """
+    Return a message's content.
+
+    :param message: The message.
+    :returns: Its content: a text, a list of parts, or None, e.g. for an assistant message that only calls tools.
+    """
+    content = cast(MessageContent, message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
+    return content
+
+
+def tool_calls_of(message: SmarterThreadMessage) -> list[ChatCompletionMessageToolCallUnionParam]:
+    """
+    Return the tool calls of an assistant message.
+
+    :param message: The message.
+    :returns: Its tool calls, or an empty list for any other message, or an assistant message that calls none.
+    """
+    if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) != OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
+        return []
+    assistant = cast(ChatCompletionAssistantMessageParam, message)
+    tool_calls = list(assistant.get(OpenAIMessageKeys.TOOL_CALLS_KEY) or [])
+    return tool_calls
+
+
+def tool_call_id_of(message: SmarterThreadMessage) -> Optional[str]:
+    """
+    Return the id of the tool call that a tool message answers.
+
+    :param message: The message.
+    :returns: The id, or None for any other message.
+    """
+    if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) != OpenAIMessageKeys.TOOL_MESSAGE_KEY:
+        return None
+    tool = cast(ChatCompletionToolMessageParam, message)
+    tool_call_id = tool.get(OpenAIMessageKeys.TOOL_CALL_ID)
+    return tool_call_id
+
+
+def pending_tool_calls(messages: list[SmarterThreadMessage]) -> list[ChatCompletionMessageToolCallUnionParam]:
+    """
+    Return the tool calls of the thread's last tool round that no tool message answers yet.
+
+    A tool round waits for its answers when a tool call needs the user's confirmation: the
+    harness stops before that call, and the thread ends with the assistant message that called
+    the tools, the answers to the calls before it, and Smarter's notes. A ``user`` or another
+    ``assistant`` message after it means that the round is over.
+
+    :param messages: The thread.
+    :returns: The unanswered tool calls, in the order the LLM made them, or an empty list.
+    """
+    answered: set[str] = set()
+    for message in reversed(messages):
+        role = role_of(message)
+        if role == OpenAIMessageKeys.TOOL_MESSAGE_KEY:
+            tool_call_id = tool_call_id_of(message)
+            if tool_call_id:
+                answered.add(tool_call_id)
+            continue
+        if role in OpenAIMessageKeys.smarter_roles:
+            continue
+        tool_calls = tool_calls_of(message)
+        pending = []
+        for tool_call in tool_calls:
+            if tool_call[OpenAIMessageKeys.TOOL_CALL_ID_KEY] not in answered:
+                pending.append(tool_call)
+        return pending
+    return []
+
+
+def tool_rounds_since_user(messages: list[SmarterThreadMessage]) -> int:
+    """
+    Return how many tool rounds the LLM began since the thread's last user message.
+
+    :param messages: The thread.
+    :returns: The number of assistant messages that call tools after the last ``user`` message.
+    """
+    rounds = 0
+    for message in reversed(messages):
+        if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY:
+            break
+        if tool_calls_of(message):
+            rounds += 1
+    return rounds
+
+
+def with_tool_calls(
+    message: SmarterThreadMessage, tool_calls: list[ChatCompletionMessageToolCallUnionParam]
+) -> SmarterThreadMessage:
+    """
+    Return a copy of an assistant message that calls only some of its tools.
+
+    An assistant message without tool calls must have a content, so an empty one is given to a
+    message that had none.
+
+    :param message: The assistant message.
+    :param tool_calls: The tool calls to keep. None removes them all.
+    :returns: The copy.
+    """
+    assistant = dict(cast(ChatCompletionAssistantMessageParam, message))
+    if tool_calls:
+        assistant[OpenAIMessageKeys.TOOL_CALLS_KEY] = tool_calls
+    else:
+        assistant.pop(OpenAIMessageKeys.TOOL_CALLS_KEY, None)
+        if assistant.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY) is None:
+            assistant[OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = ""
+    copy = cast(SmarterThreadMessage, assistant)
+    return copy
+
+
+def with_tool_call(message: SmarterThreadMessage, replacement: ChatCompletionMessageToolCall) -> SmarterThreadMessage:
+    """
+    Return a copy of an assistant message in which one tool call, the one with the replacement's id, is replaced.
+
+    E.g. a call whose arguments an arguments Guardrail redacted, so that the thread, a paused call's confirmation and
+    the call itself all carry the redacted arguments.
+
+    :param message: The assistant message.
+    :param replacement: The tool call to put in place of the call with the same id.
+    :returns: The copy, or a copy with the same calls if none has that id.
+    """
+    tool_calls: list[ChatCompletionMessageToolCallUnionParam] = []
+    for tool_call in tool_calls_of(message):
+        if tool_call[OpenAIMessageKeys.TOOL_CALL_ID_KEY] == replacement.id:
+            replaced = cast(ChatCompletionMessageToolCallParam, replacement.model_dump(exclude_none=True))
+            tool_calls.append(replaced)
+            continue
+        tool_calls.append(tool_call)
+    copy = with_tool_calls(message, tool_calls)
+    return copy
+
+
+def with_arguments(tool_call: ChatCompletionMessageToolCall, arguments: str) -> ChatCompletionMessageToolCall:
+    """
+    Return a copy of a tool call with other arguments.
+
+    :param tool_call: The call.
+    :param arguments: The arguments, as the JSON text that the LLM writes.
+    :returns: The copy.
+    """
+    function = Function(name=tool_call.function.name, arguments=arguments)
+    copy = ChatCompletionMessageToolCall(id=tool_call.id, type=tool_call.type, function=function)
+    return copy
+
+
+def is_new(message: SmarterThreadMessage) -> bool:
+    """
+    Whether a message was added to the thread by the current prompt.
+
+    :param message: The message.
+    :returns: Its ``smarter_is_new`` field, or False if it has none.
+    """
+    fields = cast(Mapping[str, object], message)
+    value = bool(fields.get(OpenAIMessageKeys.SMARTER_IS_NEW_KEY))
+    return value
+
+
+def is_marked(message: SmarterThreadMessage) -> bool:
+    """
+    Whether a message has the ``smarter_is_new`` field, whatever its value.
+
+    :param message: The message.
+    :returns: True if the message says whether it is new.
+    """
+    fields = cast(Mapping[str, object], message)
+    value = OpenAIMessageKeys.SMARTER_IS_NEW_KEY in fields
+    return value
+
+
+def marked(message: SmarterThreadMessage, new: bool) -> SmarterThreadMessage:
+    """
+    Return a copy of a message, marked as added by the current prompt, or not.
+
+    :param message: The message.
+    :param new: Whether it was added by the current prompt.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_IS_NEW_KEY] = new
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def with_content(message: SmarterThreadMessage, content: str) -> SmarterThreadMessage:
+    """
+    Return a copy of a message with another text as its content, e.g. redacted, or with instructions added.
+
+    :param message: The message.
+    :param content: The new content.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = content
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def message_id_of(message: SmarterThreadMessage) -> str:
+    """
+    Return the id that Smarter gave one of the LLM's messages.
+
+    :param message: The message.
+    :returns: The id, or an empty string for a message without one: anybody else's, the LLMClient's introduction, and
+        the messages of sessions that are older than the ids.
+    """
+    fields = cast(Mapping[str, object], message)
+    value = fields.get(OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY)
+    if isinstance(value, str):
+        return value
+    return ""
+
+
+def identified(message: SmarterThreadMessage) -> SmarterThreadMessage:
+    """
+    Return a copy of one of the LLM's messages with a new id, or anybody else's message as it is.
+
+    :param message: The message.
+    :returns: The copy, or the message itself if it isn't the LLM's, or has an id.
+    """
+    if role_of(message) != OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
+        return message
+    if message_id_of(message):
+        return message
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY] = uuid.uuid4().hex
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def calling_message_id(messages: list[SmarterThreadMessage], tool_call_id: str) -> str:
+    """
+    Return the id of the LLM's message that made a tool call.
+
+    :param messages: The thread.
+    :param tool_call_id: The tool call's id.
+    :returns: The message's id, or an empty string if no message made the call, or the message has no id.
+    """
+    for message in reversed(messages):
+        for tool_call in tool_calls_of(message):
+            if tool_call[OpenAIMessageKeys.TOOL_CALL_ID_KEY] == tool_call_id:
+                return message_id_of(message)
+    return ""
+
+
+def without_bookkeeping(message: SmarterThreadMessage) -> SmarterThreadMessage:
+    """
+    Return a copy of a message without Smarter's bookkeeping fields, as an LLM provider expects it.
+
+    :param message: The message.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields.pop(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, None)
+    fields.pop(OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY, None)
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+__all__ = [
+    "SmarterErrorMessageParam",
+    "SmarterNoteMessageParam",
+    "SmarterThreadMessage",
+    "SmarterToolMessageParam",
+    "calling_message_id",
+    "content_of",
+    "identified",
+    "is_new",
+    "marked",
+    "message_id_of",
+    "note_message",
+    "pending_tool_calls",
+    "role_of",
+    "tool_call_id_of",
+    "tool_calls_of",
+    "tool_result_message",
+    "tool_rounds_since_user",
+    "with_arguments",
+    "with_tool_call",
+    "with_tool_calls",
+    "with_content",
+    "without_bookkeeping",
+]

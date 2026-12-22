@@ -7,8 +7,8 @@ Doodle of Smarter's web console: the sign-in page's illustration, which a Smarte
 <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-smarter-doodle-editor.yaml>`__,
 chooses each day, and another, the `Doodle Artist
 <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-smarter-doodle-artist.yaml>`__,
-draws. The whole feature is open source, in `apps/doodle/
-<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/doodle>`__, and runs on every
+draws. The whole feature is open source, in `apps/frontoffice/doodle/
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/doodle>`__, and runs on every
 student's own platform. During the day students change an AI resource's behavior without touching
 code, prompt it from Python, try to break the checks around it, and review its work as the person
 who has the last word. See :doc:`../course-formats` for the standard bootcamp day, the grading
@@ -393,11 +393,11 @@ Recommended Texts
 - **Reference:** John Berryman and Albert Ziegler, *Prompt Engineering for LLMs* (O'Reilly, 2024),
   on designing the prompts and answers that software consumes.
 - **In the repository:** `editor.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/doodle/editor.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/editor.py>`__,
   `prompting.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/prompting.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/prompting.py>`__
   and `sanitize.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/doodle/sanitize.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/sanitize.py>`__.
 
 Further Study
 -------------

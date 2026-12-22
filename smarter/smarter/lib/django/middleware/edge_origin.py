@@ -78,7 +78,7 @@ def request_host(request: HttpRequest) -> str:
     Return the host that Django routes the request by, its ``Host`` header, without its port.
 
     Unlike ``request.get_host()``, it doesn't check the host against ``ALLOWED_HOSTS``, which
-    :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` does, and skips for
+    :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` does, and skips for
     a health check's path. ``USE_X_FORWARDED_HOST`` is off, so a client's ``X-Forwarded-Host`` can't
     change it.
 

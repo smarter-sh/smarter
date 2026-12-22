@@ -11,13 +11,14 @@ from django.test import Client, RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 
-from smarter.apps.account.models import UserProfile
-from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.connection.models import ApiConnection
-from smarter.apps.guardrail.api.web.urls import GuardrailApiWebReverseNames
-from smarter.apps.guardrail.models import Guardrail
-from smarter.apps.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
-from smarter.apps.guardrail.views.listview.api import GuardrailListApiView
+from smarter.apps.backoffice.connection.models import ApiConnection
+from smarter.apps.backoffice.guardrail.api.web.urls import GuardrailApiWebReverseNames
+from smarter.apps.backoffice.guardrail.models import Guardrail
+from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
+from smarter.apps.backoffice.guardrail.views.listview.api import GuardrailListApiView
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.drf.views.listview.api import AuthTokenListApiView
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django.listview import (
@@ -30,7 +31,6 @@ from smarter.lib.django.listview import (
     listview_cache_generation,
     listview_registry,
 )
-from smarter.lib.drf.views.listview.api import AuthTokenListApiView
 
 TEST_KIND = "TestListviewKind"
 """A list that no app connects, so that only these tests change its generation."""

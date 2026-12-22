@@ -7,7 +7,7 @@ never disagrees with what happens, and ``@smarter/common``'s ``Diagrams`` compon
 
 - **What happens to a prompt**, of an :doc:`LLMClient </smarter-resources/smarter-llmclient>` or a
   :doc:`Proxy </smarter-resources/smarter-proxy>`, is the list of guardrails that
-  :class:`~smarter.apps.guardrail.services.pipeline.GuardrailPipeline` runs, in its order, with the model between
+  :class:`~smarter.apps.backoffice.guardrail.services.pipeline.GuardrailPipeline` runs, in its order, with the model between
   them. A user can try a text on them. That is a dry run: no event is recorded, the text is never logged, and the
   LLMClient's model doesn't see it. A guardrail that calls a model of its own still does, and the user is charged for
   it, so a budget that is used up refuses the try with a 402.
@@ -28,29 +28,29 @@ in a picture, but that the user may not read, is in it without its name, and an 
 open it. A budget that the user may not see is a resource that says so, and nothing more.
 
 The JSON has no sentences: the console writes them, in the user's language. Its Pydantic models are in
-:mod:`smarter.apps.dashboard.diagrams.contract`, and ``make resource-diagrams-contract`` writes their JSON Schema,
+:mod:`smarter.apps.backoffice.dashboard.diagrams.contract`, and ``make resource-diagrams-contract`` writes their JSON Schema,
 ``resource-diagrams.schema.json``, from which the console generates its TypeScript types.
 
-.. automodule:: smarter.apps.dashboard.diagrams.contract
+.. automodule:: smarter.apps.backoffice.dashboard.diagrams.contract
     :members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.dashboard.diagrams.prompt_path
+.. automodule:: smarter.apps.backoffice.dashboard.diagrams.prompt_path
     :members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.dashboard.diagrams.budget_checks
+.. automodule:: smarter.apps.backoffice.dashboard.diagrams.budget_checks
     :members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.dashboard.diagrams.change_reach
+.. automodule:: smarter.apps.backoffice.dashboard.diagrams.change_reach
     :members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.dashboard.diagrams.accounts
+.. automodule:: smarter.apps.backoffice.dashboard.diagrams.accounts
     :members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.dashboard.diagrams.views
+.. automodule:: smarter.apps.backoffice.dashboard.diagrams.views
     :members:
     :show-inheritance:

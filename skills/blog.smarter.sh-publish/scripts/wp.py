@@ -184,7 +184,12 @@ class Blog:
         print("page cache cleared")
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """
+    Return the command line's parser: one subcommand per action.
+
+    :returns: The parser.
+    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("whoami")
@@ -212,63 +217,118 @@ def main() -> None:
     slack = sub.add_parser("slack")
     slack.add_argument("id")
     slack.add_argument("--dry-run", action="store_true", help="print the message instead of posting it")
-    args = parser.parse_args()
+    return parser
 
+
+def whoami(blog: Blog, args: argparse.Namespace) -> None:
+    """Print the signed-in user's id, name and roles."""
+    me = blog.request("GET", "users/me", context="edit")
+    print(json.dumps({k: me.get(k) for k in ("id", "name", "roles")}))
+
+
+def categories(blog: Blog, args: argparse.Namespace) -> None:
+    """Print each category's id, slug, name and number of posts."""
+    for c in blog.request("GET", "categories", per_page="100"):
+        print(c["id"], c["slug"], c["name"], c["count"])
+
+
+def list_posts(blog: Blog, args: argparse.Namespace) -> None:
+    """Print the newest 50 posts of a status, optionally only those that match a search."""
+    query = {"per_page": "50", "context": "edit", "status": args.status}
+    if args.search:
+        query["search"] = args.search
+    for p in blog.request("GET", "posts", **query):
+        print(p["id"], p["date"][:10], p["status"], p["slug"], p["categories"], p["title"]["raw"])
+
+
+def get_post(blog: Blog, args: argparse.Namespace) -> None:
+    """Print a post's fields and title, and write its block markup to a file with --raw."""
+    post = blog.request("GET", f"posts/{args.id}", context="edit")
+    if args.raw:
+        pathlib.Path(args.raw).write_text(post["content"]["raw"], encoding="utf-8")
+    print(json.dumps({k: post[k] for k in ("id", "date", "status", "slug", "link", "categories")}))
+    print(post["title"]["raw"])
+
+
+def clear_cache(blog: Blog, args: argparse.Namespace) -> None:
+    """Clear the blog's page cache."""
+    blog.clear_cache()
+
+
+def slack(blog: Blog, args: argparse.Namespace) -> None:
+    """Announce a post on Slack, or print the message with --dry-run."""
+    announce(blog.request("GET", f"posts/{args.id}", context="edit"), args.dry_run)
+
+
+def upload(blog: Blog, args: argparse.Namespace) -> None:
+    """Upload an image to the media library and print its id, url and alt text."""
+    media = blog.upload(pathlib.Path(args.file), args.alt)
+    print(json.dumps({k: media[k] for k in ("id", "source_url", "alt_text")}))
+
+
+def post_body(args: argparse.Namespace, title: str, markdown: str) -> dict:
+    """
+    Return the REST api's body of a post to create or update, from the publish command's arguments.
+
+    :param args: The publish command's arguments.
+    :param title: The post's title.
+    :param markdown: The post's Markdown.
+    :returns: The body. Optional fields are present only when their argument was given.
+    """
+    body = {
+        "title": title,
+        "slug": args.slug,
+        "content": convert(markdown),
+        "status": args.status,
+        "comment_status": "closed",
+        "format": "standard",
+    }
+    if args.category:
+        body["categories"] = args.category
+    if args.excerpt:
+        body["excerpt"] = args.excerpt
+    if args.date:
+        body["date"] = args.date
+    if args.featured_media:
+        body["featured_media"] = args.featured_media
+    return body
+
+
+def publish(blog: Blog, args: argparse.Namespace) -> None:
+    """Create a post from a Markdown file, or update one with --id, and print its id, status, slug and link."""
+    markdown = pathlib.Path(args.markdown).read_text(encoding="utf-8")
+    title = args.title or split_header(markdown)[0]
+    if not title:
+        sys.exit("publish: the Markdown has no # H1, so pass --title")
+    body = post_body(args, title, markdown)
+    route = f"posts/{args.id}" if args.id else "posts"
+    post = blog.request("POST", route, body)
+    if args.featured_media:
+        # Yoast can miss the new image when the same request also changes the status.
+        route = f"posts/{post['id']}"
+        if not blog.request("GET", route, context="edit").get("yoast_head_json", {}).get("og_image"):
+            blog.request("POST", route, {"featured_media": args.featured_media, "content": body["content"]})
+    print(json.dumps({k: post[k] for k in ("id", "status", "slug", "link")}))
+
+
+# The function that runs each subcommand, by its name.
+COMMANDS = {
+    "whoami": whoami,
+    "categories": categories,
+    "list": list_posts,
+    "get": get_post,
+    "clear-cache": clear_cache,
+    "slack": slack,
+    "upload": upload,
+    "publish": publish,
+}
+
+
+def main() -> None:
+    args = build_parser().parse_args()
     blog = Blog()
-    if args.command == "whoami":
-        me = blog.request("GET", "users/me", context="edit")
-        print(json.dumps({k: me.get(k) for k in ("id", "name", "roles")}))
-    elif args.command == "categories":
-        for c in blog.request("GET", "categories", per_page="100"):
-            print(c["id"], c["slug"], c["name"], c["count"])
-    elif args.command == "list":
-        query = {"per_page": "50", "context": "edit", "status": args.status}
-        if args.search:
-            query["search"] = args.search
-        for p in blog.request("GET", "posts", **query):
-            print(p["id"], p["date"][:10], p["status"], p["slug"], p["categories"], p["title"]["raw"])
-    elif args.command == "get":
-        post = blog.request("GET", f"posts/{args.id}", context="edit")
-        if args.raw:
-            pathlib.Path(args.raw).write_text(post["content"]["raw"], encoding="utf-8")
-        print(json.dumps({k: post[k] for k in ("id", "date", "status", "slug", "link", "categories")}))
-        print(post["title"]["raw"])
-    elif args.command == "clear-cache":
-        blog.clear_cache()
-    elif args.command == "slack":
-        announce(blog.request("GET", f"posts/{args.id}", context="edit"), args.dry_run)
-    elif args.command == "upload":
-        media = blog.upload(pathlib.Path(args.file), args.alt)
-        print(json.dumps({k: media[k] for k in ("id", "source_url", "alt_text")}))
-    else:
-        markdown = pathlib.Path(args.markdown).read_text(encoding="utf-8")
-        title = args.title or split_header(markdown)[0]
-        if not title:
-            sys.exit("publish: the Markdown has no # H1, so pass --title")
-        body = {
-            "title": title,
-            "slug": args.slug,
-            "content": convert(markdown),
-            "status": args.status,
-            "comment_status": "closed",
-            "format": "standard",
-        }
-        if args.category:
-            body["categories"] = args.category
-        if args.excerpt:
-            body["excerpt"] = args.excerpt
-        if args.date:
-            body["date"] = args.date
-        if args.featured_media:
-            body["featured_media"] = args.featured_media
-        route = f"posts/{args.id}" if args.id else "posts"
-        post = blog.request("POST", route, body)
-        if args.featured_media:
-            # Yoast can miss the new image when the same request also changes the status.
-            route = f"posts/{post['id']}"
-            if not blog.request("GET", route, context="edit").get("yoast_head_json", {}).get("og_image"):
-                blog.request("POST", route, {"featured_media": args.featured_media, "content": body["content"]})
-        print(json.dumps({k: post[k] for k in ("id", "status", "slug", "link")}))
+    command = COMMANDS[args.command]
+    command(blog, args)
 
 
 if __name__ == "__main__":

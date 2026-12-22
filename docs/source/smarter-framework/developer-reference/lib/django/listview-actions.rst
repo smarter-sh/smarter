@@ -17,7 +17,7 @@ An app declares its resource once, in a subclass of
 
 .. code-block:: python
 
-    # apps/guardrail/views/listview/api.py
+    # apps/backoffice/guardrail/views/listview/api.py
     class GuardrailListApiActionMixin(SmarterListApiActionView):
         model = Guardrail
         serializer_class = GuardrailSerializer

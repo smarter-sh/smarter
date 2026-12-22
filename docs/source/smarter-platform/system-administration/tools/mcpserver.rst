@@ -1,7 +1,7 @@
 MCPServer
 =========
 
-The MCPServer, the Django app ``smarter.apps.mcpserver``, gives AI agents tools for working
+The MCPServer, the Django app ``smarter.apps.backoffice.mcpserver``, gives AI agents tools for working
 with Smarter. Claude Code, an IDE, or a Smarter LLMClient connects to it as a `Model Context
 Protocol <https://modelcontextprotocol.io>`__ client, over Streamable HTTP, and calls its tools:
 
@@ -106,7 +106,7 @@ available of it, ``a``, for the next ``w`` seconds.
 The staff-only endpoint's ``401 Unauthorized`` and ``403 Forbidden`` carry no such fields, so that
 a caller who isn't one of the platform's staff learns nothing about anyone's traffic. ``0`` turns a
 limit off. The counts are kept in Redis, so every pod shares them, under an HMAC of the address or
-key, which is never stored or logged as it is. See :mod:`smarter.apps.mcpserver.protocol.ratelimit`.
+key, which is never stored or logged as it is. See :mod:`smarter.apps.backoffice.mcpserver.protocol.ratelimit`.
 
 To try it, list the public tools of one repository with curl:
 
@@ -143,7 +143,7 @@ The repositories are ``smarter``, ``smarter-cli``, ``smarter-python``, ``smarter
 ``smarter-shopify``, ``smarter-gtm-template``, ``smarter-docs-site-generators``,
 ``extensions-registry``, ``smarter-extension-calculator``, ``smarter-extension-date-calculator``,
 ``smarter-extension-weather``, ``cache-results`` and ``smarter-types``, as declared in
-:mod:`smarter.apps.mcpserver.services.repositories`. ``smarter`` includes Smarter Chat, the
+:mod:`smarter.apps.backoffice.mcpserver.services.repositories`. ``smarter`` includes Smarter Chat, the
 ``@smarter.sh/ui-chat`` npm package.
 
 The public endpoint requires no authentication. Its tools read public repositories, except
@@ -210,12 +210,12 @@ docs.smarter.sh. The blog's tools link to the post.
 ``get_manifest_schema`` reads the platform's own JSON Schemas and example manifests, which are
 committed with the :doc:`api contract </smarter-framework/smarter-api/api-contract>`, so it
 describes exactly the manifests that the platform accepts. A schema is too large and nested for
-an LLM to read well, so :func:`smarter.apps.mcpserver.services.manifests.manifest_fields` flattens
+an LLM to read well, so :func:`smarter.apps.backoffice.mcpserver.services.manifests.manifest_fields` flattens
 it into one line per field, without the read-only ``status``. The public endpoint's instructions
 tell the LLM to call it before writing, fixing or explaining a manifest.
 
 ``validate_manifest`` then checks the manifest that the LLM wrote, with
-:func:`smarter.apps.api.v1.cli.validation.validate_manifest`, the validation of ``smarter
+:func:`smarter.apps.backoffice.api.v1.cli.validation.validate_manifest`, the validation of ``smarter
 validate`` and the first step of ``smarter apply``, and the public endpoint's instructions tell the
 LLM to fix what it reports before it gives the manifest to the user. Because anyone may call it, it
 skips the checks that make requests, e.g. that an image url responds, and refuses YAML aliases and
@@ -225,7 +225,7 @@ something outside of it, e.g. a Secret that it names does not exist.
 A search ranks files in the database, without embeddings. A quoted phrase is one search term,
 and so is an identifier such as ``smarter_settings.environment_platform_domain``. Each term counts
 for more the rarer it is, and a term in a file's path or title counts for more than one in its
-text. See :mod:`smarter.apps.mcpserver.services.search`.
+text. See :mod:`smarter.apps.backoffice.mcpserver.services.search`.
 
 The public endpoint's instructions, which MCPClients with ``includeInstructions: true`` add to the
 LLM's system prompt, tell the LLM to answer from the tools rather than from memory, and to cite
@@ -239,7 +239,7 @@ The Index
 
 The public tools read the MCPServer's own index of the repositories, in the platform's database,
 rather than GitHub, so that a tool call costs one or two queries.
-:func:`smarter.apps.mcpserver.services.indexing.github.index_repository` keeps each repository's
+:func:`smarter.apps.backoffice.mcpserver.services.indexing.github.index_repository` keeps each repository's
 index up to date with its ``main`` branch:
 
 1. It asks the GitHub api for the branch's latest commit. A repository that has not changed costs
@@ -255,11 +255,11 @@ index up to date with its ``main`` branch:
    index. If indexing fails, the existing index is kept, and the failure is recorded in the
    index's ``error``.
 
-Celery Beat runs :func:`~smarter.apps.mcpserver.tasks.indexing.index_repositories` hourly, on the
+Celery Beat runs :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_repositories` hourly, on the
 platform's operational queue, and ``manage.py initialize_platform`` queues it, so a new platform
 is indexed within minutes of being initialized. A tool that is called on a repository that is not
 indexed yet says so, and queues the repository: see
-:mod:`smarter.apps.mcpserver.services.indexing.indexes`. To index the repositories now:
+:mod:`smarter.apps.backoffice.mcpserver.services.indexing.indexes`. To index the repositories now:
 
 .. code-block:: console
 
@@ -267,7 +267,7 @@ indexed yet says so, and queues the repository: see
     python manage.py index_smarter_project --repository smarter-cli --force
     python manage.py index_smarter_project --queue
 
-The blog is indexed the same way, by :func:`smarter.apps.mcpserver.services.indexing.blog.index_blog`,
+The blog is indexed the same way, by :func:`smarter.apps.backoffice.mcpserver.services.indexing.blog.index_blog`,
 from its public WordPress REST api, ``/wp-json/wp/v2/posts``, 100 posts a request. Each published
 post becomes one file of the index, its html converted to Markdown-like text, under its permalink's
 path, e.g. ``2026/10/26/release-smarter-api-v0-6``. Its illustrations become Markdown images,
@@ -275,7 +275,7 @@ path, e.g. ``2026/10/26/release-smarter-api-v0-6``. Its illustrations become Mar
 image shows. The public endpoint's instructions tell the LLM to include an illustration in its
 answer when it shows what the user asked about, and Smarter Chat displays it. The posts are
 fingerprinted by their ids and modification times, and a blog whose posts have not changed is not
-stored again. :func:`~smarter.apps.mcpserver.tasks.indexing.index_repositories` queues it with the
+stored again. :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_repositories` queues it with the
 repositories, and ``--blog`` indexes only the blog:
 
 .. code-block:: console
@@ -289,7 +289,7 @@ Because the data changes only when an index does, each public tool call's result
 hour, by the endpoint's scope, the tool and its arguments, so a repeated search or read costs no
 query at all. A repository or blog that is indexed again starts a new index generation, which is
 part of every cached result's key, so new files and posts are found at once rather than an hour
-later. Errors are never cached. See :mod:`smarter.apps.mcpserver.protocol.caching`. The MCPServer
+later. Errors are never cached. See :mod:`smarter.apps.backoffice.mcpserver.protocol.caching`. The MCPServer
 marks every public tool but the four that write to GitHub read-only, so an MCPClient that calls it
 caches the results on its side too.
 
@@ -303,7 +303,7 @@ every repository with ``org:smarter-sh``. Anyone may call it: a request without 
 searches anonymously, and GitHub allows anonymous clients 10 searches a minute for each IP address,
 which the platform's users share, so a busy platform's anonymous searches may be refused for a
 minute. A classic token, when the client sends one, raises that limit to 30 for its owner. See
-:mod:`smarter.apps.mcpserver.services.github.issues`.
+:mod:`smarter.apps.backoffice.mcpserver.services.github.issues`.
 
 ``create_issue`` lets an LLM report a bug or request a feature in a repository of The Smarter
 Project, e.g. after it has found the cause of a problem in the code, and ``comment_on_issue`` lets
@@ -345,15 +345,15 @@ secret that is not GitHub's never reaches GitHub. Everything that the tools writ
 refuse a title, body, comment or file that holds the user's own token, or any credential that the
 :doc:`Guardrail's <../../../smarter-resources/smarter-guardrail>` secret detectors recognize: api keys, AWS
 access keys, JWTs and private keys. See
-:func:`smarter.apps.mcpserver.services.github.client.refuse_secrets`. The tools that write are
+:func:`smarter.apps.backoffice.mcpserver.services.github.client.refuse_secrets`. The tools that write are
 annotated as such, so MCP clients may ask the user before they call them, and their results are
 never cached, by the MCPServer or by an MCPClient. The public endpoint's instructions tell the LLM
 to call them only when the user asks, after showing them exactly what it will write. Each issue,
 comment and pull request ends with a line that says it was written with Smarter's MCPServer.
 GitHub's errors, e.g. a token without the ``public_repo`` scope, a locked issue, or a repository
 whose issues are turned off, are explained to the LLM. See
-:mod:`smarter.apps.mcpserver.services.github.client` and
-:mod:`smarter.apps.mcpserver.services.github.issues`.
+:mod:`smarter.apps.backoffice.mcpserver.services.github.client` and
+:mod:`smarter.apps.backoffice.mcpserver.services.github.issues`.
 
 Pull Requests
 ~~~~~~~~~~~~~
@@ -371,7 +371,7 @@ cannot push to ``main`` or to anyone's work. It refuses a file under ``.github/`
 workflow that a pull request changes may run with the repository's secrets, and GitHub refuses
 workflow changes without the ``workflow`` scope anyway. A pull request changes at most 20 files. If
 GitHub creates the branch but refuses the pull request, the error gives the branch's url and tells
-the LLM not to try again. See :mod:`smarter.apps.mcpserver.services.github.pulls`.
+the LLM not to try again. See :mod:`smarter.apps.backoffice.mcpserver.services.github.pulls`.
 
 Daily Pod Log Review
 ~~~~~~~~~~~~~~~~~~~~
@@ -485,7 +485,7 @@ the call, which is recorded in the audit trail. Every one only reads, except ``c
 classic personal access token, ``ghp_...``, with the ``public_repo`` scope. Issues are written as
 the token's owner, so use a dedicated account, such as a bot. Without the token, it answers that bug
 reports are not configured, and the LLM gives the staff member the report to open themselves. See
-:mod:`smarter.apps.mcpserver.services.github.bug_reports`.
+:mod:`smarter.apps.backoffice.mcpserver.services.github.bug_reports`.
 
 A failed health check in ``platform_status`` says why it failed, e.g. ``TimeoutError: Timeout
 connecting to server``. A probe that answered a server error, e.g. ``Readiness probe failed: HTTP
@@ -504,7 +504,7 @@ The components are ``smarter`` (the web app and api), ``smarter-worker`` and
 Grafana Alloy redacts email addresses, IP addresses, tokens, api keys and passwords before a line is
 stored. See :doc:`/smarter-platform/system-administration/operations/operating-at-scale`. A failed sign-in is logged
 with a keyed hash of the email address, not the address: see
-:py:mod:`smarter.apps.account.auth.login_audit`.
+:py:mod:`smarter.apps.core.account.auth.login_audit`.
 
 While the platform has no log store, for example in local development, where ``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL`` is
 empty, the log tools answer that they are not available.
@@ -523,7 +523,7 @@ ways:
 
 A request without a valid, active key or signed header is answered ``401 Unauthorized``, and one
 whose user is not one of the platform's staff ``403 Forbidden``, before the endpoint reads it. See
-:mod:`smarter.apps.mcpserver.protocol.auth`. Only staff users can have api keys, but a user may stop
+:mod:`smarter.apps.backoffice.mcpserver.protocol.auth`. Only staff users can have api keys, but a user may stop
 being staff after their key was created.
 
 The endpoint can also be limited to the networks that the platform's staff work from, such as an
@@ -569,7 +569,7 @@ everyone who chats, so the platform says who is chatting itself.
 - When an MCPClient calls this platform's own staff-only endpoint, and no other server, the platform
   adds an ``X-Smarter-Acting-User`` header: the user's id, signed with the platform's secret key,
   which expires after five minutes. A manifest can't set this header. See
-  :mod:`smarter.apps.mcpserver.services.acting_user`.
+  :mod:`smarter.apps.backoffice.mcpserver.services.acting_user`.
 - The endpoint checks the signature, then that the user is one of the platform's staff, and records
   each tool call under them. A request that the platform signs for nobody in particular, such as the
   background refresh of an MCPClient's tools, may list the tools, but not call them.
@@ -631,7 +631,7 @@ Their manifests, in its ``mcp-clients/`` folder, are templates, ``*.yaml.tpl``, 
 ``alpha.platform.example.com``, and ``environment_platform_scheme`` is the scheme of
 ``smarter_settings.environment_url``, ``https``. In local development, they are ``http`` and
 ``localhost:9357``. An MCPClient may connect to a loopback host only in the local environment:
-see :func:`smarter.apps.mcpclient.connection.validate_endpoint_url`.
+see :func:`smarter.apps.backoffice.mcpclient.connection.validate_endpoint_url`.
 
 .. literalinclude:: /_example-manifests/smarter/mcp-clients/smarter-project.yaml.tpl
     :language: yaml
@@ -646,10 +646,10 @@ and the command line, are built on ``smarter_project`` and ``smarter_project_git
 Technical Reference
 -------------------
 
-The MCPServer has two layers. The service layer, :mod:`smarter.apps.mcpserver.services`, knows
+The MCPServer has two layers. The service layer, :mod:`smarter.apps.backoffice.mcpserver.services`, knows
 nothing of the Model Context Protocol, and is what other apps import. The protocol layer,
-:mod:`smarter.apps.mcpserver.protocol`, serves both endpoints: one base class,
-:class:`~smarter.apps.mcpserver.protocol.base.MCPEndpointBase`, with a subclass for each endpoint,
+:mod:`smarter.apps.backoffice.mcpserver.protocol`, serves both endpoints: one base class,
+:class:`~smarter.apps.backoffice.mcpserver.protocol.base.MCPEndpointBase`, with a subclass for each endpoint,
 and tools that are thin adapters of the services. The pages below follow the app's source tree.
 
 .. toctree::

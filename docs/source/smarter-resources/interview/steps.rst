@@ -1,34 +1,34 @@
 Steps
 =====
 
-.. automodule:: smarter.apps.interview.steps
+.. automodule:: smarter.apps.frontoffice.interview.steps
 
-.. automodule:: smarter.apps.interview.steps.const
+.. automodule:: smarter.apps.frontoffice.interview.steps.const
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.steps.questions
+.. automodule:: smarter.apps.frontoffice.interview.steps.questions
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.steps.texts
+.. automodule:: smarter.apps.frontoffice.interview.steps.texts
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.steps.answers
+.. automodule:: smarter.apps.frontoffice.interview.steps.answers
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.steps.results
+.. automodule:: smarter.apps.frontoffice.interview.steps.results
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.steps.progress
+.. automodule:: smarter.apps.frontoffice.interview.steps.progress
     :members:
     :undoc-members:
     :show-inheritance:

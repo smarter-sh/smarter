@@ -417,7 +417,7 @@ class FeatureSettings(BaseModel):
 
     The shell runs as the server's own operating system user, with the server's environment and
     credentials, inside whichever server process (and so whichever pod or container) accepted the
-    connection. See :mod:`smarter.apps.dashboard.views.terminal_emulator.api.consumers`.
+    connection. See :mod:`smarter.apps.backoffice.dashboard.views.terminal_emulator.api.consumers`.
 
     Set with ``SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE``. Defaults to False.
 

@@ -1,7 +1,7 @@
 Toolkit
 =======
 
-.. automodule:: smarter.apps.vectorsearch.toolkit
+.. automodule:: smarter.apps.backoffice.vectorsearch.toolkit
     :members:
     :undoc-members:
     :show-inheritance:

@@ -11,7 +11,7 @@ Traefik and cert-manager as Helm releases, and a `root configuration
 <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terragrunt.hcl>`__ that refuses
 to run against the wrong AWS account. Smarter itself goes on to manage infrastructure at run time,
 through a `service layer
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/services/__init__.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/services/__init__.py>`__
 that creates DNS records, certificates, ingresses and GPU node groups, with an in-memory provider in
 tests. There are twelve 30-minute recorded lectures and a 90-minute live session each week. Week 1
 covers Terraform fundamentals, week 2 modules and environments, week 3 networking, Kubernetes and
@@ -135,7 +135,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 4
      - Lecture 12
      - **Infrastructure inside the application.** Smarter's infrastructure service layer
-       (``smarter/smarter/apps/infrastructure/``): DNS, certificates, Kubernetes ingresses and EKS
+       (``smarter/smarter/apps/core/infrastructure/``): DNS, certificates, Kubernetes ingresses and EKS
        node groups for self-hosted models managed at run time, an AWS provider in production and
        an in-memory provider in tests. Pre-reading: "One deploy, end to end" and "Waiting
        without blocking" in the case study `What Happens When You Click Deploy

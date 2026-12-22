@@ -1,7 +1,7 @@
 Prompt Progress
 ===============
 
-.. automodule:: smarter.apps.prompt.progress
+.. automodule:: smarter.apps.backoffice.prompt.progress
    :members:
    :undoc-members:
    :show-inheritance:

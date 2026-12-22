@@ -24,9 +24,9 @@ looked up, and nothing about the visitor is stored. The regions are ``global``, 
 How it works
 ------------
 
-The Django app ``smarter.apps.doodle`` does the work, and the React app only shows the result.
+The Django app ``smarter.apps.frontoffice.doodle`` does the work, and the React app only shows the result.
 
-1. **The theme catalog.** Each theme is a YAML file in ``smarter/apps/doodle/data/themes/``: what
+1. **The theme catalog.** Each theme is a YAML file in ``smarter/apps/frontoffice/doodle/data/themes/``: what
    it celebrates, its caption and link, the regions that see it, its priority, its schedule, and an
    SVG of its *props*, the decorations that are drawn on the base scene. A schedule is a fixed date
    (Pi Day, March 14), the nth weekday of a month (Ada Lovelace Day, the second Tuesday of
@@ -64,7 +64,7 @@ The Smarter Doodle Editor and Artist
 The doodle is itself a Smarter AI application. Two staff-only LLMClients of the Smarter account,
 from the `example manifests <https://github.com/smarter-sh/example-manifests>`__, choose and draw
 it, and the platform's own code prompts them in-process, as their owner, with
-:func:`~smarter.apps.llmclient.prompting.prompt_in_process`: through the same provider handler
+:func:`~smarter.apps.frontoffice.llmclient.prompting.prompt_in_process`: through the same provider handler
 as the chat api, without an api key or an http request, so their system prompts, guardrails,
 budgets and chat history apply as they would to anyone's prompt. An Orchestrator's steps are
 prompted the same way.
@@ -79,7 +79,7 @@ prompted the same way.
   It answers with the SVG of the decorations, and its guardrail removes scripts.
 
 The editor can't invent a topic, and nothing it says is trusted. The platform
-(:mod:`smarter.apps.doodle.editor`) checks every choice again:
+(:mod:`smarter.apps.frontoffice.doodle.editor`) checks every choice again:
 
 - A choice must be one of the region's candidates, and a holiday only when the region has no
   catalog theme that day.
@@ -94,14 +94,14 @@ The editor can't invent a topic, and nothing it says is trusted. The platform
   from a festival; a judge of tone can, and moderation models, which look for harm, don't. Without
   the Guardrail, or when it fails, nothing is drawn.
 
-The artist's SVG goes through an allowlist sanitizer (:mod:`smarter.apps.doodle.sanitize`): only
+The artist's SVG goes through an allowlist sanitizer (:mod:`smarter.apps.frontoffice.doodle.sanitize`): only
 the shapes of a flat drawing, no text, images, links, scripts, ids or ``url()``, and css that only
 animates its own classes. A drawn doodle is *proposed*: visitors see the calendar's choice until a
 superuser approves it, unless ``enable_doodle_auto_approve`` is on.
 
 Each time the artist draws new artwork, the platform's admin (``platform_email_admin``) is emailed
 the drawing, its region, day, caption and status, with a link to the doodle in the admin, where a
-proposed doodle is approved (:mod:`smarter.apps.doodle.notifications`). The dashboard's Newest
+proposed doodle is approved (:mod:`smarter.apps.frontoffice.doodle.notifications`). The dashboard's Newest
 Doodles widget shows every user the newest approved doodles that the artist drew, up to today,
 each with its artwork and the article that its caption links to.
 
@@ -115,7 +115,7 @@ Trends
 
 Holidays are planned a week ahead; what people care about, e.g. a World Cup, isn't. So the editor
 looks at today and tomorrow once more, while the ``enable_doodle_trends`` switch is on, and is told
-what each region is reading about, from Wikipedia (:mod:`smarter.apps.doodle.trends`):
+what each region is reading about, from Wikipedia (:mod:`smarter.apps.frontoffice.doodle.trends`):
 
 - Wikimedia publishes the most viewed articles of each language edition every day, an official,
   free and anonymous signal. Each region stands for its languages' editions, e.g. Spanish and
@@ -163,65 +163,65 @@ All but ``enable_doodle_auto_approve`` are active by default.
 Technical Reference
 -------------------
 
-.. automodule:: smarter.apps.doodle
+.. automodule:: smarter.apps.frontoffice.doodle
    :no-index:
 
-.. automodule:: smarter.apps.doodle.regions
+.. automodule:: smarter.apps.frontoffice.doodle.regions
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.schedule
+.. automodule:: smarter.apps.frontoffice.doodle.schedule
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.artwork
+.. automodule:: smarter.apps.frontoffice.doodle.artwork
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.themes
+.. automodule:: smarter.apps.frontoffice.doodle.themes
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.planner
+.. automodule:: smarter.apps.frontoffice.doodle.planner
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.models
+.. automodule:: smarter.apps.frontoffice.doodle.models
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.editor
+.. automodule:: smarter.apps.frontoffice.doodle.editor
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.trends
+.. automodule:: smarter.apps.frontoffice.doodle.trends
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.sanitize
+.. automodule:: smarter.apps.frontoffice.doodle.sanitize
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.llmclient.prompting
+.. automodule:: smarter.apps.frontoffice.llmclient.prompting
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.caching
+.. automodule:: smarter.apps.frontoffice.doodle.caching
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.notifications
+.. automodule:: smarter.apps.frontoffice.doodle.notifications
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.api.v1.views
+.. automodule:: smarter.apps.frontoffice.doodle.api.v1.views
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.contract.models
+.. automodule:: smarter.apps.frontoffice.doodle.contract.models
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.doodle.tasks
+.. automodule:: smarter.apps.frontoffice.doodle.tasks
    :members:
    :no-index:

@@ -2,7 +2,7 @@ Dashboard Authentication - Profile Image
 ==========================================
 
 The web console shows a profile image for the signed-in user in the navbar's
-user menu. :attr:`smarter.apps.account.models.UserProfile.avatar_url` chooses
+user menu. :attr:`smarter.apps.core.account.models.UserProfile.avatar_url` chooses
 it, in this order:
 
 1. the image that the user uploaded, ``UserProfile.profile_image``;
@@ -21,7 +21,7 @@ for a user with more than one, it is that of the profile that the console acts
 as, which they choose with the user menu's **Change Profile** item. See
 :doc:`../../../react-integration/dashboard-user-menu`.
 
-.. automodule:: smarter.apps.account.api.web.profile_image
+.. automodule:: smarter.apps.core.account.api.web.profile_image
     :members:
     :undoc-members:
     :show-inheritance:

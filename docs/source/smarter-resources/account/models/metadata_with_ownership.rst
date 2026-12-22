@@ -16,8 +16,8 @@ readership and ownership based on a few simple concepts:
 
 1. A UserProfile can be an owner of a MetaDataWithOwnership object, which grants them full permissions to that object.
 2. A UserProfile can be a reader of any MetaDataWithOwnership object that is owns, or that is owned by a staff user of
-   the same :class:`smarter.apps.account.models.Account`, or that is owned by the Smarter admin user.
-3. A UserProfile with staff privileges can act as an owner of any resource owned by a user of the same :class:`smarter.apps.account.models.Account`.
+   the same :class:`smarter.apps.core.account.models.Account`, or that is owned by the Smarter admin user.
+3. A UserProfile with staff privileges can act as an owner of any resource owned by a user of the same :class:`smarter.apps.core.account.models.Account`.
 4. The Smarter admin user can act as an owner of any resource in the system.
 
 
@@ -32,7 +32,7 @@ Example Usage
    llmclients_i_own = LLMClient.objects.owned_by(user=request.user)
 
 
-.. automodule:: smarter.apps.account.models.metadata_with_ownership
+.. automodule:: smarter.apps.core.account.models.metadata_with_ownership
    :members:
    :undoc-members:
    :show-inheritance:

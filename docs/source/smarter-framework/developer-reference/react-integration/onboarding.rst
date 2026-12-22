@@ -71,7 +71,7 @@ the page's React app while ``shouldShow()`` is true.
 API
 ---
 
-.. automodule:: smarter.apps.dashboard.views.views.api.onboarding
+.. automodule:: smarter.apps.backoffice.dashboard.views.views.api.onboarding
    :members:
    :show-inheritance:
    :no-index:
@@ -79,6 +79,6 @@ API
 Model
 -----
 
-.. autoclass:: smarter.apps.dashboard.models.OnboardingHint
+.. autoclass:: smarter.apps.backoffice.dashboard.models.OnboardingHint
    :members:
    :no-index:

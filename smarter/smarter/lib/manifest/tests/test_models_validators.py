@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.common.api import SmarterApiVersions
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.models import (

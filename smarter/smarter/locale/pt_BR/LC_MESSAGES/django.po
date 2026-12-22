@@ -16,7 +16,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 msgid ""
 "You can see your own account, but not change it. A superuser can, and so can "
 "staff who belong to an account above it."
@@ -24,7 +24,7 @@ msgstr ""
 "Você pode ver sua própria conta, mas não alterá-la. Um superusuário pode, "
 "assim como a equipe que pertence a uma conta acima dela."
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 msgid ""
 "This account is under yours, but you don't belong to it. You can only change "
 "whether it uses shared resources."
@@ -32,30 +32,30 @@ msgstr ""
 "Esta conta está abaixo da sua, mas você não pertence a ela. Você só pode "
 "alterar se ela usa recursos compartilhados."
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 msgid "An account that you don't administer"
 msgstr "Uma conta que você não administra"
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 msgid "Every account on the platform"
 msgstr "Todas as contas da plataforma"
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 #, python-format
 msgid "Every account under %(name)s"
 msgstr "Todas as contas abaixo de %(name)s"
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 msgid "Accounts above this one, which you don't administer"
 msgstr "Contas acima desta, que você não administra"
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 msgid "An account can't be under itself, or under an account that is under it."
 msgstr ""
 "Uma conta não pode ficar abaixo de si mesma nem de uma conta que está abaixo "
 "dela."
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 #, python-format
 msgid ""
 "The account %(name)s, which is under this one, shares its resources with an "
@@ -64,118 +64,118 @@ msgstr ""
 "A conta %(name)s, que está abaixo desta, compartilha seus recursos com uma "
 "conta que deixaria de estar acima dela. Altere isso primeiro."
 
-#: smarter/apps/account/api/web/account_editor.py
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "Enter a company name."
 msgstr "Informe um nome de empresa."
 
-#: smarter/apps/account/api/web/account_editor.py
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "The company name is too long."
 msgstr "O nome da empresa é longo demais."
 
-#: smarter/apps/account/api/web/account_editor.py
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "Another account has this company name."
 msgstr "Outra conta tem este nome de empresa."
 
-#: smarter/apps/account/api/web/account_editor.py
-#: smarter/apps/account/api/web/sharing_map.py
-#: smarter/apps/account/api/web/user_editor.py
-#: smarter/apps/account/api/web/user_permission_map.py
+#: smarter/apps/core/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/sharing_map.py
+#: smarter/apps/core/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/user_permission_map.py
 msgid "You can't change some of these values."
 msgstr "Você não pode alterar alguns destes valores."
 
-#: smarter/apps/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/account_editor.py
 msgid "The account could not be saved."
 msgstr "Não foi possível salvar a conta."
 
-#: smarter/apps/account/api/web/account_editor.py
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "This account doesn't exist, or you don't administer it."
 msgstr "Esta conta não existe ou você não a administra."
 
-#: smarter/apps/account/api/web/account_editor.py
-#: smarter/apps/account/api/web/sharing_map.py
+#: smarter/apps/core/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/sharing_map.py
 msgid "Only staff can change accounts."
 msgstr "Somente a equipe pode alterar contas."
 
-#: smarter/apps/account/api/web/account_editor.py
-#: smarter/apps/account/api/web/new_accounts.py
-#: smarter/apps/account/api/web/new_users.py
-#: smarter/apps/account/api/web/user_accounts.py
-#: smarter/apps/account/api/web/user_editor.py
-#: smarter/apps/account/api/web/user_permission_map.py
+#: smarter/apps/core/account/api/web/account_editor.py
+#: smarter/apps/core/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/user_permission_map.py
 msgid "Invalid request."
 msgstr "Solicitação inválida."
 
-#: smarter/apps/account/api/web/administered_accounts.py
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/administered_accounts.py
+#: smarter/apps/core/account/api/web/new_users.py
 msgid "Only staff can add users."
 msgstr "Somente a equipe pode adicionar usuários."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "phone number"
 msgstr "número de telefone"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "address line 1"
 msgstr "linha de endereço 1"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "address line 2"
 msgstr "linha de endereço 2"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "city"
 msgstr "cidade"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "state or region"
 msgstr "estado ou região"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "postal code"
 msgstr "código postal"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "country"
 msgstr "país"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "language"
 msgstr "idioma"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "time zone"
 msgstr "fuso horário"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "currency"
 msgstr "moeda"
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 #, python-format
 msgid "This value is too long: %(field)s."
 msgstr "Este valor é longo demais: %(field)s."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "The country isn't an ISO 3166 code, e.g. US."
 msgstr "O país não é um código ISO 3166, por exemplo US."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "The language isn't a language tag, e.g. en-US."
 msgstr "O idioma não é uma tag de idioma, por exemplo en-US."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "The time zone isn't an IANA time zone, e.g. America/New_York."
 msgstr "O fuso horário não é um fuso da IANA, por exemplo America/New_York."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "The currency isn't an ISO 4217 code, e.g. USD."
 msgstr "A moeda não é um código ISO 4217, por exemplo USD."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid ""
 "Choose a parent account. Only a superuser can create a top-level account, "
 "whose owner is billed for its usage."
@@ -183,18 +183,18 @@ msgstr ""
 "Escolha uma conta superior. Somente um superusuário pode criar uma conta de "
 "nível superior, cujo uso é cobrado do proprietário."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 #, python-format
 msgid ""
 "The parent account %(number)s doesn't exist, or you don't administer it."
 msgstr "A conta superior %(number)s não existe ou você não a administra."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "Only a superuser can share an account with the whole platform."
 msgstr ""
 "Somente um superusuário pode compartilhar uma conta com toda a plataforma."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid ""
 "An account can share only with the accounts under itself, its parent, or an "
 "account above its parent."
@@ -202,46 +202,46 @@ msgstr ""
 "Uma conta só pode compartilhar com as contas abaixo dela mesma, da sua conta "
 "superior ou de uma conta acima desta."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "This account number is reserved. Choose another, or leave it empty."
 msgstr "Este número de conta é reservado. Escolha outro ou deixe-o vazio."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "Enter the account number as 1234-5678-9012, or leave it empty."
 msgstr "Informe o número da conta no formato 1234-5678-9012 ou deixe-o vazio."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "Another account has this account number."
 msgstr "Outra conta tem este número de conta."
 
-#: smarter/apps/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/new_accounts.py
 msgid "The account could not be created."
 msgstr "Não foi possível criar a conta."
 
-#: smarter/apps/account/api/web/new_accounts.py
-#: smarter/apps/account/api/web/regions.py
+#: smarter/apps/core/account/api/web/new_accounts.py
+#: smarter/apps/core/account/api/web/regions.py
 msgid "Only staff can add accounts."
 msgstr "Somente a equipe pode adicionar contas."
 
-#: smarter/apps/account/api/web/new_users.py
-#: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/user_editor.py
 msgid "Enter an email address, a first name and a last name."
 msgstr "Informe um endereço de e-mail, um nome e um sobrenome."
 
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/new_users.py
 msgid "Enter a username."
 msgstr "Informe um nome de usuário."
 
-#: smarter/apps/account/api/web/new_users.py
-#: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/user_editor.py
 msgid "The email address isn't valid."
 msgstr "O endereço de e-mail é inválido."
 
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/new_users.py
 msgid "Only a superuser can add a superuser."
 msgstr "Somente um superusuário pode adicionar um superusuário."
 
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/new_users.py
 msgid ""
 "This username belongs to a user with another email address. Choose another "
 "username."
@@ -249,7 +249,7 @@ msgstr ""
 "Este nome de usuário pertence a um usuário com outro endereço de e-mail. "
 "Escolha outro nome de usuário."
 
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/new_users.py
 #, python-format
 msgid ""
 "This email address belongs to the user %(username)s. Enter that username to "
@@ -258,7 +258,7 @@ msgstr ""
 "Este endereço de e-mail pertence ao usuário %(username)s. Informe esse nome "
 "de usuário para adicioná-lo."
 
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/new_users.py
 msgid ""
 "This email address belongs to a user with another username. Enter their "
 "username to add them."
@@ -266,36 +266,36 @@ msgstr ""
 "Este endereço de e-mail pertence a um usuário com outro nome de usuário. "
 "Informe o nome de usuário dele para adicioná-lo."
 
-#: smarter/apps/account/api/web/new_users.py
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "This user is inactive."
 msgstr "Este usuário está inativo."
 
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/new_users.py
 msgid "This user exists already, and their role can't be changed here."
 msgstr "Este usuário já existe, e a função dele não pode ser alterada aqui."
 
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/new_users.py
 msgid "The user could not be created."
 msgstr "Não foi possível criar o usuário."
 
-#: smarter/apps/account/api/web/new_users.py
+#: smarter/apps/core/account/api/web/new_users.py
 msgid "You can't add users to this account."
 msgstr "Você não pode adicionar usuários a esta conta."
 
-#: smarter/apps/account/api/web/profile_image.py
+#: smarter/apps/core/account/api/web/profile_image.py
 msgid "Choose an image to upload."
 msgstr "Escolha uma imagem para enviar."
 
-#: smarter/apps/account/api/web/profile_image.py
+#: smarter/apps/core/account/api/web/profile_image.py
 msgid "The image must be 2 MB or smaller."
 msgstr "A imagem deve ter 2 MB ou menos."
 
-#: smarter/apps/account/api/web/profile_image.py
+#: smarter/apps/core/account/api/web/profile_image.py
 msgid "The image must be a PNG, JPEG, GIF or WebP file."
 msgstr "A imagem deve ser um arquivo PNG, JPEG, GIF ou WebP."
 
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 #, python-format
 msgid ""
 "The user owns resources in this account that other people's resources use, "
@@ -304,50 +304,50 @@ msgstr ""
 "O usuário tem nesta conta recursos que os recursos de outras pessoas usam, "
 "ou que são executados na nuvem: %(names)s. Exclua-os primeiro."
 
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "The user is already in this account."
 msgstr "O usuário já está nesta conta."
 
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "The user has no email address, which an account needs. Save one first."
 msgstr ""
 "O usuário não tem endereço de e-mail, que uma conta exige. Salve um primeiro."
 
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "The user could not be added to this account."
 msgstr "Não foi possível adicionar o usuário a esta conta."
 
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "The user isn't in this account."
 msgstr "O usuário não está nesta conta."
 
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "You can't remove the user from this account."
 msgstr "Você não pode remover o usuário desta conta."
 
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "The user owns resources in this account, which would be deleted."
 msgstr "O usuário tem recursos nesta conta, que seriam excluídos."
 
-#: smarter/apps/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_accounts.py
 msgid "Something else uses the user's resources in this account."
 msgstr "Algo mais usa os recursos do usuário nesta conta."
 
-#: smarter/apps/account/api/web/user_accounts.py
-#: smarter/apps/account/api/web/user_editor.py
-#: smarter/apps/account/api/web/user_permission_map.py
+#: smarter/apps/core/account/api/web/user_accounts.py
+#: smarter/apps/core/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/user_permission_map.py
 msgid "Only staff can change users."
 msgstr "Somente a equipe pode alterar usuários."
 
-#: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/user_editor.py
 msgid "This email address belongs to another user."
 msgstr "Este endereço de e-mail pertence a outro usuário."
 
-#: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/user_editor.py
 msgid "Only a superuser can make someone a superuser."
 msgstr "Somente um superusuário pode tornar alguém superusuário."
 
-#: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/user_editor.py
 msgid ""
 "This is the platform's only active superuser. Make someone else a superuser "
 "first."
@@ -355,27 +355,27 @@ msgstr ""
 "Este é o único superusuário ativo da plataforma. Torne outra pessoa "
 "superusuária primeiro."
 
-#: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/user_editor.py
 msgid "The user could not be saved."
 msgstr "Não foi possível salvar o usuário."
 
-#: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/core/account/api/web/user_editor.py
 msgid "This user doesn't exist, or isn't in an account that you administer."
 msgstr "Este usuário não existe ou não está em uma conta que você administra."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "An unknown error occurred. Please try again later."
 msgstr "Ocorreu um erro desconhecido. Tente novamente mais tarde."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "Too many attempts. Try again in a minute."
 msgstr "Muitas tentativas. Tente novamente em um minuto."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "The request is invalid."
 msgstr "A solicitação é inválida."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid ""
 "Your account isn't activated yet. Follow the link that we emailed you, or "
 "ask for a new one."
@@ -383,28 +383,28 @@ msgstr ""
 "Sua conta ainda não foi ativada. Siga o link que enviamos por e-mail ou peça "
 "um novo."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "Email and/or password do not match."
 msgstr "O e-mail e/ou a senha não correspondem."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "Registration is closed."
 msgstr "As inscrições estão fechadas."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "An account with this email address already exists. Please sign in."
 msgstr "Já existe uma conta com este endereço de e-mail. Faça login."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "Please correct the errors below."
 msgstr "Corrija os erros abaixo."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid ""
 "We have emailed you a link to activate your account. Follow it to sign in."
 msgstr "Enviamos por e-mail um link para ativar sua conta. Siga-o para entrar."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid ""
 "If an account with this email address is waiting to be activated, we have "
 "sent it a new link."
@@ -412,7 +412,7 @@ msgstr ""
 "Se houver uma conta com este endereço de e-mail aguardando ativação, "
 "enviamos um novo link para ela."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid ""
 "If an account has this email address, we have sent it a link to reset the "
 "password."
@@ -420,39 +420,39 @@ msgstr ""
 "Se houver uma conta com este endereço de e-mail, enviamos a ela um link para "
 "redefinir a senha."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "Choose a new password."
 msgstr "Escolha uma nova senha."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "Passwords do not match."
 msgstr "As senhas não coincidem."
 
-#: smarter/apps/account/api/web/views.py
+#: smarter/apps/core/account/api/web/views.py
 msgid "Your password has been changed. Sign in with it."
 msgstr "Sua senha foi alterada. Entre com ela."
 
-#: smarter/apps/account/auth/activation.py
+#: smarter/apps/core/account/auth/activation.py
 msgid "Activate your account."
 msgstr "Ative sua conta."
 
-#: smarter/apps/account/auth/email_links.py
+#: smarter/apps/core/account/auth/email_links.py
 msgid "Invalid link. The user does not exist."
 msgstr "Link inválido. O usuário não existe."
 
-#: smarter/apps/account/auth/password_reset.py
+#: smarter/apps/core/account/auth/password_reset.py
 msgid "Reset your password"
 msgstr "Redefina sua senha"
 
-#: smarter/apps/account/const.py
+#: smarter/apps/core/account/const.py
 msgid "Account"
 msgstr "Conta"
 
-#: smarter/apps/account/management/commands/create_user.py
+#: smarter/apps/core/account/management/commands/create_user.py
 msgid "Your Smarter user account has been created"
 msgstr "Sua conta de usuário do Smarter foi criada"
 
-#: smarter/apps/account/management/commands/create_user.py
+#: smarter/apps/core/account/management/commands/create_user.py
 #, python-format
 msgid ""
 "Your Smarter user account has been created. Do not share your account "
@@ -471,16 +471,16 @@ msgstr ""
 "E-mail: %(email)s\n"
 "Senha: %(password)s\n"
 
-#: smarter/apps/account/models/account_contact.py
+#: smarter/apps/core/account/models/account_contact.py
 msgid "Welcome to Smarter!"
 msgstr "Boas-vindas ao Smarter!"
 
-#: smarter/apps/account/models/account_contact.py
+#: smarter/apps/core/account/models/account_contact.py
 #: smarter/templates/account/email/slack-invitation.html
 msgid "Join the Smarter community on Slack"
 msgstr "Participe da comunidade Smarter no Slack"
 
-#: smarter/apps/account/repositories/apply.py
+#: smarter/apps/backoffice/api/repositories/apply.py
 msgid ""
 "Enter the url of a public GitHub repository, e.g. https://github.com/smarter-"
 "sh/example-manifests."
@@ -488,16 +488,16 @@ msgstr ""
 "Digite a url de um repositório público do GitHub, p. ex. https://github.com/"
 "smarter-sh/example-manifests."
 
-#: smarter/apps/account/repositories/apply.py
+#: smarter/apps/backoffice/api/repositories/apply.py
 msgid "That isn't the url of a GitHub repository."
 msgstr "Essa não é a url de um repositório do GitHub."
 
-#: smarter/apps/account/repositories/apply.py
+#: smarter/apps/backoffice/api/repositories/apply.py
 #, python-format
 msgid "Cloning the repository took longer than %(seconds)s seconds."
 msgstr "A clonagem do repositório levou mais de %(seconds)s segundos."
 
-#: smarter/apps/account/repositories/apply.py
+#: smarter/apps/backoffice/api/repositories/apply.py
 msgid ""
 "The repository could not be cloned. Check that it exists, and that it is "
 "public."
@@ -505,7 +505,7 @@ msgstr ""
 "Não foi possível clonar o repositório. Verifique se ele existe e se é "
 "público."
 
-#: smarter/apps/account/repositories/apply.py
+#: smarter/apps/backoffice/api/repositories/apply.py
 #, python-format
 msgid ""
 "The repository's owners.yaml gives its folder to %(username)s: only the "
@@ -514,15 +514,15 @@ msgstr ""
 "O owners.yaml do repositório atribui a pasta dele a %(username)s: somente a "
 "plataforma o aplica."
 
-#: smarter/apps/account/repositories/apply.py
+#: smarter/apps/backoffice/api/repositories/apply.py
 msgid "The run stopped before it finished. Start it again."
 msgstr "A execução parou antes de terminar. Inicie-a novamente."
 
-#: smarter/apps/account/repositories/apply.py
+#: smarter/apps/backoffice/api/repositories/apply.py
 msgid "The repository holds no Smarter manifest."
 msgstr "O repositório não contém nenhum manifesto do Smarter."
 
-#: smarter/apps/account/repositories/apply.py
+#: smarter/apps/backoffice/api/repositories/apply.py
 #, python-format
 msgid ""
 "The repository holds %(count)s manifests: at most %(limit)s are applied at "
@@ -531,34 +531,34 @@ msgstr ""
 "O repositório contém %(count)s manifestos: no máximo %(limit)s são aplicados "
 "de uma vez."
 
-#: smarter/apps/account/tasks/queue.py
+#: smarter/apps/core/account/tasks/queue.py
 msgid "Your account has no email address to send the download link to."
 msgstr ""
 "Sua conta não tem um endereço de e-mail para onde enviar o link de download."
 
-#: smarter/apps/account/tasks/queue.py
+#: smarter/apps/core/account/tasks/queue.py
 #, python-format
 msgid ""
 "You can download your data %(count)s times a day. Please try again tomorrow."
 msgstr ""
 "Você pode baixar seus dados %(count)s vezes por dia. Tente novamente amanhã."
 
-#: smarter/apps/account/tasks/queue.py
+#: smarter/apps/core/account/tasks/queue.py
 #, python-format
 msgid "You can apply %(count)s repositories a day. Please try again tomorrow."
 msgstr ""
 "Você pode aplicar %(count)s repositórios por dia. Tente novamente amanhã."
 
-#: smarter/apps/account/utils/data_export.py
+#: smarter/apps/core/account/utils/data_export.py
 #: smarter/templates/account/email/data-export.html
 msgid "Your Smarter data is ready to download"
 msgstr "Seus dados do Smarter estão prontos para download"
 
-#: smarter/apps/account/utils/data_export.py
+#: smarter/apps/core/account/utils/data_export.py
 msgid "The email with your download link could not be sent."
 msgstr "Não foi possível enviar o e-mail com o seu link de download."
 
-#: smarter/apps/account/views/unsubscribe.py
+#: smarter/apps/core/account/views/unsubscribe.py
 msgid ""
 "This unsubscribe link is not valid. Copy the whole link from the email, and "
 "try again."
@@ -566,116 +566,116 @@ msgstr ""
 "Este link de cancelamento não é válido. Copie o link completo do e-mail e "
 "tente novamente."
 
-#: smarter/apps/api/const.py
+#: smarter/apps/backoffice/api/const.py
 msgid "API"
 msgstr "API"
 
-#: smarter/apps/catalog/const.py
+#: smarter/apps/frontoffice/catalog/const.py
 msgid "Catalog"
 msgstr "Catálogo"
 
-#: smarter/apps/connection/const.py
+#: smarter/apps/backoffice/connection/const.py
 msgid "Connection"
 msgstr "Conexão"
 
-#: smarter/apps/customdomain/const.py
+#: smarter/apps/core/customdomain/const.py
 msgid "Custom Domain"
 msgstr "Domínio personalizado"
 
-#: smarter/apps/dashboard/const.py
+#: smarter/apps/backoffice/dashboard/const.py
 msgid "Dashboard"
 msgstr "Painel"
 
-#: smarter/apps/dashboard/diagrams/views.py
+#: smarter/apps/backoffice/dashboard/diagrams/views.py
 msgid "Not found."
 msgstr "Não encontrado."
 
-#: smarter/apps/dashboard/diagrams/views.py
+#: smarter/apps/backoffice/dashboard/diagrams/views.py
 #, python-format
 msgid "Enter a text of at most %(count)s characters."
 msgstr "Digite um texto de no máximo %(count)s caracteres."
 
-#: smarter/apps/docs/const.py
+#: smarter/apps/core/docs/const.py
 msgid "Docs"
 msgstr "Documentação"
 
-#: smarter/apps/doodle/const.py
+#: smarter/apps/frontoffice/doodle/const.py
 msgid "Doodle"
 msgstr "Doodle"
 
-#: smarter/apps/guardrail/const.py
+#: smarter/apps/backoffice/guardrail/const.py
 msgid "Guardrail"
 msgstr "Guardrail"
 
-#: smarter/apps/infrastructure/const.py
+#: smarter/apps/core/infrastructure/const.py
 msgid "Infrastructure"
 msgstr "Infraestrutura"
 
-#: smarter/apps/interview/const.py
+#: smarter/apps/frontoffice/interview/const.py
 msgid "Interview"
 msgstr "Entrevista"
 
-#: smarter/apps/llmclient/const.py
+#: smarter/apps/frontoffice/llmclient/const.py
 msgid "LLMClient"
 msgstr "LLMClient"
 
-#: smarter/apps/llmhost/const.py
+#: smarter/apps/backoffice/llmhost/const.py
 msgid "LLMHost"
 msgstr "LLMHost"
 
-#: smarter/apps/llmtool/const.py
+#: smarter/apps/backoffice/llmtool/const.py
 msgid "LLMTool"
 msgstr "LLMTool"
 
-#: smarter/apps/mcpclient/const.py
+#: smarter/apps/backoffice/mcpclient/const.py
 msgid "MCPClient"
 msgstr "MCPClient"
 
-#: smarter/apps/mcpserver/const.py
+#: smarter/apps/backoffice/mcpserver/const.py
 msgid "MCPServer"
 msgstr "MCPServer"
 
-#: smarter/apps/orchestrator/const.py
+#: smarter/apps/backoffice/orchestrator/const.py
 msgid "Orchestrator"
 msgstr "Orquestrador"
 
-#: smarter/apps/prompt/const.py
+#: smarter/apps/backoffice/prompt/const.py
 msgid "Prompt"
 msgstr "Prompt"
 
-#: smarter/apps/provider/const.py
+#: smarter/apps/backoffice/provider/const.py
 msgid "Provider"
 msgstr "Provedor"
 
-#: smarter/apps/proxy/const.py
+#: smarter/apps/backoffice/proxy/const.py
 msgid "Proxy"
 msgstr "Proxy"
 
-#: smarter/apps/secret/const.py
+#: smarter/apps/core/secret/const.py
 msgid "Secret"
 msgstr "Segredo"
 
-#: smarter/apps/vectorsearch/const.py
+#: smarter/apps/backoffice/vectorsearch/const.py
 msgid "Vectorsearch"
 msgstr "Pesquisa vetorial"
 
-#: smarter/apps/vectorstore/const.py
+#: smarter/apps/backoffice/vectorstore/const.py
 msgid "Vectorstore"
 msgstr "Banco vetorial"
 
-#: smarter/apps/visitor/const.py
+#: smarter/apps/backoffice/visitor/const.py
 msgid "Visitor"
 msgstr "Visitante"
 
-#: smarter/lib/annotation/const.py
+#: smarter/apps/core/annotation/const.py
 msgid "Annotation"
 msgstr "Anotação"
 
-#: smarter/lib/drf/const.py
+#: smarter/apps/core/drf/const.py
 msgid "API Keys"
 msgstr "Chaves de API"
 
-#: smarter/lib/journal/const.py
+#: smarter/apps/core/journal/const.py
 msgid "Journal"
 msgstr "Diário"
 

@@ -14,7 +14,7 @@ Smarter uses the table in three places:
 - :mod:`smarter.lib.openai.model_quirks` starts its model sets from it, and changes each request
   to what its model accepts. It still learns at runtime, from the vendor's errors, for a model that
   is not here, or whose rules changed.
-- The vendor tests check it: ``smarter/apps/provider/tests/test_vendor_quirks.py`` against a
+- The vendor tests check it: ``smarter/apps/backoffice/provider/tests/test_vendor_quirks.py`` against a
   simulator of the vendor, and ``test_vendor_quirks_live.py``, tagged ``vendor``, against the real api.
 
 When a model is added to ``VALID_CHAT_COMPLETION_MODELS``, add it here: a test fails until it is.

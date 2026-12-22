@@ -19,18 +19,18 @@ The guardrail list page is the reference. Every list page in the console is buil
      - Where to look
    * - The model
      - The ``Guardrail`` Django model, owned by an account and a user.
-     - `guardrail/models/guardrail.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/models/guardrail.py>`__
+     - `guardrail/models/guardrail.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/models/guardrail.py>`__
    * - The sidebar link
      - The console's navigation, a Django template.
      - `templates/dashboard/sidebar.html <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/templates/dashboard/sidebar.html>`__
    * - The URLs
      - The page itself, and the ``react-integration/api/`` endpoints that the React app calls to
        list, clone, rename and delete.
-     - `guardrail/urls.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/urls.py>`__
+     - `guardrail/urls.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/urls.py>`__
    * - The Django view
      - Builds the page's context: the root element's id, the CSRF and session cookie names, the
        cookie domain and the API's URL.
-     - `guardrail/views/listview/view.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/views/listview/view.py>`__
+     - `guardrail/views/listview/view.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/views/listview/view.py>`__
    * - The template
      - Renders the root element with those values as data attributes, and the app's scripts and
        styles.
@@ -39,7 +39,7 @@ The guardrail list page is the reference. Every list page in the console is buil
      - Reads the Vite build's ``manifest.json``, validated by Pydantic models, to find the hashed
        file names of the app's assets. A missing manifest renders an empty page without an
        error, and is cached, which is the classic failure of this design.
-     - `guardrail/templatetags/react_guardrail_list.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/templatetags/react_guardrail_list.py>`__,
+     - `guardrail/templatetags/react_guardrail_list.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/templatetags/react_guardrail_list.py>`__,
        `lib/django/templatetags/smarter_react_contract.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/templatetags/smarter_react_contract.py>`__
    * - The React entry point
      - Reads the data attributes into a ``SessionContext`` and mounts the app on the root
@@ -51,7 +51,7 @@ The guardrail list page is the reference. Every list page in the console is buil
    * - The server's answer
      - Session-authenticated, never-cached views that list the guardrails a user owns or can
        see, and clone, rename or delete one.
-     - `guardrail/views/listview/api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/views/listview/api.py>`__
+     - `guardrail/views/listview/api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/views/listview/api.py>`__
    * - The pixels
      - The list and card views, the toolbar and the status bar, with typed API objects.
      - `smarter-guardrail-list/src/components/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-guardrail-list/src/components>`__,
@@ -73,11 +73,11 @@ A Typed Contract Across the Stack
      - Where to look
    * - Pydantic models
      - The chat API's requests and responses, defined once on the server.
-     - `prompt/contract/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/contract/models.py>`__
+     - `prompt/contract/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/models.py>`__
    * - JSON Schema
      - Exported by a management command, committed, and tested to be current.
-     - `prompt/contract/schema.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/contract/schema.py>`__,
-       `chat-contract.schema.json <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/contract/chat-contract.schema.json>`__
+     - `prompt/contract/schema.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/schema.py>`__,
+       `chat-contract.schema.json <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/chat-contract.schema.json>`__
    * - Copied to the client
      - ``make chat-contract`` regenerates the schema and copies it into the chat's repository.
      - `Makefile <https://github.com/smarter-sh/smarter/blob/main/Makefile>`__ (``chat-contract``)
@@ -105,7 +105,7 @@ Building, Testing and Shipping
    * - Testing the back end
      - Shared mixins that test any resource's list, clone, rename and delete views.
      - `lib/unittest/resource_views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/resource_views.py>`__,
-       `guardrail/tests/test_views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/tests/test_views.py>`__
+       `guardrail/tests/test_views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/tests/test_views.py>`__
    * - Testing the front end
      - Vitest and Testing Library, with MSW handlers and fixtures that mirror the server's
        responses.
@@ -117,4 +117,4 @@ Building, Testing and Shipping
    * - Embedded apps
      - A deployed LLMClient's chat can be embedded on another site, and only the origins listed
        in its manifest's ``allowedOrigins`` may call it.
-     - `llmclient/cors.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/cors.py>`__
+     - `llmclient/cors.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/cors.py>`__

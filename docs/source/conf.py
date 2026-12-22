@@ -80,7 +80,7 @@ from sphinxcontrib_django.docstrings import classes, field_utils
 
 # Import the guardrail services' Pydantic contracts before sphinx_autodoc_typehints resolves
 # pydantic's type-checking-only imports, after which pydantic cannot build their models.
-import smarter.apps.guardrail.services  # noqa: E402,F401  # pylint: disable=wrong-import-position,unused-import
+import smarter.apps.backoffice.guardrail.services  # noqa: E402,F401  # pylint: disable=wrong-import-position,unused-import
 
 
 def safe_get_field_type(field, include_role=True):
@@ -419,7 +419,7 @@ def resolve_builtins_exactly(app, doctree):  # pylint: disable=unused-argument
 
 ###############################################################################
 # Platform packages re-export their models, e.g.
-# smarter.apps.llmclient.models.LLMClient, so the fuzzy search behind docstring
+# smarter.apps.frontoffice.llmclient.models.LLMClient, so the fuzzy search behind docstring
 # type fields finds the same object under several names, warns "more than one
 # target found", and links to either. Of a re-exported object's matches, keep
 # the module that defines it. Fully qualified references are left alone. The

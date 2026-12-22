@@ -2,7 +2,7 @@
 The clone, rename and delete apis of the web console's resource lists.
 
 Each list page of the console offers Clone, Rename and Delete on its rows, and calls its app's three apis, siblings of
-its list api under ``/api/web/<app label>/`` (see :mod:`smarter.apps.api.web`):
+its list api under ``/api/web/<app label>/`` (see :mod:`smarter.apps.backoffice.api.web`):
 
 - ``clone/<id>/<new_name>/``, which copies a resource that the user may read to one that they own,
 - ``rename/<id>/<new_name>/``, which renames a resource that the user owns,
@@ -51,7 +51,7 @@ from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.typing import SmarterDictType
 
 if TYPE_CHECKING:
-    from smarter.apps.account.models import UserProfile
+    from smarter.apps.core.account.models import UserProfile
 
 logger = logging.getSmarterLogger(__name__)
 

@@ -1,10 +1,10 @@
 Chat Provider Base
 ====================
 
-.. automodule:: smarter.apps.provider.services.text_completion.lib.chat_provider_base
+.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base
     :no-members:
 
-.. autoclass:: smarter.apps.provider.services.text_completion.lib.chat_provider_base.SmarterChatProviderBase
+.. autoclass:: smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.SmarterChatProviderBase
     :members:
     :undoc-members:
     :show-inheritance:

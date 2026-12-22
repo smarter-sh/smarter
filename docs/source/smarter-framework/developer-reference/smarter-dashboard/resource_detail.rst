@@ -4,12 +4,12 @@ Resource Detail
 When a row of a web console list is chosen, the list opens the resource's detail, a dialog of
 ``@smarter/common``'s ``ResourceDetail``. Its Details tab is the list's own ``DetailView``. Its
 Manifest, Hierarchy and Dependencies tabs are fetched once, from the row's ``detailUrl``, which
-:class:`~smarter.apps.account.serializers.MetaDataWithOwnershipModelSerializer` adds to every list
+:class:`~smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer` adds to every list
 api's rows: ``/api/web/dashboard/resource/<kind>/<record locator>/``.
 
 - **Manifest** is the resource's manifest, as ``smarter describe`` returns it to the resource's
   owner, as YAML.
-- **Hierarchy** is :func:`~smarter.apps.dashboard.dependency_tree.dependency_tree`: every
+- **Hierarchy** is :func:`~smarter.apps.backoffice.dashboard.dependency_tree.dependency_tree`: every
   resource that it uses, recursively, drawn as the Prompt Engineer's Workbench's Architecture tab
   draws an LLMClient's.
 - **Dependencies** is :meth:`~smarter.lib.manifest.broker.AbstractBroker.dependents`: the
@@ -31,15 +31,16 @@ e.g. ``/guardrail/guardrails/<hashed id>/``, which show a resource's manifest in
 where it can be validated, saved, cloned and deleted with the cli api. A page knows its model's record
 locator prefix and the resource's hashed id (an api key's key id), so it asks
 ``/api/web/dashboard/resource/<record locator>/``, without a kind: the kind is the resource's own
-``kind``, as a plugin's, or its model's, in ``KIND_BY_RECORD_LOCATOR_PREFIX``. Each page keeps its
+``kind``, as a plugin's, or its model's, in
+:data:`~smarter.apps.core.platform.sam.kinds.KIND_BY_RECORD_LOCATOR_PREFIX`. Each page keeps its
 Django view class and url name, a ``ConsoleAppView``, which
-:func:`~smarter.apps.dashboard.console_pages.console_paths` reverses for every resource's ``url``.
+:func:`~smarter.apps.backoffice.dashboard.console_pages.console_paths` reverses for every resource's ``url``.
 
-.. automodule:: smarter.apps.dashboard.resource_detail
+.. automodule:: smarter.apps.backoffice.dashboard.resource_detail
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.dashboard.views.views.api.resource_detail
+.. automodule:: smarter.apps.backoffice.dashboard.views.views.api.resource_detail
     :members:
     :show-inheritance:

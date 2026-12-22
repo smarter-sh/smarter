@@ -295,7 +295,7 @@ every one of its users'.
      - ``q``, the text typed so far
 
 Their JSON Schema is ``account-reports.schema.json``, which ``make account-reports-contract`` writes. They are built
-by :mod:`smarter.apps.account.reports.users` and :mod:`smarter.apps.account.reports.accounts`.
+by :mod:`smarter.apps.core.account.reports.users` and :mod:`smarter.apps.backoffice.dashboard.reports.accounts`.
 
 Class progress
 --------------
@@ -346,7 +346,7 @@ of its own under the course's. An account's administrators see their own account
      - ``granularity``, ``start`` and ``end``
 
 Their JSON Schema is part of ``account-reports.schema.json``. They are built by
-:mod:`smarter.apps.account.reports.progress`.
+:mod:`smarter.apps.backoffice.dashboard.reports.progress`.
 
 Model costs
 -----------
@@ -374,7 +374,7 @@ A superuser sees every budget. Anyone else sees the budgets that the console's *
 those of the resources that they own, and for an administrator, their account's, its users' and their resources'.
 
 ``GET /api/web/account/reports/budget-history/`` answers the report. It has no query string, and its JSON Schema is
-part of ``account-reports.schema.json``. It is built by :mod:`smarter.apps.account.reports.budgets`.
+part of ``account-reports.schema.json``. It is built by :mod:`smarter.apps.core.account.reports.budgets`.
 
 Credentials
 -----------
@@ -395,7 +395,7 @@ provider's key on every request, so a Secret's last use may be earlier than its 
 
 A superuser sees every user's credentials, an account's administrator their account's, and anyone else only their own.
 ``GET /api/web/account/reports/credentials/`` answers the report. It has no query string, and its JSON Schema is part of
-``account-reports.schema.json``. It is built by :mod:`smarter.apps.account.reports.credentials`.
+``account-reports.schema.json``. It is built by :mod:`smarter.apps.core.drf.reports.credentials`.
 
 Latency
 -------
@@ -426,7 +426,7 @@ answer's time is that of the whole stream. The network between Smarter and its c
 A superuser sees every request, an account's administrator those of their account's users, and anyone else only their
 own. ``GET /api/web/account/reports/latency/`` answers the report, with the query string's ``kind`` (``prompts`` or
 ``commands``), ``granularity``, ``start`` and ``end``, each optional. Its JSON Schema is part of
-``account-reports.schema.json``. It is built by :mod:`smarter.apps.account.reports.latency`.
+``account-reports.schema.json``. It is built by :mod:`smarter.apps.backoffice.dashboard.reports.latency`.
 
 Errors
 ------
@@ -474,7 +474,7 @@ unknown**. An account's administrator sees those of their account's users, and a
 ``commands``), ``granularity``, ``start`` and ``end``, each optional. ``GET /api/web/account/reports/failed-requests/``
 answers a page of the requests, with ``kind``, ``group`` (``sign_in``, ``limits``, ``rejected`` or ``server``),
 ``start``, ``end``, ``limit`` and ``before``, the previous page's ``nextCursor``. Their JSON Schema is part of
-``account-reports.schema.json``. They are built by :mod:`smarter.apps.account.reports.errors`.
+``account-reports.schema.json``. They are built by :mod:`smarter.apps.backoffice.dashboard.reports.errors`.
 
 LLMHosts
 --------

@@ -19,19 +19,22 @@ from typing import Optional
 
 from django.db.models import Model
 
-from smarter.apps.account.models import Charge, ChargeTypes, UserProfile
-from smarter.apps.account.reports.charges import call_sibling_locator
-from smarter.apps.customdomain.reports.usage import CUSTOM_DOMAIN_REPORTS
-from smarter.apps.llmclient.reports.usage import LLMCLIENT_REPORTS
-from smarter.apps.llmtool.reports.usage import EXTENSION_REPORTS, PLUGIN_REPORTS
-from smarter.apps.mcpclient.models import MCPClient
-from smarter.apps.mcpclient.reports.usage import MCPCLIENT_REPORTS
-from smarter.apps.vectorsearch.models import Vectorsearch
-from smarter.apps.vectorsearch.reports.usage import VECTORSEARCH_REPORTS
-from smarter.apps.vectorstore.reports.usage import VECTORSTORE_REPORTS
-from smarter.lib.drf.reports.usage import API_KEY_REPORTS
-from smarter.lib.journal.context import new_journal_key
-from smarter.lib.journal.models import SAMJournal
+from smarter.apps.backoffice.llmtool.reports.usage import (
+    EXTENSION_REPORTS,
+    PLUGIN_REPORTS,
+)
+from smarter.apps.backoffice.mcpclient.models import MCPClient
+from smarter.apps.backoffice.mcpclient.reports.usage import MCPCLIENT_REPORTS
+from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
+from smarter.apps.backoffice.vectorsearch.reports.usage import VECTORSEARCH_REPORTS
+from smarter.apps.backoffice.vectorstore.reports.usage import VECTORSTORE_REPORTS
+from smarter.apps.core.account.models import Charge, ChargeTypes, UserProfile
+from smarter.apps.core.account.reports.charges import call_sibling_locator
+from smarter.apps.core.customdomain.reports.usage import CUSTOM_DOMAIN_REPORTS
+from smarter.apps.core.drf.reports.usage import API_KEY_REPORTS
+from smarter.apps.core.journal.context import new_journal_key
+from smarter.apps.core.journal.models import SAMJournal
+from smarter.apps.frontoffice.llmclient.reports.usage import LLMCLIENT_REPORTS
 from smarter.lib.reports.contract import NO_API_KEY
 from smarter.lib.reports.engine.contract import (
     ResourceHistoryQuery,

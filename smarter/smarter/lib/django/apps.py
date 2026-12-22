@@ -6,22 +6,32 @@ Each app's ``apps.py`` declares what is particular to it, and :class:`SmarterApp
 .. code-block:: python
 
     class GuardrailConfig(SmarterAppConfig):
-        name = "smarter.apps.guardrail"
+        name = "smarter.apps.backoffice.guardrail"
         verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _("Guardrail"))
         enabled_setting = "app_guardrail_enable"
 
-Its :meth:`~SmarterAppConfig.ready` imports the app's :attr:`~SmarterAppConfig.ready_modules`, which connects
-their signal receivers, and logs that the app is ready. A SAM resource app whose feature flag is false, e.g.
+Its :meth:`~SmarterAppConfig.ready` registers the brokers of the app's SAM kinds, its
+:attr:`~SmarterAppConfig.sam_brokers` (see :mod:`smarter.apps.core.platform.sam.registry`), and the functions that it
+provides to the core apps, its :attr:`~SmarterAppConfig.services` (see :mod:`smarter.apps.core.platform.services`),
+imports the app's
+:attr:`~SmarterAppConfig.ready_modules`, which connects their signal receivers, and logs that the app is ready. A SAM resource app whose feature flag is false, e.g.
 ``SMARTER_APP_GUARDRAIL_ENABLE=false``, imports nothing and logs how to enable it. See
-:mod:`smarter.apps.api.sam.apps`.
+:mod:`smarter.apps.core.platform.sam.apps`.
 """
 
 import importlib
+from collections.abc import Mapping
 from typing import Optional
 
 from django.apps import AppConfig
 
-from smarter.apps.api.sam.apps import app_env_name, app_is_enabled, get_sam_app
+from smarter.apps.core.platform.sam.apps import (
+    app_env_name,
+    app_is_enabled,
+    get_sam_app,
+)
+from smarter.apps.core.platform.sam.registry import register_brokers
+from smarter.apps.core.platform.services import provide
 from smarter.common.conf import smarter_settings
 from smarter.common.mixins.helper_mixin import SmarterReadyState
 from smarter.common.utils.environment_settings import log_environment_variables
@@ -58,6 +68,20 @@ class SmarterAppConfig(AppConfig):
     which is always enabled.
     """
 
+    sam_brokers: Mapping[str, str] = {}
+    """
+    The dotted path of the broker class of each of the app's SAM kinds, by kind, which :meth:`ready` registers.
+
+    Empty for an app that has no SAM kind. See :mod:`smarter.apps.core.platform.sam.registry`.
+    """
+
+    services: Mapping[str, str] = {}
+    """
+    The dotted path of each function that the app provides to the core apps, by its service's name.
+
+    :meth:`ready` registers them. Empty for most apps. See :mod:`smarter.apps.core.platform.services`.
+    """
+
     ready_modules: tuple[str, ...] = ("receivers", "signals")
     """
     The modules that :meth:`ready` imports, which connects their signal receivers.
@@ -82,7 +106,7 @@ class SmarterAppConfig(AppConfig):
         Return the dotted path of one of :attr:`ready_modules`.
 
         :param module: The module's name, e.g. ``receivers`` or ``smarter.lib.django.checks``.
-        :returns: Its dotted path, e.g. ``smarter.apps.guardrail.receivers``.
+        :returns: Its dotted path, e.g. ``smarter.apps.backoffice.guardrail.receivers``.
         """
         if module.startswith("smarter."):
             return module
@@ -95,7 +119,14 @@ class SmarterAppConfig(AppConfig):
         """
 
     def ready(self) -> None:
-        """Import the app's modules, which connects their signal receivers, unless its feature flag is false."""
+        """
+        Register the app's brokers and services, then import its modules, which connects their signal receivers.
+
+        The brokers and services are registered even when the app's feature flag is false, so that the cli api can
+        name a disabled kind, and refuse it. The modules are imported only when the flag is true.
+        """
+        register_brokers(self.sam_brokers)
+        provide(self.services)
         app_title = str(self.verbose_name)
         if not self.is_enabled():
             sam_app = get_sam_app(str(self.enabled_setting))
@@ -111,7 +142,7 @@ class SmarterAppConfig(AppConfig):
             importlib.import_module(module_name)
         self.on_ready()
         logger.debug("%s app is %s", app_title, SmarterReadyState.READY)
-        # the app's own environment variables, e.g. SMARTER_APP_LLMCLIENT_* for smarter.apps.llmclient:
+        # the app's own environment variables, e.g. SMARTER_APP_LLMCLIENT_* for smarter.apps.frontoffice.llmclient:
         # the setting that each sets, or the variable's own value if no setting reads it.
         app_key = self.name.rsplit(".", 1)[-1]
         group = f"APP_{app_key.upper()}"

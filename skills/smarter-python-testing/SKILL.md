@@ -13,7 +13,7 @@ background, with its output in your scratchpad:
 
 ```console
 make docker-test                                                    # verifying a change: the whole suite
-make docker-test LABELS=smarter.apps.llmclient.tests.test_custom_domain_views   # iterating on one module
+make docker-test LABELS=smarter.apps.frontoffice.llmclient.tests.test_custom_domain_views   # iterating on one module
 ```
 
 It builds the image from your working tree, then runs the tests in shards,
@@ -29,7 +29,7 @@ whole suite runs in as many shards as Docker has room for; `LABELS` runs in one.
   from the field's previous definition only in `help_text` or `verbose_name`
   (Django keeps both in Python and never writes them to the database), verify
   it with its app's tests and the migration guards instead:
-  `make docker-test LABELS="smarter.apps.<app> smarter.lib.tests.test_migrations"`,
+  `make docker-test LABELS="smarter.apps.<group>.<app> smarter.lib.tests.test_migrations"`,
   plus `makemigrations --check` in the container. The user approved this on
   2026-12-17, after a help-text migration for mcpclient's `oauth` field got a
   nine-minute full run that couldn't have failed. Anything else in the change
@@ -123,7 +123,7 @@ caught it, and rule 5 would have caught it in a minute.
 | Class                    | Module                                                   | Gives you                                                                                                        |
 | ------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `SmarterTestBase`        | `smarter/smarter/lib/unittest/base_classes.py`           | `hash_suffix`, `name`, `uid`, a cleared cache, YAML/JSON/CSV loaders, `create_generic_request()`                 |
-| `TestAccountMixin`       | `smarter/smarter/apps/account/tests/mixins.py`           | `account`, `admin_user`, `user_profile`, `non_admin_user`, `non_admin_user_profile`, torn down after the class   |
+| `TestAccountMixin`       | `smarter/smarter/apps/core/account/tests/mixins.py`      | `account`, `admin_user`, `user_profile`, `non_admin_user`, `non_admin_user_profile`, torn down after the class   |
 | `TestSAMBrokerBaseClass` | `smarter/smarter/lib/manifest/tests/test_broker_base.py` | A request and loader for a broker test. Subclass, then set `SAMBrokerClass` and the manifest file                |
 | `ResourceViewsTestMixin` | `smarter/smarter/lib/unittest/resource_views.py`         | The standard list page, list api (owned/shared), clone, rename, delete, and detail view tests for a SAM resource |
 
@@ -131,7 +131,7 @@ caught it, and rule 5 would have caught it in a minute.
 `resource_name_prefix` and `create_resource()`. When the app's `ReverseNames`
 class names its views differently, add a small adapter class (see
 `CustomDomainReverseNames` in
-`smarter/smarter/apps/llmclient/tests/test_custom_domain_views.py`).
+`smarter/smarter/apps/frontoffice/llmclient/tests/test_custom_domain_views.py`).
 
 ## Things that will bite you
 
@@ -162,12 +162,12 @@ class names its views differently, add a small adapter class (see
   `assertRaises(SystemExit)`.
 - **`call_command("<name>")` runs whichever app's command Django finds first.**
   Command names are unique across the project, and
-  `smarter/smarter/apps/secret/management/tests/test_commands.py` guards its
+  `smarter/smarter/apps/core/secret/management/tests/test_commands.py` guards its
   commands with `get_commands()`. Test a command by name, as `manage.py` runs it.
 - **`smarter.lib.django.shortcuts.reverse(ns, name, kwargs=...)` is broken with
   kwargs.** Use Django's `reverse(f"{ns}:{name}", kwargs=...)`.
 - **GitHub rate limits.** Tests that load plugins from GitHub must wrap them in
-  `mock_remote_skills()` (`smarter/smarter/apps/llmtool/plugin/tests/base_classes.py`).
+  `mock_remote_skills()` (`smarter/smarter/apps/backoffice/llmtool/plugin/tests/base_classes.py`).
 - **Deployed LLMClient hosts don't resolve locally.** A request with
   `HTTP_HOST=<name>.<account>.api...` never finds its LLMClient in the dev stack
   (see `smarter-docker-environment`). To test what a deployed host serves, call
@@ -175,7 +175,7 @@ class names its views differently, add a small adapter class (see
   `get_cached_llmclient_by_request` patched where the view imports it. Set
   `deployed=True` with `LLMClient.objects.filter(pk=...).update(...)`, never
   `save()`. See `TestPromptConfigViewForDeployedHosts` in
-  `smarter/smarter/apps/prompt/tests/test_views.py`.
+  `smarter/smarter/apps/backoffice/prompt/tests/test_views.py`.
 - **`get_cached_llmclient_by_request` caches `None`**, per url, in Redis, across
   runs. A probe that reuses an LLMClient's name, and so its host, can be refused
   by `SmarterSecurityMiddleware` long after the LLMClient exists. Give throwaway

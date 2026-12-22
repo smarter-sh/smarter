@@ -135,6 +135,42 @@ def _is_class(o: object, module: str, *names: str) -> bool:
     return class_module == module
 
 
+def _datetime_iso_string(value: datetime.datetime) -> str:
+    """
+    Format a datetime as in "Date Time String Format" of the ECMA-262 specification, for :class:`SmarterJSONEncoder`.
+
+    Microseconds are cut to milliseconds, and a UTC offset of ``+00:00`` is written ``Z``.
+
+    :param value: The datetime.
+    :returns: The ISO 8601 string, e.g. ``2025-12-01T12:34:56.789Z``.
+    """
+    r = value.isoformat()
+    if value.microsecond:
+        # isoformat() writes six digits of microseconds at characters 20 to 25, e.g.
+        # 2025-12-01T12:34:56.789012: r[:23] keeps up to the milliseconds, r[26:] keeps the UTC offset.
+        r = r[:23] + r[26:]
+    if r.endswith("+00:00"):
+        r = r.removesuffix("+00:00") + "Z"
+    return r
+
+
+def _time_iso_string(value: datetime.time) -> str:
+    """
+    Format a time as an ISO 8601 string, with microseconds cut to milliseconds, for :class:`SmarterJSONEncoder`.
+
+    :param value: The time.
+    :returns: The ISO 8601 string, e.g. ``12:34:56.789``.
+    :raises ValueError: For a timezone-aware time.
+    """
+    if is_aware(value):
+        raise ValueError("JSON can't represent timezone-aware times.")
+    r = value.isoformat()
+    if value.microsecond:
+        # r[:12] keeps HH:MM:SS.mmm, the time up to the milliseconds.
+        r = r[:12]
+    return r
+
+
 class SmarterJSONEncoder(json.JSONEncoder):
     """
     A JSON encoder for the types that :class:`json.JSONEncoder` can't serialize.
@@ -163,21 +199,11 @@ class SmarterJSONEncoder(json.JSONEncoder):
             return super().default(o)
         # See "Date Time String Format" in the ECMA-262 specification.
         elif isinstance(o, datetime.datetime):
-            r = o.isoformat()
-            if o.microsecond:
-                r = r[:23] + r[26:]
-            if r.endswith("+00:00"):
-                r = r.removesuffix("+00:00") + "Z"
-            return r
+            return _datetime_iso_string(o)
         elif isinstance(o, datetime.date):
             return o.isoformat()
         elif isinstance(o, datetime.time):
-            if is_aware(o):
-                raise ValueError("JSON can't represent timezone-aware times.")
-            r = o.isoformat()
-            if o.microsecond:
-                r = r[:12]
-            return r
+            return _time_iso_string(o)
         elif isinstance(o, datetime.timedelta):
             return duration_iso_string(o)
         elif isinstance(o, (decimal.Decimal, uuid.UUID, Promise)):
@@ -187,28 +213,39 @@ class SmarterJSONEncoder(json.JSONEncoder):
         elif isinstance(o, HttpUrl):
             return str(o)
         else:
-            # Handle Django's GenericRelatedObjectManager and Django's
-            # TaggableManager without importing them directly in order to avoid
-            # import timing issues during startup.
-            if _is_class(o, "django.contrib.contenttypes.fields", "GenericRelatedObjectManager"):
-                return list(o.all())
+            return self._default_by_class_name(o)
 
-            # Handle TaggedItem
-            if _is_class(o, "taggit.models", "Tag"):
-                # e.g. a TaggableManager field of model_to_dict(), which is a list of Tags.
-                return o.name
-            if _is_class(o, "taggit.models", "TaggedItem"):
-                retval = o.tag.name
-                _logger().debug("Serializing TaggedItem with tag: %s", retval)
-                return retval
+    def _default_by_class_name(self, o: Any) -> Any:
+        """
+        Encode a generic relation or a taggit tag or manager, which :meth:`default` identifies by class name.
 
-            # Handle TaggableManager
-            if _is_class(o, "taggit.managers", "TaggableManager", "_TaggableManager"):
-                retval = list(o.all().values_list("name", flat=True))
-                _logger().debug("Serializing TaggableManager with tags: %s", retval)
-                return retval
+        :param o: The value.
+        :returns: A JSON-serializable value: a list for a generic relation or a taggable manager, a
+            tag's name for a tag or a tagged item.
+        :raises TypeError: For any other type, from :meth:`json.JSONEncoder.default`.
+        """
+        # Handle Django's GenericRelatedObjectManager and Django's
+        # TaggableManager without importing them directly in order to avoid
+        # import timing issues during startup.
+        if _is_class(o, "django.contrib.contenttypes.fields", "GenericRelatedObjectManager"):
+            return list(o.all())
 
-            return super().default(o)
+        # Handle TaggedItem
+        if _is_class(o, "taggit.models", "Tag"):
+            # e.g. a TaggableManager field of model_to_dict(), which is a list of Tags.
+            return o.name
+        if _is_class(o, "taggit.models", "TaggedItem"):
+            retval = o.tag.name
+            _logger().debug("Serializing TaggedItem with tag: %s", retval)
+            return retval
+
+        # Handle TaggableManager
+        if _is_class(o, "taggit.managers", "TaggableManager", "_TaggableManager"):
+            retval = list(o.all().values_list("name", flat=True))
+            _logger().debug("Serializing TaggableManager with tags: %s", retval)
+            return retval
+
+        return super().default(o)
 
 
 @functools.cache

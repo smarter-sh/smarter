@@ -10,7 +10,7 @@ resource from one that is not ready.
 
 from typing import ClassVar, Optional, Union
 
-from smarter.lib.journal.enum import (
+from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
 )

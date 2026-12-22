@@ -7,7 +7,7 @@ from unittest.mock import patch
 from django.apps import apps
 from django.db import migrations
 
-from smarter.apps.account.models import User
+from smarter.apps.core.account.models import User
 from smarter.lib.django.unique_constraints import (
     MAX_GROUPS_IN_ERROR,
     SmarterDuplicateRowsError,

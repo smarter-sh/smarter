@@ -7,13 +7,13 @@ Proposed
 
 Context
 -------
-The Orchestrator kind (``smarter.apps.orchestrator``) declares a multi-agent workflow: a strategy (sequential,
+The Orchestrator kind (``smarter.apps.backoffice.orchestrator``) declares a multi-agent workflow: a strategy (sequential,
 parallel, supervisor, router, semantic router, voting or debate), a bound on iterations, and harnesses, each an LLMClient with a
 role (planner, executor, critic, router, summarizer or tool caller) and an execution order. Its manifest applies,
 and its models record what a workflow did: an ``OrchestrationRun`` per attempt at an objective, and an
 ``OrchestrationStep`` per LLMClient call, which points at that call's ``Prompt``.
 
-Nothing runs one. The prompt endpoint of ``smarter.apps.orchestrator.api.v1.views`` checks the Orchestrator and its
+Nothing runs one. The prompt endpoint of ``smarter.apps.backoffice.orchestrator.api.v1.views`` checks the Orchestrator and its
 budget, then answers ``GET`` with 405 and has no ``POST`` that executes a strategy, and no code creates a run or a
 step. And a harness can name only an LLMClient of the Orchestrator's own account
 (``SAMOrchestratorBroker.apply()`` looks it up with ``user_profile__account=self.account``).
@@ -41,7 +41,7 @@ Smarter runs Orchestrators, one step at a time, by calling each harness LLMClien
 
 3. **A step runs as its LLMClient's owner**, as the prompt api runs a prompt: HR's assistant uses HR's connection
    and is charged to HR. The person who started the run is the acting user, as for a prompt
-   (``smarter.apps.mcpserver.services.acting_user``), so MCP servers learn who asked.
+   (``smarter.apps.backoffice.mcpserver.services.acting_user``), so MCP servers learn who asked.
 
 4. **The runner may use every harness.** A run starts only if the user who starts it may read the Orchestrator
    and every active harness LLMClient (``with_read_permission_for``). Otherwise it is refused with 403, before
@@ -50,7 +50,7 @@ Smarter runs Orchestrators, one step at a time, by calling each harness LLMClien
 
 5. **A harness may name another account's LLMClient.** ``spec.config.harnesses[].accountNumber`` is optional.
    Without it, the LLMClient is resolved by name in the Orchestrator owner's account tree, nearest first
-   (``smarter.apps.account.utils.hierarchy.resolve_by_name``, ADR-036). With it, the LLMClient is looked up by name in
+   (``smarter.apps.core.account.utils.hierarchy.resolve_by_name``, ADR-036). With it, the LLMClient is looked up by name in
    that account, and applying the manifest requires that the Orchestrator's owner may read it. So the
    executives' Board Pack in Stackademy Corp names each department's assistant in its own account, and each
    executive who runs it must be a member of every department it draws on.

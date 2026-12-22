@@ -1,7 +1,7 @@
 Signals
 =======
 
-.. automodule:: smarter.apps.mcpserver.signals
+.. automodule:: smarter.apps.backoffice.mcpserver.signals
     :members:
     :undoc-members:
     :show-inheritance:

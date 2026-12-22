@@ -15,15 +15,17 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.db import IntegrityError
 
-from smarter.apps.account.caching import get_cached_admin_user_for_account
-from smarter.apps.account.models import UserProfile
-from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
-from smarter.apps.guardrail.models import Guardrail
-from smarter.apps.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
-from smarter.apps.secret.models import Secret
+from smarter.apps.backoffice.guardrail.manifest.brokers.guardrail import (
+    SAMGuardrailBroker,
+)
+from smarter.apps.backoffice.guardrail.models import Guardrail
+from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
+from smarter.apps.core.account.caching import get_cached_admin_user_for_account
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.journal.enum import SmarterJournalCliCommands
+from smarter.apps.core.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import get_readonly_yaml_file
-from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
@@ -181,8 +183,9 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
     # -------------------------------------------------------------------------
     def test_manifest_and_file_path(self):
         """A manifest wins when both a manifest and a file_path are given: the file is not read."""
-        apps = os.path.join(GUARDRAIL_DATA, "..", "..", "..", "..", "..")
-        user_manifest = os.path.join(apps, "account", "manifest", "brokers", "tests", "data", "user.yaml")
+        # GUARDRAIL_DATA is apps/backoffice/guardrail/manifest/brokers/tests/data: six folders up is apps.
+        apps = os.path.join(GUARDRAIL_DATA, "..", "..", "..", "..", "..", "..")
+        user_manifest = os.path.join(apps, "core", "account", "manifest", "brokers", "tests", "data", "user.yaml")
         self.assertTrue(os.path.exists(user_manifest), user_manifest)
         # a User manifest would be rejected by a Guardrail broker, if it were read.
         broker = SAMGuardrailBroker(request=self.request, manifest=self.manifest_data, file_path=user_manifest)
@@ -313,7 +316,7 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
         instance = MagicMock(user_profile=self.user_profile)
         instance.name = "broken_plugin"
         failing_broker_class = MagicMock(side_effect=SAMValidationError("Invalid value found in model"))
-        with patch("smarter.apps.api.v1.cli.brokers.Brokers.get_broker", return_value=failing_broker_class):
+        with patch("smarter.apps.backoffice.api.v1.cli.brokers.Brokers.get_broker", return_value=failing_broker_class):
             dependency = broker.dependency_broker("Plugin", instance)
         self.assertIsInstance(dependency, SAMDependencyReference)
         self.assertEqual((dependency.kind, dependency.name), ("Plugin", "broken_plugin"))
@@ -324,7 +327,7 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
         self.assertIsNone(SAMDependencyReference(kind="Plugin", name="orphan", user_profile=None).account)
 
     def test_dependency_broker_needs_a_registered_kind(self):
-        with patch("smarter.apps.api.v1.cli.brokers.Brokers.get_broker", return_value=None):
+        with patch("smarter.apps.backoffice.api.v1.cli.brokers.Brokers.get_broker", return_value=None):
             with self.assertRaises(SAMBrokerError):
                 self.broker.dependency_broker("NotAKind", MagicMock())
 

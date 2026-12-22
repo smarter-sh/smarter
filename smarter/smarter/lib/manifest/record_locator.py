@@ -7,7 +7,7 @@ as ``status.recordLocator``. See
 :attr:`smarter.lib.django.models.timestamped_model.TimestampedModel.record_locator`.
 
 The web console's pages of a resource are built from its record locator by
-:mod:`smarter.apps.dashboard.console_pages`.
+:mod:`smarter.apps.backoffice.dashboard.console_pages`.
 """
 
 import functools
@@ -20,7 +20,7 @@ def record_locator_prefix(model_class: type) -> str:
     """
     The prefix of a model's record locators: the lower-cased name of its class, e.g. ``llmclient``.
 
-    :param model_class: The Django model class, e.g. :class:`smarter.apps.llmclient.models.LLMClient`.
+    :param model_class: The Django model class, e.g. :class:`smarter.apps.frontoffice.llmclient.models.LLMClient`.
     :returns: The prefix, without the hyphen.
     """
     return model_class.__name__.lower()

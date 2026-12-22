@@ -11,7 +11,7 @@ files, and deletes none, so a page that a browser opened before a deployment kee
 files are there: :func:`mark_uploaded` records a file once its upload is done, and :func:`is_uploaded` says whether
 it is, from that record, or, after the cache was cleared, from the bucket itself.
 
-See :doc:`ADR-035 </adr/035-single-page-app>` and :mod:`smarter.apps.dashboard.views.console_app`.
+See :doc:`ADR-035 </adr/035-single-page-app>` and :mod:`smarter.apps.core.platform.console.app`.
 """
 
 import re

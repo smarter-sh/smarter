@@ -1,7 +1,7 @@
 Detail View
 ==============
 
-.. automodule:: smarter.apps.guardrail.views.detailview
+.. automodule:: smarter.apps.backoffice.guardrail.views.detailview
     :members:
     :undoc-members:
     :show-inheritance:

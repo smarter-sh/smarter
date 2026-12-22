@@ -75,7 +75,7 @@ Any sizable JSON that code builds, returns or reads is modeled with Pydantic.
      read at runtime, so only a builder, which knows the message's type, can tell the type checker
      which role it is. A conversation's thread, which also holds Smarter's own messages, is
      typed ``SmarterThreadMessage`` and read through the accessors in
-     :mod:`smarter.apps.provider.services.text_completion.lib.thread` (``role_of()``,
+     :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.thread` (``role_of()``,
      ``content_of()``, ``with_content()``, ...).
    - Where Smarter extends the protocol (its ``smarter`` and ``smarter_error`` messages, a tool
      message's ``name``), the extension is a TypedDict that builds on the vendor's, in one module,
@@ -101,7 +101,7 @@ Any sizable JSON that code builds, returns or reads is modeled with Pydantic.
 7. **A tightened type is checked against real data**, the rows of a real database and a real
    response, not only the test fixtures.
 
-The Smarter Chat api contract, :mod:`smarter.apps.prompt.contract`, is the reference implementation:
+The Smarter Chat api contract, :mod:`smarter.apps.backoffice.prompt.contract`, is the reference implementation:
 its models build the responses, its strict models of ORM rows build the configuration's lists, its
 schema is ``chat-contract.schema.json``, and Smarter Chat generates its TypeScript types from it
 (``make chat-contract``).

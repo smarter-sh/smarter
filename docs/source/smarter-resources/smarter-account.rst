@@ -42,10 +42,6 @@ Technical Reference
    account/models
    account/receivers
    account/reports
-   account/repository_apply
-   account/repository_loader
-   account/repository_owners
-   account/repository_scripts
    account/resources
    account/sam
    account/serializers

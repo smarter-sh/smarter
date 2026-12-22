@@ -1,7 +1,7 @@
 Django ORM
 ================
 
-.. automodule:: smarter.apps.guardrail.models
+.. automodule:: smarter.apps.backoffice.guardrail.models
     :members:
     :undoc-members:
     :show-inheritance:

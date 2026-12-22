@@ -33,7 +33,7 @@ import subprocess  # nosec B404: runs flake8, with fixed arguments
 import sys
 import tempfile
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -234,6 +234,25 @@ def run_flake8(files: list[str], cwd: Path, config: Path, python: str) -> list[V
     return violations
 
 
+def at_current_paths(violations: list[Violation], paths_at_base: dict[str, str]) -> list[Violation]:
+    """
+    Give the base's violations the paths of their files in the working tree, so that a moved file's are matched.
+
+    :param violations: The violations at the base, at the base's paths.
+    :param paths_at_base: The path at the base of each file, by its path in the working tree.
+    :returns: The same violations, each at its file's path in the working tree.
+    """
+    current_path_of = {}
+    for current_path, path_at_base in paths_at_base.items():
+        normalized_path_at_base = os.path.normpath(path_at_base)
+        current_path_of[normalized_path_at_base] = os.path.normpath(current_path)
+    moved = []
+    for violation in violations:
+        current_path = current_path_of.get(violation.path, violation.path)
+        moved.append(replace(violation, path=current_path))
+    return moved
+
+
 def compare(files: list[str], base: str, root: Path, python: str) -> tuple[str, int]:
     """
     Run the complexity check on the files in the working tree and at the base, and compare them.
@@ -250,7 +269,8 @@ def compare(files: list[str], base: str, root: Path, python: str) -> tuple[str, 
     base_violations: list[Violation] = []
     with tempfile.TemporaryDirectory() as temporary_folder:
         base_root = Path(temporary_folder)
-        base_files = new_findings.files_at_base(base, files)
+        paths_at_base = new_findings.base_paths(base, files)
+        base_files = list(paths_at_base.values())
         if base_files:
             new_findings.export_base(base, base_files, base_root)
             # A copy beside the base's files, because flake8 reads the excludes' paths relative
@@ -258,6 +278,7 @@ def compare(files: list[str], base: str, root: Path, python: str) -> tuple[str, 
             base_config = base_root / ".flake8"
             shutil.copy(config, base_config)
             base_violations = run_flake8(base_files, base_root, base_config, python)
+            base_violations = at_current_paths(base_violations, paths_at_base)
     added = new_violations(current, base_violations)
     resolved = resolved_count(current, base_violations)
     report = format_report(added, resolved)

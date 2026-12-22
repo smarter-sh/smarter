@@ -371,7 +371,7 @@ class TestApplicationEntryPoints(SmarterTestBase):
         async def import_asgi_in_an_event_loop() -> None:
             fresh_import("smarter.asgi")
 
-        with patch("smarter.apps.infrastructure.startup.run_startup_checks", side_effect=record_event_loop):
+        with patch("smarter.apps.core.infrastructure.startup.run_startup_checks", side_effect=record_event_loop):
             asyncio.run(import_asgi_in_an_event_loop())
         self.assertEqual(loops_seen, [None])
 
@@ -395,17 +395,17 @@ class TestApplicationEntryPoints(SmarterTestBase):
             self.assertEqual(schedule["sync-infrastructure-inventory"]["options"], module.INFRASTRUCTURE)
             self.assertEqual(schedule["aggregate-charges"]["options"], module.OPERATIONAL)
             # beat sends a task by its registered name, which a typo would silently break.
-            from smarter.apps.llmclient.tasks.delete_orphan_dns_records import (
+            from smarter.apps.frontoffice.llmclient.tasks.delete_orphan_dns_records import (
                 delete_orphan_dns_records,
             )
 
             self.assertEqual(schedule["delete-orphan-dns-records"]["task"], delete_orphan_dns_records.name)
             self.assertEqual(schedule["delete-orphan-dns-records"]["options"], module.INFRASTRUCTURE)
-            from smarter.lib.journal.tasks.blobs import prune_journal_blobs
+            from smarter.apps.core.journal.tasks.blobs import prune_journal_blobs
 
             self.assertEqual(schedule["prune-journal-blobs"]["task"], prune_journal_blobs.name)
             self.assertEqual(schedule["prune-journal-blobs"]["options"], module.OPERATIONAL)
-            from smarter.lib.journal.tasks.retention import prune_journal_entries
+            from smarter.apps.core.journal.tasks.retention import prune_journal_entries
 
             self.assertEqual(schedule["prune-journal-entries"]["task"], prune_journal_entries.name)
             self.assertEqual(schedule["prune-journal-entries"]["schedule"], timedelta(days=1))
@@ -433,7 +433,7 @@ class TestWebSocketConsumers(SmarterTestBase):
         Its consumer is tested in the dashboard app.
         """
         from smarter import consumers
-        from smarter.apps.dashboard.views.terminal_emulator.api.consumers import (
+        from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.consumers import (
             TerminalConsumer,
         )
 

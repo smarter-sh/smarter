@@ -1,7 +1,7 @@
 MCP Protocol Base
 =================
 
-.. automodule:: smarter.apps.mcpserver.protocol.base
+.. automodule:: smarter.apps.backoffice.mcpserver.protocol.base
     :members:
     :undoc-members:
     :show-inheritance:

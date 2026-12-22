@@ -17,7 +17,7 @@ from typing import Optional
 from django.apps import apps
 from django.db.models import Model
 
-from smarter.apps.account.reports.charges import (
+from smarter.apps.core.account.reports.charges import (
     API_KEY_PREFIX,
     locator_id,
     resolve_api_keys,

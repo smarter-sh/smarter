@@ -199,7 +199,7 @@ now. A terse four-bullet body has been rejected as "too brief".
 - Start with the problem or motivation: what was wrong or missing, and how it
   showed up.
 - Then go area by area, with a short heading paragraph per area (for example
-  `Passthrough client (smarter/apps/provider/clients.py):`), followed by one
+  `Passthrough client (smarter/apps/backoffice/provider/clients.py):`), followed by one
   bullet per change. Each bullet says what changed and why, especially for
   non-obvious choices and alternatives that were rejected.
 - Name files, classes, settings, and commands precisely.

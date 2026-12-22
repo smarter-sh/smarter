@@ -1,0 +1,131 @@
+# pylint: disable=W0718
+"""The resources that use an LLMClient, and those that it uses."""
+
+from typing import List
+
+from smarter.apps.backoffice.guardrail.models import Guardrail
+from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
+from smarter.apps.backoffice.mcpclient.models import MCPClient
+from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.secret.models import Secret
+from smarter.apps.frontoffice.interview.models import Interview
+from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.relations import (
+    LLMClientBrokerRelations,
+)
+from smarter.apps.frontoffice.llmclient.models import (
+    LLMClient,
+    LLMClientAPIKey,
+    LLMClientExtensions,
+    LLMClientGuardrails,
+    LLMClientMCPClients,
+    LLMClientPlugin,
+    LLMClientVectorsearches,
+)
+from smarter.lib.manifest.broker import (
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+    rows_with_pk,
+)
+
+
+class LLMClientBrokerDependencies(LLMClientBrokerRelations):
+    """
+    The fourth part of :class:`SAMLLMClientBroker`: what depends on an LLMClient, and what it depends on.
+
+    :meth:`dependents` returns the Orchestrators that use an LLMClient, which keep it from being deleted: the
+    web console's lists call it for every row, so it runs queries and builds no brokers.
+    :meth:`dependencies` returns brokers for the same Orchestrators, which ``delete`` checks first.
+    :meth:`references` goes the other way: the resources that the LLMClient uses (its Provider, plugins,
+    MCP clients, guardrails, vectorsearches and extensions, its Custom Domain, its api key, and the Secret that
+    its users' tokens are signed with), for the dependency tree that the web console draws.
+
+    It extends :class:`LLMClientBrokerRelations`, and :class:`LLMClientBrokerCommands` extends it.
+    """
+
+    @classmethod
+    def dependents(cls, instance: LLMClient) -> SAMDependents:
+        """Return the Orchestrators that use an LLMClient.
+
+        An LLMClient's Prompts are its chat history, not dependencies, so they are deleted with it.
+
+        :param instance: The LLMClient.
+        :type instance: LLMClient
+        :return: The Orchestrators that list the LLMClient in their ``spec.llmClients``.
+        :rtype: SAMDependents
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.orchestrator.models import (
+            Orchestrator,
+            OrchestratorHarness,
+        )
+        from smarter.apps.core.platform.sam.kinds import SAMKinds
+
+        orchestrators = Orchestrator.objects.filter(
+            id__in=OrchestratorHarness.objects.filter(llmclient=instance).values("orchestrator_id")
+        )
+        return [(SAMKinds.ORCHESTRATOR.value, orchestrators)]
+
+    @classmethod
+    def references(cls, instance: LLMClient) -> SAMDependents:
+        """Return the resources that an LLMClient uses.
+
+        Its Provider, which ``spec.config.provider`` names, or the default Provider; the plugins, MCPClients,
+        Guardrails, Vectorsearches and Extensions that it lists; its Custom Domain; the api key that its url requires; and the
+        Secret that its users' tokens are signed with.
+        An Extension is not a SAM kind, so it is a leaf of :meth:`dependency_tree`.
+
+        :param instance: The LLMClient.
+        :type instance: LLMClient
+        :return: The resources that it uses. The plugins have their own kinds.
+        :rtype: SAMDependents
+        """
+        # The models that this module already imports are used as they are. These are imported here,
+        # where they are used.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.provider.manifest.brokers.provider import (
+            SAMProviderBroker,
+        )
+        from smarter.apps.core.customdomain.models import CustomDomain
+        from smarter.apps.core.platform.sam.kinds import SAMKinds
+
+        def linked(link_model, field: str):
+            return link_model.objects.filter(llmclient=instance).values(field)
+
+        return [
+            (SAMKinds.PROVIDER.value, SAMProviderBroker.providers_named(instance.provider, instance.user_profile)),
+            (None, PluginMeta.objects.filter(id__in=linked(LLMClientPlugin, "plugin_meta_id"))),
+            (SAMKinds.MCP_CLIENT.value, MCPClient.objects.filter(id__in=linked(LLMClientMCPClients, "mcpclient_id"))),
+            (SAMKinds.GUARDRAIL.value, Guardrail.objects.filter(id__in=linked(LLMClientGuardrails, "guardrail_id"))),
+            (
+                SAMKinds.VECTORSEARCH.value,
+                Vectorsearch.objects.filter(id__in=linked(LLMClientVectorsearches, "vectorsearch_id")),
+            ),
+            (Extension.__name__, Extension.objects.filter(id__in=linked(LLMClientExtensions, "extension_id"))),
+            # custom_domain_id is the column of the custom_domain foreign key, which Django adds at runtime.
+            (
+                SAMKinds.CUSTOM_DOMAIN.value,
+                rows_with_pk(CustomDomain.objects, instance.custom_domain_id),  # type: ignore[attr-defined]
+            ),
+            (SAMKinds.AUTH_TOKEN.value, SmarterAuthToken.objects.filter(pk__in=linked(LLMClientAPIKey, "api_key_id"))),
+            (
+                SAMKinds.SECRET.value,
+                rows_with_pk(Secret.objects, instance.authentication_secret_id),  # type: ignore[attr-defined]
+            ),
+            (
+                SAMKinds.INTERVIEW.value,
+                rows_with_pk(Interview.objects, instance.interview_id),  # type: ignore[attr-defined]
+            ),
+        ]
+
+    @memoized_dependencies
+    def dependencies(self) -> List[SAMDependency]:
+        """Return brokers for the Orchestrators that use this LLMClient.
+
+        An LLMClient's Prompts are its chat history, not dependencies, so they are deleted with it.
+
+        :return: A broker for each Orchestrator that lists this LLMClient in its ``spec.llmClients``.
+        :rtype: List[SAMDependency]
+        """
+        return self.dependency_brokers_for(self.llmclient)

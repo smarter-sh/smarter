@@ -14,7 +14,7 @@ from urllib.parse import urlparse, urlunparse
 
 import validators
 from django.apps import apps
-from django.core.exceptions import AppRegistryNotReady
+from django.core.exceptions import AppRegistryNotReady, ValidationError
 
 from smarter.common.conf.const import LOCAL_HOSTS
 from smarter.common.const import SMARTER_API_SUBDOMAIN, SmarterEnvironments
@@ -571,7 +571,6 @@ class SmarterValidator:
         logger.debug("%s", ip)
         try:
             # pylint: disable=import-outside-toplevel
-            from django.core.exceptions import ValidationError
             from django.core.validators import validate_ipv4_address
 
             validate_ipv4_address(ip)
@@ -672,7 +671,6 @@ class SmarterValidator:
             return url
         try:
             # pylint: disable=C0415
-            from django.core.exceptions import ValidationError
             from django.core.validators import URLValidator
 
             validator = URLValidator(schemes=valid_protocols)
@@ -681,21 +679,39 @@ class SmarterValidator:
             if parsed.hostname:
                 SmarterValidator.validate_hostname(parsed.hostname)
         except ValidationError as e:
-            parsed = urlparse(url)
-            if parsed.scheme not in valid_protocols:
-                raise SmarterValueError(f"Invalid url protocol {parsed.scheme}") from e
-            if parsed.scheme and parsed.netloc:
-                return url
-            if url.startswith("localhost"):
-                return url
-            if SmarterValidator.is_valid_ip(url):
-                return url
-            if validators.url(url):
-                parsed = urlparse(url)
-                if parsed.scheme in valid_protocols:
-                    return url
-            raise SmarterValueError(f"Invalid url {url}") from e
+            return SmarterValidator._validate_url_rejected_by_django(url, valid_protocols, e)
         return url
+
+    @staticmethod
+    def _validate_url_rejected_by_django(url: str, valid_protocols: list[str], error: ValidationError) -> str:
+        """
+        Validate a url that Django's ``URLValidator`` rejected, with more lenient rules, for :meth:`validate_url`.
+
+        Accepts a url with a scheme and a host, a url that starts with ``localhost``, an IP address,
+        and a url that the ``validators`` package accepts with an http or https scheme.
+
+        :param url: The URL to validate.
+        :param valid_protocols: The accepted url schemes.
+        :param error: The ``ValidationError`` that Django's ``URLValidator`` raised, chained to the
+            exception that this method raises.
+        :raises SmarterValueError: If the url's scheme is not in ``valid_protocols``, or none of the
+            rules accepts the url.
+        :returns: The validated URL.
+        """
+        parsed = urlparse(url)
+        if parsed.scheme not in valid_protocols:
+            raise SmarterValueError(f"Invalid url protocol {parsed.scheme}") from error
+        if parsed.scheme and parsed.netloc:
+            return url
+        if url.startswith("localhost"):
+            return url
+        if SmarterValidator.is_valid_ip(url):
+            return url
+        if validators.url(url):
+            parsed = urlparse(url)
+            if parsed.scheme in valid_protocols:
+                return url
+        raise SmarterValueError(f"Invalid url {url}") from error
 
     @staticmethod
     def validate_hostname(hostname: str) -> str:

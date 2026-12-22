@@ -43,7 +43,7 @@ This is the tool. ``geocode()`` and ``weather()``, which call the third-party se
     """The weather extension's tools."""
 
     from pydantic import JsonValue
-    from smarter.apps.llmtool.extension import ExtensionContext, ExtensionToolError, SmarterExtensionTool
+    from smarter.apps.backoffice.llmtool.extension import ExtensionContext, ExtensionToolError, SmarterExtensionTool
 
     from .models import WeatherArguments, WeatherResult
     from .services import UNITS, ForecastError, GeocodingError, geocode, weather
@@ -151,7 +151,7 @@ works with. An unknown field in it is an error. Every field is described in :doc
 A Tool's Declaration
 --------------------
 
-A tool is a subclass of :class:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool`.
+A tool is a subclass of :class:`~smarter.apps.backoffice.llmtool.extension.protocol.SmarterExtensionTool`.
 
 .. list-table::
    :header-rows: 1
@@ -198,7 +198,7 @@ The platform creates a new instance of the class for each call, and calls ``call
 
 ``arguments`` is an instance of ``arguments_model``, already validated.
 
-``context`` is an :class:`~smarter.apps.llmtool.extension.protocol.ExtensionContext`:
+``context`` is an :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionContext`:
 
 .. list-table::
    :header-rows: 1
@@ -235,7 +235,7 @@ What a Tool Returns
      - What the LLM is told
    * - The LLM's arguments aren't valid
      - What is wrong with them. ``call()`` doesn't run.
-   * - The tool raised :class:`~smarter.apps.llmtool.extension.protocol.ExtensionToolError`
+   * - The tool raised :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionToolError`
      - The exception's message. Write it for the LLM.
    * - The tool raised any other exception
      - ``The tool failed:``, with the exception's type and message. Catch exceptions whose message might hold
@@ -281,6 +281,6 @@ Extension when:
 
 To make most of these checks yourself, run ``manage.py validate_extension`` on the Extension's source. A unit test
 can also assert that a tool's
-:meth:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool.problems` is empty: see :doc:`testing`.
+:meth:`~smarter.apps.backoffice.llmtool.extension.protocol.SmarterExtensionTool.problems` is empty: see :doc:`testing`.
 
 The classes are documented in :doc:`reference/protocol`.

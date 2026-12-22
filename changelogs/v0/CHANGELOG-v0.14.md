@@ -80,7 +80,7 @@ about your AI resources.
 
 #### Refactored Django apps
 
-[Secret](./smarter/smarter/apps/secret/) and [Connection](./smarter/smarter/apps/connection/)
+[Secret](./smarter/smarter/apps/core/secret/) and [Connection](./smarter/smarter/apps/backoffice/connection/)
 are now dedicated Django apps, paving the way for us to significantly expand the
 feature set in future releases.
 
@@ -109,7 +109,7 @@ to Django's ORM manager, with_read_permission_for(`Student_in_course_123`) and
 with_owernship_permission_for(`Instuctor_in_course_123`) that mask the
 complexities of record selection, caching and cache invalidations,
 while simultaneously making the source code more readable.
-[Learn more here](./smarter/smarter/apps/account/models/metadata_with_ownership.py).
+[Learn more here](./smarter/smarter/apps/core/account/models/metadata_with_ownership.py).
 
 #### Service Layer Replacements
 
@@ -130,7 +130,7 @@ pinecone, pydantic, redis, requests, sphinx and urllib.
 We implemented a class-based approach to working with named URLS that
 significantly improves both code quality as well as tracability between
 Django views and templates and the URL paths which they reference. See
-[this example implementation](./smarter/smarter/apps/account/urls.py).
+[this example implementation](./smarter/smarter/apps/core/account/urls.py).
 
 #### Logging
 
@@ -471,7 +471,7 @@ AI resources.
 
 #### Refactored Django apps
 
-[Secret](./smarter/smarter/apps/secret/) and [Connection](./smarter/smarter/apps/connection/)
+[Secret](./smarter/smarter/apps/core/secret/) and [Connection](./smarter/smarter/apps/backoffice/connection/)
 are now dedicated Django apps, paving the way for us to significantly expand the
 feature set in future releases.
 
@@ -500,7 +500,7 @@ to Django's ORM manager, with_read_permission_for(`Student_in_course_123`) and
 with_owernship_permission_for(`Instuctor_in_course_123`) that mask the
 complexities of record selection, caching and cache invalidations,
 while simultaneously making the source code more readable.
-[Learn more here](./smarter/smarter/apps/account/models/metadata_with_ownership.py).
+[Learn more here](./smarter/smarter/apps/core/account/models/metadata_with_ownership.py).
 
 #### Service Layer Replacements
 
@@ -521,7 +521,7 @@ pinecone, pydantic, redis, requests, sphinx and urllib.
 We implemented a class-based approach to working with named URLS that
 significantly improves both code quality as well as tracability between
 Django views and templates and the URL paths which they reference. See
-[this example implementation](./smarter/smarter/apps/account/urls.py).
+[this example implementation](./smarter/smarter/apps/core/account/urls.py).
 
 #### Logging
 

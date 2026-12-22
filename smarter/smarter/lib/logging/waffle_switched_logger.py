@@ -30,7 +30,7 @@ The logger will only emit messages if the condition function returns True for th
 is WARNING or higher (forced by REQUIRED_LOG_LEVEL).
 
 Every message the wrapper emits starts with the formatted dotted name of the function or method that
-logged it, e.g. ``smarter.apps.llmtool.models.plugin_data_api.PluginDataApi.execute_request()``, so call
+logged it, e.g. ``smarter.apps.backoffice.llmtool.models.plugin_data_api.PluginDataApi.execute_request()``, so call
 sites write only their own text::
 
     logger.error("API request failed: %s", e)

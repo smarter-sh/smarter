@@ -5,7 +5,7 @@ Smarter API keys are used to authenticate and authorize access to Smarter AI res
 They are independently managed from the AI resources themselves, allowing for better security and flexibility.
 
 Smarter API key are created on the Django knox TokenAuthentication system, a popular and well-supported authentication system for Django REST Framework.
-See `smarter/lib/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/token_authentication.py>`_
+See `smarter/apps/core/platform/api/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication.py>`_
 for more details. Smarter adds a toggle to enable/disable API keys without deleting them, allowing for temporary suspension of access if needed.
 
 Creating API Keys
@@ -77,13 +77,13 @@ Configuration Options
 Smarter inherits and extends `Django Knox AuthToken <https://jazzband.github.io/django-rest-knox/>`__, which itself has several configuration options
 that can be set in the Django settings file.
 
-`SMARTER_API_KEY_MAX_LIFETIME_DAYS <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/const.py>`__ determines the maximum recommended lifetime of
+`SMARTER_API_KEY_MAX_LIFETIME_DAYS <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/const.py>`__ determines the maximum recommended lifetime of
 an API key in days. After this period, the application will generate warnings in the logs indicating that the key is beyond its
 recommended expiration.
 
 .. code-block:: python
 
-    # smarter/smarter/lib/drf/const.py. An older key still works; the token middleware logs a warning.
+    # smarter/smarter/apps/core/drf/const.py. An older key still works; the token middleware logs a warning.
     SMARTER_API_KEY_MAX_LIFETIME_DAYS = 365 * 3
 
 Extensions to the Django Know model include the following fields and methods:
@@ -123,7 +123,7 @@ to the same Account as the resource being accessed.
 Smarter Chat React Component
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-API Backend: see `smarter/lib/drf/views/token_authentication_helpers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/views/token_authentication_helpers.py>`_
+API Backend: see `smarter/apps/core/platform/api/token_authentication_helpers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication_helpers.py>`_
 
 .. code-block:: python
 
@@ -158,7 +158,7 @@ Client front-end: see `smarter-console, packages/smarter.sh-chat <https://github
 Smarter Command-line Interface
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-API Backend: see `smarter/apps/api/v1/cli/views/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/cli/views/base.py>`_
+API Backend: see `smarter/apps/backoffice/api/v1/cli/views/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/api/v1/cli/views/base.py>`_
 
 .. code-block:: python
 

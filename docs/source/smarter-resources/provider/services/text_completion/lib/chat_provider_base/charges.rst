@@ -1,7 +1,7 @@
 Charges
 ====================
 
-.. automodule:: smarter.apps.provider.services.text_completion.lib.chat_provider_base.charges
+.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.charges
     :members:
     :undoc-members:
     :show-inheritance:

@@ -1,7 +1,7 @@
 Budget
 ======
 
-.. automodule:: smarter.apps.account.manifest.brokers.budget
+.. automodule:: smarter.apps.core.account.manifest.brokers.budget
     :members:
     :undoc-members:
     :show-inheritance:

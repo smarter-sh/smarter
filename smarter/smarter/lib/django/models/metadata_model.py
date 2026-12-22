@@ -12,15 +12,15 @@ from django.db.models.signals import m2m_changed
 from django.dispatch import receiver
 from taggit.managers import TaggableManager
 
-from smarter.common.conf import smarter_settings
-from smarter.common.exceptions import SmarterValueError
-from smarter.common.utils import rfc1034_compliant_str
-from smarter.lib import logging
-from smarter.lib.annotation.validation import (
+from smarter.apps.core.annotation.validation import (
     AnnotationsInput,
     AnnotationsMap,
     normalize_annotations,
 )
+from smarter.common.conf import smarter_settings
+from smarter.common.exceptions import SmarterValueError
+from smarter.common.utils import rfc1034_compliant_str
+from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 
@@ -103,7 +103,7 @@ class MetaDataModel(TimestampedModel):
     """Annotations assigned to the instance, and written to the database by the next ``save()``."""
 
     _prefetched_annotations: Optional[AnnotationsMap] = None
-    """Annotations read for a whole list of resources by :func:`smarter.lib.annotation.models.prefetch_annotations`."""
+    """Annotations read for a whole list of resources by :func:`smarter.apps.core.annotation.models.prefetch_annotations`."""
 
     _loaded_name: Optional[str] = None
     """The name the row had when it was loaded or last saved, so that :meth:`save` can invalidate it after a rename."""
@@ -115,7 +115,7 @@ class MetaDataModel(TimestampedModel):
 
         Assigning to it validates the new annotations, and the next ``save()`` makes the stored
         annotations exactly these, adding, changing and removing rows of
-        :class:`smarter.lib.annotation.models.Annotation`. Assignment accepts a map, or the list of
+        :class:`smarter.apps.core.annotation.models.Annotation`. Assignment accepts a map, or the list of
         one-key maps of older manifests, and converts scalar values to strings.
 
         **Example:**
@@ -134,7 +134,7 @@ class MetaDataModel(TimestampedModel):
         if self.pk is None:
             return {}
         # pylint: disable=import-outside-toplevel
-        from smarter.lib.annotation.models import (
+        from smarter.apps.core.annotation.models import (
             annotation_content_type,
             get_cached_annotations,
         )
@@ -177,7 +177,7 @@ class MetaDataModel(TimestampedModel):
         if self._pending_annotations is None or self.pk is None:
             return
         # pylint: disable=import-outside-toplevel
-        from smarter.lib.annotation.models import Annotation
+        from smarter.apps.core.annotation.models import Annotation
 
         pending = self._pending_annotations
         self._pending_annotations = None
@@ -199,7 +199,7 @@ class MetaDataModel(TimestampedModel):
         :returns: The resources, not filtered by any user's permissions.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.lib.annotation.selectors import model_with_annotation
+        from smarter.apps.core.annotation.selectors import model_with_annotation
 
         return model_with_annotation(cls, key, value)
 

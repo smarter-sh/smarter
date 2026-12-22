@@ -45,11 +45,40 @@ def module_name(path: Path) -> str:
     Return the dotted name of a module of the ``smarter`` package.
 
     :param path: The module's path.
-    :returns: Its name, e.g. ``smarter.apps.llmtool.tasks.queue``.
+    :returns: Its name, e.g. ``smarter.apps.backoffice.llmtool.tasks.queue``.
     """
     relative = path.relative_to(SMARTER_PACKAGE.parent).with_suffix("")
     name = ".".join(relative.parts)
     return name
+
+
+def app_package_of(module_name: str) -> str:
+    """
+    Return the dotted name of the Django app whose tasks package holds a module.
+
+    :param module_name: A task's module, e.g. ``smarter.apps.backoffice.llmtool.tasks.tool_calls``.
+    :returns: Everything before its ``tasks`` part, e.g. ``smarter.apps.backoffice.llmtool``.
+    """
+    parts = module_name.split(".")
+    tasks_index = parts.index("tasks")
+    app_parts = parts[:tasks_index]
+    return ".".join(app_parts)
+
+
+def task_name_prefix_of(app_package: str) -> str:
+    """
+    Return the start of the Celery names of an app's tasks: its const module's ``TASK_NAME_PREFIX``.
+
+    Each app names its tasks with it, so that a task keeps its name when it, or its app, moves: e.g.
+    ``smarter.apps.llmtool.tasks`` for ``smarter.apps.backoffice.llmtool``, or ``smarter.apps.account.tasks`` for the
+    tasks that ``smarter.apps.frontoffice.platform_admin`` took over from the account app.
+
+    :param app_package: The app's dotted name, e.g. ``smarter.apps.backoffice.llmtool``.
+    :returns: The prefix, without a trailing dot.
+    """
+    const = importlib.import_module(f"{app_package}.const")
+    prefix = const.TASK_NAME_PREFIX
+    return prefix
 
 
 def smarter_tasks() -> dict[str, Task]:
@@ -120,17 +149,21 @@ class TestTaskQueues(SmarterTestBase):
 
     def test_every_task_is_named_in_its_tasks_package(self):
         """
-        Each task's Celery name is in its app's tasks package, and ends with its function's name.
+        Each task is defined in its app's tasks package, and named with its app's ``TASK_NAME_PREFIX``.
 
-        E.g. ``smarter.apps.llmtool.tasks.run_tool_call``, defined in ``smarter.apps.llmtool.tasks.tool_calls``, or
-        ``smarter.apps.llmclient.tasks.verify_domain.verify_domain``. A task named that way can move within the
-        package and keep its name, which Beat's schedule and the messages waiting in Redis use.
+        E.g. ``smarter.apps.llmtool.tasks.run_tool_call``, defined in ``smarter.apps.backoffice.llmtool.tasks.tool_calls``,
+        or ``smarter.apps.llmclient.tasks.verify_domain.verify_domain``. A task named that way can move within the package,
+        and its app to another folder, and keep its name, which Beat's schedule and the messages waiting in Redis use.
         """
         for name, task in smarter_tasks().items():
             with self.subTest(task=name):
-                prefix, function = name.rsplit(".", 1)
-                self.assertIn("tasks", prefix.split("."), f"{name} isn't named in a tasks package.")
-                self.assertTrue(task.__module__.startswith(prefix), f"{name} isn't defined in {prefix}.")
+                function = name.rsplit(".", 1)[1]
+                self.assertIn("tasks", task.__module__.split("."), f"{name} isn't defined in a tasks package.")
+                app_package = app_package_of(task.__module__)
+                app_prefix = task_name_prefix_of(app_package)
+                self.assertTrue(
+                    name.startswith(f"{app_prefix}."), f"{name} isn't named with {app_package}'s TASK_NAME_PREFIX."
+                )
                 self.assertEqual(task.run.__name__, function)
 
     def test_every_queue_module_has_its_guard_tests(self):

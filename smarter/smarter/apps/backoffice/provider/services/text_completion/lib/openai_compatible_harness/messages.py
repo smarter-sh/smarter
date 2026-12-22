@@ -1,0 +1,103 @@
+"""The messages of a conversation, as they are sent to the LLM provider."""
+
+from collections.abc import Sequence
+from typing import cast
+
+from openai.types.chat import ChatCompletionMessageParam
+
+from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
+    MARKDOWN_SYSTEM_PROMPT,
+    MAX_HISTORY_CHARACTERS,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    content_of,
+    role_of,
+    with_content,
+    without_bookkeeping,
+)
+from smarter.apps.backoffice.provider.services.text_completion.utils import (
+    cap_message_history,
+    pair_tool_messages,
+)
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import content_text, system_message
+
+OPENAI_ROLES = frozenset({"system", "developer", "user", "assistant", "tool", "function"})
+"""The roles of the OpenAI protocol's messages, :data:`~openai.types.chat.ChatCompletionRole`.
+
+Smarter's own aren't sent.
+"""
+
+
+def add_to_system_prompt(messages: list[SmarterThreadMessage], text: str) -> list[SmarterThreadMessage]:
+    """
+    Add instructions to a request's system prompt, for this request only.
+
+    The text is appended to the first system message, unless it is already there, or is the system message of a
+    thread that has none. The changed message is a copy, so the conversation's history is unchanged.
+
+    :param messages: The request's messages.
+    :param text: The instructions.
+    :returns: The request's messages, with the instructions.
+    """
+    for i, message in enumerate(messages):
+        if role_of(message) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
+            content = content_text(content_of(message))
+            if text not in content:
+                messages[i] = with_content(message, f"{content}\n\n{text}".strip())
+            return messages
+    return [system_message(text), *messages]
+
+
+def add_markdown_system_prompt(messages: list[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
+    """
+    Tell the LLM that its responses may use Markdown.
+
+    :data:`MARKDOWN_SYSTEM_PROMPT` is added with :func:`add_to_system_prompt`.
+
+    :param messages: The request's messages.
+    :type messages: list[SmarterThreadMessage]
+
+    :returns: The request's messages, with the Markdown instructions.
+    :rtype: list[SmarterThreadMessage]
+    """
+    return add_to_system_prompt(messages, MARKDOWN_SYSTEM_PROMPT)
+
+
+def provider_messages(messages: Sequence[SmarterThreadMessage]) -> list[ChatCompletionMessageParam]:
+    """
+    Return a conversation's messages as they are sent to the LLM provider.
+
+    The conversation's history holds Smarter's own messages and fields, which are only displayed
+    in the chat, and which an OpenAI-compatible api would reject. This is the one place that
+    removes them, for every request that Smarter sends, and for the request that the workbench
+    downloads (see :class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_provider_request_view.PromptProviderRequestView`):
+
+    - only the messages whose role is one of the OpenAI protocol's are kept, so the ``smarter``
+      and ``smarter_error`` messages are left out.
+    - the ``smarter_is_new`` and ``smarter_message_id`` fields are removed.
+    - :data:`MARKDOWN_SYSTEM_PROMPT` is added to the system prompt.
+    - the oldest turns are left out of a long conversation (:data:`MAX_HISTORY_CHARACTERS`).
+    - every tool call is paired with its reply.
+
+    The messages are copies, so the conversation's history is unchanged.
+
+    :param messages: The conversation's messages, as they are saved in its history.
+    :type messages: Sequence[SmarterThreadMessage]
+    :returns: The request's messages.
+    :rtype: list[ChatCompletionMessageParam]
+    """
+    retval: list[SmarterThreadMessage] = []
+    for message in messages:
+        if role_of(message) not in OPENAI_ROLES:
+            continue
+        retval.append(without_bookkeeping(message))
+    retval = add_markdown_system_prompt(retval)
+    retval = cap_message_history(retval, MAX_HISTORY_CHARACTERS)
+    # the thread may come from the client, which keeps the tool replies but not the
+    # assistant's tool_calls, and OpenAI refuses a tool reply without its tool call.
+    retval = pair_tool_messages(retval)
+    # only the OpenAI protocol's roles are left.
+    openai_messages = cast(list[ChatCompletionMessageParam], retval)
+    return openai_messages

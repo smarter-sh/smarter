@@ -83,18 +83,18 @@ holds only what applies to nearly every task.
 
 ## Repository map
 
-| Path                                  | Contents                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------- |
-| `smarter/smarter/apps/<app>`          | Django apps, one per resource family (llmclient, plugin, secret, ...)     |
-| `smarter/smarter/apps/infrastructure` | Cloud-agnostic service layer for DNS, certificates, Kubernetes, email     |
-| `smarter/smarter/lib`                 | Framework code: django, drf, manifest brokers, journal, unittest helpers  |
-| `smarter-console-version.txt`         | The pinned web console release, which `make console` installs             |
-| `docs/source`                         | Sphinx docs, published to docs.smarter.sh                                 |
-| `skills/`                             | Agent Skills for developing this repository                               |
-| `.github/workflows/`                  | Pipeline: test (PRs to main), then build, deploy, publish (see build.yml) |
+| Path                                       | Contents                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| `smarter/smarter/apps/<group>/<app>`       | Django apps, one per resource family, in `core`, `backoffice` and `frontoffice` |
+| `smarter/smarter/apps/core/infrastructure` | Cloud-agnostic service layer for DNS, certificates, Kubernetes, email           |
+| `smarter/smarter/lib`                      | Framework code: django, drf, manifest brokers, unittest helpers                 |
+| `smarter-console-version.txt`              | The pinned web console release, which `make console` installs                   |
+| `docs/source`                              | Sphinx docs, published to docs.smarter.sh                                       |
+| `skills/`                                  | Agent Skills for developing this repository                                     |
+| `.github/workflows/`                       | Pipeline: test (PRs to main), then build, deploy, publish (see build.yml)       |
 
 Code never calls the AWS SDK directly. Go through the facade
-`smarter.apps.infrastructure.services.infrastructure` (`.dns`, `.certificates`,
+`smarter.apps.core.infrastructure.services.infrastructure` (`.dns`, `.certificates`,
 `.kubernetes`, `.email`, ...). In tests, patch `<module>.infrastructure` or
 configure the in-memory provider.
 
@@ -135,7 +135,7 @@ Services in `docker-compose.yml`: `smarter-api` (Django dev server on
 # its own. Verifying a change, any change: the whole suite.
 make docker-test
 # Iterating on one test module: one shard.
-make docker-test LABELS=smarter.apps.<app>.tests.test_<module>
+make docker-test LABELS=smarter.apps.<group>.<app>.tests.test_<module>
 
 # Tests that touch real infrastructure are tagged `infrastructure` and skipped
 # by default. Don't run them unless the user asks.

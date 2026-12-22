@@ -3,9 +3,9 @@ The usage reports of LLMClients, Smarter API keys, CustomDomains, Extensions, LL
 
 Nothing is recorded for them that Smarter doesn't keep anyway:
 
-- the requests, and whether they failed, are journal entries (:class:`~smarter.lib.journal.models.SAMJournal`), which
+- the requests, and whether they failed, are journal entries (:class:`~smarter.apps.core.journal.models.SAMJournal`), which
   record who sent each one, with which Smarter API key, to which resource;
-- the calls, their tokens and their cost are charges (:mod:`smarter.apps.account.reports.charges`): one per LLM
+- the calls, their tokens and their cost are charges (:mod:`smarter.apps.core.account.reports.charges`): one per LLM
   call, a guardrail's included, for each resource that the call used, or for a tool, one per call of the tool, with
   the tokens of the LLM call that called it. A request's charges carry its journal entry's key, so that its siblings
   name the user, the account, the API key, the Provider and the LLMClient, Proxy or Guardrail.
@@ -19,7 +19,7 @@ its own ``reports`` package, and its web api's views (:mod:`smarter.lib.reports.
 - :func:`build_summary`: the usage of every resource of the kind that the user may read, unused ones too.
 
 A superuser's unfiltered calls, tokens and cost count every charge that the resource ever had, from
-:class:`~smarter.apps.account.models.AggregatedCharges` too, as budgets do. Every other figure counts the journaled
+:class:`~smarter.apps.core.account.models.AggregatedCharges` too, as budgets do. Every other figure counts the journaled
 requests, which the journal keeps for ``smarter_settings.platform_journal_retention_months``. A user sees the
 requests of their own account only, unless they are a superuser, and only their own requests, unless they
 administer the account (:func:`~smarter.lib.reports.scope.usage_scope`). Periods are in UTC, and a week starts on
@@ -47,9 +47,9 @@ from django.db.models import (
 from django.db.models.expressions import BaseExpression
 from django.db.models.functions import Coalesce
 
-from smarter.apps.account.models import Account, Charge, ChargeTypes, UserProfile
-from smarter.apps.account.models.charge import get_daily_actuals
-from smarter.apps.account.reports.charges import (
+from smarter.apps.core.account.models import Account, Charge, ChargeTypes, UserProfile
+from smarter.apps.core.account.models.charge import get_daily_actuals
+from smarter.apps.core.account.reports.charges import (
     ACCOUNT_COLUMN,
     API_KEY_COLUMN,
     USER_COLUMN,
@@ -64,8 +64,8 @@ from smarter.apps.account.reports.charges import (
     resource_daily_totals,
     visible_charges,
 )
-from smarter.lib.journal.enum import SmarterJournalThings
-from smarter.lib.journal.models import SAMJournal
+from smarter.apps.core.journal.enum import SmarterJournalThings
+from smarter.apps.core.journal.models import SAMJournal
 from smarter.lib.reports.contract import Granularity, UsageScope
 from smarter.lib.reports.engine.contract import (
     Breakdown,
@@ -254,7 +254,7 @@ class ResourceReportKind:
         :param first_time: The range's first moment.
         :param after_last_time: The moment after the range.
         :returns: The charges, with the columns of
-            :func:`~smarter.apps.account.reports.charges.annotate_siblings`, :data:`PROVIDER_COLUMN` and
+            :func:`~smarter.apps.core.account.reports.charges.annotate_siblings`, :data:`PROVIDER_COLUMN` and
             :data:`SOURCE_COLUMN`.
         """
         charges = resource_charges(locators, self.charge_types, first_time, after_last_time)
@@ -358,7 +358,7 @@ def grouped_calls(charges: QuerySet[Charge], column: str) -> list[SmarterDictTyp
     The sums of the charges of each value of a column.
 
     :param charges: The charges.
-    :param column: The column, e.g. :data:`~smarter.apps.account.reports.charges.USER_COLUMN` or ``model``.
+    :param column: The column, e.g. :data:`~smarter.apps.core.account.reports.charges.USER_COLUMN` or ``model``.
     :returns: One row per value, with the column and :func:`call_sums`.
     """
     rows = charges.values(column).annotate(**call_sums()).order_by(column)
@@ -556,7 +556,7 @@ def calls_by_user(charges: QuerySet[Charge]) -> dict[object, SmarterDictType]:
     """
     The calls, tokens and cost of each user that the charges were charged to.
 
-    :param charges: The charges, with :data:`~smarter.apps.account.reports.charges.USER_COLUMN`.
+    :param charges: The charges, with :data:`~smarter.apps.core.account.reports.charges.USER_COLUMN`.
     :returns: Each user's :func:`call_totals`, by user id; None for no user, or a deleted one.
     """
     rows = grouped_calls(charges, USER_COLUMN)

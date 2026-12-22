@@ -20,8 +20,8 @@ The Sphinx docs and the api's responses are not translated. The user-facing expl
 | Language menu (shown with 2+ languages) | smarter-console's `packages/smarter-dashboard-user-menu` (the user menu)                        |
 | React runtime                           | smarter-console's `packages/smarter-common/src/lib/i18n.tsx`                                    |
 | The console's messages                  | smarter-console's `i18n/messages.js`, in each release → `smarter/console/i18n/`                 |
-| makemessages + compilemessages          | `apps/dashboard/management/commands/update_console_messages.py`                                 |
-| Tests                                   | `apps/dashboard/tests/test_i18n.py`, smarter-console's `i18n/extract.test.ts`                   |
+| makemessages + compilemessages          | `apps/backoffice/dashboard/management/commands/update_console_messages.py`                      |
+| Tests                                   | `apps/backoffice/dashboard/tests/test_i18n.py`, smarter-console's `i18n/extract.test.ts`        |
 
 ## Marking text
 
@@ -127,7 +127,7 @@ remove the fuzzy flag and its `#|` previous msgid. polib in a scratch script wor
 No request chooses an email's language, so emails use the recipient's `UserProfile.language`
 (default `settings.LANGUAGE_CODE`; its `choices` are `settings.LANGUAGES`, so adding a language
 needs an `AlterField` migration of `account.UserProfile.language`). Console sign-ups store
-`active_language()` (`smarter.apps.account.models`), the request's language as LocaleMiddleware chose
+`active_language()` (`smarter.apps.core.account.models`), the request's language as LocaleMiddleware chose
 it: `receivers.user_logged_in_receiver` (password sign-up) and `pipeline.create_user` (oauth).
 `AccountContact.send_welcome_email(language=None)` renders `templates/account/email/welcome.html` and
 its subject inside `translation.override(language)`, defaulting to `AccountContact.preferred_language()`

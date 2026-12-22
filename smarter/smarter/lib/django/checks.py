@@ -3,7 +3,7 @@ Django system checks for Smarter's subclasses of Django's security middleware.
 
 Django's deployment checks (``manage.py check --deploy``) look for its security middleware by its
 dotted path: ``"django.middleware.security.SecurityMiddleware" in settings.MIDDLEWARE``. Smarter
-installs subclasses instead, :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware`
+installs subclasses instead, :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`
 and :class:`~smarter.lib.django.middleware.csrf.SmarterCsrfViewMiddleware`, so Django reports them
 missing (``security.W001`` and ``security.W003``, which ``SILENCED_SYSTEM_CHECKS`` silences), and it
 skips every check that depends on them, e.g. ``SECURE_HSTS_SECONDS`` and ``CSRF_COOKIE_SECURE``.

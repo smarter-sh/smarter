@@ -11,7 +11,7 @@ Smarter has one, and every layer is in the repository:
   and shared mixins that test every resource's broker, API and views the same way.
 - **Test doubles that protect production.** The development containers hold live cloud
   credentials, so an `in-memory provider
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
   replaces every DNS, certificate, Kubernetes and email call in tests, and a
   `custom test runner <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/runner.py>`__
   skips the tests that need real infrastructure unless they are asked for.
@@ -50,7 +50,7 @@ measuring quality with coverage, mutation testing, flaky test detection and the 
 - `.pre-commit-config.yaml <https://github.com/smarter-sh/smarter/blob/main/.pre-commit-config.yaml>`__
   and `.github/workflows/ <https://github.com/smarter-sh/smarter/tree/main/.github/workflows>`__.
 - Any app's ``tests/`` folder, such as
-  `guardrail/tests/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail/tests>`__,
+  `guardrail/tests/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail/tests>`__,
   and `smarter/smarter/lib/unittest/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/unittest>`__.
 - `codecov.yml <https://github.com/smarter-sh/smarter/blob/main/codecov.yml>`__ and the
   ``coverage`` target in the `Makefile <https://github.com/smarter-sh/smarter/blob/main/Makefile>`__.

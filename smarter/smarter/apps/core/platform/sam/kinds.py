@@ -1,0 +1,157 @@
+"""
+The kinds of Smarter Application Manifest (SAM), and their icons in the web console.
+
+:class:`~smarter_types.kinds.SAMKinds` is the single definition of which kinds exist, and of the order in which manifests
+of several kinds are applied (:meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`). It is defined in the
+`smarter-types <https://docs.smarter-types.smarter.sh/>`__ package, which the platform and its Python
+SDK share, and is re-exported here. To add a kind, add it to ``SAMKinds`` in smarter-types first,
+with its place in the apply order, then give it an icon in :data:`SAM_KIND_ICONS`.
+"""
+
+from typing import Optional, Union
+
+from django.db import models
+from smarter_types import SAMKinds
+
+from smarter.lib.manifest.record_locator import record_locator_prefix
+
+SAM_KIND_ICON_DEFAULT = "abstract-26"
+"""The icon of a kind that has none of its own in :data:`SAM_KIND_ICONS`, e.g. an Extension, which isn't a SAM kind."""
+
+SAM_KIND_ICONS: dict[str, str] = {
+    # plugins
+    SAMKinds.STATIC_PLUGIN.value: "document",
+    SAMKinds.API_PLUGIN.value: "code",
+    SAMKinds.SKILL_PLUGIN.value: "wrench",
+    SAMKinds.SQL_PLUGIN.value: "file-sheet",
+    SAMKinds.WEBSEARCH_PLUGIN.value: "magnifier",
+    SAMKinds.IMAGE_SEARCH_PLUGIN.value: "picture",
+    SAMKinds.FILE_LIBRARY_PLUGIN.value: "folder",
+    # connections
+    SAMKinds.API_CONNECTION.value: "router",
+    SAMKinds.SQL_CONNECTION.value: "data",
+    # account resources
+    SAMKinds.ACCOUNT.value: "bank",
+    SAMKinds.AUTH_TOKEN.value: "key",
+    SAMKinds.BUDGET.value: "wallet",
+    SAMKinds.USER.value: "profile-circle",
+    SAMKinds.SECRET.value: "lock-2",
+    SAMKinds.GUARDRAIL.value: "shield-tick",
+    # prompt resources
+    SAMKinds.PROMPT.value: "message-text-2",
+    SAMKinds.LLM_CLIENT.value: "artificial-intelligence",
+    SAMKinds.CUSTOM_DOMAIN.value: "share",
+    SAMKinds.CATALOG.value: "shop",
+    SAMKinds.INTERVIEW.value: "questionnaire-tablet",
+    SAMKinds.LLM_HOST.value: "technology-4",
+    SAMKinds.LLM_HOST_COMPUTE.value: "cube-3",
+    SAMKinds.MCP_CLIENT.value: "switch",
+    SAMKinds.ORCHESTRATOR.value: "category",
+    # provider, proxy and vectorstore resources
+    SAMKinds.PROVIDER.value: "cloud",
+    SAMKinds.PROXY.value: "exit-right-corner",
+    SAMKinds.VECTORSEARCH.value: "filter-search",
+    SAMKinds.VECTORSTORE.value: "cube-2",
+}
+"""
+The icon of each SAM kind in the web console: the name of a `Keen Icons <https://keenthemes.com/keenicons>`__.
+
+icon, without its ``ki-`` prefix, which the console's global stylesheet provides, e.g. ``<i class="ki-outline
+ki-lock-2"></i>`` for a Secret. Each kind has its own. See :func:`sam_kind_icon`.
+"""
+
+
+def sam_kind_icon(kind: Union[str, SAMKinds]) -> str:
+    """
+    Return the web console's icon of a kind of resource, e.g. for the cards of an LLMClient's architecture.
+
+    The icon is a `Keen Icons <https://keenthemes.com/keenicons>`__ name, without its ``ki-`` prefix, which
+    the web console's global stylesheet provides.
+
+    .. code-block:: python
+
+        sam_kind_icon(SAMKinds.SECRET)  # "lock-2", i.e. <i class="ki-outline ki-lock-2"></i>
+        sam_kind_icon("sqlplugin")  # "file-sheet"
+        sam_kind_icon("Extension")  # "abstract-26", the default: an Extension isn't a SAM kind
+
+    :param kind: The kind, as a member or its value, in any case.
+    :type kind: Union[str, SAMKinds]
+    :returns: The icon's name, or :data:`SAM_KIND_ICON_DEFAULT` for a kind that isn't a SAM kind.
+    :rtype: str
+    """
+    value = kind.value if isinstance(kind, SAMKinds) else str(kind)
+    icons = {key.lower(): icon for key, icon in SAM_KIND_ICONS.items()}
+    return icons.get(value.lower(), SAM_KIND_ICON_DEFAULT)
+
+
+KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
+    "apiconnection": "ApiConnection",
+    "budget": "Budget",
+    "catalog": "Catalog",
+    "customdomain": "CustomDomain",
+    "guardrail": "Guardrail",
+    "interview": "Interview",
+    "llmclient": "LLMClient",
+    "llmhost": "LLMHost",
+    "llmhostcompute": "LLMHostCompute",
+    "mcpclient": "MCPClient",
+    "orchestrator": "Orchestrator",
+    "provider": "Provider",
+    "proxy": "Proxy",
+    "secret": "Secret",
+    "smarterauthtoken": "SmarterAuthToken",
+    "sqlconnection": "SqlConnection",
+    "vectorsearch": "Vectorsearch",
+    "vectorstoremeta": "Vectorstore",
+}
+"""
+The SAM kind of the resources of each record locator prefix that has a manifest page.
+
+A plugin's kind is its own ``kind`` field, so its prefix isn't here. A test checks the map against
+:func:`smarter.apps.backoffice.dashboard.console_pages.console_paths`.
+"""
+
+
+def kind_of_instance(instance: models.Model) -> Optional[str]:
+    """
+    Return a resource's SAM kind: its own ``kind`` field, as a plugin has, or its model's.
+
+    :param instance: The resource's Django ORM instance.
+    :type instance: models.Model
+    :returns: The kind, e.g. ``Guardrail``, or None for a model that has no manifest page.
+    :rtype: Optional[str]
+    """
+    own_kind = getattr(instance, "kind", None)
+    own_kind = getattr(own_kind, "value", own_kind)
+    if isinstance(own_kind, str) and own_kind:
+        return own_kind
+    return KIND_BY_RECORD_LOCATOR_PREFIX.get(record_locator_prefix(type(instance)))
+
+
+def model_has_kind(model: type[models.Model]) -> bool:
+    """
+    Return whether a model's rows are SAM resources, which have a kind, a broker and a manifest.
+
+    A model's rows have a kind when its record locator prefix is in :data:`KIND_BY_RECORD_LOCATOR_PREFIX`, or when
+    each row has its own ``kind``, a field or a property, as a plugin's PluginMeta has (see :func:`kind_of_instance`).
+
+    :param model: The Django model.
+    :type model: type[models.Model]
+    :returns: True if its rows have a kind.
+    :rtype: bool
+    """
+    prefix = record_locator_prefix(model)
+    if prefix in KIND_BY_RECORD_LOCATOR_PREFIX:
+        return True
+    return hasattr(model, "kind")
+
+
+__all__ = [
+    "KIND_BY_RECORD_LOCATOR_PREFIX",
+    "SAM_KIND_ICONS",
+    "SAM_KIND_ICON_DEFAULT",
+    "SAMKinds",
+    "kind_of_instance",
+    "model_has_kind",
+    "sam_kind_icon",
+]

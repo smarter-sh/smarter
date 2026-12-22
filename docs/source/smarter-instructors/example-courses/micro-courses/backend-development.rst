@@ -6,7 +6,7 @@ and stop before the problems that real backends face. Smarter is a large Django 
 production that follows the community's conventions closely, and its eighteen Django apps in
 `smarter/smarter/apps/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps>`__
 follow one deliberately rigid structure, so that once students understand one app they can read
-them all. The `guardrail <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail>`__
+them all. The `guardrail <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail>`__
 app is the reference: a Django model, a Pydantic manifest, a broker, serializers, API views,
 signals, receivers and one test module per source module, each in the same place in every app.
 
@@ -15,19 +15,19 @@ It shows the patterns that small projects never reach, each in code that student
 - **A broker layer** that turns a YAML manifest into database rows and back, behind one REST API
   for every kind of resource. See the
   `abstract broker <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/broker/abstract_broker_class.py>`__,
-  the `registry of kinds <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/cli/brokers.py>`__
+  the `registry of kinds <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/sam/registry.py>`__
   and :doc:`/smarter-framework/smarter-broker-model`.
 - **Pydantic for every contract:** manifests, API responses and the
   `Settings class <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf/settings>`__
   that validates every environment variable (:doc:`ADR 031 </adr/031-pydantic-over-json>`).
 - **Ownership and multi-tenancy:** an
-  `abstract base model <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/metadata_with_ownership.py>`__
+  `abstract base model <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
   that makes every resource belong to an account and a user, with permission-aware querysets.
 - **Work outside the request:** Celery workers on named queues and a
   `beat schedule <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/workers/celerybeat.py>`__
   that aggregates charges and enforces budgets; caching with
   `@cache_results <https://github.com/smarter-sh/cache-results/blob/main/src/cache_results/decorators.py>`__;
-  and `management commands <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/account/management/commands>`__
+  and `management commands <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/management/commands>`__
   built on a shared ``SmarterCommand`` base class.
 - **Tests at scale:** more than five thousand unit tests, a
   `SmarterTestBase <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/base_classes.py>`__
@@ -76,7 +76,7 @@ Annotations Trace Every Resource to Its GitHub Commit
   the Django model, and draw a sequence diagram.
 - Add a field to an existing resource's manifest: the Pydantic model, the Django model and its
   migration, the broker, and the tests.
-- Write a ``manage.py`` command, following ``smarter/smarter/apps/account/management/commands/``.
+- Write a ``manage.py`` command, following ``smarter/smarter/apps/core/account/management/commands/``.
 - As a capstone, add a new resource kind end to end, following
   :doc:`/smarter-framework/guides/developer-feature-checklist`.
 

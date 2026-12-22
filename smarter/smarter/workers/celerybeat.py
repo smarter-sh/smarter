@@ -14,7 +14,9 @@ from smarter.common.conf import smarter_settings
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "smarter.settings." + smarter_settings.environment)
 
 # after the Celery app, which configures Django: the dashboard's constants use its translation functions.
-from smarter.apps.dashboard.const import SLACK_ACTIVITY_REFRESH_INTERVAL  # noqa: E402
+from smarter.apps.backoffice.dashboard.const import (  # noqa: E402
+    SLACK_ACTIVITY_REFRESH_INTERVAL,
+)
 
 # pylint: disable=wrong-import-position,unused-import
 from smarter.lib.celery_conf import APP as app  # noqa: E402

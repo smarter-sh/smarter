@@ -1,7 +1,7 @@
 OpenAI Compatible Harness
 =========================
 
-.. automodule:: smarter.apps.provider.services.text_completion.lib.openai_compatible_harness
+.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness
     :no-members:
 
 .. toctree::

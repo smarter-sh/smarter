@@ -1,7 +1,7 @@
 Django ORM
 ================
 
-.. automodule:: smarter.apps.provider.models
+.. automodule:: smarter.apps.backoffice.provider.models
     :members:
     :undoc-members:
     :show-inheritance:

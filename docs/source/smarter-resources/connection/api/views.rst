@@ -2,7 +2,7 @@ Views
 ========
 
 
-.. automodule:: smarter.apps.connection.api.v1.views
+.. automodule:: smarter.apps.backoffice.connection.api.v1.views
     :members:
     :undoc-members:
     :show-inheritance:

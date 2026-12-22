@@ -6,7 +6,7 @@ model and of its Guardrail, a Smarter API key, a plugin, an MCPClient, an Extens
 Vectorstore, and three users of each scope. :meth:`ResourceReportsTestBase.record_prompt` leaves a prompt as the LLMClient's harness does: its journal
 entry, a charge of each LLM call to every resource that it used, with the entry's key, a guardrail's check with an
 entry of its own, and a charge of each tool call. The charges are made by the task that the worker runs,
-:func:`~smarter.apps.account.tasks.billing.create_charge`.
+:func:`~smarter.apps.core.account.tasks.billing.create_charge`.
 
 Every prompt is in May 2033, which no other test records into, and is deleted after the class.
 """
@@ -20,33 +20,41 @@ from typing import Optional
 
 from django.db.models import Max
 
-from smarter.apps.account.models import Charge, ChargeTypes, User, UserProfile
-from smarter.apps.account.tasks.billing import create_charge
-from smarter.apps.account.tests.factories import (
+from smarter.apps.backoffice.guardrail.models import Guardrail
+from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
+from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
+from smarter.apps.backoffice.llmtool.tests.base_classes import (
+    TestLLMToolQueuedTasksMixin,
+)
+from smarter.apps.backoffice.mcpclient.models import MCPClient
+from smarter.apps.backoffice.mcpclient.tests.base_classes import (
+    TestMCPClientQueuedTasksMixin,
+)
+from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.tests.base_classes import (
+    TestProviderQueuedTasksMixin,
+)
+from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
+from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
+from smarter.apps.core.account.models import Charge, ChargeTypes, User, UserProfile
+from smarter.apps.core.account.tasks.billing import create_charge
+from smarter.apps.core.account.tests.factories import (
     factory_account_teardown,
     mortal_user_factory,
 )
-from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.customdomain.models import CustomDomain
-from smarter.apps.customdomain.tests.base_classes import (
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.customdomain.models import CustomDomain
+from smarter.apps.core.customdomain.tests.base_classes import (
     TestCustomDomainQueuedTasksMixin,
 )
-from smarter.apps.guardrail.models import Guardrail
-from smarter.apps.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
-from smarter.apps.llmclient.models import LLMClient
-from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
-from smarter.apps.llmtool.models import Extension, PluginMeta
-from smarter.apps.llmtool.tests.base_classes import TestLLMToolQueuedTasksMixin
-from smarter.apps.mcpclient.models import MCPClient
-from smarter.apps.mcpclient.tests.base_classes import TestMCPClientQueuedTasksMixin
-from smarter.apps.provider.models import Provider
-from smarter.apps.provider.tests.base_classes import TestProviderQueuedTasksMixin
-from smarter.apps.secret.models import Secret
-from smarter.apps.vectorsearch.models import Vectorsearch
-from smarter.apps.vectorstore.models import VectorstoreMeta
-from smarter.lib.drf.models import SmarterAuthToken
-from smarter.lib.journal.context import new_journal_key
-from smarter.lib.journal.models import SAMJournal
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.journal.context import new_journal_key
+from smarter.apps.core.journal.models import SAMJournal
+from smarter.apps.core.secret.models import Secret
+from smarter.apps.frontoffice.llmclient.models import LLMClient
+from smarter.apps.frontoffice.llmclient.tests.base_classes import (
+    TestLLMClientQueuedTasksMixin,
+)
 
 START = date(2033, 5, 1)
 """The first day of the month of the test prompts."""

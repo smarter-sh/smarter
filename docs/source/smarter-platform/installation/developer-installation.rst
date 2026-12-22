@@ -311,7 +311,7 @@ Running the Tests
 .. code-block:: console
 
    make docker-test                                                    # the whole suite
-   make docker-test LABELS=smarter.apps.secret.tests.test_models       # one module
+   make docker-test LABELS=smarter.apps.core.secret.tests.test_models       # one module
 
 ``make docker-test`` is how Smarter's Python tests are run, locally and in CI. It builds the
 ``smarter`` image from your working tree, copies the local database, then runs the suite in

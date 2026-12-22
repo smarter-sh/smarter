@@ -51,3 +51,6 @@ See: `Michael Nygard’s ADRs <https://cognitect.com/blog/2011/11/15/documenting
    adr/038-tool-isolation-and-egress
    adr/039-catalogs-and-orders
    adr/040-file-libraries
+   adr/041-packageable-core
+   adr/042-resolvers
+   adr/043-name-resolution

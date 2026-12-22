@@ -7,7 +7,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.logging.middleware import SmarterRequestLogContextMiddleware
 from smarter.lib.logging.redis_log_handler import (
     get_user_context,

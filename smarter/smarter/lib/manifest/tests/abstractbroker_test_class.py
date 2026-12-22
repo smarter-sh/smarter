@@ -8,19 +8,23 @@ from django.forms.models import model_to_dict
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.caching import get_cached_admin_user_for_account
-from smarter.apps.account.manifest.enum import SAMUserSpecKeys
-from smarter.apps.account.models import User
-from smarter.apps.llmtool.manifest.models.static_plugin.const import MANIFEST_KIND
-from smarter.apps.llmtool.manifest.models.static_plugin.model import SAMStaticPlugin
-from smarter.apps.llmtool.models import (
+from smarter.apps.backoffice.llmtool.manifest.models.static_plugin.const import (
+    MANIFEST_KIND,
+)
+from smarter.apps.backoffice.llmtool.manifest.models.static_plugin.model import (
+    SAMStaticPlugin,
+)
+from smarter.apps.backoffice.llmtool.models import (
     PluginDataBase,
     PluginDataStatic,
     PluginMeta,
 )
+from smarter.apps.core.account.caching import get_cached_admin_user_for_account
+from smarter.apps.core.account.manifest.enum import SAMUserSpecKeys
+from smarter.apps.core.account.models import User
+from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import logging
-from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import AbstractBroker, SAMBrokerError, SAMDependency
 from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
 from smarter.lib.typing import SmarterDictType

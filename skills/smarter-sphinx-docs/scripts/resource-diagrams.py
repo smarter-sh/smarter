@@ -7,13 +7,13 @@ Usage: resource-diagrams.py [output folder]   (default: docs/source/_static, fro
 Each picture is one function, named after its file, and is true to the code that it shows:
 
 - guardrail-pipeline.svg, in smarter-resources/smarter-guardrail.rst: the order in which guardrails run, and what the
-  first block does (smarter.apps.guardrail.services.pipeline). Its guardrails, priorities and messages are built-in ones,
+  first block does (smarter.apps.backoffice.guardrail.services.pipeline). Its guardrails, priorities and messages are built-in ones,
   from smarter-sh/example-manifests.
 - prompt-charges.svg, in .../costs-and-auditing/cost-accounting.rst: what a prompt and a tool call are charged to, and
   the order in which budgets are checked (prompt_budget_resources()). Its amounts are made up.
 - user-roles.svg, in .../accounts-and-access/user-management.rst: what each role can do.
 - custom-domain-setup.svg, in smarter-resources/smarter-custom-domain.rst: who does what to set up a domain
-  (smarter.apps.customdomain.tasks).
+  (smarter.apps.core.customdomain.tasks).
 
 Keep them few-worded. Run the script, and render each result to check it:
 rsvg-convert -w 1200 <svg> -o <scratchpad>/<name>.png.

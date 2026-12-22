@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, Mock, patch
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.django import views
 
 

@@ -25,13 +25,13 @@ after the cheaper ones were fixed:
 Port 443 can't simply be closed, because several features call hosts that a manifest author or the LLM
 chooses. All of them run **inside the chat request**, in the app's process:
 ``OpenAICompatibleChatProvider.process_tool_call()``
-(``smarter.apps.provider.services.text_completion.lib.openai_compatible_harness``) dispatches each
+(``smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness``) dispatches each
 tool call in-process to:
 
-- **API and SQL plugins**, and the web search and image search plugins (``smarter.apps.llmtool.plugin``,
-  ``smarter.apps.connection``), which connect to any host, on 443, 80 or 3306;
-- **MCP clients** (``smarter.apps.mcpclient``), which connect to any MCP server;
-- **Extensions** (``smarter.apps.llmtool.extension``). An extension is third-party Python code: its archive
+- **API and SQL plugins**, and the web search and image search plugins (``smarter.apps.backoffice.llmtool.plugin``,
+  ``smarter.apps.backoffice.connection``), which connect to any host, on 443, 80 or 3306;
+- **MCP clients** (``smarter.apps.backoffice.mcpclient``), which connect to any MCP server;
+- **Extensions** (``smarter.apps.backoffice.llmtool.extension``). An extension is third-party Python code: its archive
   is stored in the database, extracted and **imported into the app's own process** at run time
   (``extension/loader.py``), where it can read every credential. The registry's signature says who
   published an extension, not what its code does;
@@ -174,7 +174,7 @@ Phase 0, inventory
      ``initialize_llmtool_api_keys``, ``initialize_vectorstore_providers``), and each stores them as a
      Smarter Secret. Every other process reads them from the database, decrypted with the Fernet key.
      The app and the workers need the Fernet key, then, but not these keys: only the init Job does.
-   - **The Fernet key** (``apps/secret/models.py``): every process that decrypts a Smarter Secret.
+   - **The Fernet key** (``apps/core/secret/models.py``): every process that decrypts a Smarter Secret.
      That includes ``smarter-worker-infrastructure``, which part 2 leaves out: ``deploy_vectorstore``
      writes a self-hosted vectorstore's api key into a Kubernetes Secret.
    - **The database's password**: every process but the tool worker. ``require_django_secret_key()``
@@ -230,11 +230,11 @@ Phase 0, inventory
 
    Those writes are now infrastructure tasks (issue #1080), so the app only reads the cluster. The
    LLMHost broker, the REST api, the admin's reconcile action and the compute's ``pre_delete`` receiver
-   call :mod:`smarter.apps.llmhost.tasks.queue`. Its functions check what can be checked with reads
+   call :mod:`smarter.apps.backoffice.llmhost.tasks.queue`. Its functions check what can be checked with reads
    alone, e.g. budgets, the spec, Secrets and whether the cluster is reachable, record the queued change
    as the status message, and queue ``launch_llmhost``, ``destroy_llmhost``, ``delete_llmhost``,
    ``reconcile_llmhost_compute`` or ``delete_llmhost_nodegroup``. The vectorstore broker, its REST api
-   and the console's delete call :mod:`smarter.apps.vectorstore.tasks.queue`'s
+   and the console's delete call :mod:`smarter.apps.backoffice.vectorstore.tasks.queue`'s
    ``queue_provision_vectorstore()``, ``queue_undeploy_vectorstore()``, ``queue_delete_vectorstore()`` and
    ``queue_deploy_vectorstore()``, which queue ``provision_vectorstore``, ``undeploy_vectorstore``,
    ``delete_vectorstore`` and ``deploy_vectorstore`` (:doc:`ADR-030 <030-task-queues>`, rule 10).
@@ -281,7 +281,7 @@ Phase 0, inventory
      may apply, may name a base url of its own. The app, and the
      worker that verifies models, called it with the OpenAI SDK, LangChain and httpx, for chats,
      guardrails, embeddings, model checks and Proxies. Every one of those clients now uses
-     ``smarter.apps.provider.egress.ProviderTransport``, which calls a built-in Provider's host
+     ``smarter.apps.backoffice.provider.egress.ProviderTransport``, which calls a built-in Provider's host
      (``BUILTIN_PROVIDER_HOSTS``) or an LLMHost's from the process, and sends any other host through the
      runner, as an ``http`` call that carries the request's bytes and the Provider's key (#1085). An
      LLMHost's endpoint is in the cluster, which the tool worker can't reach; the platform created it.
@@ -290,7 +290,7 @@ Phase 0, inventory
      the runner (#1085). An LLM price's ``source_url`` (``llm_price_checker``): still the worker.
    - ``PluginDataApi.execute_request()`` still calls ``requests.get()`` itself, outside the runner.
      Nothing calls it, or the ``test()`` and ``sanitized_return_data()`` that wrap it, so they can be
-     deleted. ``smarter.apps.api.utils.apply_manifest()``, which posts a manifest to the platform's
+     deleted. ``smarter.apps.backoffice.api.utils.apply_manifest()``, which posts a manifest to the platform's
      own url, has no caller either. Both are gone (#1082): the platform's test fixtures used that
      ``apply_manifest()``, and now apply with the broker, in process, as its ``apply_manifest_v2()``
      did, which took its name.
@@ -300,7 +300,7 @@ Phase 1, the boundary (smarter)
    ``process_tool_call()`` going through it. No change in behavior. Tests: each kind of tool, through
    the runner.
 
-   In progress. The runner is :mod:`smarter.apps.llmtool.runner`: ``ToolCall`` and
+   In progress. The runner is :mod:`smarter.apps.backoffice.llmtool.runner`: ``ToolCall`` and
    ``ToolCallResult``, the ``InProcessToolRunner``, and ``TOOL_EXECUTORS``, which maps each
    kind of call to its executor by dotted path, so that ``llmtool`` imports none of the apps it runs
    tools for. Caching stays in the app, around the runner: a call is resolved, and its credentials
@@ -508,12 +508,12 @@ Decisions for the maintainers
    Decided: through the tool worker. An LLMClient's or LLMHost's custom endpoint is a host that a manifest
    author chooses, like every other one that #1081 moved behind the runner, so the app's allowlist stays
    fixed: the built-in providers only. Implemented (#1085): a Provider's ``base_url`` is the endpoint, and
-   ``smarter.apps.provider.egress`` decides for each request, as phase 0 describes. An LLMHost's
+   ``smarter.apps.backoffice.provider.egress`` decides for each request, as phase 0 describes. An LLMHost's
    in-cluster endpoint stays in the app.
 2. Email: SES's HTTPS api, closing 587, or 587 to SES only. Decided: SES's HTTPS api, through the proxy,
    with the pods' IAM roles; port 587 closes, and the SMTP user's password goes. Implemented (#1085):
    ``SMARTER_SUBSYSTEM_EMAIL_BACKEND: ses``, which the Helm chart sets, sends with
-   :class:`~smarter.apps.infrastructure.providers.aws.email.SESEmailService`; SMTP stays the default
+   :class:`~smarter.apps.core.infrastructure.providers.aws.email.SESEmailService`; SMTP stays the default
    off AWS.
 3. Whether phase 2 ships before phase 3. Decided: it did, because the tool worker contains extensions,
    the larger risk, and doesn't depend on the credential split.

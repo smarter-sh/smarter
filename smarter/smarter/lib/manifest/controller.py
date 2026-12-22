@@ -4,8 +4,8 @@ import abc
 from collections.abc import Mapping
 from typing import Any, Optional
 
-from smarter.apps.account.mixins import AccountMixin
-from smarter.apps.account.models.user_profile import UserProfile
+from smarter.apps.core.account.mixins import AccountMixin
+from smarter.apps.core.account.models.user_profile import UserProfile
 from smarter.lib.manifest.models import AbstractSAMBase
 
 
@@ -19,8 +19,8 @@ class AbstractController(abc.ABC, AccountMixin):
 
     :param user_profile: The user profile that owns the controlled resource. Its account and user
         are the controller's account and user.
-    :param args: Passed on to :class:`~smarter.apps.account.mixins.AccountMixin`.
-    :param kwargs: Passed on to :class:`~smarter.apps.account.mixins.AccountMixin`, e.g. ``request``.
+    :param args: Passed on to :class:`~smarter.apps.core.account.mixins.AccountMixin`.
+    :param kwargs: Passed on to :class:`~smarter.apps.core.account.mixins.AccountMixin`, e.g. ``request``.
 
     **Usage Example:**
 
@@ -48,8 +48,8 @@ class AbstractController(abc.ABC, AccountMixin):
         Initialize the account context from the user profile, with one AccountMixin initialization.
 
         :param user_profile: The user profile that owns the controlled resource.
-        :param args: Passed on to :class:`~smarter.apps.account.mixins.AccountMixin`.
-        :param kwargs: Passed on to :class:`~smarter.apps.account.mixins.AccountMixin`.
+        :param args: Passed on to :class:`~smarter.apps.core.account.mixins.AccountMixin`.
+        :param kwargs: Passed on to :class:`~smarter.apps.core.account.mixins.AccountMixin`.
         """
         # One AccountMixin initialization. (abc.ABC has no __init__, so super() is AccountMixin.)
         # It used to run twice: once without the user profile, and then again with it, which

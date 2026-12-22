@@ -4,7 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from smarter.apps.catalog.cart.models import CartLineRequest
+from smarter.apps.frontoffice.catalog.cart.models import CartLineRequest
 from smarter.lib.openai.tools import function_tool, inline_refs, model_parameters
 from smarter.lib.unittest.base_classes import SmarterTestBase
 

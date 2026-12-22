@@ -9,7 +9,7 @@ from django.db.migrations import Migration
 
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-APPS = {"drf": "smarter.lib.drf.migrations", "journal": "smarter.lib.journal.migrations"}
+APPS = {"drf": "smarter.apps.core.drf.migrations", "journal": "smarter.apps.core.journal.migrations"}
 
 
 class TestMigrations(SmarterTestBase):

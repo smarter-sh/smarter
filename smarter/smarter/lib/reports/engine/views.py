@@ -25,7 +25,7 @@ from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
 from pydantic import BaseModel, ValidationError
 
-from smarter.apps.account.models import UserProfile
+from smarter.apps.core.account.models import UserProfile
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.reports.engine.contract import (

@@ -245,7 +245,7 @@ secrets unused for a configurable number of days.
 
 - A pull request with the model change and migration, the broker and API changes, the command,
   the task, tests and documentation.
-- Passing tests (``python manage.py test smarter.apps.secret``) and hooks.
+- Passing tests (``python manage.py test smarter.apps.core.secret``) and hooks.
 - A five-minute walkthrough in Live session 2.
 
 **How it is graded (100 points):**

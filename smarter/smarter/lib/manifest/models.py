@@ -18,20 +18,20 @@ from pydantic import (
     model_validator,
 )
 
-from smarter.apps.account.models import (
+from smarter.apps.core.account.models import (
     User,
     UserProfile,
     get_resolved_user,
     is_authenticated_user,
 )
+from smarter.apps.core.annotation.validation import (
+    SmarterAnnotationError,
+    normalize_annotations,
+)
 from smarter.common.api import SmarterApiVersions
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.common.utils import to_snake_case
 from smarter.lib import logging
-from smarter.lib.annotation.validation import (
-    SmarterAnnotationError,
-    normalize_annotations,
-)
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.enum import SAMSharing
 from smarter.lib.manifest.exceptions import SAMValidationError
@@ -309,7 +309,7 @@ class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
         Validate the ``annotations`` field, and return it as a map of strings to strings.
 
         Accepts a map, the list of one-key maps of older manifests, or either as a JSON string. See
-        :func:`smarter.lib.annotation.validation.normalize_annotations`.
+        :func:`smarter.apps.core.annotation.validation.normalize_annotations`.
 
         :param v: The value of the ``annotations`` field.
         :type v: AnnotationsInput
@@ -336,7 +336,7 @@ class AbstractSAMOwnedSpecBase(AbstractSAMSpecBase, abc.ABC):
     The manifest spec of a resource that a user owns, and may share.
 
     It is the spec of the kinds whose model is a
-    :class:`~smarter.apps.account.models.MetaDataWithOwnershipModel` with a ``sharing`` field.
+    :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel` with a ``sharing`` field.
     """
 
     sharing: Optional[SAMSharing] = Field(

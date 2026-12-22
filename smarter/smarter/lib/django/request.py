@@ -31,11 +31,11 @@ from django.http.request import RawPostDataException
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request as RestFrameworkRequest
 
-from smarter.apps.account.caching import get_cached_admin_user_for_account
-from smarter.apps.account.mixins import AccountMixin, UserType
-from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.utils import account_number_from_url
-from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
+from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
+from smarter.apps.core.account.caching import get_cached_admin_user_for_account
+from smarter.apps.core.account.mixins import AccountMixin, UserType
+from smarter.apps.core.account.models import Account, User, UserProfile
+from smarter.apps.core.account.utils import account_number_from_url
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_IS_INTERNAL_API_REQUEST
 from smarter.common.exceptions import SmarterValueError
@@ -159,26 +159,26 @@ class SmarterRequestMixin(AccountMixin):
     1. Root endpoints for named URLs (public or authenticated chats)
        (``self.is_llmclient_named_url == True``)
 
-       - ``http://example.3141-5926-5359.api.localhost:9357/`` → ``smarter.apps.llmclient.api.v1.views.default.DefaultLLMClientApiView``
-       - ``http://example.3141-5926-5359.api.localhost:9357/config`` → ``smarter.apps.prompt.views.PromptConfigView``
+       - ``http://example.3141-5926-5359.api.localhost:9357/`` → ``smarter.apps.frontoffice.llmclient.api.v1.views.default.DefaultLLMClientApiView``
+       - ``http://example.3141-5926-5359.api.localhost:9357/config`` → ``smarter.apps.backoffice.prompt.views.PromptConfigView``
 
     2. Authenticated sandbox endpoints (authenticated chats)
        (``self.is_llmclient_sandbox_url == True``)
 
-       - ``http://localhost:9357/workbench/<str:name>/`` → ``smarter.apps.prompt.views.PromptWorkbenchView``
-       - ``http://localhost:9357/workbench/<str:name>/config/`` → ``smarter.apps.prompt.views.PromptConfigView``
+       - ``http://localhost:9357/workbench/<str:name>/`` → ``smarter.apps.backoffice.prompt.views.PromptWorkbenchView``
+       - ``http://localhost:9357/workbench/<str:name>/config/`` → ``smarter.apps.backoffice.prompt.views.PromptConfigView``
 
     3. smarter.sh/v1 endpoints (public or authenticated chats)
        (``self.is_llmclient_smarter_api_url == True``)
 
-       - ``http://localhost:9357/api/v1/workbench/<int:llmclient_id>/prompt/`` → ``smarter.apps.llmclient.api.v1.views.default.DefaultLLMClientApiView``
-       - ``http://localhost:9357/api/v1/workbench/<int:llmclient_id>/prompt/config/`` → ``smarter.apps.prompt.views.PromptConfigView``
+       - ``http://localhost:9357/api/v1/workbench/<int:llmclient_id>/prompt/`` → ``smarter.apps.frontoffice.llmclient.api.v1.views.default.DefaultLLMClientApiView``
+       - ``http://localhost:9357/api/v1/workbench/<int:llmclient_id>/prompt/config/`` → ``smarter.apps.backoffice.prompt.views.PromptConfigView``
 
     4. Command-line interface API endpoints (authenticated chats)
        (``self.is_llmclient_cli_api_url == True``)
 
-       - ``http://localhost:9357/api/v1/cli/prompt/<str:name>/`` → ``smarter.apps.llmclient.api.v1.cli.views.nonbrokered.prompt.ApiV1CliPromptApiView``
-       - ``http://localhost:9357/api/v1/cli/prompt/config/<str:name>/`` → ``smarter.apps.llmclient.api.v1.cli.views.nonbrokered.chat_config.ApiV1CliPromptConfigApiView``
+       - ``http://localhost:9357/api/v1/cli/prompt/<str:name>/`` → ``smarter.apps.frontoffice.llmclient.api.v1.cli.views.nonbrokered.prompt.ApiV1CliPromptApiView``
+       - ``http://localhost:9357/api/v1/cli/prompt/config/<str:name>/`` → ``smarter.apps.frontoffice.llmclient.api.v1.cli.views.nonbrokered.chat_config.ApiV1CliPromptConfigApiView``
 
     5. Other endpoints (possibly deprecated or unused)
        - ``http://localhost:9357/api/v1/prompt/``
@@ -953,11 +953,7 @@ class SmarterRequestMixin(AccountMixin):
 
         # 1.) http://example-username.api.localhost:9357/config
         if self.is_llmclient_named_url and self.parsed_url is not None:
-            netloc = self.parsed_url.netloc
-            first_label = None
-            if netloc:
-                first_label = netloc.split(".")[0]
-            return self._llmclient_name_from_url_part(first_label)
+            return self._llmclient_name_from_host(self.parsed_url.netloc)
 
         # 2.) example: http://localhost:9357/workbench/<str:name>/config/
         if self.is_llmclient_sandbox_url:
@@ -988,6 +984,21 @@ class SmarterRequestMixin(AccountMixin):
                 )
 
         return None
+
+    @classmethod
+    def _llmclient_name_from_host(cls, netloc: str) -> Optional[str]:
+        """
+        Convert the host of a named llmclient url to an llmclient name.
+
+        The name comes from the host's first label: ``example`` in ``example-username.api.localhost:9357``.
+
+        :param netloc: The url's network location, its host and port. It may be empty.
+        :returns: The llmclient name, or None if ``netloc`` is empty.
+        """
+        first_label = None
+        if netloc:
+            first_label = netloc.split(".")[0]
+        return cls._llmclient_name_from_url_part(first_label)
 
     @staticmethod
     def _llmclient_name_from_url_part(part: Optional[str]) -> Optional[str]:
@@ -1041,13 +1052,31 @@ class SmarterRequestMixin(AccountMixin):
         if self._data:
             return self._data
 
-        body: Union[SmarterDictType, bytes, str, bytearray, None] = None
-        body_str: Union[SmarterDictType, bytes, str, bytearray, None] = None
-
         if not self.smarter_request:
             return None
         if not self.qualified_request:
             return None
+        self._cache_raw_body_before_drf_parses_it()
+        body_str = self._request_data_from_drf()
+        if not body_str and "multipart" not in (getattr(self.smarter_request, "content_type", None) or ""):
+            # after a ParseError, DRF caches empty data, so later calls get {} instead of an error.
+            body_str = self._request_body_as_str(body_str)
+
+        if body_str is not None:
+            self._parse_request_body(body_str)
+
+        self._data = self._data or {}
+        return self._data
+
+    def _cache_raw_body_before_drf_parses_it(self) -> None:
+        """
+        Read the raw body of a DRF request that is not multipart, so that Django caches it, for :attr:`data`.
+
+        DRF's .data consumes the request stream. Reading the raw body first lets plan-B of
+        :attr:`data` still parse it if DRF's parser rejects it.
+
+        :returns: None
+        """
         if isinstance(self.smarter_request, RestFrameworkRequest) and "multipart" not in (
             self.smarter_request.content_type or ""
         ):
@@ -1058,66 +1087,106 @@ class SmarterRequestMixin(AccountMixin):
                 self.smarter_request.body  # pylint: disable=pointless-statement
             except RawPostDataException:
                 pass
+
+    def _request_data_from_drf(self) -> Union[SmarterDictType, bytes, str, bytearray, None]:
+        """
+        Get the request's parsed ``.data``, plan-A of :attr:`data`.
+
+        :returns: The request's ``.data``, or None if the request has none or DRF can't parse it.
+        """
+        body_str: Union[SmarterDictType, bytes, str, bytearray, None] = None
         try:
             # plan-A is to use .data attribute if available (DRF Request)
-            # and created with our custom smarter.lib.drf.parsers.YAMLParser()
+            # and created with our custom smarter.apps.core.platform.api.parsers.YAMLParser()
             # which populates .data with parsed YAML or JSON.
             body_str = self.smarter_request.data  # type: ignore
         except (AttributeError, ParseError):
             body_str = None
-        if not body_str and "multipart" not in (getattr(self.smarter_request, "content_type", None) or ""):
-            # after a ParseError, DRF caches empty data, so later calls get {} instead of an error.
-            try:
-                body = self.smarter_request.body
-            except RawPostDataException as e:
-                logger.error(
-                    "failed to read request body due to RawPostDataException: %s",
-                    e,
-                )
-            if not isinstance(body, (str, bytearray, bytes)):
-                logger.warning(
-                    "request body is not a string or bytes. Cannot parse request body of type %s",
-                    type(body).__name__,
-                )
-            try:
-                if isinstance(body, (bytearray, bytes)):
-                    body_str = body.decode("utf-8").strip()
-            except (AttributeError, UnicodeDecodeError):
-                # a body may be a Secret manifest or a password, so only its size is logged.
-                logger.warning(
-                    "request body of %d bytes could not be decoded as utf-8",
-                    len(body) if isinstance(body, (str, bytearray, bytes)) else 0,
-                )
-                body_str = body if isinstance(body, str) else None
+        return body_str
 
-        if body_str is not None:
-            try:
-                if isinstance(body_str, (dict, list)):
-                    self._data = body_str  # type: ignore
-                elif isinstance(body_str, (str, bytearray, bytes)):
-                    self._data = json.loads(body_str)
-                else:
-                    self._data = None
-            except json.JSONDecodeError:
-                try:
-                    if isinstance(body_str, bytearray):
-                        # yaml reads str or bytes, not bytearray.
-                        body_str = bytes(body_str)
-                    self._data = yaml.safe_load(body_str) if isinstance(body_str, (str, bytes)) else None
-                except yaml.YAMLError as e:
-                    # a body may be a Secret manifest or a password, so only its size and where it failed are
-                    # logged: str(e) quotes the line it failed on.
-                    mark = getattr(e, "problem_mark", None)
-                    logger.error(
-                        "failed to parse a request body of %d bytes: %s at line %s, column %s",
-                        len(body_str),
-                        getattr(e, "problem", None) or type(e).__name__,
-                        mark.line + 1 if mark else None,
-                        mark.column + 1 if mark else None,
-                    )
+    def _request_body_as_str(
+        self, body_str: Union[SmarterDictType, bytes, str, bytearray, None]
+    ) -> Union[SmarterDictType, bytes, str, bytearray, None]:
+        """
+        Read the raw request body and decode it as utf-8, plan-B of :attr:`data`.
 
-        self._data = self._data or {}
-        return self._data
+        :param body_str: The result of plan-A, which is returned unchanged when the raw body is
+            neither bytes nor bytearray.
+        :returns: The decoded and stripped body, the body itself if it is a str that could not be
+            decoded, None if decoding failed otherwise, or ``body_str``.
+        """
+        body: Union[SmarterDictType, bytes, str, bytearray, None] = None
+        request = self.smarter_request
+        if request is None:
+            # data returns before it calls this without a request.
+            return body_str
+        try:
+            body = request.body
+        except RawPostDataException as e:
+            logger.error(
+                "failed to read request body due to RawPostDataException: %s",
+                e,
+            )
+        if not isinstance(body, (str, bytearray, bytes)):
+            logger.warning(
+                "request body is not a string or bytes. Cannot parse request body of type %s",
+                type(body).__name__,
+            )
+        try:
+            if isinstance(body, (bytearray, bytes)):
+                body_str = body.decode("utf-8").strip()
+        except (AttributeError, UnicodeDecodeError):
+            # a body may be a Secret manifest or a password, so only its size is logged.
+            logger.warning(
+                "request body of %d bytes could not be decoded as utf-8",
+                len(body) if isinstance(body, (str, bytearray, bytes)) else 0,
+            )
+            body_str = body if isinstance(body, str) else None
+        return body_str
+
+    def _parse_request_body(self, body_str: Union[SmarterDictType, bytes, str, bytearray]) -> None:
+        """
+        Parse the request body as json, or as yaml if it isn't json, into ``self._data``, for :attr:`data`.
+
+        :param body_str: The request body: already parsed (a dict or list), or text (str, bytes or bytearray).
+        :returns: None
+        """
+        if isinstance(body_str, (dict, list)):
+            self._data = body_str  # type: ignore
+            return
+        if not isinstance(body_str, (str, bytearray, bytes)):
+            self._data = None
+            return
+        try:
+            self._data = json.loads(body_str)
+        except json.JSONDecodeError:
+            self._parse_request_body_as_yaml(body_str)
+
+    def _parse_request_body_as_yaml(self, body_str: Union[str, bytes, bytearray]) -> None:
+        """
+        Parse a request body that is not json as yaml, into ``self._data``, for :attr:`data`.
+
+        Logs an error with the body's size and the place where parsing failed, never the body itself.
+
+        :param body_str: The request body text.
+        :returns: None
+        """
+        try:
+            if isinstance(body_str, bytearray):
+                # yaml reads str or bytes, not bytearray.
+                body_str = bytes(body_str)
+            self._data = yaml.safe_load(body_str) if isinstance(body_str, (str, bytes)) else None
+        except yaml.YAMLError as e:
+            # a body may be a Secret manifest or a password, so only its size and where it failed are
+            # logged: str(e) quotes the line it failed on.
+            mark = getattr(e, "problem_mark", None)
+            logger.error(
+                "failed to parse a request body of %d bytes: %s at line %s, column %s",
+                len(body_str),
+                getattr(e, "problem", None) or type(e).__name__,
+                mark.line + 1 if mark else None,
+                mark.column + 1 if mark else None,
+            )
 
     @property
     def unique_client_string(self) -> str:
@@ -1480,14 +1549,7 @@ class SmarterRequestMixin(AccountMixin):
 
         # smarter api - http://localhost:9357/api/v1/prompt/1/prompt/
         path_parts = self.url_path_parts
-        if (
-            len(path_parts) == 5
-            and path_parts[0] == "api"
-            and path_parts[1] == "v1"
-            and path_parts[2] == "prompt"
-            and path_parts[3].isnumeric()
-            and path_parts[4] == "prompt"
-        ):
+        if self._is_api_prompt_sandbox_path(path_parts):
             return True
 
         # ---------------------------------------------------------------------
@@ -1504,6 +1566,39 @@ class SmarterRequestMixin(AccountMixin):
         #   ['workbench', 'llm-clients', '<str:hashed_id>', 'config']
         if self.parsed_url.netloc != smarter_settings.environment_platform_domain:
             return False
+        is_workbench_path = self._is_workbench_sandbox_path(path_parts)
+        return is_workbench_path
+
+    @staticmethod
+    def _is_api_prompt_sandbox_path(path_parts: list[str]) -> bool:
+        """
+        Return True if the url path is the smarter api's sandbox prompt endpoint, for :attr:`is_llmclient_sandbox_url`.
+
+        The path parts must be exactly ``['api', 'v1', 'prompt', '<int:id>', 'prompt']``.
+
+        :param path_parts: The url's path parts.
+        :returns: True if the path matches, otherwise False.
+        """
+        if (
+            len(path_parts) == 5
+            and path_parts[0] == "api"
+            and path_parts[1] == "v1"
+            and path_parts[2] == "prompt"
+            and path_parts[3].isnumeric()
+            and path_parts[4] == "prompt"
+        ):
+            return True
+        return False
+
+    @staticmethod
+    def _is_workbench_sandbox_path(path_parts: list[str]) -> bool:
+        """
+        Return True if the url path is a web console workbench sandbox page, for :attr:`is_llmclient_sandbox_url`.
+
+        :param path_parts: The url's path parts.
+        :returns: True if the path parts are ``['workbench', 'llm-clients', '<str:hashed_id>', <page>]``,
+            where ``<page>`` is ``config``, ``prompt`` or ``manifest``, otherwise False.
+        """
         if len(path_parts) != 4:
             return False
         if path_parts[0] != "workbench":
@@ -1828,7 +1923,7 @@ class SmarterRequestMixin(AccountMixin):
         Authenticate the request using the API token in its ``Authorization`` header.
 
         The request is passed along, so that a token that was already authenticated for it, e.g.
-        by the token middleware or by :class:`~smarter.apps.account.mixins.AccountMixin`'s own
+        by the token middleware or by :class:`~smarter.apps.core.account.mixins.AccountMixin`'s own
         initialization, is not authenticated again.
 
         :param api_token: The API token to authenticate with. Defaults to the request's.

@@ -82,7 +82,7 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 if TYPE_CHECKING:
-    from smarter.apps.account.models import UserProfile
+    from smarter.apps.core.account.models import UserProfile
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.CACHE_LOGGING])
 
@@ -280,7 +280,7 @@ def cached_listview_page(  # pylint: disable=W0613,R0913,R0917
     :returns: The list api's response, as JSON-compatible values.
     """
     # pylint: disable=C0415
-    from smarter.apps.account.models import UserProfile
+    from smarter.apps.core.account.models import UserProfile
 
     view_class: type[SmarterListApiView] = import_string(view)
     user_profile = UserProfile.objects.select_related("user", "account").get(id=user_profile_id)
@@ -310,7 +310,7 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
     It is part of Smarter's Django-React integration
     (:doc:`/smarter-framework/developer-reference/react-integration`). Each subclass is routed in
     its app's ``api/web/urls.py``, under ``/api/web/<app label>/listview/`` (see
-    :mod:`smarter.apps.api.web`), and its list page's React app calls it.
+    :mod:`smarter.apps.backoffice.api.web`), and its list page's React app calls it.
 
     A list api returns one page of the resources that the authenticated user owns, that are
     shared with them, or both, as ``{"user": ..., "admin": ..., "objects": [...], "pagination": {...}}``.
@@ -322,7 +322,7 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
     :attr:`prefetch_related`, so that a page costs a few queries, however many resources it has.
     The resource's owner and tags, when it has them, are always fetched with it, and the
     annotations of the page's resources are read in one query (see
-    :func:`~smarter.lib.annotation.models.prefetch_annotations`).
+    :func:`~smarter.apps.core.annotation.models.prefetch_annotations`).
     """
 
     model: ClassVar[type[models.Model]]
@@ -374,7 +374,7 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
         """
         Return the class's dotted path, by which :func:`cached_listview_page` imports it.
 
-        :returns: The class's module and qualified name, e.g. ``smarter.apps.guardrail.views.GuardrailListApiView``.
+        :returns: The class's module and qualified name, e.g. ``smarter.apps.backoffice.guardrail.views.GuardrailListApiView``.
         """
         return f"{cls.__module__}.{cls.__qualname__}"
 
@@ -436,9 +436,9 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
         :returns: ``{"user": ..., "admin": ..., "objects": [...], "pagination": {...}}``.
         """
         # pylint: disable=C0415
-        from smarter.apps.account.caching import smarter_cached_objects
-        from smarter.apps.account.serializers import UserProfileSerializer
-        from smarter.lib.annotation.models import prefetch_annotations
+        from smarter.apps.core.account.caching import smarter_cached_objects
+        from smarter.apps.core.account.serializers import UserProfileSerializer
+        from smarter.apps.core.annotation.models import prefetch_annotations
 
         objects, pagination = paginate_queryset(
             cls.get_queryset(user_profile.user, ownership_filter),

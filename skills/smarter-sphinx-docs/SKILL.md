@@ -99,7 +99,7 @@ Autodoc pages are short:
 Pydantic Models
 ================
 
-.. automodule:: smarter.apps.guardrail.manifest.models.guardrail.spec
+.. automodule:: smarter.apps.backoffice.guardrail.manifest.models.guardrail.spec
     :members:
     :undoc-members:
     :show-inheritance:
@@ -225,7 +225,7 @@ rsvg-convert -w 1875 docs/source/_static/deployment/aws-request-path.svg -o <scr
 
 The tool runner's diagram, `docs/source/_static/tool-runner.svg`, at the top of
 `docs/source/smarter-resources/llmtool/runner.rst`, shows how an LLM tool call is
-resolved in the app, run by the tool runner (`smarter.apps.llmtool.runner`) and
+resolved in the app, run by the tool runner (`smarter.apps.backoffice.llmtool.runner`) and
 returned. [scripts/tool-runner-diagram.py](scripts/tool-runner-diagram.py) draws
 it, with the `Diagram` class of `security-diagrams.py`, which it loads from
 beside it rather than copying. Update it when a kind of tool moves behind the

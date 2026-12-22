@@ -6,7 +6,9 @@ from unittest.mock import MagicMock, PropertyMock, patch
 import requests
 from django.http import QueryDict
 
-from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
+from smarter.apps.backoffice.guardrail.manifest.brokers.guardrail import (
+    SAMGuardrailBroker,
+)
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib.manifest.broker import SAMBrokerError
@@ -19,7 +21,7 @@ from .test_abstract_broker import GUARDRAIL_DATA
 
 USER_MANIFEST = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
-    *("..", "..", "..", "apps", "account", "manifest", "brokers", "tests", "data", "user.yaml"),
+    *("..", "..", "..", "apps", "core", "account", "manifest", "brokers", "tests", "data", "user.yaml"),
 )
 
 

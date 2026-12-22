@@ -12,29 +12,36 @@ from unittest.mock import patch
 
 from django.utils.crypto import get_random_string
 
-from smarter.apps.account.caching import smarter_cached_objects
-from smarter.apps.account.models import Account, Budget, User
-from smarter.apps.api.v1.cli.brokers import Brokers
-from smarter.apps.api.v1.manifests.enum import SAMKinds
-from smarter.apps.connection.models import ApiConnection, SqlConnection
-from smarter.apps.customdomain.models import CustomDomain
-from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
-from smarter.apps.guardrail.models import Guardrail
-from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
-from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
-from smarter.apps.mcpclient.models import MCPClient
-from smarter.apps.mcpclient.tests.base_classes import TestMCPClientQueuedTasksMixin
-from smarter.apps.orchestrator.models import Orchestrator, OrchestratorHarness
-from smarter.apps.prompt.models import Prompt
-from smarter.apps.provider.manifest.brokers.provider import SAMProviderBroker
-from smarter.apps.provider.models import Provider
-from smarter.apps.proxy.models import Proxy
-from smarter.apps.secret.models import Secret
-from smarter.apps.vectorsearch.models import Vectorsearch
-from smarter.apps.vectorstore.models import VectorstoreMeta
+from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
+from smarter.apps.backoffice.connection.models import ApiConnection, SqlConnection
+from smarter.apps.backoffice.guardrail.manifest.brokers.guardrail import (
+    SAMGuardrailBroker,
+)
+from smarter.apps.backoffice.guardrail.models import Guardrail
+from smarter.apps.backoffice.llmhost.models import LLMHost, LLMHostCompute
+from smarter.apps.backoffice.mcpclient.models import MCPClient
+from smarter.apps.backoffice.mcpclient.tests.base_classes import (
+    TestMCPClientQueuedTasksMixin,
+)
+from smarter.apps.backoffice.orchestrator.models import (
+    Orchestrator,
+    OrchestratorHarness,
+)
+from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.provider.manifest.brokers.provider import SAMProviderBroker
+from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.proxy.models import Proxy
+from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
+from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
+from smarter.apps.core.account.caching import smarter_cached_objects
+from smarter.apps.core.account.models import Account, Budget, User
+from smarter.apps.core.customdomain.models import CustomDomain
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.journal.enum import SmarterJournalCliCommands
+from smarter.apps.core.platform.sam.kinds import SAMKinds
+from smarter.apps.core.secret.models import Secret
+from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.lib import json
-from smarter.lib.drf.models import SmarterAuthToken
-from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
@@ -48,7 +55,9 @@ from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import required
 
 HERE = os.path.abspath(os.path.dirname(__file__))
-GUARDRAIL_DATA = os.path.join(HERE, "..", "..", "..", "apps", "guardrail", "manifest", "brokers", "tests", "data")
+GUARDRAIL_DATA = os.path.join(
+    HERE, "..", "..", "..", "apps", "backoffice", "guardrail", "manifest", "brokers", "tests", "data"
+)
 KIND = "Guardrail"
 
 
@@ -204,7 +213,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
     def test_every_broker_implements_dependents(self):
         """Test that every registered broker implements dependents(), which canDelete depends on."""
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.api.v1.cli.brokers import Brokers
+        from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 
         for kind in Brokers.all_brokers():
             broker_class = Brokers.get_broker(kind)

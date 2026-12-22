@@ -10,31 +10,31 @@ Websearch LLMTool Plugin
 Technical References
 --------------------
 
-- Class Reference: :py:class:`smarter.apps.llmtool.plugin.websearch.WebsearchPlugin`
-- Django ORM Model: :py:class:`smarter.apps.llmtool.models.PluginDataWebsearch`
-- Web search APIs: :py:mod:`smarter.apps.llmtool.plugin.websearch_providers`
-- Reading web pages: :py:mod:`smarter.apps.llmtool.plugin.websearch_fetch`
-- Safe HTTP requests: :py:mod:`smarter.apps.llmtool.plugin.safe_http`
+- Class Reference: :py:class:`smarter.apps.backoffice.llmtool.plugin.websearch.WebsearchPlugin`
+- Django ORM Model: :py:class:`smarter.apps.backoffice.llmtool.models.PluginDataWebsearch`
+- Web search APIs: :py:mod:`smarter.apps.backoffice.llmtool.plugin.websearch_providers`
+- Reading web pages: :py:mod:`smarter.apps.backoffice.llmtool.plugin.websearch_fetch`
+- Safe HTTP requests: :py:mod:`smarter.apps.backoffice.llmtool.plugin.safe_http`
 - :doc:`Tavily web search <../../../smarter-framework/technologies/tavily>`: what Tavily is, and how to set up its API key
 - :doc:`SAM Broker <../sam/brokers/websearch-plugin>`
 - :doc:`SAM Pydantic Class Reference <../sam/models/websearch-plugin>`
 
-.. automodule:: smarter.apps.llmtool.plugin.websearch
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.websearch
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmtool.plugin.websearch_providers
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.websearch_providers
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmtool.plugin.websearch_fetch
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.websearch_fetch
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmtool.plugin.safe_http
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.safe_http
     :members:
     :undoc-members:
     :show-inheritance:

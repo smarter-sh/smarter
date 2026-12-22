@@ -1,7 +1,7 @@
 Tool Sets
 =========
 
-.. automodule:: smarter.apps.mcpserver.protocol.toolsets
+.. automodule:: smarter.apps.backoffice.mcpserver.protocol.toolsets
     :members:
     :undoc-members:
     :show-inheritance:

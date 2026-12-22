@@ -10,7 +10,7 @@ LLMTool Plugins ("plugins") provide a `declarative <https://en.wikipedia.org/wik
 alternative to programming in Python in order to
 extend :doc:`LLM tool functionality <llmtool/how-tools-work>`. Every kind of Smarter plugin extends the LLM
 tool specification, so in these docs "plugin" always means a Smarter LLMTool Plugin. Plugins are
-implemented in the ``smarter.apps.llmtool`` Django app.
+implemented in the ``smarter.apps.backoffice.llmtool`` Django app.
 
 .. important::
 
@@ -20,7 +20,7 @@ implemented in the ``smarter.apps.llmtool`` Django app.
    call needs for its own information retrieval; and they run only verified code, from the platform's
    own dependencies to every extension (see **Plugin Execution Sandbox**, below).
 
-:doc:`Smarter Application Manifests (SAM) <../smarter-framework/developer-reference/lib/drf/manifest>`
+:doc:`Smarter Application Manifests (SAM) <../smarter-framework/developer-reference/smarter-drf/manifest>`
 are used to :doc:`define LLMTool Plugins <llmtool/how-it-works>`, which can be used to provide several powerful kinds of
 enterprise data integrations, two of which require a ``Connection`` resource as well as a ``Secret``
 resource to store authentication credentials:

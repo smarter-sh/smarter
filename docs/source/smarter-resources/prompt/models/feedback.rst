@@ -1,7 +1,7 @@
 Feedback
 ========
 
-.. automodule:: smarter.apps.prompt.models.feedback
+.. automodule:: smarter.apps.backoffice.prompt.models.feedback
    :members:
    :undoc-members:
    :show-inheritance:

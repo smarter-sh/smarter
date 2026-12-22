@@ -1,7 +1,7 @@
 Caching
 =======
 
-.. automodule:: smarter.apps.mcpclient.caching
+.. automodule:: smarter.apps.backoffice.mcpclient.caching
     :members:
     :undoc-members:
     :show-inheritance:

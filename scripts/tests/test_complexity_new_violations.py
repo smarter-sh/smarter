@@ -85,6 +85,14 @@ class TestNewViolations(unittest.TestCase):
         added = checker.new_violations(current, base)
         self.assertEqual(added, [checker.NewViolation(violation("C.x", 11, line=9), None)])
 
+    def test_moved_file_keeps_its_backlog(self):
+        """A function of a moved file, as complex as it was at its old path, is not new."""
+        base = [checker.Violation("smarter/lib/drf/auth.py", 10, "apply", 12)]
+        moved = checker.at_current_paths(base, {"smarter/apps/core/drf/auth.py": "smarter/lib/drf/auth.py"})
+        current = [checker.Violation("smarter/apps/core/drf/auth.py", 10, "apply", 12)]
+        self.assertEqual(checker.new_violations(current, moved), [])
+        self.assertEqual(checker.new_violations(current, base)[0].current.name, "apply")
+
     def test_resolved_count(self):
         """A function of the backlog that is gone from the run counts as fixed."""
         base = [violation("f", 15), violation("g", 12)]

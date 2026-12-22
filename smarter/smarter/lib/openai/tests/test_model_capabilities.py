@@ -1,6 +1,6 @@
 """Test the capabilities of OpenAI's models, and the LLMClient settings that a model can never honor."""
 
-from smarter.apps.provider.services.text_completion.const import (
+from smarter.apps.backoffice.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,
 )
 from smarter.lib.openai import model_quirks

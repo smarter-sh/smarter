@@ -25,7 +25,7 @@ multitenant backends in ``smarter.lib.social_core.backends.multitenant`` (see
 See:
 
 - https://docs.djangoproject.com/en/6.0/ref/settings/#authentication-backends
-- https://docs.smarter.sh/smarter-framework/developer-reference/lib/drf.html
+- https://docs.smarter.sh/smarter-framework/developer-reference/smarter-drf.html
 """
 
 SOCIAL_AUTH_CREATE_USERS = False
@@ -69,16 +69,16 @@ SOCIAL_AUTH_PIPELINE = (
     # a similar email address.
     "social_core.pipeline.social_auth.associate_by_email",
     # Create a user account if we haven't found one yet.
-    "smarter.apps.account.auth.pipeline.create_user",
+    "smarter.apps.core.account.auth.pipeline.create_user",
     # Create the record that associated the social account with this user.
     "social_core.pipeline.social_auth.associate_user",
     # Populate the extra_data field in the social record with the values
     # specified by settings (and the default ones like access_token, etc).
     "social_core.pipeline.social_auth.load_extra_data",
     # Update the user record with any changed info from the auth service.
-    "smarter.apps.account.auth.pipeline.user_details",
+    "smarter.apps.core.account.auth.pipeline.user_details",
     # Custom: Redirect inactive accounts before finalizing login
-    "smarter.apps.account.auth.pipeline.redirect_inactive_account",
+    "smarter.apps.core.account.auth.pipeline.redirect_inactive_account",
 )
 
 SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = (

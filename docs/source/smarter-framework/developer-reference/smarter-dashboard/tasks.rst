@@ -1,8 +1,8 @@
 Tasks
 =====
 
-.. automodule:: smarter.apps.dashboard.tasks
+.. automodule:: smarter.apps.backoffice.dashboard.tasks
 
-.. automodule:: smarter.apps.dashboard.tasks.community
+.. automodule:: smarter.apps.backoffice.dashboard.tasks.community
     :members:
     :show-inheritance:

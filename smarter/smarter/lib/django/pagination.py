@@ -264,7 +264,7 @@ def annotate_queryset(queryset: QuerySet, annotations: Sequence[str]) -> tuple[Q
     """
     The resources of ``queryset`` that match every requirement of an annotation selector.
 
-    See :mod:`smarter.lib.annotation.selectors`. An invalid selector is reported, not raised, so
+    See :mod:`smarter.apps.core.annotation.selectors`. An invalid selector is reported, not raised, so
     that the list still shows its resources while the user corrects it.
 
     :param queryset: The resources to filter.
@@ -273,8 +273,8 @@ def annotate_queryset(queryset: QuerySet, annotations: Sequence[str]) -> tuple[Q
         invalid, or an empty string.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.lib.annotation.selectors import filter_by_annotations
-    from smarter.lib.annotation.validation import SmarterAnnotationError
+    from smarter.apps.core.annotation.selectors import filter_by_annotations
+    from smarter.apps.core.annotation.validation import SmarterAnnotationError
 
     if not annotations:
         return queryset, [], ""

@@ -16,7 +16,7 @@ from requests.exceptions import (
     TooManyRedirects,
 )
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.common.const import SmarterEnvironments
 from smarter.lib.social_core.backends.multitenant import (
     INACTIVE_ACCOUNT_REDIRECT_URL,

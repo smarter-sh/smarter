@@ -1,27 +1,27 @@
 Budget
 ======
 
-.. automodule:: smarter.apps.account.manifest.models.budget.const
+.. automodule:: smarter.apps.core.account.manifest.models.budget.const
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.manifest.models.budget.metadata
+.. automodule:: smarter.apps.core.account.manifest.models.budget.metadata
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.manifest.models.budget.spec
+.. automodule:: smarter.apps.core.account.manifest.models.budget.spec
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.manifest.models.budget.status
+.. automodule:: smarter.apps.core.account.manifest.models.budget.status
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.manifest.models.budget.model
+.. automodule:: smarter.apps.core.account.manifest.models.budget.model
     :members:
     :undoc-members:
     :show-inheritance:

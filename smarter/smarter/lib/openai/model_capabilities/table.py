@@ -10,7 +10,7 @@ edit to one that other models share.
 
 The table is read in three places: by :func:`~.settings_errors.llmclient_settings_errors`, which refuses an
 LLMClient whose settings its model can never honor; by :mod:`smarter.lib.openai.model_quirks`, whose model sets
-start from it; and by the vendor tests, ``smarter/apps/provider/tests/test_vendor_quirks.py`` against a simulator
+start from it; and by the vendor tests, ``smarter/apps/backoffice/provider/tests/test_vendor_quirks.py`` against a simulator
 of the vendor built from the table, and ``test_vendor_quirks_live.py``, tagged ``vendor``, against the real api,
 which fails when a model no longer behaves as the table says.
 

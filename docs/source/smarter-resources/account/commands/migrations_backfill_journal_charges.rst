@@ -4,7 +4,7 @@ migrations_backfill_journal_charges
 **A one-off data migration**, not part of the platform's normal operation: run it once, on a platform whose journal
 holds prompts from before December 10, 2026, to repair their charges.
 
-``manage.py migrations_backfill_journal_charges`` creates the :class:`~smarter.apps.account.models.Charge` rows of the prompts
+``manage.py migrations_backfill_journal_charges`` creates the :class:`~smarter.apps.core.account.models.Charge` rows of the prompts
 that the :doc:`journal </smarter-framework/smarter-api/smarter-journal>` recorded, but that no usage report can
 attribute. The :doc:`Provider's reports </smarter-resources/provider/reports>` say who made each call by joining its
 charges on the key of its journal entry, and two kinds of prompt left charges that can't be joined:
@@ -34,12 +34,12 @@ iterations stay in the report's ``(not attributed)`` row.
     python manage.py migrations_backfill_journal_charges
     python manage.py migrations_backfill_journal_charges --since 2026-12-01 --apply
 
-.. automodule:: smarter.apps.account.management.commands.migrations_backfill_journal_charges
+.. automodule:: smarter.apps.frontoffice.platform_admin.management.commands.migrations_backfill_journal_charges
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.utils.journal_backfill
+.. automodule:: smarter.apps.frontoffice.platform_admin.journal_backfill
     :members:
     :undoc-members:
     :show-inheritance:

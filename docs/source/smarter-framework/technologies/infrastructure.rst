@@ -15,14 +15,14 @@ of each deployment. A user's data export, from **Download My Data** in the user 
 private storage, and shared with a link that expires.
 
 All of this is done through one layer of Python code, the **infrastructure services**, in the
-Django app ``smarter.apps.infrastructure``. The rest of the platform never calls a cloud
+Django app ``smarter.apps.core.infrastructure``. The rest of the platform never calls a cloud
 provider's SDK, such as AWS's boto3. It asks the infrastructure services for what it needs, in
 terms that do not depend on the cloud: a DNS zone, a DNS record, a TLS certificate, a
 Kubernetes manifest, an email, a Slack message, a private file.
 
 .. code-block:: python
 
-    from smarter.apps.infrastructure.services import infrastructure
+    from smarter.apps.core.infrastructure.services import infrastructure
 
     zone, created = infrastructure.dns.get_or_create_zone("example.com")
     certificate_id, _ = infrastructure.certificates.get_or_create_certificate("example.com")
@@ -43,8 +43,8 @@ The Services
 
 - ``dns``: DNS zones and records. A zone, for example an AWS Route53 hosted zone, holds the
   records of a domain and its subdomains. Zones and records are described by the
-  provider-independent :class:`~smarter.apps.infrastructure.services.dns.DNSZone` and
-  :class:`~smarter.apps.infrastructure.services.dns.DNSRecord`.
+  provider-independent :class:`~smarter.apps.core.infrastructure.services.dns.DNSZone` and
+  :class:`~smarter.apps.core.infrastructure.services.dns.DNSRecord`.
 - ``certificates``: TLS certificates, issued by the cloud provider, for a domain and its
   subdomains. The provider issues a certificate once DNS records prove that the domain is
   under Smarter's control, so the certificate service creates those validation records with
@@ -111,18 +111,18 @@ Adding a Cloud
 
 To add a cloud, for example Azure:
 
-1. Add a package, ``smarter.apps.infrastructure.providers.azure``, with a subclass of
-   :class:`~smarter.apps.infrastructure.providers.base.CloudProvider`, and subclasses of
-   :class:`~smarter.apps.infrastructure.services.dns.DNSService` and
-   :class:`~smarter.apps.infrastructure.services.certificates.CertificateService` that implement
+1. Add a package, ``smarter.apps.core.infrastructure.providers.azure``, with a subclass of
+   :class:`~smarter.apps.core.infrastructure.providers.base.CloudProvider`, and subclasses of
+   :class:`~smarter.apps.core.infrastructure.services.dns.DNSService` and
+   :class:`~smarter.apps.core.infrastructure.services.certificates.CertificateService` that implement
    their abstract primitives with the cloud's SDK. Translate the SDK's errors into the
    infrastructure exceptions, with the services' ``operation()`` context manager.
-2. Register the provider in :mod:`smarter.apps.infrastructure.providers`, under its
-   :class:`~smarter.apps.infrastructure.const.CloudProviders` name.
+2. Register the provider in :mod:`smarter.apps.core.infrastructure.providers`, under its
+   :class:`~smarter.apps.core.infrastructure.const.CloudProviders` name.
 3. Set ``SMARTER_PLATFORM_CLOUD_PROVIDER=azure``.
 
-The AWS provider, :mod:`smarter.apps.infrastructure.providers.aws`, and the in-memory provider,
-:mod:`smarter.apps.infrastructure.providers.memory`, are examples.
+The AWS provider, :mod:`smarter.apps.core.infrastructure.providers.aws`, and the in-memory provider,
+:mod:`smarter.apps.core.infrastructure.providers.memory`, are examples.
 
 Credentials
 -----------
@@ -136,7 +136,7 @@ and in each case they carry only the permissions that the platform uses, for one
 - The app, the Celery workers, beat and the init job run as the chart's ``smarter``
   ServiceAccount. kubectl authenticates as it, with the cluster address and token that
   Kubernetes mounts in every pod
-  (:func:`~smarter.apps.infrastructure.services.kubernetes.in_cluster_server`), so Smarter has
+  (:func:`~smarter.apps.core.infrastructure.services.kubernetes.in_cluster_server`), so Smarter has
   exactly the permissions of the chart's Role in its own namespace, plus a read-only
   ClusterRole for nodes and persistent volumes.
 - On AWS, the ServiceAccount is annotated with an IAM role (the chart's
@@ -189,7 +189,7 @@ Their first line then names the kind and the checks made for it::
 
 Without ``SERVICE_TYPE``, e.g. in a ``manage.py`` shell or a script, the line says that the kind of pod
 is unknown. Then
-:mod:`smarter.apps.infrastructure.startup` runs once per server, and logs one line per check:
+:mod:`smarter.apps.core.infrastructure.startup` runs once per server, and logs one line per check:
 
 - the web server checks the database, the Redis cache, the Celery broker, and that kubectl
   reaches the cluster and the environment's namespace exists;
@@ -228,7 +228,7 @@ Connect a receiver to observe them:
 .. code-block:: python
 
     from django.dispatch import receiver
-    from smarter.apps.infrastructure.signals import billable_resource_created
+    from smarter.apps.core.infrastructure.signals import billable_resource_created
 
     @receiver(billable_resource_created)
     def meter(sender, service, provider, resource_type, resource_name, resource_id, **kwargs):
@@ -239,7 +239,7 @@ The Resource Ledger
 
 Smarter's own receivers log every infrastructure signal, and record each resource that is
 created or destroyed in a ledger, the Django model
-:class:`~smarter.apps.infrastructure.models.InfrastructureResource`: its provider, service,
+:class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`: its provider, service,
 type, name, the provider's id for it, whether it is billable, and whether it still exists. The
 ledger answers "what has Smarter provisioned in our cloud account, and what is it costing us?"
 without asking each cloud.
@@ -247,7 +247,7 @@ without asking each cloud.
 Much of the infrastructure that Smarter runs on isn't created by the platform: the Kubernetes
 cluster, its add-ons and its node groups are provisioned with Terraform, nodes come and go with
 the cluster's autoscaler, and cert-manager issues the TLS certificates of the ingresses. The
-inventory, :mod:`smarter.apps.infrastructure.services.inventory`, discovers them, and reconciles
+inventory, :mod:`smarter.apps.core.infrastructure.services.inventory`, discovers them, and reconciles
 the ledger with what exists. The cluster is shared by every environment, so besides the cluster
 itself, that is, the cluster, its add-ons, node groups and nodes, it discovers only the
 resources of the environment's namespace, ``smarter_settings.environment_namespace``. It records these resource types:
@@ -269,7 +269,7 @@ longer exists as destroyed, with the same signals as the services send, so the l
 written only by its receivers. A resource type that can't be listed, for example because the
 cluster is unavailable, is left as it is. The inventory only reads the cloud: it never creates
 or destroys anything. Celery Beat runs it every 15 minutes, with the task
-``smarter.apps.infrastructure.tasks.sync_infrastructure_inventory``, on the infrastructure queue,
+``smarter.apps.core.infrastructure.tasks.sync_infrastructure_inventory``, on the infrastructure queue,
 and ``manage.py initialize_platform`` runs it once at the end, so a new platform's ledger isn't
 empty until the first scheduled run. To run it on demand:
 
@@ -293,9 +293,9 @@ nothing. Tests install fakes instead:
 
 .. code-block:: python
 
-    from smarter.apps.infrastructure.providers import configure_provider
-    from smarter.apps.infrastructure.providers.memory import InMemoryProvider
-    from smarter.apps.infrastructure.services import (
+    from smarter.apps.core.infrastructure.providers import configure_provider
+    from smarter.apps.core.infrastructure.providers.memory import InMemoryProvider
+    from smarter.apps.core.infrastructure.services import (
         InMemoryEmailService,
         InMemorySlackService,
         configure_email,
@@ -312,7 +312,7 @@ nothing. Tests install fakes instead:
     configure_slack(None)
 
 Tests of code that uses ``infrastructure`` can also patch it where it is used, for example
-``patch("smarter.apps.customdomain.tasks.verify_custom_domain.infrastructure")``. Tests that must
+``patch("smarter.apps.core.customdomain.tasks.verify_custom_domain.infrastructure")``. Tests that must
 use real infrastructure are tagged ``infrastructure``, are skipped by default, and allow it
 explicitly, for example with ``AWSProvider(allow_in_tests=True)``.
 

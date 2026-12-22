@@ -758,9 +758,9 @@ Use ad hoc Sql queries to monitor your Smarter LLMClient's production performanc
 
 See:
 
- - :py:class:`smarter.apps.llmclient.models.LLMClientRequests`
- - :py:class:`smarter.apps.llmtool.models.PluginSelectorHistory`
- - :py:class:`smarter.lib.journal.models.SAMJournal`
+ - :py:class:`smarter.apps.frontoffice.llmclient.models.LLMClientRequests`
+ - :py:class:`smarter.apps.backoffice.llmtool.models.PluginSelectorHistory`
+ - :py:class:`smarter.apps.core.journal.models.SAMJournal`
 
 Scaling
 -------

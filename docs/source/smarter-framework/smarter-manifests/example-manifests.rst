@@ -78,7 +78,7 @@ manifest that fails is reported, and doesn't stop the others.
   on every platform that loaded it, until ``manage.py delete_retired_examples``, which
   ``manage.py initialize_platform`` runs after the example manifests, deletes it. To retire an
   example, remove its manifest from the repository, and add it to
-  :data:`~smarter.apps.account.management.commands.delete_retired_examples.RETIRED_EXAMPLES`.
+  :data:`~smarter.apps.frontoffice.platform_admin.management.commands.delete_retired_examples.RETIRED_EXAMPLES`.
 
 .. code-block:: console
 

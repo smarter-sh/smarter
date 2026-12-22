@@ -5,8 +5,9 @@ from django.db.models import Q
 from django.test import RequestFactory
 from django.utils import timezone
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.guardrail.models import Guardrail
+from smarter.apps.backoffice.guardrail.models import Guardrail
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.lib.django.pagination import (
     DEFAULT_PAGE_SIZE,
     DEFAULT_SORT_FIELDS,
@@ -25,7 +26,6 @@ from smarter.lib.django.pagination import (
     tag_condition,
     tag_queryset,
 )
-from smarter.lib.drf.models import SmarterAuthToken
 
 
 class TestPositiveInt(TestAccountMixin):

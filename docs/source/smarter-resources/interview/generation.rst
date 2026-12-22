@@ -1,14 +1,14 @@
 Generated Steps
 ===============
 
-.. automodule:: smarter.apps.interview.llm
+.. automodule:: smarter.apps.frontoffice.interview.llm
 
-.. automodule:: smarter.apps.interview.llm.generation
+.. automodule:: smarter.apps.frontoffice.interview.llm.generation
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_generation
+.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_generation
     :members:
     :undoc-members:
     :show-inheritance:

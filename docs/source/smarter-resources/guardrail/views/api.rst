@@ -2,7 +2,7 @@ API View
 ========
 
 
-.. automodule:: smarter.apps.guardrail.views.listview.api
+.. automodule:: smarter.apps.backoffice.guardrail.views.listview.api
     :members:
     :undoc-members:
     :show-inheritance:

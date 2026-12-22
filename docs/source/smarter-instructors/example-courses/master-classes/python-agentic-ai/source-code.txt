@@ -51,9 +51,9 @@ The Foundation
      - The human-designed subsystems that every application inherits: tenancy and ownership,
        the response journal, encrypted Secrets referenced by name, and a typed settings layer.
        "The agent writes the difference. The foundation cancels the rest."
-     - `apps/account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/metadata_with_ownership.py>`__,
-       `lib/journal/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/journal>`__,
-       `apps/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/models.py>`__,
+     - `apps/core/account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__,
+       `apps/core/journal/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/journal>`__,
+       `apps/core/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__,
        `common/conf/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf>`__
    * - 5. One way to do each thing
      - The manifest parser and the abstract broker that every resource kind extends, with
@@ -61,14 +61,14 @@ The Foundation
        :doc:`ADR 005 </adr/005-manifests>`, :doc:`ADR 024 </adr/024-broker-model>`.
      - `lib/manifest/parsing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/parsing.py>`__,
        `lib/manifest/broker/abstract_broker_class.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/broker/abstract_broker_class.py>`__,
-       `apps/guardrail/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail>`__
+       `apps/backoffice/guardrail/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail>`__
    * - 6. Types and contracts
      - Type annotations as a rule, typed aliases instead of ``Any``, Pydantic models instead of
        raw JSON, and an OpenAPI document that tests every route from the outside. The API bugs
        that the Python SDK found when it called the platform as a stranger would.
        :doc:`ADR 027 </adr/027-annotations>`, :doc:`ADR 031 </adr/031-pydantic-over-json>`.
      - `lib/typing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/typing.py>`__,
-       `apps/api/v1/contract/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/api/v1/contract>`__,
+       `apps/backoffice/api/v1/contract/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/api/v1/contract>`__,
        `commit 04f67ed01 <https://github.com/smarter-sh/smarter/commit/04f67ed0107b117ae8f5aa7e5eb67be4b57e0c46>`__,
        `smarter-python <https://github.com/smarter-sh/smarter-python>`__
 
@@ -155,13 +155,13 @@ The Antipattern
        keys in each copy, and the image search that showed the same cat every time.
      - `cache_results/decorators.py <https://github.com/smarter-sh/cache-results/blob/main/src/cache_results/decorators.py>`__,
        `cache-results <https://github.com/smarter-sh/cache-results>`__,
-       `apps/llmtool/plugin/image_search.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/image_search.py>`__,
-       `apps/mcpclient/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/mcpclient>`__
+       `apps/backoffice/llmtool/plugin/image_search.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/image_search.py>`__,
+       `apps/backoffice/mcpclient/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/mcpclient>`__
    * - 14. Detecting divergence
      - Counting both ways at every release tag, grepping for a primitive outside its helper's
        home, and finding the helpers that the newest code skips.
-     - The release tags (``git tag``), `apps/llmtool/plugin/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/plugin>`__,
-       `apps/guardrail/services/strategies/semantic_strategy.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/services/strategies/semantic_strategy.py>`__
+     - The release tags (``git tag``), `apps/backoffice/llmtool/plugin/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/plugin>`__,
+       `apps/backoffice/guardrail/services/strategies/semantic_strategy.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/strategies/semantic_strategy.py>`__
    * - 15. The four-step fix
      - One commit that moved every copy onto the decorator in 59 files and wrote the rule, with
        its reasons and exceptions, into the first skill; the generic-transport cache that the
@@ -187,8 +187,8 @@ The Human in the Loop
        production offline for about 20 minutes; the fix; and the service layer, in-memory
        provider and safety skill that now keep every cloud call out of the tests.
      - `commit eb6995baf <https://github.com/smarter-sh/smarter/commit/eb6995baff0d9e91800edf831d93e8338dbc44e7>`__,
-       `apps/api/management/commands/verify_dns_configuration.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/management/commands/verify_dns_configuration.py>`__,
-       `apps/infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__,
+       `apps/backoffice/api/management/commands/verify_dns_configuration.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/api/management/commands/verify_dns_configuration.py>`__,
+       `apps/core/infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__,
        `skills/smarter-infrastructure-safety/SKILL.md <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-infrastructure-safety/SKILL.md>`__
    * - 17. Prompts, review and honest numbers
      - Prompts as single units of work with a verifiable done; the definition of done the agent

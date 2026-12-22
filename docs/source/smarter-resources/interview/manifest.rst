@@ -1,49 +1,49 @@
 Smarter API Manifests (SAM)
 ===========================
 
-.. automodule:: smarter.apps.interview.manifest.enum
+.. automodule:: smarter.apps.frontoffice.interview.manifest.enum
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.manifest.models.interview.spec
+.. automodule:: smarter.apps.frontoffice.interview.manifest.models.interview.spec
 
-.. automodule:: smarter.apps.interview.manifest.models.interview.spec.interview
+.. automodule:: smarter.apps.frontoffice.interview.manifest.models.interview.spec.interview
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.manifest.models.interview.spec.sections
+.. automodule:: smarter.apps.frontoffice.interview.manifest.models.interview.spec.sections
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.manifest.models.interview.spec.step
+.. automodule:: smarter.apps.frontoffice.interview.manifest.models.interview.spec.step
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.manifest.models.interview.spec.step_checks
+.. automodule:: smarter.apps.frontoffice.interview.manifest.models.interview.spec.step_checks
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.manifest.models.interview.spec.option
+.. automodule:: smarter.apps.frontoffice.interview.manifest.models.interview.spec.option
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.manifest.models.interview.spec.rules
+.. automodule:: smarter.apps.frontoffice.interview.manifest.models.interview.spec.rules
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.manifest.models.interview.spec.base
+.. automodule:: smarter.apps.frontoffice.interview.manifest.models.interview.spec.base
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.interview.manifest.brokers.interview
+.. automodule:: smarter.apps.frontoffice.interview.manifest.brokers.interview
     :members:
     :undoc-members:
     :show-inheritance:

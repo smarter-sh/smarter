@@ -7,12 +7,12 @@ seams between them are where students learn the most:
 
 - **A hybrid architecture used by many real applications.** Each page of the web console is a
   Django page that hosts one small React app. A `view
-  <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/views/listview/view.py>`__
+  <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/views/listview/view.py>`__
   and a `template
   <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/templates/react/guardrail-list.html>`__
   render a root element that carries the session's cookie names, the cookie domain and the API's
   URL as data attributes, and a `template tag
-  <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/templatetags/react_guardrail_list.py>`__
+  <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/templatetags/react_guardrail_list.py>`__
   reads Vite's build manifest, validated by `Pydantic models
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/templatetags/smarter_react_contract.py>`__,
   to insert the app's hashed assets. The links to the view, template and template tag are to
@@ -20,16 +20,16 @@ seams between them are where students learn the most:
   (:doc:`ADR 035 </adr/035-single-page-app>`), starting with this list.
 - **One contract for every list page.** React mounts on the root element, and calls back into
   `session-authenticated views
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/views/listview/api.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/views/listview/api.py>`__
   with ``fetchDjangoUrl``, which sends the CSRF token, to list, clone, rename and delete. Every
   resource's list page follows the same pattern, written down in the
   `smarter-django-react <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-django-react/SKILL.md>`__
   skill, and tested by one shared `test mixin
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/resource_views.py>`__.
 - **Types that cross the stack.** The chat API's requests and responses are
-  `Pydantic models <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/contract/models.py>`__,
+  `Pydantic models <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/models.py>`__,
   exported as a `JSON Schema
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/contract/chat-contract.schema.json>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/chat-contract.schema.json>`__
   and turned into the `TypeScript types
   <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/react/packages/smarter.sh-chat/src/contract.gen.ts>`__ of the
   `smarter.sh-chat <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter.sh-chat>`__ component, so the two sides cannot
@@ -52,12 +52,12 @@ end to end; CI and releases; and performance and caching.
 **Look at.**
 
 - The guardrail list page, end to end:
-  `apps/guardrail/views/listview/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail/views/listview>`__,
+  `apps/backoffice/guardrail/views/listview/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail/views/listview>`__,
   `templates/react/guardrail-list.html <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/templates/react/guardrail-list.html>`__
   and `smarter/react/packages/smarter-guardrail-list/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-guardrail-list>`__.
 - `smarter/react/packages/smarter-common/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-common>`__,
   for ``fetchDjangoUrl`` and ``SessionContext``.
-- `smarter/smarter/apps/prompt/contract/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/prompt/contract>`__,
+- `smarter/smarter/apps/backoffice/prompt/contract/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/contract>`__,
   the chat API's contract.
 
 Each course plan lists every file that it uses, step by step, under *Smarter in the Source Code*.

@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ==================
 
-.. automodule:: smarter.apps.mcpclient.tasks
+.. automodule:: smarter.apps.backoffice.mcpclient.tasks
     :members:
     :undoc-members:
     :show-inheritance:
@@ -10,7 +10,7 @@ Asynchronous Tasks
 Queueing the Tasks
 ------------------
 
-.. automodule:: smarter.apps.mcpclient.tasks.queue
+.. automodule:: smarter.apps.backoffice.mcpclient.tasks.queue
     :members:
     :undoc-members:
     :show-inheritance:
@@ -18,7 +18,7 @@ Queueing the Tasks
 Refreshing Catalogs
 -------------------
 
-.. automodule:: smarter.apps.mcpclient.tasks.refresh
+.. automodule:: smarter.apps.backoffice.mcpclient.tasks.refresh
     :members:
     :undoc-members:
     :show-inheritance:

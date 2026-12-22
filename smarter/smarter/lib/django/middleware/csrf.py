@@ -379,25 +379,7 @@ class SmarterCsrfViewMiddleware(CsrfViewMiddleware, SmarterRequestMixin):
         :returns: None to let the request through, or Django's ``403`` response.
         """
 
-        if self.deserves_amnesty(request.path):
-            return None
-
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CSRF):
-            return None
-
-        if smarter_settings.environment == SmarterEnvironments.LOCAL:
-            return None
-
-        path = request.path.strip("/")
-
-        if path in getattr(self, "amnesty_urls", []):
-            # health check bypass
-            return None
-
-        host = request.get_host()
-
-        if host.startswith(tuple(smarter_settings.platform_internal_ip_prefixes)):
-            # internal IP bypass
+        if self._bypasses_csrf_check(request):
             return None
 
         if request.method in CSRF_SAFE_METHODS:
@@ -415,6 +397,67 @@ class SmarterCsrfViewMiddleware(CsrfViewMiddleware, SmarterRequestMixin):
             )
             return None
 
+        response = self._process_view_with_dynamic_origins(request, callback, callback_args, callback_kwargs)
+
+        if isinstance(response, HttpResponseForbidden):
+            self._log_csrf_failure(request)
+
+        return response
+
+    def _bypasses_csrf_check(self, request: HttpRequest) -> bool:
+        """
+        Return whether a request skips the CSRF check before its method is looked at.
+
+        Checks, in this order: an amnesty path, a disabled ``ENABLE_MIDDLEWARE_CSRF`` switch, the
+        local environment, a health check path in ``amnesty_urls``, and a host that starts with one
+        of the platform's internal IP prefixes.
+
+        :param request: The request.
+        :returns: True if one of these bypass rules applies.
+        """
+        if self.deserves_amnesty(request.path):
+            return True
+
+        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CSRF):
+            return True
+
+        if smarter_settings.environment == SmarterEnvironments.LOCAL:
+            return True
+
+        path = request.path.strip("/")
+
+        if path in getattr(self, "amnesty_urls", []):
+            # health check bypass
+            return True
+
+        host = request.get_host()
+
+        if host.startswith(tuple(smarter_settings.platform_internal_ip_prefixes)):
+            # internal IP bypass
+            return True
+
+        return False
+
+    def _process_view_with_dynamic_origins(
+        self,
+        request: HttpRequest,
+        callback,
+        callback_args,
+        callback_kwargs,
+    ):
+        """
+        Run Django's CSRF check against the request's dynamic trusted origins.
+
+        Replaces this instance's origin lists with those of :meth:`get_dynamic_trusted_origins`,
+        calls Django's ``process_view()``, then restores the original lists, even when the check
+        raises an exception.
+
+        :param request: The request.
+        :param callback: The view function.
+        :param callback_args: The view's positional arguments.
+        :param callback_kwargs: The view's keyword arguments.
+        :returns: None to let the request through, or Django's ``403`` response.
+        """
         dynamic_origins = self.get_dynamic_trusted_origins(request)
 
         original_exact = self.allowed_origins_exact
@@ -440,23 +483,29 @@ class SmarterCsrfViewMiddleware(CsrfViewMiddleware, SmarterRequestMixin):
             self.allowed_origin_subdomains = original_subdomains
             self.csrf_trusted_origins_hosts = original_hosts
 
-        if isinstance(response, HttpResponseForbidden):
-            logger.error(
-                (
-                    "CSRF validation failed "
-                    "| path=%s "
-                    "| method=%s "
-                    "| origin=%s "
-                    "| referer=%s "
-                    "| remote_addr=%s "
-                    "| user_agent=%s"
-                ),
-                request.path,
-                request.method,
-                request.META.get("HTTP_ORIGIN"),
-                request.META.get("HTTP_REFERER"),
-                request.META.get("REMOTE_ADDR"),
-                request.META.get("HTTP_USER_AGENT"),
-            )
-
         return response
+
+    def _log_csrf_failure(self, request: HttpRequest) -> None:
+        """
+        Log a request that failed the CSRF check, at ERROR.
+
+        :param request: The rejected request.
+        :returns: None
+        """
+        logger.error(
+            (
+                "CSRF validation failed "
+                "| path=%s "
+                "| method=%s "
+                "| origin=%s "
+                "| referer=%s "
+                "| remote_addr=%s "
+                "| user_agent=%s"
+            ),
+            request.path,
+            request.method,
+            request.META.get("HTTP_ORIGIN"),
+            request.META.get("HTTP_REFERER"),
+            request.META.get("REMOTE_ADDR"),
+            request.META.get("HTTP_USER_AGENT"),
+        )

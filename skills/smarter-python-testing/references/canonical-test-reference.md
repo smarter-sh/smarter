@@ -2,14 +2,14 @@
 
 Read these before writing a new test module. Copy their structure.
 
-| Kind of test                                                        | Reference                                                                            | Why it's the reference                                                                                                                                                                   |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SAM broker                                                          | `smarter/smarter/apps/llmclient/manifest/brokers/tests/test_custom_domain_broker.py` | Subclasses `TestSAMBrokerBaseClass`. Loads the manifest from `data/`, cleans up with `addCleanup` and `tearDownClass`, and covers apply, describe, get, delete, dependencies, and errors |
-| Resource views (list page, list api, clone, rename, delete, detail) | `smarter/smarter/apps/llmclient/tests/test_custom_domain_views.py`                   | `ResourceViewsTestMixin` plus a `ReverseNames` adapter, with only the resource-specific tests written out                                                                                |
-| Guardrail app, many modules                                         | `smarter/smarter/apps/guardrail/tests/`                                              | One module per source module, plus `base_classes.py` and `data/`                                                                                                                         |
-| Plugins, shared fixtures                                            | `smarter/smarter/apps/llmtool/plugin/tests/`                                         | `base_classes.py` with mixins, and `mock_remote_skills()`                                                                                                                                |
-| Celery task, mocked infrastructure                                  | `smarter/smarter/apps/llmclient/tests/tasks/test_task_verify_custom_domain.py`       | Calls the task function directly. `infrastructure` is a `MagicMock` patched into the task module, and `apply_async` is patched so that retries don't reach the worker                    |
-| Management command                                                  | `smarter/smarter/apps/account/management/tests/test_load_from_github.py`             | `call_command` with captured stdout. `Command.clone_repo()` is patched to copy a local temporary folder, so nothing is fetched from GitHub                                               |
+| Kind of test                                                        | Reference                                                                                        | Why it's the reference                                                                                                                                                                   |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SAM broker                                                          | `smarter/smarter/apps/frontoffice/llmclient/manifest/brokers/tests/test_custom_domain_broker.py` | Subclasses `TestSAMBrokerBaseClass`. Loads the manifest from `data/`, cleans up with `addCleanup` and `tearDownClass`, and covers apply, describe, get, delete, dependencies, and errors |
+| Resource views (list page, list api, clone, rename, delete, detail) | `smarter/smarter/apps/frontoffice/llmclient/tests/test_custom_domain_views.py`                   | `ResourceViewsTestMixin` plus a `ReverseNames` adapter, with only the resource-specific tests written out                                                                                |
+| Guardrail app, many modules                                         | `smarter/smarter/apps/backoffice/guardrail/tests/`                                               | One module per source module, plus `base_classes.py` and `data/`                                                                                                                         |
+| Plugins, shared fixtures                                            | `smarter/smarter/apps/backoffice/llmtool/plugin/tests/`                                          | `base_classes.py` with mixins, and `mock_remote_skills()`                                                                                                                                |
+| Celery task, mocked infrastructure                                  | `smarter/smarter/apps/frontoffice/llmclient/tests/tasks/test_task_verify_custom_domain.py`       | Calls the task function directly. `infrastructure` is a `MagicMock` patched into the task module, and `apply_async` is patched so that retries don't reach the worker                    |
+| Management command                                                  | `smarter/smarter/apps/frontoffice/platform_admin/management/tests/test_load_from_github.py`      | `call_command` with captured stdout. `Command.clone_repo()` is patched to copy a local temporary folder, so nothing is fetched from GitHub                                               |
 
 ## Skeleton: SAM broker test
 
@@ -70,9 +70,9 @@ stop them with `addCleanup`:
 ```python
 from unittest.mock import MagicMock, patch
 
-from smarter.apps.llmclient.tasks.verify_custom_domain import verify_custom_domain
+from smarter.apps.frontoffice.llmclient.tasks.verify_custom_domain import verify_custom_domain
 
-MODULE = "smarter.apps.llmclient.tasks.verify_custom_domain"
+MODULE = "smarter.apps.frontoffice.llmclient.tasks.verify_custom_domain"
 
 
 def setUp(self):

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 from django.utils.functional import SimpleLazyObject
 
-from smarter.apps.account.models import get_resolved_user
+from smarter.apps.core.account.models import get_resolved_user
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 

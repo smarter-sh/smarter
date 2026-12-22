@@ -1,27 +1,27 @@
 Pydantic Models
 ================
 
-.. automodule:: smarter.apps.provider.manifest.models.provider.const
+.. automodule:: smarter.apps.backoffice.provider.manifest.models.provider.const
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.manifest.models.provider.metadata
+.. automodule:: smarter.apps.backoffice.provider.manifest.models.provider.metadata
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.manifest.models.provider.spec
+.. automodule:: smarter.apps.backoffice.provider.manifest.models.provider.spec
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.manifest.models.provider.status
+.. automodule:: smarter.apps.backoffice.provider.manifest.models.provider.status
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.provider.manifest.models.provider.model
+.. automodule:: smarter.apps.backoffice.provider.manifest.models.provider.model
     :members:
     :undoc-members:
     :show-inheritance:

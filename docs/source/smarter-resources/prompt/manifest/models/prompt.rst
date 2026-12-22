@@ -1,27 +1,27 @@
 Chat Model
 =================
 
-.. automodule:: smarter.apps.prompt.manifest.models.prompt.const
+.. automodule:: smarter.apps.backoffice.prompt.manifest.models.prompt.const
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.prompt.manifest.models.prompt.metadata
+.. automodule:: smarter.apps.backoffice.prompt.manifest.models.prompt.metadata
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.prompt.manifest.models.prompt.spec
+.. automodule:: smarter.apps.backoffice.prompt.manifest.models.prompt.spec
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.prompt.manifest.models.prompt.status
+.. automodule:: smarter.apps.backoffice.prompt.manifest.models.prompt.status
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.prompt.manifest.models.prompt.model
+.. automodule:: smarter.apps.backoffice.prompt.manifest.models.prompt.model
     :members:
     :undoc-members:
     :show-inheritance:

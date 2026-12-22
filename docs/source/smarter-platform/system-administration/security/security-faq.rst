@@ -101,7 +101,7 @@ Following are commonly asked questions about Smarter security.
   Python-Django decorator, “@csrf_exempt”, which is (correctly) placed on
   public-facing views as well as the prompt engineer workbench (which
   runs in React and so CSRF is a moot point).
-  See: `smarter-sh/smarter/smarter/smarter/apps/prompt/views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/views.py#L173>`__
+  See: `smarter-sh/smarter/smarter/smarter/apps/backoffice/prompt/views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/views.py#L173>`__
 
 * **Expired tokens not rejected**. LLMs sometimes raise concerns about expired
   tokens not being rejected. This is not technically possible in Django.

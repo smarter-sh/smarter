@@ -326,7 +326,7 @@ class SecuritySettings(BaseModel):
     the decrypted credential, and its arguments, and its result comes back the same way. Encrypted with these keys,
     Redis, its backups and replicas, Celery and Flower see only ciphertext (issue #1293). They are not the
     platform's Fernet key, which the tool worker never holds: it holds these, and nothing else but its Redis
-    password. See :mod:`smarter.apps.llmtool.runner.encryption`.
+    password. See :mod:`smarter.apps.backoffice.llmtool.runner.encryption`.
 
     Separated by commas: the first key encrypts, and every one decrypts, so a key is rotated by putting a new one
     first, then removing the old one once the queue holds nothing encrypted with it. smarter-infrastructure
@@ -392,7 +392,7 @@ class SecuritySettings(BaseModel):
         title="Internal IP Prefixes",
     )
     """
-    Supplemental list of internal IP prefixes used in smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware.
+    Supplemental list of internal IP prefixes used in smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware.
 
     and smarter.lib.django.middleware security features.
 
@@ -532,7 +532,7 @@ class SecuritySettings(BaseModel):
 
     Applies to Django REST Framework views and to the apis that a deployed LLMClient serves,
     e.g. the prompt api of a page that embeds Smarter Chat. A client that exceeds it receives
-    HTTP 429 Too Many Requests with a ``Retry-After`` header. See :mod:`smarter.lib.drf.throttling`.
+    HTTP 429 Too Many Requests with a ``Retry-After`` header. See :mod:`smarter.apps.core.platform.api.throttling`.
 
     :type: Optional[str]
     :default: ``"120/minute"``
@@ -562,7 +562,7 @@ class SecuritySettings(BaseModel):
 
     Applies to Django REST Framework views and to the apis that a deployed LLMClient serves.
     A user who exceeds it receives HTTP 429 Too Many Requests with a ``Retry-After`` header.
-    See :mod:`smarter.lib.drf.throttling`.
+    See :mod:`smarter.apps.core.platform.api.throttling`.
 
     :type: Optional[str]
     :default: ``"600/minute"``

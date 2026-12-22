@@ -8,11 +8,11 @@ from typing import Optional, Type
 import yaml
 from django.http import HttpRequest
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.common.utils import mask_string
 from smarter.lib import json, logging
-from smarter.lib.drf.models import SmarterAuthToken
-from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import AbstractBroker
 from smarter.lib.manifest.broker.result import SAMBrokerCommandResult
 from smarter.lib.manifest.enum import (

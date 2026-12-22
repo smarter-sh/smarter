@@ -2,8 +2,8 @@
 
 import uuid
 
-from smarter.apps.guardrail.models import Guardrail
-from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.backoffice.guardrail.models import Guardrail
+from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.manifest.record_locator import (
     models_by_record_locator_prefix,
     parse_record_locator,

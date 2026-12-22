@@ -4,8 +4,13 @@ from unittest.mock import patch
 
 from django.apps import AppConfig, apps
 
-from smarter.apps.api.sam.apps import SAM_APPS, app_env_name, app_label, app_setting
-from smarter.apps.api.sam.tests.flags import disabled_sam_apps
+from smarter.apps.core.platform.sam.apps import (
+    SAM_APPS,
+    app_env_name,
+    app_label,
+    app_setting,
+)
+from smarter.apps.core.platform.sam.tests.flags import disabled_sam_apps
 from smarter.lib.django.apps import SmarterAppConfig
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -63,7 +68,9 @@ class TestSmarterAppConfig(SmarterTestBase):
             with self.assertLogs(SMARTER_APPS_MODULE, level="DEBUG") as logs:
                 app_config.ready()
         imported = [call.args[0] for call in import_module.call_args_list]
-        self.assertEqual(imported, ["smarter.apps.guardrail.receivers", "smarter.apps.guardrail.signals"])
+        self.assertEqual(
+            imported, ["smarter.apps.backoffice.guardrail.receivers", "smarter.apps.backoffice.guardrail.signals"]
+        )
         output = "\n".join(logs.output)
         self.assertIn("Smarter Guardrail app is", output)
         self.assertNotIn("NOT_READY", output)
@@ -89,6 +96,6 @@ class TestSmarterAppConfig(SmarterTestBase):
     def test_on_ready(self):
         """Test that the prompt app registers its journal sources, in on_ready()."""
         app_config = apps.get_app_config("prompt")
-        with patch("smarter.apps.prompt.journal.register") as register:
+        with patch("smarter.apps.backoffice.prompt.journal.register") as register:
             app_config.ready()
         register.assert_called_once_with()

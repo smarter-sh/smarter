@@ -1,7 +1,7 @@
 Signals
 =============
 
-.. automodule:: smarter.apps.api.signals
+.. automodule:: smarter.apps.core.platform.signals
    :members:
    :undoc-members:
    :show-inheritance:

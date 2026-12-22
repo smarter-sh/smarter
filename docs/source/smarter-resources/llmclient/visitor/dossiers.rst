@@ -1,32 +1,32 @@
 Dossiers
 ========
 
-.. automodule:: smarter.apps.visitor.dossiers
+.. automodule:: smarter.apps.backoffice.visitor.dossiers
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.dossiers.analysis
+.. automodule:: smarter.apps.backoffice.visitor.dossiers.analysis
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.dossiers.analyst
+.. automodule:: smarter.apps.backoffice.visitor.dossiers.analyst
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.dossiers.content
+.. automodule:: smarter.apps.backoffice.visitor.dossiers.content
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.dossiers.image_urls
+.. automodule:: smarter.apps.backoffice.visitor.dossiers.image_urls
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.dossiers.vocabulary
+.. automodule:: smarter.apps.backoffice.visitor.dossiers.vocabulary
     :members:
     :undoc-members:
     :show-inheritance:

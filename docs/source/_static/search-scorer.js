@@ -6,7 +6,7 @@
  * page about Extensions 58th.
  *
  * Here, a page whose title holds the words comes first, then the pages that contain them, and then the Python
- * objects. A search that looks like code, e.g. ExtensionToolkit or smarter.apps.llmtool, keeps the objects first.
+ * objects. A search that looks like code, e.g. ExtensionToolkit or smarter.apps.backoffice.llmtool, keeps the objects first.
  */
 var SmarterSearch = {
   // "smarter" is in almost every page, so it says nothing about which one is wanted.

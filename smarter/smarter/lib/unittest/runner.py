@@ -84,7 +84,7 @@ JUNIT_XML_ENVIRONMENT_VARIABLE = "SMARTER_TEST_JUNIT_XML"
 """The environment variable that names the file to write a JUnit XML report of the test results to."""
 SHARD_ENVIRONMENT_VARIABLE = "SMARTER_TEST_SHARD"
 """The environment variable that picks the part of the suite to run, as ``<shard>/<shards>``, e.g. ``2/8``."""
-IMAGE_URL_FETCH = "smarter.apps.llmclient.manifest.models.llmclient.styles.fetch"
+IMAGE_URL_FETCH = "smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles.fetch"
 """The ``fetch`` with which an LLMClient manifest's image urls are checked to be available, faked for the suite."""
 
 
@@ -190,14 +190,14 @@ def fake_image_url_fetch() -> mock._patch:
 
     An LLMClient manifest that a client sends, e.g. to apply, has each of its styles' image urls
     checked to be available (see
-    :func:`~smarter.apps.llmclient.manifest.models.llmclient.styles.validate_image_url_is_available`).
+    :func:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles.validate_image_url_is_available`).
     Unfaked, the test manifests' urls are requested from the real CDN, and a test fails whenever a
     request times out. Tests of the check itself patch ``fetch`` again, which takes precedence.
 
     :returns: The patch, not started.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.llmtool.plugin.safe_http import SafeResponse
+    from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeResponse
 
     def fetch(url: str, **kwargs) -> SafeResponse:
         return SafeResponse(url=url, status_code=200, headers={"content-type": "image/png"}, content=b"")
@@ -214,7 +214,7 @@ def purge_test_leftovers(when: str) -> None:
     :param when: ``before`` or ``after`` the suite, for the message.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.tests.cleanup import purge_test_artifacts
+    from smarter.apps.core.account.tests.cleanup import purge_test_artifacts
 
     try:
         report = purge_test_artifacts()
@@ -280,14 +280,14 @@ class SmarterTestRunner(DiscoverRunner):
 
         Django's adds ``testserver`` to ``ALLOWED_HOSTS``, as a plain list, which drops the hosts of the verified
         custom domains: they are put back, with
-        :class:`~smarter.apps.customdomain.allowed_hosts.SmarterAllowedHosts`, as in production.
+        :class:`~smarter.apps.core.customdomain.allowed_hosts.SmarterAllowedHosts`, as in production.
 
         :param kwargs: Passed to Django's ``setup_test_environment()``.
         """
         # pylint: disable=import-outside-toplevel
         from django.conf import settings
 
-        from smarter.apps.customdomain.allowed_hosts import SmarterAllowedHosts
+        from smarter.apps.core.customdomain.allowed_hosts import SmarterAllowedHosts
 
         super().setup_test_environment(**kwargs)
         settings.ALLOWED_HOSTS = SmarterAllowedHosts(settings.ALLOWED_HOSTS)
@@ -341,7 +341,7 @@ class SmarterTestRunner(DiscoverRunner):
 
         The tests share the dev database, without a transaction to roll back. Before the suite, the purge removes
         what an interrupted run left. After it, in a ``finally``, what this run left, however it ended. See
-        :mod:`smarter.apps.account.tests.cleanup`. While the suite runs, LLMClient manifests' image urls are
+        :mod:`smarter.apps.core.account.tests.cleanup`. While the suite runs, LLMClient manifests' image urls are
         not requested (see :func:`fake_image_url_fetch`).
 
         :param suite: The test suite to run.

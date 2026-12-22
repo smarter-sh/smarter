@@ -3,9 +3,9 @@
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from smarter.apps.account.models import Account, UserProfile
-from smarter.apps.account.serializers import UserMiniSerializer, UserSerializer
-from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.models import Account, UserProfile
+from smarter.apps.core.account.serializers import UserMiniSerializer, UserSerializer
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.django.serializers import related_rows
 
 

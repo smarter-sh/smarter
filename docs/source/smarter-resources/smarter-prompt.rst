@@ -4,11 +4,11 @@ Smarter Prompt
 Overview
 --------
 
-Smarter Prompt manages :py:class:`prompt sessions <smarter.apps.prompt.views.detailviews.prompt_workbench_view.SmarterPromptSession>` and the
+Smarter Prompt manages :py:class:`prompt sessions <smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view.SmarterPromptSession>` and the
 integration between the Smarter backend and the :doc:`ReactJS chat component <../smarter-framework/smarter-chat>`
 used to manage sessions in the Smarter Chat HTML integration, as well as in the :doc:`command-line interface (CLI) <../smarter-framework/smarter-cli>`.
 It is chiefly responsible for storing and retrieving
-:py:class:`prompt sessions <smarter.apps.prompt.models.Chat>` and messages in the
+:py:class:`prompt sessions <smarter.apps.backoffice.prompt.models.Chat>` and messages in the
 database, serving the :doc:`configuration object <prompt/example-config>` to the
 ReactJS chat component, handling REST API :doc:`prompt requests <prompt/example-request>`,
 serving :doc:`prompt responses <prompt/example-response>`, and orchestrating the
@@ -16,12 +16,12 @@ Smarter resources associated with a session, including :doc:`Account <smarter-ac
 :doc:`LLMClient <smarter-llmclient>`, and :doc:`Plugin <smarter-llmtool>`.
 
 Each prompt of a session saves its request, its response and the conversation's messages as a
-:py:class:`~smarter.apps.prompt.models.PromptHistory` row, and each tool or plugin that it used as a
-:py:class:`~smarter.apps.prompt.models.PromptToolCall` or
-:py:class:`~smarter.apps.prompt.models.PromptPluginUsage` row. Smarter keeps these rows for
+:py:class:`~smarter.apps.backoffice.prompt.models.PromptHistory` row, and each tool or plugin that it used as a
+:py:class:`~smarter.apps.backoffice.prompt.models.PromptToolCall` or
+:py:class:`~smarter.apps.backoffice.prompt.models.PromptPluginUsage` row. Smarter keeps these rows for
 ``SMARTER_PROMPT_HISTORY_MAX_AGE`` days, 90 by default
 (:py:attr:`smarter_settings.prompt_history_max_age <smarter.common.conf.settings.llm.LLMSettings.prompt_history_max_age>`).
-Celery Beat runs :py:func:`~smarter.apps.prompt.tasks.history.purge_prompt_history` once a day, which
+Celery Beat runs :py:func:`~smarter.apps.backoffice.prompt.tasks.history.purge_prompt_history` once a day, which
 deletes the older rows, then the sessions that are older than that and have none left. A session
 that is still in use keeps its recent prompts; one that has been idle for longer is deleted.
 

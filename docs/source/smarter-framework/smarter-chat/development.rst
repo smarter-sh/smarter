@@ -387,12 +387,12 @@ Using a new field of the configuration
 The api's types are not written by hand. They are generated from the contract's JSON Schema, which
 the backend generates from its Pydantic models (see :doc:`The Chat API Contract <api-contract>`):
 
-1. Declare the field in the backend's model, in :mod:`smarter.apps.prompt.contract.models` (for
+1. Declare the field in the backend's model, in :mod:`smarter.apps.backoffice.prompt.contract.models` (for
    example ``PromptChatApiLLMClient`` for ``llmclient.*``), optional unless every supported Smarter
    release sends it. If the public configuration must include it, add it to
    ``PUBLIC_LLMCLIENT_FIELDS`` too.
 2. Run ``make chat-contract``, from the Smarter repository's root. It regenerates the backend's
-   schema, ``smarter/smarter/apps/prompt/contract/chat-contract.schema.json``. Commit it together
+   schema, ``smarter/smarter/apps/backoffice/prompt/contract/chat-contract.schema.json``. Commit it together
    with the model.
 3. In smarter-console, ``make contracts`` copies the schema into the package's
    ``contract/chat-contract.schema.json``, and regenerates ``src/contract.gen.ts``. smarter-sh/automation's
@@ -408,7 +408,7 @@ Handling a new kind of progress event
 Nothing is required: the chat displays any ``progress`` event's ``message``. To treat a type
 specially, switch on ``event.type`` in ``SmarterChat``'s ``onProgress``, and add an example to
 ``progressEvents`` in ``src/mocks/fixtures.ts``. The types are listed in
-:py:class:`~smarter.apps.prompt.progress.PromptProgressEvents`.
+:py:class:`~smarter.apps.backoffice.prompt.progress.PromptProgressEvents`.
 
 Adding a Console tab
 ~~~~~~~~~~~~~~~~~~~~

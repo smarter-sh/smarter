@@ -138,7 +138,7 @@ services:
       - SERVICE_TYPE=worker
 
   # the tool worker (ADR-038), without a database, for the tests that send a tool call through
-  # Celery to it (smarter.apps.llmtool.runner.tests.test_remote). One process: a shard's tests send
+  # Celery to it (smarter.apps.backoffice.llmtool.runner.tests.test_remote). One process: a shard's tests send
   # their calls one at a time, and each prefork process costs about 0.4 GiB (with 4, it used 1.04 GiB,
   # and 11 shards ran Docker's VM out of memory).
   smarter-worker-tools:

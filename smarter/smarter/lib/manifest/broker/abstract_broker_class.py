@@ -35,39 +35,39 @@ from requests import PreparedRequest
 from rest_framework.request import Request
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.caching import (
+from smarter.apps.core.account.caching import (
     get_cached_admin_user_for_account,
     smarter_cached_objects,
 )
-from smarter.apps.account.models import (
+from smarter.apps.core.account.models import (
     Account,
     MetaDataWithOwnershipModel,
     User,
     UserProfile,
 )
-from smarter.apps.account.signals import cache_invalidate
-from smarter.apps.secret.models import Secret
-from smarter.common.api import SmarterApiVersions
-from smarter.common.exceptions import SmarterValueError
-from smarter.lib import json, logging
-from smarter.lib.annotation.const import ANNOTATION_SELECTOR_PARAM
-from smarter.lib.annotation.selectors import QuerySetType, filter_by_annotations
-from smarter.lib.django import waffle
-from smarter.lib.django.models import MetaDataModel
-from smarter.lib.django.models.utils import assign_changed_fields, tags_changed
-from smarter.lib.django.request import SmarterRequestMixin
-from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.journal.context import journal_resource
-from smarter.lib.journal.enum import (
+from smarter.apps.core.account.signals import cache_invalidate
+from smarter.apps.core.annotation.const import ANNOTATION_SELECTOR_PARAM
+from smarter.apps.core.annotation.selectors import QuerySetType, filter_by_annotations
+from smarter.apps.core.journal.context import journal_resource
+from smarter.apps.core.journal.enum import (
     SmarterJournalApiResponseErrorKeys,
     SmarterJournalApiResponseKeys,
     SmarterJournalCliCommands,
     SmarterJournalThings,
 )
-from smarter.lib.journal.http import (
+from smarter.apps.core.journal.http import (
     SmarterJournaledJsonErrorResponse,
     SmarterJournaledJsonResponse,
 )
+from smarter.apps.core.secret.models import Secret
+from smarter.common.api import SmarterApiVersions
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib import json, logging
+from smarter.lib.django import waffle
+from smarter.lib.django.models import MetaDataModel
+from smarter.lib.django.models.utils import assign_changed_fields, tags_changed
+from smarter.lib.django.request import SmarterRequestMixin
+from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.keys import unknown_keys
@@ -374,21 +374,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         # ----------------------------------------------------------------------
         # Resolve all initialization parameters to pass to the mixins.
         # ----------------------------------------------------------------------
-        # the request can also be a DRF Request or a PreparedRequest, which SmarterRequestMixin accepts
-        # although it annotates only HttpRequest. See params.
-        if not request:
-            request_types = (Request, HttpRequest, ASGIRequest, PreparedRequest)
-            found_request = first_arg_of_type(args, request_types)
-            request = cast(Optional[HttpRequest], found_request)
-        user = kwargs.pop("user", None)
-        if not user:
-            user = first_arg_of_type(args, User)
-        account = kwargs.pop("account", None)
-        if not account:
-            account = first_arg_of_type(args, Account)
-        user_profile = kwargs.pop("user_profile", None)
-        if not user_profile:
-            user_profile = first_arg_of_type(args, UserProfile)
+        request, user, account, user_profile = self._resolve_init_parameters(request, args, kwargs)
         SmarterRequestMixin.__init__(
             self, request=request, *args, user=user, account=account, user_profile=user_profile, **kwargs
         )
@@ -404,11 +390,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             self.manifest_setter(manifest)
 
         if not manifest and isinstance(file_path, str):
-            file_data = read_manifest_file(file_path)
-            self.manifest_data_setter(file_data)
-            file_metadata = self.manifest_metadata
-            if file_metadata:
-                self.name_cached_property_setter(file_metadata.get(SAMMetadataKeys.NAME.value))
+            self._init_manifest_from_file(file_path)
 
         # ----------------------------------------------------------------------
         # Fallback logic to initialize from the ORM, if we have a name and
@@ -417,17 +399,72 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         if not self._manifest and self._manifest_data is None:
             self.orm_meta_instance_setter()
 
-        if self._manifest:
-            self._validated = True
-        elif self.manifest_data is not None:
-            self._validated = True
-        else:
-            self._validated = bool(self._orm_instance)
+        self._validated = self._is_validated_after_init()
 
         # ----------------------------------------------------------------------
         # log initialization state.
         # ----------------------------------------------------------------------
         self.log_abstract_broker_state()
+
+    @staticmethod
+    def _resolve_init_parameters(
+        request: Optional[HttpRequest],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> tuple[Optional[HttpRequest], Optional[User], Optional[Account], Optional[UserProfile]]:
+        """
+        Find the request, user, account and user profile that :meth:`__init__` passes to the mixins.
+
+        Each one comes from its keyword argument, or else from the first positional argument of its type.
+        ``user``, ``account`` and ``user_profile`` are removed from ``kwargs``.
+
+        :param request: The request passed to :meth:`__init__`, or None.
+        :param args: The positional arguments passed to :meth:`__init__`.
+        :param kwargs: The keyword arguments passed to :meth:`__init__`, which this method changes.
+        :returns: A tuple of ``(request, user, account, user_profile)``, each of which may be None.
+        """
+        # the request can also be a DRF Request or a PreparedRequest, which SmarterRequestMixin accepts
+        # although it annotates only HttpRequest. See params.
+        if not request:
+            request_types = (Request, HttpRequest, ASGIRequest, PreparedRequest)
+            found_request = first_arg_of_type(args, request_types)
+            request = cast(Optional[HttpRequest], found_request)
+        user = kwargs.pop("user", None)
+        if not user:
+            user = first_arg_of_type(args, User)
+        account = kwargs.pop("account", None)
+        if not account:
+            account = first_arg_of_type(args, Account)
+        user_profile = kwargs.pop("user_profile", None)
+        if not user_profile:
+            user_profile = first_arg_of_type(args, UserProfile)
+        return request, user, account, user_profile
+
+    def _init_manifest_from_file(self, file_path: str) -> None:
+        """
+        Read a manifest file into the client's manifest data, and take the broker's name from its metadata.
+
+        :param file_path: The path of the manifest file.
+        :returns: None
+        """
+        file_data = read_manifest_file(file_path)
+        self.manifest_data_setter(file_data)
+        file_metadata = self.manifest_metadata
+        if file_metadata:
+            self.name_cached_property_setter(file_metadata.get(SAMMetadataKeys.NAME.value))
+
+    def _is_validated_after_init(self) -> bool:
+        """
+        Return whether :meth:`__init__` found something to work with.
+
+        :returns: True if the broker has a manifest, the client's manifest data or an ORM instance.
+        """
+        if self._manifest:
+            return True
+        if self.manifest_data is not None:
+            return True
+        has_orm_instance = bool(self._orm_instance)
+        return has_orm_instance
 
     def __str__(self) -> str:
         """
@@ -514,12 +551,8 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         # ---------------------------------------------------------------------
         # there are five possible ways for us to be ready.
         # ---------------------------------------------------------------------
-        if self.request and "example-manifest" in self.request.path:
-            # 1.) if the request path indicates this is an example-manifest operation
-            self._is_ready_abstract_broker = True
-            return self._is_ready_abstract_broker
-        if self.request and "json-schema" in self.request.path:
-            # 2.) if the request path indicates this is a json-schema operation
+        if self._is_example_manifest_or_json_schema_request():
+            # 1.) and 2.) the request path indicates an example-manifest or a json-schema operation
             self._is_ready_abstract_broker = True
             return self._is_ready_abstract_broker
         if bool(self._manifest):
@@ -538,6 +571,30 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         # ---------------------------------------------------------------------
         # log every reason why we are not ready.
         # ---------------------------------------------------------------------
+        self._log_why_abstract_broker_is_not_ready()
+
+        return self._is_ready_abstract_broker
+
+    def _is_example_manifest_or_json_schema_request(self) -> bool:
+        """
+        Return whether the request path is for an example manifest or a JSON schema, for :attr:`is_ready_abstract_broker`.
+
+        :return: True if the request path contains ``example-manifest`` or ``json-schema``.
+        """
+        if self.request and "example-manifest" in self.request.path:
+            # 1.) if the request path indicates this is an example-manifest operation
+            return True
+        if self.request and "json-schema" in self.request.path:
+            # 2.) if the request path indicates this is a json-schema operation
+            return True
+        return False
+
+    def _log_why_abstract_broker_is_not_ready(self) -> None:
+        """
+        Log, at DEBUG, every reason why the AbstractBroker is not ready, for :attr:`is_ready_abstract_broker`.
+
+        :return: None
+        """
         if not self._name:
             logger.debug(
                 "Broker name is not set. Cannot process broker.",
@@ -554,8 +611,6 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             logger.debug(
                 "returning false because there is no manifest data.",
             )
-
-        return self._is_ready_abstract_broker
 
     @property
     def abstract_broker_ready_state(self) -> str:
@@ -762,7 +817,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         Return the ``sharing`` field to save for the manifest's ``spec.sharing``.
 
         A manifest that leaves it out means the default, which is private, whatever the resource's sharing was:
-        see :meth:`~smarter.apps.account.models.MetaDataWithOwnershipModel.default_sharing`.
+        see :meth:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel.default_sharing`.
 
         :returns: ``{"sharing": <value>}``, or an empty dict for a kind that can't be shared, e.g. an Account.
         """
@@ -1012,7 +1067,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     For most kinds it is the same model as :attr:`ORMModelClass`; a plugin's is its ``PluginMeta``. It is a class
     attribute, rather than a property, so that code can read it from the broker class without building a broker:
-    :meth:`smarter.apps.api.v1.cli.brokers.Brokers.owned_models` reads every kind's from the registry.
+    :meth:`smarter.apps.backoffice.api.v1.cli.brokers.Brokers.owned_models` reads every kind's from the registry.
     """
 
     @property
@@ -1475,7 +1530,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         A resource uses another when it refers to it, by name in its manifest or by a foreign key,
         e.g. an LLMClient uses the Guardrails in its ``spec.guardrails``, and an SqlConnection uses
         the Secret of its password. Each edge here is the same edge that the other kind's
-        :meth:`dependents` lists, seen from this end. :func:`smarter.apps.dashboard.dependency_tree.dependency_tree` follows them, recursively.
+        :meth:`dependents` lists, seen from this end. :func:`smarter.apps.backoffice.dashboard.dependency_tree.dependency_tree` follows them, recursively.
 
         A kind of resource that uses no others returns an empty list.
 
@@ -1499,7 +1554,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     def dependency_tree_instance(self) -> Optional[models.Model]:
         """The Django ORM instance that is the root of the resource's dependency tree, and that :meth:`references` takes.
 
-        :func:`smarter.apps.dashboard.dependency_tree.dependency_tree` builds the tree from it.
+        :func:`smarter.apps.backoffice.dashboard.dependency_tree.dependency_tree` builds the tree from it.
 
         It is :attr:`orm_instance`, unless a broker's ORM instance is not the row that the other kinds
         refer to, e.g. a plugin's, whose rows are referred to by their PluginMeta.
@@ -1545,7 +1600,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :raises SAMBrokerInternalError: If no broker is registered for ``kind``.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.api.v1.cli.brokers import Brokers
+        from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 
         broker_class = Brokers.get_broker(kind)
         if broker_class is None:
@@ -1631,7 +1686,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         .. seealso::
 
-            :meth:`~smarter.apps.account.models.metadata_with_ownership.SmarterQuerySetWithPermissions.with_ownership_permission_for`
+            :meth:`~smarter.apps.core.account.models.metadata_with_ownership.SmarterQuerySetWithPermissions.with_ownership_permission_for`
         """
         if instance is None:
             return
@@ -1913,60 +1968,83 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             pass
 
         if not secret:
-            if not value:
-                raise SAMBrokerNotFoundError(
-                    message=f"Secret {name} not found, and no value was provided to create it.",
-                    thing=self.thing,
-                    command=SmarterJournalCliCommands.GET,
-                )
-
-            if not user_profile:
-                raise SAMBrokerError(
-                    message=f"Secret {name} not found and no user_profile was provided provided. Cannot create secret.",
-                    thing=self.thing,
-                    command=SmarterJournalCliCommands.GET,
-                )
-
-            if not description:
-                description = f"[auto generated] Secret {name} for {user_profile}"
-
-            try:
-                encrypted_value = Secret.encrypt(value)
-                secret = Secret.objects.create(
-                    user_profile=user_profile,
-                    name=name,
-                    description=description,
-                    encrypted_value=encrypted_value,
-                    expires_at=expiration,
-                )
-            except IntegrityError as ie:
-                logger.error(
-                    "IntegrityError creating Secret %s for user %s: %s",
-                    name,
-                    user_profile,
-                    ie,
-                )
-                raise SAMBrokerError(
-                    message=f"Failed to create Secret {name} for user {user_profile}: {ie}",
-                    thing=self.thing,
-                ) from ie
-            except Exception as create_exception:
-                logger.error(
-                    "Exception creating Secret %s for user %s: %s",
-                    name,
-                    user_profile,
-                    create_exception,
-                )
-                raise SAMBrokerError(
-                    message=f"Failed to create Secret {name} for user {user_profile}: {create_exception}",
-                    thing=self.thing,
-                ) from create_exception
+            secret = self._create_secret(user_profile, name, value, description, expiration)
 
         if not secret:
             raise SAMBrokerError(
                 message=f"Failed to create or retrieve {Secret.__name__} {name}",
                 thing=self.thing,
             )
+        return secret
+
+    def _create_secret(
+        self,
+        user_profile: UserProfile,
+        name: str,
+        value: Optional[str],
+        description: Optional[str],
+        expiration: Optional[datetime],
+    ) -> Secret:
+        """
+        Create a Smarter Secret that :meth:`get_or_create_secret` didn't find.
+
+        :param user_profile: The UserProfile to associate the secret with.
+        :param name: The name of the secret.
+        :param value: The value of the secret.
+        :param description: A description of the secret. Without one, a description is generated.
+        :param expiration: The expiration date of the secret.
+        :return: The created Secret object.
+        :raises SAMBrokerNotFoundError: If no value was given to create the Secret.
+        :raises SAMBrokerError: If no user profile was given to own the Secret, or the database refused it.
+        """
+        if not value:
+            raise SAMBrokerNotFoundError(
+                message=f"Secret {name} not found, and no value was provided to create it.",
+                thing=self.thing,
+                command=SmarterJournalCliCommands.GET,
+            )
+
+        if not user_profile:
+            raise SAMBrokerError(
+                message=f"Secret {name} not found and no user_profile was provided provided. Cannot create secret.",
+                thing=self.thing,
+                command=SmarterJournalCliCommands.GET,
+            )
+
+        if not description:
+            description = f"[auto generated] Secret {name} for {user_profile}"
+
+        try:
+            encrypted_value = Secret.encrypt(value)
+            secret = Secret.objects.create(
+                user_profile=user_profile,
+                name=name,
+                description=description,
+                encrypted_value=encrypted_value,
+                expires_at=expiration,
+            )
+        except IntegrityError as ie:
+            logger.error(
+                "IntegrityError creating Secret %s for user %s: %s",
+                name,
+                user_profile,
+                ie,
+            )
+            raise SAMBrokerError(
+                message=f"Failed to create Secret {name} for user {user_profile}: {ie}",
+                thing=self.thing,
+            ) from ie
+        except Exception as create_exception:
+            logger.error(
+                "Exception creating Secret %s for user %s: %s",
+                name,
+                user_profile,
+                create_exception,
+            )
+            raise SAMBrokerError(
+                message=f"Failed to create Secret {name} for user {user_profile}: {create_exception}",
+                thing=self.thing,
+            ) from create_exception
         return secret
 
     ###########################################################################
@@ -2040,7 +2118,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         """
         # imported here, as the api's Brokers are above, so that importing this module doesn't load the api app.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.api.v1.contract.models import CliApiLogs
+        from smarter.apps.backoffice.api.v1.contract.models import CliApiLogs
 
         command = SmarterJournalCliCommands.LOGS
         data = CliApiLogs(logs=logs).model_dump()
@@ -2271,11 +2349,11 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         The selector is the ``annotation`` query parameter, which may be repeated, e.g.
         ``?annotation=acme.com/crm-account-id=A-10042&annotation=!acme.com/archived``. Every
-        requirement must match. See :mod:`smarter.lib.annotation.selectors`.
+        requirement must match. See :mod:`smarter.apps.core.annotation.selectors`.
 
         :param queryset: The resources that the requester may read.
         :param kwargs: The ``get`` command's keyword arguments, which hold the query parameters.
-        :raises smarter.lib.annotation.validation.SmarterAnnotationError: If the selector is invalid, which is a 400.
+        :raises smarter.apps.core.annotation.validation.SmarterAnnotationError: If the selector is invalid, which is a 400.
         :returns: The resources that match the selector.
         """
         return filter_by_annotations(queryset, kwargs.get(ANNOTATION_SELECTOR_PARAM))

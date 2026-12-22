@@ -1,7 +1,7 @@
 Cluster Snapshot
 ================
 
-.. automodule:: smarter.apps.mcpserver.services.status.cluster
+.. automodule:: smarter.apps.backoffice.mcpserver.services.status.cluster
     :members:
     :undoc-members:
     :show-inheritance:

@@ -1,9 +1,9 @@
 """
 The requests of a usage report: journal entries, and who may see them.
 
-Every request that a usage report counts is a :class:`~smarter.lib.journal.models.SAMJournal` entry, which records who
+Every request that a usage report counts is a :class:`~smarter.apps.core.journal.models.SAMJournal` entry, which records who
 sent it, with which Smarter API key, to which resource, and how it ended. The Proxy's reports
-(:mod:`smarter.apps.proxy.reports.usage`) and the resource reports (:mod:`smarter.lib.reports.engine.usage`) filter, count
+(:mod:`smarter.apps.backoffice.proxy.reports.usage`) and the resource reports (:mod:`smarter.lib.reports.engine.usage`) filter, count
 and page through them with these helpers. Who sees which entries follows :func:`~smarter.lib.reports.scope.usage_scope`.
 
 A history is paged with a keyset, not an offset: the cursor of a page is the time and key of its last request, and
@@ -25,16 +25,19 @@ from django.db.models import (
     QuerySet,
 )
 
-from smarter.apps.account.models import UserProfile
-from smarter.apps.account.reports.charges import (
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.reports.charges import (
     api_key_filter_locator,
     api_key_id,
     api_key_locator,
 )
-from smarter.lib.drf.models import SmarterAuthToken
-from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
-from smarter.lib.journal.models import SAMJournal
-from smarter.lib.journal.retention import retention_cutoff
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.journal.enum import (
+    SmarterJournalCliCommands,
+    SmarterJournalThings,
+)
+from smarter.apps.core.journal.models import SAMJournal
+from smarter.apps.core.journal.retention import retention_cutoff
 from smarter.lib.reports.contract import NO_API_KEY, Granularity, UsageScope
 from smarter.lib.reports.periods import UsageQueryError, as_date, report_range
 from smarter.lib.typing import SmarterDictType

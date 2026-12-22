@@ -6,8 +6,8 @@ packages that a platform administrator installs at run time, and that every LLMC
 platform can then use. Students learn from the official `weather Extension
 <https://github.com/smarter-sh/smarter-extension-weather>`__, which implements the ``get_weather``
 tool of OpenAI's function calling guide for real, and from the open source framework that runs it,
-`apps/llmtool/extension/
-<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__.
+`apps/backoffice/llmtool/extension/
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__.
 During the day they trace a tool call through the platform, write an Extension of their own with a
 Pydantic arguments model, test it without the platform, and package and install it. See
 :doc:`../course-formats` for the standard bootcamp day, the grading scale and the course policies,
@@ -384,7 +384,7 @@ Recommended Texts
   a new Extension from the official `template
   <https://github.com/smarter-sh/smarter-extension-cookiecutter>`__, for the capstone.
 - **In the repository:** :doc:`/smarter-framework/extensions/developer-guide`, `protocol.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/protocol.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/protocol.py>`__
   and the `weather Extension <https://github.com/smarter-sh/smarter-extension-weather>`__.
 
 Further Study

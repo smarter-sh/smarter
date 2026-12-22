@@ -5,7 +5,7 @@ Usage::
 
     python3 -I scripts/run_test_shards.py                          # as many shards as Docker has room for
     python3 -I scripts/run_test_shards.py --shards 4
-    python3 -I scripts/run_test_shards.py --labels smarter.apps.account.tests.test_activation   # one shard
+    python3 -I scripts/run_test_shards.py --labels smarter.apps.core.account.tests.test_activation   # one shard
     python3 -I scripts/run_test_shards.py --keep                   # leave the stacks running afterwards
 
 ``make docker-test`` runs it (``SHARDS=<n>`` to choose the number, ``LABELS=<dotted paths>`` for part of the suite). CI splits the suite the same way, eight shards on eight runners

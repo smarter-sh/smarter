@@ -2,7 +2,7 @@ SmarterJournaledJsonResponse
 ========================================
 
 
-.. autoclass:: smarter.lib.journal.http.SmarterJournaledJsonResponse
+.. autoclass:: smarter.apps.core.journal.http.SmarterJournaledJsonResponse
    :members:
    :undoc-members:
    :show-inheritance:

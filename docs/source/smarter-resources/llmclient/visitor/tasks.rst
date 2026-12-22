@@ -1,17 +1,17 @@
 Celery Tasks
 ============
 
-.. automodule:: smarter.apps.visitor.tasks
+.. automodule:: smarter.apps.backoffice.visitor.tasks
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.tasks.profiles
+.. automodule:: smarter.apps.backoffice.visitor.tasks.profiles
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.visitor.tasks.queue
+.. automodule:: smarter.apps.backoffice.visitor.tasks.queue
     :members:
     :undoc-members:
     :show-inheritance:

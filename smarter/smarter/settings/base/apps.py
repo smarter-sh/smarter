@@ -27,33 +27,35 @@ INSTALLED_APPS = [
     "storages",
     # smarter apps
     # -------------------------------
-    "smarter.lib.annotation",
-    "smarter.lib.drf",
-    "smarter.lib.journal",
-    "smarter.apps.account",
-    "smarter.apps.api",
-    "smarter.apps.catalog",
-    "smarter.apps.connection",
-    "smarter.apps.customdomain",
-    "smarter.apps.dashboard",
-    "smarter.apps.docs",
-    "smarter.apps.doodle",
-    "smarter.apps.guardrail",
-    "smarter.apps.infrastructure",
-    "smarter.apps.interview",
-    "smarter.apps.llmclient",
-    "smarter.apps.llmhost",
-    "smarter.apps.mcpclient",
-    "smarter.apps.mcpserver",
-    "smarter.apps.orchestrator",
-    "smarter.apps.llmtool",
-    "smarter.apps.prompt",
-    "smarter.apps.provider",
-    "smarter.apps.proxy",
-    "smarter.apps.secret",
-    "smarter.apps.vectorsearch",
-    "smarter.apps.vectorstore",
-    "smarter.apps.visitor",
+    "smarter.apps.core.annotation",
+    "smarter.apps.core.drf",
+    "smarter.apps.core.journal",
+    "smarter.apps.core.platform",
+    "smarter.apps.core.account",
+    "smarter.apps.core.customdomain",
+    "smarter.apps.core.docs",
+    "smarter.apps.core.infrastructure",
+    "smarter.apps.core.secret",
+    "smarter.apps.backoffice.api",
+    "smarter.apps.backoffice.connection",
+    "smarter.apps.backoffice.dashboard",
+    "smarter.apps.backoffice.guardrail",
+    "smarter.apps.backoffice.llmhost",
+    "smarter.apps.backoffice.llmtool",
+    "smarter.apps.backoffice.mcpclient",
+    "smarter.apps.backoffice.mcpserver",
+    "smarter.apps.backoffice.orchestrator",
+    "smarter.apps.backoffice.prompt",
+    "smarter.apps.backoffice.provider",
+    "smarter.apps.backoffice.proxy",
+    "smarter.apps.backoffice.vectorsearch",
+    "smarter.apps.backoffice.vectorstore",
+    "smarter.apps.backoffice.visitor",
+    "smarter.apps.frontoffice.catalog",
+    "smarter.apps.frontoffice.doodle",
+    "smarter.apps.frontoffice.interview",
+    "smarter.apps.frontoffice.llmclient",
+    "smarter.apps.frontoffice.platform_admin",
     # 3rd party apps
     # -------------------------------
     "rest_framework",
@@ -68,7 +70,7 @@ MIDDLEWARE = [
     # notes when the request started, for its journal entry's duration. It is first, so that the time
     # includes the rest of the middleware.
     # -------------------------------
-    "smarter.lib.journal.middleware.SmarterRequestTimerMiddleware",
+    "smarter.apps.core.journal.middleware.SmarterRequestTimerMiddleware",
     #
     # this is a diagnostic middleware used for local development and testing.
     # It enforces the return type of all middleware in the request chain.
@@ -84,7 +86,7 @@ MIDDLEWARE = [
     # after django-hosts, which sets the urlconf, and before the security middleware, which accepts
     # the host because this middleware found its Proxy.
     # -------------------------------
-    "smarter.apps.proxy.middleware.SmarterProxyCustomHostMiddleware",
+    "smarter.apps.backoffice.proxy.middleware.SmarterProxyCustomHostMiddleware",
     #
     # replaces django.middleware.security.SecurityMiddleware: rejects, with a 400, a request for a
     # host that Smarter doesn't serve (smarter_settings.allowed_hosts, or a deployed llmclient's
@@ -92,7 +94,7 @@ MIDDLEWARE = [
     # request for a bad host, mostly bots, is rejected before the session, authentication and
     # profile middleware query the database. It doesn't need request.user.
     # -------------------------------
-    "smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware",
+    "smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware",
     #
     # refuses, with a 403, a request from the internet for the platform or api host that didn't come
     # through CloudFront, when CloudFront and AWS WAF front them (platform_edge_origin_secrets, issue
@@ -123,25 +125,25 @@ MIDDLEWARE = [
     #
     # replaces django.middleware.locale.LocaleMiddleware. It activates the
     # web console's language for each request, from the language cookie
-    # (set by smarter.apps.account.console.language.set_language), or else, for a
+    # (set by smarter.apps.core.account.console.language.set_language), or else, for a
     # signed-in user, the language they last chose, or else the browser's
     # Accept-Language header. It must come after AuthenticationMiddleware,
     # whose request.user it reads, and before CommonMiddleware.
     # -------------------------------
-    "smarter.apps.account.console.middleware.SmarterLocaleMiddleware",
+    "smarter.apps.core.account.console.middleware.SmarterLocaleMiddleware",
     #
     # replaces rest_framework.authentication.TokenAuthentication
     # for api-key token authentication. Adds waffle-switched enable,
     # and Django signals for logging context. This should be placed
     # near and after AuthenticationMiddleware
     # -------------------------------
-    "smarter.lib.drf.middleware.SmarterTokenAuthenticationMiddleware",
+    "smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware",
     #
     # applies the UserProfile that a user with more than one chose in the
     # user menu, for the length of each request. It must come after
-    # SessionMiddleware. See smarter.apps.account.console.profile_selection.
+    # SessionMiddleware. See smarter.apps.core.account.console.profile_selection.
     # -------------------------------
-    "smarter.apps.account.console.middleware.SmarterUserProfileSelectionMiddleware",
+    "smarter.apps.core.account.console.middleware.SmarterUserProfileSelectionMiddleware",
     #
     #
     "waffle.middleware.WaffleMiddleware",
@@ -180,7 +182,7 @@ MIDDLEWARE = [
     # -------------------------------
     # to handle 'already associated error from python social auth'
     # -------------------------------
-    "smarter.apps.account.auth.pipeline.SmarterSocialAuthExceptionMiddleware",
+    "smarter.apps.core.account.auth.pipeline.SmarterSocialAuthExceptionMiddleware",
     #
     #
     ###########################################################################
@@ -228,11 +230,11 @@ TEMPLATES: list[SmarterDictType] = [
                 "django.template.context_processors.csp",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "smarter.apps.account.console.context_processors.base",
-                "smarter.apps.dashboard.context_processors.branding",
-                "smarter.apps.dashboard.context_processors.static_version",
-                "smarter.apps.dashboard.context_processors.base",
-                "smarter.apps.dashboard.context_processors.footer",
+                "smarter.apps.core.account.console.context_processors.base",
+                "smarter.apps.core.platform.context_processors.branding",
+                "smarter.apps.backoffice.dashboard.context_processors.static_version",
+                "smarter.apps.backoffice.dashboard.context_processors.base",
+                "smarter.apps.backoffice.dashboard.context_processors.footer",
             ],
         },
     },
