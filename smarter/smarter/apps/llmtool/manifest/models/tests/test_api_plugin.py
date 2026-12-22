@@ -374,19 +374,19 @@ class TestSAMApiPlugin(TestSAMBrokerBaseClass):
                 spec=SAMApiPluginSpec(**self.manifest_spec),
             )
 
-    def test_empty_parameters(self):
-        """Test that empty parameters list is valid if allowed by spec."""
-        manifest_spec = dict(self.manifest_spec)
-        if "apiData" in manifest_spec:
+    def test_parameters_are_required(self):
+        """Test that an ApiPlugin passes at least one parameter to its API: none, null and an empty list are refused."""
+        for case in ("missing", "null", "empty"):
+            manifest_spec = dict(self.manifest_spec)
             manifest_spec["apiData"] = dict(manifest_spec["apiData"])
-            manifest_spec["apiData"]["parameters"] = []
-        model = SAMApiPlugin(
-            apiVersion=self.manifest_data["apiVersion"],
-            kind=self.manifest_data["kind"],
-            metadata=SAMPluginCommonMetadata(**self.manifest_metadata),
-            spec=SAMApiPluginSpec(**manifest_spec),
-        )
-        self.assertEqual(model.spec.apiData.parameters, [])
+            if case == "missing":
+                manifest_spec["apiData"].pop("parameters", None)
+            if case == "null":
+                manifest_spec["apiData"]["parameters"] = None
+            if case == "empty":
+                manifest_spec["apiData"]["parameters"] = []
+            with self.subTest(case=case), self.assertRaises(PydanticValidationError):
+                SAMApiPluginSpec(**manifest_spec)
 
     def test_parameter_missing_required_field(self):
         """Test that parameter missing required field raises ValidationError."""
@@ -433,7 +433,10 @@ class TestSAMApiPlugin(TestSAMBrokerBaseClass):
         self.assertIn("SAMApiPlugin", str(model))
 
     def test_apidata_parameters_various_cases(self):
-        """Test parameters: present, None, empty, wrong type, invalid Parameter."""
+        """Test parameters: present, None, empty, wrong type, invalid Parameter.
+
+        Only a list of parameters is valid.
+        """
         manifest_spec = dict(self.manifest_spec)
         if "apiData" in manifest_spec:
             manifest_spec["apiData"] = dict(manifest_spec["apiData"])
@@ -453,25 +456,12 @@ class TestSAMApiPlugin(TestSAMBrokerBaseClass):
             )
             self.assertIsInstance(model.spec.apiData.parameters, list)
 
-            # None
-            manifest_spec["apiData"]["parameters"] = None
-            model = SAMApiPlugin(
-                apiVersion=self.manifest_data["apiVersion"],
-                kind=self.manifest_data["kind"],
-                metadata=SAMPluginCommonMetadata(**self.manifest_metadata),
-                spec=SAMApiPluginSpec(**manifest_spec),
-            )
-            self.assertIsNone(model.spec.apiData.parameters)
-
-            # Empty list
-            manifest_spec["apiData"]["parameters"] = []
-            model = SAMApiPlugin(
-                apiVersion=self.manifest_data["apiVersion"],
-                kind=self.manifest_data["kind"],
-                metadata=SAMPluginCommonMetadata(**self.manifest_metadata),
-                spec=SAMApiPluginSpec(**manifest_spec),
-            )
-            self.assertEqual(model.spec.apiData.parameters, [])
+            # None and an empty list: an ApiPlugin passes at least one parameter.
+            refused: list[Optional[list[dict]]] = [None, []]
+            for parameters in refused:
+                manifest_spec["apiData"]["parameters"] = parameters
+                with self.assertRaises(PydanticValidationError):
+                    SAMApiPluginSpec(**manifest_spec)
 
             # Wrong type
             manifest_spec["apiData"]["parameters"] = "notalist"

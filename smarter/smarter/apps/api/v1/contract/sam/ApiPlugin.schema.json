@@ -65,20 +65,13 @@
           "type": "string"
         },
         "parameters": {
-          "anyOf": [
-            {
-              "items": {
-                "$ref": "#/$defs/Parameter"
-              },
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "A JSON dict containing parameter names and data types. Example: {'city': {'type': 'string', 'description': 'City name'}}",
-          "title": "Parameters"
+          "description": "The values that the LLM passes to the API, at least one: each one's name, data type and description. Example: [{'name': 'city', 'type': 'string', 'description': 'City name', 'required': true}]",
+          "items": {
+            "$ref": "#/$defs/Parameter"
+          },
+          "minItems": 1,
+          "title": "Parameters",
+          "type": "array"
         },
         "testValues": {
           "anyOf": [
@@ -114,7 +107,8 @@
         }
       },
       "required": [
-        "endpoint"
+        "endpoint",
+        "parameters"
       ],
       "title": "ApiData",
       "type": "object"

@@ -7,16 +7,16 @@ A Plugin that uses a remote REST API server to retrieve its return data.
 
     1. Smarter Secret: The authentication credential for the remote API connection.
     2. Smarter API Connection: The complete connection configuration to the remote REST API server (base url, authentication method, api key, timeout, proxy, etc.).
-    3. Smarter API Plugin: The plugin that defines the API endpoint, HTTP method, headers, body and parameters to send to the remote REST API server.
+    3. Smarter API Plugin: The plugin that defines the API endpoint, HTTP method, headers, body and parameters to send to the remote REST API server. It declares at least one parameter, a value that the LLM passes to the API.
     4. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the API Plugin.
 
 The Stackademy example project's API Plugin is built from these four resources. Their manifests are in
 the `smarter-sh/stackademy <https://github.com/smarter-sh/stackademy>`__ repository:
 
-- `secrets/stackademy-catalog-api-key.yaml <https://github.com/smarter-sh/stackademy/blob/main/secrets/stackademy-catalog-api-key.yaml>`__
-- `connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/connections/api/stackademy-catalog-api.yaml.tpl>`__
-- `plugins/api/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/plugins/api/stackademy-api.yaml>`__
-- `llm-clients/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/llm-clients/stackademy-api.yaml>`__
+- `data/manifests/website/secrets/stackademy-catalog-api-key.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/secrets/stackademy-catalog-api-key.yaml>`__
+- `data/manifests/website/connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/connections/api/stackademy-catalog-api.yaml.tpl>`__
+- `data/manifests/website/plugins/api/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/api/stackademy-api.yaml>`__
+- `data/manifests/website/llm-clients/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/llm-clients/stackademy-api.yaml>`__
 """
 
 import re

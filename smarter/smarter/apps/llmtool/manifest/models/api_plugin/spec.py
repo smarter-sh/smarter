@@ -59,9 +59,13 @@ class ApiData(SmarterBasePydanticModel):
         default=None,
         description="Any valid JSON object containing the body of the API request, if applicable.",
     )
-    parameters: Optional[List[Parameter]] = Field(
-        default=None,
-        description="A JSON dict containing parameter names and data types. Example: {'city': {'type': 'string', 'description': 'City name'}}",
+    parameters: List[Parameter] = Field(
+        ...,
+        min_length=1,
+        description=(
+            "The values that the LLM passes to the API, at least one: each one's name, data type and description. "
+            "Example: [{'name': 'city', 'type': 'string', 'description': 'City name', 'required': true}]"
+        ),
     )
     testValues: Optional[List[TestValue]] = Field(
         default=None,
