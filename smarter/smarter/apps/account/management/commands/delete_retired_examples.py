@@ -18,6 +18,7 @@ from typing import Optional, Type
 from django.core.management.base import CommandError
 
 from smarter.apps.account.models import MetaDataWithOwnershipModel, User, UserProfile
+from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
@@ -45,6 +46,14 @@ RETIRED_EXAMPLES: tuple[RetiredExample, ...] = (
         reason=(
             "the MCPServer stopped serving the archived smarter-chat repository in v0.36.0, "
             "so its endpoint /api/v1/mcp/smarter-project/smarter-chat/ answers 404."
+        ),
+    ),
+    RetiredExample(
+        model=PluginMeta,
+        name="office_hours_calendar",
+        reason=(
+            "the office_hours LLMClient moved to the Stackademy repository, where it looks up its instructors' "
+            "office hours in Stackademy's database with the stackademy_office_hours SqlPlugin."
         ),
     ),
 )

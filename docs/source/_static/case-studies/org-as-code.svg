@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-label="Exhibit: the organization, declared in a git repository">
 <title>Exhibit: the organization, declared in a git repository</title>
-<defs><linearGradient id="dk-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1C24"/><stop offset="1" stop-color="#24203A"/></linearGradient><radialGradient id="dk-orange" cx="0.04" cy="1.12" r="0.62"><stop offset="0" stop-color="#EA580C" stop-opacity="0.32"/><stop offset="0.55" stop-color="#EA580C" stop-opacity="0.08"/><stop offset="1" stop-color="#EA580C" stop-opacity="0"/></radialGradient><radialGradient id="dk-purple" cx="0.98" cy="-0.06" r="0.5"><stop offset="0" stop-color="#7239EA" stop-opacity="0.3"/><stop offset="1" stop-color="#7239EA" stop-opacity="0"/></radialGradient><marker id="dk-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F59E0B"/></marker><marker id="dk-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3DD68C"/></marker></defs>
+<defs><linearGradient id="dk-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1C24"/><stop offset="1" stop-color="#24203A"/></linearGradient><radialGradient id="dk-orange" cx="0.04" cy="1.12" r="0.62"><stop offset="0" stop-color="#EA580C" stop-opacity="0.32"/><stop offset="0.55" stop-color="#EA580C" stop-opacity="0.08"/><stop offset="1" stop-color="#EA580C" stop-opacity="0"/></radialGradient><radialGradient id="dk-purple" cx="0.98" cy="-0.06" r="0.5"><stop offset="0" stop-color="#7239EA" stop-opacity="0.3"/><stop offset="1" stop-color="#7239EA" stop-opacity="0"/></radialGradient><marker id="dk-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F59E0B"/></marker><marker id="dk-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3DD68C"/></marker><marker id="dk-arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A78BFA"/></marker></defs>
 <rect width="1200" height="700" rx="24" fill="url(#dk-bg)"/>
 <rect width="1200" height="700" rx="24" fill="url(#dk-orange)"/>
 <rect width="1200" height="700" rx="24" fill="url(#dk-purple)"/>
@@ -8,36 +8,38 @@
 <text x="88" y="59" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#4FA3FF" text-anchor="start">Organizing for AI</text>
 <text x="48" y="116" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="46" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-1.2">The whole organization is one git repository.</text>
 <text x="50" y="154" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">It holds the accounts, the people and every department's resources. owners.yaml says who applies each folder.</text>
-<rect x="50" y="200" width="405" height="430" rx="18" fill="#14151B" stroke="rgba(255,255,255,0.09)"/>
+<rect x="50" y="200" width="425" height="430" rx="18" fill="#14151B" stroke="rgba(255,255,255,0.09)"/>
 <circle cx="74" cy="224" r="5.5" fill="#4A4D59"/>
 <circle cx="92" cy="224" r="5.5" fill="#4A4D59"/>
 <circle cx="110" cy="224" r="5.5" fill="#4A4D59"/>
 <text x="140" y="229" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#8D8FA0" text-anchor="start">smarter-sh/stackademy</text>
-<line x1="50" y1="248" x2="455" y2="248" stroke="rgba(255,255,255,0.09)"/>
-<text x="72" y="284" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">org/accounts/</text>
-<text x="282" y="284" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">6 Account manifests</text>
-<text x="72" y="315" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">org/users/</text>
-<text x="282" y="315" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">10 User manifests</text>
-<text x="72" y="346" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#F59E0B" text-anchor="start">owners.yaml</text>
-<text x="282" y="346" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">folder → owner, account</text>
-<text x="72" y="377" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">secrets/</text>
-<text x="282" y="377" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">the demo password</text>
-<text x="72" y="408" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">departments/it/</text>
-<text x="282" y="408" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">PII guardrail</text>
-<text x="72" y="439" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">departments/hr/</text>
-<text x="282" y="439" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">assistant, plugins</text>
-<text x="92" y="470" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">connections/</text>
-<text x="282" y="470" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">database credentials</text>
-<text x="72" y="501" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">departments/accounting/</text>
-<text x="282" y="501" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">content/, admissions/</text>
-<text x="72" y="532" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">departments/executive/</text>
-<text x="282" y="532" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">Board Pack, orchestrator</text>
-<text x="72" y="563" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">budgets/</text>
-<text x="282" y="563" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">one per department</text>
-<text x="72" y="594" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">scripts/</text>
-<text x="282" y="594" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">the database, generated</text>
-<path d="M455,415 L495,415" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
-<circle cx="455" cy="415" r="5" fill="#FFC50C"/>
+<line x1="50" y1="248" x2="475" y2="248" stroke="rgba(255,255,255,0.09)"/>
+<text x="72" y="280" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">data/manifests/</text>
+<text x="300" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start"></text>
+<text x="88" y="309" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">org/accounts/</text>
+<text x="300" y="309" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">6 Account manifests</text>
+<text x="88" y="338" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">org/users/</text>
+<text x="300" y="338" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">10 User manifests</text>
+<text x="88" y="367" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">org/budgets/</text>
+<text x="300" y="367" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">one per department</text>
+<text x="88" y="396" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">departments/it/</text>
+<text x="300" y="396" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">PII guardrail</text>
+<text x="88" y="425" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">departments/hr/</text>
+<text x="300" y="425" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">assistant, plugins</text>
+<text x="104" y="454" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">connections/</text>
+<text x="300" y="454" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">database credentials</text>
+<text x="88" y="483" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">departments/accounting/</text>
+<text x="300" y="483" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">content/, admissions/</text>
+<text x="88" y="512" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">departments/executive/</text>
+<text x="300" y="512" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">Board Pack, orchestrator</text>
+<text x="88" y="541" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">website/</text>
+<text x="300" y="541" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">the student website</text>
+<text x="72" y="570" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#F59E0B" text-anchor="start">owners.yaml</text>
+<text x="300" y="570" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">folder → owner, account</text>
+<text x="72" y="599" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#4FA3FF" text-anchor="start">scripts/</text>
+<text x="300" y="599" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#8D8FA0" text-anchor="start">the database, generated</text>
+<path d="M475,415 L495,415" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
+<circle cx="475" cy="415" r="5" fill="#FFC50C"/>
 <circle cx="495" cy="415" r="5" fill="#FFC50C"/>
 <rect x="495" y="320" width="240" height="190" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
 <rect x="515" y="338" width="52" height="52" rx="14" fill="#F59E0B" fill-opacity="0.18"/>
@@ -89,9 +91,9 @@
 <circle cx="780" cy="523" r="5" fill="#FFC50C"/>
 <rect x="780" y="564" width="370" height="62" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
 <rect x="780" y="582" width="4" height="26" rx="2" fill="#F59E0B"/>
-<text x="800" y="590" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#FFFFFF" text-anchor="start">org/accounts/, org/users/</text>
+<text x="800" y="590" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#FFFFFF" text-anchor="start">org/, website/, analytics/</text>
 <text x="800" y="613" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="start">the platform admin</text>
-<text x="1132" y="613" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="14" font-weight="400" fill="#8D8FA0" text-anchor="end">creates the organization</text>
+<text x="1132" y="613" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="14" font-weight="400" fill="#8D8FA0" text-anchor="end">the platform's account</text>
 <path d="M735,415 C757.5,415 757.5,595 780,595" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
 <circle cx="735" cy="415" r="5" fill="#FFC50C"/>
 <circle cx="780" cy="595" r="5" fill="#FFC50C"/>

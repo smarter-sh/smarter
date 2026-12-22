@@ -286,7 +286,7 @@ def org_chart():
         else:
             pill(svg, x + 20, y + 150, "members only", INK3, align="left", size=12)
             text(svg, x + 20, y + 200, f"Assistant: {assistant}", size=15, weight=700, fill=GREEN)
-    source(svg, "Source: smarter-sh/stackademy, org/accounts/ and org/users/. All people are fictional.")
+    source(svg, "Source: smarter-sh/stackademy, data/manifests/org/. All people are fictional.")
     svg.save("org-chart")
 
 
@@ -348,32 +348,35 @@ def org_as_code():
     # the repository, as a code window
     x = 50
     y = 200
-    svg.add(f'<rect x="{x}" y="{y}" width="405" height="430" rx="18" fill="{SCREEN}" stroke="{LINE}"/>')
+    svg.add(f'<rect x="{x}" y="{y}" width="425" height="430" rx="18" fill="{SCREEN}" stroke="{LINE}"/>')
     for i in range(3):
         svg.add(f'<circle cx="{x + 24 + i * 18}" cy="{y + 24}" r="5.5" fill="#4A4D59"/>')
     text(svg, x + 90, y + 29, "smarter-sh/stackademy", size=14, fill=INK3, family=MONO)
-    svg.add(f'<line x1="{x}" y1="{y + 48}" x2="{x + 405}" y2="{y + 48}" stroke="{LINE}"/>')
+    svg.add(f'<line x1="{x}" y1="{y + 48}" x2="{x + 425}" y2="{y + 48}" stroke="{LINE}"/>')
+    # Each path's leading spaces are its depth in the tree: two spaces for each folder it is inside.
     listing = [
-        ("org/accounts/", "6 Account manifests"),
-        ("org/users/", "10 User manifests"),
+        ("data/manifests/", ""),
+        ("  org/accounts/", "6 Account manifests"),
+        ("  org/users/", "10 User manifests"),
+        ("  org/budgets/", "one per department"),
+        ("  departments/it/", "PII guardrail"),
+        ("  departments/hr/", "assistant, plugins"),
+        ("    connections/", "database credentials"),
+        ("  departments/accounting/", "content/, admissions/"),
+        ("  departments/executive/", "Board Pack, orchestrator"),
+        ("  website/", "the student website"),
         ("owners.yaml", "folder → owner, account"),
-        ("secrets/", "the demo password"),
-        ("departments/it/", "PII guardrail"),
-        ("departments/hr/", "assistant, plugins"),
-        ("  connections/", "database credentials"),
-        ("departments/accounting/", "content/, admissions/"),
-        ("departments/executive/", "Board Pack, orchestrator"),
-        ("budgets/", "one per department"),
         ("scripts/", "the database, generated"),
     ]
     for i, (path, note) in enumerate(listing):
-        row_y = y + 84 + i * 31
-        indent = 20 if path.startswith("  ") else 0
+        row_y = y + 80 + i * 29
+        depth = (len(path) - len(path.lstrip())) // 2
+        indent = 16 * depth
         color = AMBER if path == "owners.yaml" else BLUE
         text(svg, x + 22 + indent, row_y, path.strip(), size=14, fill=color, family=MONO)
-        text(svg, x + 232, row_y, note, size=13.5, fill=INK3)
+        text(svg, x + 250, row_y, note, size=13.5, fill=INK3)
     # the loader
-    curve(svg, 455, 415, 495, 415)
+    curve(svg, 475, 415, 495, 415)
     card(svg, 495, 320, 240, 190)
     chip(svg, 515, 338, "git", AMBER)
     text(svg, 515, 418, "load_from_github", size=15.5, weight=700, fill=AMBER, family=MONO)
@@ -396,7 +399,7 @@ def org_as_code():
         ("departments/accounting/", "Odette Hartigan", "Stackademy Accounting"),
         ("departments/it/", "Tomas Hartigan", "Stackademy IT"),
         ("departments/executive/", "Vera Jaramillo", "Stackademy Corp"),
-        ("org/accounts/, org/users/", "the platform admin", "creates the organization"),
+        ("org/, website/, analytics/", "the platform admin", "the platform's account"),
     ]
     text(svg, 782, 188, "Applied as its folder's owner, in its owner's account", size=14, weight=600, fill=INK3)
     for i, (folder, owner, account) in enumerate(rows):
@@ -464,7 +467,7 @@ def access_path():
     curve(svg, 565, 506, tops[0], 444, dash=True, vertical=True)
     curve(svg, 625, 506, tops[1], 444, dash=True, vertical=True)
     curve(svg, 963, 506, tops[3], 444, color=GREEN, dash=True, vertical=True)
-    source(svg, "Source: smarter-sh/stackademy, departments/hr/ and scripts/backoffice-grants.txt.")
+    source(svg, "Source: smarter-sh/stackademy, data/manifests/departments/hr/ and scripts/backoffice-grants.txt.")
     svg.save("access-path")
 
 
@@ -643,7 +646,7 @@ def stanley_architecture():
         size=15,
         leading=22,
     )
-    source(svg, "Source: smarter-sh/stackademy, llm-clients/, plugins/sql/, connections/sql/ and budgets/.")
+    source(svg, "Source: smarter-sh/stackademy, data/manifests/website/ and data/manifests/org/budgets/.")
     svg.save("stanley-architecture")
 
 
@@ -729,7 +732,10 @@ def stanley_tool_call():
         size=15.5,
         fill=INK,
     )
-    source(svg, "Source: plugins/sql/stackademy-sql.yaml in smarter-sh/stackademy; the rows are its query's, for AI.")
+    source(
+        svg,
+        "Source: data/manifests/website/plugins/sql/stackademy-sql.yaml in smarter-sh/stackademy; the rows are its query's, for AI.",
+    )
     svg.save("stanley-tool-call")
 
 
@@ -810,7 +816,7 @@ def board_pack_run():
     )
     source(
         svg,
-        "Source: ADR-037; smarter.apps.orchestrator.runtime; departments/executive/orchestrators/ in smarter-sh/stackademy.",
+        "Source: ADR-037; smarter.apps.orchestrator.runtime; data/manifests/departments/executive/orchestrators/ in smarter-sh/stackademy.",
     )
     svg.save("board-pack-run")
 
@@ -1128,7 +1134,10 @@ def shadow_ai_tools():
         size=15,
         leading=22,
     )
-    source(svg, "Source: departments/accounting/plugins/ and scripts/backoffice.sql in smarter-sh/stackademy.")
+    source(
+        svg,
+        "Source: data/manifests/departments/accounting/plugins/ and scripts/backoffice.sql in smarter-sh/stackademy.",
+    )
     svg.save("shadow-ai-tools")
 
 

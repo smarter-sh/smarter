@@ -35,7 +35,7 @@ It encapsulates the necessary configuration and credentials (``Smarter Secret``)
        authMethod: token
        apiKey: stackademy_catalog_api_key
 
-From `connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/connections/api/stackademy-catalog-api.yaml.tpl>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `data/manifests/website/connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/connections/api/stackademy-catalog-api.yaml.tpl>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Where ``baseUrl`` may point
 ---------------------------

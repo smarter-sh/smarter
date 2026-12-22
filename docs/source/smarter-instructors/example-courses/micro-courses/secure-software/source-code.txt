@@ -38,7 +38,7 @@ Defending an AI Application
    * - Least privilege for tools
      - A SQL Plugin runs only a fixed, parameterized query, and an MCP client offers only the
        tools on its allow list, such as the read-only tools of GitHub's server.
-     - `stackademy/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/plugins/sql/stackademy-sql.yaml>`__,
+     - `stackademy/data/manifests/website/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/sql/stackademy-sql.yaml>`__,
        `mcp-clients/github.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/mcp-clients/github.yaml>`__
 
 Secrets and Outbound Requests

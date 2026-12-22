@@ -224,7 +224,7 @@ Example Manifest
        - name: max_cost
          value: 500
 
-From `plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/plugins/sql/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `data/manifests/website/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/sql/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Usage Reports
 -------------

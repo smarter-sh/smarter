@@ -35,7 +35,7 @@ see them and argue about them:
   :doc:`selects a plugin </smarter-resources/llmtool/nlp>` when the prompt matches its search
   terms, and only then does the model decide whether to call it.
 - A SQL Plugin runs a fixed, `parameterized query
-  <https://github.com/smarter-sh/stackademy/blob/main/plugins/sql/stackademy-sql.yaml>`__
+  <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/sql/stackademy-sql.yaml>`__
   that the model can only fill in, so the model never writes SQL that runs. The ``data_analyst``
   LLMClient shows the other pattern: a skill that teaches the model a schema, so that it writes SQL
   for a person to review.

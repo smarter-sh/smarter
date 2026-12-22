@@ -23,7 +23,7 @@ of resource.
      - Resources
    * - ``smarter/llm-clients/``
      - :doc:`LLMClients </smarter-resources/smarter-llmclient>`, e.g. ``simple``, ``calculator``,
-       ``weather``, ``research_analyst``, ``data_analyst`` and ``customer_support``.
+       ``weather``, ``research_analyst`` and ``customer_support``.
    * - ``smarter/plugins/static/``, ``smarter/plugins/skill/``, ``smarter/plugins/websearch/``, ``smarter/plugins/image-search/``
      - :doc:`Plugins </smarter-resources/smarter-llmtool>`: Static, Skill, Websearch and ImageSearch
        plugins.
