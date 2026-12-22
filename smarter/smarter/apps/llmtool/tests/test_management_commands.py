@@ -16,8 +16,8 @@ import io
 from contextlib import redirect_stdout
 
 from django.core.management import call_command
+from smarter_types import SAMPluginClasses
 
-from smarter.apps.llmtool.manifest.enum import SAMPluginCommonMetadataClassValues
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.llmtool.plugin.static import StaticPlugin
 from smarter.lib import logging
@@ -88,13 +88,13 @@ class TestPluginManagementCommands(PluginAppTestBase):
         """Test that create_plugin creates a StaticPlugin from a Plugin manifest."""
         self.addCleanup(self.restore_static_plugin)
         plugin_meta = self.create_from_file(STATIC_PLUGIN_NAME, STATIC_FILE)
-        self.assertEqual(plugin_meta.plugin_class, SAMPluginCommonMetadataClassValues.STATIC.value)
+        self.assertEqual(plugin_meta.plugin_class, SAMPluginClasses.STATIC.value)
         self.assertEqual(plugin_meta.version, "0.1.0")
 
     def test_create_plugin_skill(self):
         """Test that create_plugin uses the Pydantic model for the manifest's kind."""
         plugin_meta = self.create_from_file(SKILL_PLUGIN_NAME, SKILL_FILE)
-        self.assertEqual(plugin_meta.plugin_class, SAMPluginCommonMetadataClassValues.SKILL.value)
+        self.assertEqual(plugin_meta.plugin_class, SAMPluginClasses.SKILL.value)
 
     def test_create_plugin_unknown_user(self):
         """Test that create_plugin fails for a user that does not exist."""
@@ -156,7 +156,7 @@ class TestPluginManagementCommands(PluginAppTestBase):
             file_path=SKILL_MODIFIED_FILE,
         )
         plugin_meta = self.plugin_meta(SKILL_PLUGIN_NAME)
-        self.assertEqual(plugin_meta.plugin_class, SAMPluginCommonMetadataClassValues.SKILL.value)
+        self.assertEqual(plugin_meta.plugin_class, SAMPluginClasses.SKILL.value)
         self.assertEqual(plugin_meta.version, "0.2.0")
 
     def test_update_plugin_not_found(self):

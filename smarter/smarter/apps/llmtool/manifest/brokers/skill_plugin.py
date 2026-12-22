@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 from typing import Optional, Type
 
 from django.http import HttpRequest
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClassValues,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
 )
 from smarter.apps.llmtool.manifest.models.common.plugin.metadata import (
@@ -120,7 +120,7 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
     """
 
     # override the base abstract manifest model with the SkillPlugin model
-    plugin_class = SAMPluginCommonMetadataClassValues.SKILL.value
+    plugin_class = SAMPluginClasses.SKILL.value
     _manifest: Optional[SAMSkillPlugin] = None
     _pydantic_model: Type[SAMSkillPlugin] = SAMSkillPlugin
     _plugin_data: Optional[PluginDataSkill] = None
@@ -639,7 +639,7 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
                 "smarter.sh/created_by": "smarter_skill_plugin_broker",
                 "smarter.sh/plugin": "meeting_notes",
             },
-            pluginClass=SAMPluginCommonMetadataClassValues.SKILL.value,
+            pluginClass=SAMPluginClasses.SKILL.value,
         )
         manifest_spec = SAMSkillPluginSpec(
             selector=SAMPluginCommonSpecSelector(

@@ -16,6 +16,7 @@ import os
 from unittest import mock
 
 from cache_results import lazy_cache
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmtool.manifest.controller import (
@@ -24,7 +25,6 @@ from smarter.apps.llmtool.manifest.controller import (
     SAM_MAP,
     PluginController,
 )
-from smarter.apps.llmtool.manifest.enum import SAMPluginCommonMetadataClass
 from smarter.apps.llmtool.manifest.models.skill_plugin.const import MANIFEST_KIND
 from smarter.apps.llmtool.manifest.models.skill_plugin.document import (
     parse_skill_document,
@@ -134,7 +134,7 @@ class TestSkillPlugin(PluginTestBase):
 
     def test_metadata_class(self):
         """Test that the plugin class is skill."""
-        self.assertEqual(self.load_skill_plugin().metadata_class, SAMPluginCommonMetadataClass.SKILL.value)
+        self.assertEqual(self.load_skill_plugin().metadata_class, SAMPluginClasses.SKILL.value)
 
     def test_has_no_orm_model_class(self):
         """Test that the misnamed ORMModelClass property, which returned a Pydantic class, has been removed."""

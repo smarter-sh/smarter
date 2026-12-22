@@ -1,7 +1,7 @@
 """
 Django system checks of the SAM resource apps' feature flags.
 
-A SAM app can be turned off with its ``SMARTER_ENABLE_<APP>`` flag (see :mod:`smarter.lib.manifest.sam_apps`).
+A SAM app can be turned off with its ``SMARTER_APP_<APP>_ENABLE`` flag (see :mod:`smarter.apps.api.sam.apps`).
 Some combinations of flags don't hold together, e.g. LLMClients enabled while Providers, which an LLMClient's
 model refers to, are disabled. Rather than keep a list of dependencies by hand, these checks read them from the
 models' relations:
@@ -12,7 +12,7 @@ models' relations:
   read, change or delete them through Smarter until the app is enabled again. This check reads the database, so
   it runs only with ``manage.py check --database default``.
 
-They are registered by :class:`smarter.apps.api.apps.ApiConfig`.
+They are registered by :class:`smarter.apps.api.apps.ApiConfig`, which imports this module when the app is ready.
 """
 
 from typing import Any, Optional
@@ -21,8 +21,14 @@ from django.apps import apps
 from django.core.checks import CheckMessage, Tags, register
 from django.core.checks import Warning as CheckWarning
 from django.db.models import Model
+from smarter_types import SAMApp
 
-from smarter.lib.manifest.sam_apps import SAM_APPS, SamApp
+from smarter.apps.api.sam.apps import (
+    SAM_APPS,
+    app_env_name,
+    app_is_enabled,
+    app_label,
+)
 
 DISABLED_DEPENDENCY_ID = "smarter.W003"
 """The id of the warning that an enabled SAM app's model refers to a disabled SAM app's model."""
@@ -31,7 +37,7 @@ DISABLED_APP_HAS_ROWS_ID = "smarter.W004"
 """The id of the warning that a disabled SAM app's models still have rows."""
 
 
-def sam_app_of_model(model: type[Model]) -> Optional[SamApp]:
+def sam_app_of_model(model: type[Model]) -> Optional[SAMApp]:
     """
     Return the SAM app that a model belongs to.
 
@@ -39,9 +45,9 @@ def sam_app_of_model(model: type[Model]) -> Optional[SamApp]:
     :returns: The SAM app, or None for a model of a core or third-party app.
     """
     # pylint: disable=protected-access
-    app_label = model._meta.app_label
+    model_app_label = model._meta.app_label
     for sam_app in SAM_APPS:
-        if sam_app.app_label == app_label:
+        if app_label(sam_app) == model_app_label:
             return sam_app
     return None
 
@@ -55,9 +61,9 @@ def disabled_dependency_warnings(settings: Any) -> list[CheckMessage]:
     """
     warnings: list[CheckMessage] = []
     for sam_app in SAM_APPS:
-        if not sam_app.is_enabled(settings):
+        if not app_is_enabled(sam_app, settings):
             continue
-        app_config = apps.get_app_config(sam_app.app_label)
+        app_config = apps.get_app_config(app_label(sam_app))
         for model in app_config.get_models():
             # pylint: disable=protected-access
             for field in model._meta.get_fields(include_hidden=False):
@@ -67,12 +73,12 @@ def disabled_dependency_warnings(settings: Any) -> list[CheckMessage]:
                 if not isinstance(related_model, type):
                     continue
                 related_app = sam_app_of_model(related_model)
-                if related_app is None or related_app.is_enabled(settings):
+                if related_app is None or app_is_enabled(related_app, settings):
                     continue
                 warning = CheckWarning(
-                    f"{model.__name__}.{field.name} refers to {related_model.__name__}, of the {related_app.label} "
-                    f"app, which is disabled, while the {sam_app.label} app is enabled.",
-                    hint=f"Set {related_app.env_name}=true, or {sam_app.env_name}=false.",
+                    f"{model.__name__}.{field.name} refers to {related_model.__name__}, of the {related_app.name} "
+                    f"app, which is disabled, while the {sam_app.name} app is enabled.",
+                    hint=f"Set {app_env_name(related_app)}=true, or {app_env_name(sam_app)}=false.",
                     obj=model,
                     id=DISABLED_DEPENDENCY_ID,
                 )
@@ -89,9 +95,9 @@ def disabled_app_rows_warnings(settings: Any) -> list[CheckMessage]:
     """
     warnings: list[CheckMessage] = []
     for sam_app in SAM_APPS:
-        if sam_app.is_enabled(settings):
+        if app_is_enabled(sam_app, settings):
             continue
-        app_config = apps.get_app_config(sam_app.app_label)
+        app_config = apps.get_app_config(app_label(sam_app))
         models_with_rows = []
         for model in app_config.get_models():
             # pylint: disable=protected-access
@@ -102,9 +108,9 @@ def disabled_app_rows_warnings(settings: Any) -> list[CheckMessage]:
         if not models_with_rows:
             continue
         warning = CheckWarning(
-            f"The {sam_app.label} app is disabled, but its models still have rows: {', '.join(models_with_rows)}.",
+            f"The {sam_app.name} app is disabled, but its models still have rows: {', '.join(models_with_rows)}.",
             hint=(
-                f"They can't be read, changed or deleted through Smarter until {sam_app.env_name}=true. "
+                f"They can't be read, changed or deleted through Smarter until {app_env_name(sam_app)}=true. "
                 "Delete them first if they aren't needed."
             ),
             id=DISABLED_APP_HAS_ROWS_ID,

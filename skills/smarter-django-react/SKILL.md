@@ -55,7 +55,7 @@ A resource's manifest page, e.g. `/guardrail/guardrails/<hashed id>/`, is the co
 
 1. **Page view** (`<app>/views/detailview.py`): a one-line `ConsoleAppView` subclass, routed at
    the page's path with its url name, which `console_paths()` in
-   `smarter/smarter/lib/manifest/record_locator.py` reverses: add the model there.
+   `smarter/smarter/apps/dashboard/console_pages.py` reverses: add the model there.
 2. **Kind**: add the model's record locator prefix and its SAM kind to
    `KIND_BY_RECORD_LOCATOR_PREFIX` in `apps/dashboard/resource_detail.py`, unless the model has its
    own `kind` field, as a plugin does. `test_kinds_of_the_manifest_pages` checks it.

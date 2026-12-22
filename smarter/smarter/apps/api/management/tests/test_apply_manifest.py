@@ -5,9 +5,9 @@ from unittest.mock import MagicMock, patch
 
 from django.core.management import CommandError
 
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
 from smarter.apps.guardrail.models import Guardrail
 from smarter.common.exceptions import SmarterValueError
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 from .base import CommandTestBase
 

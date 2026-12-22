@@ -42,6 +42,7 @@ from smarter.apps.account.repositories.scripts import (
     run_script,
     script_environment,
 )
+from smarter.apps.api.sam.apps import kind_is_enabled
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tasks.queue import queue_deploy_default_api
@@ -61,7 +62,6 @@ from smarter.lib.annotation.validation import (
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.broker import SAMBrokerNotFoundError
-from smarter.lib.manifest.sam_apps import kind_is_enabled
 from smarter.lib.manifest.template import TEMPLATE_EXTENSION, render_manifest_template
 from smarter.lib.typing import SmarterDictType
 

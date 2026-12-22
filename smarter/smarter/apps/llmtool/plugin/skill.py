@@ -67,9 +67,9 @@ import time
 from datetime import datetime
 from typing import Optional, Type, Union
 
+from smarter_types import SAMPluginClasses
+
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClass,
-    SAMPluginCommonMetadataClassValues,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
     SAMPluginSpecKeys,
 )
@@ -192,7 +192,7 @@ class SkillPlugin(PluginBase):
     SAMPluginType = SAMSkillPlugin
 
     _manifest: Optional[SAMSkillPlugin] = None
-    _metadata_class: str = SAMPluginCommonMetadataClass.SKILL.value
+    _metadata_class: str = SAMPluginClasses.SKILL.value
     _plugin_data: Optional[PluginDataSkill] = None
     _plugin_data_serializer: Optional[PluginSkillSerializer] = None
     _retrieved_skill: Optional[RetrievedSkill] = None
@@ -497,7 +497,7 @@ class SkillPlugin(PluginBase):
                 "smarter.sh/created_by": "smarter_skill_plugin_broker",
                 "smarter.sh/plugin": "meeting_notes",
             },
-            pluginClass=SAMPluginCommonMetadataClassValues.SKILL.value,
+            pluginClass=SAMPluginClasses.SKILL.value,
         )
         selector = SAMPluginCommonSpecSelector(
             directive=SAMPluginCommonSpecSelectorKeyDirectiveValues.SEARCHTERMS.value,
@@ -639,5 +639,5 @@ class SkillPlugin(PluginBase):
             )
         spec = retval[SAMKeys.SPEC.value]
         spec.pop(SAMPluginSpecKeys.DATA.value, None)
-        spec[SAMPluginSpecKeys.SKILL_DATA.value] = self.plugin_data.manifest_data()
+        spec[self.data_key] = self.plugin_data.manifest_data()
         return json.loads(json.dumps(retval))

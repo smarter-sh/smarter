@@ -207,7 +207,7 @@ Resources that refer to each other need their types on together: an LLMClient's 
 about each such reference to a type that is off (``smarter.W003``), from the models' relations, and
 ``manage.py check --database default`` about a type that is off and still has rows in the database
 (``smarter.W004``), which nothing can read or delete through Smarter until it is on again. See
-:mod:`smarter.lib.manifest.sam_apps` and :mod:`smarter.lib.manifest.checks`.
+:mod:`smarter.apps.api.sam.apps` and :mod:`smarter.apps.api.sam.checks`.
 
 4. Asynchronous Task Queue Configuration
 ----------------------------------------

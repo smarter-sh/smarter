@@ -67,6 +67,7 @@ RESOURCE_KINDS = (
     "StaticPlugin",
     "WebsearchPlugin",
     "ImageSearchPlugin",
+    "FileLibraryPlugin",
     "SmarterAuthToken",
 )
 """The kinds of resource that a budget can be attached to by kind and name.

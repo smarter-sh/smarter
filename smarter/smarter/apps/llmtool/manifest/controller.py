@@ -10,7 +10,6 @@ from smarter.apps.account.utils import valid_resource_owners_for_user
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.journal.enum import SmarterJournalThings
 from smarter.lib.manifest.controller import AbstractController
 from smarter.lib.manifest.exceptions import SAMException
 from smarter.lib.typing import SmarterDictType
@@ -18,6 +17,7 @@ from smarter.lib.typing import SmarterDictType
 # plugin
 from ..models import PluginMeta
 from ..plugin.api import ApiPlugin
+from ..plugin.file_library import FileLibraryPlugin
 from ..plugin.image_search import ImageSearchPlugin
 from ..plugin.skill import SkillPlugin
 from ..plugin.sql import SqlPlugin
@@ -25,9 +25,9 @@ from ..plugin.static import StaticPlugin
 from ..plugin.websearch import WebsearchPlugin
 
 # common plugin
-from .enum import SAMPluginCommonMetadataClassValues
 from .models.api_plugin.model import SAMApiPlugin
 from .models.common.plugin.model import SAMPluginCommon
+from .models.file_library_plugin.model import SAMFileLibraryPlugin
 from .models.image_search_plugin.model import SAMImageSearchPlugin
 from .models.skill_plugin.model import SAMSkillPlugin
 from .models.sql_plugin.model import SAMSqlPlugin
@@ -41,6 +41,7 @@ VALID_MANIFEST_KINDS = [
     SAMKinds.SKILL_PLUGIN.value,
     SAMKinds.WEBSEARCH_PLUGIN.value,
     SAMKinds.IMAGE_SEARCH_PLUGIN.value,
+    SAMKinds.FILE_LIBRARY_PLUGIN.value,
 ]
 PluginType = (
     type[ApiPlugin]
@@ -49,8 +50,11 @@ PluginType = (
     | type[SkillPlugin]
     | type[WebsearchPlugin]
     | type[ImageSearchPlugin]
+    | type[FileLibraryPlugin]
 )
-Plugins = Optional[Union[StaticPlugin, SqlPlugin, ApiPlugin, SkillPlugin, WebsearchPlugin, ImageSearchPlugin]]
+Plugins = Optional[
+    Union[StaticPlugin, SqlPlugin, ApiPlugin, SkillPlugin, WebsearchPlugin, ImageSearchPlugin, FileLibraryPlugin]
+]
 SAMPluginType = (
     type[SAMApiPlugin]
     | type[SAMSqlPlugin]
@@ -58,6 +62,7 @@ SAMPluginType = (
     | type[SAMSkillPlugin]
     | type[SAMWebsearchPlugin]
     | type[SAMImageSearchPlugin]
+    | type[SAMFileLibraryPlugin]
 )
 SAMPlugins = Optional[
     Union[
@@ -69,6 +74,7 @@ SAMPlugins = Optional[
         SAMSkillPlugin,
         SAMWebsearchPlugin,
         SAMImageSearchPlugin,
+        SAMFileLibraryPlugin,
     ]
 ]
 PLUGIN_MAP: dict[str, PluginType] = {
@@ -78,15 +84,26 @@ PLUGIN_MAP: dict[str, PluginType] = {
     SAMKinds.SKILL_PLUGIN.value: SkillPlugin,
     SAMKinds.WEBSEARCH_PLUGIN.value: WebsearchPlugin,
     SAMKinds.IMAGE_SEARCH_PLUGIN.value: ImageSearchPlugin,
+    SAMKinds.FILE_LIBRARY_PLUGIN.value: FileLibraryPlugin,
 }
-PLUGIN_META_CLASS_MAP: dict[str, PluginType] = {
-    SAMPluginCommonMetadataClassValues.API.value: ApiPlugin,
-    SAMPluginCommonMetadataClassValues.SQL.value: SqlPlugin,
-    SAMPluginCommonMetadataClassValues.STATIC.value: StaticPlugin,
-    SAMPluginCommonMetadataClassValues.SKILL.value: SkillPlugin,
-    SAMPluginCommonMetadataClassValues.WEBSEARCH.value: WebsearchPlugin,
-    SAMPluginCommonMetadataClassValues.IMAGE_SEARCH.value: ImageSearchPlugin,
-}
+
+
+def build_plugin_meta_class_map() -> dict[str, PluginType]:
+    """
+    Return the plugin of each plugin class, the value of a manifest's ``metadata.pluginClass``.
+
+    Each kind of plugin's class is smarter-types' table of plugins, :meth:`smarter_types.SAMKinds.plugins`.
+
+    :returns: The map, e.g. ``"sql"`` to :class:`SqlPlugin`.
+    """
+    plugin_meta_class_map: dict[str, PluginType] = {}
+    for sam_plugin in SAMKinds.plugins():
+        plugin = PLUGIN_MAP[sam_plugin.kind.value]
+        plugin_meta_class_map[sam_plugin.plugin_class.value] = plugin
+    return plugin_meta_class_map
+
+
+PLUGIN_META_CLASS_MAP: dict[str, PluginType] = build_plugin_meta_class_map()
 SAM_MAP: dict[str, SAMPluginType] = {
     SAMKinds.API_PLUGIN.value: SAMApiPlugin,
     SAMKinds.SQL_PLUGIN.value: SAMSqlPlugin,
@@ -94,6 +111,7 @@ SAM_MAP: dict[str, SAMPluginType] = {
     SAMKinds.SKILL_PLUGIN.value: SAMSkillPlugin,
     SAMKinds.WEBSEARCH_PLUGIN.value: SAMWebsearchPlugin,
     SAMKinds.IMAGE_SEARCH_PLUGIN.value: SAMImageSearchPlugin,
+    SAMKinds.FILE_LIBRARY_PLUGIN.value: SAMFileLibraryPlugin,
 }
 
 
@@ -308,26 +326,16 @@ class PluginController(AbstractController):
                 pass
         return self._plugin_meta
 
-    # pylint: disable=too-many-return-statements
     @property
     def plugin_class(self) -> Optional[str]:
-        """Returns the plugin class based on the manifest kind."""
+        """Returns the plugin class of the manifest's kind, from smarter-types' table of plugins."""
         if not self.manifest or not self.manifest.kind:
             return None
-
-        if self.manifest.kind == SmarterJournalThings.API_PLUGIN.value:
-            return SAMPluginCommonMetadataClassValues.API.value
-        if self.manifest.kind == SmarterJournalThings.SQL_PLUGIN.value:
-            return SAMPluginCommonMetadataClassValues.SQL.value
-        if self.manifest.kind == SmarterJournalThings.STATIC_PLUGIN.value:
-            return SAMPluginCommonMetadataClassValues.STATIC.value
-        if self.manifest.kind == SmarterJournalThings.SKILL_PLUGIN.value:
-            return SAMPluginCommonMetadataClassValues.SKILL.value
-        if self.manifest.kind == SmarterJournalThings.WEBSEARCH_PLUGIN.value:
-            return SAMPluginCommonMetadataClassValues.WEBSEARCH.value
-        if self.manifest.kind == SmarterJournalThings.IMAGE_SEARCH_PLUGIN.value:
-            return SAMPluginCommonMetadataClassValues.IMAGE_SEARCH.value
-        return None
+        try:
+            sam_plugin = SAMKinds.plugin(self.manifest.kind)
+        except ValueError:
+            return None
+        return sam_plugin.plugin_class.value
 
     @property
     def plugin(self) -> Plugins:

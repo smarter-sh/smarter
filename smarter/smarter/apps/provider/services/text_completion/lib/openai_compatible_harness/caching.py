@@ -165,7 +165,8 @@ class PromptCacheMixin(ToolkitsMixin):
         A call is cacheable if its own result is cached, or could be: a cacheable MCP tool or
         resource read (one that only reads, from anything but the staff-only endpoint of this
         platform's MCPServer), an extension tool that sets ``cache_ttl``, or a plugin, whose remote
-        calls are cached, unless it is an ApiPlugin that sends anything but GET. A call that
+        calls are cached, unless it is an ApiPlugin that sends anything but GET, or a plugin whose
+        results belong to one chat session (``answer_is_cacheable``), e.g. a FileLibraryPlugin. A call that
         returned nothing, or an error by :func:`~smarter.lib.cache.tool_results.is_error_result`,
         such as a budget refusal, is not.
 
@@ -183,6 +184,8 @@ class PromptCacheMixin(ToolkitsMixin):
             mcp_function = self.mcp_toolkit.functions[function_name]
             return mcp_function.cacheable and bool(mcp_function.mcpclient.cache_ttl)
         if plugin is not None:
+            if not plugin.answer_is_cacheable:
+                return False
             method = getattr(plugin.plugin_data, "method", None)
             return not method or str(method).upper() == "GET"
         return False

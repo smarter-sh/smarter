@@ -1,7 +1,7 @@
 """
 The request lifecycle signals of a plugin's tool call.
 
-A tool call to a SqlPlugin, ApiPlugin, ImageSearchPlugin or SkillPlugin sends one family of
+A tool call to a SqlPlugin, ApiPlugin, ImageSearchPlugin, FileLibraryPlugin or SkillPlugin sends one family of
 :mod:`smarter.apps.llmtool.signals`, in this order:
 
 1. ``<family>_request_started``, when the tool call begins.
@@ -38,6 +38,12 @@ from smarter.apps.llmtool.signals import (
     api_plugin_request_completed,
     api_plugin_request_started,
     api_plugin_responded,
+    file_library_plugin_authenticated,
+    file_library_plugin_authentication_failed,
+    file_library_plugin_failed,
+    file_library_plugin_request_completed,
+    file_library_plugin_request_started,
+    file_library_plugin_responded,
     image_search_plugin_authenticated,
     image_search_plugin_authentication_failed,
     image_search_plugin_failed,
@@ -111,6 +117,16 @@ IMAGE_SEARCH_PLUGIN_REQUEST_SIGNALS = PluginRequestSignals(
     authentication_failed=image_search_plugin_authentication_failed,
 )
 """The ImageSearchPlugin request lifecycle signals."""
+
+FILE_LIBRARY_PLUGIN_REQUEST_SIGNALS = PluginRequestSignals(
+    started=file_library_plugin_request_started,
+    responded=file_library_plugin_responded,
+    failed=file_library_plugin_failed,
+    completed=file_library_plugin_request_completed,
+    authenticated=file_library_plugin_authenticated,
+    authentication_failed=file_library_plugin_authentication_failed,
+)
+"""The FileLibraryPlugin request lifecycle signals."""
 
 SKILL_PLUGIN_REQUEST_SIGNALS = PluginRequestSignals(
     started=skill_plugin_request_started,
@@ -215,6 +231,7 @@ class PluginRequest:
 
 __all__ = [
     "API_PLUGIN_REQUEST_SIGNALS",
+    "FILE_LIBRARY_PLUGIN_REQUEST_SIGNALS",
     "IMAGE_SEARCH_PLUGIN_REQUEST_SIGNALS",
     "SKILL_PLUGIN_REQUEST_SIGNALS",
     "SQL_PLUGIN_REQUEST_SIGNALS",

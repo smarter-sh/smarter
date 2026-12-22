@@ -24,6 +24,7 @@ from datetime import datetime
 from typing import Any, Optional, Type, Union
 
 from cache_results import cache_results
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.connection.models import SqlConnection
@@ -34,9 +35,7 @@ from smarter.apps.llmtool.end_user import (
     mentions_user_id,
 )
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClass,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
-    SAMPluginSpecKeys,
 )
 from smarter.apps.llmtool.manifest.models.common import Parameter, ParameterType
 from smarter.apps.llmtool.manifest.models.common.plugin.metadata import (
@@ -178,7 +177,7 @@ class SqlPlugin(PluginBase):
     SAMPluginType = SAMSqlPlugin
 
     _manifest: Optional[SAMSqlPlugin] = None
-    _metadata_class = SAMPluginCommonMetadataClass.SQL.value
+    _metadata_class = SAMPluginClasses.SQL.value
     _plugin_data: PluginDataSql | None = None
     _plugin_data_serializer: PluginSqlSerializer | None = None
 
@@ -628,14 +627,14 @@ class SqlPlugin(PluginBase):
         - :py:class:`smarter.lib.manifest.enum.SAMKeys`
         - :py:class:`smarter.lib.manifest.enum.SAMMetadataKeys`
         - :py:class:`smarter.apps.llmtool.manifest.models.sql_plugin.model.SAMSqlPlugin`
-        - :py:class:`smarter.apps.llmtool.manifest.models.common.plugin.enum.SAMPluginCommonMetadataClassValues`
+        - :py:class:`smarter.apps.llmtool.manifest.models.common.plugin.enum.SAMPluginClasses`
         - :py:class:`smarter.apps.llmtool.manifest.models.common.plugin.enum.SAMPluginCommonSpecSelectorKeyDirectiveValues`
         - :py:class:`smarter.apps.llmtool.manifest.models.common.plugin.enum.SAMPluginCommonSpecPromptKeys`
         """
         # build out the sub-models first
         metadata = SAMPluginCommonMetadata(
             name="sql_example",
-            pluginClass=SAMPluginCommonMetadataClass.SQL.value,
+            pluginClass=SAMPluginClasses.SQL.value,
             description="Get additional information about courses available at Stackademy.",
             version="0.1.0",
             tags=["db", "sql", "database"],
@@ -970,12 +969,12 @@ class SqlPlugin(PluginBase):
                     raise SmarterPluginError(
                         f"{self.formatted_class_name}.to_json() error: {self.name} plugin data is not a valid JSON object. Received: {type(retval)}"
                     )
-                retval[SAMKeys.SPEC.value][SAMPluginSpecKeys.SQL_DATA.value] = (
+                retval[SAMKeys.SPEC.value][self.data_key] = (
                     self.plugin_data_serializer.data if self.plugin_data_serializer else None
                 )
                 # parameters are stored in OpenAI function calling schema. convert them back to manifest format.
-                retval[SAMKeys.SPEC.value][SAMPluginSpecKeys.SQL_DATA.value]["parameters"] = (
-                    self.parameters_to_manifest(self.plugin_data.parameters if self.plugin_data else None)
+                retval[SAMKeys.SPEC.value][self.data_key]["parameters"] = self.parameters_to_manifest(
+                    self.plugin_data.parameters if self.plugin_data else None
                 )
                 # the connection is a top-level spec field in the manifest, not a field of the data section.
                 retval[SAMKeys.SPEC.value]["connection"] = (

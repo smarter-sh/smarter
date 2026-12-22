@@ -2816,12 +2816,13 @@
         "plugin_class": {
           "description": "PluginMeta.plugin_class.",
           "enum": [
+            "static",
             "api",
             "skill",
             "sql",
-            "static",
             "websearch",
-            "imagesearch"
+            "imagesearch",
+            "filelibrary"
           ],
           "title": "Plugin Class",
           "type": "string"

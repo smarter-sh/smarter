@@ -17,4 +17,4 @@ class ApiConfig(SmarterAppConfig):
 
     name = f"smarter.apps.{namespace}"
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))
-    ready_modules = ("smarter.lib.django.checks", "smarter.lib.manifest.checks", "receivers", "signals")
+    ready_modules = ("smarter.lib.django.checks", "sam.checks", "receivers", "signals")

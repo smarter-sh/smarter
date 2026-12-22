@@ -1,27 +1,27 @@
-"""Test :mod:`smarter.lib.manifest.checks`, the system checks of the SAM apps' feature flags."""
+"""Test :mod:`smarter.apps.api.sam.checks`, the system checks of the SAM apps' feature flags."""
 
 from django.core.checks import run_checks
 
-from smarter.apps.llmclient.models import LLMClientPlugin
-from smarter.apps.provider.models import Provider
-from smarter.apps.proxy.models import Proxy
-from smarter.common.conf import smarter_settings
-from smarter.lib.manifest.checks import (
+from smarter.apps.api.sam.checks import (
     DISABLED_APP_HAS_ROWS_ID,
     DISABLED_DEPENDENCY_ID,
     disabled_app_rows_warnings,
     disabled_dependency_warnings,
     sam_app_of_model,
 )
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
+from smarter.apps.llmclient.models import LLMClientPlugin
+from smarter.apps.provider.models import Provider
+from smarter.apps.proxy.models import Proxy
+from smarter.common.conf import smarter_settings
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 
 class TestSamAppChecks(SmarterTestBase):
     """Test the warnings about disabled SAM apps."""
 
     def test_sam_app_of_model(self):
-        self.assertEqual(sam_app_of_model(Proxy).app_label, "proxy")  # type: ignore[union-attr]
+        self.assertEqual(sam_app_of_model(Proxy).name, "Proxy")  # type: ignore[union-attr]
 
     def test_nothing_to_warn_about_by_default(self):
         """Test that every app is enabled by default, so there is nothing to warn about."""

@@ -68,7 +68,7 @@ See :class:`smarter.apps.prompt.progress.PromptProgressEvents`.
 PromptChatApiVote = Literal["like", "dislike", "neutral"]
 """A person's vote on one of the LLM's messages, ``neutral`` for no opinion either way: the choices of ``Feedback.vote``."""
 
-PromptChatApiPluginClass = Literal["api", "skill", "sql", "static", "websearch", "imagesearch"]
+PromptChatApiPluginClass = Literal["static", "api", "skill", "sql", "websearch", "imagesearch", "filelibrary"]
 """A plugin's class: the choices of ``PluginMeta.plugin_class``.
 
 See ``PluginMeta.PLUGIN_CLASSES``.

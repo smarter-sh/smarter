@@ -44,6 +44,9 @@ from smarter.apps.llmhost.manifest.brokers.llmhost_compute import (
     SAMLLMHostComputeBroker,
 )
 from smarter.apps.llmtool.manifest.brokers.api_plugin import SAMApiPluginBroker
+from smarter.apps.llmtool.manifest.brokers.file_library_plugin import (
+    SAMFileLibraryPluginBroker,
+)
 from smarter.apps.llmtool.manifest.brokers.image_search_plugin import (
     SAMImageSearchPluginBroker,
 )
@@ -149,6 +152,7 @@ class Brokers:
         SAMKinds.VECTORSEARCH.value: SAMVectorsearchBroker,
         SAMKinds.WEBSEARCH_PLUGIN.value: SAMWebsearchPluginBroker,
         SAMKinds.IMAGE_SEARCH_PLUGIN.value: SAMImageSearchPluginBroker,
+        SAMKinds.FILE_LIBRARY_PLUGIN.value: SAMFileLibraryPluginBroker,
     }
 
     NOT_OWNED_RESOURCES: tuple[str, ...] = (SAMKinds.PROMPT.value,)

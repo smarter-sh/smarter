@@ -23,6 +23,12 @@ from smarter.apps.account.views.budget import urls as budget_urls
 from smarter.apps.account.views.budget.const import namespace as budget_namespace
 from smarter.apps.api import urls
 from smarter.apps.api.const import namespace as api_namespace
+from smarter.apps.api.sam.apps import (
+    SamAppUrls,
+    app_is_enabled,
+    get_sam_app,
+    sam_app_urlpatterns,
+)
 from smarter.apps.catalog import urls as catalog_urls
 from smarter.apps.catalog.const import namespace as catalog_namespace
 from smarter.apps.connection import urls as connection_urls
@@ -58,6 +64,7 @@ from smarter.apps.llmhost.const import namespace as llmhost_namespace
 from smarter.apps.llmtool import urls as llmtool_urls
 from smarter.apps.llmtool.const import namespace as llmtool_namespace
 from smarter.apps.llmtool.extension import urls as extension_urls
+from smarter.apps.llmtool.views.file_library import FileLibraryFileView
 from smarter.apps.mcpclient import urls as mcp_urls
 from smarter.apps.mcpclient.const import namespace as mcp_namespace
 from smarter.apps.orchestrator import urls as orchestrator_urls
@@ -84,11 +91,6 @@ from smarter.lib.django.http import error_handlers
 from smarter.lib.django.waffle import SmarterSwitchAdmin
 from smarter.lib.drf import urls as drf_urls
 from smarter.lib.drf.const import namespace as drf_namespace
-from smarter.lib.manifest.sam_apps import (
-    SamAppUrls,
-    get_sam_app,
-    sam_app_urlpatterns,
-)
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -184,6 +186,7 @@ class ConsoleReverseNames:
     robots_txt = to_snake_case(RobotsTxtView.__name__)
     sitemap_xml = to_snake_case(SitemapXmlView.__name__)
     csp_report = to_snake_case(CspReportView.__name__)
+    file_library_file = to_snake_case(FileLibraryFileView.__name__)
     site_webmanifest = "site_webmanifest"
 
 
@@ -230,6 +233,8 @@ urlpatterns = [
     # -----------------------------------
     # static routes
     # -----------------------------------
+    # a FileLibraryPlugin's link to one file, which records the open and redirects to it. See ADR-040.
+    path("files/<str:token>/", FileLibraryFileView.as_view(), name=ConsoleReverseNames.file_library_file),
     path("favicon.png", FaviconView.as_view(), name=f"{name_prefix}_favicon"),
     path("robots.txt", RobotsTxtView.as_view(), name=ConsoleReverseNames.robots_txt),
     path("sitemap.xml", SitemapXmlView.as_view(), name=ConsoleReverseNames.sitemap_xml),
@@ -299,14 +304,14 @@ SAM_APP_CONSOLE_URLS: list[SamAppUrls] = [
 The web console pages of the SAM resource apps.
 
 Each app's pages are mounted only if its ``smarter_settings.enable_<app>`` flag is true. See
-:mod:`smarter.lib.manifest.sam_apps`.
+:mod:`smarter.apps.api.sam.apps`.
 """
 
 urlpatterns += sam_app_urlpatterns(smarter_settings, SAM_APP_CONSOLE_URLS, "web console app")
 
 # LLMClients on their verified custom domains, which smarter.hosts doesn't match, are served by this
 # urlconf. Deployed LLMClients' default hosts are served by smarter.urls.llmclients.
-if get_sam_app("app_llmclient_enable").is_enabled(smarter_settings):
+if app_is_enabled(get_sam_app("app_llmclient_enable"), smarter_settings):
     urlpatterns += [
         path("prompt/", browser_friendly(DefaultLLMClientApiView.as_view()), name=f"{name_prefix}_chat"),
         path("config/", browser_friendly(PromptConfigView.as_view()), name=f"{name_prefix}_config"),

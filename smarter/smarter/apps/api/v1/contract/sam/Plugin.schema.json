@@ -63,7 +63,7 @@
           "type": "string"
         },
         "pluginClass": {
-          "description": "The class of the plugin. one of: ['api', 'imagesearch', 'skill', 'sql', 'static', 'websearch']",
+          "description": "The class of the plugin. one of: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']",
           "title": "Pluginclass",
           "type": "string"
         },
@@ -240,7 +240,7 @@
       "properties": {
         "data": {
           "$ref": "#/$defs/SAMPluginStaticSpecData",
-          "description": "Plugin.spec.data[obj]: the json data returned by the Plugin. This should be one of the following kinds: ['api', 'static', 'skill', 'static', 'sql', 'websearch', 'imagesearch']"
+          "description": "Plugin.spec.data[obj]: the json data returned by the Plugin. This should be one of the following kinds: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']"
         },
         "prompt": {
           "$ref": "#/$defs/SAMPluginCommonSpecPrompt",

@@ -22,6 +22,7 @@ from smarter.apps.account.tests.factories import (
     platform_staff_profile_factory,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.dashboard.dependency_tree import SAMDependencyTreeNode
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.guardrail.urls import GuardrailReverseNames
 from smarter.apps.llmclient.caching import (
@@ -73,7 +74,6 @@ from smarter.lib.django.shortcuts import reverse
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.drf.urls import AuthTokenReverseNames
 from smarter.lib.logging.redis_log_handler import session_key_context
-from smarter.lib.manifest.models import SAMDependencyTreeNode
 from smarter.lib.unittest.resource_views import (
     ResourceViewsTestMixin,
     assert_console_page,

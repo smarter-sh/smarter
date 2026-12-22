@@ -75,7 +75,7 @@ class OrchestratorApiOrchestrator(AccountApiModel):
         :rtype: OrchestratorApiOrchestrator
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.dashboard.resource_detail import resource_detail_url
+        from smarter.apps.dashboard.console_pages import resource_detail_url
         from smarter.apps.orchestrator.manifest.models.orchestrator.const import (
             MANIFEST_KIND,
         )

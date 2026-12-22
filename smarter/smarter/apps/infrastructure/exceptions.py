@@ -81,6 +81,10 @@ class StorageServiceError(SmarterInfrastructureError):
     """The private object storage could not be reached, or rejected a request."""
 
 
+class RemoteStorageServiceError(SmarterInfrastructureError):
+    """An operator's own storage could not be reached, e.g. its role could not be assumed, or it rejected a request."""
+
+
 __all__ = [
     "CertificateNotFoundError",
     "CertificateNotIssuedError",
@@ -96,6 +100,7 @@ __all__ = [
     "InfrastructureTimeoutError",
     "KubernetesServiceError",
     "LogServiceError",
+    "RemoteStorageServiceError",
     "SlackServiceError",
     "SmarterInfrastructureError",
     "StorageServiceError",

@@ -8,10 +8,10 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.dashboard.dependency_tree import SAMDependencyTreeNode
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.lib import json
-from smarter.lib.manifest.models import SAMDependencyTreeNode
 
 
 class TestExportLLMClientArchitecture(TestAccountMixin):

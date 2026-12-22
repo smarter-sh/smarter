@@ -401,6 +401,8 @@ class TestProviderPromptCache(SmarterTestBase):
         get_plugin = MagicMock(plugin_data=MagicMock(method="GET"))
         post_plugin = MagicMock(plugin_data=MagicMock(method="POST"))
         sql_plugin = MagicMock(plugin_data=MagicMock(spec=[]))
+        # a FileLibraryPlugin, whose links name the chat session, and whose files are recorded in it.
+        file_library_plugin = MagicMock(answer_is_cacheable=False, plugin_data=MagicMock(spec=[]))
         cases = [
             ("mcp1_read", "result", None, True),
             ("mcp1_write", "result", None, False),
@@ -413,6 +415,7 @@ class TestProviderPromptCache(SmarterTestBase):
             ("smarter_plugin_1", "rows", get_plugin, True),
             ("smarter_plugin_1", "rows", sql_plugin, True),
             ("smarter_plugin_1", "rows", post_plugin, False),
+            ("smarter_plugin_1", "[files]", file_library_plugin, False),
             ("smarter_plugin_1", "", get_plugin, False),
             ("smarter_plugin_1", '{"error": "budget_exceeded"}', get_plugin, False),
             ("unknown", "result", None, False),

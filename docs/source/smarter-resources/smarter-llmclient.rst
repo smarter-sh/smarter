@@ -69,7 +69,7 @@ models it prompts, the plugins and MCPClients that give it tools, its Guardrails
 its api key, and beneath them what those use in turn, such as Connections and Secrets. The workbench's
 Console draws this tree in its Architecture tab, right of Manifest, as a card for each resource, with its
 kind, its name and its owner. Clicking a card opens that resource's manifest page, where its manifest can
-be edited, in a new tab. The tree is the LLMClient broker's ``dependency_tree()``: see
+be edited, in a new tab. The tree is the LLMClient's dependency tree: see
 :doc:`Record Locators and Dependency Trees <../smarter-framework/smarter-manifests/record-locators>`.
 
 The workbench's Console has a Deployment tab, its far right one, for what comes after

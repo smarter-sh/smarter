@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 from typing import Optional, Type
 
 from django.http import HttpRequest
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClassValues,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
 )
 from smarter.apps.llmtool.manifest.models.common.plugin.metadata import (
@@ -109,7 +109,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
     """
 
     # override the base abstract manifest model with the StaticPlugin model
-    plugin_class = SAMPluginCommonMetadataClassValues.STATIC.value
+    plugin_class = SAMPluginClasses.STATIC.value
     _manifest: Optional[SAMStaticPlugin] = None
     _pydantic_model: Type[SAMStaticPlugin] = SAMStaticPlugin
     _plugin_data: Optional[PluginDataStatic] = None
@@ -626,7 +626,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
                 "smarter.sh/created_by": "smarter_static_plugin_broker",
                 "smarter.sh/plugin": "everlasting_gobstopper",
             },
-            pluginClass=SAMPluginCommonMetadataClassValues.STATIC.value,
+            pluginClass=SAMPluginClasses.STATIC.value,
         )
         manifest_spec = SAMPluginStaticSpec(
             selector=SAMPluginCommonSpecSelector(

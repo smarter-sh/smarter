@@ -3,15 +3,13 @@
 from pathlib import Path
 
 from django.core.management.base import CommandError
-from django.test import RequestFactory
 
 from smarter.apps.api.v1.manifests.enum import SAMKinds
-from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
+from smarter.apps.dashboard.dependency_tree import DependencyTree, SAMDependencyTreeNode
 from smarter.apps.llmclient.models import LLMClient
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json
 from smarter.lib.django.management.base import SmarterCommand
-from smarter.lib.manifest.models import SAMDependencyTreeNode
 from smarter.lib.typing import SmarterDictType
 
 
@@ -78,11 +76,9 @@ class Command(SmarterCommand):
             raise CommandError(f"No LLMClient {name} in account {account_number}.")
 
         # the tree is the one that the LLMClient's owner sees, who may read every resource of it.
-        request = RequestFactory().get("/")
-        request.user = llmclient.user_profile.user
+        owner = llmclient.user_profile.user
         kind = SAMKinds.LLM_CLIENT.value
-        broker = SAMLLMClientBroker(request, name=llmclient.name, kind=kind)
-        tree = broker.dependency_tree_node(kind, llmclient, ancestors=frozenset())
+        tree = DependencyTree(owner).node(kind, llmclient)
         if options["public"]:
             tree = public_tree(tree)
 

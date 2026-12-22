@@ -66,6 +66,7 @@ from smarter.apps.account.models import (
     UserProfile,
     get_resolved_user,
 )
+from smarter.apps.api.sam.apps import reverse_if_enabled
 from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.customdomain.urls import CustomDomainReverseNames
 from smarter.apps.guardrail.models import Guardrail
@@ -98,7 +99,6 @@ from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.views import (
     SmarterAuthenticatedWebView,
 )
-from smarter.lib.manifest.sam_apps import reverse_if_enabled
 
 logger = logging.getSmarterLogger(__name__)
 

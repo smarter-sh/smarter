@@ -6,6 +6,7 @@ from typing import Optional, Type
 
 from django.db.models.query import QuerySet
 from rest_framework import serializers
+from smarter_types import SAMKinds
 
 from smarter.apps.account.mixins import AccountMixin
 from smarter.apps.account.models import UserProfile
@@ -40,6 +41,12 @@ class PluginState(ABC, AccountMixin):
     """
 
     SAMPluginType: Type[SAMPluginCommon] = SAMPluginCommon
+    answer_is_cacheable: bool = True
+    """
+    Whether an answer that used the plugin's tool may be cached, and given to the next person who asks the same.
+
+    False for a tool whose result belongs to one chat session, e.g. a FileLibraryPlugin's links, which name it.
+    """
     _api_version: str = SMARTER_API_MANIFEST_DEFAULT_VERSION
     _metadata_class: Optional[str] = None
     _manifest: Optional[SAMPluginCommon] = None
@@ -282,6 +289,19 @@ class PluginState(ABC, AccountMixin):
             ```
         """
         return MANIFEST_KIND
+
+    @property
+    def data_key(self) -> str:
+        """
+        Return the key of the plugin's data in its manifest's spec, e.g. ``sqlData`` for a SqlPlugin.
+
+        The keys are smarter-types' table of plugins, :meth:`smarter_types.SAMKinds.plugins`.
+
+        :return: The key, e.g. ``data`` for a static plugin, or ``fileLibraryData`` for a FileLibraryPlugin.
+        :rtype: str
+        """
+        sam_plugin = SAMKinds.plugin(self.kind)
+        return sam_plugin.data_key
 
     @property
     def manifest(self) -> Optional[SAMPluginCommon]:

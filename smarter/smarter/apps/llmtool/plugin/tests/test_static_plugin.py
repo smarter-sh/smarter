@@ -13,8 +13,8 @@ from typing import Union
 from unittest import mock
 
 from pydantic import ValidationError as PydanticValidationError
+from smarter_types import SAMPluginClasses
 
-from smarter.apps.llmtool.manifest.enum import SAMPluginCommonMetadataClass
 from smarter.apps.llmtool.manifest.models.static_plugin.const import MANIFEST_KIND
 from smarter.apps.llmtool.manifest.models.static_plugin.model import SAMStaticPlugin
 from smarter.apps.llmtool.models import PluginDataStatic, PluginMeta
@@ -112,7 +112,7 @@ class TestStaticPlugin(PluginTestBase):
 
     def test_metadata_class(self):
         """Test that the plugin class is static."""
-        self.assertEqual(self.load_static_plugin().metadata_class, SAMPluginCommonMetadataClass.STATIC.value)
+        self.assertEqual(self.load_static_plugin().metadata_class, SAMPluginClasses.STATIC.value)
 
     def test_has_no_orm_model_class(self):
         """Test that the misnamed ORMModelClass property, which returned a Pydantic class, has been removed."""

@@ -87,6 +87,7 @@ from smarter.apps.account.models import (
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
 from smarter.apps.account.urls import AccountReverseNames
 from smarter.apps.account.views.budget.urls import BudgetReverseNames
+from smarter.apps.api.sam.apps import app_is_enabled, get_sam_app
 from smarter.apps.catalog.urls import CatalogReverseNames
 from smarter.apps.connection.urls import ConnectionReverseNames
 from smarter.apps.customdomain.urls import CustomDomainReverseNames
@@ -119,7 +120,6 @@ from smarter.common.utils import snake_case
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.drf.urls import AuthTokenReverseNames
-from smarter.lib.manifest.sam_apps import get_sam_app
 from smarter.lib.typing import SmarterDictType
 
 if TYPE_CHECKING:
@@ -193,7 +193,7 @@ def sidebar_context() -> SmarterDictType:
             "admin": "/admin/",  # FIX ME
         }
     }
-    # the SAM resource apps' lists, each only while its app is enabled. See smarter.lib.manifest.sam_apps.
+    # the SAM resource apps' lists, each only while its app is enabled. See smarter.apps.api.sam.apps.
     sam_app_links = [
         ("llmhost", "app_llmhost_enable", (LLMHostReverseNames.namespace, LLMHostReverseNames.listview)),
         ("llmhostcompute", "app_llmhost_enable", (LLMHostReverseNames.namespace, LLMHostReverseNames.compute_listview)),
@@ -232,7 +232,7 @@ def sidebar_context() -> SmarterDictType:
     ]
     for link_name, setting, url_name in sam_app_links:
         sam_app = get_sam_app(setting)
-        if not sam_app.is_enabled(smarter_settings):
+        if not app_is_enabled(sam_app, smarter_settings):
             continue
         context["sidebar"][link_name] = console_reverse(*url_name)
     if smarter_settings.app_dashboard_manifest_dropzone_enable:

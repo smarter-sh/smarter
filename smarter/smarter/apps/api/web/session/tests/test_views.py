@@ -9,6 +9,7 @@ from django.test import Client, RequestFactory
 from waffle.testutils import override_switch
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.api.web.session import views
 from smarter.apps.api.web.session.contract import ConsoleSession
@@ -23,7 +24,6 @@ from smarter.apps.dashboard.views.views.api import onboarding
 from smarter.apps.dashboard.views.views.api.welcome import WELCOME_SHOWN_SESSION_KEY
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 
 class TestConsoleSessionView(TestAccountMixin):

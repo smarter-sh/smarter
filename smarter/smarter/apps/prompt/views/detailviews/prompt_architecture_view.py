@@ -16,8 +16,8 @@ from http import HTTPStatus
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
 from smarter.apps.api.v1.manifests.enum import SAMKinds
+from smarter.apps.dashboard.dependency_tree import DependencyTree
 from smarter.apps.guardrail.urls import GuardrailReverseNames
-from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmtool.extension.urls import ExtensionReverseNames
 from smarter.apps.llmtool.urls import PluginReverseNames
 from smarter.apps.mcpclient.urls import MCPClientReverseNames
@@ -43,8 +43,8 @@ class LLMClientArchitectureView(SmarterAuthenticatedNeverCachedWebView):
 
     The architecture is an
     :class:`~smarter.apps.prompt.views.detailviews.architecture_contract.LLMClientArchitecture`: the
-    llmclient's :meth:`~smarter.lib.manifest.broker.AbstractBroker.dependency_tree`, a
-    :class:`~smarter.lib.manifest.models.SAMDependencyTreeNode`, as the signed-in user may see it (a
+    llmclient's :func:`~smarter.apps.dashboard.dependency_tree.dependency_tree`, a
+    :class:`~smarter.apps.dashboard.dependency_tree.SAMDependencyTreeNode`, as the signed-in user may see it (a
     resource that the user may not read has only its kind and record locator), whether its chat is styled,
     and the urls of the web console's Guardrails, Plugins, Extensions, MCPClients and API Keys pages.
 
@@ -89,8 +89,7 @@ class LLMClientArchitectureView(SmarterAuthenticatedNeverCachedWebView):
             )
             return JsonResponse({"error": "LLMClient not found."}, status=HTTPStatus.NOT_FOUND)
         kind = SAMKinds.LLM_CLIENT.value
-        broker = SAMLLMClientBroker(request, name=llmclient.name, kind=kind)
-        tree = broker.dependency_tree_node(kind, llmclient, ancestors=frozenset())
+        tree = DependencyTree(request.user).node(kind, llmclient)
         architecture = LLMClientArchitecture(
             tree=tree,
             styled=bool(llmclient.styles),

@@ -20,6 +20,7 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from smarter.apps.account.models import Account, User, UserProfile
+from smarter.apps.api.sam.apps import raise_if_kind_disabled
 from smarter.apps.api.signals import (
     api_request_completed,
     api_request_failed,
@@ -57,7 +58,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerReadOnlyError,
 )
 from smarter.lib.manifest.exceptions import SAMBadRequestError, SAMValidationError
-from smarter.lib.manifest.sam_apps import raise_if_kind_disabled
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.API_LOGGING])

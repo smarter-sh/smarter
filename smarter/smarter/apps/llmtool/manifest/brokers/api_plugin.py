@@ -3,7 +3,8 @@
 
 from typing import TYPE_CHECKING, Optional, Type
 
-from smarter.apps.llmtool.manifest.enum import SAMPluginCommonMetadataClassValues
+from smarter_types import SAMPluginClasses
+
 from smarter.apps.llmtool.manifest.models.api_plugin.const import MANIFEST_KIND
 from smarter.apps.llmtool.manifest.models.api_plugin.model import SAMApiPlugin
 from smarter.apps.llmtool.manifest.models.api_plugin.spec import (
@@ -72,7 +73,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
     """
 
     # override the base abstract manifest model with the Plugin model
-    plugin_class = SAMPluginCommonMetadataClassValues.API.value
+    plugin_class = SAMPluginClasses.API.value
     _manifest: Optional[SAMApiPlugin] = None
     _pydantic_model: Type[SAMApiPlugin] = SAMApiPlugin
     _plugin: Optional[ApiPlugin] = None

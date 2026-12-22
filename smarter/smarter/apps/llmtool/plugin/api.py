@@ -27,6 +27,7 @@ from typing import Any, Optional, Type, Union
 from urllib.parse import quote
 
 from cache_results import cache_results
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.connection.models import ApiConnection
@@ -40,9 +41,7 @@ from smarter.apps.llmtool.end_user import (
     with_user_id,
 )
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClass,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
-    SAMPluginSpecKeys,
 )
 from smarter.apps.llmtool.manifest.models.api_plugin.const import MANIFEST_KIND
 from smarter.apps.llmtool.manifest.models.api_plugin.model import SAMApiPlugin
@@ -174,7 +173,7 @@ class ApiPlugin(PluginBase):
     SAMPluginType = SAMApiPlugin
 
     _manifest: Optional[SAMApiPlugin] = None
-    _metadata_class = SAMPluginCommonMetadataClass.API.value
+    _metadata_class = SAMPluginClasses.API.value
     _plugin_data: PluginDataApi | None = None
     _plugin_data_serializer: PluginApiSerializer | None = None
 
@@ -624,14 +623,14 @@ class ApiPlugin(PluginBase):
         - :py:class:`smarter.lib.manifest.enum.SAMKeys`
         - :py:class:`smarter.lib.manifest.enum.SAMMetadataKeys`
         - :py:class:`smarter.apps.llmtool.manifest.models.api_plugin.model.SAMApiPlugin`
-        - :py:class:`smarter.apps.llmtool.manifest.models.common.plugin.enum.SAMPluginCommonMetadataClassValues`
+        - :py:class:`smarter.apps.llmtool.manifest.models.common.plugin.enum.SAMPluginClasses`
         - :py:class:`smarter.apps.llmtool.manifest.models.common.plugin.enum.SAMPluginCommonSpecSelectorKeyDirectiveValues`
         - :py:class:`smarter.apps.llmtool.manifest.models.common.plugin.enum.SAMPluginCommonSpecPromptKeys`
         """
         # build out the sub-models first
         metadata = SAMPluginCommonMetadata(
             name="api_example",
-            pluginClass=SAMPluginCommonMetadataClass.API.value,
+            pluginClass=SAMPluginClasses.API.value,
             description="Get additional information about courses available at Stackademy.",
             version="0.1.0",
             tags=["api", "rest"],
@@ -1109,15 +1108,15 @@ class ApiPlugin(PluginBase):
                     raise SmarterPluginError(
                         f"{self.formatted_class_name}.to_json() error: {self.name} plugin data is not a valid JSON object. Received: {type(retval)}"
                     )
-                retval[SAMKeys.SPEC.value][SAMPluginSpecKeys.API_DATA.value] = (
+                retval[SAMKeys.SPEC.value][self.data_key] = (
                     self.plugin_data_serializer.data if self.plugin_data_serializer else None
                 )
                 # parameters are stored in OpenAI function calling schema. convert them back to manifest format.
-                retval[SAMKeys.SPEC.value][SAMPluginSpecKeys.API_DATA.value]["parameters"] = (
-                    self.parameters_to_manifest(self.plugin_data.parameters if self.plugin_data else None)
+                retval[SAMKeys.SPEC.value][self.data_key]["parameters"] = self.parameters_to_manifest(
+                    self.plugin_data.parameters if self.plugin_data else None
                 )
                 # the api serializer does not include parameters nor test values.
-                retval[SAMKeys.SPEC.value][SAMPluginSpecKeys.API_DATA.value]["testValues"] = (
+                retval[SAMKeys.SPEC.value][self.data_key]["testValues"] = (
                     self.plugin_data.test_values if self.plugin_data else None
                 )
                 # the connection is a top-level spec field in the manifest, not a field of the data section.

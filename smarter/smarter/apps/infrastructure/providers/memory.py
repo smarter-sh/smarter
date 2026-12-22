@@ -14,10 +14,12 @@ tests exercise the service layer, and its signals, without reaching real infrast
     provider.dns.add_zone("example.com")
     provider.certificates.issue_all = True
     provider.storage.objects  # the private objects that were saved, by key
+    provider.remote_storage.add_file(bucket, "slides/week-1.pdf")  # a file in an operator's bucket
 """
 
 import copy
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import quote
 
@@ -33,6 +35,12 @@ from smarter.apps.infrastructure.services.dns import (
     DNSService,
     DNSZone,
     normalize_name,
+)
+from smarter.apps.infrastructure.services.remote_storage import (
+    RemoteBucket,
+    RemoteCdn,
+    RemoteFile,
+    RemoteStorageService,
 )
 from smarter.apps.infrastructure.services.storage import StorageService
 from smarter.lib.typing import SmarterDictType
@@ -215,6 +223,94 @@ class InMemoryStorageService(StorageService):
         self.objects.pop(key, None)
 
 
+class InMemoryRemoteStorageService(RemoteStorageService):
+    """
+    Operators' buckets in memory, in :attr:`buckets`.
+
+    A bucket's files are listed only through the role and external id that :meth:`add_file` gave it, as an
+    operator's trust policy would allow. Its download urls are fake: they name the file and when the url
+    expires, but download nothing.
+    """
+
+    def __init__(self, provider: "InMemoryProvider", **kwargs):
+        super().__init__(provider_name=provider.provider_name, **kwargs)
+        self.provider = provider
+        self.buckets: dict[RemoteBucket, dict[str, RemoteFile]] = {}
+        """The files of each bucket, by key."""
+
+        self.assumed_roles: list[tuple[str, str]] = []
+        """The role ARN and external id of each role that was assumed, in order."""
+
+        self.fail: Optional[str] = None
+        """Set to make every operation fail with this error."""
+
+    @property
+    def ready(self) -> bool:
+        """Whether the in-memory provider is ready."""
+        return self.provider.ready
+
+    def add_file(
+        self,
+        bucket: RemoteBucket,
+        key: str,
+        size: int = 1024,
+        last_modified: Optional[datetime] = None,
+    ) -> RemoteFile:
+        """
+        Put a file in an operator's bucket.
+
+        :param bucket: The bucket, and the role through which it may be read.
+        :param key: The file's key.
+        :param size: The file's size, in bytes.
+        :param last_modified: When the file was written, by default the start of 2026.
+        :returns: The file.
+        """
+        if last_modified is None:
+            last_modified = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        remote_file = RemoteFile(key=key, size=size, last_modified=last_modified)
+        files = self.buckets.setdefault(bucket, {})
+        files[key] = remote_file
+        return remote_file
+
+    def _assume_role(self, bucket: RemoteBucket) -> dict[str, RemoteFile]:
+        if self.fail:
+            raise RuntimeError(self.fail)
+        self.assumed_roles.append((bucket.role_arn, bucket.external_id))
+        files = self.buckets.get(bucket)
+        if files is None:
+            raise RuntimeError(f"AccessDenied: {bucket.role_arn} may not be assumed with this external id.")
+        return files
+
+    def _list_files(self, bucket: RemoteBucket, prefix: str, limit: int) -> list[RemoteFile]:
+        files = self._assume_role(bucket)
+        keys = sorted(files)
+        listed = []
+        for key in keys:
+            if not key.startswith(prefix):
+                continue
+            listed.append(files[key])
+            if len(listed) >= limit:
+                break
+        return listed
+
+    def _download_url(
+        self, bucket: RemoteBucket, key: str, expires_in: int, filename: Optional[str], inline: bool
+    ) -> str:
+        self._assume_role(bucket)
+        disposition = "inline" if inline else "attachment"
+        url = f"https://remote-storage.memory.example/{bucket.name}/{quote(key)}"
+        url += f"?expires_in={expires_in}&disposition={disposition}"
+        if filename:
+            url += f"&filename={quote(filename)}"
+        return url
+
+    def _cdn_url(self, cdn: RemoteCdn, key: str, expires_in: int) -> str:
+        if self.fail:
+            raise RuntimeError(self.fail)
+        url = f"https://{cdn.domain}/{quote(key)}?expires_in={expires_in}&key_pair_id={cdn.key_pair_id}"
+        return url
+
+
 class InMemoryProvider(CloudProvider):
     """
     A cloud provider in memory.
@@ -230,6 +326,7 @@ class InMemoryProvider(CloudProvider):
         self._dns = InMemoryDNSService(self)
         self._certificates = InMemoryCertificateService(self, self._dns)
         self._storage = InMemoryStorageService(self)
+        self._remote_storage = InMemoryRemoteStorageService(self)
         self.kubeconfig_updates = 0
         self.cluster_info: SmarterDictType = {
             "health": {"issues": []},
@@ -290,6 +387,11 @@ class InMemoryProvider(CloudProvider):
         """The in-memory private object storage."""
         return self._storage
 
+    @property
+    def remote_storage(self) -> InMemoryRemoteStorageService:
+        """Operators' buckets, in memory."""
+        return self._remote_storage
+
     def update_kubeconfig(self) -> bool:
         """
         Count the call in :attr:`kubeconfig_updates`, rather than write a kubeconfig.
@@ -338,6 +440,7 @@ __all__ = [
     "InMemoryCertificateService",
     "InMemoryDNSService",
     "InMemoryProvider",
+    "InMemoryRemoteStorageService",
     "InMemoryStorageService",
     "StoredObject",
 ]

@@ -18,9 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from pydantic.json_schema import models_json_schema
 
+from smarter.apps.dashboard.dependency_tree import SAMDependencyTreeNode
 from smarter.lib import json
 from smarter.lib.json_schema import smarter_schema_id
-from smarter.lib.manifest.models import SAMDependencyTreeNode
 from smarter.lib.typing import SmarterDictType
 
 SCHEMA_PATH = Path(__file__).parent / "resource-diagrams.schema.json"

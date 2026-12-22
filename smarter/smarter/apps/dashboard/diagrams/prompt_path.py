@@ -16,6 +16,8 @@ from django.http import HttpRequest
 from smarter.apps.account.models import UserProfile, charge_authorization
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.api.v1.manifests.enum import SAMKinds
+from smarter.apps.dashboard.console_pages import console_url
+from smarter.apps.dashboard.dependency_tree import DependencyTree, SAMDependencyTreeNode
 from smarter.apps.dashboard.diagrams.contract import (
     PromptCheck,
     PromptModel,
@@ -36,8 +38,6 @@ from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.contracts import PipelineResult
 from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 from smarter.lib.manifest.broker import SAMDependents
-from smarter.lib.manifest.models import SAMDependencyTreeNode
-from smarter.lib.manifest.record_locator import console_url
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, reply, reply_texts, user_message
 
@@ -90,12 +90,9 @@ def reference_nodes(request: HttpRequest, target: PromptTarget, groups: SAMDepen
     :param groups: The kinds and rows.
     :returns: The nodes. One that the user may not read isn't named.
     """
-    kind = target_kind(target)
-    broker_class = Brokers.get_broker(kind)
-    if broker_class is None:
-        return []
-    broker = broker_class(request, name=target.name, kind=kind)
-    return nodes_of_rows(broker, groups)
+    tree = DependencyTree(request.user)
+    nodes = nodes_of_rows(tree, groups)
+    return nodes
 
 
 def pipeline_of(target: PromptTarget) -> GuardrailPipeline:

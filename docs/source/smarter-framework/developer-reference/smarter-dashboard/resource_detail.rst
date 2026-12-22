@@ -9,7 +9,7 @@ api's rows: ``/api/web/dashboard/resource/<kind>/<record locator>/``.
 
 - **Manifest** is the resource's manifest, as ``smarter describe`` returns it to the resource's
   owner, as YAML.
-- **Hierarchy** is :meth:`~smarter.lib.manifest.broker.AbstractBroker.dependency_tree`: every
+- **Hierarchy** is :func:`~smarter.apps.dashboard.dependency_tree.dependency_tree`: every
   resource that it uses, recursively, drawn as the Prompt Engineer's Workbench's Architecture tab
   draws an LLMClient's.
 - **Dependencies** is :meth:`~smarter.lib.manifest.broker.AbstractBroker.dependents`: the
@@ -33,7 +33,7 @@ locator prefix and the resource's hashed id (an api key's key id), so it asks
 ``/api/web/dashboard/resource/<record locator>/``, without a kind: the kind is the resource's own
 ``kind``, as a plugin's, or its model's, in ``KIND_BY_RECORD_LOCATOR_PREFIX``. Each page keeps its
 Django view class and url name, a ``ConsoleAppView``, which
-:func:`~smarter.lib.manifest.record_locator.console_paths` reverses for every resource's ``url``.
+:func:`~smarter.apps.dashboard.console_pages.console_paths` reverses for every resource's ``url``.
 
 .. automodule:: smarter.apps.dashboard.resource_detail
     :members:

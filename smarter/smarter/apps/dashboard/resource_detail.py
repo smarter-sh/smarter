@@ -6,7 +6,7 @@ detail when one of its rows is chosen. Besides the row's own fields, the detail 
 
 - **its manifest**, as YAML, as ``smarter describe`` returns it;
 - **its hierarchy**: the tree of every resource that it uses, recursively
-  (:meth:`~smarter.lib.manifest.broker.AbstractBroker.dependency_tree`);
+  (:func:`~smarter.apps.dashboard.dependency_tree.dependency_tree`);
 - **its dependents**: the resources that use it, and that keep it from being deleted
   (:meth:`~smarter.lib.manifest.broker.AbstractBroker.dependents`).
 
@@ -24,12 +24,12 @@ from pydantic.alias_generators import to_camel
 
 from smarter.apps.account.models import UserProfile
 from smarter.apps.api.v1.cli.brokers import Brokers
+from smarter.apps.dashboard.console_pages import console_url
+from smarter.apps.dashboard.dependency_tree import DependencyTree, SAMDependencyTreeNode
 from smarter.lib import json, logging
 from smarter.lib.django.listview import ListviewPageRequest
 from smarter.lib.manifest.broker import AbstractBroker, SAMDependents
-from smarter.lib.manifest.models import SAMDependencyTreeNode
 from smarter.lib.manifest.record_locator import (
-    console_url,
     models_by_record_locator_prefix,
     parse_record_locator,
     record_locator_prefix,
@@ -68,40 +68,6 @@ class ResourceDetail(BaseModel):
     )
 
 
-def resource_detail_url(kind: Optional[str], record_locator: Optional[str]) -> Optional[str]:
-    """
-    Return the url of a resource's detail, from its kind and record locator.
-
-    The list api serializers (:class:`smarter.apps.account.serializers.MetaDataWithOwnershipModelSerializer`) and
-    the REST api's contract models send it as ``detailUrl``.
-
-    .. code-block:: python
-
-        resource_detail_url("Guardrail", "guardrail-rMTAwx")
-        # '/api/web/dashboard/resource/Guardrail/guardrail-rMTAwx/'
-
-    :param kind: The resource's SAM kind, e.g. ``Guardrail``.
-    :type kind: Optional[str]
-    :param record_locator: The resource's record locator.
-    :type record_locator: Optional[str]
-    :returns: The url, or None if either is missing.
-    :rtype: Optional[str]
-    """
-    # the dashboard's urls import views that import the serializers. pylint: disable=import-outside-toplevel
-    from django.conf import settings
-
-    from smarter.apps.dashboard.views.views.api.urls import DashboardApiReverseNames
-    from smarter.lib.django.shortcuts import reverse
-
-    if not kind or not record_locator:
-        return None
-    return reverse(
-        f"{DashboardApiReverseNames.namespace}:{DashboardApiReverseNames.resource_detail}",
-        kwargs={"kind": str(kind), "record_locator": record_locator},
-        urlconf=settings.ROOT_URLCONF,
-    )
-
-
 KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
     "apiconnection": "ApiConnection",
     "budget": "Budget",
@@ -126,7 +92,7 @@ KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
 The SAM kind of the resources of each record locator prefix that has a manifest page.
 
 A plugin's kind is its own ``kind`` field, so its prefix isn't here. A test checks the map against
-:func:`smarter.lib.manifest.record_locator.console_paths`.
+:func:`smarter.apps.dashboard.console_pages.console_paths`.
 """
 
 
@@ -428,12 +394,12 @@ def row_kind(kind: Optional[str], row: models.Model) -> str:
     return str(getattr(own_kind, "value", own_kind))
 
 
-def nodes_of_rows(broker: AbstractBroker, groups: SAMDependents) -> list[SAMDependencyTreeNode]:
+def nodes_of_rows(tree: DependencyTree, groups: SAMDependents) -> list[SAMDependencyTreeNode]:
     """
     Return a node for each row of a broker's ``dependents()`` or ``references()``, without its own children.
 
-    :param broker: A broker of the reader's request, so that what they may not read is locked.
-    :type broker: AbstractBroker
+    :param tree: The dependency tree of the reader, so that what they may not read is locked.
+    :type tree: DependencyTree
     :param groups: The kinds and rows.
     :type groups: SAMDependents
     :returns: A node for each row, once.
@@ -443,7 +409,7 @@ def nodes_of_rows(broker: AbstractBroker, groups: SAMDependents) -> list[SAMDepe
     for kind, rows in groups:
         unique = {row.pk: row for row in rows}
         for row in unique.values():
-            node = broker.dependency_tree_node(row_kind(kind, row), row, ancestors=frozenset(), recursive=False)
+            node = tree.node(row_kind(kind, row), row, recursive=False)
             nodes.append(node)
     return nodes
 
@@ -487,8 +453,9 @@ def resource_detail(request, kind: Optional[str], record_locator: str) -> Option
         logger.warning("%s is not a %s", record_locator, kind)
         return None
     record_locator = getattr(instance, "record_locator", record_locator)
-    tree = broker.dependency_tree_node(kind, instance, ancestors=frozenset())
-    dependents = nodes_of_rows(broker, broker_class.dependents(instance))
+    reader_tree = DependencyTree(request.user)
+    tree = reader_tree.node(kind, instance)
+    dependents = nodes_of_rows(reader_tree, broker_class.dependents(instance))
     manifest, manifest_error = manifest_yaml(kind, instance, reader=request.user)
     return ResourceDetail(
         kind=kind,

@@ -12,8 +12,8 @@ Smarter API WebsearchPlugin Manifest handler.
 from typing import Optional, Type
 
 from django.http import HttpRequest
+from smarter_types import SAMPluginClasses
 
-from smarter.apps.llmtool.manifest.enum import SAMPluginCommonMetadataClassValues
 from smarter.apps.llmtool.manifest.models.websearch_plugin.const import MANIFEST_KIND
 from smarter.apps.llmtool.manifest.models.websearch_plugin.model import (
     SAMWebsearchPlugin,
@@ -107,7 +107,7 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
     """
 
     # override the base abstract manifest model with the WebsearchPlugin model
-    plugin_class = SAMPluginCommonMetadataClassValues.WEBSEARCH.value
+    plugin_class = SAMPluginClasses.WEBSEARCH.value
     _manifest: Optional[SAMWebsearchPlugin] = None
     _pydantic_model: Type[SAMWebsearchPlugin] = SAMWebsearchPlugin
     _plugin_data: Optional[PluginDataWebsearch] = None

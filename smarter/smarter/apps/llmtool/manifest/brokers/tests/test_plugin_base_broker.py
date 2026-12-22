@@ -3,6 +3,7 @@
 import os
 from unittest.mock import MagicMock, PropertyMock, patch
 
+from smarter.apps.dashboard.dependency_tree import dependency_tree
 from smarter.apps.llmtool.manifest.brokers import SAMPluginBrokerError
 from smarter.apps.llmtool.manifest.brokers.plugin_base import SAMPluginBaseBroker
 from smarter.apps.llmtool.manifest.brokers.static_plugin import SAMStaticPluginBroker
@@ -317,7 +318,7 @@ class TestPluginBaseBroker(TestSAMBrokerBaseClass):
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
         plugin_meta = self.broker.plugin_meta
         self.assertEqual(self.broker.dependency_tree_instance, plugin_meta)
-        tree = self.broker.dependency_tree()
+        tree = dependency_tree(self.broker)
         assert plugin_meta is not None
         assert tree is not None
         self.assertEqual((tree.kind, tree.name), (self.broker.kind, plugin_meta.name))

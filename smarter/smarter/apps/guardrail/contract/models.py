@@ -144,7 +144,7 @@ class GuardrailApiGuardrail(AccountApiModel):
         # pylint: disable=import-outside-toplevel
         from django.urls import reverse
 
-        from smarter.apps.dashboard.resource_detail import resource_detail_url
+        from smarter.apps.dashboard.console_pages import resource_detail_url
         from smarter.apps.guardrail.manifest.models.guardrail.const import (
             MANIFEST_KIND as GUARDRAIL_KIND,
         )

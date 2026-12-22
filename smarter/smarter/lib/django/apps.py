@@ -13,7 +13,7 @@ Each app's ``apps.py`` declares what is particular to it, and :class:`SmarterApp
 Its :meth:`~SmarterAppConfig.ready` imports the app's :attr:`~SmarterAppConfig.ready_modules`, which connects
 their signal receivers, and logs that the app is ready. A SAM resource app whose feature flag is false, e.g.
 ``SMARTER_APP_GUARDRAIL_ENABLE=false``, imports nothing and logs how to enable it. See
-:mod:`smarter.lib.manifest.sam_apps`.
+:mod:`smarter.apps.api.sam.apps`.
 """
 
 import importlib
@@ -21,11 +21,11 @@ from typing import Optional
 
 from django.apps import AppConfig
 
+from smarter.apps.api.sam.apps import app_env_name, app_is_enabled, get_sam_app
 from smarter.common.conf import smarter_settings
 from smarter.common.mixins.helper_mixin import SmarterReadyState
 from smarter.common.utils.environment_settings import log_environment_variables
 from smarter.lib import logging
-from smarter.lib.manifest.sam_apps import get_sam_app
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -75,7 +75,7 @@ class SmarterAppConfig(AppConfig):
         if self.enabled_setting is None:
             return True
         sam_app = get_sam_app(self.enabled_setting)
-        return sam_app.is_enabled(smarter_settings)
+        return app_is_enabled(sam_app, smarter_settings)
 
     def ready_module_name(self, module: str) -> str:
         """
@@ -103,7 +103,7 @@ class SmarterAppConfig(AppConfig):
                 "%s app is %s. Set env `%s=true` to enable.",
                 app_title,
                 SmarterReadyState.NOT_READY,
-                sam_app.env_name,
+                app_env_name(sam_app),
             )
             return
         for module in self.ready_modules:

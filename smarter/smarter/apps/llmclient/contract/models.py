@@ -441,7 +441,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.customdomain.models import CustomDomain
-        from smarter.apps.dashboard.resource_detail import resource_detail_url
+        from smarter.apps.dashboard.console_pages import resource_detail_url
         from smarter.apps.llmclient.manifest.models.llmclient.const import (
             MANIFEST_KIND as LLMCLIENT_KIND,
         )

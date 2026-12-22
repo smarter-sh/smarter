@@ -1,0 +1,521 @@
+{
+  "$defs": {
+    "FileLibraryCloudFront": {
+      "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.s3.cloudfront.",
+      "properties": {
+        "domain": {
+          "description": "FileLibraryPlugin.spec.source.s3.cloudfront.domain[str]: the distribution's domain, e.g. files.example.com.",
+          "title": "Domain",
+          "type": "string"
+        },
+        "keyPairId": {
+          "description": "FileLibraryPlugin.spec.source.s3.cloudfront.keyPairId[str]: the id of the public key, in the distribution's key group, that verifies the urls that Smarter signs, e.g. K2JCJMDEHXQW5F.",
+          "title": "Keypairid",
+          "type": "string"
+        },
+        "privateKey": {
+          "description": "FileLibraryPlugin.spec.source.s3.cloudfront.privateKey[str]: the name of the Smarter Secret that holds the matching RSA private key, in PEM format. The key itself is never included in the manifest.",
+          "title": "Privatekey",
+          "type": "string"
+        }
+      },
+      "required": [
+        "domain",
+        "keyPairId",
+        "privateKey"
+      ],
+      "title": "FileLibraryCloudFront",
+      "type": "object"
+    },
+    "FileLibraryData": {
+      "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.",
+      "properties": {
+        "cacheTtl": {
+          "default": 3600,
+          "description": "FileLibraryPlugin.spec.cacheTtl[int]: seconds to cache the listing of the files, at most 86400. 0 lists them on every call.",
+          "maximum": 86400,
+          "minimum": 0,
+          "title": "Cachettl",
+          "type": "integer"
+        },
+        "filters": {
+          "$ref": "#/$defs/FileLibraryFilters",
+          "description": "FileLibraryPlugin.spec.filters[obj]: which of the source's files the plugin may show."
+        },
+        "limit": {
+          "default": 5,
+          "description": "FileLibraryPlugin.spec.limit[int]: the most files that one tool call returns, 1 to 20.",
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "selection": {
+          "default": "random",
+          "description": "FileLibraryPlugin.spec.selection[str]: how to choose among the files that match. One of: ['random', 'newest', 'oldest', 'mostShown', 'leastShown', 'recentlyOpened', 'mostOpened']",
+          "enum": [
+            "random",
+            "newest",
+            "oldest",
+            "mostShown",
+            "leastShown",
+            "recentlyOpened",
+            "mostOpened"
+          ],
+          "title": "Selection",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/FileLibrarySource",
+          "description": "FileLibraryPlugin.spec.source[obj]: where the files are."
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "FileLibraryData",
+      "type": "object"
+    },
+    "FileLibraryFilters": {
+      "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.filters.",
+      "properties": {
+        "contentTypes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FileLibraryPlugin.spec.filters.contentTypes[list]: only files of these content types, which their extensions decide, e.g. [application/pdf, image/*].",
+          "title": "Contenttypes"
+        },
+        "extensions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FileLibraryPlugin.spec.filters.extensions[list]: only files with these extensions, e.g. [pdf, png].",
+          "title": "Extensions"
+        }
+      },
+      "title": "FileLibraryFilters",
+      "type": "object"
+    },
+    "FileLibraryS3Source": {
+      "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.s3.",
+      "properties": {
+        "bucket": {
+          "description": "FileLibraryPlugin.spec.source.s3.bucket[str]: the bucket's name.",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "cloudfront": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileLibraryCloudFront"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FileLibraryPlugin.spec.source.s3.cloudfront[obj]: optional, a CloudFront distribution in front of the bucket, which serves the files instead."
+        },
+        "prefix": {
+          "default": "",
+          "description": "FileLibraryPlugin.spec.source.s3.prefix[str]: only files under this folder, e.g. slides/, or empty for the whole bucket.",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "region": {
+          "description": "FileLibraryPlugin.spec.source.s3.region[str]: the bucket's region, e.g. us-east-1.",
+          "title": "Region",
+          "type": "string"
+        },
+        "roleArn": {
+          "description": "FileLibraryPlugin.spec.source.s3.roleArn[str]: the ARN of the IAM role in your account that Smarter assumes to read the bucket. Its trust policy requires the externalId in the plugin's status.",
+          "title": "Rolearn",
+          "type": "string"
+        }
+      },
+      "required": [
+        "bucket",
+        "region",
+        "roleArn"
+      ],
+      "title": "FileLibraryS3Source",
+      "type": "object"
+    },
+    "FileLibrarySource": {
+      "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket.",
+      "properties": {
+        "s3": {
+          "$ref": "#/$defs/FileLibraryS3Source",
+          "description": "FileLibraryPlugin.spec.source.s3[obj]: an S3 bucket in your AWS account, read through an IAM role."
+        }
+      },
+      "required": [
+        "s3"
+      ],
+      "title": "FileLibrarySource",
+      "type": "object"
+    },
+    "SAMDependency": {
+      "description": "A resource that depends on the resource that a manifest describes.",
+      "properties": {
+        "kind": {
+          "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "name[String]: The name of the resource that depends on this resource. Read only.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "title": "SAMDependency",
+      "type": "object"
+    },
+    "SAMFileLibraryPluginSpec": {
+      "description": "Smarter API Manifest - FileLibraryPlugin.spec.",
+      "properties": {
+        "fileLibraryData": {
+          "$ref": "#/$defs/FileLibraryData",
+          "description": "FileLibraryPlugin.spec.fileLibraryData[obj]: the files that the plugin shows, and how it chooses them."
+        },
+        "prompt": {
+          "$ref": "#/$defs/SAMPluginCommonSpecPrompt",
+          "description": "Plugin.spec.prompt[obj]: the LLM prompt engineering to apply to the Plugin"
+        },
+        "selector": {
+          "$ref": "#/$defs/SAMPluginCommonSpecSelector",
+          "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
+        },
+        "sharing": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "shared"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+          "title": "Sharing"
+        }
+      },
+      "required": [
+        "selector",
+        "prompt",
+        "fileLibraryData"
+      ],
+      "title": "SAMFileLibraryPluginSpec",
+      "type": "object"
+    },
+    "SAMFileLibraryPluginStatus": {
+      "description": "Smarter API Manifest - FileLibraryPlugin.status.\n\nAdds what the operator's IAM role needs to trust Smarter (ADR-040): the platform's AWS account, and the external id\nthat Smarter must present.",
+      "properties": {
+        "accountNumber": {
+          "description": "Plugin.status.account_number: The account owner of this Plugin. Read only.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "created": {
+          "description": "The date in which this resource was created. Read only.",
+          "format": "date-time",
+          "title": "Created",
+          "type": "string"
+        },
+        "dependencies": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SAMDependency"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+          "title": "Dependencies"
+        },
+        "externalId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FileLibraryPlugin.status.externalId[str]: the external id that Smarter generated for this FileLibraryPlugin. Your IAM role's trust policy requires it, as the condition sts:ExternalId, so that no other Smarter user can read your bucket through the role. Read only.",
+          "title": "Externalid"
+        },
+        "modified": {
+          "description": "The date in which this resource was most recently changed. Read only.",
+          "format": "date-time",
+          "title": "Modified",
+          "type": "string"
+        },
+        "platformAccountId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FileLibraryPlugin.status.platformAccountId[str]: the AWS account of this Smarter platform, which your IAM role's trust policy names as the account that may assume it. Read only.",
+          "title": "Platformaccountid"
+        },
+        "recordLocator": {
+          "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+          "title": "Recordlocator",
+          "type": "string"
+        },
+        "username": {
+          "description": "Plugin.status.account_number: The Smarter user who created this Plugin. Read only.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recordLocator",
+        "created",
+        "modified",
+        "accountNumber",
+        "username"
+      ],
+      "title": "SAMFileLibraryPluginStatus",
+      "type": "object"
+    },
+    "SAMPluginCommonMetadata": {
+      "description": "Smarter API Plugin Manifest - common Metadata class.",
+      "properties": {
+        "annotations": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system. A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.",
+          "examples": [
+            {
+              "acme.com/crm-account-id": "A-10042",
+              "smarter.sh/llmclient/use-case": "customer support"
+            }
+          ],
+          "title": "Annotations"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+          "title": "Description"
+        },
+        "name": {
+          "description": "The camelCase name of the manifest resource",
+          "title": "Name",
+          "type": "string"
+        },
+        "pluginClass": {
+          "description": "The class of the plugin. one of: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']",
+          "title": "Pluginclass",
+          "type": "string"
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+          "title": "Tags"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The semantic version of the manifest. Example: 0.1.0",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "version",
+        "pluginClass"
+      ],
+      "title": "SAMPluginCommonMetadata",
+      "type": "object"
+    },
+    "SAMPluginCommonSpecPrompt": {
+      "description": "Smarter API Plugin Manifest - Spec - Prompt class.",
+      "properties": {
+        "maxTokens": {
+          "default": 2048,
+          "description": "Plugin.spec.prompt.maxTokens[int]. Optional. The maxTokens of the Plugin. Defaults to 2048. The maximum number of tokens the LLM should generate in the prompt response. ",
+          "exclusiveMinimum": 0,
+          "title": "Maxtokens",
+          "type": "integer"
+        },
+        "model": {
+          "default": "gpt-6-luna",
+          "description": "Plugin.spec.prompt.model[str] Optional. The model of the Plugin. Defaults to gpt-6-luna. Must be one of: ['chat-latest', 'gpt-4.1', 'gpt-4.1-2025-04-14', 'gpt-4.1-mini', 'gpt-4.1-mini-2025-04-14', 'gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-11-20', 'gpt-4o-mini', 'gpt-4o-mini-2024-07-18', 'gpt-5-search-api', 'gpt-5-search-api-2025-10-14', 'gpt-5.2', 'gpt-5.2-2025-12-11', 'gpt-5.4', 'gpt-5.4-2026-03-05', 'gpt-5.4-mini', 'gpt-5.4-mini-2026-03-17', 'gpt-5.5', 'gpt-5.5-2026-04-23', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol']",
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "default": "openai",
+          "description": "Plugin.spec.prompt.provider[str]. Optional. The provider of the LLM. Defaults to openai. The provider is the vendor name for the LLM service that will be used to generate the prompt response.",
+          "title": "Provider",
+          "type": "string"
+        },
+        "systemRole": {
+          "description": "Plugin.spec.prompt.systemRole[str]. Required. The system role that the Plugin will use for the LLM text completion prompt. Be verbose and specific. Ensure that systemRole accurately conveys to the LLM how you want it to use the Plugin data that is returned. The maximum length is 32768 characters.",
+          "maxLength": 32768,
+          "title": "Systemrole",
+          "type": "string"
+        },
+        "temperature": {
+          "default": 1.0,
+          "description": "Plugin.spec.prompt.temperature[float] Optional. The temperature of the Plugin. Defaults to 1.0. Should be between 0 and 1.0. The higher the temperature, the more creative the response. The lower the temperature, the more predictable the response.",
+          "maximum": 1.0,
+          "minimum": 0,
+          "title": "Temperature",
+          "type": "number"
+        }
+      },
+      "required": [
+        "systemRole"
+      ],
+      "title": "SAMPluginCommonSpecPrompt",
+      "type": "object"
+    },
+    "SAMPluginCommonSpecSelector": {
+      "description": "Smarter API Plugin Manifest - Spec - Selector class.",
+      "properties": {
+        "directive": {
+          "description": "Plugin.spec.selector.directive[str]: Required. the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always', 'llm']",
+          "title": "Directive",
+          "type": "string"
+        },
+        "searchTerms": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Plugin.spec.selector.searchTerms[list]. Optional. The keyword search terms to use when the Plugin directive is 'search_terms'. Keywords are most effective when constrained to 1 or 2 words each and lists are limited to a few dozen items.",
+          "title": "Searchterms"
+        }
+      },
+      "required": [
+        "directive"
+      ],
+      "title": "SAMPluginCommonSpecSelector",
+      "type": "object"
+    }
+  },
+  "description": "Smarter API Manifest - FileLibraryPlugin Model.",
+  "properties": {
+    "apiVersion": {
+      "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "description": "kind[String]: Required. The kind of resource described by the manifest.",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/SAMPluginCommonMetadata",
+      "description": "Plugin.metadata[obj]: Required, the Plugin metadata."
+    },
+    "spec": {
+      "$ref": "#/$defs/SAMFileLibraryPluginSpec",
+      "description": "FileLibraryPlugin.spec[obj]: Required, the FileLibraryPlugin specification."
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SAMFileLibraryPluginStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "FileLibraryPlugin.status[obj]: Optional, Read-only. Stateful status information about the FileLibraryPlugin, including the external id that its IAM role requires."
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "SAMFileLibraryPlugin",
+  "type": "object"
+}

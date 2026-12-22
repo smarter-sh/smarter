@@ -8,11 +8,11 @@ from unittest import mock
 
 import yaml
 
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
 from smarter.apps.api.v1.cli.validation import validate_manifest
 from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 GUARDRAIL_MANIFEST = os.path.join(
     os.path.dirname(__file__),

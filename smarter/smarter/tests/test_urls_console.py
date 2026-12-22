@@ -12,11 +12,11 @@ from typing import Optional, Union
 
 from django.urls import get_resolver
 
+from smarter.apps.api.sam.apps import SAM_APPS, SamAppUrls, app_setting
 from smarter.apps.api.v1.urls import SAM_APP_API_URLS
 from smarter.apps.api.web.urls import SAM_APP_WEB_API_URLS
 from smarter.common.conf.settings import Settings
 from smarter.common.exceptions import SmarterConfigurationError
-from smarter.lib.manifest.sam_apps import SAM_APPS, SamAppUrls
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.urls.console import SAM_APP_CONSOLE_URLS
 
@@ -43,7 +43,7 @@ class TestSamAppUrlTables(SmarterTestBase):
 
     def test_every_app_is_in_every_table(self):
         """Test that every SAM app but those in NOT_IN_TABLE has urls in each table, and that each names only SAM apps."""
-        app_settings = [sam_app.setting for sam_app in SAM_APPS]
+        app_settings = [app_setting(sam_app) for sam_app in SAM_APPS]
         for table_name, table in TABLES.items():
             table_settings = [app_urls.setting for app_urls in table]
             exempt = NOT_IN_TABLE[table_name]

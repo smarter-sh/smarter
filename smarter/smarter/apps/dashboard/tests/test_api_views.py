@@ -8,13 +8,13 @@ from django.urls import reverse
 
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
 from smarter.apps.dashboard.views.views.api import my_resources
 from smarter.apps.dashboard.views.views.api.urls import DashboardApiReverseNames
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmtool.models import Extension
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 COUNTERS = (
     my_resources.get_pending_deployments,

@@ -24,6 +24,7 @@ from smarter.apps.llmclient.models import (
     LLMClientPlugin,
 )
 from smarter.apps.llmclient.signals import llmclient_called
+from smarter.apps.llmtool.chat_session import chat_session_context
 from smarter.apps.llmtool.end_user import end_user_context
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.mcpserver.services import acting_user
@@ -705,6 +706,9 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         # the profile of the visitor whom the session names, if they agreed to one, personalizes the prompt. See
         # smarter.apps.visitor.personalization.
         visitor_profile = load_visitor_profile(prompt)
+        # the LLM's tools learn which chat session they answer, e.g. to record the files that they showed in it. See
+        # smarter.apps.llmtool.chat_session.
+        chat_session_id = prompt.id if prompt is not None else None
 
         def complete() -> HttpResponse:
             # the prompt's charges carry the key of its journal entry, and the entry the LLMClient's locator, which the
@@ -715,6 +719,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 with (
                     acting_user(prompting_user),
                     end_user_context(end_user),
+                    chat_session_context(chat_session_id),
                     visitor_profile_context(visitor_profile),
                     content_choices_context(displays_content_choices(request)),
                 ):

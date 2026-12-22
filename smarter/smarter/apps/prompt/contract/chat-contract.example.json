@@ -389,7 +389,7 @@
               "description": "description",
               "id": 0,
               "name": "name",
-              "plugin_class": "api",
+              "plugin_class": "static",
               "tags": [
                 "tags"
               ],
@@ -763,7 +763,7 @@
               "description": "description",
               "id": 0,
               "name": "name",
-              "plugin_class": "api",
+              "plugin_class": "static",
               "tags": [
                 "tags"
               ],

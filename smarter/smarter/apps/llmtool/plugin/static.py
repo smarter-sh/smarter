@@ -38,9 +38,9 @@ From `llm-clients/llmclient-example.yaml
 from datetime import datetime
 from typing import Any, Optional, Type, Union
 
+from smarter_types import SAMPluginClasses
+
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClass,
-    SAMPluginCommonMetadataClassValues,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
 )
 from smarter.apps.llmtool.manifest.models.common.plugin.metadata import (
@@ -127,7 +127,7 @@ class StaticPlugin(PluginBase):
     SAMPluginType = SAMStaticPlugin
 
     _manifest: Optional[SAMStaticPlugin] = None
-    _metadata_class: str = SAMPluginCommonMetadataClass.STATIC.value
+    _metadata_class: str = SAMPluginClasses.STATIC.value
     _plugin_data: Optional[PluginDataStatic] = None
     _plugin_data_serializer: Optional[PluginStaticSerializer] = None
 
@@ -475,7 +475,7 @@ class StaticPlugin(PluginBase):
         - :class:`SAMKeys`
         - :class:`SAMMetadataKeys`
         - :class:`SAMPluginCommonMetadataKeys`
-        - :class:`SAMPluginCommonMetadataClassValues`
+        - :class:`SAMPluginClasses`
         - :class:`SAMPluginSpecKeys`
         - :class:`SAMPluginCommonSpecSelectorKeys`
         - :class:`SAMPluginCommonSpecSelectorKeyDirectiveValues`
@@ -491,7 +491,7 @@ class StaticPlugin(PluginBase):
                 "smarter.sh/created_by": "smarter_static_plugin_broker",
                 "smarter.sh/plugin": "everlasting_gobstopper",
             },
-            pluginClass=SAMPluginCommonMetadataClassValues.STATIC.value,
+            pluginClass=SAMPluginClasses.STATIC.value,
         )
         selector = SAMPluginCommonSpecSelector(
             directive=SAMPluginCommonSpecSelectorKeyDirectiveValues.SEARCHTERMS.value,

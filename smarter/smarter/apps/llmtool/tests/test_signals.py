@@ -84,6 +84,7 @@ class TestPluginSignals(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         modules = (
             signals.api,
             signals.extension,
+            signals.file_library,
             signals.image_search,
             signals.plugin,
             signals.skill,

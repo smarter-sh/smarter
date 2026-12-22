@@ -5,6 +5,7 @@ import re
 
 from django.contrib import admin
 from django.http import HttpRequest
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.account.models import User, get_resolved_user
 from smarter.apps.dashboard.admin import (
@@ -13,11 +14,9 @@ from smarter.apps.dashboard.admin import (
 )
 from smarter.lib import logging
 
-from .manifest.enum import (
-    SAMPluginCommonMetadataClassValues,
-)
 from .models import (
     PluginDataApi,
+    PluginDataFileLibrary,
     PluginDataImageSearch,
     PluginDataSkill,
     PluginDataSql,
@@ -201,6 +200,28 @@ class PluginDataImageSearchInline(admin.StackedInline):
         return [f.name for f in self.model._meta.fields]
 
 
+class PluginDataFileLibraryInline(admin.StackedInline):
+    """Inline form for Plugin."""
+
+    model = PluginDataFileLibrary
+    extra = 0  # This will not show extra empty forms
+
+    class Meta:
+        verbose_name = "FileLibraryPlugin Data"
+        verbose_name_plural = "FileLibraryPlugin Data"
+
+    # pylint: disable=W0212
+    def get_readonly_fields(self, request: HttpRequest, obj=None):
+        """
+        Make every field of the model read-only.
+
+        :param request: The admin request.
+        :param obj: The object being edited, or None when adding one.
+        :returns: The names of all of the model's fields.
+        """
+        return [f.name for f in self.model._meta.fields]
+
+
 class PluginStaticAdmin(SmarterCustomerModelAdmin):
     """
     Plugin model admin.
@@ -247,7 +268,7 @@ class PluginStaticAdmin(SmarterCustomerModelAdmin):
         return (
             PluginMeta.objects.with_ownership_permission_for(user=user)
             .filter(id__in=qs)
-            .filter(plugin_class=SAMPluginCommonMetadataClassValues.STATIC.value)
+            .filter(plugin_class=SAMPluginClasses.STATIC.value)
         )
 
 
@@ -298,7 +319,7 @@ class PluginApiAdmin(SmarterCustomerModelAdmin):
         return (
             PluginMeta.objects.with_ownership_permission_for(user=user)
             .filter(id__in=qs)
-            .filter(plugin_class=SAMPluginCommonMetadataClassValues.API.value)
+            .filter(plugin_class=SAMPluginClasses.API.value)
         )
 
 
@@ -348,7 +369,7 @@ class PluginSqlAdmin(SmarterCustomerModelAdmin):
         return (
             PluginMeta.objects.with_ownership_permission_for(user=user)
             .filter(id__in=qs)
-            .filter(plugin_class=SAMPluginCommonMetadataClassValues.SQL.value)
+            .filter(plugin_class=SAMPluginClasses.SQL.value)
         )
 
 
@@ -398,7 +419,7 @@ class PluginSkillAdmin(SmarterCustomerModelAdmin):
         return (
             PluginMeta.objects.with_ownership_permission_for(user=user)
             .filter(id__in=qs)
-            .filter(plugin_class=SAMPluginCommonMetadataClassValues.SKILL.value)
+            .filter(plugin_class=SAMPluginClasses.SKILL.value)
         )
 
 
@@ -448,7 +469,7 @@ class PluginWebsearchAdmin(SmarterCustomerModelAdmin):
         return (
             PluginMeta.objects.with_ownership_permission_for(user=user)
             .filter(id__in=qs)
-            .filter(plugin_class=SAMPluginCommonMetadataClassValues.WEBSEARCH.value)
+            .filter(plugin_class=SAMPluginClasses.WEBSEARCH.value)
         )
 
 
@@ -498,7 +519,57 @@ class PluginImageSearchAdmin(SmarterCustomerModelAdmin):
         return (
             PluginMeta.objects.with_ownership_permission_for(user=user)
             .filter(id__in=qs)
-            .filter(plugin_class=SAMPluginCommonMetadataClassValues.IMAGE_SEARCH.value)
+            .filter(plugin_class=SAMPluginClasses.IMAGE_SEARCH.value)
+        )
+
+
+class PluginFileLibraryAdmin(SmarterCustomerModelAdmin):
+    """
+    Plugin model admin.
+
+    This is a primary Smarter resource, that descends
+    directly from MetaDataWithOwnershipModel. Visibility of Plugins is
+    determined by ownership and role.
+    """
+
+    model = PluginMeta
+
+    def plugin_name(self, obj):
+        """
+        Return the plugin's name with a space before each capital letter, for the list display.
+
+        :param obj: The PluginMeta.
+        :returns: The name, e.g. ``Everlasting Gobstopper`` for ``EverlastingGobstopper``.
+        """
+        name = obj.name
+        formatted_name = re.sub(r"(?<!^)(?=[A-Z])", " ", name)
+        return formatted_name
+
+    inlines = [PluginSelectorInline, PluginPromptInline, PluginDataFileLibraryInline]
+
+    # pylint: disable=W0212
+    def get_readonly_fields(self, request: HttpRequest, obj=None):
+        """
+        Make every field of the model read-only.
+
+        :param request: The admin request.
+        :param obj: The object being edited, or None when adding one.
+        :returns: The names of all of the model's fields.
+        """
+        return [f.name for f in self.model._meta.fields]
+
+    list_display = ("id", "user_profile", "plugin_name", "version", "created_at", "updated_at")
+
+    def get_queryset(self, request):
+        """Visibility is determined by ownership and role."""
+        user = get_resolved_user(request.user)  # type: ignore
+        qs = super().get_queryset(request)
+        if not isinstance(user, User):
+            return qs.none()
+        return (
+            PluginMeta.objects.with_ownership_permission_for(user=user)
+            .filter(id__in=qs)
+            .filter(plugin_class=SAMPluginClasses.FILE_LIBRARY.value)
         )
 
 
@@ -592,12 +663,22 @@ class PluginMetaImageSearch(PluginMeta):
         verbose_name_plural = "Plugin Meta (Image Search)"
 
 
+class PluginMetaFileLibrary(PluginMeta):
+    """A proxy of PluginMeta, so that the admin site lists file library plugins on their own page."""
+
+    class Meta:
+        proxy = True
+        verbose_name = "Plugin Meta (File Library)"
+        verbose_name_plural = "Plugin Meta (File Library)"
+
+
 smarter_restricted_admin_site.register(PluginMetaStatic, PluginStaticAdmin)
 smarter_restricted_admin_site.register(PluginMetaApi, PluginApiAdmin)
 smarter_restricted_admin_site.register(PluginMetaSql, PluginSqlAdmin)
 smarter_restricted_admin_site.register(PluginMetaSkill, PluginSkillAdmin)
 smarter_restricted_admin_site.register(PluginMetaWebsearch, PluginWebsearchAdmin)
 smarter_restricted_admin_site.register(PluginMetaImageSearch, PluginImageSearchAdmin)
+smarter_restricted_admin_site.register(PluginMetaFileLibrary, PluginFileLibraryAdmin)
 smarter_restricted_admin_site.register(PluginSelectorHistory, PluginSelectionHistoryAdmin)
 
 # pylint: disable=wrong-import-position

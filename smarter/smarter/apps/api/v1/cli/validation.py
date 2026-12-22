@@ -10,10 +10,10 @@ MCP server's ``validate_manifest`` tool.
 
 from pydantic import JsonValue
 
+from smarter.apps.api.sam.apps import kind_is_enabled
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.api.v1.contract.models import CliApiValidation
 from smarter.apps.api.v1.manifests.enum import SAMKinds
-from smarter.lib.manifest.sam_apps import kind_is_enabled
 from smarter.lib.typing import SmarterDictType
 
 

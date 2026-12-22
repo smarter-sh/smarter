@@ -3377,6 +3377,180 @@
         "title": "ExtensionVersionInfo",
         "type": "object"
       },
+      "FileLibraryCloudFront": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.s3.cloudfront.",
+        "properties": {
+          "domain": {
+            "description": "FileLibraryPlugin.spec.source.s3.cloudfront.domain[str]: the distribution's domain, e.g. files.example.com.",
+            "title": "Domain",
+            "type": "string"
+          },
+          "keyPairId": {
+            "description": "FileLibraryPlugin.spec.source.s3.cloudfront.keyPairId[str]: the id of the public key, in the distribution's key group, that verifies the urls that Smarter signs, e.g. K2JCJMDEHXQW5F.",
+            "title": "Keypairid",
+            "type": "string"
+          },
+          "privateKey": {
+            "description": "FileLibraryPlugin.spec.source.s3.cloudfront.privateKey[str]: the name of the Smarter Secret that holds the matching RSA private key, in PEM format. The key itself is never included in the manifest.",
+            "title": "Privatekey",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain",
+          "keyPairId",
+          "privateKey"
+        ],
+        "title": "FileLibraryCloudFront",
+        "type": "object"
+      },
+      "FileLibraryData": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.",
+        "properties": {
+          "cacheTtl": {
+            "default": 3600,
+            "description": "FileLibraryPlugin.spec.cacheTtl[int]: seconds to cache the listing of the files, at most 86400. 0 lists them on every call.",
+            "maximum": 86400,
+            "minimum": 0,
+            "title": "Cachettl",
+            "type": "integer"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/FileLibraryFilters",
+            "description": "FileLibraryPlugin.spec.filters[obj]: which of the source's files the plugin may show."
+          },
+          "limit": {
+            "default": 5,
+            "description": "FileLibraryPlugin.spec.limit[int]: the most files that one tool call returns, 1 to 20.",
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "selection": {
+            "default": "random",
+            "description": "FileLibraryPlugin.spec.selection[str]: how to choose among the files that match. One of: ['random', 'newest', 'oldest', 'mostShown', 'leastShown', 'recentlyOpened', 'mostOpened']",
+            "enum": [
+              "random",
+              "newest",
+              "oldest",
+              "mostShown",
+              "leastShown",
+              "recentlyOpened",
+              "mostOpened"
+            ],
+            "title": "Selection",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FileLibrarySource",
+            "description": "FileLibraryPlugin.spec.source[obj]: where the files are."
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "FileLibraryData",
+        "type": "object"
+      },
+      "FileLibraryFilters": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.filters.",
+        "properties": {
+          "contentTypes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.filters.contentTypes[list]: only files of these content types, which their extensions decide, e.g. [application/pdf, image/*].",
+            "title": "Contenttypes"
+          },
+          "extensions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.filters.extensions[list]: only files with these extensions, e.g. [pdf, png].",
+            "title": "Extensions"
+          }
+        },
+        "title": "FileLibraryFilters",
+        "type": "object"
+      },
+      "FileLibraryS3Source": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.s3.",
+        "properties": {
+          "bucket": {
+            "description": "FileLibraryPlugin.spec.source.s3.bucket[str]: the bucket's name.",
+            "title": "Bucket",
+            "type": "string"
+          },
+          "cloudfront": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileLibraryCloudFront"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.source.s3.cloudfront[obj]: optional, a CloudFront distribution in front of the bucket, which serves the files instead."
+          },
+          "prefix": {
+            "default": "",
+            "description": "FileLibraryPlugin.spec.source.s3.prefix[str]: only files under this folder, e.g. slides/, or empty for the whole bucket.",
+            "title": "Prefix",
+            "type": "string"
+          },
+          "region": {
+            "description": "FileLibraryPlugin.spec.source.s3.region[str]: the bucket's region, e.g. us-east-1.",
+            "title": "Region",
+            "type": "string"
+          },
+          "roleArn": {
+            "description": "FileLibraryPlugin.spec.source.s3.roleArn[str]: the ARN of the IAM role in your account that Smarter assumes to read the bucket. Its trust policy requires the externalId in the plugin's status.",
+            "title": "Rolearn",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "region",
+          "roleArn"
+        ],
+        "title": "FileLibraryS3Source",
+        "type": "object"
+      },
+      "FileLibrarySource": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket.",
+        "properties": {
+          "s3": {
+            "$ref": "#/components/schemas/FileLibraryS3Source",
+            "description": "FileLibraryPlugin.spec.source.s3[obj]: an S3 bucket in your AWS account, read through an IAM role."
+          }
+        },
+        "required": [
+          "s3"
+        ],
+        "title": "FileLibrarySource",
+        "type": "object"
+      },
       "GuardrailApiEvaluateRequest": {
         "additionalProperties": false,
         "description": "The request body of a dry run of a Guardrail on a text.",
@@ -8784,12 +8958,13 @@
           "pluginClass": {
             "description": "PluginMeta.plugin_class.",
             "enum": [
+              "static",
               "api",
               "skill",
               "sql",
-              "static",
               "websearch",
-              "imagesearch"
+              "imagesearch",
+              "filelibrary"
             ],
             "title": "Pluginclass",
             "type": "string"
@@ -10996,12 +11171,13 @@
           "plugin_class": {
             "description": "PluginMeta.plugin_class.",
             "enum": [
+              "static",
               "api",
               "skill",
               "sql",
-              "static",
               "websearch",
-              "imagesearch"
+              "imagesearch",
+              "filelibrary"
             ],
             "title": "Plugin Class",
             "type": "string"
@@ -14481,6 +14657,7 @@
                   "StaticPlugin",
                   "WebsearchPlugin",
                   "ImageSearchPlugin",
+                  "FileLibraryPlugin",
                   "SmarterAuthToken"
                 ],
                 "type": "string"
@@ -15634,6 +15811,174 @@
           "name"
         ],
         "title": "SAMDependency",
+        "type": "object"
+      },
+      "SAMFileLibraryPlugin": {
+        "description": "Smarter API Manifest - FileLibraryPlugin Model.",
+        "properties": {
+          "apiVersion": {
+            "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+            "title": "Apiversion",
+            "type": "string"
+          },
+          "kind": {
+            "const": "FileLibraryPlugin",
+            "description": "kind[String]: Required. The kind of resource described by the manifest.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/SAMPluginCommonMetadata",
+            "description": "Plugin.metadata[obj]: Required, the Plugin metadata."
+          },
+          "spec": {
+            "$ref": "#/components/schemas/SAMFileLibraryPluginSpec",
+            "description": "FileLibraryPlugin.spec[obj]: Required, the FileLibraryPlugin specification."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMFileLibraryPluginStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.status[obj]: Optional, Read-only. Stateful status information about the FileLibraryPlugin, including the external id that its IAM role requires."
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "metadata",
+          "spec"
+        ],
+        "title": "SAMFileLibraryPlugin",
+        "type": "object"
+      },
+      "SAMFileLibraryPluginSpec": {
+        "description": "Smarter API Manifest - FileLibraryPlugin.spec.",
+        "properties": {
+          "fileLibraryData": {
+            "$ref": "#/components/schemas/FileLibraryData",
+            "description": "FileLibraryPlugin.spec.fileLibraryData[obj]: the files that the plugin shows, and how it chooses them."
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/SAMPluginCommonSpecPrompt",
+            "description": "Plugin.spec.prompt[obj]: the LLM prompt engineering to apply to the Plugin"
+          },
+          "selector": {
+            "$ref": "#/components/schemas/SAMPluginCommonSpecSelector",
+            "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
+          }
+        },
+        "required": [
+          "selector",
+          "prompt",
+          "fileLibraryData"
+        ],
+        "title": "SAMFileLibraryPluginSpec",
+        "type": "object"
+      },
+      "SAMFileLibraryPluginStatus": {
+        "description": "Smarter API Manifest - FileLibraryPlugin.status.\n\nAdds what the operator's IAM role needs to trust Smarter (ADR-040): the platform's AWS account, and the external id\nthat Smarter must present.",
+        "properties": {
+          "accountNumber": {
+            "description": "Plugin.status.account_number: The account owner of this Plugin. Read only.",
+            "title": "Accountnumber",
+            "type": "string"
+          },
+          "created": {
+            "description": "The date in which this resource was created. Read only.",
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "dependencies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SAMDependency"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+            "title": "Dependencies"
+          },
+          "externalId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.status.externalId[str]: the external id that Smarter generated for this FileLibraryPlugin. Your IAM role's trust policy requires it, as the condition sts:ExternalId, so that no other Smarter user can read your bucket through the role. Read only.",
+            "title": "Externalid"
+          },
+          "modified": {
+            "description": "The date in which this resource was most recently changed. Read only.",
+            "format": "date-time",
+            "title": "Modified",
+            "type": "string"
+          },
+          "platformAccountId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.status.platformAccountId[str]: the AWS account of this Smarter platform, which your IAM role's trust policy names as the account that may assume it. Read only.",
+            "title": "Platformaccountid"
+          },
+          "recordLocator": {
+            "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+            "title": "Recordlocator",
+            "type": "string"
+          },
+          "username": {
+            "description": "Plugin.status.account_number: The Smarter user who created this Plugin. Read only.",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordLocator",
+          "created",
+          "modified",
+          "accountNumber",
+          "username"
+        ],
+        "title": "SAMFileLibraryPluginStatus",
         "type": "object"
       },
       "SAMGuardrail": {
@@ -17239,6 +17584,7 @@
               "Budget",
               "Catalog",
               "CustomDomain",
+              "FileLibraryPlugin",
               "Guardrail",
               "ImageSearchPlugin",
               "Interview",
@@ -17357,6 +17703,7 @@
               "Budget",
               "Catalog",
               "CustomDomain",
+              "FileLibraryPlugin",
               "Guardrail",
               "ImageSearchPlugin",
               "Interview",
@@ -17584,6 +17931,7 @@
           "Budget",
           "Catalog",
           "CustomDomain",
+          "FileLibraryPlugin",
           "Guardrail",
           "ImageSearchPlugin",
           "Interview",
@@ -21240,6 +21588,7 @@
             "Budget": "#/components/schemas/SAMBudget",
             "Catalog": "#/components/schemas/SAMCatalog",
             "CustomDomain": "#/components/schemas/SAMCustomDomain",
+            "FileLibraryPlugin": "#/components/schemas/SAMFileLibraryPlugin",
             "Guardrail": "#/components/schemas/SAMGuardrail",
             "ImageSearchPlugin": "#/components/schemas/SAMImageSearchPlugin",
             "Interview": "#/components/schemas/SAMInterview",
@@ -21282,6 +21631,9 @@
           },
           {
             "$ref": "#/components/schemas/SAMCustomDomain"
+          },
+          {
+            "$ref": "#/components/schemas/SAMFileLibraryPlugin"
           },
           {
             "$ref": "#/components/schemas/SAMGuardrail"
@@ -21688,7 +22040,7 @@
             "type": "string"
           },
           "pluginClass": {
-            "description": "The class of the plugin. one of: ['api', 'imagesearch', 'skill', 'sql', 'static', 'websearch']",
+            "description": "The class of the plugin. one of: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']",
             "title": "Pluginclass",
             "type": "string"
           },
@@ -21865,7 +22217,7 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SAMPluginStaticSpecData",
-            "description": "Plugin.spec.data[obj]: the json data returned by the Plugin. This should be one of the following kinds: ['api', 'static', 'skill', 'static', 'sql', 'websearch', 'imagesearch']"
+            "description": "Plugin.spec.data[obj]: the json data returned by the Plugin. This should be one of the following kinds: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']"
           },
           "prompt": {
             "$ref": "#/components/schemas/SAMPluginCommonSpecPrompt",

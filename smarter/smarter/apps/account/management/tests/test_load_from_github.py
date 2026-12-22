@@ -30,6 +30,7 @@ from smarter.apps.account.repositories.owners import (
 )
 from smarter.apps.account.repositories.scripts import SCRIPTS_CONFIG, SCRIPTS_FOLDER
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
@@ -47,7 +48,6 @@ from smarter.lib.manifest.broker import (
 )
 from smarter.lib.manifest.template import manifest_template_values
 from smarter.lib.typing import SmarterDictType
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 LOADER_MODULE = "smarter.apps.account.repositories.loader"
 """Where the command's loader looks up what the tests patch: see RepositoryLoader."""

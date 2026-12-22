@@ -31,6 +31,7 @@ from smarter.apps.infrastructure.services.base import (
 )
 from smarter.apps.infrastructure.services.certificates import CertificateService
 from smarter.apps.infrastructure.services.dns import DNSService
+from smarter.apps.infrastructure.services.remote_storage import RemoteStorageService
 from smarter.apps.infrastructure.services.storage import StorageService
 from smarter.apps.infrastructure.signals import (
     infrastructure_authenticated,
@@ -107,6 +108,11 @@ class CloudProvider(InfrastructureService):
     @abstractmethod
     def storage(self) -> StorageService:
         """The provider's private object storage."""
+
+    @property
+    @abstractmethod
+    def remote_storage(self) -> RemoteStorageService:
+        """The provider's access to an operator's own storage, through a role in the operator's account."""
 
     @abstractmethod
     def update_kubeconfig(self) -> bool:

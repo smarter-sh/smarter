@@ -4,9 +4,9 @@ import os
 from typing import ClassVar
 
 from pydantic import Field
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClassValues,
     SAMPluginSpecKeys,
 )
 from smarter.apps.llmtool.manifest.models.common.plugin.spec import SAMPluginCommonSpec
@@ -26,7 +26,7 @@ class SAMPluginStaticSpecData(SmarterBasePydanticModel):
         ...,
         description=(
             f"{class_identifier}.staticData[obj]: Required. The static data returned by the {MANIFEST_KIND} when the "
-            f"class is '{SAMPluginCommonMetadataClassValues.STATIC.value}'. LLM's are adept at understanding the context of "
+            f"class is '{SAMPluginClasses.STATIC.value}'. LLM's are adept at understanding the context of "
             "json data structures. Try to provide granular and specific data elements."
         ),
     )
@@ -41,6 +41,6 @@ class SAMPluginStaticSpec(SAMPluginCommonSpec):
         ...,
         description=(
             f"{class_identifier}.data[obj]: the json data returned by the {MANIFEST_KIND}. "
-            f"This should be one of the following kinds: {SAMPluginCommonMetadataClassValues.all()}"
+            f"This should be one of the following kinds: {SAMPluginClasses.all()}"
         ),
     )

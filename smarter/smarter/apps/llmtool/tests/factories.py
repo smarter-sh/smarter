@@ -3,12 +3,13 @@
 from datetime import datetime, timedelta
 from typing import Optional
 
+from smarter_types import SAMPluginClasses
+
 from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.models import Account, UserProfile
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 
-from ..manifest.enum import SAMPluginCommonMetadataClassValues
 from ..models import PluginMeta
 
 
@@ -40,10 +41,8 @@ def plugin_meta_factory(plugin_class: str, account: Account, user_profile: Optio
         user = get_cached_admin_user_for_account(account=account)
         user_profile = UserProfile.get_cached_object(user=user)
 
-    if plugin_class not in SAMPluginCommonMetadataClassValues.all():
-        raise SmarterValueError(
-            f"Invalid plugin class: {plugin_class}. should be one of {SAMPluginCommonMetadataClassValues.all()}"
-        )
+    if plugin_class not in SAMPluginClasses.all():
+        raise SmarterValueError(f"Invalid plugin class: {plugin_class}. should be one of {SAMPluginClasses.all()}")
 
     meta_data = PluginMeta(
         name="Test Plugin",

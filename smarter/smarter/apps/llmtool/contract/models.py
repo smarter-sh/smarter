@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from smarter.apps.llmtool.models import PluginMeta
 
 
-PluginApiPluginClass = Literal["api", "skill", "sql", "static", "websearch", "imagesearch"]
+PluginApiPluginClass = Literal["static", "api", "skill", "sql", "websearch", "imagesearch", "filelibrary"]
 """A plugin's class: the choices of ``PluginMeta.plugin_class``.
 
 A test fails if the two differ.
@@ -74,7 +74,7 @@ class PluginApiPluginMeta(AccountApiModel):
         """
         # the dashboard's resource detail imports the brokers, which import this module.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.dashboard.resource_detail import resource_detail_url
+        from smarter.apps.dashboard.console_pages import resource_detail_url
 
         kind = plugin_meta.kind.value
         return cls(

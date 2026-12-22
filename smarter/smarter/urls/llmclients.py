@@ -35,12 +35,12 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.urls import path
 from django.views.i18n import JavaScriptCatalog
 
+from smarter.apps.api.sam.apps import app_is_enabled, get_sam_app
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
 from smarter.apps.llmclient.views.endpoints import browser_friendly
 from smarter.apps.prompt.views.detailviews import PromptConfigView, PromptFeedbackView
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.http import error_handlers
-from smarter.lib.manifest.sam_apps import get_sam_app
 
 config_view = browser_friendly(PromptConfigView.as_view())
 
@@ -55,7 +55,7 @@ def llmclients_disabled(request: HttpRequest) -> HttpResponse:
     raise Http404("LLMClients are disabled on this platform.")
 
 
-llmclients_enabled = get_sam_app("app_llmclient_enable").is_enabled(smarter_settings)
+llmclients_enabled = app_is_enabled(get_sam_app("app_llmclient_enable"), smarter_settings)
 
 if llmclients_enabled:
     urlpatterns = [
@@ -69,7 +69,7 @@ if llmclients_enabled:
         path("feedback/", browser_friendly(PromptFeedbackView.as_view()), name="llmclient_named_feedback"),
     ]
 else:
-    # a disabled llmclient app serves no LLMClients. See smarter.lib.manifest.sam_apps. The error pages
+    # a disabled llmclient app serves no LLMClients. See smarter.apps.api.sam.apps. The error pages
     # still reverse 'console_home'.
     urlpatterns = [
         path("", llmclients_disabled, name="console_home"),

@@ -65,7 +65,7 @@ class SecretApiSecret(AccountApiModel):
         :rtype: SecretApiSecret
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.dashboard.resource_detail import resource_detail_url
+        from smarter.apps.dashboard.console_pages import resource_detail_url
         from smarter.apps.secret.manifest.models.secret.const import (
             MANIFEST_KIND as SECRET_KIND,
         )
@@ -117,7 +117,7 @@ class SecretApiSecretRef(AccountApiModel):
         :rtype: SecretApiSecretRef
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.dashboard.resource_detail import resource_detail_url
+        from smarter.apps.dashboard.console_pages import resource_detail_url
         from smarter.apps.secret.manifest.models.secret.const import (
             MANIFEST_KIND as SECRET_KIND,
         )

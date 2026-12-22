@@ -7,7 +7,7 @@ that ``from smarter.apps.llmtool.signals import plugin_called`` works for every 
 - :mod:`.plugin`: the lifecycle of every plugin: create, clone, update, delete, select and call.
 - :mod:`.websearch`: WebsearchPlugin searches and page reads.
 - :mod:`.extension`: Smarter Extensions: installation, and calls to their tools.
-- :mod:`.sql`, :mod:`.api`, :mod:`.image_search` and :mod:`.skill`: the request lifecycle
+- :mod:`.sql`, :mod:`.api`, :mod:`.image_search`, :mod:`.file_library` and :mod:`.skill`: the request lifecycle
   signals of each plugin kind's tool calls. See :mod:`smarter.apps.llmtool.plugin.request`.
 """
 
@@ -29,6 +29,14 @@ from .extension import (
     extension_tool_responded,
     extension_uninstalled,
     extension_upgraded,
+)
+from .file_library import (
+    file_library_plugin_authenticated,
+    file_library_plugin_authentication_failed,
+    file_library_plugin_failed,
+    file_library_plugin_request_completed,
+    file_library_plugin_request_started,
+    file_library_plugin_responded,
 )
 from .image_search import (
     image_search_plugin_authenticated,
@@ -91,6 +99,12 @@ __all__ = [
     "extension_tool_responded",
     "extension_uninstalled",
     "extension_upgraded",
+    "file_library_plugin_authenticated",
+    "file_library_plugin_authentication_failed",
+    "file_library_plugin_failed",
+    "file_library_plugin_request_completed",
+    "file_library_plugin_request_started",
+    "file_library_plugin_responded",
     "image_search_plugin_authenticated",
     "image_search_plugin_authentication_failed",
     "image_search_plugin_failed",

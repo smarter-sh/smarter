@@ -12,6 +12,7 @@ from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.connection.models import ConnectionBase, SqlConnection
+from smarter.apps.dashboard.console_pages import console_paths
 from smarter.apps.dashboard.models import EmailContactList
 from smarter.apps.dashboard.resource_detail import (
     KIND_BY_RECORD_LOCATOR_PREFIX,
@@ -35,7 +36,6 @@ from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.lib import json
 from smarter.lib.django.listview import ListviewPageRequest
-from smarter.lib.manifest.record_locator import console_paths
 
 
 def locator_url(record_locator: str) -> str:

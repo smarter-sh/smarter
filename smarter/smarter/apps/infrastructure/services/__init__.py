@@ -19,6 +19,8 @@ The infrastructure service layer: the platform's only way to reach its infrastru
   provider, e.g. AWS Certificate Manager.
 - ``storage``: :class:`~.storage.StorageService`, private object storage, implemented by the
   cloud provider, e.g. AWS S3.
+- ``remote_storage``: :class:`~.remote_storage.RemoteStorageService`, an operator's own storage,
+  read through a role in the operator's account, e.g. a FileLibraryPlugin's S3 bucket.
 - ``kubernetes``: :class:`~.kubernetes.KubernetesService`, implemented with kubectl, and the
   cloud provider's kubeconfig.
 - ``email``: :class:`~.email.EmailService`, implemented with SMTP.
@@ -69,6 +71,13 @@ from .logs import (
     configure_logs,
     get_logs,
 )
+from .remote_storage import (
+    MAX_DOWNLOAD_URL_SECONDS,
+    RemoteBucket,
+    RemoteCdn,
+    RemoteFile,
+    RemoteStorageService,
+)
 from .slack import (
     InMemorySlackService,
     SlackMessage,
@@ -116,6 +125,11 @@ class InfrastructureServices:
     def storage(self) -> StorageService:
         """The cloud provider's private object storage."""
         return self.provider.storage
+
+    @property
+    def remote_storage(self) -> RemoteStorageService:
+        """The cloud provider's access to an operator's own storage."""
+        return self.provider.remote_storage
 
     @property
     def kubernetes(self) -> KubernetesService:
@@ -183,7 +197,12 @@ __all__ = [
     "LogQuery",
     "LogService",
     "LokiLogService",
+    "MAX_DOWNLOAD_URL_SECONDS",
     "MAX_PRESIGNED_URL_SECONDS",
+    "RemoteBucket",
+    "RemoteCdn",
+    "RemoteFile",
+    "RemoteStorageService",
     "SMTPEmailService",
     "SlackMessage",
     "SlackService",

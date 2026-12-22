@@ -99,7 +99,7 @@ class ProviderApiProvider(AccountApiModel):
         :rtype: ProviderApiProvider
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.dashboard.resource_detail import resource_detail_url
+        from smarter.apps.dashboard.console_pages import resource_detail_url
         from smarter.apps.provider.manifest.models.provider.const import (
             MANIFEST_KIND as PROVIDER_KIND,
         )

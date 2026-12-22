@@ -56,10 +56,9 @@ from typing import Any, Optional, Type, Union
 from urllib.parse import unquote, urlparse
 
 from cache_results import cache_results
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClass,
-    SAMPluginCommonMetadataClassValues,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
     SAMPluginSpecKeys,
 )
@@ -386,7 +385,7 @@ class ImageSearchPlugin(PluginBase):
     SAMPluginType = SAMImageSearchPlugin
 
     _manifest: Optional[SAMImageSearchPlugin] = None
-    _metadata_class: str = SAMPluginCommonMetadataClass.IMAGE_SEARCH.value
+    _metadata_class: str = SAMPluginClasses.IMAGE_SEARCH.value
     _plugin_data: Optional[PluginDataImageSearch] = None
     _plugin_data_serializer: Optional[PluginImageSearchSerializer] = None
 
@@ -625,7 +624,7 @@ class ImageSearchPlugin(PluginBase):
                 "smarter.sh/created_by": "smarter_image_search_plugin_broker",
                 "smarter.sh/plugin": "safe_image_search",
             },
-            pluginClass=SAMPluginCommonMetadataClassValues.IMAGE_SEARCH.value,
+            pluginClass=SAMPluginClasses.IMAGE_SEARCH.value,
         )
         selector = SAMPluginCommonSpecSelector(
             directive=SAMPluginCommonSpecSelectorKeyDirectiveValues.SEARCHTERMS.value,
@@ -983,5 +982,5 @@ class ImageSearchPlugin(PluginBase):
             )
         spec = retval[SAMKeys.SPEC.value]
         spec.pop(SAMPluginSpecKeys.DATA.value, None)
-        spec[SAMPluginSpecKeys.IMAGE_SEARCH_DATA.value] = self.plugin_data.manifest_data()
+        spec[self.data_key] = self.plugin_data.manifest_data()
         return json.loads(json.dumps(retval))

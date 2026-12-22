@@ -8,6 +8,8 @@ authenticates with AWS, with ``smarter_settings``' AWS credentials, and implemen
 - TLS certificates, with ACM:
   :class:`~smarter.apps.infrastructure.providers.aws.certificates.ACMCertificateService`.
 - private object storage, with S3: :class:`~smarter.apps.infrastructure.providers.aws.storage.S3StorageService`.
+- operators' own S3 buckets, through roles in their accounts:
+  :class:`~smarter.apps.infrastructure.providers.aws.remote_storage.S3RemoteStorageService`.
 - the Kubernetes cluster's kubeconfig, description, add-ons and node groups, with EKS.
 
 Of the AWS services that the old helpers wrapped, only these are used by the platform. API
@@ -40,6 +42,7 @@ from .certificates import ACMCertificateService
 from .dns import Route53DNSService
 from .helpers.base import AWSBase
 from .helpers.eks import AWSEks
+from .remote_storage import S3RemoteStorageService
 from .storage import S3StorageService
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
@@ -62,6 +65,7 @@ class AWSProvider(CloudProvider):
         self._dns: Optional[Route53DNSService] = None
         self._certificates: Optional[ACMCertificateService] = None
         self._storage: Optional[S3StorageService] = None
+        self._remote_storage: Optional[S3RemoteStorageService] = None
 
     def require_live(self) -> None:
         """
@@ -154,6 +158,13 @@ class AWSProvider(CloudProvider):
         if self._storage is None:
             self._storage = S3StorageService(self)
         return self._storage
+
+    @property
+    def remote_storage(self) -> S3RemoteStorageService:
+        """Operators' own S3 buckets, through roles in their accounts, created when it is first used."""
+        if self._remote_storage is None:
+            self._remote_storage = S3RemoteStorageService(self)
+        return self._remote_storage
 
     def update_kubeconfig(self) -> bool:
         """

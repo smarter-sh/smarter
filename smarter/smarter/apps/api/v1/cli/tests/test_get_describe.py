@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 from django.urls import reverse
 
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.api.v1.cli.urls import ApiV1CliReverseViews
 from smarter.apps.api.v1.manifests.enum import SAMKinds
@@ -32,7 +33,6 @@ from smarter.lib.manifest.enum import (
 )
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.narrowing import json_object
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 from .base_class import ApiV1CliTestBase
 

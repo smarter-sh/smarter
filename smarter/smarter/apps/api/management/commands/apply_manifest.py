@@ -8,6 +8,7 @@ from django.core.management import CommandError
 from django.test import RequestFactory
 
 from smarter.apps.account.models import User, UserProfile
+from smarter.apps.api.sam.apps import kind_is_enabled
 from smarter.apps.api.utils import loggable_manifest
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.common.exceptions import SmarterValueError
@@ -15,7 +16,6 @@ from smarter.lib import logging
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.manifest.broker import AbstractBroker
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.sam_apps import kind_is_enabled
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 logger = logging.getSmarterLogger(__name__)

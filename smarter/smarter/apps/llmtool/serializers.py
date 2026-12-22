@@ -13,6 +13,7 @@ from smarter.apps.account.serializers import (
 from smarter.apps.connection.models import ApiConnection, SqlConnection
 from smarter.apps.llmtool.models import (
     PluginDataApi,
+    PluginDataFileLibrary,
     PluginDataImageSearch,
     PluginDataSkill,
     PluginDataSql,
@@ -393,6 +394,49 @@ class PluginImageSearchSerializer(SmarterCamelCaseSerializer):
             "blocked_domains",
             "validate_urls",
             "timeout",
+            "cache_ttl",
+        ]
+
+
+class PluginFileLibrarySerializer(SmarterCamelCaseSerializer):
+    """
+    Serializer for the PluginDataFileLibrary model.
+
+    This serializer exposes the configuration of a FileLibraryPlugin: its bucket, region, folder prefix and IAM role,
+    the external id that the role requires, its CloudFront distribution, if any, and how it chooses files. The
+    CloudFront private key is never serialized, only the name of its Secret.
+
+    **Example usage**:
+
+    .. code-block:: python
+
+        serializer = PluginFileLibrarySerializer(PluginDataFileLibrary.objects.first())
+        print(serializer.data)
+        # Output: {
+        #   "description": "...",
+        #   "bucket": "acme-training",
+        #   "selection": "leastShown",
+        #   ...
+        # }
+    """
+
+    # pylint: disable=missing-class-docstring
+    class Meta:
+        model = PluginDataFileLibrary
+        fields = [
+            "description",
+            "bucket",
+            "region",
+            "prefix",
+            "role_arn",
+            "external_id",
+            "cloudfront_domain",
+            "cloudfront_key_pair_id",
+            "cloudfront_private_key_secret_name",
+            "selection",
+            "extensions",
+            "content_types",
+            "limit",
             "cache_ttl",
         ]
 

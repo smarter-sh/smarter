@@ -23,6 +23,7 @@ SAM_KIND_ICONS: dict[str, str] = {
     SAMKinds.SQL_PLUGIN.value: "file-sheet",
     SAMKinds.WEBSEARCH_PLUGIN.value: "magnifier",
     SAMKinds.IMAGE_SEARCH_PLUGIN.value: "picture",
+    SAMKinds.FILE_LIBRARY_PLUGIN.value: "folder",
     # connections
     SAMKinds.API_CONNECTION.value: "router",
     SAMKinds.SQL_CONNECTION.value: "data",

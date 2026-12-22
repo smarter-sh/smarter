@@ -3,6 +3,7 @@
 from .content_choice import ContentChoice, ContentChoiceAnswer
 from .experiment_assignment import ExperimentAssignment
 from .feedback import Feedback
+from .file_event import FileEvent
 from .prompt import Prompt
 from .prompt_helper import PromptHelper
 from .prompt_history import PromptHistory
@@ -14,6 +15,7 @@ __all__ = [
     "ContentChoiceAnswer",
     "ExperimentAssignment",
     "Feedback",
+    "FileEvent",
     "Prompt",
     "PromptHelper",
     "PromptPluginUsage",

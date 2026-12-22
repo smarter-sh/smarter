@@ -45,6 +45,7 @@ SAMJournalApiThing = Literal[
     "Budget",
     "Catalog",
     "CustomDomain",
+    "FileLibraryPlugin",
     "Guardrail",
     "ImageSearchPlugin",
     "Interview",

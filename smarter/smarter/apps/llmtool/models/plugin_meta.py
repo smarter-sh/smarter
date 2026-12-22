@@ -7,6 +7,7 @@ from cache_results import cache_results
 from django.conf import settings
 from django.db import models
 from django.db.models import QuerySet
+from smarter_types import SAMPluginClasses
 
 from smarter.apps.account.caching import (
     get_cached_admin_user_for_account,
@@ -20,9 +21,6 @@ from smarter.apps.account.models import (
     UserProfile,
 )
 from smarter.apps.api.v1.manifests.enum import SAMKinds
-from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClassValues,
-)
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.common.utils import rfc1034_compliant_str, to_snake_case
@@ -66,15 +64,8 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
 
     objects = MetaDataWithOwnershipModelManager["PluginMeta"]()
 
-    PLUGIN_CLASSES = [
-        (SAMPluginCommonMetadataClassValues.API.value, SAMPluginCommonMetadataClassValues.API.value),
-        (SAMPluginCommonMetadataClassValues.SKILL.value, SAMPluginCommonMetadataClassValues.SKILL.value),
-        (SAMPluginCommonMetadataClassValues.SQL.value, SAMPluginCommonMetadataClassValues.SQL.value),
-        (SAMPluginCommonMetadataClassValues.STATIC.value, SAMPluginCommonMetadataClassValues.STATIC.value),
-        (SAMPluginCommonMetadataClassValues.WEBSEARCH.value, SAMPluginCommonMetadataClassValues.WEBSEARCH.value),
-        (SAMPluginCommonMetadataClassValues.IMAGE_SEARCH.value, SAMPluginCommonMetadataClassValues.IMAGE_SEARCH.value),
-    ]
-    """The classes of plugins supported by Smarter."""
+    PLUGIN_CLASSES = SAMPluginClasses.choices()
+    """The classes of plugins supported by Smarter, from smarter-types' :class:`smarter_types.SAMPluginClasses`."""
 
     plugin_class = models.CharField(
         choices=PLUGIN_CLASSES, help_text="The class name of the plugin", max_length=255, default="PluginMeta"
@@ -141,20 +132,11 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
             plugin.plugin_class = 'static'
             plugin.kind  # SAMKinds.STATIC_PLUGIN
         """
-        if self.plugin_class == SAMPluginCommonMetadataClassValues.STATIC.value:
-            return SAMKinds.STATIC_PLUGIN
-        elif self.plugin_class == SAMPluginCommonMetadataClassValues.SQL.value:
-            return SAMKinds.SQL_PLUGIN
-        elif self.plugin_class == SAMPluginCommonMetadataClassValues.API.value:
-            return SAMKinds.API_PLUGIN
-        elif self.plugin_class == SAMPluginCommonMetadataClassValues.SKILL.value:
-            return SAMKinds.SKILL_PLUGIN
-        elif self.plugin_class == SAMPluginCommonMetadataClassValues.WEBSEARCH.value:
-            return SAMKinds.WEBSEARCH_PLUGIN
-        elif self.plugin_class == SAMPluginCommonMetadataClassValues.IMAGE_SEARCH.value:
-            return SAMKinds.IMAGE_SEARCH_PLUGIN
-        else:
-            raise SmarterValueError(f"Unsupported plugin class: {self.plugin_class}")
+        try:
+            sam_plugin = SAMKinds.plugin_of_class(self.plugin_class)
+        except ValueError as e:
+            raise SmarterValueError(f"Unsupported plugin class: {self.plugin_class}") from e
+        return sam_plugin.kind
 
     @property
     def rfc1034_compliant_kind(self) -> Optional[str]:

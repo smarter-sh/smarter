@@ -28,6 +28,7 @@ from smarter.apps.llmclient.end_users import EndUser
 from smarter.apps.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
+from smarter.apps.llmtool.chat_session import current_chat_session_id
 from smarter.apps.llmtool.end_user import current_end_user
 from smarter.apps.mcpserver.services import current_acting_user
 from smarter.apps.prompt.contract.models import (
@@ -573,6 +574,34 @@ class TestLLMClientApiForDeployedHosts(
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
         self.assertEqual(acting_users, [self.non_admin_user])
         self.assertIsNone(current_acting_user())
+
+    def test_the_tools_learn_the_chat_session(self):
+        """The LLM's tools learn which chat session they answer, and only while they answer it."""
+        sessions = []
+
+        def handler(user_profile, prompt, *args, **kwargs):
+            sessions.append((current_chat_session_id(), prompt.id))
+            return TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
+
+        request = RequestFactory().post(
+            "/prompt/",
+            data=json.dumps({"messages": [user_message("hello")]}),
+            content_type="application/json",
+            HTTP_HOST=self.host,
+        )
+        request.user = self.non_admin_user
+        with (
+            override_settings(ALLOWED_HOSTS=["*"]),
+            patch(HARNESS) as harness,
+        ):
+            harness.get_smarter_harness.return_value = MagicMock(side_effect=handler)
+            response = DefaultLLMClientApiView.as_view()(request)
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertEqual(len(sessions), 1)
+        chat_session_id, prompt_id = sessions[0]
+        self.assertIsNotNone(chat_session_id)
+        self.assertEqual(chat_session_id, prompt_id)
+        self.assertIsNone(current_chat_session_id())
 
     def test_anonymous_prompt_of_an_undeployed_llmclient_is_not_found(self):
         LLMClient.objects.filter(pk=self.llmclient.pk).update(deployed=False)

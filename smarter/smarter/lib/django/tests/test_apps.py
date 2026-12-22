@@ -4,10 +4,10 @@ from unittest.mock import patch
 
 from django.apps import AppConfig, apps
 
+from smarter.apps.api.sam.apps import SAM_APPS, app_env_name, app_label, app_setting
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
 from smarter.lib.django.apps import SmarterAppConfig
-from smarter.lib.manifest.sam_apps import SAM_APPS
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 SMARTER_APPS_MODULE = "smarter.lib.django.apps"
 
@@ -43,7 +43,7 @@ class TestSmarterAppConfig(SmarterTestBase):
         """Test that each SAM app's AppConfig names its feature flag, and the core apps have none."""
         flags = {}
         for sam_app in SAM_APPS:
-            flags[sam_app.app_label] = sam_app.setting
+            flags[app_label(sam_app)] = app_setting(sam_app)
         for app_config in smarter_app_configs():
             with self.subTest(app=app_config.label):
                 self.assertEqual(app_config.enabled_setting, flags.get(app_config.label))  # type: ignore[attr-defined]
@@ -71,15 +71,15 @@ class TestSmarterAppConfig(SmarterTestBase):
     def test_disabled(self):
         """Test that a disabled SAM app imports nothing, and logs how to enable it."""
         for sam_app in SAM_APPS:
-            app_config = apps.get_app_config(sam_app.app_label)
-            with self.subTest(app=sam_app.app_label):
-                with disabled_sam_apps(sam_app.setting, modules=(SMARTER_APPS_MODULE,)):
+            app_config = apps.get_app_config(app_label(sam_app))
+            with self.subTest(app=sam_app.name):
+                with disabled_sam_apps(app_setting(sam_app), modules=(SMARTER_APPS_MODULE,)):
                     with patch("importlib.import_module") as import_module:
                         with self.assertLogs(SMARTER_APPS_MODULE, level="INFO") as logs:
                             app_config.ready()
                 import_module.assert_not_called()
                 output = "\n".join(logs.output)
-                self.assertIn(f"{sam_app.env_name}=true", output)
+                self.assertIn(f"{app_env_name(sam_app)}=true", output)
 
     def test_core_app_is_always_enabled(self):
         """Test that a core app, which has no flag, is enabled."""

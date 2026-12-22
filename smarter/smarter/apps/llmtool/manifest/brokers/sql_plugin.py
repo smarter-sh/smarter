@@ -3,7 +3,8 @@
 
 from typing import TYPE_CHECKING, Optional, Type
 
-from smarter.apps.llmtool.manifest.enum import SAMPluginCommonMetadataClassValues
+from smarter_types import SAMPluginClasses
+
 from smarter.apps.llmtool.manifest.models.sql_plugin.const import MANIFEST_KIND
 from smarter.apps.llmtool.manifest.models.sql_plugin.model import SAMSqlPlugin
 from smarter.apps.llmtool.manifest.models.sql_plugin.spec import (
@@ -72,7 +73,7 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
     """
 
     # override the base abstract manifest model with the Plugin model
-    plugin_class = SAMPluginCommonMetadataClassValues.SQL.value
+    plugin_class = SAMPluginClasses.SQL.value
     _manifest: Optional[SAMSqlPlugin] = None
     _pydantic_model: Type[SAMSqlPlugin] = SAMSqlPlugin
     _plugin: Optional[SqlPlugin] = None

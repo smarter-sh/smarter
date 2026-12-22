@@ -3,10 +3,10 @@
 from django.test import Client
 from django.urls import reverse
 
+from smarter.apps.api.sam.tests.flags import disabled_sam_apps
 from smarter.apps.dashboard.context_processors import sidebar_context
 from smarter.apps.proxy.urls import ProxyReverseNames as Names
 from smarter.lib.unittest.resource_views import assert_console_page
-from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
 from .base_classes import ProxyTestBase
 

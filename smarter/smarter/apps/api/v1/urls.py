@@ -25,7 +25,7 @@ delegates route handling to app-specific URL modules.
 
 The SAM resource apps' endpoints (connections, guardrails, llm-clients, plugins, secrets, ...) are
 mounted only if the app's ``SMARTER_ENABLE_<APP>`` flag is true, which it is by default. See
-:mod:`smarter.lib.manifest.sam_apps`.
+:mod:`smarter.apps.api.sam.apps`.
 
 Each included URL set uses a namespace to avoid naming collisions and to keep
 API components logically separated.
@@ -39,6 +39,7 @@ from django.urls import include, path
 
 from smarter.apps.account.api.v1 import urls as account_urls
 from smarter.apps.account.const import namespace as account_namespace
+from smarter.apps.api.sam.apps import SamAppUrls, sam_app_urlpatterns
 from smarter.apps.api.v1.cli import urls as cli_urls
 from smarter.apps.api.v1.contract.views import ApiV1OpenApiJsonView
 from smarter.apps.api.v1.demos import urls as demos_urls
@@ -78,7 +79,6 @@ from smarter.common.conf import smarter_settings
 from smarter.common.utils import to_snake_case
 from smarter.lib.journal.api.v1 import urls as journal_urls
 from smarter.lib.journal.const import namespace as journal_namespace
-from smarter.lib.manifest.sam_apps import SamAppUrls, sam_app_urlpatterns
 
 from .cli.const import namespace as cli_namespace
 from .const import namespace
@@ -138,7 +138,7 @@ SAM_APP_API_URLS: list[SamAppUrls] = [
 The REST api endpoints of the SAM resource apps.
 
 Each app's endpoints are mounted only if its ``smarter_settings.enable_<app>`` flag is true. See
-:mod:`smarter.lib.manifest.sam_apps`.
+:mod:`smarter.apps.api.sam.apps`.
 """
 
 urlpatterns += sam_app_urlpatterns(smarter_settings, SAM_APP_API_URLS, "API")

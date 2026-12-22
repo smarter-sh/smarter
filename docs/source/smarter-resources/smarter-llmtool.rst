@@ -30,6 +30,7 @@ resource to store authentication credentials:
  - :doc:`llmtool/plugin/skill`: These plugins provide Anthropic standard Skills definitions in markdown format. See `The Complete Guide To Building Skills For Claude <https://resources.anthropic.com/hubfs/The-Complete-Guide-to-Building-Skill-for-Claude.pdf>`__
  - :doc:`llmtool/plugin/websearch`: Experimental. These plugins search the open web, and read web pages, with citations.
  - :doc:`llmtool/plugin/image-search`: Experimental. These plugins search for images with the Brave Image Search API, and return a list of image urls.
+ - :doc:`llmtool/plugin/file-library`: These plugins show files from your own storage, such as an S3 bucket in your AWS account: images, slides, handouts and documents.
  - :doc:`llmtool/plugin/static`: These plugins provide structured data that is part of the SAM itself.
  - :doc:`llmtool/plugin/sql`: These plugins allow you to run SQL queries against a connected database.
  - :doc:`llmtool/plugin/api`: These plugins allow you to connect to external APIs.

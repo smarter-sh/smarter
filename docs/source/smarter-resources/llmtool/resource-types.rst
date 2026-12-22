@@ -15,3 +15,4 @@ LLMTool Plugin Reference
    plugin/skill
    plugin/websearch
    plugin/image-search
+   plugin/file-library

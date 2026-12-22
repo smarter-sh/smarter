@@ -16,6 +16,7 @@ from django.http import HttpRequest
 
 from smarter.apps.account.models import Account
 from smarter.apps.api.v1.cli.brokers import Brokers
+from smarter.apps.dashboard.dependency_tree import DependencyTree
 from smarter.apps.dashboard.diagrams.accounts import NamedAccounts
 from smarter.apps.dashboard.diagrams.contract import (
     ChangeReach,
@@ -74,7 +75,8 @@ class ChangeReachBuilder:
     def __init__(self, request: HttpRequest, kind: str, instance: models.Model):
         self.kind = kind
         self.instance = instance
-        self.broker: AbstractBroker = self.broker_of(request, kind, instance)
+        # the resources that the change reaches, as the request's user may see them.
+        self.tree = DependencyTree(request.user)
         self.own_account = account_of(instance)
         self.accounts = NamedAccounts(request.user)  # type: ignore[arg-type]
         self.reached: dict[str, ReachedResource] = {}
@@ -106,7 +108,7 @@ class ChangeReachBuilder:
         :param parent_locator: The record locator of what it uses on the way to the resource that is changed.
         :returns: Its description, which names neither the resource nor its account to a user who may not read it.
         """
-        node = self.broker.dependency_tree_node(kind, row, ancestors=frozenset(), recursive=False)
+        node = self.tree.node(kind, row, recursive=False)
         account = account_of(row)
         if account is not None:
             self.account_ids.add(account.pk)

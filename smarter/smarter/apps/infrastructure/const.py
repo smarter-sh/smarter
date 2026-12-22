@@ -42,6 +42,7 @@ class InfrastructureServiceNames(str, SmarterEnumAbstract):
     SLACK = "slack"
     LOGS = "logs"
     STORAGE = "storage"
+    REMOTE_STORAGE = "remote_storage"
 
 
 class CertificateStatus(str, SmarterEnumAbstract):

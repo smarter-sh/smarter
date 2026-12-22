@@ -65,9 +65,9 @@ From `llm-clients/llmclient-example.yaml
 from datetime import datetime
 from typing import Any, Optional, Type, Union
 
+from smarter_types import SAMPluginClasses
+
 from smarter.apps.llmtool.manifest.enum import (
-    SAMPluginCommonMetadataClass,
-    SAMPluginCommonMetadataClassValues,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
     SAMPluginSpecKeys,
 )
@@ -181,7 +181,7 @@ class WebsearchPlugin(PluginBase):
     SAMPluginType = SAMWebsearchPlugin
 
     _manifest: Optional[SAMWebsearchPlugin] = None
-    _metadata_class: str = SAMPluginCommonMetadataClass.WEBSEARCH.value
+    _metadata_class: str = SAMPluginClasses.WEBSEARCH.value
     _plugin_data: Optional[PluginDataWebsearch] = None
     _plugin_data_serializer: Optional[PluginWebsearchSerializer] = None
 
@@ -438,7 +438,7 @@ class WebsearchPlugin(PluginBase):
                 "smarter.sh/created_by": "smarter_websearch_plugin_broker",
                 "smarter.sh/plugin": "research_assistant",
             },
-            pluginClass=SAMPluginCommonMetadataClassValues.WEBSEARCH.value,
+            pluginClass=SAMPluginClasses.WEBSEARCH.value,
         )
         selector = SAMPluginCommonSpecSelector(
             directive=SAMPluginCommonSpecSelectorKeyDirectiveValues.SEARCHTERMS.value,
@@ -726,5 +726,5 @@ class WebsearchPlugin(PluginBase):
             )
         spec = retval[SAMKeys.SPEC.value]
         spec.pop(SAMPluginSpecKeys.DATA.value, None)
-        spec[SAMPluginSpecKeys.WEBSEARCH_DATA.value] = self.plugin_data.manifest_data()
+        spec[self.data_key] = self.plugin_data.manifest_data()
         return json.loads(json.dumps(retval))

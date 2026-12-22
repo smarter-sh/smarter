@@ -409,7 +409,7 @@ class MetaDataWithOwnershipModelSerializer(MetaDataModelSerializer):
         """
         # the dashboard's resource detail imports the brokers, which import this module.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.dashboard.resource_detail import resource_detail_url
+        from smarter.apps.dashboard.console_pages import resource_detail_url
 
         return resource_detail_url(self.kind_of(obj), getattr(obj, "record_locator", None))
 

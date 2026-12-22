@@ -61,6 +61,12 @@ class PluginCacheTtl(IntEnum):
     IMAGE_SEARCH = ONE_WEEK
     """An ImageSearchPlugin's Brave Image Search API responses."""
 
+    FILE_LIBRARY = ONE_HOUR
+    """A FileLibraryPlugin's listing of the files in an operator's storage."""
+
+    FILE_LIBRARY_MAX = ONE_DAY
+    """The longest that a FileLibraryPlugin may cache its listing: a file added to the storage shows within a day."""
+
     WEBSEARCH = ONE_HOUR
     """A WebsearchPlugin's search results and web pages."""
 

@@ -3,7 +3,7 @@ An Orchestrator's manifest page, ``/orchestrator/orchestrators/<hashed id>/``, w
 
 The console shows the resource's manifest in the manifest editor, from the dashboard's resource api,
 :mod:`smarter.apps.dashboard.resource_detail`, which finds it by its record locator if the user may read it. The page
-keeps its view class and url name, which :func:`smarter.lib.manifest.record_locator.console_paths` reverses.
+keeps its view class and url name, which :func:`smarter.apps.dashboard.console_pages.console_paths` reverses.
 """
 
 from smarter.apps.dashboard.views.console_app import ConsoleAppView

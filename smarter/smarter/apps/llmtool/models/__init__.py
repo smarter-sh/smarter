@@ -13,6 +13,7 @@ from .extension import (
 )
 from .plugin_data_api import PluginDataApi
 from .plugin_data_base import PluginDataBase
+from .plugin_data_file_library import PluginDataFileLibrary
 from .plugin_data_image_search import PluginDataImageSearch
 from .plugin_data_skill import PluginDataSkill
 from .plugin_data_sql import PluginDataSql
@@ -34,6 +35,7 @@ PluginDataType = (
     | type[PluginDataSkill]
     | type[PluginDataWebsearch]
     | type[PluginDataImageSearch]
+    | type[PluginDataFileLibrary]
 )
 PLUGIN_DATA_MAP: dict[str, PluginDataType] = {
     SAMKinds.API_PLUGIN.value: PluginDataApi,
@@ -42,6 +44,7 @@ PLUGIN_DATA_MAP: dict[str, PluginDataType] = {
     SAMKinds.SKILL_PLUGIN.value: PluginDataSkill,
     SAMKinds.WEBSEARCH_PLUGIN.value: PluginDataWebsearch,
     SAMKinds.IMAGE_SEARCH_PLUGIN.value: PluginDataImageSearch,
+    SAMKinds.FILE_LIBRARY_PLUGIN.value: PluginDataFileLibrary,
 }
 
 
@@ -59,6 +62,7 @@ __all__ = [
     "PluginDataSql",
     "PluginDataWebsearch",
     "PluginDataImageSearch",
+    "PluginDataFileLibrary",
     "PluginMeta",
     "PluginPrompt",
     "PluginSelector",

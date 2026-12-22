@@ -32,6 +32,7 @@ from smarter.apps.account.models import (
     user_administers_account,
 )
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
+from smarter.apps.api.sam.apps import kind_is_enabled
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.api.web.session.contract import (
     ConsoleAccount,
@@ -64,7 +65,6 @@ from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.i18n import console_languages
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
-from smarter.lib.manifest.sam_apps import kind_is_enabled
 from smarter.lib.typing import required
 
 logger = logging.getSmarterLogger(__name__)
@@ -331,7 +331,7 @@ def sam_kinds() -> list[str]:
     """
     kinds = []
     for kind in SAMKinds.all():
-        # a kind whose SAM app is disabled has no docs pages. See smarter.lib.manifest.sam_apps.
+        # a kind whose SAM app is disabled has no docs pages. See smarter.apps.api.sam.apps.
         if kind_is_enabled(kind):
             kinds.append(kind)
     return sorted(kinds)

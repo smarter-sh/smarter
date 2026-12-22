@@ -2,9 +2,9 @@
 Turn SAM resource apps off in a test.
 
 ``smarter_settings`` is frozen, so a test can't set a flag on it. :func:`disabled_sam_apps` patches it
-with a copy instead, in :mod:`smarter.common.conf`, which :mod:`smarter.lib.manifest.sam_apps` reads, and in
+with a copy instead, in :mod:`smarter.common.conf`, which :mod:`smarter.apps.api.sam.apps` reads, and in
 any module that imported it by name. Url patterns are built at import, so this doesn't unmount urls: see
-:func:`smarter.lib.manifest.sam_apps.sam_app_urlpatterns` for those.
+:func:`smarter.apps.api.sam.apps.sam_app_urlpatterns` for those.
 """
 
 from collections.abc import Generator
