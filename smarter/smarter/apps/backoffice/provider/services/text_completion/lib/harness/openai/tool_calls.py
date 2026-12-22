@@ -10,12 +10,13 @@ in :meth:`ToolCallsMixin.process_tool_call`, which does these steps in order:
    raises.
 2. **Check the budgets.** A budget that forbids charges to the call's plugin or MCP server answers the call with a
    refusal that the LLM can explain to the person (:meth:`~ToolCallsMixin.tool_budget_refusal`).
-3. **Run the call** with whatever owns the function (:meth:`~ToolCallsMixin._run_tool_call`):
+3. **Run the call** with the toolkit that owns the function (:meth:`~ToolCallsMixin.answer_tool_call`), which
+   the base harness's :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.tools.ToolCallDispatcher`
+   finds:
 
    - an **Extension**'s tool, through the extension toolkit (names start with ``ext_``);
    - an **MCP server**'s tool, through the MCP toolkit;
-   - a tool that **Smarter answers itself**: a Vectorsearch's search, an order's cart, or memory's
-     (:meth:`~ToolCallsMixin.is_smarter_tool`);
+   - a tool that **Smarter answers itself**: a Vectorsearch's search, an order's cart, or memory's;
    - a **plugin**'s tool, e.g. a SqlPlugin or an ApiPlugin, whose name ends with the plugin's id.
 
 4. **Decide whether the prompt's answer can still be cached.** A tool whose result may change, or that writes,
@@ -35,20 +36,16 @@ What happens before a call reaches this module, e.g. the arguments Guardrails, o
 allow it, is in :mod:`~.confirmations`.
 """
 
-from typing import Callable, Optional, Union
+from typing import Callable, Optional
 
 from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
     ChatCompletionMessageToolCallUnion,
 )
-from pydantic import JsonValue
 
-from smarter.apps.backoffice.llmtool.manifest.controller import PluginController
-from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
 from smarter.apps.backoffice.llmtool.runner import ToolCallLabel, labeled_tool_calls
-from smarter.apps.backoffice.llmtool.serializers import PluginMetaSerializer
-from smarter.apps.backoffice.mcpclient.models import MCPClient
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.receivers import (
     llm_tool_requested,
@@ -74,11 +71,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 )
 from smarter.apps.core.account.models import (
     ChargeTypes,
-    SmarterBudgetExceededError,
-    UserProfile,
-    charge_authorization,
 )
-from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import (
     SmarterConfigurationError,
     SmarterValueError,
@@ -250,14 +243,16 @@ class ToolCallsMixin(PromptCacheMixin):
         serialized_tool_call["function_args"] = function_args
         self.append_message_tool_called(tool_call=tool_call, tool_name=tool_name)
 
-        extra_resource_locators: list[str] = []
         budget_refusal = self.tool_budget_refusal(function_name)
         # the tool worker's log says which tool, LLMClient and session each call was for.
         with labeled_tool_calls(self.tool_call_label(tool_name)):
-            function_response, plugin = self._run_tool_call(
-                function_name, function_args, serialized_tool_call, extra_resource_locators, budget_refusal
-            )
-        if budget_refusal is not None or not self.tool_call_is_cacheable(function_name, function_response, plugin):
+            result = self.answer_tool_call(function_name, function_args, budget_refusal)
+            # the record names the resource that answered the call, e.g. its MCPClient or plugin.
+            serialized_tool_call.update(result.record)
+            if result.plugin is not None:
+                self.handle_plugin_called(plugin=result.plugin)
+        function_response = result.output
+        if budget_refusal is not None or not self.tool_call_is_cacheable(function_name, result):
             # the prompt used something that may change, so its answer is not cached.
             self.prompt_cacheable = False
         if not isinstance(function_response, str):
@@ -276,9 +271,9 @@ class ToolCallsMixin(PromptCacheMixin):
         self.handle_tool_called(
             function_name=function_name,
             function_args=function_args,
-            extra_resource_locators=extra_resource_locators,
+            extra_resource_locators=result.resource_locators,
             tool_call_id=tool_call.id,
-            plugin=plugin,
+            plugin=result.plugin,
             output=function_response,
         )
         llm_tool_responded.send(
@@ -288,227 +283,24 @@ class ToolCallsMixin(PromptCacheMixin):
             tool_name=tool_name,
         )
 
-    def _run_tool_call(
-        self,
-        function_name: str,
-        function_args: SmarterDictType,
-        serialized_tool_call: SmarterDictType,
-        extra_resource_locators: list[str],
-        budget_refusal: Optional[str],
-    ) -> tuple[JsonValue, Optional[PluginBase]]:
+    def answer_tool_call(
+        self, function_name: str, function_args: SmarterDictType, budget_refusal: Optional[str]
+    ) -> ToolCallAnswer:
         """
-        Run a tool call with whichever toolkit or plugin has its function, or answer it with a budget's refusal.
+        Answer a tool call with the toolkit that owns its function, or with a budget's refusal.
 
         :param function_name: The function that the LLM called.
         :param function_args: The function's arguments.
-        :param serialized_tool_call: The tool call's record, to which the resource that answered it is added.
-        :param extra_resource_locators: The resources that the tool call used, to which this adds.
         :param budget_refusal: The tool response that tells the LLM why a budget forbids the call, or None.
-        :returns: The tool's result, for the LLM, and the plugin that answered it, or None if no plugin did.
-        :raises SmarterConfigurationError: If no toolkit or plugin has the function, or its plugin cannot run.
+        :returns: The answer: the tool's result for the LLM, the resources that it used, what the call's record says
+            about them, and the plugin that answered it, if one did.
+        :raises SmarterConfigurationError: If no toolkit owns the function, or its plugin cannot run.
         """
         if budget_refusal is not None:
             # a budget forbids charges to the plugin or MCP server, so the LLM is told why instead.
-            return budget_refusal, None
-        if self.extension_toolkit is not None and self.extension_toolkit.is_extension_function(function_name):
-            function_response = self._call_extension_tool(
-                function_name, function_args, serialized_tool_call, extra_resource_locators
-            )
-            return function_response, None
-        if self.mcp_toolkit is not None and self.mcp_toolkit.is_mcp_function(function_name):
-            function_response = self._call_mcp_tool(
-                function_name, function_args, serialized_tool_call, extra_resource_locators
-            )
-            return function_response, None
-        if self.is_smarter_tool(function_name):
-            function_response = self.call_smarter_tool(
-                function_name, function_args, serialized_tool_call, extra_resource_locators
-            )
-            return function_response, None
-        if function_name.startswith(smarter_settings.function_calling_identifier_prefix):
-            plugin = self._get_called_plugin(function_name)
-            plugin.params = function_args
-            function_response = plugin.tool_call_fetch_plugin_response(function_args)
-            serialized_tool_call[_InternalKeys.SMARTER_PLUGIN_KEY] = PluginMetaSerializer(plugin.plugin_meta).data
-            self.handle_plugin_called(plugin=plugin)
-            return function_response, plugin
-        raise SmarterConfigurationError(
-            f"{self.formatted_class_name}: function '{function_name}' not recognized. Available functions: {self.available_functions}"
-        )
-
-    def _call_extension_tool(
-        self,
-        function_name: str,
-        function_args: SmarterDictType,
-        serialized_tool_call: SmarterDictType,
-        extra_resource_locators: list[str],
-    ) -> JsonValue:
-        """
-        Run an Extension's tool call, and record which Extension answered it.
-
-        :param function_name: The function that the LLM called, an Extension tool's.
-        :param function_args: The function's arguments.
-        :param serialized_tool_call: The tool call's record, to which the Extension is added.
-        :param extra_resource_locators: The resources that the tool call used, to which the Extension's
-            record locator is added.
-        :returns: The tool's result, for the LLM.
-        """
-        if self.extension_toolkit is None:
-            return None
-        extension = self.extension_toolkit.extension_for(function_name)
-        function_response = self.extension_toolkit.call(function_name, function_args)
-        if extension is not None:
-            serialized_tool_call[_InternalKeys.SMARTER_EXTENSION_KEY] = {
-                "id": extension.pk,
-                "slug": extension.slug,
-                "version": extension.installed_version.version if extension.installed_version else None,
-                "tool": self.extension_toolkit.tool_name_for(function_name),
-            }
-            # charged to the extension, as an MCPClient's call is, for its usage reports.
-            extra_resource_locators.append(extension.record_locator)
-        return function_response
-
-    def _call_mcp_tool(
-        self,
-        function_name: str,
-        function_args: SmarterDictType,
-        serialized_tool_call: SmarterDictType,
-        extra_resource_locators: list[str],
-    ) -> JsonValue:
-        """
-        Run an MCP server's tool call, and record which MCPClient answered it.
-
-        :param function_name: The function that the LLM called, an MCP tool's.
-        :param function_args: The function's arguments.
-        :param serialized_tool_call: The tool call's record, to which the MCPClient is added.
-        :param extra_resource_locators: The resources that the tool call used, to which the MCPClient's
-            record locator is added.
-        :returns: The tool's result, for the LLM.
-        """
-        if self.mcp_toolkit is None:
-            return None
-        mcpclient = self.mcp_toolkit.mcpclient_for(function_name)
-        function_response = self.mcp_toolkit.call(function_name, function_args)
-        if mcpclient is not None:
-            serialized_tool_call[_InternalKeys.SMARTER_MCPCLIENT_KEY] = {
-                "id": mcpclient.id,  # type: ignore[attr-defined]
-                "name": mcpclient.name,
-                "tool": self.mcp_toolkit.functions[function_name].tool_name,
-            }
-            extra_resource_locators.append(mcpclient.record_locator)
-        return function_response
-
-    def _get_called_plugin(self, function_name: str) -> PluginBase:
-        """
-        Return the plugin whose function the LLM called.
-
-        :param function_name: The function that the LLM called, a plugin's, which ends with ``_<plugin id>``.
-        :returns: The plugin.
-        :raises SmarterConfigurationError: If the plugin does not exist or cannot be initialized, or the
-            account or user profile is not set.
-        """
-        # rsplit("_", 1) splits the function's name at its last underscore only, and [-1] is the part
-        # after it, the plugin's id, e.g. 16 in smarter_plugin_0000000016.
-        plugin_id = int(function_name.rsplit("_", 1)[-1])
-        try:
-            plugin_meta = PluginMeta.get_cached_object(pk=plugin_id)
-        except PluginMeta.DoesNotExist as e:
-            raise SmarterConfigurationError(
-                f"{self.formatted_class_name}: plugin with id {plugin_id} not found. This is a bug."
-            ) from e
-
-        if not self.account:
-            raise SmarterConfigurationError(f"{self.formatted_class_name}: account is required to handle plugin calls.")
-        if not self.user_profile:
-            raise SmarterConfigurationError(
-                f"{self.formatted_class_name}: user_profile is required to handle plugin calls."
-            )
-        if not isinstance(self.user_profile, UserProfile):
-            raise SmarterConfigurationError(
-                f"{self.formatted_class_name}: user_profile must be an instance of UserProfile, got {type(self.user_profile)}. This is a bug."
-            )
-        plugin_controller = PluginController(
-            user_profile=self.user_profile,
-            plugin_meta=plugin_meta,
-        )
-        if not plugin_controller or not plugin_controller.plugin:
-            raise SmarterConfigurationError(
-                f"{self.formatted_class_name}: plugin with id {plugin_id} not found or not initialized."
-            )
-        plugin = plugin_controller.plugin
-        return plugin
-
-    def is_smarter_tool(self, function_name: str) -> bool:
-        """
-        Return whether a function is one of the tools that Smarter answers itself: a Vectorsearch's, an order's cart's, or memory's.
-
-        :param function_name: The function that the LLM called.
-        :returns: True if the prompt's Vectorsearch, cart or memory toolkit has it.
-        """
-        if self.vectorsearch_toolkit is not None and self.vectorsearch_toolkit.is_vectorsearch_function(function_name):
-            return True
-        if self.cart_toolkit is not None and self.cart_toolkit.is_cart_function(function_name):
-            return True
-        if self.memory_toolkit is not None and self.memory_toolkit.is_memory_function(function_name):
-            return True
-        return False
-
-    def call_smarter_tool(
-        self,
-        function_name: str,
-        function_args: SmarterDictType,
-        serialized_tool_call: SmarterDictType,
-        extra_resource_locators: list[str],
-    ) -> JsonValue:
-        """
-        Run a call of one of the tools that Smarter answers itself, and record which resource answered it.
-
-        A Vectorsearch's call is charged to the Vectorsearch (see :meth:`call_vectorsearch_tool`), and a cart's call to
-        the order's Catalog, so that its usage reports count the calls that its carts took. A memory tool's call uses
-        no resource.
-
-        :param function_name: The function that the LLM called: see :meth:`is_smarter_tool`.
-        :param function_args: The function's arguments.
-        :param serialized_tool_call: The tool call's record, to which a Vectorsearch is added.
-        :param extra_resource_locators: The resources that the tool call used, to which this adds.
-        :returns: The tool's result, for the LLM.
-        """
-        if self.cart_toolkit is not None and self.cart_toolkit.is_cart_function(function_name):
-            extra_resource_locators.append(self.cart_toolkit.catalog.record_locator)
-            return self.cart_toolkit.call(function_name, function_args)
-        if self.memory_toolkit is not None and self.memory_toolkit.is_memory_function(function_name):
-            return self.memory_toolkit.call(function_name, function_args)
-        return self.call_vectorsearch_tool(function_name, function_args, serialized_tool_call, extra_resource_locators)
-
-    def call_vectorsearch_tool(
-        self,
-        function_name: str,
-        function_args: SmarterDictType,
-        serialized_tool_call: SmarterDictType,
-        extra_resource_locators: list[str],
-    ) -> JsonValue:
-        """
-        Run a Vectorsearch tool call, and record which Vectorsearch answered it.
-
-        :param function_name: The function name that the LLM called, a Vectorsearch tool's.
-        :param function_args: The function's arguments, with the LLM's ``query``.
-        :param serialized_tool_call: The tool call's record, to which the Vectorsearch is added.
-        :param extra_resource_locators: The resources that the tool call used, to which the
-            Vectorsearch's record locator is added.
-        :returns: The search's results, or an error, for the LLM.
-        """
-        if self.vectorsearch_toolkit is None:
-            return None
-        function_response = self.vectorsearch_toolkit.call(function_name, function_args)
-        vectorsearch = self.vectorsearch_toolkit.vectorsearch_for(function_name)
-        if vectorsearch is not None:
-            serialized_tool_call[_InternalKeys.SMARTER_VECTORSEARCH_KEY] = {
-                "id": vectorsearch.pk,
-                "name": vectorsearch.name,
-                "vectorstore": vectorsearch.vectorstore.name,
-            }
-            extra_resource_locators.append(vectorsearch.record_locator)
-        return function_response
+            return ToolCallAnswer(output=budget_refusal)
+        dispatcher = self.tool_dispatcher()
+        return dispatcher.answer(function_name, function_args)
 
     def tool_call_label(self, tool_name: str) -> ToolCallLabel:
         """
@@ -542,22 +334,11 @@ class ToolCallsMixin(PromptCacheMixin):
 
     def tool_budget_refusal(self, function_name: str) -> Optional[str]:
         """
-        Check the budget of the plugin or MCP server that a tool call would use.
+        Check the budget of the resource that a tool call would use, e.g. its plugin or MCP server.
+
+        Its toolkit names the resource (see :meth:`~.base.tools.ToolCallDispatcher.budget_refusal`).
 
         :returns: The tool response that tells the LLM why the tool cannot be used, or None if it can.
         """
-        resource: Union[MCPClient, PluginMeta, None] = None
-        if self.mcp_toolkit is not None and self.mcp_toolkit.is_mcp_function(function_name):
-            resource = self.mcp_toolkit.mcpclient_for(function_name)
-        elif function_name.startswith(smarter_settings.function_calling_identifier_prefix):
-            try:
-                resource = PluginMeta.get_cached_object(pk=int(function_name.rsplit("_", 1)[-1]))
-            except (PluginMeta.DoesNotExist, ValueError):
-                return None
-        if resource is None:
-            return None
-        try:
-            charge_authorization(resource.record_locator, self.__class__.__name__)
-        except SmarterBudgetExceededError as e:
-            return json.dumps({"error": "budget_exceeded", "message": e.message})
-        return None
+        dispatcher = self.tool_dispatcher()
+        return dispatcher.budget_refusal(function_name, self.__class__.__name__)

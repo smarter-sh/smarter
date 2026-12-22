@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Optional
 from openai.types.chat.chat_completion import ChatCompletion
 
 from smarter.apps.backoffice.llmtool.end_user import current_end_user_key
-from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.backoffice.prompt.content_choices import content_choices_shown
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache import (
@@ -21,7 +21,6 @@ from smarter.apps.backoffice.visitor.memories import current_visitor_memories
 from smarter.apps.backoffice.visitor.personalization import current_visitor_profile
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
-from smarter.lib.cache.tool_results import is_error_result
 from smarter.lib.openai.enum import OpenAIMessageKeys
 
 from .const import (
@@ -161,9 +160,7 @@ class PromptCacheMixin(ToolkitsMixin):
             return
         cache_prompt_response(self.prompt_cache_key, response)
 
-    def tool_call_is_cacheable(
-        self, function_name: str, function_response: object, plugin: Optional[PluginBase]
-    ) -> bool:
+    def tool_call_is_cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
         """
         Return whether a tool call leaves the prompt's answer cacheable.
 
@@ -173,24 +170,12 @@ class PromptCacheMixin(ToolkitsMixin):
         calls are cached, unless it is an ApiPlugin that sends anything but GET, or a plugin whose
         results belong to one chat session (``answer_is_cacheable``), e.g. a FileLibraryPlugin. A call that
         returned nothing, or an error by :func:`~smarter.lib.cache.tool_results.is_error_result`,
-        such as a budget refusal, is not.
+        such as a budget refusal, is not. Each toolkit decides for its own tools
+        (see :meth:`~.base.tools.ToolCallDispatcher.cacheable`).
 
         :param function_name: The function that the LLM called.
-        :param function_response: The function's result.
-        :param plugin: The plugin that answered the call, if any.
+        :param result: The call's result.
         :returns: True if the prompt's answer may still be cached.
         """
-        if function_response in (None, "") or is_error_result(function_response):  # type: ignore[arg-type]
-            return False
-        if self.extension_toolkit is not None and self.extension_toolkit.is_extension_function(function_name):
-            extension_function = self.extension_toolkit.functions[function_name]
-            return extension_function.tool.cache_ttl > 0
-        if self.mcp_toolkit is not None and self.mcp_toolkit.is_mcp_function(function_name):
-            mcp_function = self.mcp_toolkit.functions[function_name]
-            return mcp_function.cacheable and bool(mcp_function.mcpclient.cache_ttl)
-        if plugin is not None:
-            if not plugin.answer_is_cacheable:
-                return False
-            method = getattr(plugin.plugin_data, "method", None)
-            return not method or str(method).upper() == "GET"
-        return False
+        dispatcher = self.tool_dispatcher()
+        return dispatcher.cacheable(function_name, result)

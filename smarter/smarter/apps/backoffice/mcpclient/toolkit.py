@@ -39,9 +39,13 @@ from smarter.apps.backoffice.llmtool.end_user import (
     current_end_user_key,
     redact_user_id,
 )
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.backoffice.mcpserver.services import is_staff_endpoint_url
 from smarter.apps.backoffice.provider.services.text_completion.contracts import (
     GuardrailStage,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
 )
 from smarter.lib import logging
 from smarter.lib.cache.tool_results import cached_tool_call
@@ -374,6 +378,74 @@ class MCPToolkit:
         """Return the MCPClient of one of this toolkit's tools."""
         function = self.functions.get(function_name)
         return function.mcpclient if function else None
+
+    def owns(self, function_name: str) -> bool:
+        """
+        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+
+        :param function_name: The function that the LLM called.
+        :returns: True for one of the MCP servers' tools, or their resource reads.
+        """
+        return self.is_mcp_function(function_name)
+
+    def display_name(self, function_name: str) -> str:
+        """
+        Return an MCP tool's own name, without the server's number that prefixes its function.
+
+        :param function_name: The function that the LLM called.
+        :returns: The tool's name, or the function's name for a resource read.
+        """
+        function = self.functions.get(function_name)
+        if function is None or not function.tool_name:
+            return function_name
+        return function.tool_name
+
+    def budget_resource(self, function_name: str) -> Optional[str]:
+        """
+        Return the record locator of the MCPClient whose budget must allow a call of its tool.
+
+        :param function_name: The function that the LLM called.
+        :returns: The MCPClient's record locator, or None for a function that isn't one of this toolkit's.
+        """
+        mcpclient = self.mcpclient_for(function_name)
+        if mcpclient is None:
+            return None
+        return mcpclient.record_locator
+
+    def answer(self, function_name: str, arguments: SmarterDictType) -> ToolCallAnswer:
+        """
+        Answer an MCP tool's call, charged to its MCPClient, which the call's record names.
+
+        :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments.
+        :returns: The result, the MCPClient's record locator, and its id, name and tool for the record.
+        """
+        mcpclient = self.mcpclient_for(function_name)
+        output = self.call(function_name, arguments)
+        result = ToolCallAnswer(output=output)
+        if mcpclient is None:
+            return result
+        result.record[_InternalKeys.SMARTER_MCPCLIENT_KEY] = {
+            "id": mcpclient.id,  # type: ignore[attr-defined]
+            "name": mcpclient.name,
+            "tool": self.functions[function_name].tool_name,
+        }
+        result.resource_locators.append(mcpclient.record_locator)
+        return result
+
+    def cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
+        """
+        Return whether an MCP call's result may be cached: a call that only reads, of an MCPClient with a ``cache_ttl``.
+
+        :param function_name: The function that the LLM called.
+        :param result: The call's result.
+        :returns: True for a cacheable call.
+        """
+        function = self.functions[function_name]
+        if not function.cacheable:
+            return False
+        has_cache_ttl = bool(function.mcpclient.cache_ttl)
+        return has_cache_ttl
 
     def call(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> str:
         """

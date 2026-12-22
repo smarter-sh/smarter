@@ -35,6 +35,9 @@ from smarter.apps.backoffice.mcpclient.toolkit import (
     input_schema,
     needs_confirmation,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
 from smarter.lib.typing import required
 
 from .base_classes import (
@@ -208,6 +211,33 @@ class TestMCPToolkit(MCPClientTestBase):
         self.assertIn("does not allow", refused)
         endpoint.assert_not_called()
         runner.run.assert_not_called()
+
+    def test_toolkit_protocol(self):
+        """An MCP call names its tool, is budgeted and charged to its MCPClient, and is cached only if it only reads."""
+        toolkit = self.load()
+        add_numbers = self.function_name(toolkit, "add_numbers")
+        echo = self.function_name(toolkit, "echo")
+        self.assertTrue(toolkit.owns(add_numbers))
+        self.assertFalse(toolkit.owns("get_weather"))
+        self.assertEqual(toolkit.display_name(add_numbers), "add_numbers")
+        # a resource read has no tool's name, so it keeps its function's.
+        read_resource = f"mcp{self.mcpclient.id}_read_resource"
+        self.assertEqual(toolkit.display_name(read_resource), read_resource)
+        self.assertEqual(toolkit.display_name("get_weather"), "get_weather")
+        self.assertEqual(toolkit.budget_resource(add_numbers), self.mcpclient.record_locator)
+        self.assertIsNone(toolkit.budget_resource("get_weather"))
+        with mock_mcp_server():
+            answer = toolkit.answer(add_numbers, {"a": 40, "b": 2})
+        self.assertEqual(answer.output, "42")
+        self.assertEqual(answer.resource_locators, [self.mcpclient.record_locator])
+        self.assertEqual(
+            answer.record[_InternalKeys.SMARTER_MCPCLIENT_KEY],
+            {"id": self.mcpclient.id, "name": self.mcpclient.name, "tool": "add_numbers"},
+        )
+        self.assertFalse(toolkit.cacheable(add_numbers, answer))
+        self.assertEqual(toolkit.cacheable(echo, answer), bool(self.mcpclient.cache_ttl))
+        unknown = toolkit.answer("get_weather", {})
+        self.assertEqual(unknown.resource_locators, [])
 
     def test_read_only(self):
         """Test that a tool is read-only when the server marks it readOnlyHint, and the read_resource tool always is."""

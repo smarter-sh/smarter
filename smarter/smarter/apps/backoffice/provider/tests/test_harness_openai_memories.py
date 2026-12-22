@@ -31,6 +31,8 @@ from smarter.lib.openai.messages import (
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
+from .toolkits import toolkit_stand_in
+
 MEMORIES = VisitorMemories(
     visitor_id=1, prompt_id=2, max_memories=50, memories=(Memory(id=3, text="Prefers metric units."),)
 )
@@ -85,8 +87,9 @@ class TestHarnessMemories(SmarterTestBase):
         self.assertEqual(offered(self.client), [REMEMBER, FORGET])
         self.assertIsInstance(self.client.memory_toolkit, MemoryToolkit)
         self.assertEqual(set(self.client.available_functions), {REMEMBER, FORGET})
-        self.assertTrue(self.client.is_smarter_tool(REMEMBER))
-        self.assertFalse(self.client.is_smarter_tool("smarter_cart_checkout"))
+        dispatcher = self.client.tool_dispatcher()
+        self.assertIs(dispatcher.toolkit_for(REMEMBER), self.client.memory_toolkit)
+        self.assertIsNone(dispatcher.toolkit_for("smarter_cart_checkout"))
 
     def test_no_memory_tools(self):
         """No visitor, an Interview under way, or a model that can't call tools: no memory tools."""
@@ -103,11 +106,14 @@ class TestHarnessMemories(SmarterTestBase):
         self.assertEqual(offered(self.client), [])
 
     def test_a_memory_call_is_answered_by_the_toolkit(self):
-        toolkit = MagicMock()
+        toolkit = toolkit_stand_in(MemoryToolkit)
+        toolkit.is_memory_function.side_effect = lambda name: name == REMEMBER
         toolkit.call.return_value = {"status": "saved", "message": ""}
         self.client.memory_toolkit = toolkit
-        result = self.client.call_smarter_tool(REMEMBER, {"fact": "Prefers metric units."}, {}, [])
-        self.assertEqual(result, {"status": "saved", "message": ""})
+        result = self.client.answer_tool_call(REMEMBER, {"fact": "Prefers metric units."}, None)
+        self.assertEqual(result.output, {"status": "saved", "message": ""})
+        # a memory tool uses no resource, so its call is charged to none.
+        self.assertEqual(result.resource_locators, [])
         toolkit.call.assert_called_once_with(REMEMBER, {"fact": "Prefers metric units."})
 
     def test_remember_is_withdrawn_after_another_tools_result(self):

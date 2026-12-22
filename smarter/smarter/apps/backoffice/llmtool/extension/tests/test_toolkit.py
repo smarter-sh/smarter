@@ -27,6 +27,9 @@ from smarter.apps.backoffice.llmtool.signals import (
     extension_tool_failed,
     extension_tool_responded,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
 from smarter.lib.unittest.narrowing import json_object
 
 from .mixins import SANDBOXED, ExtensionTestMixin
@@ -61,6 +64,27 @@ class TestExtensionToolkit(ExtensionTestMixin):
         self.assertIsNone(self.toolkit.tool_name_for("nope"))
         self.assertEqual(self.toolkit.loaded, [self.extension])
         self.assertEqual(self.toolkit.errors, {})
+
+    def test_toolkit_protocol(self):
+        """An Extension's call names its tool, is charged to its Extension, and is cached only with a cache_ttl."""
+        self.assertTrue(self.toolkit.owns("ext_echo_echo"))
+        self.assertFalse(self.toolkit.owns("get_weather"))
+        self.assertEqual(self.toolkit.display_name("ext_echo_echo"), "echo")
+        self.assertEqual(self.toolkit.display_name("get_weather"), "get_weather")
+        self.assertIsNone(self.toolkit.budget_resource("ext_echo_echo"))
+        answer = self.toolkit.answer("ext_echo_echo", {"text": "protocol"})
+        self.assertEqual(json_object(answer.output)["echo"], "hello protocol")
+        self.assertEqual(answer.resource_locators, [self.extension.record_locator])
+        record = answer.record[_InternalKeys.SMARTER_EXTENSION_KEY]
+        self.assertEqual(json_object(record)["slug"], self.extension.slug)
+        self.assertEqual(json_object(record)["tool"], "echo")
+        self.assertIsNone(answer.plugin)
+        self.assertFalse(self.toolkit.cacheable("ext_echo_echo", answer))
+        with patch.object(self.toolkit.functions["ext_echo_echo"].tool, "cache_ttl", 60):
+            self.assertTrue(self.toolkit.cacheable("ext_echo_echo", answer))
+        unknown = self.toolkit.answer("get_weather", {})
+        self.assertEqual(unknown.resource_locators, [])
+        self.assertEqual(unknown.record, {})
 
     def test_call(self):
         """A call validates its arguments, runs with the extension's settings and context, and sends signals."""

@@ -18,12 +18,16 @@ from openai.types.chat.chat_completion_message_tool_call import (
     Function,
 )
 
+from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
+from smarter.apps.backoffice.llmtool.plugin import toolkit as plugin_toolkit
+from smarter.apps.backoffice.mcpclient.toolkit import MCPToolkit
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     openai as module,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     introduction,
+    tools,
     validation,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
@@ -61,6 +65,8 @@ from smarter.lib.openai.messages import (
     user_message,
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .toolkits import toolkit_stand_in
 
 PLUGIN_PREFIX = smarter_settings.function_calling_identifier_prefix
 
@@ -275,12 +281,10 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
     def test_budget_refusal_for_a_plugin(self):
         """A plugin whose budget is exceeded is refused with a json error, and is otherwise allowed."""
         plugin_meta = MagicMock(record_locator="plugin:test")
-        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=plugin_meta):
-            with patch.object(tool_calls, "charge_authorization"):
+        with patch.object(plugin_toolkit.PluginMeta, "get_cached_object", return_value=plugin_meta):
+            with patch.object(tools, "charge_authorization"):
                 self.assertIsNone(self.client.tool_budget_refusal(f"{PLUGIN_PREFIX}_1"))
-            with patch.object(
-                tool_calls, "charge_authorization", side_effect=SmarterBudgetExceededError("over budget")
-            ):
+            with patch.object(tools, "charge_authorization", side_effect=SmarterBudgetExceededError("over budget")):
                 refusal_text = self.client.tool_budget_refusal(f"{PLUGIN_PREFIX}_1")
         assert refusal_text is not None
         refusal = json.loads(refusal_text)
@@ -288,10 +292,10 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
 
     def test_budget_refusal_for_an_mcp_tool(self):
         """An MCP tool's server is checked against its budget."""
-        self.client.mcp_toolkit = MagicMock()
+        self.client.mcp_toolkit = toolkit_stand_in(MCPToolkit)
         self.client.mcp_toolkit.is_mcp_function.return_value = True
         self.client.mcp_toolkit.mcpclient_for.return_value = MagicMock(record_locator="mcpclient:test")
-        with patch.object(tool_calls, "charge_authorization") as authorize:
+        with patch.object(tools, "charge_authorization") as authorize:
             self.assertIsNone(self.client.tool_budget_refusal("mcp_tool"))
         authorize.assert_called_once()
 
@@ -302,7 +306,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         """A plugin's symbolic function name is displayed as its PluginMeta's name."""
         plugin_meta = MagicMock()
         plugin_meta.name = "stackademy_sql"
-        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=plugin_meta) as get:
+        with patch.object(plugin_toolkit.PluginMeta, "get_cached_object", return_value=plugin_meta) as get:
             self.assertEqual(self.client.tool_display_name(f"{PLUGIN_PREFIX}_0000000016"), "stackademy_sql")
         get.assert_called_once_with(pk=16)
 
@@ -409,7 +413,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
 
     def test_tool_display_name_of_an_extension_tool(self):
         """An extension function is displayed as its tool's own name."""
-        self.client.extension_toolkit = MagicMock()
+        self.client.extension_toolkit = toolkit_stand_in(ExtensionToolkit)
         self.client.extension_toolkit.is_extension_function.return_value = True
         self.client.extension_toolkit.tool_name_for.return_value = "get_weather"
         self.addCleanup(setattr, self.client, "extension_toolkit", None)
@@ -417,7 +421,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
 
     def test_tool_display_name_of_an_mcp_tool(self):
         """An MCP function is displayed as its MCP tool's name."""
-        self.client.mcp_toolkit = MagicMock()
+        self.client.mcp_toolkit = toolkit_stand_in(MCPToolkit)
         self.client.mcp_toolkit.is_mcp_function.return_value = True
         self.client.mcp_toolkit.functions = {"mcp1_search_code": MagicMock(tool_name="search_code")}
         self.assertEqual(self.client.tool_display_name("mcp1_search_code"), "search_code")
@@ -743,7 +747,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         plugin_meta = MagicMock()
         plugin_meta.name = "stackademy_api"
         tools = [{"type": "function", "function": {"name": function_name, "description": "Stackademy's api."}}]
-        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=plugin_meta):
+        with patch.object(plugin_toolkit.PluginMeta, "get_cached_object", return_value=plugin_meta):
             self.prep_first_request(tools)
         presented = [content for content in self.appended() if content.startswith("Tool presented")]
         self.assertEqual(len(presented), 1)
@@ -766,7 +770,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         """Process_tool_call() passes the plugin's name, not its function name, to the tool call's message."""
         plugin_meta = MagicMock()
         plugin_meta.name = "stackademy_api"
-        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=plugin_meta):
+        with patch.object(plugin_toolkit.PluginMeta, "get_cached_object", return_value=plugin_meta):
             # refused by a budget, so that the plugin isn't called.
             self.process(f"{PLUGIN_PREFIX}_0000000022", refusal="over budget")
         # process() replaced append_message_tool_called with a mock.
@@ -835,7 +839,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
 
     def extension_toolkit(self, result) -> MagicMock:
         """Give the client an extension toolkit whose one tool, ext_calculator_calculator, returns ``result``."""
-        toolkit = MagicMock()
+        toolkit = toolkit_stand_in(ExtensionToolkit)
         toolkit.is_extension_function.side_effect = lambda name: name == "ext_calculator_calculator"
         toolkit.call.return_value = result
         toolkit.extension_for.return_value = MagicMock(
@@ -894,14 +898,13 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
             self.process("not_a_function")
 
     def test_plugin_tool_call_guards(self):
-        """A plugin tool call needs the plugin, an account and a user profile."""
+        """A plugin tool call needs the plugin, and the LLMClient owner's user profile, from which its account follows."""
         with self.assertRaises(SmarterConfigurationError):
             self.process(f"{PLUGIN_PREFIX}_2147483646")
-        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=MagicMock()):
+        with patch.object(plugin_toolkit.PluginMeta, "get_cached_object", return_value=MagicMock()):
             for properties in (
-                {"account": None},
-                {"account": MagicMock(), "user_profile": None},
-                {"account": MagicMock(), "user_profile": MagicMock()},
+                {"user_profile": None},
+                {"user_profile": MagicMock()},
             ):
                 with self.subTest(properties=list(properties)):
                     with self.assertRaises(SmarterConfigurationError):

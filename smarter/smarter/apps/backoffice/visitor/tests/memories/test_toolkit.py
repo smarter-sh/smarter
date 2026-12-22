@@ -50,6 +50,19 @@ class TestMemoryToolkit(TestVisitorQueuedTasksMixin):
         self.assertEqual(parameters["required"], ["fact"])
         self.assertEqual(parameters["properties"]["fact"]["maxLength"], 300)
 
+    def test_toolkit_protocol(self):
+        """A memory tool keeps its name, uses no resource that a budget or a charge applies to, and is never cached."""
+        toolkit = MemoryToolkit(memories(), screen_fact=accept)
+        self.assertTrue(toolkit.owns(FORGET))
+        self.assertFalse(toolkit.owns("smarter_cart_checkout"))
+        self.assertEqual(toolkit.display_name(REMEMBER), REMEMBER)
+        self.assertIsNone(toolkit.budget_resource(REMEMBER))
+        answer = toolkit.answer(FORGET, {"memoryId": FACT_ID})
+        self.assertEqual(answer.output, toolkit.call(FORGET, {"memoryId": FACT_ID}))
+        self.assertEqual(answer.resource_locators, [])
+        self.assertEqual(answer.record, {})
+        self.assertFalse(toolkit.cacheable(FORGET, answer))
+
     def test_remember(self):
         """A fact is saved by the worker, on one line, and the LLM is answered at once."""
         toolkit = MemoryToolkit(memories(), screen_fact=accept)

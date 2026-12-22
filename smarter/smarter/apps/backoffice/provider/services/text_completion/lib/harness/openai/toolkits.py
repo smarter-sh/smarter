@@ -4,8 +4,10 @@ from typing import Optional
 
 from smarter.apps.backoffice.llmtool.end_user import current_end_user
 from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
-from smarter.apps.backoffice.llmtool.models import PluginMeta, PluginPrompt
+from smarter.apps.backoffice.llmtool.models import PluginPrompt
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
+from smarter.apps.backoffice.llmtool.plugin.toolkit import PluginToolkit
+from smarter.apps.backoffice.llmtool.toolkit import Toolkit
 from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.backoffice.mcpclient.toolkit import (
     MCP_INSTRUCTIONS_PREFIX,
@@ -35,7 +37,6 @@ from smarter.apps.core.account.models import (
     UserProfile,
 )
 from smarter.apps.frontoffice.interview.llm.cart import CartToolkit
-from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import (
     SmarterValueError,
 )
@@ -96,6 +97,12 @@ class ToolkitsMixin(GuardrailsMixin):
     See :meth:`handle_memories`.
     """
 
+    plugin_toolkit: Optional[PluginToolkit] = None
+    """The toolkit of the LLMClient's plugins, built the first time that it's needed.
+
+    See :meth:`toolkits`.
+    """
+
     confirmation: Optional[PromptChatApiToolConfirmation] = None
     """The MCP tool call that the current prompt paused for, until the user allows or denies it.
 
@@ -108,6 +115,30 @@ class ToolkitsMixin(GuardrailsMixin):
     See :class:`~.content_choices.ContentChoicesMixin`.
     """
 
+    def toolkits(self) -> list[Optional[Toolkit]]:
+        """
+        Return the prompt's toolkits: its Extensions', MCP servers', Vectorsearches', cart's, memory's and plugins'.
+
+        A plugin's toolkit comes last, since it owns every function whose name has the plugin prefix.
+
+        :returns: The toolkits, of which those that the prompt doesn't have are None.
+        """
+        plugin_toolkit = self.plugin_toolkit
+        if plugin_toolkit is None:
+            plugin_toolkit = PluginToolkit(user_profile=self.user_profile)
+            if self.user_profile is not None:
+                # the owner is set for the rest of the prompt, so its plugins' toolkit is built once.
+                self.plugin_toolkit = plugin_toolkit
+        toolkits: list[Optional[Toolkit]] = [
+            self.extension_toolkit,
+            self.mcp_toolkit,
+            self.vectorsearch_toolkit,
+            self.cart_toolkit,
+            self.memory_toolkit,
+            plugin_toolkit,
+        ]
+        return toolkits
+
     def tool_display_name(self, function_name: str) -> str:
         """
         Return the human-readable name of a tool call's function, for progress messages.
@@ -116,7 +147,8 @@ class ToolkitsMixin(GuardrailsMixin):
         PluginMeta's name is returned instead. An MCP function's name is prefixed with its
         server's number, so the MCP tool's own name is returned instead, and likewise an
         extension tool's name is returned without its ``ext_<slug>_`` prefix, and a Vectorsearch tool's
-        Vectorsearch's name instead of ``smarter_vectorsearch_<id>``. Anything else,
+        Vectorsearch's name instead of ``smarter_vectorsearch_<id>``. Each toolkit decides
+        (see :meth:`~.base.tools.ToolCallDispatcher.display_name`). Anything else,
         e.g. a plugin that can't be found, is returned as is.
 
         :param function_name: The function name that the LLM called.
@@ -124,21 +156,8 @@ class ToolkitsMixin(GuardrailsMixin):
         :returns: The tool's name, as users know it.
         :rtype: str
         """
-        if self.mcp_toolkit is not None and self.mcp_toolkit.is_mcp_function(function_name):
-            function = self.mcp_toolkit.functions.get(function_name)
-            return getattr(function, "tool_name", None) or function_name
-        if self.extension_toolkit is not None and self.extension_toolkit.is_extension_function(function_name):
-            return self.extension_toolkit.tool_name_for(function_name) or function_name
-        if self.vectorsearch_toolkit is not None and self.vectorsearch_toolkit.is_vectorsearch_function(function_name):
-            vectorsearch = self.vectorsearch_toolkit.vectorsearch_for(function_name)
-            return vectorsearch.name if vectorsearch is not None else function_name
-        if function_name.startswith(smarter_settings.function_calling_identifier_prefix):
-            try:
-                plugin_meta = PluginMeta.get_cached_object(pk=int(function_name.rsplit("_", 1)[-1]))
-            except (PluginMeta.DoesNotExist, ValueError):
-                return function_name
-            return (plugin_meta.name if plugin_meta else None) or function_name
-        return function_name
+        dispatcher = self.tool_dispatcher()
+        return dispatcher.display_name(function_name)
 
     def offer_resource_tools(self, input_text: str) -> None:
         """

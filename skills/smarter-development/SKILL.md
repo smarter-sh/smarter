@@ -408,8 +408,10 @@ and only inside functions.
   tool that writes, or whose result depends on who calls it.
 - **A conversation's first message** has its answer cached by
   `provider/services/text_completion/lib/prompt_cache.py`, only when every tool
-  it called is cacheable, as `OpenAICompatibleHarness.tool_call_is_cacheable()`
-  decides. A new kind of tool must be added there.
+  it called is cacheable, as the `cacheable()` method of the tool's toolkit
+  decides (the `Toolkit` protocol in `apps/backoffice/llmtool/toolkit.py`, asked
+  through the base harness's `ToolCallDispatcher`). A new kind of tool is a new
+  toolkit that implements the protocol, added to the harness's `toolkits()`.
 - A test that calls the same tool twice with the same arguments gets the cached
   result the second time: give each test its own arguments, or invalidate.
 

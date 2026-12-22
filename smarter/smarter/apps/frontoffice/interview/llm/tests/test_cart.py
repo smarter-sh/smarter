@@ -102,6 +102,19 @@ class TestCartToolkit(TestAccountMixin):
         with self.assertRaisesRegex(ValueError, "has no catalog, so it has no cart"):
             CartToolkit(self.session)
 
+    def test_toolkit_protocol(self):
+        """A cart's call keeps its name, is charged to the Catalog, is never budgeted beforehand, and never cached."""
+        self.assertTrue(self.toolkit.owns(CHECKOUT))
+        self.assertFalse(self.toolkit.owns("get_weather"))
+        self.assertEqual(self.toolkit.display_name(VIEW_CART), VIEW_CART)
+        self.assertIsNone(self.toolkit.budget_resource(VIEW_CART))
+        answer = self.toolkit.answer(VIEW_CART, {})
+        assert isinstance(answer.output, dict)
+        self.assertEqual(answer.output["status"], "ok")
+        self.assertEqual(answer.resource_locators, [self.catalog.record_locator])
+        self.assertEqual(answer.record, {})
+        self.assertFalse(self.toolkit.cacheable(VIEW_CART, answer))
+
     def test_find_items(self):
         result = self.call(FIND_ITEMS, {"query": "vegetarian"})
         self.assertEqual(result["currency"], "CAD")

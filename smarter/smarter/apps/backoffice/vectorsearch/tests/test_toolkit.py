@@ -6,6 +6,9 @@ The vectorstore is in-memory Qdrant, with fake embeddings and a fake cluster.
 
 from unittest.mock import patch
 
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
 from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.backoffice.vectorsearch.toolkit import (
     FUNCTION_NAME_PREFIX,
@@ -81,6 +84,26 @@ class TestVectorsearchToolkit(VectorstoreTestBase):
         self.assertIn("text", first)
         self.assertIn("metadata", first)
         self.assertIn("score", first)
+
+    def test_toolkit_protocol(self):
+        """A search is named by its Vectorsearch, charged to it, never budgeted beforehand, and never cached."""
+        self.assertTrue(self.toolkit.owns(self.function_name))
+        self.assertFalse(self.toolkit.owns("smarter_plugin_1"))
+        self.assertEqual(self.toolkit.display_name(self.function_name), self.vectorsearch.name)
+        self.assertEqual(self.toolkit.display_name("smarter_plugin_1"), "smarter_plugin_1")
+        self.assertIsNone(self.toolkit.budget_resource(self.function_name))
+        answer = self.toolkit.answer(self.function_name, {"query": "manifests"})
+        assert isinstance(answer.output, dict)
+        self.assertEqual(answer.output["vectorsearch"], self.vectorsearch.name)
+        self.assertEqual(answer.resource_locators, [self.vectorsearch.record_locator])
+        self.assertEqual(
+            answer.record[_InternalKeys.SMARTER_VECTORSEARCH_KEY],
+            {"id": self.vectorsearch.pk, "name": self.vectorsearch.name, "vectorstore": self.vectorstore.name},
+        )
+        self.assertFalse(self.toolkit.cacheable(self.function_name, answer))
+        unknown = self.toolkit.answer("smarter_plugin_1", {})
+        self.assertEqual(unknown.resource_locators, [])
+        self.assertEqual(unknown.record, {})
 
     def test_call_with_json_arguments(self):
         """The LLM's arguments may arrive as the JSON string of its tool call."""

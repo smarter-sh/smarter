@@ -19,4 +19,5 @@ Base
    base/message_thread
    base/notes
    base/charges
+   base/tools
    base/introduction

@@ -150,7 +150,7 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase, TestPromptQueuedTas
         provider.prompt = self.prompt
         provider.handle_vectorsearches()
         self.assertIsNone(provider.vectorsearch_toolkit)
-        self.assertIsNone(provider.call_vectorsearch_tool("smarter_vectorsearch_0", {}, {}, []))
+        self.assertIsNone(provider.tool_dispatcher().toolkit_for("smarter_vectorsearch_0"))
         provider._prompt = None  # pylint: disable=protected-access
         provider.handle_vectorsearches()
         self.assertIsNone(provider.vectorsearch_toolkit)

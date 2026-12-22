@@ -325,13 +325,13 @@ class TestInterviewModes(InterviewModesTestBase):
             names.append(tool["function"]["name"])
         self.assertEqual(names, list(TOOLS))
         self.assertEqual(sorted(provider.available_functions), sorted(TOOLS))
-        self.assertTrue(provider.is_smarter_tool(CHECKOUT))
-        self.assertFalse(provider.is_smarter_tool("get_weather"))
-        locators: list[str] = []
-        result = provider.call_smarter_tool(ADD_LINE, {"itemId": "cola"}, {}, locators)
-        self.assertEqual(required(result, "result")["status"], "ok")  # type: ignore[index]
+        dispatcher = provider.tool_dispatcher()
+        self.assertIs(dispatcher.toolkit_for(CHECKOUT), provider.cart_toolkit)
+        self.assertIsNone(dispatcher.toolkit_for("get_weather"))
+        result = provider.answer_tool_call(ADD_LINE, {"itemId": "cola"}, None)
+        self.assertEqual(required(result.output, "result")["status"], "ok")  # type: ignore[index]
         # the call is charged to the Catalog, so that its usage reports count what its carts took.
-        self.assertEqual(locators, [catalog.record_locator])
+        self.assertEqual(result.resource_locators, [catalog.record_locator])
         # without a cart step that waits, the harness offers no cart tools, and has nothing to do after a round.
         provider.cart_toolkit = None
         provider.tools = None

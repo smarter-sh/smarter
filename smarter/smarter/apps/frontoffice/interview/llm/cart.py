@@ -33,6 +33,7 @@ from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, Field, JsonValue, ValidationError
 
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.frontoffice.catalog.cart import (
     Cart,
     CartItemSearch,
@@ -184,6 +185,56 @@ class CartToolkit:
         :returns: True for a cart tool.
         """
         return function_name in TOOLS
+
+    def owns(self, function_name: str) -> bool:
+        """
+        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+
+        :param function_name: The function that the LLM called.
+        :returns: True for one of the cart's tools.
+        """
+        return self.is_cart_function(function_name)
+
+    def display_name(self, function_name: str) -> str:
+        """
+        Return a cart tool's function name, which is already the name that people see.
+
+        :param function_name: The function that the LLM called.
+        :returns: The function's name.
+        """
+        return function_name
+
+    def budget_resource(self, function_name: str) -> Optional[str]:
+        """
+        Return None: no budget applies to a cart's call.
+
+        :param function_name: The function that the LLM called.
+        :returns: None.
+        """
+        return None
+
+    def answer(self, function_name: str, arguments: SmarterDictType) -> ToolCallAnswer:
+        """
+        Answer a cart tool's call, charged to the order's Catalog, so that its usage reports count the calls of its carts.
+
+        :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments.
+        :returns: The result, and the Catalog's record locator.
+        """
+        output = self.call(function_name, arguments)
+        result = ToolCallAnswer(output=output)
+        result.resource_locators.append(self.catalog.record_locator)
+        return result
+
+    def cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
+        """
+        Return False: a cart's tool reads or changes one person's cart.
+
+        :param function_name: The function that the LLM called.
+        :param result: The call's result.
+        :returns: False.
+        """
+        return False
 
     def call(self, function_name: str, arguments: Union[SmarterDictType, str, None] = None) -> JsonValue:
         """

@@ -10,10 +10,14 @@ The base class of every harness, the code that runs one prompt against an LLM pr
 - :mod:`.message_thread`: the message thread of a new session.
 - :mod:`.notes`: the messages, notes and errors that a prompt adds to the thread.
 - :mod:`.charges`: the charges for the tokens that a prompt uses.
+- :mod:`.tools`: which toolkit answers each of the LLM's tool calls.
 
 :mod:`.introduction` builds the messages that start a new session.
 """
 
+from typing import Optional
+
+from smarter.apps.backoffice.llmtool.toolkit import Toolkit
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.typing import SmarterDictType
 
@@ -27,17 +31,17 @@ from .introduction import (
 )
 from .message_thread import MessageThread
 from .notes import MessageNotes
+from .tools import ToolCallDispatcher
 from .validation import ProviderValidation
 
 
 class SmarterHarnessBase(ProviderValidation, MessageThread, MessageNotes, ProviderCharges):
     """
-    The base class of every harness: the code that runs one prompt of a chat session, from the person's message to the.
+    The base class of every harness, the code that runs one prompt of a chat session.
 
-    LLM's answer.
-
-    A prompt reaches a harness through the chat api, from the web console's workbench, a deployed LLMClient, or Smarter
-    Chat on any web page. The harness holds what every LLM provider needs, whatever its API:
+    A harness takes a person's message to the LLM and brings back its answer. A prompt reaches it through the chat
+    api, from the web console's workbench, a deployed LLMClient, or Smarter Chat on any web page. The harness holds
+    what every LLM provider needs, whatever its API:
 
     - the prompt that it runs, its saved thread, who prompts and who pays (:mod:`.prompt_run`);
     - the request, the thread and the responses (:mod:`.state`), and the provider's url, API key and defaults
@@ -46,7 +50,8 @@ class SmarterHarnessBase(ProviderValidation, MessageThread, MessageNotes, Provid
     - a new session's thread, with the LLMClient's system prompt and introduction (:mod:`.message_thread`), and the
       notes and errors that a prompt adds to it (:mod:`.notes`);
     - the charges for the tokens that the prompt uses, to each resource, the user, their account and the API key
-      (:mod:`.charges`).
+      (:mod:`.charges`);
+    - the answers to the LLM's tool calls, from whichever toolkit owns the function that it called (:mod:`.tools`).
 
     A subclass adds what is particular to one provider's API: how the thread becomes a request, how the request is
     sent, and how the response is read. :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.OpenAICompatibleHarness`
@@ -70,6 +75,28 @@ class SmarterHarnessBase(ProviderValidation, MessageThread, MessageNotes, Provid
         :returns: False: a harness personalizes every prompt of a profiled visitor.
         """
         return False
+
+    def toolkits(self) -> list[Optional[Toolkit]]:
+        """
+        Return the prompt's toolkits, in the order in which they are asked whether they own a function.
+
+        A subclass that offers the LLM tools overrides it.
+
+        :returns: The toolkits, of which those that the prompt doesn't have are None. None here: a harness that offers
+            no tools has none.
+        """
+        return []
+
+    def tool_dispatcher(self) -> ToolCallDispatcher:
+        """
+        Return the dispatcher that answers the LLM's tool calls with the prompt's toolkits (:meth:`toolkits`).
+
+        It is built at each use, from the toolkits as they are then, since a prompt adds and removes toolkits as it
+        runs, e.g. an Interview's cart.
+
+        :returns: The dispatcher.
+        """
+        return ToolCallDispatcher(self.toolkits())
 
     def prune_empty_values(self, data: SmarterDictType) -> SmarterDictType:
         """
@@ -100,6 +127,7 @@ class SmarterHarnessBase(ProviderValidation, MessageThread, MessageNotes, Provid
 __all__ = [
     "EXAMPLE_PROMPTS_HEADING",
     "SmarterHarnessBase",
+    "ToolCallDispatcher",
     "example_prompts_message",
     "introduction_messages",
     "llmclient_example_prompts",

@@ -3,12 +3,16 @@
 import datetime
 import secrets
 from http import HTTPStatus
+from typing import Optional
 from unittest.mock import MagicMock, patch
 
 from openai.types.chat import ChatCompletion
-from pydantic import SecretStr
+from pydantic import JsonValue, SecretStr
 
 from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
+from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.mcpclient.toolkit import MCPToolkit
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
@@ -39,6 +43,7 @@ from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .test_harness_openai import CREATE_PATCH
+from .toolkits import toolkit_stand_in
 
 ADA = EndUser(user_id="ada-1815", key="a" * 64)
 GRACE = EndUser(user_id="grace-1906", key="b" * 64)
@@ -388,7 +393,7 @@ class TestProviderPromptCache(SmarterTestBase):
 
     def test_tool_call_is_cacheable(self):
         """Cacheable MCP tools, extension tools with cache_ttl and GET plugins keep the answer cacheable."""
-        self.client.mcp_toolkit = MagicMock()
+        self.client.mcp_toolkit = toolkit_stand_in(MCPToolkit)
         self.client.mcp_toolkit.is_mcp_function.side_effect = lambda name: name.startswith("mcp")
         self.client.mcp_toolkit.functions = {
             "mcp1_read": MagicMock(read_only=True, cacheable=True, mcpclient=MagicMock(cache_ttl=3600)),
@@ -397,7 +402,7 @@ class TestProviderPromptCache(SmarterTestBase):
             # a read-only staff-only tool of the platform's MCPServer, which answers for the user who is chatting.
             "mcp3_read": MagicMock(read_only=True, cacheable=False, mcpclient=MagicMock(cache_ttl=3600)),
         }
-        self.client.extension_toolkit = MagicMock()
+        self.client.extension_toolkit = toolkit_stand_in(ExtensionToolkit)
         self.client.extension_toolkit.is_extension_function.side_effect = lambda name: name.startswith("ext")
         self.client.extension_toolkit.functions = {
             "ext_cached": MagicMock(tool=MagicMock(cache_ttl=60)),
@@ -408,7 +413,7 @@ class TestProviderPromptCache(SmarterTestBase):
         sql_plugin = MagicMock(plugin_data=MagicMock(spec=[]))
         # a FileLibraryPlugin, whose links name the chat session, and whose files are recorded in it.
         file_library_plugin = MagicMock(answer_is_cacheable=False, plugin_data=MagicMock(spec=[]))
-        cases = [
+        cases: list[tuple[str, JsonValue, Optional[MagicMock], bool]] = [
             ("mcp1_read", "result", None, True),
             ("mcp1_write", "result", None, False),
             ("mcp2_read", "result", None, False),
@@ -427,4 +432,5 @@ class TestProviderPromptCache(SmarterTestBase):
         ]
         for function_name, response, plugin, expected in cases:
             with self.subTest(function_name=function_name, response=response):
-                self.assertEqual(self.client.tool_call_is_cacheable(function_name, response, plugin), expected)
+                result = ToolCallAnswer(output=response, plugin=plugin)
+                self.assertEqual(self.client.tool_call_is_cacheable(function_name, result), expected)

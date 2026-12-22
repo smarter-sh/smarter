@@ -33,6 +33,11 @@ from smarter.apps.backoffice.llmtool.end_user import (
     redact_user_id,
 )
 from smarter.apps.backoffice.llmtool.runner import get_tool_runner
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
+from smarter.apps.core.account.mixins import AccountMixin
 from smarter.common.conf import smarter_settings
 from smarter.lib import json, logging
 from smarter.lib.cache.tool_results import cached_tool_call
@@ -84,9 +89,12 @@ class ExtensionFunction:
     tool: ExtensionToolSpec
 
 
-class ExtensionToolkit:
+class ExtensionToolkit(AccountMixin):
     """
     The extension tools and tool call dispatch of one prompt.
+
+    The toolkit is an :class:`~smarter.apps.core.account.mixins.AccountMixin`, which resolves its account and user
+    profile: from ``user_profile`` when it is given, whose account and user follow from it, or else from ``account``.
 
     :param extensions: The LLMClient's extensions.
     :param account: The LLMClient's account, which an extension must be available to.
@@ -109,9 +117,8 @@ class ExtensionToolkit:
         user_profile: Optional["UserProfile"] = None,
         llmclient: Optional[object] = None,
     ):
+        super().__init__(account=account, user_profile=user_profile)
         self.extensions = extensions
-        self.account = account
-        self.user_profile = user_profile
         self.llmclient = llmclient
         self.tools: list[SmarterDictType] = []
         self.functions: dict[str, ExtensionFunction] = {}
@@ -203,6 +210,74 @@ class ExtensionToolkit:
         """Return the extension tool's own name, e.g. ``get_weather``, of one of this toolkit's functions."""
         function = self.functions.get(function_name)
         return function.tool.name if function else None
+
+    def owns(self, function_name: str) -> bool:
+        """
+        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+
+        :param function_name: The function that the LLM called.
+        :returns: True for one of the Extensions' tools.
+        """
+        return self.is_extension_function(function_name)
+
+    def display_name(self, function_name: str) -> str:
+        """
+        Return an Extension tool's own name, without the ``ext_<slug>_`` prefix of its function.
+
+        :param function_name: The function that the LLM called.
+        :returns: The tool's name, e.g. ``get_weather``, or the function's name if it isn't one of this toolkit's.
+        """
+        tool_name = self.tool_name_for(function_name)
+        if tool_name is None:
+            return function_name
+        return tool_name
+
+    def budget_resource(self, function_name: str) -> Optional[str]:
+        """
+        Return None: no budget applies to an Extension's call.
+
+        :param function_name: The function that the LLM called.
+        :returns: None.
+        """
+        return None
+
+    def answer(self, function_name: str, arguments: SmarterDictType) -> ToolCallAnswer:
+        """
+        Answer an Extension tool's call, charged to its Extension, which the call's record names.
+
+        :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments.
+        :returns: The result, the Extension's record locator, and its id, slug, version and tool for the record.
+        """
+        extension = self.extension_for(function_name)
+        output = self.call(function_name, arguments)
+        result = ToolCallAnswer(output=output)
+        if extension is None:
+            return result
+        version = None
+        if extension.installed_version:
+            version = extension.installed_version.version
+        result.record[_InternalKeys.SMARTER_EXTENSION_KEY] = {
+            "id": extension.pk,
+            "slug": extension.slug,
+            "version": version,
+            "tool": self.tool_name_for(function_name),
+        }
+        # charged to the Extension, as an MCPClient's call is, for its usage reports.
+        result.resource_locators.append(extension.record_locator)
+        return result
+
+    def cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
+        """
+        Return whether an Extension tool's result may be cached: its tool sets ``cache_ttl``.
+
+        :param function_name: The function that the LLM called.
+        :param result: The call's result.
+        :returns: True for a tool whose results are cached.
+        """
+        function = self.functions[function_name]
+        is_cached = function.tool.cache_ttl > 0
+        return is_cached
 
     def call(self, function_name: str, arguments: Union[SmarterDictType, str, None] = None) -> JsonValue:
         """

@@ -18,6 +18,7 @@ from typing import Callable, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.backoffice.visitor.models.visitor_memory import MAXIMUM_MEMORY_LENGTH
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -152,6 +153,54 @@ class MemoryToolkit:
         if not self.remember_withdrawn:
             logger.debug("visitor %s: remember withdrawn after a tool's result", self.memories.visitor_id)
         self.remember_withdrawn = True
+
+    def owns(self, function_name: str) -> bool:
+        """
+        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+
+        :param function_name: The function that the LLM called.
+        :returns: True for the memory tools that this prompt offers.
+        """
+        return self.is_memory_function(function_name)
+
+    def display_name(self, function_name: str) -> str:
+        """
+        Return a memory tool's function name, which is already the name that people see.
+
+        :param function_name: The function that the LLM called.
+        :returns: The function's name.
+        """
+        return function_name
+
+    def budget_resource(self, function_name: str) -> Optional[str]:
+        """
+        Return None: memory uses no resource that a budget applies to.
+
+        :param function_name: The function that the LLM called.
+        :returns: None.
+        """
+        return None
+
+    def answer(self, function_name: str, arguments: SmarterDictType) -> ToolCallAnswer:
+        """
+        Answer a memory tool's call, which uses no resource and is charged to none.
+
+        :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments.
+        :returns: The result.
+        """
+        output = self.call(function_name, arguments)
+        return ToolCallAnswer(output=output)
+
+    def cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
+        """
+        Return False: a memory tool writes, and its result belongs to one visitor.
+
+        :param function_name: The function that the LLM called.
+        :param result: The call's result.
+        :returns: False.
+        """
+        return False
 
     def call(self, function_name: str, arguments: Union[SmarterDictType, str, None] = None) -> JsonValue:
         """

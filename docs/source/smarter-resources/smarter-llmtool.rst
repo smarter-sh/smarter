@@ -258,4 +258,5 @@ Technical Reference
    llmtool/reports
    llmtool/runner
    llmtool/tasks
+   llmtool/toolkit
    llmtool/views
