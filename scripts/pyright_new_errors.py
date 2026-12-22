@@ -13,8 +13,7 @@ pyright twice on the same files: as they are in the working tree, and as they we
 which ``git archive`` exports into a temporary folder. Both runs use the working tree's
 ``pyproject.toml``, so that they have the same rules. An error is matched by its file, rule and
 message, not its line, because a change moves lines. Whatever is left in the working tree's run
-is new, and is printed with its line. The git side, which it shares with
-``complexity_new_violations.py``, is in ``new_findings.py``.
+is new, and is printed with its line. The git side is in ``new_findings.py``.
 
 It needs Node.js (pyright runs with ``npx``), and the virtual environment that has the platform's
 packages (``--python``, default ``venv/bin/python``), so that pyright can resolve the imports.

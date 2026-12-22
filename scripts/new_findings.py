@@ -1,16 +1,13 @@
 """Compare a linter's findings in the working tree with those at a base commit.
 
-Smarter has a backlog of pyright errors and of functions that are too complex, so a hook that
-checked whole files would fail on findings that nobody's change made. The ratchet hooks run their
-tool twice, on the changed files as they are in the working tree and as they were at a base commit
+Smarter has a backlog of pyright errors, so a hook that checked whole files would fail on findings
+that nobody's change made. The ratchet hook runs its tool twice, on the changed files as they are in the working tree and as they were at a base commit
 (default HEAD), and fail only on what the change adds. This module holds the git side that they
 share: which files changed, where each of them was at the base, and exporting the base's files into
 a temporary folder with ``git archive``. A file that a change moved is compared with the file it was
-moved from, so that moving code to another folder doesn't make its old findings look new. Each hook matches its own findings without their lines,
-because a change moves lines:
-
-- ``pyright_new_errors.py``: an error by its file, rule and message.
-- ``complexity_new_violations.py``: a function by its file and qualified name.
+moved from, so that moving code to another folder doesn't make its old findings look new. The hook
+matches its findings without their lines, because a change moves lines: ``pyright_new_errors.py``
+matches an error by its file, rule and message.
 
 It uses only the standard library.
 """
