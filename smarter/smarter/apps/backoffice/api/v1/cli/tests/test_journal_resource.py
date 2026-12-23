@@ -4,7 +4,7 @@ Test that a cli command's journal entry names the resource that it acted on, its
 A command that acts on one named resource (``apply``, ``describe``, ``delete``, ...) names it, so that the usage
 reports can say who changed which resource, and when. A command that acts on no single resource, e.g. ``get`` or
 ``example_manifest``, names none. See
-:meth:`~smarter.lib.manifest.broker.abstract_broker_class.AbstractBroker.journal_resource_locator`.
+:meth:`~smarter.apps.core.manifest.broker.abstract_broker_class.AbstractBroker.journal_resource_locator`.
 """
 
 import os

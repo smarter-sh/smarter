@@ -14,6 +14,7 @@ from smarter.apps.backoffice.prompt.manifest.brokers.prompt import (
 )
 from smarter.apps.backoffice.prompt.manifest.models.prompt.model import SAMPrompt
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import json
@@ -21,7 +22,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,
     SAMBrokerReadOnlyError,
 )
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 

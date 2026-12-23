@@ -8,7 +8,7 @@ from pydantic import Field, field_validator, model_validator
 from smarter.apps.backoffice.vectorsearch.models import VectorsearchSearchType
 
 # from smarter.common.conf import smarter_settings
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
 )

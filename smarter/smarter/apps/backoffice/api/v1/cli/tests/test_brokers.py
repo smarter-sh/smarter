@@ -7,8 +7,8 @@ from django.db import models
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.core.account.manifest.brokers.account import SAMAccountBroker
 from smarter.apps.core.account.models import MetaDataWithOwnershipModel
+from smarter.apps.core.identity.manifest.brokers.account import SAMAccountBroker
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib.typing import required
 from smarter.lib.unittest.base_classes import SmarterTestBase

@@ -57,21 +57,23 @@ from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    AbstractBroker,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+    rows_with_pk,
+)
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.utils import resolve_secret
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
-    rows_with_pk,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -179,7 +181,7 @@ class SAMProxyBrokerError(SAMBrokerError):
 
 class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
     """
-    Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` Proxy manifests.
+    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` Proxy manifests.
 
     It converts between Proxy manifests and the :class:`~smarter.apps.backoffice.proxy.models.Proxy`
     Django ORM model.

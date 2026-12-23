@@ -17,10 +17,10 @@ from smarter.apps.backoffice.llmtool.plugin.static import StaticPlugin
 from smarter.apps.backoffice.llmtool.plugin.web.websearch import WebsearchPlugin
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.utils import valid_resource_owners_for_user
+from smarter.apps.core.manifest.controller import AbstractController
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.controller import AbstractController
 from smarter.lib.manifest.exceptions import SAMException
 from smarter.lib.typing import SmarterDictType
 

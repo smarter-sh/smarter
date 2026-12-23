@@ -14,13 +14,13 @@ from smarter.apps.backoffice.llmtool.manifest.enum import (
 from smarter.apps.backoffice.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,
 )
-from smarter.common.conf import smarter_settings
-from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     SmarterBasePydanticModel,
 )
+from smarter.common.conf import smarter_settings
+from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.system_role import (
     SMARTER_MAX_SYSTEM_ROLE_LENGTH,
     warn_if_long_system_role,

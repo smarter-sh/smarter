@@ -57,7 +57,7 @@ Money and Access
        warning threshold, and an action (block or warn), attached to an account, a user, an
        application, a provider, a proxy or a self-hosted model.
      - `budgets/ <https://github.com/smarter-sh/example-manifests/tree/main/smarter/budgets>`__,
-       `account/manifest/models/budget/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/manifest/models/budget/spec.py>`__
+       `identity/manifest/models/budget/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/identity/manifest/models/budget/spec.py>`__
    * - Six example policies
      - A monthly allowance for each student, an account-wide cap, a daily limit on a provider,
        an hourly token throttle per user, a warn-only budget on a proxy, and a limit on

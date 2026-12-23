@@ -8,13 +8,13 @@ from typing import Any
 
 from pydantic import ConfigDict
 
+from smarter.apps.core.manifest.models import AbstractSAMSpecBase
 from smarter.apps.frontoffice.interview.manifest.enum import (
     SAMInterviewCondition,
     SAMInterviewMode,
     SAMInterviewStepType,
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase
 
 from ..const import MANIFEST_KIND
 

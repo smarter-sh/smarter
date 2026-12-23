@@ -23,8 +23,6 @@ PLAIN_MODULES = [
     "smarter.apps.backoffice.guardrail.exceptions",
     "smarter.apps.core.customdomain.urls",
     "smarter.apps.backoffice.llmhost.enum",
-    "smarter.apps.core.account.manifest.models.user_profile",
-    "smarter.apps.core.secret.manifest.models.user_profile",
     "smarter.apps.backoffice.provider.tests.utils",
 ]
 

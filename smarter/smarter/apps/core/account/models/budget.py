@@ -30,7 +30,7 @@ Example::
 from calendar import monthrange
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING, Optional, Union
+from typing import Optional, Union
 
 from cache_results import cache_results
 from django.contrib.auth.models import User
@@ -54,10 +54,9 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.record_locator import models_by_record_locator_prefix
 from smarter.lib.typing import SmarterDictType
 
+from .account import Account
 from .charge import Actuals, get_actuals
-
-if TYPE_CHECKING:
-    from .user_profile import UserProfile
+from .user_profile import UserProfile
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
@@ -192,6 +191,58 @@ def resolve_resource(resource_locator: str) -> Optional[TimestampedModel]:
         return None
     instance = model.get_object_by_locator(resource_locator)
     return instance
+
+
+RESOURCE_MODELS = {
+    "ApiConnection": "connection.ApiConnection",
+    "SqlConnection": "connection.SqlConnection",
+    "LLMClient": "llmclient.LLMClient",
+    "LLMHost": "llmhost.LLMHost",
+    "LLMHostCompute": "llmhost.LLMHostCompute",
+    "MCPClient": "mcpclient.MCPClient",
+    "Orchestrator": "orchestrator.Orchestrator",
+    "Provider": "provider.Provider",
+    "Proxy": "proxy.Proxy",
+    "Vectorsearch": "vectorsearch.Vectorsearch",
+    "ApiPlugin": "llmtool.PluginMeta",
+    "SkillPlugin": "llmtool.PluginMeta",
+    "SqlPlugin": "llmtool.PluginMeta",
+    "StaticPlugin": "llmtool.PluginMeta",
+    "WebsearchPlugin": "llmtool.PluginMeta",
+    "ImageSearchPlugin": "llmtool.PluginMeta",
+    "FileLibraryPlugin": "llmtool.PluginMeta",
+    "SmarterAuthToken": "drf.SmarterAuthToken",
+}
+"""The Django models of the kinds of resource, other than Account and User, that are owned by a user."""
+
+
+def resource_to_manifest(resource_locator: str) -> SmarterDictType:
+    """
+    A resource as a Budget manifest's ``spec.resources`` entry, which the Budget list also shows.
+
+    :param resource_locator: The resource's record locator, e.g. "llmclient-rc2x".
+    :returns: Its kind and name, and its owner's account number, if it has them, else its record locator.
+    """
+    resource = resolve_resource(resource_locator)
+    if isinstance(resource, Account):
+        return {"kind": "Account", "name": resource.account_number}
+    if isinstance(resource, UserProfile):
+        return {
+            "kind": "User",
+            "name": resource.user.username,
+            "accountNumber": resource.account.account_number,
+        }
+    if resource is not None and isinstance(getattr(resource, "user_profile", None), UserProfile):
+        model_label = resource._meta.label  # pylint: disable=protected-access
+        kind = getattr(resource, "kind", None) if model_label == "llmtool.PluginMeta" else None
+        kind = str(kind) if kind else next((k for k, label in RESOURCE_MODELS.items() if label == model_label), None)
+        if kind:
+            return {
+                "kind": kind,
+                "name": resource.name,  # type: ignore[attr-defined]
+                "accountNumber": resource.user_profile.account.account_number,  # type: ignore[attr-defined]
+            }
+    return {"recordLocator": resource_locator}
 
 
 # pylint: disable=too-many-return-statements
@@ -836,5 +887,7 @@ __all__ = [
     "evaluate_resource_constraints",
     "get_resource_lock_message",
     "is_visible",
+    "RESOURCE_MODELS",
     "resolve_resource",
+    "resource_to_manifest",
 ]

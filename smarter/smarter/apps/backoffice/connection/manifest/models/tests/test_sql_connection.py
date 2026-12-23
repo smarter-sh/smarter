@@ -31,13 +31,13 @@ from smarter.apps.backoffice.connection.manifest.models.sql_connection.spec impo
 from smarter.apps.backoffice.connection.models import SqlConnection
 from smarter.apps.backoffice.connection.tests.base_classes import TestConnectionBase
 from smarter.apps.backoffice.connection.tests.factories import secret_factory
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.models import Secret
 from smarter.common.api import SmarterApiVersions
 from smarter.common.utils import to_snake_case
 from smarter.lib import logging
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.parsing import read_manifest_file
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import SmarterDictType, required
 
 logger = logging.getSmarterLogger(__name__)

@@ -13,6 +13,12 @@ from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    AbstractBroker,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
 from smarter.apps.frontoffice.catalog.cart.lookups import row_fields_of
 from smarter.apps.frontoffice.catalog.manifest.enum import SAMCatalogPricing
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.const import MANIFEST_KIND
@@ -38,14 +44,10 @@ from smarter.apps.frontoffice.catalog.tasks.queue import queue_load_catalog
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -71,7 +73,7 @@ class SAMCatalogBrokerError(SAMBrokerError):
 
 class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
     """
-    Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` Catalog manifests.
+    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` Catalog manifests.
 
     The broker converts between Catalog manifests and the :class:`~smarter.apps.frontoffice.catalog.models.Catalog` Django ORM
     model, and implements the ``smarter`` CLI commands for Catalogs: ``apply``, ``describe``, ``get``, ``delete`` and

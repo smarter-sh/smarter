@@ -2,13 +2,13 @@
 
 from pydantic import ValidationError
 
+from smarter.apps.core.manifest.models import client_manifest_validation
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
     SAMLLMClientSpec,
 )
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
     SAMLLMClientSpecConfigExperiment,
 )
-from smarter.lib.manifest.models import client_manifest_validation
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 

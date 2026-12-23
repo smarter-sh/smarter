@@ -13,6 +13,7 @@ from smarter.apps.core.account.caching import get_cached_smarter_admin_user_prof
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
     SAMLLMClientBroker,
 )
@@ -42,7 +43,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import required
 
 logger = logging.getSmarterLogger(__name__)

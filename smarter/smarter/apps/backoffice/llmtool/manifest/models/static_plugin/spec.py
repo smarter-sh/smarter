@@ -12,7 +12,7 @@ from smarter.apps.backoffice.llmtool.manifest.enum import (
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
     SAMPluginCommonSpec,
 )
-from smarter.lib.manifest.models import SmarterBasePydanticModel
+from smarter.apps.core.manifest.models import SmarterBasePydanticModel
 
 from .const import (
     MANIFEST_KIND,

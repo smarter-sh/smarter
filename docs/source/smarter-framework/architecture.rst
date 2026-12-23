@@ -17,7 +17,7 @@ Django apps, which run on Linux.
     │ 4. SMARTER DJANGO APPS                   smarter/smarter/apps/<group>/<app>          │
     │                                                                                      │
     │  ┌─ Platform ──────────┐ ┌─ LLM runtime ───────────┐ ┌─ Tools & context ──────────┐  │
-    │  │ account             │ │ llmclient (+Custom Dom.)│ │ llmtool    (plugins)       │  │
+    │  │ account · identity  │ │ llmclient (+Custom Dom.)│ │ llmtool    (plugins)       │  │
     │  │ api      (v1, cli)  │ │ llmhost                 │ │ connection (sql / api)     │  │
     │  │ dashboard (console) │ │ provider                │ │ mcpclient · mcpserver      │  │
     │  │ docs                │ │ prompt                  │ │ vectorstore · vectorsearch │  │
@@ -35,9 +35,9 @@ Django apps, which run on Linux.
     │ 3. SMARTER SUBSYSTEMS                                 smarter/smarter/lib/*          │
     │                                                                                      │
     │ ┌─ SAM ─────────────────┐ ┌─ caching ──────┐ ┌─ logging ─────────┐ ┌─ journal ─────┐ │
-    │ │ lib/manifest          │ │ lib/cache      │ │ lib/logging       │ │ apps/core/journal  │ │
-    │ │ YAML manifest         │ │ Redis-backed   │ │ per-request log   │ │ (Django app)  │ │
-    │ │  → loader             │ │ cache helpers  │ │ context           │ │ records every │ │
+    │ │ apps/core/manifest    │ │ lib/cache      │ │ lib/logging       │ │ apps/core/journal  │ │
+    │ │ + lib/manifest        │ │ Redis-backed   │ │ per-request log   │ │ (Django app)  │ │
+    │ │ YAML → loader         │ │ cache helpers  │ │ context           │ │ records every │ │
     │ │  → Pydantic models    │ │ & decorators   │ │ middleware,       │ │ API/CLI       │ │
     │ │  → controller         │ │                │ │ waffle-switched   │ │ request and   │ │
     │ │  → AbstractBroker     │ │                │ │ loggers           │ │ response      │ │

@@ -8,6 +8,12 @@ from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
 from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.manifest.broker import (
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+    rows_with_pk,
+)
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.frontoffice.interview.models import Interview
 from smarter.apps.frontoffice.llmclient.models import (
@@ -19,12 +25,6 @@ from smarter.apps.frontoffice.llmclient.models import (
     LLMClientMCPClients,
     LLMClientPlugin,
     LLMClientVectorsearches,
-)
-from smarter.lib.manifest.broker import (
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
-    rows_with_pk,
 )
 
 from .relations import (

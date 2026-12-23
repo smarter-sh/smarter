@@ -9,10 +9,10 @@ from django.test import RequestFactory
 
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
-from smarter.lib.manifest.broker import AbstractBroker
 from smarter.lib.manifest.parsing import parse_manifest
 
 from .v1.cli.brokers import Brokers

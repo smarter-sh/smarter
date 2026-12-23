@@ -27,7 +27,7 @@ The docs page is `docs/source/smarter-framework/smarter-api/api-contract.rst`.
 Anything that reaches these files changes the contract:
 
 - a SAM model: a field, its type, default, description, constraint, or a
-  nested model (`smarter/apps/*/manifest/models/**`, `smarter/lib/manifest/**`),
+  nested model (`smarter/apps/*/*/manifest/models/**`, `smarter/apps/core/manifest/**`, `smarter/lib/manifest/**`),
 - a broker's `example_manifest()`,
 - a new, renamed or removed kind (an `AppConfig.sam_brokers`),
 - the journal contract (`smarter/apps/core/journal/contract/models.py`) or the chat

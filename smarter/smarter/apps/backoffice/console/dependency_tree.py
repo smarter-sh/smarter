@@ -4,8 +4,8 @@ The dependency tree of a Smarter resource: the resource, and, recursively, every
 The web console draws it with a card for each resource, in a resource's detail dialog
 (:mod:`smarter.apps.backoffice.console.resource_detail`), in the diagrams of the dashboard, and in an LLMClient's
 Architecture tab. Each kind's broker says which resources a resource uses, with its
-:meth:`~smarter.lib.manifest.broker.AbstractBroker.references`, and which row is the resource, with its
-:attr:`~smarter.lib.manifest.broker.AbstractBroker.dependency_tree_instance`. This module follows them.
+:meth:`~smarter.apps.core.manifest.broker.AbstractBroker.references`, and which row is the resource, with its
+:attr:`~smarter.apps.core.manifest.broker.AbstractBroker.dependency_tree_instance`. This module follows them.
 
 .. code-block:: python
 
@@ -28,8 +28,8 @@ from django.db import models
 from pydantic import ConfigDict, Field
 
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
+from smarter.apps.core.manifest.models import SmarterBasePydanticModel
 from smarter.apps.core.platform.sam.kinds import sam_kind_icon
-from smarter.lib.manifest.models import SmarterBasePydanticModel
 
 from .console_pages import (
     console_url,
@@ -37,14 +37,14 @@ from .console_pages import (
 )
 
 if TYPE_CHECKING:
-    from smarter.lib.manifest.broker import AbstractBroker
+    from smarter.apps.core.manifest.broker import AbstractBroker
 
 
 class SAMDependencyTreeNode(SmarterBasePydanticModel):
     """
     A resource in a dependency tree: the resource, and, recursively, every resource that it uses.
 
-    It is the opposite direction of :class:`smarter.lib.manifest.models.SAMDependency`, which lists the resources
+    It is the opposite direction of :class:`smarter.apps.core.manifest.models.SAMDependency`, which lists the resources
     that depend on a resource. An LLMClient's tree has its Provider, its plugins, their Connections, and those
     Connections' Secrets. See :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree`.
 
@@ -246,7 +246,7 @@ class DependencyTree:
         """Return one resource's node, with the nodes of the resources that it uses.
 
         The children are the resources that the resource uses, as its kind's broker's
-        :meth:`~smarter.lib.manifest.broker.AbstractBroker.references` lists them, and theirs are the
+        :meth:`~smarter.apps.core.manifest.broker.AbstractBroker.references` lists them, and theirs are the
         resources that they use, down to the resources that use no others, such as Secrets. A resource
         that two others use is in the tree twice, once under each. A resource that is already one of
         its own ancestors is a leaf, so that a cycle ends.
@@ -352,7 +352,7 @@ def dependency_tree(broker: "AbstractBroker") -> Optional[SAMDependencyTreeNode]
     """Return the tree of every resource that a broker's resource uses, recursively, as its user may see it.
 
     The root is the broker's
-    :attr:`~smarter.lib.manifest.broker.AbstractBroker.dependency_tree_instance`.
+    :attr:`~smarter.apps.core.manifest.broker.AbstractBroker.dependency_tree_instance`.
 
     :param broker: The broker of the resource at the root, with the user who reads the tree.
     :return: The tree, or None if the resource does not exist.

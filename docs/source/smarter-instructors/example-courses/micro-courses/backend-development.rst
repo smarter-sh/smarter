@@ -14,7 +14,7 @@ It shows the patterns that small projects never reach, each in code that student
 
 - **A broker layer** that turns a YAML manifest into database rows and back, behind one REST API
   for every kind of resource. See the
-  `abstract broker <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/broker/abstract_broker_class.py>`__,
+  `abstract broker <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class.py>`__,
   the `registry of kinds <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/sam/registry.py>`__
   and :doc:`/smarter-framework/smarter-broker-model`.
 - **Pydantic for every contract:** manifests, API responses and the

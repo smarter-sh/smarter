@@ -37,6 +37,12 @@ from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import User
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    AbstractBroker,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
 from smarter.apps.frontoffice.llmclient.lookup import find_llmclient
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,  # adjust to actual location
@@ -45,14 +51,10 @@ from smarter.common.utils.decorators import camel_case
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -89,7 +91,7 @@ class OrchestratorSerializer(ModelSerializer):
 
 class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
     """
-    Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` Orchestrator manifests.
+    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` Orchestrator manifests.
 
     This class provides a high-level abstraction for managing orchestrator manifests
     within the Smarter platform. It acts as the central coordinator for the

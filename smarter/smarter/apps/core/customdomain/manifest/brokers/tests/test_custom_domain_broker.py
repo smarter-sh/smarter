@@ -16,6 +16,7 @@ from smarter.apps.core.customdomain.models import CustomDomain, CustomDomainDNS
 from smarter.apps.core.customdomain.tests.base_classes import (
     TestCustomDomainQueuedTasksMixin,
 )
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
     SAMLLMClientBroker,
 )
@@ -31,7 +32,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 logger = logging.getSmarterLogger(__name__)
 

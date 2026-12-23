@@ -34,7 +34,7 @@ the labs change. Every app in ``apps/`` has the same layout.
        (``django_orm_to_manifest_dict()``), and implements ``apply``, ``describe`` and
        ``delete``. :doc:`/smarter-framework/smarter-broker-model`.
      - `guardrail/manifest/brokers/guardrail.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/manifest/brokers/guardrail.py>`__,
-       `lib/manifest/broker/abstract_broker_class.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/broker/abstract_broker_class.py>`__
+       `apps/core/manifest/broker/abstract_broker_class.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class.py>`__
    * - DRF serializer and API
      - Resource-style REST endpoints for guardrails and their events, beside the command-style
        CLI API that every kind shares.

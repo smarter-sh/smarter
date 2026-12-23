@@ -1296,7 +1296,7 @@
       },
       "CliApiLogs": {
         "additionalProperties": true,
-        "description": "The ``data`` of a ``logs`` response: a resource's logs.\n\nA kind that keeps logs, e.g. an LLMHost or a Vectorstore, returns them in ``logs``. A kind that\nkeeps none, e.g. a Guardrail, returns an empty string. A kind whose logs are not implemented\nanswers 501. Brokers build it with\n:meth:`smarter.lib.manifest.broker.AbstractBroker.json_response_logs`.",
+        "description": "The ``data`` of a ``logs`` response: a resource's logs.\n\nA kind that keeps logs, e.g. an LLMHost or a Vectorstore, returns them in ``logs``. A kind that\nkeeps none, e.g. a Guardrail, returns an empty string. A kind whose logs are not implemented\nanswers 501. Brokers build it with\n:meth:`smarter.apps.core.manifest.broker.AbstractBroker.json_response_logs`.",
         "properties": {
           "logs": {
             "default": "",

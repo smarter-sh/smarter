@@ -25,10 +25,10 @@ from smarter.apps.backoffice.llmtool.plugin.static import StaticPlugin
 from smarter.apps.backoffice.llmtool.tasks import queue
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.journal.tests.base_classes import TestJournalQueuedTasksMixin
+from smarter.apps.core.manifest.models import AbstractSAMBase
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json, logging
-from smarter.lib.manifest.models import AbstractSAMBase
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase

@@ -47,19 +47,21 @@ from smarter.apps.backoffice.mcpclient.serializers import MCPClientSerializer
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    AbstractBroker,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.utils import resolve_secret
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -109,7 +111,7 @@ class SAMMCPClientBrokerError(SAMBrokerError):
 
 class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
     """
-    Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` MCPClient manifests.
+    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` MCPClient manifests.
 
     The broker converts between MCPClient manifests and the
     :class:`~smarter.apps.backoffice.mcpclient.models.MCPClient` Django ORM model, and implements the

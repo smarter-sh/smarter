@@ -15,11 +15,11 @@ from typing import ClassVar, Final, Literal, Optional
 
 from pydantic import Field, field_validator, model_validator
 
+from smarter.apps.core.manifest.models import AbstractSAMSpecBase
 from smarter.apps.frontoffice.llmclient.const import EXPERIMENT_NAME_MAX_LENGTH
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
     MANIFEST_KIND,
 )
-from smarter.lib.manifest.models import AbstractSAMSpecBase
 from smarter.lib.manifest.system_role import SMARTER_MAX_SYSTEM_ROLE_LENGTH
 
 filename = os.path.splitext(os.path.basename(__file__))[0]

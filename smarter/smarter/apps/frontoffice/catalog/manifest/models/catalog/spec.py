@@ -65,9 +65,12 @@ from typing import Annotated, ClassVar, Literal, Optional
 
 from pydantic import ConfigDict, Field, JsonValue, model_validator
 
+from smarter.apps.core.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 from smarter.apps.frontoffice.catalog.manifest.enum import SAMCatalogPricing
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMOwnedSpecBase, AbstractSAMSpecBase
 
 from .const import (
     DEFAULT_CURRENCY,

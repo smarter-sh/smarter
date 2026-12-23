@@ -4,7 +4,7 @@ Validate a manifest without saving it: the cli's ``validate`` command, and the S
 MCP server's ``validate_manifest`` tool.
 
 :func:`validate_manifest` validates a manifest against the Pydantic model of its kind, with
-:meth:`~smarter.lib.manifest.broker.AbstractBroker.validation_errors`: the validation that
+:meth:`~smarter.apps.core.manifest.broker.AbstractBroker.validation_errors`: the validation that
 ``apply`` does first.
 """
 

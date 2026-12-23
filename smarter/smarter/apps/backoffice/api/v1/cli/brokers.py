@@ -20,15 +20,15 @@ the necessary operations to facilitate cli requests that include:
 from typing import Optional, Type
 from urllib.parse import urlparse
 
-from smarter.apps.core.account.manifest.brokers.owned import (
+from smarter.apps.core.account.models import MetaDataWithOwnershipModel
+from smarter.apps.core.identity.manifest.brokers.owned import (
     NOT_OWNED_RESOURCES,
     owned_models,
 )
-from smarter.apps.core.account.models import MetaDataWithOwnershipModel
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.apps.core.platform.sam import registry
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.broker import AbstractBroker
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.API_LOGGING, SmarterWaffleSwitches.MANIFEST_LOGGING]
@@ -91,7 +91,7 @@ class Brokers:
         """
         The models of every kind of resource that a user owns.
 
-        See :func:`smarter.apps.core.account.manifest.brokers.owned.owned_models`.
+        See :func:`smarter.apps.core.identity.manifest.brokers.owned.owned_models`.
 
         :returns: (kind, model) pairs. The kind is None for a model that several kinds share.
         """

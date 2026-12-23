@@ -87,7 +87,7 @@ Controlling Spending
      - Limits in dollars or tokens, per hour, day, week or month and in total, for an account, a
        user, an application, a provider, a proxy or a self-hosted compute profile, that block or
        warn. :doc:`/smarter-resources/smarter-budget`.
-     - `account/manifest/models/budget/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/manifest/models/budget/spec.py>`__
+     - `identity/manifest/models/budget/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/identity/manifest/models/budget/spec.py>`__
    * - Six budget policies
      - A student allowance ($10 a month, $100 in total), an account-wide monthly cap, a provider
        limited to $200 a day, a GPU budget of $500 a month, a warn-only budget on a proxy, and a

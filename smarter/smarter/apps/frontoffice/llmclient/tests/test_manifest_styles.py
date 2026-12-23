@@ -5,6 +5,7 @@ from unittest.mock import patch
 from pydantic import ValidationError
 
 from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeHttpError, SafeResponse
+from smarter.apps.core.manifest.models import client_manifest_validation
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles import (
     SAMLLMClientSpecConfigStyles,
     SAMLLMClientStylesConversationHeader,
@@ -15,7 +16,6 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.st
     validate_image_url_is_available,
     validate_length,
 )
-from smarter.lib.manifest.models import client_manifest_validation
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 

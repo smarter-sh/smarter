@@ -5,6 +5,7 @@ import os
 from decimal import Decimal
 from unittest.mock import patch
 
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.frontoffice.catalog.manifest.brokers.catalog import SAMCatalogBroker
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.model import SAMCatalog
 from smarter.apps.frontoffice.catalog.models import Catalog
@@ -21,7 +22,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 logger = logging.getSmarterLogger(__name__)
 

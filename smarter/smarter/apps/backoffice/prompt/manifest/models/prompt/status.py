@@ -3,7 +3,7 @@
 import os
 from typing import ClassVar
 
-from smarter.lib.manifest.models import AbstractSAMStatusBase
+from smarter.apps.core.manifest.models import AbstractSAMStatusBase
 
 from .const import MANIFEST_KIND
 

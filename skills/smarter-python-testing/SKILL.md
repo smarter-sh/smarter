@@ -120,12 +120,12 @@ caught it, and rule 5 would have caught it in a minute.
 
 ## Base classes
 
-| Class                    | Module                                                   | Gives you                                                                                                        |
-| ------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `SmarterTestBase`        | `smarter/smarter/lib/unittest/base_classes.py`           | `hash_suffix`, `name`, `uid`, a cleared cache, YAML/JSON/CSV loaders, `create_generic_request()`                 |
-| `TestAccountMixin`       | `smarter/smarter/apps/core/account/tests/mixins.py`      | `account`, `admin_user`, `user_profile`, `non_admin_user`, `non_admin_user_profile`, torn down after the class   |
-| `TestSAMBrokerBaseClass` | `smarter/smarter/lib/manifest/tests/test_broker_base.py` | A request and loader for a broker test. Subclass, then set `SAMBrokerClass` and the manifest file                |
-| `ResourceViewsTestMixin` | `smarter/smarter/tests/resource_views.py`                | The standard list page, list api (owned/shared), clone, rename, delete, and detail view tests for a SAM resource |
+| Class                    | Module                                                         | Gives you                                                                                                        |
+| ------------------------ | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `SmarterTestBase`        | `smarter/smarter/lib/unittest/base_classes.py`                 | `hash_suffix`, `name`, `uid`, a cleared cache, YAML/JSON/CSV loaders, `create_generic_request()`                 |
+| `TestAccountMixin`       | `smarter/smarter/apps/core/account/tests/mixins.py`            | `account`, `admin_user`, `user_profile`, `non_admin_user`, `non_admin_user_profile`, torn down after the class   |
+| `TestSAMBrokerBaseClass` | `smarter/smarter/apps/core/manifest/tests/test_broker_base.py` | A request and loader for a broker test. Subclass, then set `SAMBrokerClass` and the manifest file                |
+| `ResourceViewsTestMixin` | `smarter/smarter/tests/resource_views.py`                      | The standard list page, list api (owned/shared), clone, rename, delete, and detail view tests for a SAM resource |
 
 `ResourceViewsTestMixin` needs `model`, `reverse_names`, `id_kwarg`,
 `resource_name_prefix` and `create_resource()`. When the app's `ReverseNames`

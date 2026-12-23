@@ -24,10 +24,10 @@ from typing import ClassVar, Literal, Optional
 from pydantic import ConfigDict, Field, field_validator
 
 from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeHttpError, fetch
+from smarter.apps.core.manifest.models import AbstractSAMSpecBase, is_client_manifest
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
     MANIFEST_KIND,
 )
-from smarter.lib.manifest.models import AbstractSAMSpecBase, is_client_manifest
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
@@ -437,7 +437,7 @@ class SAMLLMClientSpecConfigStyles(SAMLLMClientStyleSection):
         """
         Validate the images' urls, and, in a manifest that a client sent, that each is available.
 
-        See :func:`smarter.lib.manifest.models.client_manifest_validation`.
+        See :func:`smarter.apps.core.manifest.models.client_manifest_validation`.
 
         :param value: The url, or ``None``.
         :type value: Optional[str]

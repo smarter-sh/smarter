@@ -9,6 +9,7 @@ from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
+from smarter.apps.core.manifest.models import client_manifest_validation
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.utils import resolve_secret
 from smarter.apps.frontoffice.interview.models import Interview
@@ -77,7 +78,6 @@ from smarter.lib.manifest.broker import (
 from smarter.lib.manifest.enum import (
     SAMMetadataKeys,
 )
-from smarter.lib.manifest.models import client_manifest_validation
 from smarter.lib.typing import SmarterDictType, required
 
 from .common import (
@@ -725,7 +725,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
                 (self.manifest_metadata or {}).get(SAMMetadataKeys.NAME.value, "unknown"),
             )
             # validated as a client's manifest, so that, e.g., the styles' image urls are checked to
-            # be available. See smarter.lib.manifest.models.client_manifest_validation.
+            # be available. See smarter.apps.core.manifest.models.client_manifest_validation.
             with client_manifest_validation():
                 self._manifest = SAMLLMClient.model_validate(self.manifest_sections)
             return self._manifest

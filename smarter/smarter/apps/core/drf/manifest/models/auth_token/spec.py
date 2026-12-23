@@ -5,8 +5,8 @@ from typing import ClassVar
 
 from pydantic import Field, field_validator
 
+from smarter.apps.core.manifest.models import AbstractSAMSpecBase
 from smarter.common.utils.networks import normalized_networks
-from smarter.lib.manifest.models import AbstractSAMSpecBase
 
 from .const import MANIFEST_KIND
 

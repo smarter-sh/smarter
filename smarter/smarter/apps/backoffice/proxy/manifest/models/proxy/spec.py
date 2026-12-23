@@ -47,11 +47,11 @@ from smarter.apps.backoffice.proxy.const import (
     MAX_TIMEOUT,
     RESERVED_HEADERS,
 )
-from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
 )
+from smarter.lib.manifest.exceptions import SAMValidationError
 
 from .const import MANIFEST_KIND
 

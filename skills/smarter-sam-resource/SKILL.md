@@ -82,7 +82,7 @@ summary:
    `AppConfig.sam_brokers` (`{SAMKinds.<NAME>.value: "<dotted path of the broker class>"}`), which
    `smarter.apps.core.platform.sam.registry` reads; a kind that no app registers fails the
    system check `smarter.E001`. Every registered kind whose model is a `MetaDataWithOwnershipModel`
-   is in the user broker's dependencies (`account.manifest.brokers.owned.owned_models()`), so that
+   is in the user broker's dependencies (`identity.manifest.brokers.owned.owned_models()`), so that
    deleting a user accounts for it. Its `get()` passes its queryset
    through `self.filter_by_annotation_selector(queryset, kwargs)`, before it
    slices it, so that `?annotation=` works for the kind

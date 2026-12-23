@@ -16,10 +16,10 @@ from typing import ClassVar
 
 from pydantic import Field, field_validator
 
+from smarter.apps.core.manifest.models import AbstractSAMSpecBase
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
     MANIFEST_KIND,
 )
-from smarter.lib.manifest.models import AbstractSAMSpecBase
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"

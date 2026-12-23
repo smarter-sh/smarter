@@ -48,6 +48,7 @@ from smarter.apps.backoffice.llmtool.tests.base_classes import (
 )
 from smarter.apps.core.journal.enum import SmarterJournalThings
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.manifest.brokers.secret import SAMSecretBroker
 from smarter.apps.core.secret.manifest.models.secret.model import SAMSecret
 from smarter.apps.core.secret.models import Secret
@@ -56,7 +57,6 @@ from smarter.lib import logging
 from smarter.lib.manifest.broker import SAMBrokerError
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.parsing import read_manifest_file
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import SmarterDictType, required
 
 logger = logging.getSmarterLogger(__name__)

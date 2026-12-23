@@ -5,7 +5,7 @@ A resource's Dependencies tab lists the resources that use it directly, and that
 goes further: a new password in a Secret reaches the Connection that uses it, the plugin that uses the Connection, and
 the LLMClients that use the plugin, which may be another account's.
 
-:func:`change_reach` follows the same :meth:`~smarter.lib.manifest.broker.AbstractBroker.dependents` that a delete
+:func:`change_reach` follows the same :meth:`~smarter.apps.core.manifest.broker.AbstractBroker.dependents` that a delete
 checks, from each resource to the next, and stops at what nothing uses.
 """
 
@@ -19,9 +19,9 @@ from smarter.apps.backoffice.console.dependency_tree import DependencyTree
 from smarter.apps.backoffice.console.resource_detail import instance_of_kind, row_kind
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.account.models import Account
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.apps.core.platform.sam.kinds import kind_of_instance
 from smarter.apps.frontoffice.llmclient.models import LLMClient
-from smarter.lib.manifest.broker import AbstractBroker
 
 from .accounts import NamedAccounts
 from .contract import (

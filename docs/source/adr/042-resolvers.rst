@@ -122,7 +122,7 @@ Tracing a resolver in the code
 An IDE's "go to definition" stops at the lookup, because the lookup is by name; the way through is to follow the name
 itself. Consider the Secret that a ``User`` manifest names:
 
-1. **The call.** ``smarter/apps/core/account/manifest/brokers/user/authority.py`` calls
+1. **The call.** ``smarter/apps/core/identity/manifest/brokers/user/authority.py`` calls
    ``services.resolve_secret(secret_name, self.user_profile)``, beneath a comment that names the providing app.
 2. **The accessor.** ``resolve_secret()``, in ``smarter/apps/core/platform/services.py``, obtains the provider with
    ``get(RESOLVE_SECRET)`` and calls it.

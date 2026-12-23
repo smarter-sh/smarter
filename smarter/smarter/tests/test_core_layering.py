@@ -3,11 +3,13 @@ The repository's guard of the core apps' layers: everything is built on the acco
 
 above it.
 
-The core apps form three layers, and an app imports only from its own layer and the layers below it:
+The core apps form five layers, and an app imports only from its own layer and the layers below it:
 
 1. annotation, docs, infrastructure, journal and platform, which never import the account app;
-2. account;
-3. everything else: drf, secret and customdomain, then the back-office apps, then the front-office apps.
+2. account: identity and tenancy;
+3. manifest: the SAM engine, the base classes of every kind's manifest models and broker;
+4. identity: the SAM kinds of the account app's models, Account, User and Budget;
+5. everything else: drf, secret and customdomain, then the back-office apps, then the front-office apps.
 
 When a lower app needs something that a higher one does, the higher app provides it, through the registries in
 :mod:`smarter.apps.core.platform.sam.registry` (the brokers of the SAM kinds) and
@@ -39,13 +41,22 @@ ACCOUNT_APP = "smarter.apps.core.account"
 ADMIN_SITE_MODULE = "smarter.apps.core.account.admin_site"
 """The admin site's module, which a lower app's ``admin.py`` may import."""
 
-ABOVE_ACCOUNT = (
+MANIFEST_APP = "smarter.apps.core.manifest"
+"""The SAM engine's app, the layer above the account app."""
+
+IDENTITY_APP = "smarter.apps.core.identity"
+"""The app of the account app's SAM kinds, the layer above the SAM engine."""
+
+TOP_LAYER = (
     "smarter.apps.core.customdomain",
     "smarter.apps.core.drf",
     "smarter.apps.core.secret",
     "smarter.apps.backoffice",
     "smarter.apps.frontoffice",
 )
+"""The apps of the top layer, above the identity app."""
+
+ABOVE_ACCOUNT = (MANIFEST_APP, IDENTITY_APP) + TOP_LAYER
 """The apps above the account app."""
 
 
@@ -148,7 +159,7 @@ def imports_of(app_path: Path, packages: tuple[str, ...]) -> list[str]:
 
 
 class TestCoreLayering(SmarterTestBase):
-    """Test that the account app imports nothing above it, and that the apps below it don't import it."""
+    """Test that each core layer imports nothing from the layers above it."""
 
     def test_account_imports_nothing_above_it(self):
         """The account app imports no back-office or front-office app, and no core app built on it."""
@@ -156,9 +167,21 @@ class TestCoreLayering(SmarterTestBase):
         found = imports_of(account_path, ABOVE_ACCOUNT)
         self.assertEqual(found, [], "The account app imports an app above it:\n" + "\n".join(found))
 
+    def test_manifest_imports_nothing_above_it(self):
+        """The SAM engine imports no kind: neither the identity app nor any app of the top layer."""
+        manifest_path = APPS_PACKAGE / "core" / "manifest"
+        found = imports_of(manifest_path, (IDENTITY_APP,) + TOP_LAYER)
+        self.assertEqual(found, [], "The manifest app imports an app above it:\n" + "\n".join(found))
+
+    def test_identity_imports_nothing_above_it(self):
+        """The identity app imports no app of the top layer."""
+        identity_path = APPS_PACKAGE / "core" / "identity"
+        found = imports_of(identity_path, TOP_LAYER)
+        self.assertEqual(found, [], "The identity app imports an app above it:\n" + "\n".join(found))
+
     def test_lower_apps_do_not_import_account(self):
         """The apps below the account app import neither it nor the core apps built on it."""
-        forbidden = (ACCOUNT_APP,) + ABOVE_ACCOUNT[:3]
+        forbidden = (ACCOUNT_APP, MANIFEST_APP, IDENTITY_APP) + TOP_LAYER[:3]
         for app in LOWER_APPS:
             with self.subTest(app=app):
                 app_path = APPS_PACKAGE / "core" / app

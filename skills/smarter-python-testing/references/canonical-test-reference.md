@@ -18,7 +18,7 @@ Read these before writing a new test module. Copy their structure.
 
 from smarter.apps.widget.manifest.brokers.widget import SAMWidgetBroker
 from smarter.apps.widget.models import Widget
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 
 class TestSmarterWidgetBroker(TestSAMBrokerBaseClass):

@@ -16,7 +16,7 @@ from pydantic import (
 )
 
 from smarter.apps.backoffice.orchestrator.enum import HarnessRole, OrchestrationStrategy
-from smarter.lib.manifest.models import AbstractSAMOwnedSpecBase
+from smarter.apps.core.manifest.models import AbstractSAMOwnedSpecBase
 from smarter.lib.typing import SmarterDictType
 
 from .const import (

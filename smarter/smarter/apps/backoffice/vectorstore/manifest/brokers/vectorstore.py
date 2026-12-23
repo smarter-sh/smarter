@@ -80,17 +80,19 @@ from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    AbstractBroker,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,

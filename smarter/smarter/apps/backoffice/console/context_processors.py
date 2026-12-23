@@ -42,7 +42,7 @@ Cache utilities
 
     .. seealso::
 
-        - :class:`smarter.lib.manifest.broker.AbstractBroker`
+        - :class:`smarter.apps.core.manifest.broker.AbstractBroker`
         - ``smarter.apps.core.account.signals.cache_invalidate``
 
 Usage
@@ -421,7 +421,7 @@ def cache_invalidations(user_profile: Optional[UserProfile]) -> None:
 
     .. seealso::
 
-        - :class:`smarter.lib.manifest.broker.AbstractBroker`
+        - :class:`smarter.apps.core.manifest.broker.AbstractBroker`
         - ``smarter.apps.core.account.signals.cache_invalidate``
     """
     if not user_profile:

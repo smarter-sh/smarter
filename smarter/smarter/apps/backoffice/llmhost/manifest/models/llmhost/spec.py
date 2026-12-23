@@ -60,11 +60,11 @@ from smarter.apps.backoffice.llmhost.manifest.enum import (
     SAMLLMHostStorageAccessMode,
     SAMLLMHostTask,
 )
-from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
 )
+from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.typing import SmarterDictType
 
 from .const import (

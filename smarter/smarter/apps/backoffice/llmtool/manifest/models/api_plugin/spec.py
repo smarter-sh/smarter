@@ -14,13 +14,13 @@ from smarter.apps.backoffice.llmtool.manifest.models.common import (
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
     SAMPluginCommonSpec,
 )
+from smarter.apps.core.manifest.models import SmarterBasePydanticModel
 from smarter.common.const import SmarterHttpMethods
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import SmarterBasePydanticModel
 from smarter.lib.typing import SmarterDictType
 
 from .const import (

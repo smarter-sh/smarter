@@ -4,12 +4,12 @@ from typing import ClassVar, List, Optional
 
 from pydantic import Field, model_validator
 
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
-    MANIFEST_KIND,
-)
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     is_client_manifest,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
+    MANIFEST_KIND,
 )
 from smarter.lib.openai.model_capabilities import llmclient_settings_errors
 
@@ -80,7 +80,7 @@ class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
         can use are allowed, and warned about in Smarter Chat's sandbox mode.
 
         Only a manifest that a client sent is checked, inside
-        :func:`~smarter.lib.manifest.models.client_manifest_validation`, e.g. by apply. A manifest
+        :func:`~smarter.apps.core.manifest.models.client_manifest_validation`, e.g. by apply. A manifest
         that describe builds from an LLMClient in the database is not, so that one that was applied
         before the check, or before its model's rules changed, can still be described, and fixed.
 

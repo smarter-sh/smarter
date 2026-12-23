@@ -3,13 +3,13 @@
 import os
 from unittest.mock import MagicMock, PropertyMock, patch
 
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
     SAMLLMClientBroker,
     SAMLLMClientBrokerError,
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientAPIKey
 from smarter.lib.manifest.broker import SAMBrokerNotFoundError, SAMBrokerNotReadyError
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 LIFECYCLE_COMMANDS = ("describe", "delete", "deploy", "undeploy")
 # The broker is a package of modules; a test patches a name in the module whose code looks it up.

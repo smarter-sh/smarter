@@ -28,12 +28,12 @@ from smarter.apps.backoffice.llmtool.manifest.models.image_search_plugin.spec im
 )
 from smarter.apps.backoffice.llmtool.models import PluginDataImageSearch, PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.image import ImageSearchPlugin
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerNotImplementedError,
 )
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 from .base_classes.edge_cases import PluginBrokerEdgeCasesMixin
 

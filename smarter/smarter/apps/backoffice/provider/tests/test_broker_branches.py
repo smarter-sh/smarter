@@ -21,13 +21,13 @@ from smarter.apps.backoffice.provider.manifest.models.provider.model import SAMP
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.manifest.broker import SAMDependencyReference
 from smarter.common.conf import smarter_settings
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerPermissionError,
-    SAMDependencyReference,
 )
 
 

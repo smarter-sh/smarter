@@ -32,6 +32,7 @@ from smarter.apps.backoffice.vectorstore.tasks import vectorstore as vectorstore
 from smarter.apps.backoffice.vectorstore.tests.base_classes import VectorstoreTestBase
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib import json
 from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,
@@ -40,7 +41,6 @@ from smarter.lib.manifest.broker import (
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import SmarterDictType
 
 HERE = os.path.abspath(os.path.dirname(__file__))

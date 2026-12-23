@@ -20,6 +20,7 @@ from smarter.apps.backoffice.proxy.manifest.brokers.proxy import (
 from smarter.apps.backoffice.proxy.manifest.models.proxy.model import SAMProxy
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.account.tests.factories import admin_user_factory
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.tests.factories import secret_factory
 from smarter.apps.frontoffice.llmclient.models import LLMClient
@@ -30,7 +31,6 @@ from smarter.lib.manifest.broker import (
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import SmarterDictType
 
 from .base_classes import API_KEY, BASE_URL, ProxyTestBase, get_data_path, get_test_data

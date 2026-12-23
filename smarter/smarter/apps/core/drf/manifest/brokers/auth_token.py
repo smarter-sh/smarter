@@ -26,17 +26,19 @@ from smarter.apps.core.drf.manifest.models.auth_token.status import (
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    AbstractBroker,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import logging
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -112,8 +114,8 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         """
         Initialize the broker, with no token retrieved yet.
 
-        :param args: Passed to :class:`~smarter.lib.manifest.broker.AbstractBroker`.
-        :param kwargs: Passed to :class:`~smarter.lib.manifest.broker.AbstractBroker`.
+        :param args: Passed to :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Passed to :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
         """
         self._smarter_auth_token = None
         self._token_key = None

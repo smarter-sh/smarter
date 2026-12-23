@@ -13,9 +13,8 @@ from typing import Optional
 from django.core.handlers.asgi import ASGIRequest
 from django.http import HttpRequest, JsonResponse
 
-from smarter.apps.core.account.manifest.brokers.budget import resource_to_manifest
 from smarter.apps.core.account.models import Budget, ResourceConstraint, UserProfile
-from smarter.apps.core.account.models.budget import is_visible
+from smarter.apps.core.account.models.budget import is_visible, resource_to_manifest
 from smarter.apps.core.account.serializers import (
     BudgetSerializer,
     UserProfileSerializer,

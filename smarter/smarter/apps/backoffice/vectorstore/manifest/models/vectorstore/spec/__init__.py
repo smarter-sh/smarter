@@ -46,11 +46,11 @@ from smarter.apps.backoffice.vectorstore.enum import (
     VectorstoreHosting,
     VectorstoreMetric,
 )
-from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     SmarterBasePydanticModel,
 )
+from smarter.lib.manifest.exceptions import SAMValidationError
 
 from ..const import (
     DEFAULT_BATCH_SIZE,

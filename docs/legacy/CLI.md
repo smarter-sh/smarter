@@ -57,9 +57,9 @@ Manifest processing depends on a abstract broker service. Brokers are implemente
 
 A brokered entity consists of the following:
 
-- [Pydantic model](../smarter/smarter/apps/core/account/manifest/models/secret/). This is a Pydantic model that describes the Manifest yaml document. Smarter manifests closely resemble Kubernetes manifests.
-- [Broker](../smarter/smarter/apps/core/account/manifest/brokers/secret.py). Brokers marshal requests to the correct Broker class and method.
-- [Transformer](../smarter/smarter/apps/core/account/manifest/transformers/secret.py). Transformers map data to/from a Smarter manifest and a Django object relational model (ORM).
+- [Pydantic model](../smarter/smarter/apps/core/secret/manifest/models/secret/). This is a Pydantic model that describes the Manifest yaml document. Smarter manifests closely resemble Kubernetes manifests.
+- [Broker](../smarter/smarter/apps/core/secret/manifest/brokers/secret.py). Brokers marshal requests to the correct Broker class and method.
+- [Transformer](../smarter/smarter/apps/core/secret/manifest/transformers/secret.py). Transformers map data to/from a Smarter manifest and a Django object relational model (ORM).
 - [Docs url endpoints](../smarter/smarter/apps/core/docs/urls.py). Examples: https://docs.smarter.sh/manifest/secret/ and https://docs.smarter.sh/json-schema/secret/
 - [Kind registration](../smarter/smarter/apps/core/platform/sam/kinds.py)
 - [Broker registration](../smarter/smarter/apps/backoffice/api/v1/cli/brokers.py). The Broker class implements an enumeration of all resource `Kinds`.

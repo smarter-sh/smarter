@@ -13,8 +13,8 @@ from typing import Literal, Optional
 
 from django.core.management import call_command
 
-from smarter.apps.core.account.manifest.models.account.spec import SAMAccountSpecConfig
 from smarter.apps.core.account.models import Account
+from smarter.apps.core.account.validators import ACCOUNT_CODE_VALIDATORS
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import to_snake_case
 
@@ -56,9 +56,6 @@ class AccountDetails:
 ACCOUNT_DETAIL_FIELDS = tuple(field.name for field in fields(AccountDetails))
 """The names of :class:`AccountDetails`' fields."""
 
-CODE_FIELDS = ("country", "language", "timezone", "currency")
-"""The fields that are codes, which the Account manifest checks, e.g. with ``validate_country()``."""
-
 
 class AccountDetailError(Exception):
     """
@@ -85,9 +82,9 @@ def check_account_details(details: AccountDetails) -> None:
         max_length = Account._meta.get_field(name).max_length  # type: ignore[union-attr]
         if max_length and len(value) > max_length:
             raise AccountDetailError(name, "too_long")
-        if name not in CODE_FIELDS:
+        validator = ACCOUNT_CODE_VALIDATORS.get(name)
+        if validator is None:
             continue
-        validator = getattr(SAMAccountSpecConfig, f"validate_{name}")
         try:
             validator(value)
         except SmarterValueError as e:

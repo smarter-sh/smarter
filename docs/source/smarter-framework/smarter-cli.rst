@@ -168,12 +168,12 @@ Brokers are responsible for the following:
 A brokered entity consists of the following:
 
 - `Pydantic
-  model <../smarter/smarter/apps/core/account/manifest/models/secret/>`__.
+  model <../smarter/smarter/apps/core/secret/manifest/models/secret/>`__.
   This is a Pydantic model that describes the Manifest yaml document.
   Smarter manifests closely resemble Kubernetes manifests.
-- `Broker <../smarter/smarter/apps/core/account/manifest/brokers/secret.py>`__.
+- `Broker <../smarter/smarter/apps/core/secret/manifest/brokers/secret.py>`__.
   Brokers marshal requests to the correct Broker class and method.
-- `Transformer <../smarter/smarter/apps/core/account/manifest/transformers/secret.py>`__.
+- `Transformer <../smarter/smarter/apps/core/secret/manifest/transformers/secret.py>`__.
   Transformers map data to/from a Smarter manifest and a Django object
   relational model (ORM).
 - `Docs pages <../smarter/smarter/apps/core/docs/urls.py>`__, which the web console shows for every kind,

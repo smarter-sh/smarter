@@ -12,7 +12,7 @@ api's rows: ``/api/web/console/resource/<kind>/<record locator>/``.
 - **Hierarchy** is :func:`~smarter.apps.backoffice.console.dependency_tree.dependency_tree`: every
   resource that it uses, recursively, drawn as the Prompt Engineer's Workbench's Architecture tab
   draws an LLMClient's.
-- **Dependencies** is :meth:`~smarter.lib.manifest.broker.AbstractBroker.dependents`: the
+- **Dependencies** is :meth:`~smarter.apps.core.manifest.broker.AbstractBroker.dependents`: the
   resources that use it, which keep it from being deleted. Above them, a picture of what a change to the
   resource reaches follows them further, to what uses those in turn: see :doc:`diagrams`.
 

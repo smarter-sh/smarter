@@ -36,8 +36,8 @@ Smarter / SAM Checklist
     - :class:`smarter.apps.core.account.request.SmarterRequestMixin`
     - :class:`smarter.lib.django.validators.SmarterValidator`
     - :class:`smarter.lib.django.camel_case_serializer.SmarterCamelCaseSerializer` and :class:`smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer`
-    - :class:`smarter.lib.manifest.broker.AbstractBroker`
-    - :class:`smarter.lib.manifest.models.AbstractSAMBase`
+    - :class:`smarter.apps.core.manifest.broker.AbstractBroker`
+    - :class:`smarter.apps.core.manifest.models.AbstractSAMBase`
     - get_cached_object() and get_cached_objects() class methods on SAM ORM models
 2. Ensure that your unit test coverage ratio is at least 85% for any new code you add.
 3. Include SAM models and brokers for each relevant ORM model.

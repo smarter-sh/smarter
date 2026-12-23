@@ -13,6 +13,7 @@ import os
 
 import yaml
 
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
     SAMLLMClientBroker,
 )
@@ -23,7 +24,6 @@ from smarter.apps.frontoffice.llmclient.tests.base_classes import (
 from smarter.lib import json
 from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 from .base_classes import MCPCLIENT_NAME, MCPClientTestBase, get_test_data
 

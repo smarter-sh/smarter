@@ -13,6 +13,13 @@ from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    AbstractBroker,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+    rows_with_pk,
+)
 from smarter.apps.frontoffice.catalog.models import Catalog
 from smarter.apps.frontoffice.interview.manifest.enum import (
     SAMInterviewMode,
@@ -42,15 +49,10 @@ from smarter.apps.frontoffice.interview.serializers import InterviewSerializer
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
-    rows_with_pk,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -76,7 +78,7 @@ class SAMInterviewBrokerError(SAMBrokerError):
 
 class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
     """
-    Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` Interview manifests.
+    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` Interview manifests.
 
     The broker converts between Interview manifests and the :class:`~smarter.apps.frontoffice.interview.models.Interview` Django
     ORM model, and implements the ``smarter`` CLI commands for Interviews: ``apply``, ``describe``, ``get``,

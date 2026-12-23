@@ -33,6 +33,11 @@ from smarter.apps.backoffice.llmtool.manifest.enum import (
 from smarter.apps.core.account.caching import get_cached_admin_user_for_account
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
 from smarter.apps.core.secret.models import Secret
 from smarter.common.utils import to_snake_case
 from smarter.lib import json, logging
@@ -41,9 +46,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,

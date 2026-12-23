@@ -105,7 +105,7 @@ field_utils.get_field_type = safe_get_field_type
 classes.get_field_type = safe_get_field_type
 
 # Sphinx 9.2 documents a module-level TypeVar or NewType that has a docstring (e.g. ModelT in
-# smarter.lib.manifest.broker.abstract_broker_class) as a class, and sphinxcontrib_django then
+# smarter.apps.core.manifest.broker.abstract_broker_class) as a class, and sphinxcontrib_django then
 # calls issubclass() on it, which raises TypeError and stops the build. Let it improve only the
 # docstrings of real classes. Its handler looks the function up in its own package's namespace.
 _original_improve_class_docstring = classes.improve_class_docstring

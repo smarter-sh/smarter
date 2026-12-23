@@ -3,8 +3,10 @@ The Platform App
 
 Smarter's Django apps are built in layers, and each layer imports only from itself and the layers below it. The
 platform app, :mod:`smarter.apps.core.platform`, is at the bottom with the other core apps that every app needs:
-annotation, docs, infrastructure and journal. The account app sits on them, and everything else sits on the account
-app: drf (the API keys), secret and customdomain, then the back-office apps, then the front-office apps. A layer that
+annotation, docs, infrastructure and journal. The account app, identity and tenancy, sits on them. The SAM engine,
+:mod:`smarter.apps.core.manifest`, sits on the account app, because every resource is owned by a user, and
+:mod:`smarter.apps.core.identity`, the Account, User and Budget manifests, sits on the engine. Everything else sits
+on top: drf (the API keys), secret and customdomain, then the back-office apps, then the front-office apps. A layer that
 imported from above would tie the whole platform into a single knot, in which no app could be loaded, tested or
 understood without the rest.
 

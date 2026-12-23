@@ -55,8 +55,8 @@ from smarter.apps.backoffice.llmtool.manifest.models.websearch_plugin.policy imp
     WebsearchPolicyError,
     normalize_domains,
 )
+from smarter.apps.core.manifest.models import SmarterBasePydanticModel
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import SmarterBasePydanticModel
 
 from .const import (
     DEFAULT_API_KEY_SECRET_NAME,

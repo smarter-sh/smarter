@@ -5,18 +5,15 @@ from http import HTTPStatus
 from unittest.mock import MagicMock, PropertyMock, patch
 
 from smarter.apps.core.account.caching import smarter_cached_objects
+from smarter.apps.core.manifest.broker import AbstractBroker
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.manifest.brokers.secret import (
     SAMSecretBroker,
     SAMSecretBrokerError,
 )
 from smarter.apps.core.secret.manifest.transformers.secret import SecretTransformer
 from smarter.apps.core.secret.models import Secret
-from smarter.lib.manifest.broker import (
-    AbstractBroker,
-    SAMBrokerNotFoundError,
-    SAMBrokerNotReadyError,
-)
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError, SAMBrokerNotReadyError
 
 
 class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):

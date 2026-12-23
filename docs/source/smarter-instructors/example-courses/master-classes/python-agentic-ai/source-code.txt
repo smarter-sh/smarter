@@ -60,7 +60,7 @@ The Foundation
        ``kubectl``-style verbs, so that a new kind is the difference from the last one.
        :doc:`ADR 005 </adr/005-manifests>`, :doc:`ADR 024 </adr/024-broker-model>`.
      - `lib/manifest/parsing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/parsing.py>`__,
-       `lib/manifest/broker/abstract_broker_class.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/broker/abstract_broker_class.py>`__,
+       `apps/core/manifest/broker/abstract_broker_class.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class.py>`__,
        `apps/backoffice/guardrail/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail>`__
    * - 6. Types and contracts
      - Type annotations as a rule, typed aliases instead of ``Any``, Pydantic models instead of

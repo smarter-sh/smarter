@@ -52,11 +52,11 @@ from smarter.apps.backoffice.mcpclient.manifest.enum import (
     SAMMCPClientAuthType,
     SAMMCPClientTransport,
 )
-from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
 )
+from smarter.lib.manifest.exceptions import SAMValidationError
 
 from .const import (
     DEFAULT_API_KEY_HEADER,

@@ -37,7 +37,7 @@ from .hierarchy import (
 
 if TYPE_CHECKING:
     # the brokers import the account app.
-    from smarter.lib.manifest.broker import SAMDependents
+    from smarter.apps.core.manifest.broker import SAMDependents
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 

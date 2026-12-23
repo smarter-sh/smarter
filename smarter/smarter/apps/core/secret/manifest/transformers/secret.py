@@ -9,8 +9,8 @@ import yaml
 # 3rd party stuff
 from rest_framework import serializers
 
-from smarter.apps.core.account.manifest.enum import SAMSecretSpecKeys
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.secret.manifest.enum import SAMSecretSpecKeys
 from smarter.apps.core.secret.manifest.models.secret.const import MANIFEST_KIND
 from smarter.apps.core.secret.manifest.models.secret.metadata import SAMSecretMetadata
 

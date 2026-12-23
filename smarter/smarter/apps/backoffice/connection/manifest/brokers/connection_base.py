@@ -15,13 +15,11 @@ from smarter.apps.backoffice.connection.models import ConnectionBase
 from smarter.apps.core.account.caching import get_cached_admin_user_for_account
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.common.utils import smarter_build_absolute_uri
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.broker import (
-    AbstractBroker,
-    SAMBrokerNotReadyError,
-)
+from smarter.lib.manifest.broker import SAMBrokerNotReadyError
 from smarter.lib.typing import required
 
 logger = logging.getSmarterLogger(

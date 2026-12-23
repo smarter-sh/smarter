@@ -24,6 +24,7 @@ from smarter.apps.core.drf.manifest.models.auth_token.spec import (
     SAMSmarterAuthTokenSpecConfig,
 )
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
@@ -33,7 +34,6 @@ from smarter.lib.manifest.broker import (
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys
 from smarter.lib.manifest.parsing import parse_manifest, read_manifest_file
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import SmarterDictType, required
 
 logger = logging.getSmarterLogger(__name__)

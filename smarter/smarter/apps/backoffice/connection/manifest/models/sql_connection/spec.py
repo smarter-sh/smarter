@@ -7,12 +7,12 @@ from pydantic import Field, ValidationInfo, field_validator
 
 from smarter.apps.backoffice.connection.models import SqlConnection as SqlConnectionORM
 from smarter.apps.backoffice.connection.tls import is_pem, pem_error
-from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     SmarterBasePydanticModel,
 )
+from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.manifest.exceptions import SAMValidationError
 
 from .const import (
     MANIFEST_KIND,

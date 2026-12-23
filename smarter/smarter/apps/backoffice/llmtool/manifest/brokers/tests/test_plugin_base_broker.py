@@ -17,8 +17,8 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginPrompt,
     PluginSelector,
 )
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.manifest.broker import SAMBrokerError
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.unittest.narrowing import json_object
 
 MODULE = "smarter.apps.backoffice.llmtool.manifest.brokers.plugin_base"

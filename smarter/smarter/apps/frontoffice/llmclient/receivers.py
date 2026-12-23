@@ -13,6 +13,7 @@ from smarter.apps.core.customdomain.signals import (
     custom_domain_verification_status_changed,
     custom_domain_verified,
 )
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
@@ -21,7 +22,6 @@ from smarter.lib.django.listview_cache import (
     invalidate_listview_cache,
 )
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.broker import AbstractBroker
 
 from .const import LLMCLIENT_LISTVIEW_CACHE_KIND, LLMCLIENT_LISTVIEW_CACHE_MODELS
 from .models import (

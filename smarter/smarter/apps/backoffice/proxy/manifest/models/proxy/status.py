@@ -5,7 +5,7 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
-from smarter.lib.manifest.models import AbstractSAMStatusBase
+from smarter.apps.core.manifest.models import AbstractSAMStatusBase
 
 from .const import MANIFEST_KIND
 

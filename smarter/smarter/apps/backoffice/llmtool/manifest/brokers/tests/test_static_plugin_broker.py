@@ -22,12 +22,12 @@ from smarter.apps.backoffice.llmtool.manifest.models.static_plugin.spec import (
 )
 from smarter.apps.backoffice.llmtool.models import PluginDataStatic, PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.static import StaticPlugin
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerNotImplementedError,
     SAMBrokerPermissionError,
 )
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 from .base_classes.edge_cases import PluginBrokerEdgeCasesMixin
 

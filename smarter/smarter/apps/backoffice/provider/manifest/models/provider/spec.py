@@ -15,14 +15,14 @@ from typing import ClassVar, Literal, Optional
 
 from pydantic import EmailStr, Field, field_validator
 
+from smarter.apps.core.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    SmarterBasePydanticModel,
+)
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import (
-    AbstractSAMOwnedSpecBase,
-    SmarterBasePydanticModel,
-)
 
 from .const import MANIFEST_KIND
 

@@ -3,7 +3,7 @@
 from pydantic import Field, field_validator
 from smarter_types import SAMPluginClasses
 
-from smarter.lib.manifest.models import AbstractSAMMetadataBase
+from smarter.apps.core.manifest.models import AbstractSAMMetadataBase
 
 
 class SAMPluginCommonMetadata(AbstractSAMMetadataBase):

@@ -48,10 +48,10 @@ from pydantic import Field, field_validator, model_validator
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
     SAMPluginCommonSpec,
 )
+from smarter.apps.core.manifest.models import SmarterBasePydanticModel
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import SmarterBasePydanticModel
 
 from .const import MANIFEST_KIND
 from .document import (

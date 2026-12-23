@@ -33,7 +33,7 @@ from typing import ClassVar, Optional
 
 from pydantic import ConfigDict, Field
 
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
 )

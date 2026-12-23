@@ -18,6 +18,7 @@ from smarter.apps.backoffice.llmhost.tests.base_classes import (
     ensure_builtin_computes,
     get_test_data,
 )
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
@@ -25,7 +26,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)

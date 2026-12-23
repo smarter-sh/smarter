@@ -26,6 +26,7 @@ from smarter.apps.backoffice.mcpclient.models import MCPClient, MCPConnectionSta
 from smarter.apps.backoffice.mcpclient.tests.base_classes import (
     TestMCPClientQueuedTasksMixin,
 )
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
@@ -35,7 +36,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 logger = logging.getSmarterLogger(__name__)
 

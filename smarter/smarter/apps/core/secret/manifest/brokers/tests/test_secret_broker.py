@@ -6,6 +6,7 @@ import os
 from django.http import HttpRequest
 
 from smarter.apps.core.account.caching import smarter_cached_objects
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.manifest.brokers.secret import SAMSecretBroker
 from smarter.apps.core.secret.manifest.models.secret.metadata import SAMSecretMetadata
 from smarter.apps.core.secret.manifest.models.secret.model import SAMSecret
@@ -23,7 +24,6 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
 )
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 logger = logging.getSmarterLogger(__name__)
 

@@ -51,10 +51,10 @@ from django.db.models.functions import (
 from django.utils import timezone
 
 from smarter.apps.core.account.signals import new_charge_created
+from smarter.common.enum import SmarterEnumAbstract
 from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.enum import SmarterEnumAbstract
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])

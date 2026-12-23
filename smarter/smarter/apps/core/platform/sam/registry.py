@@ -30,7 +30,7 @@ from smarter_types import SAMKinds
 from smarter.common.exceptions import SmarterConfigurationError
 
 if TYPE_CHECKING:
-    from smarter.lib.manifest.broker import AbstractBroker
+    from smarter.apps.core.manifest.broker import AbstractBroker
 
 _broker_paths: dict[str, str] = {}
 """The dotted path of each kind's broker class, by kind, as the apps registered them."""

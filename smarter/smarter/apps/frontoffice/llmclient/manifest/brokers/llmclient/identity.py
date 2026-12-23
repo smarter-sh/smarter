@@ -5,6 +5,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from typing import List, Optional, Type
 
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
     MANIFEST_KIND,
 )
@@ -28,9 +29,6 @@ from smarter.apps.frontoffice.llmclient.models import (
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.broker import (
-    AbstractBroker,
-)
 from smarter.lib.manifest.enum import (
     SAMKeys,
 )

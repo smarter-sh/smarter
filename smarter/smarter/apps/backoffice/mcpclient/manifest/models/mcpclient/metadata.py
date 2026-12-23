@@ -3,7 +3,7 @@
 import os
 from typing import ClassVar
 
-from smarter.lib.manifest.models import AbstractSAMMetadataBase
+from smarter.apps.core.manifest.models import AbstractSAMMetadataBase
 
 # MCPClient
 from .const import (

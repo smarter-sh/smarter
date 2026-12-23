@@ -69,8 +69,8 @@ from smarter.apps.backoffice.llmtool.const import PluginCacheTtl
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
     SAMPluginCommonSpec,
 )
+from smarter.apps.core.manifest.models import SmarterBasePydanticModel
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import SmarterBasePydanticModel
 
 from .const import (
     DEFAULT_LIMIT,

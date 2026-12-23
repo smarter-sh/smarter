@@ -7,11 +7,11 @@ from typing import Optional
 import yaml
 
 from smarter.apps.backoffice.api.utils import apply_manifest
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.manifest.parsing import read_manifest_file
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import required
 
 logger = logging.getSmarterLogger(__name__)

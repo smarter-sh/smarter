@@ -40,7 +40,6 @@ from pydantic import ValidationError
 from smarter.apps.core.account.console.profile_selection import (
     SELECTED_USER_PROFILE_SESSION_KEY,
 )
-from smarter.apps.core.account.manifest.models.account.spec import SAMAccountSpecConfig
 from smarter.apps.core.account.models import (
     Account,
     AccountContact,
@@ -58,6 +57,10 @@ from smarter.apps.core.account.utils.new_accounts import (
     check_account_details,
     check_account_is_new,
     run_create_account,
+)
+from smarter.apps.core.account.validators import (
+    ACCOUNT_DEFAULT_COUNTRY,
+    ACCOUNT_DEFAULT_CURRENCY,
 )
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
@@ -338,12 +341,11 @@ def new_accounts_options(user: User) -> NewAccountsOptions:
         language as the web console's default, and the country and currency as the Account manifest's, which the page
         replaces with those of the user's browser.
     """
-    manifest_fields = SAMAccountSpecConfig.model_fields
     defaults = NewAccountDefaults(
-        country=manifest_fields["country"].default,
+        country=ACCOUNT_DEFAULT_COUNTRY,
         language=settings.LANGUAGE_CODE,
         timezone=timezone.get_default_timezone_name(),
-        currency=manifest_fields["currency"].default,
+        currency=ACCOUNT_DEFAULT_CURRENCY,
     )
     # e.g. America/Denver and UTC, but not the old aliases without a region, e.g. EST5EDT, nor Etc/GMT+7.
     timezones = []

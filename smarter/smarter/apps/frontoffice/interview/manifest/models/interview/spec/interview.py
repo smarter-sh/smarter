@@ -4,11 +4,11 @@ from typing import ClassVar, Literal, Optional
 
 from pydantic import ConfigDict, Field, model_validator
 
+from smarter.apps.core.manifest.models import AbstractSAMOwnedSpecBase
 from smarter.apps.frontoffice.interview.manifest.enum import (
     SAMInterviewMode,
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMOwnedSpecBase
 
 from ..const import (
     END,

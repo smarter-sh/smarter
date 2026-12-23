@@ -24,7 +24,7 @@ the command ``prompt``, whose ``resource_locator`` is the Guardrail's
 A cli command sent to one resource (``apply``, ``describe``, ``delete``, ``deploy``, ``undeploy`` or ``logs``) costs
 no tokens, but names its resource too: the broker's response opens a
 :func:`~smarter.apps.core.journal.context.journal_resource` with the resource's record locator
-(:meth:`~smarter.lib.manifest.broker.abstract_broker_class.AbstractBroker.journal_resource_locator`), which sets the
+(:meth:`~smarter.apps.core.manifest.broker.abstract_broker_class.AbstractBroker.journal_resource_locator`), which sets the
 locator and keeps the key. ``delete`` reads the locator before the resource is gone. A ``smarter prompt`` names its
 LLMClient in each of the entries that it writes.
 

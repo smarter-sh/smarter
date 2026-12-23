@@ -1,7 +1,7 @@
 User
 ======
 
-.. automodule:: smarter.apps.core.account.manifest.brokers.user
+.. automodule:: smarter.apps.core.identity.manifest.brokers.user
     :members:
     :undoc-members:
     :show-inheritance:

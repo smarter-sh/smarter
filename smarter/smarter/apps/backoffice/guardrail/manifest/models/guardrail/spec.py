@@ -66,11 +66,11 @@ from smarter.apps.backoffice.guardrail.manifest.enum import (
     SAMGuardrailStage,
     SAMGuardrailStrategy,
 )
-from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
 )
+from smarter.lib.manifest.exceptions import SAMValidationError
 
 from .const import (
     DEFAULT_PRIORITY,

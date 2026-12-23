@@ -10,11 +10,11 @@ from django.test import RequestFactory
 from smarter.apps.backoffice.api.utils import loggable_manifest
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.core.account.models import User, UserProfile
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.apps.core.platform.sam.apps import kind_is_enabled
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.management.base import SmarterCommand
-from smarter.lib.manifest.broker import AbstractBroker
 from smarter.lib.manifest.parsing import parse_manifest
 
 HERE = os.path.abspath(os.path.dirname(__file__))
@@ -54,7 +54,7 @@ class Command(SmarterCommand):
 
     .. seealso::
 
-        - :py:class:`smarter.lib.manifest.broker.abstract_broker_class.AbstractBroker`
+        - :py:class:`smarter.apps.core.manifest.broker.abstract_broker_class.AbstractBroker`
     """
 
     help = "Apply a Smarter manifest."

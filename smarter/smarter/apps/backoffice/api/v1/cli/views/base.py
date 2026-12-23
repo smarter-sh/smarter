@@ -25,6 +25,7 @@ from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonErrorResponse
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.apps.core.platform.api.helpers import SmarterAuthenticatedPermissionClass
 from smarter.apps.core.platform.api.token_authentication import (
     SmarterTokenAuthentication,
@@ -50,7 +51,6 @@ from smarter.lib import json, logging
 from smarter.lib.django.token_generators import SmarterTokenError
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerInternalError,
     SAMBrokerNotFoundError,

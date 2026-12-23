@@ -25,7 +25,7 @@ from .common import (
 
 class SAMLLMClientBroker(LLMClientBrokerCommands):
     """
-    Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` LLMClient manifests.
+    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` LLMClient manifests.
 
     This class provides a high-level abstraction for managing llmclient manifests
     within the Smarter platform. It acts as the central coordinator for the

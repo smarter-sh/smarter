@@ -6,11 +6,11 @@ from typing import ClassVar, Optional
 
 from pydantic import Field, field_serializer, field_validator
 
-from smarter.common.utils import mask_string
-from smarter.lib.manifest.models import (
+from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
 )
+from smarter.common.utils import mask_string
 
 from .const import MANIFEST_KIND
 

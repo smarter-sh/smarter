@@ -24,9 +24,13 @@ Smarter API publishes for each kind.
 
 Smarter manifests are utf-8 text documents, formatted as either YAML or JSON. The Smarter API that accepts them is
 described by an `OpenAPI Specification v3.x <https://spec.openapis.org/oas/latest.html>`__ document. The manifest
-framework, its Pydantic models, loader and brokers, is located in
-`smarter/lib/manifest <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/manifest>`__, and the API
-that applies manifests in `smarter/apps/backoffice/api <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/api>`__.
+framework has two parts. Its engine, the base Pydantic models and the abstract broker, is the core app
+`smarter/apps/core/manifest <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/manifest>`__,
+which is built on the account app, because every resource is owned by a user. Its vocabulary, which needs no app
+(parsing, keys, enums, errors, record locators and templates), is in
+`smarter/lib/manifest <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/manifest>`__. Each kind's
+own models and broker live in the app that owns the kind, and the API that applies manifests is in
+`smarter/apps/backoffice/api <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/api>`__.
 The Smarter API can manage `escaped <https://en.wikipedia.org/wiki/Escape_character>`__ representations of characters
 outside of the utf-8 standard.
 
@@ -81,7 +85,7 @@ Metadata
 --------
 
 Every kind's metadata is validated by
-:class:`~smarter.lib.manifest.models.AbstractSAMMetadataBase`, and stored on the resource's Django model by
+:class:`~smarter.apps.core.manifest.models.AbstractSAMMetadataBase`, and stored on the resource's Django model by
 :class:`~smarter.apps.core.platform.models.MetaDataModel`, the base class of every resource model.
 
 - **name** (required): the resource's name, unique among the resources of its kind that the same user owns. It must be URL-friendly and

@@ -56,18 +56,20 @@ from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.broker import (
+from smarter.apps.core.manifest.broker import (
     AbstractBroker,
-    SAMBrokerError,
-    SAMBrokerNotFoundError,
-    SAMBrokerNotImplementedError,
-    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
     rows_with_pk,
+)
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.manifest.broker import (
+    SAMBrokerError,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -136,7 +138,7 @@ class SAMLLMHostBrokerError(SAMBrokerError):
 
 class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
     """
-    Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` LLMHost manifests.
+    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` LLMHost manifests.
 
     It converts between LLMHost manifests and the :class:`~smarter.apps.backoffice.llmhost.models.LLMHost`
     Django ORM model, and delegates the LLMHost's lifecycle to

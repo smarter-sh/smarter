@@ -9,10 +9,10 @@ from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
 from smarter.apps.backoffice.llmtool.tasks.queue import (
     queue_create_plugin_selector_history,
 )
+from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.broker import AbstractBroker
 from smarter.lib.typing import SmarterDictType
 
 from ..models import (

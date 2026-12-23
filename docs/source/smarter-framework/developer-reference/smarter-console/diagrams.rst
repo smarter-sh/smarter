@@ -16,7 +16,7 @@ never disagrees with what happens, and ``@smarter/common``'s ``Diagrams`` compon
   twentieth of a billing period has passed, or, for a limit on the total, a day. An LLMClient's prompts are paid by the
   user in the workbench, and by its owner once it is deployed: ``?payer=owner`` answers for the second.
 - **What a change reaches**, of any resource, follows
-  :meth:`~smarter.lib.manifest.broker.AbstractBroker.dependents` from one resource to the next until nothing uses them.
+  :meth:`~smarter.apps.core.manifest.broker.AbstractBroker.dependents` from one resource to the next until nothing uses them.
   It draws up to six resources at each step, the ones that people use now first, and counts the others.
 
 The first two are the Guardrails and Budgets tabs of the Prompt Engineer's Workbench, and of a Proxy's detail. The

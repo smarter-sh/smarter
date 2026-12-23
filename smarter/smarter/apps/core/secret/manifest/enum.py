@@ -1,4 +1,4 @@
-"""Smarter API PLugin Manifest - enumerated datatypes."""
+"""The Secret manifest's enumerated datatypes."""
 
 from smarter.common.enum import SmarterEnumAbstract
 
@@ -6,18 +6,6 @@ from smarter.common.enum import SmarterEnumAbstract
 ###############################################################################
 # Enums for manifest keys in error handlers and other on-screen messages
 ###############################################################################
-class SAMAccountSpecKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec keys enumeration."""
-
-    CONFIG = "config"
-
-
-class SAMUserSpecKeys(SmarterEnumAbstract):
-    """Smarter API User Spec keys enumeration."""
-
-    CONFIG = "config"
-
-
 class SAMSecretSpecKeys(SmarterEnumAbstract):
     """Smarter API Secret Spec keys enumeration."""
 

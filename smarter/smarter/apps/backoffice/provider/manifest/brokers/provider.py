@@ -38,6 +38,12 @@ from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.account.utils import valid_resource_owners_for_user
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    AbstractBroker,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
 from smarter.apps.core.secret.models import Secret
 from smarter.common.conf import smarter_settings
 from smarter.common.utils.decorators import camel_case
@@ -45,14 +51,10 @@ from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.broker import (
-    AbstractBroker,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
-    SAMDependency,
-    SAMDependents,
-    memoized_dependencies,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -726,7 +728,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
         The Provider is the account's own, or else one with this name that the user may read, e.g.
         a built-in Provider that the Smarter admin shares with every account. See
-        :meth:`smarter.lib.manifest.broker.AbstractBroker.readable_by_name`.
+        :meth:`smarter.apps.core.manifest.broker.AbstractBroker.readable_by_name`.
 
         :param request: The Django `HttpRequest` object.
         :param args: Additional positional arguments.

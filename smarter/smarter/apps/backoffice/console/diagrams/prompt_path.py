@@ -36,9 +36,9 @@ from smarter.apps.backoffice.provider.services.text_completion.contracts import 
 )
 from smarter.apps.backoffice.proxy.models import Proxy, ProxyGuardrails
 from smarter.apps.core.account.models import UserProfile, charge_authorization
+from smarter.apps.core.manifest.broker import SAMDependents
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardrails
-from smarter.lib.manifest.broker import SAMDependents
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, reply, reply_texts, user_message
 

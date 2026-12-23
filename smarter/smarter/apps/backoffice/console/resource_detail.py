@@ -8,7 +8,7 @@ detail when one of its rows is chosen. Besides the row's own fields, the detail 
 - **its hierarchy**: the tree of every resource that it uses, recursively
   (:func:`~smarter.apps.backoffice.console.dependency_tree.dependency_tree`);
 - **its dependents**: the resources that use it, and that keep it from being deleted
-  (:meth:`~smarter.lib.manifest.broker.AbstractBroker.dependents`).
+  (:meth:`~smarter.apps.core.manifest.broker.AbstractBroker.dependents`).
 
 A resource is identified by its SAM kind and its record locator, e.g. ``Guardrail`` and ``guardrail-rMTAwx``.
 Each row of a list has the url of its detail, its ``detail_url``, which
@@ -24,9 +24,9 @@ from pydantic.alias_generators import to_camel
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.core.account.listview import ListviewPageRequest
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.manifest.broker import AbstractBroker, SAMDependents
 from smarter.apps.core.platform.sam.kinds import kind_of_instance
 from smarter.lib import json, logging
-from smarter.lib.manifest.broker import AbstractBroker, SAMDependents
 from smarter.lib.manifest.parsing import manifest_to_yaml
 from smarter.lib.manifest.record_locator import (
     models_by_record_locator_prefix,

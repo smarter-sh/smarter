@@ -34,9 +34,9 @@ from smarter.apps.core.infrastructure.providers.memory import (
     ACCOUNT_ID,
     InMemoryProvider,
 )
+from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib import json
 from smarter.lib.manifest.broker import SAMBrokerNotImplementedError
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 from .base_classes.edge_cases import PluginBrokerEdgeCasesMixin
 

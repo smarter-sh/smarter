@@ -420,7 +420,7 @@ and only inside functions.
 Smarter prefers Pydantic models to wrangling large pieces of JSON: nested
 `dict`s that are built key by key, renamed by string search, or read with
 chains of `.get()`. The decision, and the reasons for it, are
-[ADR-031](../../docs/source/adr/031-pydantic-over-json.rst). The SAM manifests (`smarter.lib.manifest.models`) and the
+[ADR-031](../../docs/source/adr/031-pydantic-over-json.rst). The SAM manifests (`smarter.apps.core.manifest.models`) and the
 Smarter Chat api contract (`smarter.apps.backoffice.prompt.contract.models`) are the
 reference implementations.
 
