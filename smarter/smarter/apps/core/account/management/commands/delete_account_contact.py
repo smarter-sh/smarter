@@ -2,7 +2,7 @@
 This module provides a Django management command to remove an email address from the Account Contact list associated with a specific Account.
 
 Classes
-=======
+========
 Command
     Implements the logic for the ``manage.py delete_account_contact`` command.
 

@@ -89,7 +89,7 @@ These properties are exposed using Django-compatible interfaces while
 still avoiding persistent mutation of global settings.
 
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/
@@ -103,7 +103,7 @@ Dependencies
 - Django Waffle
 
 Logging
-=======
+========
 
 Middleware lifecycle events, bypass conditions, dynamic origin
 generation, and CSRF validation failures are logged using the

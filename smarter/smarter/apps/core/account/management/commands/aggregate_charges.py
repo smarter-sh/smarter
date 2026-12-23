@@ -2,7 +2,7 @@
 This module provides a Django management command to aggregate charges for accounts.
 
 Classes
-=======
+========
 Command
     Implements the command-line logic for aggregating charges via the ``manage.py aggregate_charges`` command.
 

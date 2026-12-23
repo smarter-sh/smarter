@@ -1,5 +1,5 @@
 Reports
-=======
+========
 
 The reports of what Guardrails caught, and of what awaits review: see
 :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`. They are built from the

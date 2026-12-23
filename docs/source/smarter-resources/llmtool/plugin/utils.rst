@@ -1,5 +1,5 @@
 Utils
-=======
+========
 
 .. automodule:: smarter.apps.backoffice.llmtool.plugin.utils
     :members:

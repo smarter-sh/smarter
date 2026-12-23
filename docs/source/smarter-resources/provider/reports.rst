@@ -1,5 +1,5 @@
 Reports
-=======
+========
 
 A Provider's usage reports: every call that Smarter made to the Provider, with its tokens and cost, per day, week,
 month or year, and who made it. For a superuser, they also compare what Smarter recorded with what the provider

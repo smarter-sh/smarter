@@ -1,5 +1,5 @@
 User
-=======
+========
 
 .. automodule:: smarter.apps.core.account.manifest.models.user.const
     :members:

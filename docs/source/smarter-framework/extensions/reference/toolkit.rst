@@ -1,5 +1,5 @@
 Toolkit
-=======
+========
 
 .. automodule:: smarter.apps.backoffice.llmtool.extension.toolkit
     :members:

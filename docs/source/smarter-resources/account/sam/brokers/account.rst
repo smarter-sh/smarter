@@ -1,5 +1,5 @@
 Account
-=======
+========
 
 .. automodule:: smarter.apps.core.account.manifest.brokers.account
     :members:

@@ -5,7 +5,7 @@ It handles user creation, setting password, sending notification emails, creatin
 updating or creating AccountContact as needed.
 
 Classes
-=======
+========
 Command
     Implements the logic for the ``manage.py create_user`` command.
 

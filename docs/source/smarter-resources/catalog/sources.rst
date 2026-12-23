@@ -1,5 +1,5 @@
 Sources
-=======
+========
 
 .. automodule:: smarter.apps.frontoffice.catalog.sources
     :members:

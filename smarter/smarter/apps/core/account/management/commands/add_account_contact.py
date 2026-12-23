@@ -2,7 +2,7 @@
 This module provides a custom Django management command to add an email address to the Account Contact list associated with an Account in the system.
 
 Classes
-=======
+========
 Command
     Handles the logic for adding an account contact via command-line arguments.
 

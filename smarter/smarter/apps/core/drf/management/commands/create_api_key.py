@@ -2,7 +2,7 @@
 This module provides a Django management command to create a new API key for a user and account.
 
 Classes
-=======
+========
 Command
     Implements the logic for the ``manage.py create_api_key`` command.
 

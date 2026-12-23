@@ -1,5 +1,5 @@
 URLS
-=======
+========
 
 .. automodule:: smarter.apps.backoffice.api.v1.urls
     :members:

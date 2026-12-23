@@ -1,5 +1,5 @@
 Models
-=======
+========
 
 .. automodule:: smarter.apps.core.drf.models
     :members:

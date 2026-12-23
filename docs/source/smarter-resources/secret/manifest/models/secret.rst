@@ -1,5 +1,5 @@
 Secret
-=======
+========
 
 .. automodule:: smarter.apps.core.secret.manifest.models.secret.const
     :members:

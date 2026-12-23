@@ -2,7 +2,7 @@
 This module provides a Django management command to create a new Account record.
 
 Classes
-=======
+========
 Command
     Implements logic for the ``manage.py create_account`` command.
 

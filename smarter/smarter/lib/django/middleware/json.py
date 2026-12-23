@@ -104,7 +104,7 @@ Middleware activation is controlled using Django Waffle:
 When disabled, the middleware behaves as a transparent pass-through.
 
 Logging
-=======
+========
 
 The middleware emits structured logs for:
 
@@ -113,7 +113,7 @@ The middleware emits structured logs for:
 - JSON error normalization events
 
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/

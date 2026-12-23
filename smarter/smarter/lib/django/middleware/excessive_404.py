@@ -54,7 +54,7 @@ The middleware uses the following default limits:
 These values may be overridden at the class level if needed.
 
 Caching
-=======
+========
 
 Throttle counters are stored using the application's configured cache
 backend.
@@ -101,7 +101,7 @@ Middleware activation is controlled using Django Waffle:
 When disabled, the middleware becomes a transparent pass-through.
 
 Logging
-=======
+========
 
 The middleware emits structured logs for:
 
@@ -117,7 +117,7 @@ A client's IP address is personal data: the messages name the request's path
 and the client's count of 404s, never its address.
 
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/

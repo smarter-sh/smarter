@@ -1,5 +1,5 @@
 Reports
-=======
+========
 
 What LLMHosts did over a range of days, and what their nodes cost: see
 :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`. The report is built from the

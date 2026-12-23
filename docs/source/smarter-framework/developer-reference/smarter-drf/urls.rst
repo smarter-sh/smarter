@@ -1,5 +1,5 @@
 Urls
-=======
+========
 
 .. automodule:: smarter.apps.core.drf.urls
     :members:

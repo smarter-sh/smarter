@@ -1,5 +1,5 @@
 Harness
-=======
+========
 
 .. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.harness
     :members: SmarterHarness

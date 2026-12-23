@@ -24,7 +24,7 @@ The middleware detects a coroutine-based next handler when it is created, and th
 instance, which every request shares.
 
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/

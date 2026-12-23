@@ -2,7 +2,7 @@
 This module provides a Django management command to print out all external integrations that are currently configured in the system.
 
 Classes
-=======
+========
 Command
     Implements the logic for the ``manage.py dump_integrations`` command.
 

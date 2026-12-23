@@ -2,7 +2,7 @@
 This module provides a Django management command to create or update a superuser ("Smarter admin") account, user profile, and a corresponding API key for the platform.
 
 Classes
-=======
+========
 Command
     Implements the logic for the ``manage.py create_smarter_admin`` command.
 

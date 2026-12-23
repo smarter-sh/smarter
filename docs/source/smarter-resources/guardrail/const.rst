@@ -1,5 +1,5 @@
 Const
-=======
+========
 
 .. automodule:: smarter.apps.backoffice.guardrail.const
     :members:

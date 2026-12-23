@@ -1,5 +1,5 @@
 Reports
-=======
+========
 
 .. automodule:: smarter.apps.frontoffice.interview.reports
 

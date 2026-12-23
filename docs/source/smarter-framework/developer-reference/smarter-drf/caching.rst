@@ -1,5 +1,5 @@
 Caching
-=======
+========
 
 .. automodule:: smarter.apps.core.drf.caching
     :members:

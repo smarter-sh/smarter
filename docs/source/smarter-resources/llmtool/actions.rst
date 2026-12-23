@@ -1,5 +1,5 @@
 Actions
-=======
+========
 
 The built-in tools with which an LLMClient's LLM does something outside the chat: send an email, or post to Slack. See
 Actions in :doc:`../smarter-llmclient`.

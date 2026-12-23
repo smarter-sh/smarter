@@ -1,5 +1,5 @@
 Reports
-=======
+========
 
 The usage reports of an LLM tool (a plugin) or an Extension: see :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
 They are built by the common report engine, :doc:`/smarter-framework/developer-reference/lib/reports`, from the

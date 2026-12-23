@@ -1,5 +1,5 @@
 Parsers
-=======
+========
 
 .. automodule:: smarter.apps.core.platform.api.parsers
     :members:

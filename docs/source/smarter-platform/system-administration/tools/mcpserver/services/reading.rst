@@ -1,5 +1,5 @@
 Reading
-=======
+========
 
 .. automodule:: smarter.apps.backoffice.mcpserver.services.reading
     :members:

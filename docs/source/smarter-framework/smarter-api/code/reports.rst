@@ -1,5 +1,5 @@
 Reports
-=======
+========
 
 The cli's activity reports: :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`, "CLI
 activity". They read the journal's entries with the helpers of :doc:`/smarter-framework/developer-reference/lib/reports`,

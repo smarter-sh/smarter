@@ -1,5 +1,5 @@
 Budgets
-=======
+========
 
 .. automodule:: smarter.apps.backoffice.prompt.budgets
     :no-index:

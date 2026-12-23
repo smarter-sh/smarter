@@ -1,5 +1,5 @@
 Signals
-=======
+========
 
 .. automodule:: smarter.apps.backoffice.llmtool.signals
     :no-members:

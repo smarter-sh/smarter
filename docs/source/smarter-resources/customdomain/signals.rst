@@ -1,5 +1,5 @@
 Signals
-=======
+========
 
 .. automodule:: smarter.apps.core.customdomain.signals
     :members:

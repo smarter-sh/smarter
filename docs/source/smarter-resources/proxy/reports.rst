@@ -1,5 +1,5 @@
 Reports
-=======
+========
 
 A Proxy's usage reports: the trend and detail of its requests, tokens, cost and errors, by
 period, user and API key. See `Usage Reports <../smarter-proxy.html#usage-reports>`_.

@@ -112,7 +112,7 @@ After minification completes, the middleware recalculates and updates
 the ``Content-Length`` response header to ensure HTTP correctness.
 
 Logging
-=======
+========
 
 The middleware emits structured logs for:
 
@@ -123,7 +123,7 @@ The middleware emits structured logs for:
 Failures are logged without interrupting the request lifecycle.
 
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/
