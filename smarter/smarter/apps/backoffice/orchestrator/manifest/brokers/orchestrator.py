@@ -34,9 +34,10 @@ from smarter.apps.backoffice.orchestrator.models import (
     OrchestratorHarness,
 )
 from smarter.apps.core.account.caching import smarter_cached_objects
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name
+from smarter.apps.core.account.models import User
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.frontoffice.llmclient.lookup import find_llmclient
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,  # adjust to actual location
 )
@@ -293,23 +294,18 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         """
         name = harness_config.llmClientName
         account_number = harness_config.accountNumber
+        reader = self.user if isinstance(self.user, User) else None
+        llmclient = find_llmclient(name, account_number, self.user_profile, reader)
+        if llmclient is not None:
+            return llmclient
         if account_number is None:
-            try:
-                return resolve_by_name(LLMClient.objects, name, self.user_profile)  # type: ignore[arg-type]
-            except LLMClient.DoesNotExist as e:
-                raise SAMOrchestratorBrokerError(
-                    f"LLMClient '{name}' not found for account {self.account}", thing=self.kind
-                ) from e
-        llmclient = None
-        if self.user is not None:
-            named = LLMClient.objects.filter(user_profile__account__account_number=account_number, name=name)
-            llmclient = named.with_read_permission_for(self.user).first()  # type: ignore[attr-defined]
-        if llmclient is None:
-            # the same message whether it is missing or not readable: a name in another account is not disclosed.
             raise SAMOrchestratorBrokerError(
-                f"LLMClient '{name}' not found in account {account_number}, or you may not read it", thing=self.kind
+                f"LLMClient '{name}' not found for account {self.account}", thing=self.kind
             )
-        return llmclient  # type: ignore[return-value]
+        # the same message whether it is missing or not readable: a name in another account is not disclosed.
+        raise SAMOrchestratorBrokerError(
+            f"LLMClient '{name}' not found in account {account_number}, or you may not read it", thing=self.kind
+        )
 
     def harness_account_number(self, membership: OrchestratorHarness) -> Optional[str]:
         """
