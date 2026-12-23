@@ -115,6 +115,11 @@ class OpenAIMessageKeys:
     """Whether the current prompt added the message to the thread."""
     SMARTER_MESSAGE_ID_KEY: Final = "smarter_message_id"
     """The id of an assistant message, which a person's like or dislike of it names."""
+    SMARTER_USAGE_KEY: Final = "smarter_usage"
+    """The token counts of the model call that wrote an assistant message that calls tools, with which a tool call.
+
+    that waited for the person, and ran in a later request, is charged.
+    """
     SMARTER_SOURCE_KEY: Final = SMARTER_SOURCE_KEY
     """What wrote a note, e.g. ``interview``, which Smarter Chat displays in a style of its own."""
 

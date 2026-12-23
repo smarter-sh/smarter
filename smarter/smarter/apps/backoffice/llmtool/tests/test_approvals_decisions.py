@@ -97,13 +97,31 @@ class TestApprovalDecisions(ApprovalsTestBase):
         with mock.patch(target, side_effect=send_decision):
             response = decisions.finish_prompt(approval, decision)
         self.assertEqual(response, FINISHED)
-        self.assertIs(seen["decision"], decision)
+        self.assertEqual(seen["decision"], decision)
         self.assertEqual(seen["acting"], self.non_admin_user)
         self.assertEqual(seen["end_user"].user_id, "visitor-42")
         self.assertEqual(seen["end_user"].key, "key-1")
         self.assertTrue(seen["shows_content_choices"])
         self.assertIsNone(seen["prompting_user_profile"])
         self.assertIsNone(current_approval_decision())
+
+    def test_finish_prompt_hands_over_the_tokens_of_the_model_call(self):
+        """The decision carries the tokens that the request kept, of the model call that chose the tool."""
+        tokens = {"prompt_tokens": 666, "completion_tokens": 23, "total_tokens": 689}
+        approval = self.pending_approval(run_context=tokens)
+        seen: dict = {}
+
+        def send_decision(**kwargs):
+            seen["decision"] = current_approval_decision()
+            return FINISHED
+
+        target = "smarter.apps.frontoffice.llmclient.prompting.send_decision"
+        with mock.patch(target, side_effect=send_decision):
+            decisions.finish_prompt(approval, ApprovalDecision("call_1", ToolCallApproval.Status.APPROVED))
+        decision = seen["decision"]
+        self.assertEqual(decision.prompt_tokens, 666)
+        self.assertEqual(decision.completion_tokens, 23)
+        self.assertEqual(decision.total_tokens, 689)
 
     def test_decrypted_end_user(self):
         """An anonymous session has no end user."""

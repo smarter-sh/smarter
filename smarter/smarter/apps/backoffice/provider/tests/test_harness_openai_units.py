@@ -17,6 +17,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
     Function,
 )
+from openai.types.completion_usage import CompletionUsage
 
 from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.backoffice.llmtool.plugin import toolkit as plugin_toolkit
@@ -30,11 +31,16 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness impor
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     introduction,
-    request_response,
     tool_calls,
-    toolkits,
     tools,
     validation,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response import (
+    requests,
+    responses,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits import (
+    mcp,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle import (
     failures as client,
@@ -62,10 +68,12 @@ from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     content_text,
+    reply_message,
     system_message,
     tool_message,
     user_message,
 )
+from smarter.lib.typing import required
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .toolkits import toolkit_stand_in
@@ -123,7 +131,7 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def test_error_response_with_an_embedded_error_object(self):
         """The error message is the provider's own message, without a stack trace."""
         response = chat_completion("Error code: 400 - {'error': {'message': 'bad request'}}")
-        with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=False)):
+        with patch.object(responses, "smarter_settings", MagicMock(debug_mode=False)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertEqual(self.appended(), ["The LLM provider rejected the request: bad request"])
         role = role_of(self.append_message.call_args.args[0])
@@ -132,7 +140,7 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def test_error_response_in_debug_mode_has_details(self):
         """In debug mode, a smarter message, which the chat shows in sandbox mode only, has the details and the stack trace."""
         response = chat_completion("Error code: 400 - {'error': {'message': 'bad request'}}")
-        with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=True)):
+        with patch.object(responses, "smarter_settings", MagicMock(debug_mode=True)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         error, details = self.appended()
         self.assertNotIn("Python Stack trace", error)
@@ -145,14 +153,14 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def test_error_response_with_an_object_without_a_message(self):
         """An error object without a message is pretty-printed."""
         response = chat_completion("Error code: 400 - {'error': {'code': 'x'}}")
-        with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=False)):
+        with patch.object(responses, "smarter_settings", MagicMock(debug_mode=False)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertIn('"code": "x"', self.appended()[0])
 
     def test_error_response_without_an_error_object(self):
         """A message without a parseable object is kept as is."""
         response = chat_completion("Error code: 500 - {not a python literal}")
-        with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=False)):
+        with patch.object(responses, "smarter_settings", MagicMock(debug_mode=False)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertEqual(self.appended(), ["Error code: 500 - {not a python literal}"])
 
@@ -453,7 +461,7 @@ class TestSmarterHarnessUnits(SmarterTestBase):
         with patch(
             "smarter.apps.frontoffice.llmclient.models.LLMClientMCPClients.mcpclients_for", return_value=mcpclients
         ):
-            with patch.object(toolkits, "MCPToolkit", return_value=toolkit):
+            with patch.object(mcp, "MCPToolkit", return_value=toolkit):
                 self.client.handle_mcp_clients()
 
     def test_mcp_tools_and_instructions_are_added(self):
@@ -471,7 +479,7 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def test_mcp_instructions_are_added_once(self):
         """The persisted system message, which earlier prompts extended, gets the instructions once."""
         toolkit = self.mcp_toolkit()
-        toolkit.system_prompt.return_value = f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: Use it.'
+        toolkit.system_prompt.return_value = f'{mcp.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: Use it.'
         for _ in range(3):
             self.handle_mcp_clients(toolkit)
         messages = self.client.messages
@@ -483,9 +491,9 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def test_mcp_instructions_replace_a_system_prompt_of_only_instructions(self):
         """A system message that holds only earlier instructions is replaced by the current ones."""
         toolkit = self.mcp_toolkit()
-        toolkit.system_prompt.return_value = f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: new.'
+        toolkit.system_prompt.return_value = f'{mcp.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: new.'
         self.client._messages = [
-            system_message(f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: old.'),
+            system_message(f'{mcp.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: old.'),
             user_message("hi"),
         ]
         self.handle_mcp_clients(toolkit)
@@ -527,7 +535,7 @@ class TestSmarterHarnessUnits(SmarterTestBase):
                 "smarter.apps.frontoffice.llmclient.models.LLMClientMCPClients.mcpclients_for",
                 return_value=[MagicMock()],
             ),
-            patch.object(toolkits, "MCPToolkit", return_value=toolkit) as toolkit_class,
+            patch.object(mcp, "MCPToolkit", return_value=toolkit) as toolkit_class,
             patch.object(self.client, "charged_guardrail_calls", return_value=nullcontext()) as charged,
         ):
             self.client.handle_mcp_clients()
@@ -717,7 +725,7 @@ class TestSmarterHarnessUnits(SmarterTestBase):
             patch.object(SmarterHarness, name, new_callable=PropertyMock, return_value=value)
             for name, value in properties.items()
         ]
-        patchers.append(patch.object(request_response, "chat_request"))
+        patchers.append(patch.object(requests, "chat_request"))
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -799,6 +807,23 @@ class TestSmarterHarnessUnits(SmarterTestBase):
             self.client.append_openai_response(response)
         with self.assertRaises(SmarterConfigurationError):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
+
+    def test_a_response_that_calls_tools_keeps_its_counts(self):
+        """Test that the LLM's message that calls tools keeps its token counts in the thread, and an answer doesn't."""
+        usage = {"prompt_tokens": 666, "completion_tokens": 23, "total_tokens": 689}
+        function = Function(name="add_numbers", arguments="{}")
+        tool_call = ChatCompletionMessageToolCall(id="call_add", type="function", function=function)
+        calls = chat_completion("ignored")
+        calls.choices[0].message = reply_message(tool_calls=[tool_call])
+        calls.usage = CompletionUsage.model_validate(usage)
+        answer = chat_completion("5")
+        answer.usage = CompletionUsage.model_validate(usage)
+        self.client.messages = []
+        self.client.append_openai_response(calls)
+        self.client.append_openai_response(answer)
+        messages = required(self.client.messages, "messages")
+        self.assertEqual(messages[0][OpenAIMessageKeys.SMARTER_USAGE_KEY], usage)  # type: ignore[typeddict-item]
+        self.assertNotIn(OpenAIMessageKeys.SMARTER_USAGE_KEY, messages[1])
 
     def test_handle_completion_needs_a_response(self):
         self.client.second_iteration = None

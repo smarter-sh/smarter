@@ -7,12 +7,14 @@ marked read-only, so it waits by default, and ``echo`` is, so it doesn't.
 """
 
 import secrets
+from typing import Optional
 from unittest import mock
 
 from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
     Function,
 )
+from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
@@ -45,6 +47,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     pending_tool_calls,
     role_of,
     tool_call_id_of,
+    with_usage,
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientMCPClients
 from smarter.common.exceptions import SmarterValueError
@@ -124,13 +127,21 @@ class TestPromptConfirmations(MCPClientTestBase):
         call = ChatCompletionMessageToolCall(id=call_id, type="function", function=function)
         return call
 
-    def paused_thread(self, *tool_calls: ChatCompletionMessageToolCall) -> list[SmarterThreadMessage]:
-        """Return a thread whose last message is the LLM's request for the tool calls given, none of them answered."""
-        request = reply_message(tool_calls=list(tool_calls))
+    def paused_thread(
+        self, *tool_calls: ChatCompletionMessageToolCall, usage: Optional[CompletionUsage] = None
+    ) -> list[SmarterThreadMessage]:
+        """
+        Return a thread whose last message is the LLM's request for the tool calls given, none of them answered.
+
+        :param usage: The token counts that the request keeps, as the prompt that paused saved them, if any.
+        """
+        request: SmarterThreadMessage = assistant_message_of(reply_message(tool_calls=list(tool_calls)))
+        if usage is not None:
+            request = with_usage(request, usage)
         thread: list[SmarterThreadMessage] = [
             system_message("You are a helpful assistant."),
             user_message("Add 2 and 3, then repeat hi."),
-            assistant_message_of(request),
+            request,
         ]
         return thread
 
@@ -204,6 +215,37 @@ class TestPromptConfirmations(MCPClientTestBase):
         self.assertEqual(content_text(content_of(tool_messages[0])), "5")
         self.assertEqual(answers[0]["decision"], "allow")
         self.assertIsNone(provider.confirmation)
+
+    def charges_of_allowing(self, thread: list[SmarterThreadMessage]) -> list:
+        """Allow the call call_add that the thread waits for, and return the charges that it queues."""
+        provider = self.provider(thread)
+        provider.prompting_user_profile = self.user_profile
+        decision = PromptChatApiToolDecision(toolCallId="call_add", decision="allow")
+        target = (
+            "smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.charges.queue_create_charge"
+        )
+        with mock_mcp_server(), mock.patch(target) as queue_create_charge:
+            provider.first_iteration[_InternalKeys.REQUEST_KEY] = {}
+            provider.first_iteration[_InternalKeys.RESPONSE_KEY] = {}
+            provider.resume_tool_round(decision)
+        charged = queue_create_charge.call_args_list
+        return charged
+
+    def test_the_allowed_call_is_charged_with_the_tokens_that_chose_it(self):
+        """Test that the call that the person allows charges its MCPClient the tokens of the model call that chose it."""
+        add = self.tool_call("call_add", "add_numbers", {"a": 2, "b": 3})
+        usage = CompletionUsage(prompt_tokens=666, completion_tokens=23, total_tokens=689)
+        charged = self.charges_of_allowing(self.paused_thread(add, usage=usage))
+        self.assertEqual(len(charged), 1)
+        self.assertEqual(charged[0].args[0], self.mcpclient.record_locator)
+        self.assertEqual(charged[0].args[2:5], (666, 23, 689))
+
+    def test_an_older_thread_charges_zero_tokens(self):
+        """Test that the allowed call of a thread saved before the counts were kept is charged, with zero tokens."""
+        add = self.tool_call("call_add", "add_numbers", {"a": 2, "b": 3})
+        charged = self.charges_of_allowing(self.paused_thread(add))
+        self.assertEqual(len(charged), 1)
+        self.assertEqual(charged[0].args[2:5], (0, 0, 0))
 
     def test_deny_declines_the_call(self):
         """Test that deny tells the LLM that the user declined the call, which doesn't run."""

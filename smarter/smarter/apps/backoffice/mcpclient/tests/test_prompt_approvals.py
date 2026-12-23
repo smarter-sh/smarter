@@ -200,6 +200,7 @@ class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin):
         add = self.tool_call("call_add", "add_numbers", {"a": 2, "b": 3})
         provider = self.provider(self.paused_thread(echo, add))
         provider.prompt_cacheable = True
+        provider.prompt_tokens, provider.completion_tokens, provider.total_tokens = 666, 23, 689
         with mock_mcp_server(), mock.patch.object(SmarterHarness, "handle_tool_called"):
             answered = provider.answer_tool_calls([echo, add])
         self.assertFalse(answered)
@@ -218,6 +219,11 @@ class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin):
         self.assertEqual(request["approver_ids"], [self.admin_user.pk])
         self.assertEqual(request["arguments"], {"a": 2, "b": 3})
         self.assertIsNone(request["end_user_id"])
+        # the model call that chose the tool, whose tokens the tool's charge uses once it runs, in the worker.
+        run_context = request["run_context"]
+        self.assertEqual(run_context["prompt_tokens"], 666)
+        self.assertEqual(run_context["completion_tokens"], 23)
+        self.assertEqual(run_context["total_tokens"], 689)
         pending = pending_tool_calls(required(provider.messages, "provider.messages"))
         self.assertEqual([call["id"] for call in pending], ["call_add"])
 
@@ -226,11 +232,14 @@ class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin):
         self.llmclient_approval({"approvers": ["nobody_by_this_name"]})
         add = self.tool_call("call_add", "add_numbers", {"a": 2, "b": 3})
         provider = self.provider(self.paused_thread(add))
+        provider.prompt_cacheable = True
         with mock.patch.object(SmarterHarness, "process_tool_call") as process_tool_call:
             answered = provider.answer_tool_calls([add])
         self.assertTrue(answered)
         process_tool_call.assert_not_called()
         self.assertIsNone(provider.confirmation)
+        # the answer depends on who may approve, so it is never cached.
+        self.assertFalse(provider.prompt_cacheable)
         self.assertEqual(self.llmtool_calls("record_tool_call_approval"), [])
         tool_message = self.tool_messages(provider)[0]
         self.assertEqual(content_text(content_of(tool_message)), no_approver_text("add_numbers"))
@@ -271,6 +280,32 @@ class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin):
         tool_messages = self.tool_messages(provider)
         self.assertEqual([tool_call_id_of(message) for message in tool_messages], ["call_add", "call_echo"])
         self.assertEqual(content_text(content_of(tool_messages[0])), "5")
+
+    def test_the_allowed_call_is_charged_with_the_tokens_that_chose_it(self):
+        """Test that the call that runs in the worker charges its MCPClient the tokens of the model call that chose it."""
+        add = self.tool_call("call_add", "add_numbers", {"a": 2, "b": 3})
+        provider = self.provider(self.paused_thread(add))
+        # the worker's run charges whoever the request recorded, e.g. the person prompting in the workbench.
+        provider.prompting_user_profile = self.user_profile
+        decision = PromptChatApiToolDecision(toolCallId="call_add", decision="allow")
+        approved = ApprovalDecision(
+            tool_call_id="call_add",
+            status=ToolCallApproval.Status.APPROVED,
+            prompt_tokens=666,
+            completion_tokens=23,
+            total_tokens=689,
+        )
+        target = (
+            "smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.charges.queue_create_charge"
+        )
+        with approval_decision_context(approved), mock_mcp_server(), mock.patch(target) as queue_create_charge:
+            provider.first_iteration[_InternalKeys.REQUEST_KEY] = {}
+            provider.first_iteration[_InternalKeys.RESPONSE_KEY] = {}
+            provider.resume_tool_round(decision)
+        charged = queue_create_charge.call_args_list
+        self.assertEqual(len(charged), 1)
+        self.assertEqual(charged[0].args[0], self.mcpclient.record_locator)
+        self.assertEqual(charged[0].args[2:5], (666, 23, 689))
 
     def test_the_approver_denies_it(self):
         """Test that the LLM reads why the call didn't run: a denial with its note, a cancel or an expiry."""

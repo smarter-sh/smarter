@@ -33,6 +33,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
     ChatCompletionMessageToolCallUnion,
 )
+from openai.types.completion_usage import CompletionUsage
 from pydantic import JsonValue, ValidationError
 
 from smarter.apps.backoffice.llmtool.approvals.approvers import denied_text
@@ -54,6 +55,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys
     _InternalKeys,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
+    calling_message_usage,
     pending_tool_calls,
     tool_calls_of,
     tool_result_message,
@@ -303,6 +305,12 @@ class ConfirmationsMixin(ApprovalsMixin):
         if waiting.id != decision.toolCallId:
             raise SmarterValueError("The confirmation's toolCallId is not the tool call that waits.")
         approval_decision = self.approver_decision_for(waiting)
+        # the round's calls are charged with the tokens of the model call that chose them, which ran in an earlier
+        # request: an approver's decision carries them, and so does the message that made the calls.
+        if approval_decision is not None:
+            self.use_tokens_of(approval_decision)
+        else:
+            self.use_tokens_of_calling_message(waiting.id)
         # the user answered, so the call no longer waits, whatever the toolkit says of it.
         self.prompt_cacheable = False
         self.serialized_tool_calls = []
@@ -328,6 +336,37 @@ class ConfirmationsMixin(ApprovalsMixin):
                 rest.append(tool_call)
         answered = self.answer_tool_calls(rest)
         return answered
+
+    def use_tokens_of(self, approval_decision: ApprovalDecision) -> None:
+        """
+        Take the tokens of the model call that chose a tool that waited for an approver, for the tool's charge.
+
+        That model call ran in the request that waited, so this run, in the worker, has made none yet.
+
+        :param approval_decision: The approver's decision, with that model call's tokens, if the request kept them.
+        """
+        if approval_decision.prompt_tokens is not None:
+            self.prompt_tokens = approval_decision.prompt_tokens
+        if approval_decision.completion_tokens is not None:
+            self.completion_tokens = approval_decision.completion_tokens
+        if approval_decision.total_tokens is not None:
+            self.total_tokens = approval_decision.total_tokens
+
+    def use_tokens_of_calling_message(self, tool_call_id: str) -> None:
+        """
+        Take the tokens of the model call that made a tool call, as its message keeps them, for the round's charges.
+
+        A thread that is older than the field keeps no counts: its calls are charged zero tokens, since a charge needs
+        all three counts.
+
+        :param tool_call_id: The id of the tool call that waited.
+        """
+        usage = calling_message_usage(self.messages or [], tool_call_id)
+        if usage is None:
+            usage = CompletionUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+        self.prompt_tokens = usage.prompt_tokens
+        self.completion_tokens = usage.completion_tokens
+        self.total_tokens = usage.total_tokens
 
     def approver_decision_for(self, waiting: ChatCompletionMessageToolCall) -> Optional[ApprovalDecision]:
         """

@@ -7,8 +7,8 @@ from smarter.apps.backoffice.guardrail.services import PipelineDisposition
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
-    toolkits,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits import (
+    memories as memory_tools,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
@@ -107,7 +107,7 @@ class TestHarnessMemories(SmarterTestBase):
             self.client.handle_memories()
             self.assertIsNone(self.client.memory_toolkit)
             self.paused.return_value = False
-            with patch.object(toolkits, "TOOLS_UNSUPPORTED_MODELS", {"gpt-test"}):
+            with patch.object(memory_tools, "TOOLS_UNSUPPORTED_MODELS", {"gpt-test"}):
                 self.client.handle_memories()
             self.assertIsNone(self.client.memory_toolkit)
         self.assertEqual(offered(self.client), [])

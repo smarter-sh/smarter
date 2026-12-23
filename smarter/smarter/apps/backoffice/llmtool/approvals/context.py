@@ -50,6 +50,16 @@ class ApprovalRunContext(BaseModel):
     shows_content_choices: bool = Field(
         default=False, description="Whether the session's client can display the LLM's questions with options."
     )
+    prompt_tokens: Optional[int] = Field(
+        default=None,
+        description="The prompt tokens of the model call that chose the tool, which the call's charge uses.",
+    )
+    completion_tokens: Optional[int] = Field(
+        default=None, description="The completion tokens of the model call that chose the tool."
+    )
+    total_tokens: Optional[int] = Field(
+        default=None, description="The total tokens of the model call that chose the tool."
+    )
 
 
 @dataclass(frozen=True)
@@ -60,11 +70,18 @@ class ApprovalDecision:
     :ivar tool_call_id: The id of the tool call that waits.
     :ivar status: ``approved``, ``denied`` or ``expired``.
     :ivar reason: The approver's note, :data:`CANCELLED`, or empty.
+    :ivar prompt_tokens: The prompt tokens of the model call that chose the tool, or None if unknown. The call ran in
+        an earlier request, so the worker's run of the tool charges them.
+    :ivar completion_tokens: That model call's completion tokens, or None.
+    :ivar total_tokens: That model call's total tokens, or None.
     """
 
     tool_call_id: str
     status: str
     reason: str = ""
+    prompt_tokens: Optional[int] = None
+    completion_tokens: Optional[int] = None
+    total_tokens: Optional[int] = None
 
     @property
     def allows(self) -> bool:

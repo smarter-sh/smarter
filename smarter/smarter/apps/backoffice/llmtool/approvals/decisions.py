@@ -12,6 +12,7 @@ The prompt is charged as the one that waited would have been. Its answer joins t
 finds it. The journal gets one entry: who decided what, when, and the prompt's result.
 """
 
+from dataclasses import replace
 from http import HTTPStatus
 from typing import Optional
 
@@ -116,6 +117,13 @@ def finish_prompt(approval: ToolCallApproval, decision: ApprovalDecision) -> Sma
     if run_context.smarter_api_key_id is not None:
         smarter_api_key = SmarterAuthToken.objects.filter(pk=run_context.smarter_api_key_id).first()
     end_user = decrypted_end_user(approval, run_context)
+    # the tool's charge uses the tokens of the model call that chose it, which ran in the request that waited.
+    decision = replace(
+        decision,
+        prompt_tokens=run_context.prompt_tokens,
+        completion_tokens=run_context.completion_tokens,
+        total_tokens=run_context.total_tokens,
+    )
     with approval_decision_context(decision):
         response = send_decision(
             session=approval.prompt,

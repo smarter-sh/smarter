@@ -114,6 +114,8 @@ class ApprovalsMixin(ContentChoicesMixin):
             logger.warning("nobody may approve %s of %s, so the call didn't run", tool_name, resource_name)
             text = no_approver_text(tool_name)
             self.append_message(tool_result_message(text, tool_call_id=tool_call.id, name=function_name))
+            # the answer depends on who may approve, which the LLMClient's account may change at any time.
+            self.prompt_cacheable = False
             return False
         try:
             arguments: JsonValue = json.loads(tool_call.function.arguments or "{}")
@@ -129,6 +131,10 @@ class ApprovalsMixin(ContentChoicesMixin):
             smarter_api_key_id=smarter_api_key.pk if smarter_api_key is not None else None,
             end_user_key=end_user.key if end_user is not None else "",
             shows_content_choices=content_choices_shown(),
+            # the model call that chose the tool is charged now; the tool's own charge, once it runs, uses its tokens.
+            prompt_tokens=self.prompt_tokens,
+            completion_tokens=self.completion_tokens,
+            total_tokens=self.total_tokens,
         )
         # the end user's id is never stored in the clear.
         end_user_id = Secret.encrypt(end_user.user_id).decode() if end_user is not None else None

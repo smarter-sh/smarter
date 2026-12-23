@@ -3,7 +3,7 @@ The messages of a conversation, as they are sent to the LLM provider.
 
 A session's saved history holds more than the LLM may read: Smarter's own messages (``smarter`` and
 ``smarter_error``: notes, errors and what the guardrails did), which only the chat displays, and Smarter's own fields
-on each message (``smarter_is_new``, ``smarter_message_id``). A provider would reject either. :func:`provider_messages`
+on each message (``smarter_is_new``, ``smarter_message_id``, ``smarter_usage``). A provider would reject either. :func:`provider_messages`
 is the one place that removes them, for every request that Smarter sends, and for the request body that the workbench
 downloads. It also:
 
@@ -88,11 +88,11 @@ def provider_messages(messages: Sequence[SmarterThreadMessage]) -> list[ChatComp
     The conversation's history holds Smarter's own messages and fields, which are only displayed
     in the chat, and which an OpenAI-compatible api would reject. This is the one place that
     removes them, for every request that Smarter sends, and for the request that the workbench
-    downloads (see :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response.RequestResponseMixin.provider_request`):
+    downloads (see :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response.completion.RequestResponseMixin.provider_request`):
 
     - only the messages whose role is one of the OpenAI protocol's are kept, so the ``smarter``
       and ``smarter_error`` messages are left out.
-    - the ``smarter_is_new`` and ``smarter_message_id`` fields are removed.
+    - the ``smarter_is_new``, ``smarter_message_id`` and ``smarter_usage`` fields are removed.
     - :data:`MARKDOWN_SYSTEM_PROMPT` is added to the system prompt.
     - the oldest turns are left out of a long conversation (:data:`MAX_HISTORY_CHARACTERS`).
     - every tool call is paired with its reply.

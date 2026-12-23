@@ -185,7 +185,7 @@ Endpoints
        ``PromptChatApiProviderRequest``, the session's conversation as the request body that Smarter sends to
        the LLM provider (:doc:`ADR-044 </adr/044-reproducible-provider-requests>`). Sandbox mode's
        **Download request** button saves the latest one
-     - :py:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response.RequestResponseMixin.provider_request`
+     - :py:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response.completion.RequestResponseMixin.provider_request`
    * - Server logs, workbench only
      - The ``smarter-log-stream-url`` that Django passes the workbench
      - ``smarter.apps.backoffice.dashboard.views.terminal_emulator.api.streams.stream_user_logs``

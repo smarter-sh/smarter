@@ -67,7 +67,7 @@ class LocalAnswersMixin(PreparePromptMixin):
         Answer the prompt with a response that the LLM didn't write: a cached one, or a guardrail's or a budget's.
 
         It is the prompt's final response. After rounds of tool calls, e.g. when the LLM checked out an Interview's cart,
-        it replaces the last round's response, which :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response.RequestResponseMixin.handle_completion` would otherwise return: the LLM's tool
+        it replaces the last round's response, which :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response.completion.RequestResponseMixin.handle_completion` would otherwise return: the LLM's tool
         calls, with no text.
 
         :param response: The response.

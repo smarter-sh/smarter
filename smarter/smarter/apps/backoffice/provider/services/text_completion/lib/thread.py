@@ -12,11 +12,13 @@ Python SDK, and are re-exported here:
   :class:`~smarter_types.messages.SmarterErrorMessageParam`, built by :func:`note_message`.
 - the ``name`` of a tool message, the tool that Smarter Chat displays:
   :class:`~smarter_types.messages.SmarterToolMessageParam`.
-- two bookkeeping fields, which only this module reads or writes, and which
+- three bookkeeping fields, which only this module reads or writes, and which
   :func:`without_bookkeeping` removes: ``smarter_is_new``, on every message, which says whether the
-  message was added by the current prompt (:func:`is_new`, :func:`marked`), and
+  message was added by the current prompt (:func:`is_new`, :func:`marked`),
   ``smarter_message_id``, on each of the LLM's messages, which names it in a person's feedback
-  (:func:`message_id_of`, :func:`identified`).
+  (:func:`message_id_of`, :func:`identified`), and ``smarter_usage``, on each of the LLM's messages
+  that calls tools, the token counts of the model call that wrote it, with which a call that waited
+  for the person is charged in the request that runs it (:func:`with_usage`, :func:`calling_message_usage`).
 
 :func:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.messages.provider_messages`
 turns a thread into the messages that are sent to an LLM provider.
@@ -36,6 +38,7 @@ from openai.types.chat.chat_completion_message_function_tool_call import Functio
 from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
 )
+from openai.types.completion_usage import CompletionUsage
 from smarter_types.messages import (
     SmarterErrorMessageParam,
     SmarterNoteMessageParam,
@@ -371,6 +374,51 @@ def calling_message_id(messages: list[SmarterThreadMessage], tool_call_id: str) 
     return ""
 
 
+def with_usage(message: SmarterThreadMessage, usage: CompletionUsage) -> SmarterThreadMessage:
+    """
+    Return a copy of one of the LLM's messages with the token counts of the model call that wrote it.
+
+    The field holds exactly three counts, as the provider reported them::
+
+        {"prompt_tokens": 666, "completion_tokens": 23, "total_tokens": 689}
+
+    :param message: The message.
+    :param usage: The model call's usage, from its response.
+    :returns: The copy.
+    """
+    counts = {
+        "prompt_tokens": usage.prompt_tokens,
+        "completion_tokens": usage.completion_tokens,
+        "total_tokens": usage.total_tokens,
+    }
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_USAGE_KEY] = counts
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def calling_message_usage(messages: list[SmarterThreadMessage], tool_call_id: str) -> Optional[CompletionUsage]:
+    """
+    Return the token counts of the model call that made a tool call, as :func:`with_usage` kept them.
+
+    :param messages: The thread.
+    :param tool_call_id: The tool call's id.
+    :returns: The counts, or None if no message made the call, or the message has none, e.g. a session's
+        thread that is older than the field.
+    """
+    for message in reversed(messages):
+        for tool_call in tool_calls_of(message):
+            if tool_call[OpenAIMessageKeys.TOOL_CALL_ID_KEY] != tool_call_id:
+                continue
+            fields = cast(Mapping[str, object], message)
+            counts = fields.get(OpenAIMessageKeys.SMARTER_USAGE_KEY)
+            if not isinstance(counts, Mapping):
+                return None
+            usage = CompletionUsage.model_validate(counts)
+            return usage
+    return None
+
+
 def without_bookkeeping(message: SmarterThreadMessage) -> SmarterThreadMessage:
     """
     Return a copy of a message without Smarter's bookkeeping fields, as an LLM provider expects it.
@@ -381,6 +429,7 @@ def without_bookkeeping(message: SmarterThreadMessage) -> SmarterThreadMessage:
     fields = dict(cast(Mapping[str, object], message))
     fields.pop(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, None)
     fields.pop(OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY, None)
+    fields.pop(OpenAIMessageKeys.SMARTER_USAGE_KEY, None)
     copy = cast(SmarterThreadMessage, fields)
     return copy
 
@@ -391,6 +440,7 @@ __all__ = [
     "SmarterThreadMessage",
     "SmarterToolMessageParam",
     "calling_message_id",
+    "calling_message_usage",
     "content_of",
     "identified",
     "is_new",
@@ -408,5 +458,6 @@ __all__ = [
     "with_tool_call",
     "with_tool_calls",
     "with_content",
+    "with_usage",
     "without_bookkeeping",
 ]

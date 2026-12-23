@@ -3,11 +3,21 @@
 from unittest import TestCase
 
 import smarter_types.messages
+from openai.types.chat.chat_completion_message_tool_call import (
+    ChatCompletionMessageToolCall,
+    Function,
+)
+from openai.types.completion_usage import CompletionUsage
 
 from smarter.apps.backoffice.provider.services.text_completion.lib import thread
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import assistant_message, user_message
+from smarter.lib.openai.messages import (
+    assistant_message,
+    assistant_message_of,
+    reply_message,
+    user_message,
+)
 
 
 class TestThreadTypes(TestCase):
@@ -70,3 +80,31 @@ class TestMessageIds(TestCase):
     def test_the_llm_never_sees_it(self):
         message = thread.marked(thread.identified(assistant_message("hello")), True)
         self.assertEqual(thread.without_bookkeeping(message), assistant_message("hello"))
+
+
+class TestUsage(TestCase):
+    """Test the token counts that an assistant message that calls tools keeps, for a call that runs later."""
+
+    def calling_message(self):
+        """Return the LLM's message that calls one tool, with the id call_add."""
+        function = Function(name="add_numbers", arguments="{}")
+        tool_call = ChatCompletionMessageToolCall(id="call_add", type="function", function=function)
+        message = assistant_message_of(reply_message(tool_calls=[tool_call]))
+        return message
+
+    def test_the_message_that_made_the_call_has_its_counts(self):
+        usage = CompletionUsage(prompt_tokens=666, completion_tokens=23, total_tokens=689)
+        message = thread.with_usage(self.calling_message(), usage)
+        messages = [user_message("add 2 and 3"), message]
+        self.assertEqual(thread.calling_message_usage(messages, "call_add"), usage)
+        self.assertIsNone(thread.calling_message_usage(messages, "call_other"))
+
+    def test_an_older_thread_has_none(self):
+        messages = [user_message("add 2 and 3"), self.calling_message()]
+        self.assertIsNone(thread.calling_message_usage(messages, "call_add"))
+
+    def test_the_llm_never_sees_them(self):
+        usage = CompletionUsage(prompt_tokens=1, completion_tokens=2, total_tokens=3)
+        message = self.calling_message()
+        counted = thread.with_usage(message, usage)
+        self.assertEqual(thread.without_bookkeeping(counted), message)
