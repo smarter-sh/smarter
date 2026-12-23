@@ -14,6 +14,11 @@ person's prompt, without an api key or an http request. The doodle and the orche
 - :func:`send_message` sends one message in a session, which keeps the conversation.
 - :func:`prompt_in_process` sends one message in a new session.
 
+Both ways, and the chat api's own view, run the prompt inside :func:`prompt_context`, which tells the LLM's tools
+who is chatting, in which session, and what the session's client can display. A prompt that waited for an approver is
+finished by :func:`send_decision`, in a Celery worker, with the context that its request recorded. See
+:mod:`smarter.apps.backoffice.llmtool.approvals`.
+
 **Through the chat api**, as any client does, which tests the api itself. ``verify_stackademy``
 does this.
 
@@ -27,23 +32,36 @@ JSON object in it, for an LLMClient that is asked to answer in JSON.
 from collections.abc import Generator
 from contextlib import contextmanager
 from http import HTTPStatus
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from pydantic import ValidationError
 from rest_framework.test import APIClient
 
+from smarter.apps.backoffice.llmtool.chat_session import chat_session_context
+from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.backoffice.mcpserver.services.acting_user import acting_user
+from smarter.apps.backoffice.prompt.content_choices import content_choices_context
 from smarter.apps.backoffice.prompt.contract.builders import prompt_result_v2
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiMessage,
     PromptChatApiPromptRequest,
     PromptChatApiPromptResponse,
     PromptChatApiPromptResult,
+    PromptChatApiToolDecision,
 )
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.visitor.memories import (
+    load_visitor_memories,
+    visitor_memories_context,
+)
+from smarter.apps.backoffice.visitor.personalization import (
+    load_visitor_profile,
+    visitor_profile_context,
+)
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.journal.context import journal_resource
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 from smarter.common.utils import hash_factory
@@ -54,6 +72,9 @@ from smarter.lib.typing import SmarterDictType
 
 from .exceptions import SmarterLLMClientException
 from .models import LLMClient, LLMClientPlugin
+
+if TYPE_CHECKING:
+    from smarter.apps.backoffice.llmtool.approvals.context import ApprovalDecision
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -67,6 +88,56 @@ PLATFORM_IP_ADDRESS = "127.0.0.1"
 
 class SmarterLLMClientPromptError(SmarterLLMClientException):
     """A prompt to an LLMClient failed, or its response wasn't a valid prompt response."""
+
+
+@contextmanager
+def prompt_context(
+    session: Prompt,
+    acting: Optional[object] = None,
+    end_user: Optional[EndUser] = None,
+    shows_content_choices: bool = False,
+) -> Generator[None]:
+    """
+    Run a prompt of a session, for the length of the block, with what its LLM's tools learn about it.
+
+    The chat api's view, the platform's own prompts and the worker that finishes a prompt that waited for an approver
+    all run their prompts inside it, so that each prompt's tools see the same things:
+
+    - who sent it, whom the MCP servers learn of (:func:`~smarter.apps.backoffice.mcpserver.services.acting_user.acting_user`);
+    - the chat's signed-in end user, if any (:func:`~smarter.apps.backoffice.llmtool.end_user.end_user_context`);
+    - the session, e.g. to record the files that a tool showed in it (:func:`~smarter.apps.backoffice.llmtool.chat_session.chat_session_context`);
+    - the visitor's profile and the facts that the LLMClient remembers about them, if it keeps them
+      (:mod:`smarter.apps.backoffice.visitor.personalization`, :mod:`smarter.apps.backoffice.visitor.memories`);
+    - whether the session's client can display the LLM's questions with options
+      (:func:`~smarter.apps.backoffice.prompt.content_choices.content_choices_context`).
+
+    Its charges and journal entry name the session's LLMClient (:func:`~smarter.apps.core.journal.context.journal_resource`).
+
+    .. code-block:: python
+
+        with prompt_context(session, acting=request.user, end_user=end_user):
+            response = handler(llmclient.user_profile, session, data, plugins=plugins)
+
+    :param session: The session.
+    :param acting: The user who sent the prompt, or None for nobody in particular.
+    :param end_user: The chat's signed-in end user, or None for an anonymous session.
+    :param shows_content_choices: Whether the session's client can display the LLM's questions.
+    :yields: Nothing.
+    """
+    llmclient = session.llmclient
+    locator = llmclient.record_locator if llmclient is not None else ""
+    visitor_profile = load_visitor_profile(session)
+    visitor_memories = load_visitor_memories(session)
+    with (
+        journal_resource(locator),
+        acting_user(acting),
+        end_user_context(end_user),
+        chat_session_context(session.pk),
+        visitor_profile_context(visitor_profile),
+        visitor_memories_context(visitor_memories),
+        content_choices_context(shows_content_choices),
+    ):
+        yield
 
 
 def new_session(llmclient: LLMClient, url: str, user_agent: str) -> Prompt:
@@ -127,7 +198,7 @@ def send_message(session: Prompt, message: str, acting: Optional[User] = None) -
     )
     data = request.model_dump(exclude_none=True)
     try:
-        with acting_user(acting):
+        with prompt_context(session, acting=acting):
             response = handler(llmclient.user_profile, session, data, plugins=plugins)
     # pylint: disable=broad-except
     except Exception as e:
@@ -139,6 +210,65 @@ def send_message(session: Prompt, message: str, acting: Optional[User] = None) -
         raise SmarterLLMClientPromptError(description)
     retval = PromptChatApiPromptResult.model_validate(result)
     return retval
+
+
+def send_decision(
+    session: Prompt,
+    decision: "ApprovalDecision",
+    acting: Optional[User] = None,
+    end_user: Optional[EndUser] = None,
+    shows_content_choices: bool = False,
+    prompting_user_profile: Optional[UserProfile] = None,
+    smarter_api_key: Optional[SmarterAuthToken] = None,
+) -> SmarterDictType:
+    """
+    Finish a session's prompt that waited for an approver, in-process, with the request's decision.
+
+    It sends the session's next prompt as the person's own client would answer a confirmation: no message, and the
+    decision, which runs the call or tells the LLM why it didn't. It is charged as the prompt that waited would have
+    been: to ``prompting_user_profile`` in the workbench, or the LLMClient's owner, and to ``smarter_api_key``. See
+    :func:`smarter.apps.backoffice.llmtool.approvals.decisions.finish_prompt`, which calls it inside the decision's
+    context.
+
+    :param session: The session whose prompt waits.
+    :param decision: The request's decision.
+    :param acting: The user who was chatting, or None for an anonymous visitor.
+    :param end_user: The chat's signed-in end user, or None.
+    :param shows_content_choices: Whether the session's client can display the LLM's questions.
+    :param prompting_user_profile: The profile of the person who prompted from the workbench, or None.
+    :param smarter_api_key: The Smarter API key that authenticated the prompt, or None.
+    :returns: The harness's response, as the chat api's view receives it.
+    :raises SmarterLLMClientPromptError: If the prompt failed, e.g. because the call no longer waits in the thread.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.backoffice.prompt.experiments import session_settings
+    from smarter.apps.backoffice.provider.services.text_completion.providers import (
+        smarter_compatible_client,
+    )
+
+    llmclient = session.llmclient
+    settings = session_settings(session)
+    handler = smarter_compatible_client.get_smarter_harness(request=None, provider_name=settings.provider)
+    plugins = LLMClientPlugin.plugins(llmclient=llmclient)
+    answer = "allow" if decision.allows else "deny"
+    confirmation = PromptChatApiToolDecision(toolCallId=decision.tool_call_id, decision=answer)
+    request = PromptChatApiPromptRequest(session_key=session.session_key, messages=[], confirmation=confirmation)
+    data = request.model_dump(exclude_none=True)
+    with prompt_context(session, acting=acting, end_user=end_user, shows_content_choices=shows_content_choices):
+        response = handler(
+            llmclient.user_profile,
+            session,
+            data,
+            plugins=plugins,
+            prompting_user_profile=prompting_user_profile,
+            smarter_api_key=smarter_api_key,
+        )
+    if not isinstance(response, dict):
+        raise SmarterLLMClientPromptError(f"LLMClient {llmclient.name} returned a {type(response).__name__}.")
+    status = response.get("statusCode")
+    if status != HTTPStatus.OK:
+        raise SmarterLLMClientPromptError(f"LLMClient {llmclient.name} answered the decision with status {status}.")
+    return response
 
 
 def prompt_in_process(llmclient: LLMClient, message: str, url: str, user_agent: str) -> PromptChatApiPromptResult:
@@ -291,8 +421,10 @@ __all__ = [
     "assistant_text",
     "extract_json_object",
     "new_session",
+    "prompt_context",
     "prompt_in_process",
     "prompt_llmclient",
+    "send_decision",
     "send_message",
     "single_use_api_key",
     "smarter_llmclient",

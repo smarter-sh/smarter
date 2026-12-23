@@ -1,11 +1,12 @@
 """
-Ask the user to allow or deny an MCP tool call before it runs.
+Ask the user to allow or deny a tool call before it runs.
 
-An MCPClient's ``requireConfirmation`` patterns, and its ``confirmDestructive`` flag, say which of
-its tools wait for the user (see :func:`smarter.apps.backoffice.mcpclient.toolkit.needs_confirmation`). When
-the LLM calls one, the harness answers the calls before it, then pauses: the prompt's response
-carries the call in its ``confirmation``, and the conversation's thread is saved with the call
-unanswered.
+The toolkit that offers a tool says whether its calls wait for the user
+(:meth:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit.waits_for`), e.g. an MCPClient's
+``requireConfirmation`` patterns and its ``confirmDestructive`` flag (see
+:func:`smarter.apps.backoffice.mcpclient.toolkit.needs_confirmation`). When the LLM calls one, the harness answers the
+calls before it, then pauses: the prompt's response carries the call in its ``confirmation``, and the conversation's
+thread is saved with the call unanswered.
 
 The session's next prompt answers it. A prompt with a ``confirmation`` decision (see
 :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiToolDecision`) runs the call, or tells
@@ -20,6 +21,10 @@ the prompt.
 Before a call can wait, the LLMClient's ``arguments`` Guardrails screen it
 (:meth:`ConfirmationsMixin.screen_tool_call`), so that the user is never asked to allow a call that a
 Guardrail blocks, and sees a redacted call's arguments as they will be sent.
+
+A call may wait for one of the LLMClient's approvers instead of the user
+(:class:`~.approvals.ApprovalsMixin`). It pauses the same way, but only the approver's decision, which a
+worker sends, may run it: the user's own allow is refused, and their deny cancels the request.
 """
 
 from typing import Optional
@@ -30,6 +35,12 @@ from openai.types.chat.chat_completion_message_tool_call import (
 )
 from pydantic import JsonValue, ValidationError
 
+from smarter.apps.backoffice.llmtool.approvals.approvers import denied_text
+from smarter.apps.backoffice.llmtool.approvals.context import (
+    ApprovalDecision,
+    current_approval_decision,
+)
+from smarter.apps.backoffice.llmtool.toolkit import ToolWait
 from smarter.apps.backoffice.prompt.content_choices import SKIPPED_TEXT
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiToolConfirmation,
@@ -56,12 +67,10 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
 
+from .approvals import ApprovalsMixin
 from .const import (
     BLOCKED_TOOL_CALL_PLACEHOLDER,
     should_log,
-)
-from .content_choices import (
-    ContentChoicesMixin,
 )
 
 base_logger = logging.getSmarterLogger(__name__)
@@ -82,9 +91,9 @@ def declined_text(tool_name: str) -> str:
     return text
 
 
-class ConfirmationsMixin(ContentChoicesMixin):
+class ConfirmationsMixin(ApprovalsMixin):
     """
-    Pause a prompt before an MCP tool call that the user must allow, and continue it with the user's answer.
+    Pause a prompt before a tool call that the user or an approver must allow, and continue it with the answer.
 
     See the module's docstring.
     """
@@ -115,18 +124,15 @@ class ConfirmationsMixin(ContentChoicesMixin):
         Return whether a call of the function waits for the user to allow it.
 
         :param function_name: The function that the LLM called.
-        :returns: True for an MCP tool whose MCPClient requires confirmation.
+        :returns: True for a tool whose toolkit says that the user must allow each call, e.g. an MCP tool whose
+            MCPClient requires confirmation, unless an approver must allow it instead.
         """
-        if self.mcp_toolkit is None:
-            return False
-        function = self.mcp_toolkit.functions.get(function_name)
-        if function is None:
-            return False
-        return function.confirm
+        waits_for = self.tool_waits_for(function_name)
+        return waits_for == ToolWait.USER
 
     def answer_tool_calls(self, tool_calls: list[ChatCompletionMessageToolCallUnion]) -> bool:
         """
-        Answer a tool round's calls in order, until one that waits for the user.
+        Answer a tool round's calls in order, until one that waits for the user or an approver.
 
         The LLM's questions come last, whatever their order, so that nothing else waits behind one. See
         :class:`~.content_choices.ContentChoicesMixin`.
@@ -145,7 +151,14 @@ class ConfirmationsMixin(ContentChoicesMixin):
                     # a guardrail blocked it, and the LLM was told so.
                     continue
                 tool_call = screened
-                if self.waits_for_user(tool_call.function.name):
+                waits_for = self.tool_waits_for(tool_call.function.name)
+                if waits_for == ToolWait.APPROVER:
+                    paused = self.pause_for_approval(tool_call)
+                    if paused:
+                        return False
+                    # nobody may approve it, and the LLM was told so.
+                    continue
+                if waits_for == ToolWait.USER:
                     self.pause_for_confirmation(tool_call)
                     return False
             self.process_tool_call(tool_call)
@@ -209,11 +222,9 @@ class ConfirmationsMixin(ContentChoicesMixin):
         :param tool_call: The call that waits.
         """
         function_name = tool_call.function.name
-        mcp_toolkit = self.mcp_toolkit
-        if mcp_toolkit is None:
-            raise SmarterValueError(f"{self.formatted_class_name}: only an MCP tool call can wait. This is a bug.")
-        function = mcp_toolkit.functions[function_name]
-        tool_name = function.tool_name or function_name
+        dispatcher = self.tool_dispatcher()
+        tool_name = dispatcher.display_name(function_name)
+        resource_name = dispatcher.resource_name(function_name) or tool_name
         try:
             arguments: JsonValue = json.loads(tool_call.function.arguments or "{}")
         except json.JSONDecodeError:
@@ -221,34 +232,37 @@ class ConfirmationsMixin(ContentChoicesMixin):
             arguments = tool_call.function.arguments
         self.confirmation = PromptChatApiToolConfirmation(
             toolCallId=tool_call.id,
-            server=function.mcpclient.name,
+            server=resource_name,
             tool=tool_name,
             arguments=arguments,
         )
         # an answer that waits for the user is never cached.
         self.prompt_cacheable = False
         self.append_note(
-            f"Waiting for you to allow {tool_name} of the {function.mcpclient.name} MCP server to run. "
-            "Send a new message to decline it."
+            f"Waiting for you to allow {tool_name} of {resource_name} to run. Send a new message to decline it."
         )
         llm_tool_confirmation_requested.send(
             sender=self.harness,
             prompt=self.prompt,
             tool_call_id=tool_call.id,
-            server=function.mcpclient.name,
+            server=resource_name,
             tool=tool_name,
         )
 
-    def decline_tool_call(self, tool_call_id: str, function_name: str, decision: str) -> None:
+    def decline_tool_call(
+        self, tool_call_id: str, function_name: str, decision: str, text: Optional[str] = None
+    ) -> None:
         """
-        Tell the LLM that the user declined a tool call, which didn't run.
+        Tell the LLM that the user, or an approver, declined a tool call, which didn't run.
 
         :param tool_call_id: The id of the call.
         :param function_name: The function that the LLM called.
         :param decision: ``deny``, or :data:`DECLINED` for a call that the user answered with a new message.
+        :param text: What the LLM is told, or None for the user's own decline.
         """
         tool_name = self.tool_display_name(function_name)
-        text = SKIPPED_TEXT if self.is_question(function_name) else declined_text(tool_name)
+        if text is None:
+            text = SKIPPED_TEXT if self.is_question(function_name) else declined_text(tool_name)
         self.append_message(tool_result_message(text, tool_call_id=tool_call_id, name=function_name))
         llm_tool_confirmation_answered.send(
             sender=self.harness,
@@ -288,6 +302,7 @@ class ConfirmationsMixin(ContentChoicesMixin):
         waiting = confirmable[0]
         if waiting.id != decision.toolCallId:
             raise SmarterValueError("The confirmation's toolCallId is not the tool call that waits.")
+        approval_decision = self.approver_decision_for(waiting)
         # the user answered, so the call no longer waits, whatever the toolkit says of it.
         self.prompt_cacheable = False
         self.serialized_tool_calls = []
@@ -301,6 +316,10 @@ class ConfirmationsMixin(ContentChoicesMixin):
                 decision=decision.decision,
             )
             self.process_tool_call(waiting)
+        elif approval_decision is not None:
+            tool_name = self.tool_display_name(waiting.function.name)
+            text = denied_text(tool_name, approval_decision)
+            self.decline_tool_call(waiting.id, waiting.function.name, decision.decision, text)
         else:
             self.decline_tool_call(waiting.id, waiting.function.name, decision.decision)
         rest: list[ChatCompletionMessageToolCallUnion] = []
@@ -309,6 +328,25 @@ class ConfirmationsMixin(ContentChoicesMixin):
                 rest.append(tool_call)
         answered = self.answer_tool_calls(rest)
         return answered
+
+    def approver_decision_for(self, waiting: ChatCompletionMessageToolCall) -> Optional[ApprovalDecision]:
+        """
+        Return the approver's decision of a tool call that waits, which only the worker that finishes the prompt holds.
+
+        A call that waits for an approver may be answered only with the decision of its own request. A call that waits
+        for the user has no such decision.
+
+        :param waiting: The call that waits.
+        :returns: The approver's decision, or None for a call that waits for the user.
+        :raises SmarterValueError: If the call waits for an approver, and the decision is not its request's.
+        """
+        approval_decision = current_approval_decision()
+        waits_for_approver = self.tool_waits_for(waiting.function.name) == ToolWait.APPROVER
+        if approval_decision is None and not waits_for_approver:
+            return None
+        if approval_decision is None or approval_decision.tool_call_id != waiting.id:
+            raise SmarterValueError("An approver decides this tool call.")
+        return approval_decision
 
 
 __all__ = ["ConfirmationsMixin", "DECLINED", "declined_text"]

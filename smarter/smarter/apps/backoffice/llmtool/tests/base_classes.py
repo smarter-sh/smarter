@@ -4,8 +4,12 @@
 
 import copy
 import os
-from typing import Optional
+import secrets
+from datetime import timedelta
+from typing import TYPE_CHECKING, Optional
 from unittest.mock import MagicMock
+
+from django.utils import timezone
 
 from smarter.apps.backoffice.connection.manifest.models.common.connection.model import (
     SAMConnectionCommon,
@@ -16,10 +20,11 @@ from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.model import 
 from smarter.apps.backoffice.llmtool.manifest.models.static_plugin.model import (
     SAMStaticPlugin,
 )
-from smarter.apps.backoffice.llmtool.models import PluginMeta
+from smarter.apps.backoffice.llmtool.models import PluginMeta, ToolCallApproval
 from smarter.apps.backoffice.llmtool.plugin.static import StaticPlugin
 from smarter.apps.backoffice.llmtool.tasks import queue
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.journal.tests.base_classes import TestJournalQueuedTasksMixin
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json, logging
@@ -28,6 +33,10 @@ from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
+
+if TYPE_CHECKING:
+    from smarter.apps.backoffice.prompt.models import Prompt
+    from smarter.apps.frontoffice.llmclient.models import LLMClient
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 DATA_PATH = os.path.join(HERE, "data")
@@ -276,3 +285,92 @@ class PluginAppTestBase(TestAccountMixin):
         if user_profile is not None:
             qs = qs.filter(user_profile=user_profile)
         qs.delete()
+
+
+class ApprovalsTestBase(TestAccountMixin, TestJournalQueuedTasksMixin, TestLLMToolQueuedTasksMixin):
+    """
+    Base class of the tests of the approvals package: an LLMClient of the test account, and a chat session of it.
+
+    The account's admin user is the LLMClient's approver, by default. Every request for approval of the session is
+    deleted after each test, and nothing that a test queues reaches a worker: neither the app's tasks nor the journal's.
+    """
+
+    llmclient: "LLMClient"
+    prompt: "Prompt"
+
+    @classmethod
+    def setUpClass(cls):
+        # imported here: the llmclient and prompt apps import this app.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.prompt.models import Prompt
+        from smarter.apps.frontoffice.llmclient.models import LLMClient
+
+        super().setUpClass()
+        cls.llmclient = LLMClient.objects.create(
+            name=f"test_approvals_{cls.hash_suffix}",
+            user_profile=cls.user_profile,
+            description="Test LLMClient for tool call approvals",
+            version="1.0.0",
+            deployed=False,
+            app_name="Smarter",
+        )
+        cls.prompt = Prompt.objects.create(
+            session_key=secrets.token_hex(32),
+            user_profile=cls.user_profile,
+            llmclient=cls.llmclient,
+            ip_address="192.1.1.1",
+            user_agent="unit test",
+            url="https://www.test.com",
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            ToolCallApproval.objects.filter(prompt=cls.prompt).delete()
+            cls.prompt.delete()
+            cls.llmclient.delete()
+        finally:
+            super().tearDownClass()
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(ToolCallApproval.objects.filter(prompt=self.prompt).delete)
+
+    def set_approval(self, approval: Optional[SmarterDictType]) -> None:
+        """
+        Set the LLMClient's ``spec.config.approval``, for this test only.
+
+        :param approval: The settings, or None for the defaults.
+        """
+        type(self.llmclient).objects.filter(pk=self.llmclient.pk).update(approval=approval)
+        self.llmclient.refresh_from_db()
+        self.addCleanup(self.reset_approval)
+
+    def reset_approval(self) -> None:
+        """Give the LLMClient the default approval settings again, in the database and in memory."""
+        type(self.llmclient).objects.filter(pk=self.llmclient.pk).update(approval=None)
+        self.llmclient.refresh_from_db()
+
+    def pending_approval(self, tool_call_id: str = "call_1", **fields) -> ToolCallApproval:
+        """
+        Create a request for approval that waits, decided by the admin user.
+
+        :param tool_call_id: The tool call's id.
+        :param fields: Fields to set instead of the defaults.
+        :returns: The request.
+        """
+        values: SmarterDictType = {
+            "prompt": self.prompt,
+            "account": self.account,
+            "tool_call_id": tool_call_id,
+            "function_name": "send_email",
+            "tool_name": "send_email",
+            "resource_name": "mail",
+            "arguments": {"to": "someone"},
+            "requested_by": self.non_admin_user,
+            "expires_at": timezone.now() + timedelta(hours=1),
+        }
+        values.update(fields)
+        approval = ToolCallApproval.objects.create(**values)
+        approval.approvers.set([self.admin_user])
+        return approval

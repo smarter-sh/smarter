@@ -108,6 +108,7 @@ class TestApiCliV1ChatConfig(ApiV1CliTestBase):
         self.assertEqual(
             set(data["history"]),
             {
+                "approval",
                 "chat_history",
                 "feedback",
                 "content_choices",

@@ -168,6 +168,12 @@ class MCPClient(MetaDataWithOwnershipModel):
         null=True,
         help_text="Glob patterns of the tools that run only after the user allows each call.",
     )
+    require_approval = models.JSONField(
+        default=list,
+        blank=True,
+        null=True,
+        help_text="Glob patterns of the tools whose every call waits for an approver of the LLMClient's account.",
+    )
     confirm_destructive = models.BooleanField(
         default=True,
         help_text=(

@@ -11,10 +11,15 @@ from smarter.apps.core.account.models import (
 )
 from smarter.apps.core.account.utils import is_platform_staff
 from smarter.apps.core.secret.models import Secret
+from smarter.lib import json
 
 from .hosts import LLMClientHosts
 
 if TYPE_CHECKING:
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
+        SAMLLMClientSpecConfigApproval,
+    )
+
     from . import LLMClient
 
 
@@ -59,6 +64,29 @@ class LLMClientAccess(LLMClientHosts):
     #: The audience that the users' tokens must name.
     #: Example: "my-application"
     authentication_audience = models.CharField(max_length=255, default="", blank=True)
+
+    #: The tool calls that an approver must allow before they run, and who approves them: the manifest's
+    #: ``spec.config.approval`` as JSON, or null for the defaults. Read it with :meth:`approval_settings`. See
+    #: :mod:`smarter.apps.backoffice.llmtool.approvals`.
+    approval = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
+
+    def approval_settings(self) -> "SAMLLMClientSpecConfigApproval":
+        """
+        Return the LLMClient's approval settings, as the manifest's model.
+
+        :returns: The settings, or the defaults, for an LLMClient whose manifest has none: no tools of its own, the
+            account's admins, and requests that expire after a day.
+        """
+        # imported here, so that loading the models doesn't load the manifest's package.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
+            SAMLLMClientSpecConfigApproval,
+        )
+
+        if not self.approval:
+            return SAMLLMClientSpecConfigApproval()
+        settings = SAMLLMClientSpecConfigApproval.model_validate(self.approval)
+        return settings
 
     @classmethod
     def restrict_readable(

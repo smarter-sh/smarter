@@ -310,6 +310,7 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
         custom_domains=links.get("custom_domains"),
         extensions=links.get("extensions"),
         plugins=links.get("plugins"),
+        approvals=links.get("approvals"),
         mcpclients=links.get("mcpclients"),
         connections=links.get("connections"),
         vectorsearches=links.get("vectorsearches"),

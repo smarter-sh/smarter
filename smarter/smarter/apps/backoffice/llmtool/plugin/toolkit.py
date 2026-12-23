@@ -12,7 +12,7 @@ from typing import Optional
 from smarter.apps.backoffice.llmtool.manifest.controller import PluginController
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.serializers import PluginMetaSerializer
-from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, ToolWait
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -83,6 +83,27 @@ class PluginToolkit(AccountMixin):
         if plugin_meta is None or not plugin_meta.name:
             return function_name
         return plugin_meta.name
+
+    def resource_name(self, function_name: str) -> Optional[str]:
+        """
+        Return the name of the plugin that offers a function.
+
+        :param function_name: The function that the LLM called.
+        :returns: The plugin's name, or None if the plugin can't be found.
+        """
+        plugin_meta = self.plugin_meta_for(function_name)
+        if plugin_meta is None:
+            return None
+        return plugin_meta.name
+
+    def waits_for(self, function_name: str) -> ToolWait:
+        """
+        Return who must agree to a call before it runs: nobody, for a plugin's.
+
+        :param function_name: The function that the LLM called.
+        :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
+        """
+        return ToolWait.NONE
 
     def budget_resource(self, function_name: str) -> Optional[str]:
         """

@@ -19,6 +19,9 @@ from smarter.lib.manifest.system_role import (
 from smarter.lib.openai.enum import OpenAIReasoningEffort
 from smarter.lib.openai.model_capabilities import llmclient_settings_errors
 
+from .approval import (
+    SAMLLMClientSpecConfigApproval,
+)
 from .authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
@@ -296,6 +299,14 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             f"{class_identifier}.memory[object]. Optional. Facts that a visitor tells the LLMClient, which it "
             "remembers in their later chat sessions. Only visitors whose page says that they agreed to it are "
             "remembered. Without it, Smarter remembers nothing between chat sessions."
+        ),
+    )
+    approval: Optional[SAMLLMClientSpecConfigApproval] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.approval[object]. Optional. Tool calls that an approver of the account must allow "
+            "before they run, and who the approvers are. The prompt waits for the decision, and finishes when it "
+            "comes. Without it, the account's admins approve the calls that the tools' own resources require them to."
         ),
     )
 

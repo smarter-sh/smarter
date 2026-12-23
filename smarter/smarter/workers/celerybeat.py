@@ -131,6 +131,12 @@ app.conf.beat_schedule = {
         "schedule": timedelta(minutes=5),
         "options": OPERATIONAL,
     },
+    # a request for approval of a tool call that nobody decided in time is denied, and its prompt finishes.
+    "expire-tool-call-approvals": {
+        "task": "smarter.apps.llmtool.tasks.expire_tool_call_approvals",
+        "schedule": timedelta(minutes=5),
+        "options": OPERATIONAL,
+    },
     "check-extension-updates": {
         "task": "smarter.apps.llmtool.tasks.check_extension_updates",
         "schedule": timedelta(days=1),

@@ -1448,6 +1448,18 @@
       "additionalProperties": false,
       "description": "The chat session's history, in version 2.\n\nOnly ``chat_history`` is public. ``prompt_tool_call_history`` is in the complete configuration with\n``?verbose=true``, and the other histories are returned only to the cli.",
       "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiToolConfirmation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tool call that waits for one of the LLMClient's approvers, if one does. The chat accepts no new message until it is decided, and may cancel it, which denies it."
+        },
         "chat_history": {
           "description": "The session's messages, which restore the chat thread.",
           "items": {
@@ -1553,6 +1565,18 @@
       "deprecated": true,
       "description": "The chat session's history, in version 1.",
       "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiToolConfirmation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tool call that waits for one of the LLMClient's approvers, if one does. The chat accepts no new message until it is decided, and may cancel it, which denies it."
+        },
         "chat_history": {
           "description": "The session's messages, which restore the chat thread.",
           "items": {
@@ -4216,26 +4240,50 @@
     },
     "PromptChatApiToolConfirmation": {
       "additionalProperties": true,
-      "description": "A tool call that waits for the user to allow or deny it, before it runs.\n\nAn MCPClient's ``requireConfirmation`` and ``confirmDestructive`` say which of its tools wait.\nThe client answers with :class:`PromptChatApiToolDecision`, in the session's next prompt.",
+      "description": "A tool call that waits to be allowed or denied, before it runs.\n\nThe resource that offers a tool says whether its calls wait, e.g. an MCPClient's ``requireConfirmation``,\n``confirmDestructive`` and ``requireApproval``, and an LLMClient's ``approval.tools`` adds tools of any kind.\nA call that waits for the user is answered by the client with :class:`PromptChatApiToolDecision`, in the\nsession's next prompt. A call that waits for an approver is decided by one of the LLMClient's approvers, in the\nweb console; meanwhile the client accepts no new message, and its only answer is a deny, which cancels the\nrequest.",
       "properties": {
         "arguments": {
           "$ref": "#/$defs/JsonValue",
           "default": null,
           "description": "The arguments that the LLM called it with."
         },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When a request for an approver expires, which denies it. Null while it waits for the user.",
+          "title": "Expiresat"
+        },
         "server": {
-          "description": "The name of the MCPClient whose tool the LLM called.",
+          "description": "The name of the resource whose tool the LLM called, e.g. its MCPClient's or plugin's.",
           "title": "Server",
           "type": "string"
         },
         "tool": {
-          "description": "The tool's name, as the MCP server names it.",
+          "description": "The tool's name, as people know it, e.g. as the MCP server names it.",
           "title": "Tool",
           "type": "string"
         },
         "toolCallId": {
           "description": "The id of the LLM's tool call.",
           "title": "Toolcallid",
+          "type": "string"
+        },
+        "waitsFor": {
+          "default": "user",
+          "description": "Who allows or denies the call: the person in the chat, or one of the LLMClient's approvers.",
+          "enum": [
+            "user",
+            "approver"
+          ],
+          "title": "Waitsfor",
           "type": "string"
         }
       },

@@ -425,6 +425,13 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             "null for none."
         ),
     )
+    approval: Optional[dict[str, JsonValue]] = Field(
+        None,
+        description=(
+            "LLMClient.approval: the tool calls that an approver must allow, and who approves them, the manifest's "
+            "spec.config.approval, or null for the defaults."
+        ),
+    )
     dns_verification_status: Optional[LLMClientApiDnsVerificationStatus] = Field(
         None, description="LLMClient.dns_verification_status."
     )
@@ -574,6 +581,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             experiment=llmclient.experiment,
             profile=llmclient.profile,
             memory=llmclient.memory,
+            approval=llmclient.approval,
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]
             subdomain=llmclient.subdomain_id,  # type: ignore[attr-defined]

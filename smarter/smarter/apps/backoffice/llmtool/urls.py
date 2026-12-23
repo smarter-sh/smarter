@@ -5,6 +5,7 @@ from django.urls import path
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.approvals import ToolCallApprovalsView
 from .views.detailview import PluginDetailView
 from .views.drive_oauth import DriveOAuthAuthorizeView, DriveOAuthCallbackView
 from .views.listview.view import PluginListView
@@ -26,6 +27,7 @@ class PluginReverseNames:
     detailview = to_snake_case(PluginDetailView.__name__)
     drive_oauth_authorize = to_snake_case(DriveOAuthAuthorizeView.__name__)
     drive_oauth_callback = to_snake_case(DriveOAuthCallbackView.__name__)
+    approvals = to_snake_case(ToolCallApprovalsView.__name__)
 
 
 urlpatterns = [
@@ -37,4 +39,5 @@ urlpatterns = [
         name=PluginReverseNames.drive_oauth_authorize,
     ),
     path("oauth/callback/", DriveOAuthCallbackView.as_view(), name=PluginReverseNames.drive_oauth_callback),
+    path("approvals/", ToolCallApprovalsView.as_view(), name=PluginReverseNames.approvals),
 ]

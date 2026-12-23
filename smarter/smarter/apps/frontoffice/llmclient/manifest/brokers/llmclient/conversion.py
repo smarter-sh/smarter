@@ -6,11 +6,15 @@ from typing import Optional
 from django.forms.models import model_to_dict
 
 from smarter.apps.backoffice.llmtool.signals import broker_ready
+from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.utils import resolve_secret
 from smarter.apps.frontoffice.interview.models import Interview
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
+    SAMLLMClientSpecConfigApproval,
+)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
@@ -79,7 +83,8 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     :meth:`manifest_to_django_orm` turns the manifest's ``spec.config`` into the LLMClient's fields, which
     :meth:`~LLMClientBrokerCommands.apply` writes. Each optional section of the config has its own pair of
     converters, one in each direction: ``authentication`` (with the Secret that it names), ``feedback``,
-    ``experiment``, ``profile``, ``memory``, and the ``interview`` that the LLMClient starts each chat with.
+    ``experiment``, ``profile``, ``memory``, ``approval``, and the ``interview`` that the LLMClient starts each chat
+    with.
 
     :meth:`django_orm_to_manifest_dict` goes the other way: it builds the manifest from the LLMClient's row and
     the rows of what it uses, as ``describe`` prints it. :attr:`manifest` is that manifest, or the one that the
@@ -144,6 +149,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             "experiment": self.experiment_to_django_orm(),
             "profile": self.profile_to_django_orm(),
             "memory": self.memory_to_django_orm(),
+            "approval": self.approval_to_django_orm(),
         }
         logger.debug(
             "converted manifest to Django ORM dict: %s",
@@ -327,6 +333,52 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         memory_json = memory.model_dump(mode="json")
         return memory_json
 
+    def approval_to_django_orm(self) -> Optional[SmarterDictType]:
+        """
+        Return the LLMClient's ``approval`` field for the manifest's ``spec.config.approval``.
+
+        Each approver must be a user of the LLMClient's account: a name that matches nobody would leave a request
+        that nobody can decide.
+
+        :returns: The settings as JSON, or None for the defaults.
+        :raises SAMLLMClientBrokerError: If an approver is not a user of the account.
+        """
+        approval: Optional[SAMLLMClientSpecConfigApproval] = (
+            self.manifest.spec.config.approval if self.manifest else None
+        )
+        if approval is None:
+            return None
+        unknown = self.unknown_approvers(approval.approvers)
+        if unknown:
+            names = ", ".join(unknown)
+            raise SAMLLMClientBrokerError(
+                f"spec.config.approval.approvers must be users of the LLMClient's account. These are not: {names}",
+                thing=self.kind,
+            )
+        approval_json = approval.model_dump(mode="json")
+        return approval_json
+
+    def unknown_approvers(self, usernames: list[str]) -> list[str]:
+        """
+        Return the usernames that are not users of the broker's account.
+
+        :param usernames: The manifest's approvers.
+        :returns: The ones that match no user of the account, in the manifest's order.
+        """
+        if not usernames:
+            return []
+        account = required(self.account, "account")
+        known = set(
+            UserProfile.objects.filter(account=account, user__username__in=usernames).values_list(
+                "user__username", flat=True
+            )
+        )
+        unknown = []
+        for username in usernames:
+            if username not in known:
+                unknown.append(username)
+        return unknown
+
     # the return value is a Pydantic model_dump(), whose keys are already camelCase. It is
     # not passed through @camel_case(), which would also convert the names in lists, e.g.
     # spec.plugins and spec.mcpClients.
@@ -430,6 +482,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             experiment=self.llmclient.experiment_settings(),
             profile=self.llmclient.profile_settings(),
             memory=self.llmclient.memory_settings(),
+            approval=self.llmclient.approval_settings() if self.llmclient.approval else None,
         )
         spec = SAMLLMClientSpec(
             sharing=self.llmclient.sharing,  # type: ignore[arg-type]

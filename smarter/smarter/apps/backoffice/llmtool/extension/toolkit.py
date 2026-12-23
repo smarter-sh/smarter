@@ -33,7 +33,7 @@ from smarter.apps.backoffice.llmtool.end_user import (
     redact_user_id,
 )
 from smarter.apps.backoffice.llmtool.runner import get_tool_runner
-from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, ToolWait
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -231,6 +231,27 @@ class ExtensionToolkit(AccountMixin):
         if tool_name is None:
             return function_name
         return tool_name
+
+    def resource_name(self, function_name: str) -> Optional[str]:
+        """
+        Return the name of the Extension that offers a function, as people know it.
+
+        :param function_name: The function that the LLM called.
+        :returns: The Extension's display name, or None for a function that isn't one of this toolkit's.
+        """
+        extension = self.extension_for(function_name)
+        if extension is None:
+            return None
+        return extension.display_name
+
+    def waits_for(self, function_name: str) -> ToolWait:
+        """
+        Return who must agree to a call before it runs: nobody, for an Extension's tool.
+
+        :param function_name: The function that the LLM called.
+        :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
+        """
+        return ToolWait.NONE
 
     def budget_resource(self, function_name: str) -> Optional[str]:
         """

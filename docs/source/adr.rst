@@ -56,3 +56,4 @@ See: `Michael Nygard’s ADRs <https://cognitect.com/blog/2011/11/15/documenting
    adr/043-name-resolution
    adr/044-reproducible-provider-requests
    adr/045-harness-base-class
+   adr/046-tool-call-approvals

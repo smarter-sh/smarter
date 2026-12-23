@@ -246,6 +246,18 @@
     "SAMLLMClientSpecConfig": {
       "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, ``experiment`` an A/B\ntest of its prompt settings, and ``profile`` the profiles of its visitors' tastes, learned from their likes.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
       "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigApproval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.configuration.approval[object]. Optional. Tool calls that an approver of the account must allow before they run, and who the approvers are. The prompt waits for the decision, and finishes when it comes. Without it, the account's admins approve the calls that the tools' own resources require them to."
+        },
         "authentication": {
           "anyOf": [
             {
@@ -340,6 +352,37 @@
         "prompt"
       ],
       "title": "SAMLLMClientSpecConfig",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigApproval": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.approval.\n\nExample::\n\n    approval:\n      tools:\n        - issue_refund\n        - send_*\n      approvers:\n        - jane_doe\n      expiresAfterHours: 24",
+      "properties": {
+        "approvers": {
+          "description": "LLMClient.spec.config.approval.approvers[list]. Optional. The usernames of the users of the LLMClient's account who may approve or deny its calls. Without them, the account's admins may. Nobody approves their own request. Example: ['jane_doe'].",
+          "items": {
+            "type": "string"
+          },
+          "title": "Approvers",
+          "type": "array"
+        },
+        "expiresAfterHours": {
+          "default": 24,
+          "description": "LLMClient.spec.config.approval.expiresAfterHours[int]. Optional. How long a request waits for an approver before it expires, and its call is denied. 24 by default, at most 720. Example: 4.",
+          "maximum": 720,
+          "minimum": 1,
+          "title": "Expiresafterhours",
+          "type": "integer"
+        },
+        "tools": {
+          "description": "LLMClient.spec.config.approval.tools[list]. Optional. Glob patterns of the names of the tools whose every call waits for an approver, whatever resource offers them: a plugin's name, an Extension's or an MCP server's tool. Example: ['issue_refund', 'send_*'].",
+          "items": {
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "array"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigApproval",
       "type": "object"
     },
     "SAMLLMClientSpecConfigAuthentication": {

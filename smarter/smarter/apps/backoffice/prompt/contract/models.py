@@ -878,6 +878,34 @@ class PromptChatApiSmarterFeedback(PromptChatApiModel):
     smarter_feedback: PromptChatApiFeedback
 
 
+class PromptChatApiToolConfirmation(PromptChatApiModel):
+    """
+    A tool call that waits to be allowed or denied, before it runs.
+
+    The resource that offers a tool says whether its calls wait, e.g. an MCPClient's ``requireConfirmation``,
+    ``confirmDestructive`` and ``requireApproval``, and an LLMClient's ``approval.tools`` adds tools of any kind.
+    A call that waits for the user is answered by the client with :class:`PromptChatApiToolDecision`, in the
+    session's next prompt. A call that waits for an approver is decided by one of the LLMClient's approvers, in the
+    web console; meanwhile the client accepts no new message, and its only answer is a deny, which cancels the
+    request.
+    """
+
+    toolCallId: str = Field(..., description="The id of the LLM's tool call.")
+    server: str = Field(
+        ..., description="The name of the resource whose tool the LLM called, e.g. its MCPClient's or plugin's."
+    )
+    tool: str = Field(..., description="The tool's name, as people know it, e.g. as the MCP server names it.")
+    arguments: PromptChatApiJson = Field(default=None, description="The arguments that the LLM called it with.")
+    waitsFor: Literal["user", "approver"] = Field(
+        default="user",
+        description="Who allows or denies the call: the person in the chat, or one of the LLMClient's approvers.",
+    )
+    expiresAt: Optional[datetime] = Field(
+        default=None,
+        description="When a request for an approver expires, which denies it. Null while it waits for the user.",
+    )
+
+
 class PromptChatApiHistoryBase(BaseModel):
     """The chat session's history.
 
@@ -903,6 +931,13 @@ class PromptChatApiHistoryBase(BaseModel):
     interview: Optional[PromptChatApiInterviewProgress] = Field(
         default=None,
         description="How far the person is through the LLMClient's Interview, if the session started it.",
+    )
+    approval: Optional[PromptChatApiToolConfirmation] = Field(
+        default=None,
+        description=(
+            "The tool call that waits for one of the LLMClient's approvers, if one does. The chat accepts no new "
+            "message until it is decided, and may cancel it, which denies it."
+        ),
     )
     prompt_tool_call_history: Optional[list[PromptChatApiPromptToolCall]] = None
     prompt_plugin_usage_history: Optional[list[PromptChatApiPromptPluginUsage]] = None
@@ -1058,6 +1093,7 @@ class PromptChatApiConfig(PromptChatApiConfigBase):
                 feedback=self.history.feedback,
                 content_choices=self.history.content_choices,
                 interview=self.history.interview,
+                approval=self.history.approval,
             ),
             meta_data=PromptChatApiMetaData(
                 **{key: meta_data[key] for key in PUBLIC_META_DATA_FIELDS if key in meta_data}
@@ -1172,20 +1208,6 @@ class PromptChatApiCompletion(BaseModel):
     usage: Optional[PromptChatApiUsage] = None
     system_fingerprint: Optional[str] = None
     service_tier: Optional[str] = None
-
-
-class PromptChatApiToolConfirmation(PromptChatApiModel):
-    """
-    A tool call that waits for the user to allow or deny it, before it runs.
-
-    An MCPClient's ``requireConfirmation`` and ``confirmDestructive`` say which of its tools wait.
-    The client answers with :class:`PromptChatApiToolDecision`, in the session's next prompt.
-    """
-
-    toolCallId: str = Field(..., description="The id of the LLM's tool call.")
-    server: str = Field(..., description="The name of the MCPClient whose tool the LLM called.")
-    tool: str = Field(..., description="The tool's name, as the MCP server names it.")
-    arguments: PromptChatApiJson = Field(default=None, description="The arguments that the LLM called it with.")
 
 
 class PromptChatApiProviderRequest(PromptChatApiModel):

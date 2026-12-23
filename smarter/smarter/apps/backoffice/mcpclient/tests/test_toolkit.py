@@ -33,6 +33,7 @@ from smarter.apps.backoffice.mcpclient.toolkit import (
     MAX_FUNCTION_NAME_LENGTH,
     MCPToolkit,
     input_schema,
+    needs_approval,
     needs_confirmation,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
@@ -470,3 +471,18 @@ class TestNeedsConfirmation(MCPClientTestBase):
         mcpclient = MCPClient(require_confirmation=None, confirm_destructive=False)
         destructive = MCPToolInfo(name="drop_table", destructive=True)
         self.assertFalse(needs_confirmation(mcpclient, destructive))
+
+
+class TestNeedsApproval(MCPClientTestBase):
+    """Test needs_approval(), which says which MCP tools wait for an approver of the LLMClient's account."""
+
+    def test_patterns(self):
+        """Test that only a requireApproval pattern makes a tool wait for an approver, whatever the server's hints."""
+        mcpclient = MCPClient(require_approval=["send_*"])
+        self.assertTrue(needs_approval(mcpclient, MCPToolInfo(name="send_email", read_only=True)))
+        self.assertFalse(needs_approval(mcpclient, MCPToolInfo(name="drop_table", destructive=True)))
+
+    def test_no_patterns(self):
+        """Test that, without patterns, no tool waits for an approver."""
+        self.assertFalse(needs_approval(MCPClient(require_approval=None), MCPToolInfo(name="send_email")))
+        self.assertFalse(needs_approval(MCPClient(require_approval=[]), MCPToolInfo(name="send_email")))

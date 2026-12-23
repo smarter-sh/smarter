@@ -1,6 +1,10 @@
 """Test smarter.apps.backoffice.llmtool.tasks.queue, the one place that queues the llmtool app's Celery tasks (#1098)."""
 
+from datetime import datetime, timezone
+
 from smarter.apps.backoffice.llmtool import tasks
+from smarter.apps.backoffice.llmtool.approvals.context import ApprovalRunContext
+from smarter.apps.backoffice.llmtool.approvals.requests import ToolCallApprovalRequest
 from smarter.apps.backoffice.llmtool.const import TASK_NAME_PREFIX
 from smarter.apps.backoffice.llmtool.tasks import queue
 from smarter.lib.unittest.queued_tasks import QueueConventionTests, queued_tasks_of
@@ -11,6 +15,8 @@ PREFIX = f"{TASK_NAME_PREFIX}."
 
 QUEUED_TASKS = {
     "create_plugin_selector_history": f"{PREFIX}create_plugin_selector_history",
+    "decide_tool_call_approval": f"{PREFIX}decide_tool_call_approval",
+    "record_tool_call_approval": f"{PREFIX}record_tool_call_approval",
     "run_tool_call": f"{PREFIX}run_tool_call",
 }
 """The Celery name of each task that queue.py queues: the names that tasks.py gave them, kept in the package."""
@@ -20,14 +26,15 @@ class TestLLMToolQueue(TestLLMToolQueuedTasksMixin, QueueConventionTests):
     """
     Every llmtool task is queued by queue.py, and nothing else.
 
-    Celery Beat sends check_extension_updates, and nothing queues create_plugin_charge, which isn't implemented.
+    Celery Beat sends check_extension_updates and expire_tool_call_approvals, and nothing queues create_plugin_charge,
+    which isn't implemented.
     """
 
     queue_module = queue
     tasks_package = tasks
     task_name_prefix = PREFIX
     queued_task_names = QUEUED_TASKS
-    not_queued = frozenset({"check_extension_updates", "create_plugin_charge"})
+    not_queued = frozenset({"check_extension_updates", "create_plugin_charge", "expire_tool_call_approvals"})
 
     def test_the_mixin_patches_every_queued_task(self):
         """Each task that queue.py holds is patched, its delay and its apply_async, so a new one can't be missed."""
@@ -61,4 +68,33 @@ class TestLLMToolQueue(TestLLMToolQueuedTasksMixin, QueueConventionTests):
         self.assertIs(result, apply_async.return_value)
         apply_async.assert_called_once_with(
             args=("http", '{"kind": "http"}', None, "call-id"), queue="tools_queue", expires=12.5
+        )
+
+    def test_queue_record_tool_call_approval(self):
+        """The request is queued as JSON, which the task validates again."""
+        request = ToolCallApprovalRequest(
+            prompt_id=3,
+            account_id=4,
+            tool_call_id="call_1",
+            function_name="send_email",
+            tool_name="send_email",
+            resource_name="mail",
+            arguments={"to": "someone"},
+            requested_by_id=None,
+            approver_ids=[5, 6],
+            expires_at=datetime(2026, 12, 23, tzinfo=timezone.utc),
+            run_context=ApprovalRunContext(),
+        )
+        queue.queue_record_tool_call_approval(request)
+        calls = self.llmtool_calls("record_tool_call_approval")
+        self.assertEqual(calls, [{"request": request.model_dump(mode="json")}])
+        queued_request = ToolCallApprovalRequest.model_validate(calls[0]["request"])
+        self.assertEqual(queued_request, request)
+
+    def test_queue_decide_tool_call_approval(self):
+        """The decision is queued with the request's id, its status, who decided and why."""
+        queue.queue_decide_tool_call_approval(approval_id=9, status="denied", decided_by_id=2, reason="cancelled")
+        self.assertEqual(
+            self.llmtool_calls("decide_tool_call_approval"),
+            [{"approval_id": 9, "status": "denied", "decided_by_id": 2, "reason": "cancelled"}],
         )

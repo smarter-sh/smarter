@@ -770,6 +770,19 @@
           "title": "Apikeys",
           "type": "string"
         },
+        "approvals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The Approvals page, where an approver allows or denies a tool call, while LLMTools are enabled.",
+          "title": "Approvals"
+        },
         "budgets": {
           "description": "The Budgets list.",
           "title": "Budgets",
@@ -1082,6 +1095,7 @@
         "customDomains",
         "extensions",
         "plugins",
+        "approvals",
         "mcpclients",
         "connections",
         "vectorsearches",

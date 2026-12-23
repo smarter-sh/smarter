@@ -317,6 +317,21 @@
           "title": "Priority",
           "type": "integer"
         },
+        "requireApproval": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "MCPClient.spec.config.requireApproval[list]: glob patterns of the tool names whose every call waits for an approver of the LLMClient's account, e.g. delete_* . The prompt waits until an approver allows or denies the call in the web console, or the request expires; a denied call never runs. The LLMClient's spec.config.approval says who the approvers are.",
+          "title": "Requireapproval"
+        },
         "requireConfirmation": {
           "anyOf": [
             {

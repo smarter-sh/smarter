@@ -155,6 +155,22 @@ class PreparePromptMixin(BeginPromptMixin):
         self.load_guardrails()
         self.prepare_tools()
 
+    def prepare_waiting_prompt(self) -> None:
+        """
+        Prepare a prompt that arrives while the session's tool call waits for an approver.
+
+        The prompt changes nothing: it is answered by Smarter, without the LLM, from the stored thread, which it
+        leaves as it is. See
+        :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle.llm_requests.LLMRequestsMixin.answer_while_approval_waits`.
+
+        :raises SmarterBudgetExceededError: If a budget forbids charges to the prompt.
+        """
+        self.prepare_settings()
+        thread = self.stored_thread()
+        self.messages = thread
+        self.input_text = get_content_for_role(thread, OpenAIMessageKeys.USER_MESSAGE_KEY) or ""
+        self.request_meta_data = self.request_meta_data_factory()
+
     def prepare_tools(self) -> None:
         """Offer the LLM the tools of the LLMClient's plugins, MCP servers, extensions, Vectorsearches and questions."""
         self.offer_resource_tools(self.input_text or "")

@@ -26,6 +26,7 @@ from .plugin_selector_history import (
     PluginSelectorHistory,
     PluginSelectorHistorySerializer,
 )
+from .tool_call_approval import ToolCallApproval
 from .validators import validate_openai_parameters_dict
 
 PluginDataType = (
@@ -69,6 +70,7 @@ __all__ = [
     "PluginSelectorHistory",
     "PluginSelectorHistorySerializer",
     "PluginDataValueError",
+    "ToolCallApproval",
     "PLUGIN_DATA_MAP",
     "validate_openai_parameters_dict",
 ]

@@ -5,8 +5,8 @@ The LLM calls a tool by its function's name, e.g. ``ext_weather_get_weather`` or
 the toolkit that owns the function answers it: a plugin's, an MCP server's, an Extension's, a Vectorsearch's, an
 order's cart or memory (see :mod:`smarter.apps.backoffice.llmtool.toolkit`). :class:`ToolCallDispatcher` holds the
 prompt's toolkits, finds the one that owns a function, and asks it the questions that a harness has about a call:
-the tool's name for people, whether a budget forbids the call, the call's answer, and whether that answer leaves the
-prompt cacheable. A harness asks the dispatcher, so it handles every kind of tool the same way, and a new kind of
+the tool's name for people and its resource's, who must agree to the call before it runs, whether a budget forbids
+the call, the call's answer, and whether that answer leaves the prompt cacheable. A harness asks the dispatcher, so it handles every kind of tool the same way, and a new kind of
 tool is a new toolkit, with no change to any harness.
 """
 
@@ -15,7 +15,7 @@ from typing import Optional
 
 from pydantic import JsonValue
 
-from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, Toolkit
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, Toolkit, ToolWait
 from smarter.apps.core.account.models import (
     SmarterBudgetExceededError,
     charge_authorization,
@@ -70,6 +70,30 @@ class ToolCallDispatcher:
         if toolkit is None:
             return function_name
         return toolkit.display_name(function_name)
+
+    def resource_name(self, function_name: str) -> Optional[str]:
+        """
+        Return the name of the resource that offers a function, e.g. its MCPClient's, for the person.
+
+        :param function_name: The function that the LLM called.
+        :returns: Its toolkit's answer, or None if no toolkit owns it.
+        """
+        toolkit = self.toolkit_for(function_name)
+        if toolkit is None:
+            return None
+        return toolkit.resource_name(function_name)
+
+    def waits_for(self, function_name: str) -> ToolWait:
+        """
+        Return who must agree to a call of a function before it runs.
+
+        :param function_name: The function that the LLM called.
+        :returns: Its toolkit's answer, or nobody if no toolkit owns it.
+        """
+        toolkit = self.toolkit_for(function_name)
+        if toolkit is None:
+            return ToolWait.NONE
+        return toolkit.waits_for(function_name)
 
     def budget_refusal(self, function_name: str, charged_by: str) -> Optional[str]:
         """

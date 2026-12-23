@@ -5208,6 +5208,22 @@
             "description": "LLMClient.app_welcome_message.",
             "title": "Appwelcomemessage"
           },
+          "approval": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.approval: the tool calls that an approver must allow, and who approves them, the manifest's spec.config.approval, or null for the defaults.",
+            "title": "Approval"
+          },
           "authenticationAudience": {
             "description": "LLMClient.authentication_audience: the audience of the users' tokens.",
             "title": "Authenticationaudience",
@@ -7619,6 +7635,22 @@
             "description": "Whether the MCPClient is configured completely.",
             "title": "Ready",
             "type": "boolean"
+          },
+          "requireApproval": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Glob patterns of the tools whose every call waits for an approver of the LLMClient's account.",
+            "title": "Requireapproval"
           },
           "requireConfirmation": {
             "anyOf": [
@@ -10340,6 +10372,18 @@
         "additionalProperties": false,
         "description": "The chat session's history, in version 2.\n\nOnly ``chat_history`` is public. ``prompt_tool_call_history`` is in the complete configuration with\n``?verbose=true``, and the other histories are returned only to the cli.",
         "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptChatApiToolConfirmation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The tool call that waits for one of the LLMClient's approvers, if one does. The chat accepts no new message until it is decided, and may cancel it, which denies it."
+          },
           "chat_history": {
             "description": "The session's messages, which restore the chat thread.",
             "items": {
@@ -12741,26 +12785,50 @@
       },
       "PromptChatApiToolConfirmation": {
         "additionalProperties": true,
-        "description": "A tool call that waits for the user to allow or deny it, before it runs.\n\nAn MCPClient's ``requireConfirmation`` and ``confirmDestructive`` say which of its tools wait.\nThe client answers with :class:`PromptChatApiToolDecision`, in the session's next prompt.",
+        "description": "A tool call that waits to be allowed or denied, before it runs.\n\nThe resource that offers a tool says whether its calls wait, e.g. an MCPClient's ``requireConfirmation``,\n``confirmDestructive`` and ``requireApproval``, and an LLMClient's ``approval.tools`` adds tools of any kind.\nA call that waits for the user is answered by the client with :class:`PromptChatApiToolDecision`, in the\nsession's next prompt. A call that waits for an approver is decided by one of the LLMClient's approvers, in the\nweb console; meanwhile the client accepts no new message, and its only answer is a deny, which cancels the\nrequest.",
         "properties": {
           "arguments": {
             "$ref": "#/components/schemas/JsonValue",
             "default": null,
             "description": "The arguments that the LLM called it with."
           },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When a request for an approver expires, which denies it. Null while it waits for the user.",
+            "title": "Expiresat"
+          },
           "server": {
-            "description": "The name of the MCPClient whose tool the LLM called.",
+            "description": "The name of the resource whose tool the LLM called, e.g. its MCPClient's or plugin's.",
             "title": "Server",
             "type": "string"
           },
           "tool": {
-            "description": "The tool's name, as the MCP server names it.",
+            "description": "The tool's name, as people know it, e.g. as the MCP server names it.",
             "title": "Tool",
             "type": "string"
           },
           "toolCallId": {
             "description": "The id of the LLM's tool call.",
             "title": "Toolcallid",
+            "type": "string"
+          },
+          "waitsFor": {
+            "default": "user",
+            "description": "Who allows or denies the call: the person in the chat, or one of the LLMClient's approvers.",
+            "enum": [
+              "user",
+              "approver"
+            ],
+            "title": "Waitsfor",
             "type": "string"
           }
         },
@@ -18763,6 +18831,18 @@
       "SAMLLMClientSpecConfig": {
         "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, ``experiment`` an A/B\ntest of its prompt settings, and ``profile`` the profiles of its visitors' tastes, learned from their likes.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
         "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigApproval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.configuration.approval[object]. Optional. Tool calls that an approver of the account must allow before they run, and who the approvers are. The prompt waits for the decision, and finishes when it comes. Without it, the account's admins approve the calls that the tools' own resources require them to."
+          },
           "authentication": {
             "anyOf": [
               {
@@ -18857,6 +18937,37 @@
           "prompt"
         ],
         "title": "SAMLLMClientSpecConfig",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigApproval": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.approval.\n\nExample::\n\n    approval:\n      tools:\n        - issue_refund\n        - send_*\n      approvers:\n        - jane_doe\n      expiresAfterHours: 24",
+        "properties": {
+          "approvers": {
+            "description": "LLMClient.spec.config.approval.approvers[list]. Optional. The usernames of the users of the LLMClient's account who may approve or deny its calls. Without them, the account's admins may. Nobody approves their own request. Example: ['jane_doe'].",
+            "items": {
+              "type": "string"
+            },
+            "title": "Approvers",
+            "type": "array"
+          },
+          "expiresAfterHours": {
+            "default": 24,
+            "description": "LLMClient.spec.config.approval.expiresAfterHours[int]. Optional. How long a request waits for an approver before it expires, and its call is denied. 24 by default, at most 720. Example: 4.",
+            "maximum": 720,
+            "minimum": 1,
+            "title": "Expiresafterhours",
+            "type": "integer"
+          },
+          "tools": {
+            "description": "LLMClient.spec.config.approval.tools[list]. Optional. Glob patterns of the names of the tools whose every call waits for an approver, whatever resource offers them: a plugin's name, an Extension's or an MCP server's tool. Example: ['issue_refund', 'send_*'].",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "title": "SAMLLMClientSpecConfigApproval",
         "type": "object"
       },
       "SAMLLMClientSpecConfigAuthentication": {
@@ -21950,6 +22061,21 @@
             "minimum": 0,
             "title": "Priority",
             "type": "integer"
+          },
+          "requireApproval": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "MCPClient.spec.config.requireApproval[list]: glob patterns of the tool names whose every call waits for an approver of the LLMClient's account, e.g. delete_* . The prompt waits until an approver allows or denies the call in the web console, or the request expires; a denied call never runs. The LLMClient's spec.config.approval says who the approvers are.",
+            "title": "Requireapproval"
           },
           "requireConfirmation": {
             "anyOf": [

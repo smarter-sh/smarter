@@ -8,11 +8,15 @@ An answer with tool calls goes to :meth:`LLMRequestsMixin.run_tool_rounds`: it r
 thread, and asks the LLM again, which may call more tools, until it answers in text or reaches
 ``smarter_settings.max_tool_rounds``. The last request offers no tools, so that the LLM answers. A tool call that
 needs the person, whether to allow it or to answer a question, pauses the prompt, and the person's answer resumes it
-in the next prompt (:meth:`LLMRequestsMixin.continue_prompt`).
+in the next prompt (:meth:`LLMRequestsMixin.continue_prompt`). A call that needs an approver pauses it too, and the
+approver's decision resumes it in a worker. Until then, each prompt of the session is answered by
+:meth:`LLMRequestsMixin.answer_while_approval_waits`.
 
 Every response is charged and recorded as it arrives. :meth:`LLMRequestsMixin.completion_kwargs` builds each
 request's settings: the model, the messages, the temperature, the maximum tokens and the reasoning effort.
 """
+
+from typing import Optional
 
 from openai.types.chat.chat_completion import ChatCompletion
 from openai.types.chat.chat_completion_message import ChatCompletionMessage
@@ -20,6 +24,13 @@ from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCallUnion,
 )
 
+from smarter.apps.backoffice.llmtool.approvals.context import (
+    CANCELLED,
+    WAITS_FOR_APPROVER,
+)
+from smarter.apps.backoffice.llmtool.models import ToolCallApproval
+from smarter.apps.backoffice.llmtool.tasks.queue import queue_decide_tool_call_approval
+from smarter.apps.backoffice.mcpserver.services.acting_user import current_acting_user
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiToolDecision
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
     OPENAI_TOOL_CHOICE,
@@ -212,13 +223,55 @@ class LLMRequestsMixin(LocalAnswersMixin):
             self.run_tool_rounds([], tool_rounds=max(tool_rounds, 1))
             return
         # another call of the round waits, and the LLM was not called: the response says so.
+        waits_for_approver = self.confirmation is not None and self.confirmation.waitsFor == WAITS_FOR_APPROVER
         if self.content_choice is not None:
             paused = self.local_completion("answer_required", "Waiting for you to answer a question.", "stop")
+        elif waits_for_approver:
+            content = "Waiting for an approver to allow or deny a tool call."
+            paused = self.local_completion("approval_required", content, "stop")
         else:
             content = "Waiting for you to allow or deny a tool call."
             paused = self.local_completion("confirmation_required", content, "stop")
-        self.first_response = paused
-        self.first_iteration[_InternalKeys.RESPONSE_KEY] = json.loads(paused.model_dump_json())
+        self.answer_locally(paused)
+
+    def answer_while_approval_waits(
+        self, approval: ToolCallApproval, decision: Optional[PromptChatApiToolDecision]
+    ) -> None:
+        """
+        Answer a prompt that arrives while the session's tool call waits for an approver.
+
+        The LLM is not called, and the thread doesn't change. A deny of the call that waits cancels its request, which
+        a worker decides as a denial, and the worker's prompt then tells the LLM. Anything else, a new message or an
+        allow, is answered with the request that still waits, so that the chat shows it again.
+
+        :param approval: The request that waits.
+        :param decision: The prompt's answer to a tool call, if it has one.
+        """
+        self.prepare_waiting_prompt()
+        cancels = decision is not None and decision.decision == "deny" and decision.toolCallId == approval.tool_call_id
+        if cancels:
+            acting = current_acting_user()
+            acting_id = acting.pk if acting is not None else None
+            queue_decide_tool_call_approval(approval.pk, ToolCallApproval.Status.DENIED, acting_id, CANCELLED)
+            logger.info("request %s for approval was cancelled", approval.pk)
+            content = f"You cancelled the request to run {approval.tool_name}."
+            answer = self.local_completion("approval_cancelled", content, "stop")
+        else:
+            self.confirmation = self.approval_confirmation(approval)
+            content = f"Waiting for an approver to allow {approval.tool_name} to run. You may cancel the request."
+            answer = self.local_completion("approval_pending", content, "stop")
+        # nothing that the session's client sees may be cached.
+        self.prompt_cacheable = False
+        self.answer_locally(answer)
+
+    def answer_locally(self, answer: ChatCompletion) -> None:
+        """
+        Make an answer that Smarter wrote the prompt's response, without adding it to the thread.
+
+        :param answer: The answer.
+        """
+        self.first_response = answer
+        self.first_iteration[_InternalKeys.RESPONSE_KEY] = json.loads(answer.model_dump_json())
 
 
 __all__ = ["LLMRequestsMixin"]

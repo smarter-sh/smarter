@@ -88,6 +88,7 @@ CONFIG_FIELDS = {
     "includeInstructions": "include_instructions",
     "pinTools": "pin_tools",
     "requireConfirmation": "require_confirmation",
+    "requireApproval": "require_approval",
     "confirmDestructive": "confirm_destructive",
     "sendUserId": "send_user_id",
     "cacheTtl": "cache_ttl",
@@ -289,6 +290,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         config_data["allowedTools"] = config_data["allowedTools"] or []
         config_data["allowedResources"] = config_data["allowedResources"] or []
         config_data["requireConfirmation"] = config_data["requireConfirmation"] or []
+        config_data["requireApproval"] = config_data["requireApproval"] or []
         config_data["authType"] = config_data["authType"] or SAMMCPClientAuthType.NONE.value
         config_data["credentials"] = mcpclient.credential_name
         config_data["oauth"] = self.oauth_manifest(mcpclient)
@@ -412,6 +414,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
             includeInstructions=True,
             pinTools=True,
             requireConfirmation=[],
+            requireApproval=[],
             confirmDestructive=True,
             sendUserId=False,
             cacheTtl=3600,

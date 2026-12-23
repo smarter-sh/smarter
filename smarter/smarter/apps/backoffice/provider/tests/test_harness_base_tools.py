@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from pydantic import JsonValue
 
-from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, ToolWait
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     SmarterHarnessBase,
     tools,
@@ -39,6 +39,14 @@ class WeatherToolkit:
     def cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
         return function_name.endswith("_forecast")
 
+    def resource_name(self, function_name: str) -> Optional[str]:
+        return self.resource
+
+    def waits_for(self, function_name: str) -> ToolWait:
+        if function_name.endswith("_alert"):
+            return ToolWait.APPROVER
+        return ToolWait.NONE
+
 
 class TestToolCallDispatcher(SmarterTestBase):
     """Each question about a call goes to the toolkit that owns its function, and an unowned function has defaults."""
@@ -63,6 +71,17 @@ class TestToolCallDispatcher(SmarterTestBase):
     def test_display_name(self):
         self.assertEqual(self.dispatcher.display_name("weather_forecast"), "forecast")
         self.assertEqual(self.dispatcher.display_name("calculator"), "calculator")
+
+    def test_resource_name(self):
+        """The owning toolkit names the function's resource; an unowned function has none."""
+        self.assertEqual(self.dispatcher.resource_name("weather_forecast"), "weather-service")
+        self.assertIsNone(self.dispatcher.resource_name("calculator"))
+
+    def test_waits_for(self):
+        """The owning toolkit says who must agree to a call; an unowned function waits for nobody."""
+        self.assertEqual(self.dispatcher.waits_for("weather_alert"), ToolWait.APPROVER)
+        self.assertEqual(self.dispatcher.waits_for("weather_forecast"), ToolWait.NONE)
+        self.assertEqual(self.dispatcher.waits_for("calculator"), ToolWait.NONE)
 
     def test_answer(self):
         result = self.dispatcher.answer("weather_forecast", {"city": "Vancouver"})

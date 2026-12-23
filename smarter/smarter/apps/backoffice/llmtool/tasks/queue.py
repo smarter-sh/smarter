@@ -4,7 +4,7 @@ The one place that queues the llmtool app's Celery tasks.
 Every task of the app is queued by a function of this module, never by ``<task>.delay()`` or
 ``<task>.apply_async()`` anywhere else (ADR-030, rule 10, issue #1098). So this module is where to look for what
 queues a task, and the one place that a test patches so that nothing reaches a real worker. Celery Beat sends
-``check_extension_updates`` by its name.
+``check_extension_updates`` and ``expire_tool_call_approvals`` by their names.
 """
 
 from typing import Optional
@@ -12,8 +12,10 @@ from typing import Optional
 from celery.result import AsyncResult
 from django.db import transaction
 
+from smarter.apps.backoffice.llmtool.approvals.requests import ToolCallApprovalRequest
 from smarter.lib.typing import SmarterDictType
 
+from .approvals import decide_tool_call_approval, record_tool_call_approval
 from .plugins import create_plugin_selector_history
 from .tool_calls import run_tool_call
 
@@ -71,4 +73,43 @@ def queue_run_tool_call(
     return async_result
 
 
-__all__ = ["queue_create_plugin_selector_history", "queue_run_tool_call"]
+def queue_record_tool_call_approval(request: ToolCallApprovalRequest) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.approvals.record_tool_call_approval`, which records a request for approval and emails its approvers.
+
+    The harness calls it when a tool call stops for an approver. The task's recording is idempotent, so there is
+    nothing to check. It is queued once the current transaction commits.
+
+    :param request: The request.
+    """
+    request_json = request.model_dump(mode="json")
+    transaction.on_commit(lambda: record_tool_call_approval.delay(request=request_json))
+
+
+def queue_decide_tool_call_approval(approval_id: int, status: str, decided_by_id: Optional[int], reason: str) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.approvals.decide_tool_call_approval`, which decides a request for approval and continues its prompt.
+
+    An approver's decision and a cancel by the person chatting call it. The task acts only on a request that still
+    waits, so a second decision does nothing. It is queued once the current transaction commits.
+
+    :param approval_id: The request's id.
+    :param status: ``approved`` or ``denied``.
+    :param decided_by_id: The approver, or the person who cancelled the request.
+    :param reason: The approver's note, or ``cancelled``.
+    """
+    kwargs = {
+        "approval_id": approval_id,
+        "status": status,
+        "decided_by_id": decided_by_id,
+        "reason": reason,
+    }
+    transaction.on_commit(lambda: decide_tool_call_approval.delay(**kwargs))
+
+
+__all__ = [
+    "queue_create_plugin_selector_history",
+    "queue_decide_tool_call_approval",
+    "queue_record_tool_call_approval",
+    "queue_run_tool_call",
+]

@@ -571,6 +571,54 @@ An anonymous visitor's LLM isn't offered a tool that needs the id. That applies 
 ``{smarter_user_id}``, every MCPClient with ``sendUserId``, and every Extension tool that sets
 ``requires_end_user``. Results are cached separately for each user.
 
+.. _llmclient-approval:
+
+Approving Tool Calls
+--------------------
+
+Some tool calls are too consequential to leave to the person who is chatting. A refund, an email to a customer or
+a change to a student's record should run only when somebody who answers for it says so, and the person in the chat
+may be an anonymous visitor, or the very person whom the call benefits. For these tools, an LLMClient waits for an
+approver: a user of its account who allows or denies each call before it runs.
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      approval:
+        tools:
+          - issue_refund
+          - send_*
+        approvers:
+          - finance_lead
+        expiresAfterHours: 24
+
+``tools`` lists glob patterns of tool names, of any kind: a plugin's name, an Extension's tool, an MCP server's tool or
+a Vectorsearch. A resource can require approval on its own too, such as an :ref:`MCPClient's requireApproval
+<mcpclient-confirmation>`, and then it applies to every LLMClient that uses it. ``approvers`` names the users of the
+LLMClient's account who decide. Without it, the account's admins decide. The person whose prompt made the request
+never approves it, and a manifest that names somebody outside the account is refused, because nobody could then
+decide its requests. ``expiresAfterHours`` is how long a request waits, a day by default and at most 30.
+
+The approval always comes first. When the LLM calls a tool that waits, Smarter answers the calls before it and stops
+the prompt with that call unanswered. Each approver gets an email that links to the web console's **Approvals**
+page, which shows the tool, its resource, the LLMClient, who was chatting, and the exact arguments that will run. The
+email names only the tool, since the arguments come from the conversation.
+
+- **Approve** runs the call with exactly the arguments that the approver saw, and the same prompt carries on: the
+  LLM reads the result and answers, and is charged as it would have been. Its budgets are checked again first.
+- **Deny** tells the LLM that an approver refused the call, with the approver's note if they wrote one, and the LLM
+  answers without it.
+- A request that nobody decides in time expires, and the LLM is told so.
+
+Meanwhile the chat says what waits, and accepts no new message, since the conversation can't move on while the LLM's
+request is unanswered. Its **Cancel request** button denies the call. The answer appears in the chat when the
+decision is made, or the next time the chat is opened. A call that nobody may approve, because the account has no
+admin, doesn't wait at all: the LLM is told that it can't be done here.
+
+The :doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` records the end of
+each request in one entry, with who decided what and when, and the prompt that the decision finished.
+
 Example Manifest
 ----------------
 

@@ -27,6 +27,7 @@ and the server's instructions are added to the system prompt.
         includeInstructions: true    # add the server's instructions to the system prompt
         pinTools: true               # offer only approved definitions of the tools and instructions
         requireConfirmation: []      # glob patterns of the tools that run only after the user allows each call
+        requireApproval: []          # glob patterns of the tools whose every call waits for an approver
         confirmDestructive: true     # also ask before each call of a tool that isn't marked read-only
         cacheTtl: 3600               # seconds to cache the server's tools and instructions
         isActive: true
@@ -283,6 +284,15 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
             "user allows each call, e.g. create_* . Smarter pauses the prompt and asks; a denied call never runs."
         ),
     )
+    requireApproval: Optional[list[str]] = Field(
+        default_factory=list,
+        description=(
+            f"{class_identifier}.requireApproval[list]: glob patterns of the tool names whose every call waits for an "
+            "approver of the LLMClient's account, e.g. delete_* . The prompt waits until an approver allows or denies "
+            "the call in the web console, or the request expires; a denied call never runs. The LLMClient's "
+            "spec.config.approval says who the approvers are."
+        ),
+    )
     confirmDestructive: bool = Field(
         default=True,
         description=(
@@ -367,7 +377,7 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
         """Validate the api key header name."""
         return validate_header_name(v or DEFAULT_API_KEY_HEADER, "apiKeyHeader")
 
-    @field_validator("allowedTools", "allowedResources", "requireConfirmation")
+    @field_validator("allowedTools", "allowedResources", "requireConfirmation", "requireApproval")
     @classmethod
     def validate_patterns(cls, v: Optional[list[str]]) -> list[str]:
         """Validate the glob patterns: non-empty strings, without duplicates."""
@@ -375,7 +385,8 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
         for pattern in v or []:
             if not isinstance(pattern, str) or not pattern.strip():
                 raise SAMValidationError(
-                    "allowedTools, allowedResources and requireConfirmation must contain non-empty strings."
+                    "allowedTools, allowedResources, requireConfirmation and requireApproval must contain "
+                    "non-empty strings."
                 )
             if pattern.strip() not in patterns:
                 patterns.append(pattern.strip())

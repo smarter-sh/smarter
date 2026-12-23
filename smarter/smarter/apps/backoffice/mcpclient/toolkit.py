@@ -39,7 +39,7 @@ from smarter.apps.backoffice.llmtool.end_user import (
     current_end_user_key,
     redact_user_id,
 )
-from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, ToolWait
 from smarter.apps.backoffice.mcpserver.services import is_staff_endpoint_url
 from smarter.apps.backoffice.provider.services.text_completion.contracts import (
     GuardrailStage,
@@ -117,6 +117,11 @@ class MCPFunction:
 
     See :func:`needs_confirmation`.
     """
+    approve: bool = False
+    """Whether an approver of the LLMClient's account must allow each call before it runs.
+
+    See :func:`needs_approval`.
+    """
     cacheable: bool = False
     """Whether the call's results may be cached.
 
@@ -147,6 +152,21 @@ def needs_confirmation(mcpclient: MCPClient, tool: MCPToolInfo) -> bool:
         return True
     is_read_only = tool.read_only is True
     return not is_read_only
+
+
+def needs_approval(mcpclient: MCPClient, tool: MCPToolInfo) -> bool:
+    """
+    Return whether an approver must allow each call of a tool before it runs.
+
+    The MCPClient's ``require_approval`` patterns decide alone: the server's hints never ask for an approver.
+
+    :param mcpclient: The MCPClient.
+    :param tool: The tool, from the server's catalog.
+    :returns: True if the call waits for an approver.
+    """
+    patterns = mcpclient.require_approval or []
+    matches = matches_any(tool.name, patterns)
+    return matches
 
 
 def input_schema(tool: MCPToolInfo) -> SmarterDictType:
@@ -323,6 +343,7 @@ class MCPToolkit:
                 tool_name=tool.name,
                 read_only=read_only,
                 confirm=needs_confirmation(mcpclient, tool),
+                approve=needs_approval(mcpclient, tool),
                 cacheable=read_only and not acts_for_user,
             )
             label = tool.title or tool.name
@@ -399,6 +420,35 @@ class MCPToolkit:
         if function is None or not function.tool_name:
             return function_name
         return function.tool_name
+
+    def resource_name(self, function_name: str) -> Optional[str]:
+        """
+        Return the name of the MCPClient that offers a function.
+
+        :param function_name: The function that the LLM called.
+        :returns: The MCPClient's name, or None for a function that isn't one of this toolkit's.
+        """
+        mcpclient = self.mcpclient_for(function_name)
+        if mcpclient is None:
+            return None
+        return mcpclient.name
+
+    def waits_for(self, function_name: str) -> ToolWait:
+        """
+        Return who must agree to a call of an MCP tool before it runs.
+
+        :param function_name: The function that the LLM called.
+        :returns: An approver, for a tool that its MCPClient requires one to approve (see :func:`needs_approval`), the
+            person in the chat, for a tool that it requires them to confirm (see :func:`needs_confirmation`), or nobody.
+        """
+        function = self.functions.get(function_name)
+        if function is None:
+            return ToolWait.NONE
+        if function.approve:
+            return ToolWait.APPROVER
+        if function.confirm:
+            return ToolWait.USER
+        return ToolWait.NONE
 
     def budget_resource(self, function_name: str) -> Optional[str]:
         """

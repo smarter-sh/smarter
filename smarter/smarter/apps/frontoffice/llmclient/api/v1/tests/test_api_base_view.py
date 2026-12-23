@@ -70,6 +70,7 @@ HARNESS = "smarter.apps.backoffice.provider.services.text_completion.providers.s
 
 
 VIEW_MODULE = "smarter.apps.frontoffice.llmclient.api.v1.views.base"
+PROMPTING_MODULE = "smarter.apps.frontoffice.llmclient.prompting"
 """The module of the view, where a test patches what it calls."""
 
 
@@ -451,7 +452,8 @@ class TestLLMClientApiForDeployedHosts(
             return TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
 
         with patch.object(TestLLMClientApiForDeployedHosts, "prompt_handler", side_effect=harness_handler):
-            with patch(f"{VIEW_MODULE}.load_visitor_profile", return_value=profile) as load:
+            # the view builds the prompt's contexts with prompt_context(), which loads the visitor's profile.
+            with patch(f"{PROMPTING_MODULE}.load_visitor_profile", return_value=profile) as load:
                 self.post()
             self.post()
         load.assert_called_once()

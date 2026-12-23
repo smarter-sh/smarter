@@ -59,6 +59,14 @@
         }
       },
       "history": {
+        "approval": {
+          "arguments": "value",
+          "expiresAt": "2026-01-01T00:00:00Z",
+          "server": "server",
+          "tool": "tool",
+          "toolCallId": "toolCallId",
+          "waitsFor": "user"
+        },
         "chat_history": [
           {
             "content": "content",
@@ -541,6 +549,14 @@
         }
       },
       "history": {
+        "approval": {
+          "arguments": "value",
+          "expiresAt": "2026-01-01T00:00:00Z",
+          "server": "server",
+          "tool": "tool",
+          "toolCallId": "toolCallId",
+          "waitsFor": "user"
+        },
         "chat_history": [
           {
             "content": "content",
@@ -945,9 +961,11 @@
         },
         "confirmation": {
           "arguments": "value",
+          "expiresAt": "2026-01-01T00:00:00Z",
           "server": "server",
           "tool": "tool",
-          "toolCallId": "toolCallId"
+          "toolCallId": "toolCallId",
+          "waitsFor": "user"
         },
         "contract": 2,
         "messages": [
@@ -1176,9 +1194,11 @@
       },
       "confirmation": {
         "arguments": "value",
+        "expiresAt": "2026-01-01T00:00:00Z",
         "server": "server",
         "tool": "tool",
-        "toolCallId": "toolCallId"
+        "toolCallId": "toolCallId",
+        "waitsFor": "user"
       },
       "contract": 2,
       "messages": [

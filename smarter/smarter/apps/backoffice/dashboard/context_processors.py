@@ -204,6 +204,7 @@ def sidebar_context() -> SmarterDictType:
         ("providers", "app_provider_enable", (ProviderReverseNames.namespace, ProviderReverseNames.listview)),
         ("plugins", "app_llmtool_enable", (PluginReverseNames.namespace, PluginReverseNames.listview)),
         ("extensions", "app_llmtool_enable", (ExtensionReverseNames.namespace, ExtensionReverseNames.listview)),
+        ("approvals", "app_llmtool_enable", (PluginReverseNames.namespace, PluginReverseNames.approvals)),
         ("connections", "app_connection_enable", (ConnectionReverseNames.namespace, ConnectionReverseNames.listview)),
         ("guardrails", "app_guardrail_enable", (GuardrailReverseNames.namespace, GuardrailReverseNames.listview)),
         ("secrets", "app_secret_enable", (SecretReverseNames.namespace, SecretReverseNames.listview)),

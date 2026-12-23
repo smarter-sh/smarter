@@ -38,3 +38,11 @@ Tool Calls
     :members:
     :undoc-members:
     :show-inheritance:
+
+Approvals
+---------
+
+.. automodule:: smarter.apps.backoffice.llmtool.tasks.approvals
+    :members:
+    :undoc-members:
+    :show-inheritance:

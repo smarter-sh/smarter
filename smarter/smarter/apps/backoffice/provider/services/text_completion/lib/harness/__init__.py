@@ -20,7 +20,9 @@ for a handler, which builds a :class:`SmarterHarness` for the LLMClient's Provid
 4. **Answer its tool calls.** Run each tool that the LLM calls, add the results to the thread and ask again, until
    it answers in text or reaches the tool-round limit (:meth:`~.lifecycle.llm_requests.LLMRequestsMixin.run_tool_rounds`). A tool call that
    needs the person's approval pauses the prompt, and the next prompt resumes it
-   (:meth:`~.lifecycle.llm_requests.LLMRequestsMixin.continue_prompt`).
+   (:meth:`~.lifecycle.llm_requests.LLMRequestsMixin.continue_prompt`). A tool call that needs an approver pauses
+   it until a worker continues it with the approver's decision; meanwhile the session's prompts are answered with
+   the request that waits (:meth:`~.lifecycle.llm_requests.LLMRequestsMixin.answer_while_approval_waits`).
 5. **Finish.** Charge every resource, save the thread's changes, and return the answer as the chat api's response
    (:meth:`~.lifecycle.finish.FinishPromptMixin.finish_prompt`).
 
@@ -204,7 +206,11 @@ class SmarterHarness(FinishPromptMixin):
         error_message: Optional[str] = None
         try:
             decision = self.requested_decision()
-            if decision is None:
+            approval = self.pending_approval()
+            if approval is not None:
+                # a tool call waits for an approver, so the prompt only says so, or cancels it.
+                self.answer_while_approval_waits(approval, decision)
+            elif decision is None:
                 self.prepare_prompt()
                 response_message = self.send_first_request()
                 if response_message.tool_calls is not None:

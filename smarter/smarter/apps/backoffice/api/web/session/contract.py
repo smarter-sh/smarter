@@ -200,6 +200,10 @@ class ConsoleSidebar(ConsoleSessionModel):
     custom_domains: Optional[str] = Field(..., description="The Custom Domains list, while Custom Domains are enabled.")
     extensions: Optional[str] = Field(..., description="The Extensions console, while LLMTools are enabled.")
     plugins: Optional[str] = Field(..., description="The LLM Tools list, while LLMTools are enabled.")
+    approvals: Optional[str] = Field(
+        default=None,
+        description="The Approvals page, where an approver allows or denies a tool call, while LLMTools are enabled.",
+    )
     mcpclients: Optional[str] = Field(..., description="The MCP Clients list, while MCPClients are enabled.")
     connections: Optional[str] = Field(..., description="The Connections list, while connections are enabled.")
     vectorsearches: Optional[str] = Field(..., description="The Vectorsearches list, while vectorsearches are enabled.")

@@ -24,7 +24,7 @@ from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.backoffice.mcpclient.connection import MCPServerConnection
 from smarter.apps.backoffice.mcpclient.exceptions import SmarterMCPClientConnectionError
-from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.models import Prompt, PromptMessage
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
@@ -83,6 +83,8 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
 
     @classmethod
     def tearDownClass(cls):
+        # the harness saves the prompt's thread as PromptMessage rows, which reference the prompt.
+        PromptMessage.objects.filter(prompt=cls.prompt).delete()
         cls.prompt.delete()
         cls.llmclient.delete()
         super().tearDownClass()

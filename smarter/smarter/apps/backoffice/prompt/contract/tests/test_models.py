@@ -195,7 +195,13 @@ class TestChatConfigTransformations(SmarterTestBase):
         self.assertEqual(data["llmclient"]["url_llmclient"], complete_config().llmclient.url_llmclient)
         self.assertEqual(
             data["history"],
-            {"chat_history": [user_message("hi")], "feedback": [], "content_choices": [], "interview": None},
+            {
+                "chat_history": [user_message("hi")],
+                "feedback": [],
+                "content_choices": [],
+                "interview": None,
+                "approval": None,
+            },
         )
         self.assertEqual(data["meta_data"], {"ready": True, "is_deployed": True})
         self.assertEqual(data["plugins"], {"meta_data": {"total_plugins": 2, "plugins_returned": 2}, "plugins": []})

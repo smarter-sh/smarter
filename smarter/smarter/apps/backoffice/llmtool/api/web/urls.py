@@ -7,6 +7,7 @@ The Extensions pages' React app calls the endpoints under ``extensions/``: see
 :mod:`smarter.apps.backoffice.llmtool.extension.api.web.urls`. See also :mod:`smarter.apps.backoffice.api.web` and
 :mod:`smarter.apps.backoffice.llmtool.views.listview.api`.
 The usage reports of plugins and Extensions are under ``reports/``: :mod:`smarter.apps.backoffice.llmtool.api.web.reports.urls`.
+The Approvals page's endpoints are under ``approvals/``: :mod:`smarter.apps.backoffice.llmtool.api.web.approvals.urls`.
 
 These endpoints are part of Smarter's Django-React integration. The Django view that renders a
 console page reverses their urls and passes them to the page's React app, in the attributes of
@@ -32,6 +33,7 @@ from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.common.utils import to_snake_case
 from smarter.lib.reports.const import namespace as reports_namespace
 
+from .approvals import urls as approvals_web_urls
 from .reports import urls as reports_web_urls
 
 app_name = namespace
@@ -92,4 +94,8 @@ urlpatterns = [
     ),
     path("extensions/", include(extension_web_urls, namespace=extension_namespace)),
     path(f"{reports_namespace}/", include(reports_web_urls, namespace=reports_namespace)),
+    path(
+        f"{approvals_web_urls.namespace}/",
+        include(approvals_web_urls, namespace=approvals_web_urls.namespace),
+    ),
 ]

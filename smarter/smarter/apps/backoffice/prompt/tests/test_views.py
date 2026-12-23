@@ -646,7 +646,9 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
         data = PromptChatApiConfigResponse.model_validate(response.json()).data
         payload = response.json()["data"]
-        self.assertEqual(set(payload["history"]), {"chat_history", "content_choices", "feedback", "interview"})
+        self.assertEqual(
+            set(payload["history"]), {"approval", "chat_history", "content_choices", "feedback", "interview"}
+        )
         self.assertLessEqual(set(payload["meta_data"]), set(PUBLIC_META_DATA_FIELDS))
         self.assertIn("is_authentication_required", payload["meta_data"])
         self.assertEqual(data.plugins.plugins, [])
@@ -667,7 +669,14 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
                 payload = response.json()["data"]
                 self.assertEqual(
                     set(payload["history"]),
-                    {"chat_history", "content_choices", "feedback", "interview", "prompt_tool_call_history"},
+                    {
+                        "approval",
+                        "chat_history",
+                        "content_choices",
+                        "feedback",
+                        "interview",
+                        "prompt_tool_call_history",
+                    },
                 )
                 self.assertIn("llmclient", payload["meta_data"])
                 self.assertIn("plugins", payload["plugins"])
@@ -676,7 +685,8 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
                 )
         response = self.client.post(f"{url}?{VERBOSE_PARAMETER}=false")
         self.assertEqual(
-            set(response.json()["data"]["history"]), {"chat_history", "content_choices", "feedback", "interview"}
+            set(response.json()["data"]["history"]),
+            {"approval", "chat_history", "content_choices", "feedback", "interview"},
         )
 
     def test_config_tags_its_logs_with_the_session_key(self):
@@ -863,7 +873,7 @@ class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
         data = payload["data"]
         self.assertEqual(data["contract"], 2)
         self.assertNotIn("user_profile", data["llmclient"])
-        self.assertEqual(set(data["history"]), {"chat_history", "content_choices", "feedback", "interview"})
+        self.assertEqual(set(data["history"]), {"approval", "chat_history", "content_choices", "feedback", "interview"})
         self.assertEqual(data["plugins"]["plugins"], [])
         self.assertIsInstance(data["llmclient"]["total_tools"], int)
         content = response.content.decode()
@@ -888,7 +898,7 @@ class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
         self.addCleanup(Prompt.objects.filter(llmclient=self.llmclient).delete)
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
         data = json.loads(response.content)["data"]
-        self.assertEqual(set(data["history"]), {"chat_history", "content_choices", "feedback", "interview"})
+        self.assertEqual(set(data["history"]), {"approval", "chat_history", "content_choices", "feedback", "interview"})
         self.assertLessEqual(set(data["meta_data"]), set(PUBLIC_META_DATA_FIELDS))
         # the complete meta data is never built for the public configuration.
         to_json.assert_not_called()

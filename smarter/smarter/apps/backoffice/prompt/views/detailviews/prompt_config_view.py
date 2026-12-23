@@ -12,6 +12,10 @@ from django.http import (
 )
 from pydantic import ValidationError
 
+from smarter.apps.backoffice.llmtool.approvals.requests import (
+    confirmation_of,
+    pending_approval_of,
+)
 from smarter.apps.backoffice.llmtool.models import (
     PluginSelectorHistory,
 )
@@ -49,6 +53,7 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiPromptToolCall,
     PromptChatApiSmarterContentChoice,
     PromptChatApiSmarterFeedback,
+    PromptChatApiToolConfirmation,
 )
 from smarter.apps.backoffice.prompt.models import (
     ContentChoice,
@@ -562,6 +567,21 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             return None
         return progress_of(run)
 
+    def chat_approval(self) -> Optional[PromptChatApiToolConfirmation]:
+        """
+        The tool call of the session that waits for one of the LLMClient's approvers, so that a reloaded chat shows it.
+
+        :returns: The call, or None if nothing waits for an approver.
+        """
+        prompt = self.session.prompt if self.session is not None else None
+        if prompt is None:
+            return None
+        approval = pending_approval_of(prompt.pk)
+        if approval is None:
+            return None
+        confirmation = confirmation_of(approval)
+        return confirmation
+
     def chat_history(self) -> PromptChatApiHistory:
         """
         The chat session's history, from its rows.
@@ -569,6 +589,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         - ``chat_history``, the session's messages, which restore the chat thread, always.
         - ``feedback``, the person's likes and dislikes of them, always.
         - ``content_choices``, the questions with options that the LLM asked, and their answers, always.
+        - ``approval``, the tool call that waits for an approver, if one does, always.
         - ``prompt_tool_call_history``, the session's tool calls, if :attr:`verbose`.
         - ``prompt_plugin_usage_history``, ``plugin_selector_history`` and ``llmclient_request_history``
           for the cli only (:attr:`include_diagnostics`). Smarter Chat doesn't display them, and the
@@ -588,6 +609,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             feedback=self.chat_feedback(),
             content_choices=self.chat_content_choices(messages or []),  # type: ignore[arg-type]
             interview=self.chat_interview(),
+            approval=self.chat_approval(),
         )
         if self.verbose:
             history.prompt_tool_call_history = [

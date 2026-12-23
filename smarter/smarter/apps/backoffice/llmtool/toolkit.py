@@ -4,8 +4,8 @@ The protocol of a toolkit: everything that offers the LLM tools, and answers its
 An LLMClient's tools come from many resources: its plugins, MCP servers, Extensions and Vectorsearches, an
 Interview's cart, and the memory of each visitor. Each kind has a toolkit, in the app that owns the resource, and
 every toolkit answers the same questions about the functions that it owns: whether a function is its own, the name
-that people know it by, which resource's budget a call needs, the call's result, and whether that result may be
-cached. A harness asks those questions of the prompt's toolkits through
+that people know it by and the name of the resource that offers it, whether a call waits for a person first, which
+resource's budget a call needs, the call's result, and whether that result may be cached. A harness asks those questions of the prompt's toolkits through
 :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.tools.ToolCallDispatcher`, so it
 never needs to know one kind of tool from another (issue #1323).
 
@@ -20,6 +20,7 @@ never needs to know one kind of tool from another (issue #1323).
 """
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING, Optional, Protocol
 
 from pydantic import JsonValue
@@ -47,6 +48,24 @@ class ToolCallAnswer:
     """The plugin that answered the call, if a plugin did: its call is charged and recorded as a plugin's."""
 
 
+class ToolWait(StrEnum):
+    """
+    Who must agree to a tool call before it runs.
+
+    The resource that offers a tool declares it, e.g. an MCPClient's ``requireConfirmation`` patterns. See
+    :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.confirmations.ConfirmationsMixin`.
+    """
+
+    NONE = "none"
+    """Nobody: the call runs at once."""
+
+    USER = "user"
+    """The person in the chat, who allows or denies the call before the prompt goes on."""
+
+    APPROVER = "approver"
+    """An approver of the LLMClient's account, who may decide hours later, while the prompt waits."""
+
+
 class Toolkit(Protocol):
     """The questions that a harness asks a toolkit about a function: see the module's docstring."""
 
@@ -65,6 +84,24 @@ class Toolkit(Protocol):
 
         :param function_name: The function's name, as the LLM called it.
         :returns: The tool's name, or the function's name if the toolkit has no better one.
+        """
+        ...
+
+    def resource_name(self, function_name: str) -> Optional[str]:
+        """
+        Return the name of the resource that offers one of this toolkit's functions, e.g. its MCPClient's.
+
+        :param function_name: The function's name, as the LLM called it.
+        :returns: The resource's name, or None for a function that no resource of its own offers, e.g. a cart's.
+        """
+        ...
+
+    def waits_for(self, function_name: str) -> ToolWait:
+        """
+        Return who must agree to a call of one of this toolkit's functions before it runs.
+
+        :param function_name: The function's name, as the LLM called it.
+        :returns: Nobody, the person in the chat, or an approver.
         """
         ...
 
@@ -98,4 +135,4 @@ class Toolkit(Protocol):
         ...
 
 
-__all__ = ["ToolCallAnswer", "Toolkit"]
+__all__ = ["ToolCallAnswer", "ToolWait", "Toolkit"]

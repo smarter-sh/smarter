@@ -33,7 +33,7 @@ from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, Field, JsonValue, ValidationError
 
-from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, ToolWait
 from smarter.apps.frontoffice.catalog.cart import (
     Cart,
     CartItemSearch,
@@ -203,6 +203,24 @@ class CartToolkit:
         :returns: The function's name.
         """
         return function_name
+
+    def resource_name(self, function_name: str) -> Optional[str]:
+        """
+        Return None: a cart's tools belong to the Interview's session, not to a resource.
+
+        :param function_name: The function that the LLM called.
+        :returns: None.
+        """
+        return None
+
+    def waits_for(self, function_name: str) -> ToolWait:
+        """
+        Return who must agree to a call before it runs: nobody, for a change to the person's own cart.
+
+        :param function_name: The function that the LLM called.
+        :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
+        """
+        return ToolWait.NONE
 
     def budget_resource(self, function_name: str) -> Optional[str]:
         """

@@ -11,11 +11,7 @@ from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import User
 from django.http import HttpRequest, HttpResponse, HttpResponseNotAllowed
 
-from smarter.apps.backoffice.llmtool.chat_session import chat_session_context
-from smarter.apps.backoffice.llmtool.end_user import end_user_context
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
-from smarter.apps.backoffice.mcpserver.services import acting_user
-from smarter.apps.backoffice.prompt.content_choices import content_choices_context
 from smarter.apps.backoffice.prompt.contract.builders import (
     PromptChatApiBadRequestError,
     PromptChatApiError,
@@ -33,14 +29,6 @@ from smarter.apps.backoffice.prompt.models import PromptHelper
 from smarter.apps.backoffice.prompt.progress import (
     prompt_event_stream_response,
     wants_event_stream,
-)
-from smarter.apps.backoffice.visitor.memories import (
-    load_visitor_memories,
-    visitor_memories_context,
-)
-from smarter.apps.backoffice.visitor.personalization import (
-    load_visitor_profile,
-    visitor_profile_context,
 )
 from smarter.apps.backoffice.visitor.visitors import link_visitor
 from smarter.apps.core.account.models import get_resolved_user
@@ -66,6 +54,7 @@ from smarter.apps.frontoffice.llmclient.models import (
     LLMClientHelper,
     LLMClientPlugin,
 )
+from smarter.apps.frontoffice.llmclient.prompting import prompt_context
 from smarter.apps.frontoffice.llmclient.signals import llmclient_called
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterHttpMethods
@@ -713,28 +702,20 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         smarter_api_key = authenticated_api_key(request)
         llmclient_locator = self.llmclient.record_locator
         end_user = self.end_user
-        # the profile of the visitor whom the session names, if they agreed to one, personalizes the prompt. See
-        # smarter.apps.backoffice.visitor.personalization.
-        visitor_profile = load_visitor_profile(prompt)
-        # and the facts that the LLMClient remembers about them, if it does. See smarter.apps.backoffice.visitor.memories.
-        visitor_memories = load_visitor_memories(prompt)
-        # the LLM's tools learn which chat session they answer, e.g. to record the files that they showed in it. See
-        # smarter.apps.backoffice.llmtool.chat_session.
-        chat_session_id = prompt.id if prompt is not None else None
+        # the LLM may ask questions with options to pick from, if this client can display them.
+        shows_content_choices = displays_content_choices(request)
 
         def complete() -> HttpResponse:
             # the prompt's charges carry the key of its journal entry, and the entry the LLMClient's locator, which the
             # usage reports of its Provider join them by. See smarter.apps.core.journal.context.
             with journal_context(llmclient_locator):
-                # the LLM's tools learn who is chatting in an authenticated session: see smarter.apps.backoffice.llmtool.end_user.
-                # and the LLM may ask questions with options to pick from, if this client can display them.
-                with (
-                    acting_user(prompting_user),
-                    end_user_context(end_user),
-                    chat_session_context(chat_session_id),
-                    visitor_profile_context(visitor_profile),
-                    visitor_memories_context(visitor_memories),
-                    content_choices_context(displays_content_choices(request)),
+                # the LLM's tools learn who is chatting, in which session, the visitor's profile and memories, and what
+                # this client can display: see smarter.apps.frontoffice.llmclient.prompting.prompt_context.
+                with prompt_context(
+                    prompt,
+                    acting=prompting_user,
+                    end_user=end_user,
+                    shows_content_choices=shows_content_choices,
                 ):
                     response = handler(
                         user_profile,

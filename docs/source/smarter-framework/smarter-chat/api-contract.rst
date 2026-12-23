@@ -544,6 +544,14 @@ prompt continues, and its result may carry another ``confirmation``. A ``toolCal
 the call that waits is refused with a 400. A prompt with a new user message instead declines every
 call that waits.
 
+A call whose ``waitsFor`` is ``approver`` waits for one of the LLMClient's approvers instead (see
+:ref:`llmclient-approval`), until its ``expiresAt``. The client can't allow it. Until it is decided,
+every prompt of the session is answered without the LLM, with the same ``confirmation``, and
+changes nothing; a ``deny`` of its ``toolCallId`` cancels the request, which denies the call. The
+approver's decision continues the prompt in the background, and its messages join the session's
+history. The configuration's ``history.approval`` holds the call that waits, so that a reloaded
+chat shows it.
+
 A failed prompt has the error envelope beside ``data``, and its ``messages`` include the
 ``smarter_error`` message that is saved in the session's history:
 

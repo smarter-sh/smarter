@@ -18,7 +18,7 @@ from typing import Callable, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
-from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, ToolWait
 from smarter.apps.backoffice.visitor.models.visitor_memory import MAXIMUM_MEMORY_LENGTH
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -171,6 +171,24 @@ class MemoryToolkit:
         :returns: The function's name.
         """
         return function_name
+
+    def resource_name(self, function_name: str) -> Optional[str]:
+        """
+        Return None: memory's tools belong to the LLMClient itself, not to a resource of their own.
+
+        :param function_name: The function that the LLM called.
+        :returns: None.
+        """
+        return None
+
+    def waits_for(self, function_name: str) -> ToolWait:
+        """
+        Return who must agree to a call before it runs: nobody, for a fact about the visitor.
+
+        :param function_name: The function that the LLM called.
+        :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
+        """
+        return ToolWait.NONE
 
     def budget_resource(self, function_name: str) -> Optional[str]:
         """

@@ -515,7 +515,7 @@ def handle_llm_tool_confirmation_requested(
     :param sender: The object that sent the signal.
     :param prompt: The prompt that paused.
     :param tool_call_id: The id of the LLM's tool call.
-    :param server: The name of the MCPClient whose tool the LLM called.
+    :param server: The name of the resource whose tool the LLM called, e.g. its MCPClient's.
     :param tool: The tool's name.
     :param kwargs: Other signal arguments, unused.
     """
