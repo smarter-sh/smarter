@@ -18,6 +18,7 @@ from smarter.lib.django.middleware.sensitive_files import (
     GLOB_REGEX,
     SmarterBlockSensitiveFilesMiddleware,
     is_sensitive_path,
+    loggable_path,
 )
 from smarter.lib.unittest.cache_outage import cache_outage_error, unreachable_cache
 from smarter.lib.unittest.narrowing import http_response
@@ -319,6 +320,23 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         args = mock_logger.warning.call_args.args
         self.assertIn("/.env.remote", args)
         self.assertNotIn(ip, " ".join(str(arg) for arg in args))
+
+    def test_loggable_path(self):
+        """A printable path, non-ASCII included, is logged as it is; newlines and line separators are escaped."""
+        self.assertEqual(loggable_path("/.env"), "/.env")
+        self.assertEqual(loggable_path("/a:\u201d,1)/default.aspx"), "/a:\u201d,1)/default.aspx")
+        self.assertEqual(loggable_path("/a\nb\rc\td\u2028e"), "/a\\nb\\rc\\td\\u2028e")
+
+    def test_blocked_log_escapes_line_breaks_in_the_path(self):
+        """A decoded newline or line separator in a probe's path can't split or forge a log entry (issue #1327)."""
+        with patch("smarter.lib.django.middleware.sensitive_files.logger") as mock_logger:
+            resp = http_response(self.middleware(self.make_request("/a%0AINFO%20forged%E2%80%A8b/.env")))
+        self.assertEqual(resp.status_code, 404)
+        mock_logger.warning.assert_called_once()
+        logged_path = mock_logger.warning.call_args.args[1]
+        self.assertEqual(logged_path, "/a\\ninfo forged\\u2028b/.env")
+        self.assertNotIn("\n", logged_path)
+        self.assertNotIn("\u2028", logged_path)
 
     def test_requests_pass_while_the_cache_is_down(self):
         """During a Redis outage, e.g. /jsi18n/ is served rather than answering 500 (issue #1091)."""
