@@ -217,6 +217,7 @@ class TestHolders(SmarterTestBase):
                 "aws",
                 "job_logs",
                 "slack_activity",
+                "slack_actions",
                 "database_admin",
                 "tool_calls",
                 "extension_calls",
