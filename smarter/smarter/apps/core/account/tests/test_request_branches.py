@@ -103,7 +103,7 @@ class TestSmarterRequestBranches(TestAccountMixin):
     # the request setter and the request-less instance
     # -------------------------------------------------------------------------
     def test_unbuildable_url_raises(self):
-        with patch(f"{MODULE}.smarter_build_absolute_uri", return_value=None):
+        with patch(f"{MODULE}.base.smarter_build_absolute_uri", return_value=None):
             with self.assertRaises(SmarterValueError):
                 self.srm("http://localhost:9357/dashboard/")
 
@@ -132,7 +132,7 @@ class TestSmarterRequestBranches(TestAccountMixin):
     def test_url_from_an_invalid_string(self):
         srm = self.srm("http://localhost:9357/dashboard/")
         srm._url = "not a url"  # type: ignore[assignment]  # a string, which url urlifies
-        with patch(f"{MODULE}.SmarterValidator.urlify", side_effect=SmarterValueError("invalid")):
+        with patch(f"{MODULE}.url.SmarterValidator.urlify", side_effect=SmarterValueError("invalid")):
             self.assertIsNone(srm.url)
 
     def test_url_before_initialization(self):
@@ -229,7 +229,7 @@ class TestSmarterRequestBranches(TestAccountMixin):
     def test_unextractable_root_domain(self):
         srm = self.srm("http://localhost:9357/dashboard/")
         with patch.object(SmarterRequestMixin, "url", new_callable=PropertyMock, return_value="http://123/"):
-            with patch(f"{MODULE}.extract_domain", return_value=MagicMock(domain="", suffix="")):
+            with patch(f"{MODULE}.url.extract_domain", return_value=MagicMock(domain="", suffix="")):
                 self.assertIsNone(srm.root_domain)
 
     def test_root_domain_needs_no_network(self):
@@ -328,7 +328,7 @@ class TestSmarterRequestBranches(TestAccountMixin):
                         new_callable=PropertyMock,
                         return_value=urlparse(f"http://{domain}/{'/'.join(parts)}/"),
                     ),
-                    patch(f"{MODULE}.TimestampedModel.find_hash", return_value="abc"),
+                    patch(f"{MODULE}.routes.TimestampedModel.find_hash", return_value="abc"),
                 ):
                     expected = parts[-1] == "config"
                     self.assertEqual(uncached("is_llmclient_sandbox_url")(srm), expected)
