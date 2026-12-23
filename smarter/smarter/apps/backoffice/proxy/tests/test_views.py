@@ -16,7 +16,7 @@ from smarter.apps.backoffice.proxy.urls import ProxyReverseNames as Names
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     ResourceViewsTestMixin,
     assert_console_page,
     assert_no_resource,

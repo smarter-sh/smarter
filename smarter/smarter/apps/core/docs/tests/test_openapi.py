@@ -8,7 +8,7 @@ from smarter.apps.backoffice.console.context_processors import sidebar_context
 from smarter.apps.core.docs.urls import DocsReverseNames
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 
 class TestDocsOpenApi(SmarterTestBase):

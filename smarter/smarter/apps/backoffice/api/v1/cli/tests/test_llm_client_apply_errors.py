@@ -24,7 +24,7 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.narrowing import json_list, json_object
-from smarter.lib.unittest.runner import IMAGE_URL_FETCH
+from smarter.tests.runner import IMAGE_URL_FETCH
 
 from .base_class import ApiV1CliTestBase
 

@@ -125,7 +125,7 @@ caught it, and rule 5 would have caught it in a minute.
 | `SmarterTestBase`        | `smarter/smarter/lib/unittest/base_classes.py`           | `hash_suffix`, `name`, `uid`, a cleared cache, YAML/JSON/CSV loaders, `create_generic_request()`                 |
 | `TestAccountMixin`       | `smarter/smarter/apps/core/account/tests/mixins.py`      | `account`, `admin_user`, `user_profile`, `non_admin_user`, `non_admin_user_profile`, torn down after the class   |
 | `TestSAMBrokerBaseClass` | `smarter/smarter/lib/manifest/tests/test_broker_base.py` | A request and loader for a broker test. Subclass, then set `SAMBrokerClass` and the manifest file                |
-| `ResourceViewsTestMixin` | `smarter/smarter/lib/unittest/resource_views.py`         | The standard list page, list api (owned/shared), clone, rename, delete, and detail view tests for a SAM resource |
+| `ResourceViewsTestMixin` | `smarter/smarter/tests/resource_views.py`                | The standard list page, list api (owned/shared), clone, rename, delete, and detail view tests for a SAM resource |
 
 `ResourceViewsTestMixin` needs `model`, `reverse_names`, `id_kwarg`,
 `resource_name_prefix` and `create_resource()`. When the app's `ReverseNames`
@@ -204,7 +204,7 @@ infrastructure are tagged and skipped by default by `SmarterTestRunner`:
 
 ```python
 from django.test import tag
-from smarter.lib.unittest.runner import INFRASTRUCTURE
+from smarter.tests.runner import INFRASTRUCTURE
 
 @tag(INFRASTRUCTURE)
 class TestDeploy(TestAccountMixin): ...
@@ -234,7 +234,7 @@ make coverage
 
 CI's `python` job (`.github/workflows/test.yml`) runs the same command as eight
 shards on eight runners, each with `SMARTER_TEST_SHARD=<n>/8` (see
-`smarter/lib/unittest/runner.py`: every shard discovers the whole suite, and
+`smarter/tests/runner.py`: every shard discovers the whole suite, and
 TestCases are never split). The `python-report` job combines the shards'
 coverage data and uploads one `coverage.xml` to Codecov. To reproduce one
 shard locally, pass the same variable to `docker exec -e`.

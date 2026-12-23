@@ -2,7 +2,7 @@
 Test the CustomDomain dashboard views: the React list page, its list, clone, delete and rename api, and the manifest detail page.
 
 See
-:class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
+:class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 """
 
 from http import HTTPStatus
@@ -16,7 +16,7 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.tests.base_classes import (
     TestLLMClientQueuedTasksMixin,
 )
-from smarter.lib.unittest.resource_views import ResourceViewsTestMixin
+from smarter.tests.resource_views import ResourceViewsTestMixin
 
 
 class TestCustomDomainViews(ResourceViewsTestMixin, TestAccountMixin, TestLLMClientQueuedTasksMixin):

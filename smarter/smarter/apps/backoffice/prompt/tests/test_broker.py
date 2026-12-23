@@ -12,7 +12,7 @@ from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.manifest.enum import SAMKeys
-from smarter.lib.unittest.cli_brokers import (
+from smarter.tests.cli_brokers import (
     NOT_FOUND,
     NOT_IMPLEMENTED,
     CliBrokerTestMixin,

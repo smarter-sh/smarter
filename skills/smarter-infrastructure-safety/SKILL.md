@@ -40,7 +40,7 @@ fake them.
    in-memory replacement. A new cloud is a new provider in
    `smarter.apps.core.infrastructure.providers`, never SDK calls in an app.
 4. **Real-infrastructure tests are tagged and skipped by default.** Tag them
-   with `@tag(INFRASTRUCTURE)` (`smarter.lib.unittest.runner`). Run them only
+   with `@tag(INFRASTRUCTURE)` (`smarter.tests.runner`). Run them only
    when the user asks for it.
 5. **Don't run deploy, verify, or scale commands by hand in the containers**
    (`deploy_*`, `verify_*`, `register_custom_domain`, node group changes)

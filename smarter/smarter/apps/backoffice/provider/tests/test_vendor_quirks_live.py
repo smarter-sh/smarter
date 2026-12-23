@@ -38,7 +38,7 @@ from smarter.lib.openai.messages import user_message
 from smarter.lib.openai.model_quirks import rejected_parameter
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.runner import VENDOR
+from smarter.tests.runner import VENDOR
 
 from .vendor_profiles import simulate
 

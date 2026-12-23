@@ -47,7 +47,7 @@ class CloudProvider(InfrastructureService):
     A cloud provider: the cloud-specific half of the infrastructure services.
 
     :param allow_in_tests: Allow the provider to reach its cloud in the unit tests, e.g. in a
-        test tagged :data:`~smarter.lib.unittest.runner.INFRASTRUCTURE`.
+        test tagged :data:`~smarter.tests.runner.INFRASTRUCTURE`.
     """
 
     name: str = "cloud"

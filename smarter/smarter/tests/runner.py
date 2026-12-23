@@ -25,7 +25,7 @@ Tag a test, or a whole TestCase, that uses real infrastructure:
 .. code-block:: python
 
     from django.test import tag
-    from smarter.lib.unittest.runner import INFRASTRUCTURE
+    from smarter.tests.runner import INFRASTRUCTURE
 
     @tag(INFRASTRUCTURE)
     class TestDeploy(TestAccountMixin):
@@ -58,10 +58,8 @@ import os
 import unittest
 from unittest import mock
 
+from django.test import utils as django_test_utils
 from django.test.runner import DiscoverRunner
-from django.test.utils import (  # type: ignore[attr-defined]  # django-stubs doesn't declare iter_test_cases; pyright: ignore[reportAttributeAccessIssue]
-    iter_test_cases,
-)
 
 INFRASTRUCTURE = "infrastructure"
 """The tag of tests that use real infrastructure: Kubernetes, AWS Route53, ACM, and so on."""
@@ -316,7 +314,8 @@ class SmarterTestRunner(DiscoverRunner):
             return suite
         if isinstance(suite, self.parallel_test_suite):
             raise ValueError(f"{SHARD_ENVIRONMENT_VARIABLE} can't be combined with --parallel.")
-        tests = list(iter_test_cases(suite))
+        # django-stubs doesn't declare iter_test_cases, although Django has it, so both type checkers accept it here.
+        tests = list(django_test_utils.iter_test_cases(suite))  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
         selected = shard_tests(tests, *shard)
         self.log(f"Running shard {shard[0]} of {shard[1]}: {len(selected)} of {len(tests)} test(s).")
         return self.test_suite(selected)

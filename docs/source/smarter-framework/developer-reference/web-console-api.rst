@@ -341,7 +341,7 @@ Adding an endpoint
 3. Reverse the url in the page's view, and pass it to the React app in its root element's
    attributes.
 4. Test it through the class, and assert its path once. A resource list's tests get all five
-   endpoints from :class:`~smarter.lib.unittest.resource_views.ResourceViewsTestMixin`, given
+   endpoints from :class:`~smarter.tests.resource_views.ResourceViewsTestMixin`, given
    ``web_reverse_names``.
 
 Technical Reference

@@ -9,7 +9,7 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.const import namespace
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.drf.urls import AuthTokenReverseNames
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     assert_console_page,
     assert_no_resource,
     resource_detail_json,

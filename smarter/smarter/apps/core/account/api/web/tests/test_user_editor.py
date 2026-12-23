@@ -14,7 +14,7 @@ from smarter.apps.core.account.api.web import user_editor
 from smarter.apps.core.account.models import AccountContact, User, UserProfile
 from smarter.apps.core.account.urls import AccountReverseNames
 from smarter.lib import json
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 from .base_classes import TestUserEditorBase
 

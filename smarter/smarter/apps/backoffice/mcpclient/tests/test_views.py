@@ -23,7 +23,7 @@ from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.backoffice.mcpclient.urls import MCPClientReverseNames as Names
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     ResourceViewsTestMixin,
     assert_console_page,
     assert_no_resource,

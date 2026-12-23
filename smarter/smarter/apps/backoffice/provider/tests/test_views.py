@@ -1,7 +1,7 @@
 """
 Test the Provider dashboard views: the React list page, its list, clone, delete and rename api, and the manifest detail page.
 
-See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
+See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 """
 
 from unittest.mock import patch
@@ -17,7 +17,7 @@ from smarter.apps.backoffice.provider.manifest.brokers.provider import (
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.urls import ProviderReverseNames
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     ResourceViewsTestMixin,
     resource_detail_json,
 )

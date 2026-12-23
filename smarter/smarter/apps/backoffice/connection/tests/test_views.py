@@ -26,7 +26,7 @@ from smarter.apps.backoffice.connection.urls import ConnectionReverseNames
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.error_responses import assert_reports_errors, raising
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     assert_console_page,
     assert_no_resource,
     resource_detail_json,

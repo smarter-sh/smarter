@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.lib.unittest.runner`, and its JUnit XML report."""
+"""Test :mod:`smarter.tests.runner`, and its JUnit XML report."""
 
 import io
 import os
@@ -13,7 +13,8 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config im
     styles,
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.runner import (
+
+from .runner import (
     INFRASTRUCTURE,
     JUNIT_XML_ENVIRONMENT_VARIABLE,
     SHARD_ENVIRONMENT_VARIABLE,
@@ -122,7 +123,7 @@ class TestSmarterTestRunner(SmarterTestBase):
         with (
             mock.patch.dict(os.environ, environ, clear=True),
             mock.patch("sys.stderr", io.StringIO()),
-            mock.patch("smarter.lib.unittest.runner.purge_test_leftovers"),
+            mock.patch("smarter.tests.runner.purge_test_leftovers"),
         ):
             runner = SmarterTestRunner(verbosity=0)
             return runner.run_suite(example_suite())
@@ -131,7 +132,7 @@ class TestSmarterTestRunner(SmarterTestBase):
         """The leftovers of tests are deleted before the suite, and after it, also when it raises."""
         with (
             mock.patch.dict(os.environ, environ_without_report(), clear=True),
-            mock.patch("smarter.lib.unittest.runner.purge_test_leftovers") as purge,
+            mock.patch("smarter.tests.runner.purge_test_leftovers") as purge,
             mock.patch.object(SmarterTestRunner, "run_suite_with_report", side_effect=KeyboardInterrupt),
         ):
             runner = SmarterTestRunner(verbosity=0)
@@ -180,7 +181,7 @@ class TestSmarterTestRunner(SmarterTestBase):
     def test_says_which_tags_are_skipped(self):
         with mock.patch.dict(os.environ, environ_without_report(), clear=True):
             runner = SmarterTestRunner(verbosity=1)
-        with mock.patch("smarter.lib.unittest.runner.DiscoverRunner.setup_test_environment"):
+        with mock.patch("smarter.tests.runner.DiscoverRunner.setup_test_environment"):
             with mock.patch("sys.stdout", io.StringIO()) as stdout:
                 runner.setup_test_environment()
         self.assertIn("'infrastructure'", stdout.getvalue())
@@ -221,7 +222,7 @@ class TestSmarterTestRunner(SmarterTestBase):
         with (
             mock.patch.dict(os.environ, {JUNIT_XML_ENVIRONMENT_VARIABLE: path}),
             mock.patch("sys.stderr", io.StringIO()),
-            mock.patch("smarter.lib.unittest.runner.purge_test_leftovers"),
+            mock.patch("smarter.tests.runner.purge_test_leftovers"),
         ):
             runner = SmarterTestRunner(verbosity=0)
             runner.run_suite(example_suite())
@@ -255,7 +256,7 @@ class TestFakeImageUrlFetch(SmarterTestBase):
         with (
             mock.patch.dict(os.environ, environ_without_report(), clear=True),
             mock.patch("sys.stderr", io.StringIO()),
-            mock.patch("smarter.lib.unittest.runner.purge_test_leftovers"),
+            mock.patch("smarter.tests.runner.purge_test_leftovers"),
         ):
             SmarterTestRunner(verbosity=0).run_suite(unittest.defaultTestLoader.loadTestsFromTestCase(Example))
         self.assertEqual(len(seen), 1)

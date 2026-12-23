@@ -13,7 +13,7 @@ from pydantic_core import ValidationError as PydanticValidationError
 from smarter.common.conf import Settings
 from smarter.common.utils import get_semantic_version
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.runner import INFRASTRUCTURE
+from smarter.tests.runner import INFRASTRUCTURE
 
 
 # pylint: disable=too-many-public-methods

@@ -104,7 +104,7 @@ Building, Testing and Shipping
        ``console-local``), `scripts/fetch_console.py <https://github.com/smarter-sh/smarter/blob/main/scripts/fetch_console.py>`__
    * - Testing the back end
      - Shared mixins that test any resource's list, clone, rename and delete views.
-     - `lib/unittest/resource_views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/resource_views.py>`__,
+     - `tests/resource_views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/tests/resource_views.py>`__,
        `guardrail/tests/test_views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/tests/test_views.py>`__
    * - Testing the front end
      - Vitest and Testing Library, with MSW handlers and fixtures that mirror the server's

@@ -39,7 +39,7 @@ from smarter.common.conf import smarter_settings
 # python stuff
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.unittest.runner import INFRASTRUCTURE
+from smarter.tests.runner import INFRASTRUCTURE
 
 logger = logging.getSmarterLogger(__name__)
 

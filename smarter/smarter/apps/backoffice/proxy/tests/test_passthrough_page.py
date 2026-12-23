@@ -6,7 +6,7 @@ from django.urls import reverse
 from smarter.apps.backoffice.console.context_processors import sidebar_context
 from smarter.apps.backoffice.proxy.urls import ProxyReverseNames as Names
 from smarter.apps.core.platform.sam.tests.flags import disabled_sam_apps
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 from .base_classes import ProxyTestBase
 

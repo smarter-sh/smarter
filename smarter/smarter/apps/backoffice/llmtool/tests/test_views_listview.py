@@ -6,7 +6,7 @@ from django.test import Client
 from smarter.apps.backoffice.llmtool.urls import PluginReverseNames
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 from .base_classes import PluginAppTestBase
 

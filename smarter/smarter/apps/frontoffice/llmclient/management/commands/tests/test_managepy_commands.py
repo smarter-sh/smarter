@@ -19,7 +19,7 @@ from smarter.apps.frontoffice.llmclient.signals import (
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.unittest.runner import INFRASTRUCTURE
+from smarter.tests.runner import INFRASTRUCTURE
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 

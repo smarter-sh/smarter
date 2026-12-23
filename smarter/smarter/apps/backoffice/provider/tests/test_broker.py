@@ -1,7 +1,7 @@
 """
 Test the Provider manifest broker through the api/v1/cli/ commands.
 
-See :class:`smarter.lib.unittest.cli_brokers.CliBrokerTestMixin`.
+See :class:`smarter.tests.cli_brokers.CliBrokerTestMixin`.
 """
 
 from http import HTTPStatus
@@ -15,7 +15,7 @@ from smarter.apps.backoffice.provider.manifest.brokers.provider import (
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.core.secret.models import Secret
-from smarter.lib.unittest.cli_brokers import (
+from smarter.tests.cli_brokers import (
     NOT_FOUND,
     NOT_IMPLEMENTED,
     CliBrokerTestMixin,

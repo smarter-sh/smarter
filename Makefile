@@ -252,7 +252,7 @@ docker-run: ## Start all Docker containers using docker-compose
 # skipped. They are slow: a deploy can wait up to 40 minutes for a TLS certificate. Run them
 # only when asked, in the dev container, with Celery Beat stopped:
 #   docker exec smarter-api bash -c "python manage.py test smarter --tag infrastructure"
-# See smarter/smarter/lib/unittest/runner.py.
+# See smarter/smarter/tests/runner.py.
 SHARDS ?=
 LABELS ?=
 docker-test: ## Run the Python-Django unit tests in Docker, in shards (SHARDS=<n>, LABELS=<dotted paths>)

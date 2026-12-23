@@ -14,7 +14,7 @@ from smarter.apps.backoffice.llmtool.models import Extension, ExtensionSetting
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 from .mixins import ECHO_SECRET, SANDBOXED, ExtensionTestMixin, fixture_archive
 from .test_registry import RegistryTestMixin

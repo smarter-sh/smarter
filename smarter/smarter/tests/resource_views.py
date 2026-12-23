@@ -1,5 +1,5 @@
 """
-A test mixin for the dashboard views that each resource app repeats: the React list page, its list, clone, delete and rename api, and the manifest detail page.
+A test mixin for the web console views that each resource app repeats: the React list page, its list, clone, delete and rename api, and the manifest detail page.
 
 A subclass names the app's model, url names and url parameter, and creates the resource::
 
@@ -31,9 +31,8 @@ from django.urls import resolve, reverse
 from smarter.lib import json
 from smarter.lib.django.models import MetaDataModel
 from smarter.lib.typing import SmarterDictType
-
-from . import ReverseNamesClass
-from .error_responses import assert_reports_errors, raising
+from smarter.lib.unittest import ReverseNamesClass
+from smarter.lib.unittest.error_responses import assert_reports_errors, raising
 
 
 def assert_console_page(testcase, url: str) -> None:
@@ -58,7 +57,7 @@ def assert_console_page(testcase, url: str) -> None:
 
 def resource_api_url(record_locator: str) -> str:
     """
-    The url of a resource's detail in the dashboard's resource api, by its record locator alone, as the console's.
+    The url of a resource's detail in the console app's resource api, by its record locator alone, as the console's.
 
     manifest page asks for it.
 

@@ -19,7 +19,7 @@ from smarter.apps.core.account.urls import AccountReverseNames
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 
 class TestAccountEditor(TestAccountMixin):

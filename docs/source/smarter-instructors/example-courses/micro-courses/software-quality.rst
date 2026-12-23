@@ -13,7 +13,7 @@ Smarter has one, and every layer is in the repository:
   credentials, so an `in-memory provider
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
   replaces every DNS, certificate, Kubernetes and email call in tests, and a
-  `custom test runner <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/runner.py>`__
+  `custom test runner <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/tests/runner.py>`__
   skips the tests that need real infrastructure unless they are asked for.
 - **Coverage with a target.** At least 90% for each Django app, 95% where that takes moderate
   effort, measured with ``make coverage`` and reported to Codecov under separate

@@ -9,7 +9,7 @@ from smarter.apps.core.docs.urls import DocsReverseNames
 from smarter.apps.core.docs.views.views import is_sam_kind
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 DOCS = DocsReverseNames.namespace
 

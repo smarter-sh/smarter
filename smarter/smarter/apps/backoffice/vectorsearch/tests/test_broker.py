@@ -1,7 +1,7 @@
 """
 Test the Vectorsearch manifest broker through the api/v1/cli/ commands.
 
-See :class:`smarter.lib.unittest.cli_brokers.CliBrokerTestMixin`.
+See :class:`smarter.tests.cli_brokers.CliBrokerTestMixin`.
 """
 
 from smarter.apps.backoffice.api.v1.tests.base_class import ApiV1TestBase
@@ -9,7 +9,7 @@ from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
 from smarter.apps.core.platform.sam.kinds import SAMKinds
-from smarter.lib.unittest.cli_brokers import CliBrokerTestMixin
+from smarter.tests.cli_brokers import CliBrokerTestMixin
 
 
 class TestVectorsearchBroker(CliBrokerTestMixin, ApiV1TestBase):

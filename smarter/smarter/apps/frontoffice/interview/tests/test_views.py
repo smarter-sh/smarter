@@ -1,7 +1,7 @@
 """
 Test the Interview dashboard views: the React list page, its list, clone, delete and rename api, and the manifest page.
 
-See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
+See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 """
 
 from http import HTTPStatus
@@ -12,7 +12,7 @@ from smarter.apps.frontoffice.interview.api.web.urls import InterviewApiWebRever
 from smarter.apps.frontoffice.interview.models import Interview
 from smarter.apps.frontoffice.interview.urls import InterviewReverseNames
 from smarter.apps.frontoffice.llmclient.models import LLMClient
-from smarter.lib.unittest.resource_views import ResourceViewsTestMixin
+from smarter.tests.resource_views import ResourceViewsTestMixin
 
 from .helpers import interview_of
 

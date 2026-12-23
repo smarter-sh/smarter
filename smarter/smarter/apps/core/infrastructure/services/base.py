@@ -58,7 +58,7 @@ def refuse_in_unit_tests(what: str, allow_in_tests: bool = False) -> None:
     e.g. :class:`~smarter.apps.core.infrastructure.providers.memory.InMemoryProvider` with
     :func:`~smarter.apps.core.infrastructure.providers.configure_provider`, or pass
     ``allow_in_tests=True`` when they mock the backend themselves, or are tagged
-    :data:`~smarter.lib.unittest.runner.INFRASTRUCTURE`.
+    :data:`~smarter.tests.runner.INFRASTRUCTURE`.
 
     :param what: What is refused, for the error message.
     :param allow_in_tests: True to allow it anyway.

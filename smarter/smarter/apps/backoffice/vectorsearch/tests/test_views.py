@@ -1,7 +1,7 @@
 """
 Test the Vectorsearch dashboard views: the React list page, its list, clone, delete and rename api, and the manifest detail page.
 
-See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
+See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 """
 
 from typing import Optional
@@ -17,7 +17,7 @@ from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.backoffice.vectorsearch.urls import VectorsearchReverseNames
 from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.lib.unittest.resource_views import ResourceViewsTestMixin
+from smarter.tests.resource_views import ResourceViewsTestMixin
 
 
 class TestVectorsearchViews(ResourceViewsTestMixin, TestAccountMixin):

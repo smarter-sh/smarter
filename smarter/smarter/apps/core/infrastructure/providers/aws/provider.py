@@ -56,7 +56,7 @@ class AWSProvider(CloudProvider):
     Amazon Web Services.
 
     :param allow_in_tests: Allow it to reach AWS in the unit tests, e.g. in a test tagged
-        :data:`~smarter.lib.unittest.runner.INFRASTRUCTURE`.
+        :data:`~smarter.tests.runner.INFRASTRUCTURE`.
     """
 
     name = CloudProviders.AWS

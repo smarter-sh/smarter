@@ -16,7 +16,7 @@ from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
 from smarter.apps.backoffice.vectorstore.tasks import vectorstore as vectorstore_tasks
 from smarter.apps.backoffice.vectorstore.urls import VectorstoreReverseNames as Names
 from smarter.lib.unittest.error_responses import assert_reports_errors, raising
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     assert_console_page,
     assert_no_resource,
     resource_detail_json,

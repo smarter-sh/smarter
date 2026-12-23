@@ -1,7 +1,7 @@
 """
 Test the Prompt dashboard views: the React list of LLMClients, its list, clone, delete and rename api, the LLMClient manifest page, and the sandbox, prompt workbench and config pages.
 
-See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
+See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 """
 
 import secrets
@@ -76,7 +76,7 @@ from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.logging.redis_log_handler import session_key_context
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     ResourceViewsTestMixin,
     assert_console_page,
     assert_no_resource,

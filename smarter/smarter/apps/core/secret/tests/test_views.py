@@ -1,7 +1,7 @@
 """
 Test the Secret dashboard views: the React list page, its list, clone, delete and rename api, and the manifest detail page.
 
-See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
+See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 """
 
 from http import HTTPStatus
@@ -19,7 +19,7 @@ from smarter.apps.core.secret.caching import (
 )
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.urls import SecretReverseNames
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     ResourceViewsTestMixin,
     resource_api_url,
 )

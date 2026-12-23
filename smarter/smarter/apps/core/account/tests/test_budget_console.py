@@ -11,7 +11,7 @@ from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames as 
 from smarter.apps.core.account.models import Budget, Charge, ChargeTypes
 from smarter.apps.core.account.models.budget import get_resource_lock_message
 from smarter.apps.core.account.views.budget.urls import BudgetReverseNames
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     assert_console_page,
     assert_no_resource,
     resource_detail_json,

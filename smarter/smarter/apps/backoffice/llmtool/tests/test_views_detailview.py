@@ -19,7 +19,7 @@ from smarter.apps.backoffice.llmtool.urls import PluginReverseNames
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.tests.factories import admin_user_factory
 from smarter.lib import logging
-from smarter.lib.unittest.resource_views import (
+from smarter.tests.resource_views import (
     assert_console_page,
     assert_no_resource,
     resource_api_url,

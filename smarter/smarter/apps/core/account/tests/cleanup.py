@@ -4,7 +4,7 @@ Delete the accounts, users and profiles that tests leave behind.
 Smarter's tests run against the dev database, without a transaction to roll back, because many of them call
 the live dev server. Each test class deletes what it creates, but a run that is interrupted, or a
 ``setUpClass()`` that fails (unittest then skips ``tearDownClass()``), leaves its rows behind.
-:class:`smarter.lib.unittest.runner.SmarterTestRunner` calls :func:`purge_test_artifacts` before and after every
+:class:`smarter.tests.runner.SmarterTestRunner` calls :func:`purge_test_artifacts` before and after every
 run, so that whatever happens, a run ends with none of them.
 
 Test rows are found by the marks that :mod:`smarter.apps.core.account.tests.factories` gives them, not through their

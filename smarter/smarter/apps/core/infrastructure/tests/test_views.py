@@ -12,7 +12,7 @@ from smarter.apps.core.infrastructure.urls import InfrastructureReverseNames
 from smarter.apps.core.infrastructure.views.listview import DEFAULT_PAGE_SIZE, summary
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 
 def url(name: str) -> str:

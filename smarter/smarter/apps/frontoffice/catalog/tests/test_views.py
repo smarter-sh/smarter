@@ -1,7 +1,7 @@
 """
 Test the Catalog dashboard views: the React list page, its list, clone, delete and rename api, and the manifest page.
 
-See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
+See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 """
 
 from smarter.apps.backoffice.console.session.views import flags, sidebar
@@ -9,7 +9,7 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.catalog.api.web.urls import CatalogApiWebReverseNames
 from smarter.apps.frontoffice.catalog.models import Catalog
 from smarter.apps.frontoffice.catalog.urls import CatalogReverseNames
-from smarter.lib.unittest.resource_views import ResourceViewsTestMixin
+from smarter.tests.resource_views import ResourceViewsTestMixin
 
 from .helpers import catalog_of
 

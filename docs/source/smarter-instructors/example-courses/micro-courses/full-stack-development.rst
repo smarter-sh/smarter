@@ -25,7 +25,7 @@ seams between them are where students learn the most:
   resource's list page follows the same pattern, written down in the
   `smarter-django-react <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-django-react/SKILL.md>`__
   skill, and tested by one shared `test mixin
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/resource_views.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/tests/resource_views.py>`__.
 - **Types that cross the stack.** The chat API's requests and responses are
   `Pydantic models <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/models.py>`__,
   exported as a `JSON Schema

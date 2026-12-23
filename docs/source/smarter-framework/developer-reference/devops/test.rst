@@ -35,7 +35,7 @@ Running the Suite in Shards
 ---------------------------
 
 CI splits the suite into eight shards, each on a runner of its own: every runner sets
-``SMARTER_TEST_SHARD=<n>/8``, and :mod:`smarter.lib.unittest.runner` keeps that shard's share of
+``SMARTER_TEST_SHARD=<n>/8``, and :mod:`smarter.tests.runner` keeps that shard's share of
 the TestCases. To run one shard locally, pass the same variable:
 
 .. code-block:: console
@@ -81,12 +81,12 @@ certificate that a local cluster never issues, and they need live credentials. T
   SMARTER_TEST_INFRASTRUCTURE=true python manage.py test   # everything
 
 Tag a test, or a whole TestCase, that uses real infrastructure, with
-:mod:`smarter.lib.unittest.runner`'s ``INFRASTRUCTURE`` tag:
+:mod:`smarter.tests.runner`'s ``INFRASTRUCTURE`` tag:
 
 .. code-block:: python
 
   from django.test import tag
-  from smarter.lib.unittest.runner import INFRASTRUCTURE
+  from smarter.tests.runner import INFRASTRUCTURE
 
   @tag(INFRASTRUCTURE)
   class TestDeploy(TestAccountMixin):

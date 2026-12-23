@@ -9,7 +9,7 @@ Usage::
     python3 -I scripts/run_test_shards.py --keep                   # leave the stacks running afterwards
 
 ``make docker-test`` runs it (``SHARDS=<n>`` to choose the number, ``LABELS=<dotted paths>`` for part of the suite). CI splits the suite the same way, eight shards on eight runners
-(``SMARTER_TEST_SHARD``, ``smarter.lib.unittest.runner``). Locally the shards can't share one stack: the tests
+(``SMARTER_TEST_SHARD``, ``smarter.tests.runner``). Locally the shards can't share one stack: the tests
 write real rows without rollback, sweep every test account in teardown, clear the shared Redis cache, and send
 requests and Celery tasks to the one dev server and its workers. So each shard gets its own Compose project,
 ``smarter-shard-<n>``, from ``docker-compose.shard.yml``: MariaDB, Redis, the api and the three workers (the tool

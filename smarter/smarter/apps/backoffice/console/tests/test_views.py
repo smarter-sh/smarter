@@ -27,7 +27,7 @@ from smarter.apps.backoffice.console.views.urls import DashboardReverseNames
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.unittest.resource_views import assert_console_page
+from smarter.tests.resource_views import assert_console_page
 
 DASHBOARD = DashboardReverseNames.namespace
 TERMINAL_ENABLED = "smarter.apps.backoffice.console.views.terminal_emulator.enabled.terminal_enabled"

@@ -1,7 +1,7 @@
 """
 Test the Orchestrator dashboard views: the React list page, its list, clone, delete and rename api, and the manifest detail page.
 
-See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
+See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 """
 
 from smarter.apps.backoffice.orchestrator.api.web.urls import (
@@ -17,7 +17,7 @@ from smarter.apps.backoffice.orchestrator.models import (
 from smarter.apps.backoffice.orchestrator.urls import OrchestratorReverseNames
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
-from smarter.lib.unittest.resource_views import ResourceViewsTestMixin
+from smarter.tests.resource_views import ResourceViewsTestMixin
 
 
 class TestOrchestratorViews(ResourceViewsTestMixin, TestAccountMixin):
