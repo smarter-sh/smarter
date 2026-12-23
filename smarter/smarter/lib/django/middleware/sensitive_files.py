@@ -202,6 +202,11 @@ The middleware emits structured logs for:
 The logs name the request's path, never the client's IP address, which is
 personal data.
 
+A scanner writes the path, and the normalization decodes it, so it may hold a
+newline or Unicode's line separator. The logs write it through
+:func:`loggable_path`, which escapes every character that can't be printed, so
+that a probe can neither split its log entry nor forge another (issue #1327).
+
 Classes
 =======
 
@@ -557,12 +562,15 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         if not self.is_sensitive_request(normalized_path):
             return None
 
+        # a scanner wrote the path: escape its newlines before logging it (issue #1327).
+        logged_path = loggable_path(normalized_path)
+
         client_ip = self.get_client_ip(request)
 
         if not client_ip:
             logger.warning(
                 "could not determine client IP for request: %s",
-                normalized_path,
+                logged_path,
             )
             return None
 
@@ -572,7 +580,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
         logger.warning(
             "blocked sensitive request: %s",
-            normalized_path,
+            logged_path,
         )
 
         self.increment_throttle(client_ip)
@@ -628,10 +636,13 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
             for a client that is held.
         :returns: The ``429`` response.
         """
+        # a scanner wrote the path: escape its newlines before logging it (issue #1327).
+        logged_path = loggable_path(normalized_path)
+
         # the client's IP address is personal data: log the path, never the address.
         logger.warning(
             "throttled request: %s",
-            normalized_path,
+            logged_path,
         )
 
         throttled = HttpResponse(
@@ -884,3 +895,30 @@ def is_sensitive_path(path: str) -> bool:
             return True
 
     return False
+
+
+def loggable_path(path: str) -> str:
+    r"""
+    Return a path with every character that can't be printed escaped, for a log message.
+
+    A scanner writes a probe's path, and :meth:`SmarterBlockSensitiveFilesMiddleware.normalize_path`
+    decodes it: ``%0A`` becomes a newline, and ``%E2%80%A8`` Unicode's line separator. Logged as it
+    is, such a path splits its log entry in two, or forges a second one (issue #1327). Each such
+    character is written as its Python escape instead, e.g. ``\n`` or `` ``. Every other
+    character, non-ASCII ones included, is kept. The normalization turns backslashes into slashes,
+    so an escape in the log is never one that the scanner wrote.
+
+    :param path: The normalized request path.
+    :returns: The path, on one line, safe to log.
+    """
+    characters = []
+    for character in path:
+        if character.isprintable():
+            characters.append(character)
+            continue
+        # the unicode_escape codec writes a character as a Python string literal would: a newline
+        # becomes the two characters backslash and n, and U+2028 the six characters  .
+        escaped = character.encode("unicode_escape").decode("ascii")
+        characters.append(escaped)
+    loggable = "".join(characters)
+    return loggable
