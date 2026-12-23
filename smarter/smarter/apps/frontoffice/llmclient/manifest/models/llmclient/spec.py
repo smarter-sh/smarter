@@ -22,6 +22,9 @@ from smarter.lib.openai.model_capabilities import llmclient_settings_errors
 from .actions import (
     SAMLLMClientSpecConfigActions,
 )
+from .agents import (
+    SAMLLMClientSpecConfigAgents,
+)
 from .approval import (
     SAMLLMClientSpecConfigApproval,
 )
@@ -319,6 +322,14 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             f"{class_identifier}.actions[object]. Optional. Things that the LLM may do outside the chat, through the "
             "channels that the platform's operator set up, e.g. send an email to the addresses that the manifest "
             "gives. The LLM writes only what each one says. Without it, the LLM takes no actions."
+        ),
+    )
+    agents: Optional[SAMLLMClientSpecConfigAgents] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.agents[object]. Optional. Other LLMClients that the LLM may ask a question, each as "
+            "a tool, e.g. a department's assistant. Each answers as its owner, with its own tools, guardrails and "
+            "budgets, and is charged for its answer. Without it, the LLM asks no other LLMClient."
         ),
     )
 

@@ -25,6 +25,10 @@ Guardrail blocks, and sees a redacted call's arguments as they will be sent.
 A call may wait for one of the LLMClient's approvers instead of the user
 (:class:`~.approvals.ApprovalsMixin`). It pauses the same way, but only the approver's decision, which a
 worker sends, may run it: the user's own allow is refused, and their deny cancels the request.
+
+A prompt that another LLMClient's prompt started, to ask this LLMClient a question
+(:mod:`smarter.apps.backoffice.llmtool.agents`), never waits: nobody is in its chat to agree, and the prompt that
+asked can't wait for hours. A call that would wait is declined, and the LLM is told why.
 """
 
 from typing import Optional
@@ -36,6 +40,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
 from openai.types.completion_usage import CompletionUsage
 from pydantic import JsonValue, ValidationError
 
+from smarter.apps.backoffice.llmtool.agents.chain import is_asked_by_agent
 from smarter.apps.backoffice.llmtool.approvals.approvers import denied_text
 from smarter.apps.backoffice.llmtool.approvals.context import (
     ApprovalDecision,
@@ -80,6 +85,13 @@ logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 DECLINED = "declined"
 """The decision that a signal reports for a call that the user answered with a new message."""
+
+
+ASKED_BY_AGENT_TEXT = (
+    "This call did not run: it needs a person's agreement, and you are answering another assistant's question, "
+    "with nobody in the chat to agree. Answer with what you have, and say what you couldn't do."
+)
+"""What the LLM is told of a call that waits for a person, in a prompt that another LLMClient's prompt started."""
 
 
 def declined_text(tool_name: str) -> str:
@@ -154,6 +166,10 @@ class ConfirmationsMixin(ApprovalsMixin):
                     continue
                 tool_call = screened
                 waits_for = self.tool_waits_for(tool_call.function.name)
+                if waits_for != ToolWait.NONE and is_asked_by_agent():
+                    # another LLMClient asked this one: nobody is in its chat to agree, and its asker can't wait.
+                    self.decline_tool_call(tool_call.id, tool_call.function.name, "deny", text=ASKED_BY_AGENT_TEXT)
+                    continue
                 if waits_for == ToolWait.APPROVER:
                     paused = self.pause_for_approval(tool_call)
                     if paused:

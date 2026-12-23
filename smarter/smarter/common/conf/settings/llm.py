@@ -51,6 +51,40 @@ class LLMSettings(BaseModel):
         """
         return parse_int_setting("max_tool_rounds", v, field_default(cls, "max_tool_rounds"), minimum=1)
 
+    agent_max_depth: int = Field(
+        2,
+        ge=0,
+        description=(
+            "The most LLMClients that one chat's prompt may pass a question through, one asking the next. 0: no "
+            "LLMClient asks another."
+        ),
+        title="Agent Max Depth",
+    )
+    """
+    The most LLMClients that one chat's prompt may pass a question through, one asking the next: ``SMARTER_AGENT_MAX_DEPTH``.
+
+    An LLMClient whose manifest has ``spec.config.agents`` may ask the LLMClients that it lists, each as a tool (see
+    :mod:`smarter.apps.backoffice.llmtool.agents`). Each LLMClient that it asks may ask its own, and every step adds
+    an LLM's answer to the time and the cost of the chat's prompt. No manifest's author sees the whole chain, so the
+    operator caps it here. With the default, 2, a chat's LLMClient may ask another, which may ask a third, which asks
+    nobody. 0 turns the feature off.
+
+    :type: int
+    :default: 2
+    :raises SmarterConfigurationError: If the value is not a non-negative integer.
+    """
+
+    @before_field_validator("agent_max_depth")
+    def parse_agent_max_depth(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'agent_max_depth' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the agent_max_depth value to validate
+        Returns:
+            int: The validated agent_max_depth.
+        """
+        return parse_int_setting("agent_max_depth", v, field_default(cls, "agent_max_depth"), minimum=0)
+
     prompt_history_max_age: int = Field(
         90,
         ge=1,

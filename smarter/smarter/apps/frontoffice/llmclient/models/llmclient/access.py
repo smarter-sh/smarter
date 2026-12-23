@@ -77,6 +77,13 @@ class LLMClientAccess(LLMClientHosts):
     #: JSON, or null for none. Read it with :meth:`actions_settings`. See :mod:`smarter.apps.backoffice.llmtool.actions`.
     actions = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
+    #: How many questions the LLM may ask other LLMClients in one conversation: the manifest's
+    #: ``spec.config.agents.maxPerConversation``, or null when the manifest lists no agents. The agents themselves
+    #: are :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientAgent` rows. See
+    #: :mod:`smarter.apps.backoffice.llmtool.agents`.
+    #: Example: 3
+    agents_max_per_conversation = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
+
     def actions_settings(self) -> Optional["SAMLLMClientSpecConfigActions"]:
         """
         Return the LLMClient's actions settings, as the manifest's model.

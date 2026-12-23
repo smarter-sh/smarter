@@ -15,6 +15,10 @@ from smarter.apps.frontoffice.interview.models import Interview
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
     SAMLLMClientSpecConfigActions,
 )
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.agents import (
+    SAMLLMClientSpecConfigAgents,
+    SAMLLMClientSpecConfigAgentsLLMClient,
+)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
     SAMLLMClientSpecConfigApproval,
 )
@@ -49,6 +53,7 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles import 
 )
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
+    LLMClientAgent,
     LLMClientExtensions,
     LLMClientGuardrails,
     LLMClientMCPClients,
@@ -155,6 +160,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             "memory": self.memory_to_django_orm(),
             "approval": self.approval_to_django_orm(),
             "actions": self.actions_to_django_orm(),
+            "agents_max_per_conversation": self.agents_max_per_conversation(),
         }
         logger.debug(
             "converted manifest to Django ORM dict: %s",
@@ -385,6 +391,53 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         actions_json = actions.model_dump(mode="json", exclude_none=True)
         return actions_json
 
+    def agents_max_per_conversation(self) -> Optional[int]:
+        """
+        Return the LLMClient's ``agents_max_per_conversation`` field for the manifest's ``spec.config.agents``.
+
+        The LLMClients that the manifest lists are linked by :meth:`LLMClientBrokerRelations._apply_agents`.
+
+        :returns: The manifest's ``maxPerConversation``, or None when it lists no agents.
+        """
+        agents = self.manifest.spec.config.agents if self.manifest else None
+        if agents is None:
+            return None
+        return agents.maxPerConversation
+
+    @staticmethod
+    def agents_to_manifest(llmclient: LLMClient) -> Optional[SAMLLMClientSpecConfigAgents]:
+        """
+        Return the manifest's ``spec.config.agents``, from the LLMClient's links to the LLMClients that it may ask.
+
+        An agent of another account than the LLMClient's is named with its ``accountNumber``, as the manifest that
+        linked it had to.
+
+        :param llmclient: The LLMClient.
+        :returns: The settings, or None when it may ask no other LLMClient.
+        """
+        if llmclient.agents_max_per_conversation is None:
+            return None
+        links = LLMClientAgent.links_of(llmclient)
+        if not links:
+            return None
+        own_account_id = llmclient.user_profile.account_id  # type: ignore[union-attr]
+        agents = []
+        for link in links:
+            agent_account = link.agent.user_profile.account  # type: ignore[union-attr]
+            account_number = None
+            if agent_account.pk != own_account_id:
+                account_number = agent_account.account_number
+            entry = SAMLLMClientSpecConfigAgentsLLMClient(
+                name=link.agent.name,
+                accountNumber=account_number,
+                description=link.description or None,
+            )
+            agents.append(entry)
+        settings = SAMLLMClientSpecConfigAgents(
+            llmClients=agents, maxPerConversation=llmclient.agents_max_per_conversation
+        )
+        return settings
+
     def unknown_approvers(self, usernames: list[str]) -> list[str]:
         """
         Return the usernames that are not users of the broker's account.
@@ -464,6 +517,8 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         llmclient_dict.pop("description")
         llmclient_dict.pop("version")
         llmclient_dict.pop("sharing")
+        # spec.config.agents, which agents_to_manifest() builds with the LLMClient's links to its agents.
+        llmclient_dict.pop("agentsMaxPerConversation", None)
 
         plugins = LLMClientPlugin.objects.filter(llmclient=self.llmclient)
         plugin_names = [plugin.plugin_meta.name for plugin in plugins]
@@ -511,6 +566,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             memory=self.llmclient.memory_settings(),
             approval=self.llmclient.approval_settings() if self.llmclient.approval else None,
             actions=self.llmclient.actions_settings(),
+            agents=self.agents_to_manifest(self.llmclient),
         )
         spec = SAMLLMClientSpec(
             sharing=self.llmclient.sharing,  # type: ignore[arg-type]

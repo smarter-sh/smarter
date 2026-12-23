@@ -298,6 +298,9 @@ your values file holds only the settings below.
         - The Slack channels, comma-separated, e.g. ``registrar,front-desk``, to which an LLMClient's
           ``actions.slack`` may post. The bot must be a member of each, and needs the scope ``chat:write``.
           Unset, no LLMClient posts to Slack.
+      * - ``env.SMARTER_AGENT_MAX_DEPTH``
+        - How many LLMClients one chat's question may pass through, each asking the next with its
+          ``agents``. Unset, 2: the chat's LLMClient may ask another, which may ask a third. 0 turns it off.
       * - ``env.SMARTER_SUBSYSTEM_SQL_BACKUP_PASSWORD``
         - A read-only database account for the nightly backup. Unset, the backup uses the root account.
       * - ``env.SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``

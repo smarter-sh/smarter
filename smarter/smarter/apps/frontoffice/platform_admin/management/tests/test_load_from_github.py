@@ -175,6 +175,61 @@ class TestLoadFromGithub(TestAccountMixin):
         self.assertIn("Skipped empty.yaml", output)
         self.assertNotIn("dependabot", output)
 
+    def test_an_llmclient_comes_after_the_llmclients_that_it_asks(self):
+        """
+        Test that an LLMClient is applied after the LLMClients that its agents list, however their files sort.
+
+        a asks b, which asks c; d asks an LLMClient of another repository; e and f ask each other.
+        """
+
+        def asks(*names: str) -> str:
+            entries = "".join(f"        - name: {name}\n" for name in names)
+            return f"  config:\n    agents:\n      llmClients:\n{entries}"
+
+        root = self.repo(
+            {
+                "llm-clients/a.yaml": manifest("LLMClient", "a", asks("b")),
+                "llm-clients/b.yaml": manifest("LLMClient", "b", asks("c")),
+                "llm-clients/c.yaml": manifest("LLMClient", "c"),
+                "llm-clients/d.yaml": manifest("LLMClient", "d", asks("elsewhere")),
+                "llm-clients/e.yaml": manifest("LLMClient", "e", asks("f")),
+                "llm-clients/f.yaml": manifest("LLMClient", "f", asks("e")),
+                "secrets/s.yaml": manifest("Secret", "s"),
+            }
+        )
+        command = Command(stdout=StringIO())
+        manifests = command.find_manifests(root)
+        self.assertEqual(
+            [m.path for m in manifests],
+            [
+                "secrets/s.yaml",
+                "llm-clients/c.yaml",
+                "llm-clients/d.yaml",
+                "llm-clients/b.yaml",
+                "llm-clients/f.yaml",
+                "llm-clients/a.yaml",
+                "llm-clients/e.yaml",
+            ],
+        )
+        self.assertEqual(command.agent_depths["llm-clients/a.yaml"], 2)
+        self.assertEqual(manifests[5].asks, ["b"])
+        self.assertEqual(manifests[0].asks, [])
+
+    def test_asks_reads_only_a_well_formed_agents_list(self):
+        """Test that a manifest whose agents aren't shaped as expected asks nobody, and is left to its apply."""
+        shapes: list[SmarterDictType] = [
+            {},
+            {"spec": []},
+            {"spec": {"config": []}},
+            {"spec": {"config": {"agents": []}}},
+            {"spec": {"config": {"agents": {"llmClients": {}}}}},
+            {"spec": {"config": {"agents": {"llmClients": ["b", {"name": 3}]}}}},
+        ]
+        for shape in shapes:
+            with self.subTest(shape=shape):
+                item = RepositoryManifest(path="a.yaml", filespec="/a.yaml", kind="LLMClient", name="a", manifest=shape)
+                self.assertEqual(item.asks, [])
+
     def test_a_file_that_is_not_valid_yaml_is_skipped(self):
         """Test that a Helm template or a multi-document file is skipped, and the manifests next to it are found."""
         root = self.repo(

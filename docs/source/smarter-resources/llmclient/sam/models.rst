@@ -31,6 +31,11 @@ Pydantic Models
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.agents
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 .. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.status
     :members:
     :undoc-members:

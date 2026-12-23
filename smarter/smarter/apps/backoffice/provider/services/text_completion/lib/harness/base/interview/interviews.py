@@ -16,6 +16,9 @@ Each prompt of the run raises :class:`InterviewTurn` with Smarter's reply, which
 cached prompt. It then saves the step that the reply shows, with :meth:`InterviewsMixin.record_interview_step`, once
 the reply has its message id.
 
+A prompt that another LLMClient asked (:mod:`smarter.apps.backoffice.llmtool.agents`) skips the Interview: nobody is
+there to answer its steps, so the LLM answers the question at once.
+
 Each step of a run also adds a Smarter note to the thread (:mod:`smarter.apps.frontoffice.interview.engine.notes`), which Smarter Chat
 displays in sandbox mode, so that the prompt engineer can follow the run from the chat window.
 """
@@ -28,6 +31,7 @@ from django.utils import timezone
 from openai.types.chat.chat_completion import ChatCompletion, Choice
 from openai.types.completion_usage import CompletionUsage
 
+from smarter.apps.backoffice.llmtool.agents.chain import is_asked_by_agent
 from smarter.apps.backoffice.prompt.content_choices import content_choices_shown
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiContentChoiceAnswer,
@@ -223,9 +227,12 @@ class InterviewsMixin(InterviewModesMixin):
         """
         Return the Interview of the prompt's LLMClient.
 
-        :returns: The Interview, or None for an LLMClient without one.
+        :returns: The Interview, or None for an LLMClient without one, and for a prompt that another LLMClient
+            asked, which nobody is there to take through the Interview.
         """
         if not isinstance(self.prompt, Prompt):
+            return None
+        if is_asked_by_agent():
             return None
         interview: Optional[Interview] = self.prompt.llmclient.interview
         return interview

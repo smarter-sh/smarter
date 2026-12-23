@@ -56,7 +56,8 @@ class Command(RepositoryLoader):
     the same brokers as the ``apply`` api. The repository's folders are only for people: the
     manifests are applied in the order of their kinds' dependencies, :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`, so
     that a Connection exists before the plugin that uses it, a plugin before the LLMClient that
-    lists it, and so on. Within a kind, they are applied in the order of their paths.
+    lists it, and so on. Within a kind, they are applied in the order of their paths, except that an
+    LLMClient comes after the LLMClients that its ``agents`` ask.
 
     - A manifest is a ``*.yaml``, ``*.yml`` or ``*.yaml.tpl`` file whose ``apiVersion`` is a Smarter
       api version. Other files, and hidden files and folders, e.g. ``.github/`` and

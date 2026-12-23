@@ -3,12 +3,12 @@
 from smarter.apps.backoffice.llmtool.end_user import current_end_user
 from smarter.lib.typing import required
 
-from .actions import (
-    ActionToolsMixin,
+from .agents import (
+    AgentToolsMixin,
 )
 
 
-class ToolkitsMixin(ActionToolsMixin):
+class ToolkitsMixin(AgentToolsMixin):
     """
     Add the tools of the LLMClient's plugins, MCP servers, extensions and Vectorsearches to a prompt's request.
 

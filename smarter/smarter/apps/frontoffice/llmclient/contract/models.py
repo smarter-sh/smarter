@@ -439,6 +439,13 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             "spec.config.actions, or null for none."
         ),
     )
+    agents_max_per_conversation: Optional[int] = Field(
+        None,
+        description=(
+            "LLMClient.agents_max_per_conversation: how many questions a conversation may ask the LLMClients that "
+            "this one asks, the manifest's spec.config.agents.maxPerConversation, or null when it asks none."
+        ),
+    )
     dns_verification_status: Optional[LLMClientApiDnsVerificationStatus] = Field(
         None, description="LLMClient.dns_verification_status."
     )
@@ -590,6 +597,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             memory=llmclient.memory,
             approval=llmclient.approval,
             actions=llmclient.actions,
+            agents_max_per_conversation=llmclient.agents_max_per_conversation,
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]
             subdomain=llmclient.subdomain_id,  # type: ignore[attr-defined]

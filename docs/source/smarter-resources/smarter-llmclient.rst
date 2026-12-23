@@ -616,6 +616,56 @@ An action needs nobody's agreement: the operator set up its addresses and its ch
 LLMClient that should still have each one approved names it in ``approval.tools``, e.g. ``smarter_action_*``, as
 described below.
 
+.. _llmclient-agents:
+
+Asking Other LLMClients
+-----------------------
+
+No single assistant knows everything that an organization knows. The registrar's assistant knows which courses
+have seats left, the bursar's knows what a student owes, and each reads its department's records with its
+department's rights. An enrollment assistant that could ask them would answer what a visitor actually wants to know,
+and ``agents`` lets it, by giving its LLM a tool for each LLMClient that it may ask.
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      agents:
+        llmClients:
+          - name: stackademy_registrar
+            description: Knows the course catalog, and which courses have seats left.
+          - name: bursar_assistant
+            accountNumber: "2718-2818-0003"
+        maxPerConversation: 3
+
+Each LLMClient in ``llmClients`` becomes a tool, ``smarter_agent_<name>``, which the LLM reads about in
+``description``, or in the LLMClient's own description. The LLM writes a question, and the other LLMClient answers it
+as it answers anybody: as its owner, with its own tools, guardrails and budgets, and charged for its answer, which its
+budget must allow. It reads only the question, never the conversation or anything that Smarter knows about the
+visitor, so each department decides what leaves its account. Its answer comes back as a tool result, which the asking
+LLMClient's tool guardrails screen like any other. Each conversation has one session with each LLMClient that it asks,
+so a follow-up question finds the earlier ones, and each session names the other, so the journal of either leads to
+both.
+
+A name without ``accountNumber`` is the nearest LLMClient of that name in the owner's account tree, as for the other
+resources that a manifest names. With ``accountNumber``, it is that account's LLMClient, e.g. a department's, which
+the owner must be able to read: applying the manifest fails otherwise, as it does for an
+:doc:`Orchestrator <smarter-orchestrator>`'s harnesses. An LLMClient that another one asks can't be deleted until the
+other no longer lists it.
+
+An assistant that may ask another can be talked into asking again and again, and each question adds an LLM's answer
+to the chat's time and cost. Three limits keep that in check. ``maxPerConversation`` caps the questions of one
+conversation, three by default and at most 20. An LLMClient that a question already passed through is never offered
+again, so the registrar's assistant can't ask the enrollment assistant that asked it. And the platform's operator caps
+how many LLMClients one question may pass through, in ``SMARTER_AGENT_MAX_DEPTH``: with the default, 2, the chat's
+LLMClient may ask another, which may ask a third, which asks nobody.
+
+A question needs nobody's agreement, unless ``approval.tools`` names the asked LLMClient. The LLMClient that is asked
+never waits for anybody either: nobody is in its chat, and the visitor is waiting for its answer. So a tool of its own
+that needs a person's agreement is declined, and its LLM is told why, and its Interview, if it has one, is skipped,
+so that its LLM answers the question at once. Work that takes longer than a visitor waits
+belongs in an :doc:`Orchestrator <smarter-orchestrator>`, whose runs go on in the background.
+
 .. _llmclient-approval:
 
 Approving Tool Calls

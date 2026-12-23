@@ -130,6 +130,77 @@ class RepositoryManifest:
         """The position of the manifest's kind in :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`."""
         return SAMKinds.apply_rank(self.kind)
 
+    @property
+    def asks(self) -> list[str]:
+        """
+        The names of the LLMClients that an LLMClient's manifest lists in ``spec.config.agents``.
+
+        The manifest is read as it is in the file, before it is validated, so anything unexpected gives no
+        names: applying it reports the error.
+
+        :returns: The names, or an empty list for another kind, or an LLMClient that asks none.
+        :rtype: list[str]
+        """
+        names: list[str] = []
+        if self.kind != SAMKinds.LLM_CLIENT.value:
+            return names
+        spec = self.manifest.get("spec")
+        if not isinstance(spec, dict):
+            return names
+        config = spec.get("config")
+        if not isinstance(config, dict):
+            return names
+        agents = config.get("agents")
+        if not isinstance(agents, dict):
+            return names
+        entries = agents.get("llmClients")
+        if not isinstance(entries, list):
+            return names
+        for entry in entries:
+            if isinstance(entry, dict) and isinstance(entry.get("name"), str):
+                names.append(entry["name"])
+        return names
+
+
+def agent_depths(manifests: list[RepositoryManifest]) -> dict[str, int]:
+    """
+    Return how deep each LLMClient's chain of ``agents`` runs among a repository's own LLMClients.
+
+    An LLMClient that asks none of them is 0 deep, and one that asks others is one deeper than the deepest
+    of them, so applying the LLMClients in this order applies each one after every LLMClient that it asks,
+    which must exist when it is applied. A circle, e.g. two LLMClients that ask each other, is cut where it
+    closes, so it gets an order too, and the apply of the first of them fails, as it would in any order,
+    with an error that names the other.
+
+    :param manifests: The repository's manifests.
+    :returns: Each LLMClient's depth, by its file, relative to the repository's root.
+    :rtype: dict[str, int]
+    """
+    asks_by_name: dict[str, list[str]] = {}
+    for item in manifests:
+        if item.kind == SAMKinds.LLM_CLIENT.value and item.name:
+            asks_by_name[item.name] = item.asks
+    depth_by_name: dict[str, int] = {}
+
+    def depth_of(name: str, visiting: frozenset[str]) -> int:
+        if name in depth_by_name:
+            return depth_by_name[name]
+        if name in visiting:
+            return 0
+        deepest = -1
+        for asked in asks_by_name.get(name, []):
+            if asked in asks_by_name:
+                deepest = max(deepest, depth_of(asked, visiting | {name}))
+        depth = deepest + 1
+        depth_by_name[name] = depth
+        return depth
+
+    depths: dict[str, int] = {}
+    for item in manifests:
+        if item.name in asks_by_name and item.kind == SAMKinds.LLM_CLIENT.value:
+            depths[item.path] = depth_of(item.name, frozenset())
+    return depths
+
 
 def yaml_error_message(error: yaml.YAMLError) -> str:
     """
@@ -217,10 +288,13 @@ class RepositoryLoader(SmarterCommand):
     """The commit of the clone, from :meth:`head_commit`, or None if it is not known."""
     skipped: set[str]
     """The manifests, by file, that :meth:`apply` skipped, because they name a resource that doesn't exist."""
+    agent_depths: dict[str, int]
+    """Each LLMClient's place among the repository's LLMClients, by file, from :func:`agent_depths`."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.skipped = set()
+        self.agent_depths = {}
 
     @property
     def url(self) -> str:
@@ -356,7 +430,8 @@ class RepositoryLoader(SmarterCommand):
         Return the repository's manifests, in the order in which to apply them.
 
         :param local_path: The repository's clone.
-        :returns: The manifests, sorted by :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`, then by path.
+        :returns: The manifests, sorted by :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`,
+            then, for LLMClients, after the LLMClients that they ask, then by path.
         :rtype: list[RepositoryManifest]
         """
         retval: list[RepositoryManifest] = []
@@ -379,6 +454,7 @@ class RepositoryLoader(SmarterCommand):
                     retval.append(item)
         if ignored:
             self.stdout.write(f"Ignored {ignored} files that the repository's {IGNORE_FILE} lists.")
+        self.agent_depths = agent_depths(retval)
         return sorted(retval, key=self.apply_order_key)
 
     def read_manifest(self, path: str, filespec: str) -> Optional[RepositoryManifest]:
@@ -486,27 +562,31 @@ class RepositoryLoader(SmarterCommand):
         item = RepositoryManifest(path=path, filespec=filespec, kind=kind, name="", manifest={}, error=error)
         return item
 
-    def apply_order_key(self, item: RepositoryManifest) -> tuple[int, int, str]:
+    def apply_order_key(self, item: RepositoryManifest) -> tuple[int, int, int, str]:
         """
         Return a manifest's place in the order of application: its kind's rank, then its path.
 
         A manifest of a folder that ``owners.yaml`` gives an owner belongs to a user, so it comes after the Users,
         even if its kind ranks before them, e.g. a department's Secret: the Users are its owners. Everything else
-        keeps :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`.
+        keeps :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`. Among the LLMClients,
+        one that asks others comes after them, by its depth in :attr:`agent_depths`, which
+        :meth:`find_manifests` fills in.
 
         :param item: The manifest.
-        :returns: ``(rank, 0 or 1, path)``: 1 for an owned manifest moved after the Users.
-        :rtype: tuple[int, int, str]
+        :returns: ``(rank, 0 or 1, depth, path)``: 1 for an owned manifest moved after the Users, and the
+            depth of an LLMClient's ``agents``, or 0.
+        :rtype: tuple[int, int, int, str]
         """
         user_rank = SAMKinds.apply_rank(SAMKinds.USER)
+        depth = self.agent_depths.get(item.path, 0)
         owned = (
             self.owners_config is not None
             and item.kind not in (SAMKinds.ACCOUNT.value, SAMKinds.USER.value)
             and self.owners_config.owner_for(item.path) is not None
         )
         if owned and item.rank <= user_rank:
-            return (user_rank, 1, item.path)
-        return (item.rank, 0, item.path)
+            return (user_rank, 1, depth, item.path)
+        return (item.rank, 0, depth, item.path)
 
     def select_manifests(
         self, manifests: list[RepositoryManifest], included: list[str], excluded: list[str]

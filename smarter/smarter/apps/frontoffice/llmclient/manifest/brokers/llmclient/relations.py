@@ -13,11 +13,13 @@ from smarter.apps.core.account.models import User
 from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
+from smarter.apps.frontoffice.llmclient.lookup import find_llmclient
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model import (
     SAMLLMClient,
 )
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
+    LLMClientAgent,
     LLMClientAPIKey,
     LLMClientExtensions,
     LLMClientGuardrails,
@@ -445,6 +447,60 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
             if created:
                 changed = True
                 logger.debug("attached Vectorsearch %s to LLMClient %s", vectorsearch.name, self.name)
+        return changed
+
+    def _apply_agents(self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands) -> bool:
+        """
+        Link the LLMClients that the manifest's ``spec.config.agents`` lists, and only those.
+
+        Each is found by :func:`~smarter.apps.frontoffice.llmclient.lookup.find_llmclient`, as an Orchestrator's
+        harness is: in another account only if the LLMClient's owner may read it. An LLMClient may not list itself.
+
+        :param manifest: The manifest that :py:meth:`apply` applies.
+        :param llmclient: The llmclient that :py:meth:`apply` saved.
+        :param command: The journal command, for errors.
+        :returns: True if an agent was linked, unlinked, or given another description.
+        :raises SAMBrokerNotFoundError: If a listed LLMClient doesn't exist, or the owner may not read it.
+        :raises SAMLLMClientBrokerError: If the LLMClient lists itself.
+        """
+        agents = manifest.spec.config.agents
+        entries = agents.llmClients if agents is not None else []
+        owner_profile = llmclient.user_profile
+        owner = owner_profile.user if owner_profile is not None else None
+        wanted: dict[int, str] = {}
+        for entry in entries:
+            agent = find_llmclient(entry.name, entry.accountNumber, owner_profile, owner)
+            if agent is None:
+                # the same message whether it is missing or not readable: a name in another account is not disclosed.
+                logger.warning("did not find an LLMClient named %s for spec.config.agents", entry.name)
+                raise SAMBrokerNotFoundError(
+                    f"LLMClient {entry.name} not found, or not readable by {owner_profile}",
+                    thing=self.kind,
+                    command=command,
+                )
+            if agent.pk == llmclient.pk:
+                raise SAMLLMClientBrokerError(
+                    f"spec.config.agents lists {entry.name}, the LLMClient itself", thing=self.kind, command=command
+                )
+            wanted[agent.pk] = entry.description or ""
+        changed = False
+        for link in LLMClientAgent.objects.filter(llmclient=llmclient):
+            if link.agent_id not in wanted:  # type: ignore[attr-defined]
+                link.delete()
+                changed = True
+                logger.debug("detached agent %s from LLMClient %s", link.agent_id, llmclient.name)  # type: ignore[attr-defined]
+        for agent_id, description in wanted.items():
+            link, created = LLMClientAgent.objects.get_or_create(
+                llmclient=llmclient, agent_id=agent_id, defaults={"description": description}
+            )
+            if created:
+                changed = True
+                logger.debug("attached agent %s to LLMClient %s", agent_id, llmclient.name)
+                continue
+            if link.description != description:
+                link.description = description
+                link.save(update_fields=["description", "updated_at"])
+                changed = True
         return changed
 
     def touch_when_relations_changed(self, relations_changed: bool, llmclient_saved: bool) -> None:

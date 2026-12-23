@@ -243,6 +243,7 @@ Technical Reference
 
    llmtool/api
    llmtool/actions
+   llmtool/agents
    llmtool/approvals
    llmtool/caching
    llmtool/const

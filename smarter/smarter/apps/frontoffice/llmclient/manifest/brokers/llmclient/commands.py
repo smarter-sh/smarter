@@ -296,8 +296,8 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
         The steps run in this order: check the manifest, adopt its stored name, check its
         authentication, then, inside one transaction, save the llmclient's own row and its tags,
-        and attach or detach its api key, plugins, extensions, guardrails, MCP clients and
-        vectorsearches.
+        and attach or detach its api key, plugins, extensions, guardrails, MCP clients,
+        vectorsearches and agents.
 
         .. note::
 
@@ -323,6 +323,7 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
             guardrails_changed = self._apply_guardrails(manifest, llmclient, command)
             mcpclients_changed = self._apply_mcpclients(manifest, llmclient, command)
             vectorsearches_changed = self.apply_vectorsearches(command)
+            agents_changed = self._apply_agents(manifest, llmclient, command)
             relations_changed = False
             for step_changed in (
                 api_key_changed,
@@ -331,6 +332,7 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
                 guardrails_changed,
                 mcpclients_changed,
                 vectorsearches_changed,
+                agents_changed,
             ):
                 if step_changed:
                     relations_changed = True

@@ -10,6 +10,7 @@ from smarter.lib import logging
 
 from .models import (
     LLMClient,
+    LLMClientAgent,
     LLMClientAPIKey,
     LLMClientExtensions,
     LLMClientMCPClients,
@@ -264,7 +265,38 @@ class LLMClientVectorsearchesAdmin(SmarterCustomerModelAdmin):
         return qs.filter(llmclient__in=LLMClient.objects.with_ownership_permission_for(user=user))
 
 
+class LLMClientAgentAdmin(SmarterCustomerModelAdmin):
+    """
+    LLMClientAgent model admin.
+
+    Visibility is determined by ownership of the LLMClient that asks, and role.
+    """
+
+    model = LLMClientAgent
+    search_fields = ("llmclient__name", "agent__name")
+
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+    )
+    list_display = ["llmclient", "agent", "created_at", "updated_at"]
+
+    def get_queryset(self, request):
+        """
+        Return the LLMClient agents whose asking LLMClient the requesting user has ownership permission for.
+
+        :param request: The admin request.
+        :returns: The permitted rows, or an empty queryset if the user does not resolve to a ``User``.
+        """
+        user = get_resolved_user(request.user)  # type: ignore
+        qs = super().get_queryset(request)
+        if not isinstance(user, User):
+            return qs.none()
+        return qs.filter(llmclient__in=LLMClient.objects.with_ownership_permission_for(user=user))
+
+
 smarter_restricted_admin_site.register(LLMClient, LLMClientAdmin)
+smarter_restricted_admin_site.register(LLMClientAgent, LLMClientAgentAdmin)
 smarter_restricted_admin_site.register(LLMClientAPIKey, LLMClientAPIKeyAdmin)
 smarter_restricted_admin_site.register(LLMClientPlugin, LLMClientPluginAdmin)
 smarter_restricted_admin_site.register(LLMClientExtensions, LLMClientExtensionsAdmin)

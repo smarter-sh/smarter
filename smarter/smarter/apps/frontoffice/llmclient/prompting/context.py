@@ -4,6 +4,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Optional
 
+from smarter.apps.backoffice.llmtool.agents.chain import agent_chain_context
 from smarter.apps.backoffice.llmtool.chat_session import chat_session_context
 from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.backoffice.mcpserver.services.acting_user import acting_user
@@ -40,6 +41,8 @@ def prompt_context(
       (:mod:`smarter.apps.backoffice.visitor.personalization`, :mod:`smarter.apps.backoffice.visitor.memories`);
     - whether the session's client can display the LLM's questions with options
       (:func:`~smarter.apps.backoffice.prompt.content_choices.context.content_choices_context`).
+    - the LLMClients that the prompt passed through, if another LLMClient's prompt asked this one a question
+      (:func:`~smarter.apps.backoffice.llmtool.agents.chain.agent_chain_context`).
 
     Its charges and journal entry name the session's LLMClient (:func:`~smarter.apps.core.journal.context.journal_resource`).
 
@@ -66,6 +69,7 @@ def prompt_context(
         visitor_profile_context(visitor_profile),
         visitor_memories_context(visitor_memories),
         content_choices_context(shows_content_choices),
+        agent_chain_context(llmclient.pk if llmclient is not None else None),
     ):
         yield
 

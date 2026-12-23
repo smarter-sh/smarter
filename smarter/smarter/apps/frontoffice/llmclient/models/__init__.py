@@ -1,6 +1,7 @@
 """All models for the LLMClient app."""
 
 from .llmclient import LLMClient, validate_provider
+from .llmclient_agent import LLMClientAgent
 from .llmclient_api_key import LLMClientAPIKey
 from .llmclient_extension import LLMClientExtensions
 from .llmclient_guardrail import LLMClientGuardrails
@@ -16,6 +17,7 @@ from .utils import (
 )
 
 __all__ = [
+    "LLMClientAgent",
     "LLMClientAPIKey",
     "LLMClientExtensions",
     "LLMClientPlugin",

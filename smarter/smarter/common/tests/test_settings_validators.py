@@ -221,6 +221,17 @@ class TestSettingsValidators(SmarterTestBase):
             with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
                 call(validator, value, {})
 
+    def test_agent_max_depth(self):
+        """Test that the agents' depth parses a count, defaults to 2, accepts 0, and rejects text and less than 0."""
+        validator = Settings.parse_agent_max_depth
+        self.assertEqual(call(validator, "3", {}), 3)
+        self.assertEqual(call(validator, 0, {}), 0)
+        self.assertEqual(call(validator, "", {}), 2)
+        self.assertEqual(call(validator, None, {}), 2)
+        for value in ("deep", "-1"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
     def test_platform_journal_retention_months(self):
         """Test that the journal's retention parses months, defaults to 12, and rejects text and less than a month."""
         validator = Settings.parse_platform_journal_retention_months

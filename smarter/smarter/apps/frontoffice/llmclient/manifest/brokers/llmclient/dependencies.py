@@ -12,6 +12,7 @@ from smarter.apps.core.secret.models import Secret
 from smarter.apps.frontoffice.interview.models import Interview
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
+    LLMClientAgent,
     LLMClientAPIKey,
     LLMClientExtensions,
     LLMClientGuardrails,
@@ -35,25 +36,26 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
     """
     The fourth part of :class:`SAMLLMClientBroker`: what depends on an LLMClient, and what it depends on.
 
-    :meth:`dependents` returns the Orchestrators that use an LLMClient, which keep it from being deleted: the
-    web console's lists call it for every row, so it runs queries and builds no brokers.
-    :meth:`dependencies` returns brokers for the same Orchestrators, which ``delete`` checks first.
-    :meth:`references` goes the other way: the resources that the LLMClient uses (its Provider, plugins,
-    MCP clients, guardrails, vectorsearches and extensions, its Custom Domain, its api key, and the Secret that
-    its users' tokens are signed with), for the dependency tree that the web console draws.
+    :meth:`dependents` returns the Orchestrators that use an LLMClient, and the LLMClients that may ask it a question
+    (``spec.config.agents``), which keep it from being deleted: the web console's lists call it for every row, so it
+    runs queries and builds no brokers. :meth:`dependencies` returns brokers for the same resources, which ``delete``
+    checks first. :meth:`references` goes the other way: the resources that the LLMClient uses (its Provider, plugins,
+    MCP clients, guardrails, vectorsearches and extensions, the LLMClients that it may ask, its Custom Domain, its api
+    key, and the Secret that its users' tokens are signed with), for the dependency tree that the web console draws.
 
     It extends :class:`LLMClientBrokerRelations`, and :class:`LLMClientBrokerCommands` extends it.
     """
 
     @classmethod
     def dependents(cls, instance: LLMClient) -> SAMDependents:
-        """Return the Orchestrators that use an LLMClient.
+        """Return the Orchestrators that use an LLMClient, and the LLMClients that may ask it a question.
 
         An LLMClient's Prompts are its chat history, not dependencies, so they are deleted with it.
 
         :param instance: The LLMClient.
         :type instance: LLMClient
-        :return: The Orchestrators that list the LLMClient in their ``spec.llmClients``.
+        :return: The Orchestrators that list the LLMClient as a harness, and the LLMClients that list it in their
+            ``spec.config.agents``.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
@@ -66,14 +68,15 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
         orchestrators = Orchestrator.objects.filter(
             id__in=OrchestratorHarness.objects.filter(llmclient=instance).values("orchestrator_id")
         )
-        return [(SAMKinds.ORCHESTRATOR.value, orchestrators)]
+        askers = LLMClient.objects.filter(id__in=LLMClientAgent.objects.filter(agent=instance).values("llmclient_id"))
+        return [(SAMKinds.ORCHESTRATOR.value, orchestrators), (SAMKinds.LLM_CLIENT.value, askers)]
 
     @classmethod
     def references(cls, instance: LLMClient) -> SAMDependents:
         """Return the resources that an LLMClient uses.
 
         Its Provider, which ``spec.config.provider`` names, or the default Provider; the plugins, MCPClients,
-        Guardrails, Vectorsearches and Extensions that it lists; its Custom Domain; the api key that its url requires; and the
+        Guardrails, Vectorsearches and Extensions that it lists; the LLMClients that it may ask; its Custom Domain; the api key that its url requires; and the
         Secret that its users' tokens are signed with.
         An Extension is not a SAM kind, so it is a leaf of :meth:`dependency_tree`.
 
@@ -104,6 +107,7 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
                 Vectorsearch.objects.filter(id__in=linked(LLMClientVectorsearches, "vectorsearch_id")),
             ),
             (Extension.__name__, Extension.objects.filter(id__in=linked(LLMClientExtensions, "extension_id"))),
+            (SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(id__in=linked(LLMClientAgent, "agent_id"))),
             # custom_domain_id is the column of the custom_domain foreign key, which Django adds at runtime.
             (
                 SAMKinds.CUSTOM_DOMAIN.value,
@@ -122,11 +126,12 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the Orchestrators that use this LLMClient.
+        """Return brokers for the Orchestrators and the LLMClients that use this LLMClient.
 
         An LLMClient's Prompts are its chat history, not dependencies, so they are deleted with it.
 
-        :return: A broker for each Orchestrator that lists this LLMClient in its ``spec.llmClients``.
+        :return: A broker for each Orchestrator that lists this LLMClient as a harness, and each LLMClient that may
+            ask it a question.
         :rtype: List[SAMDependency]
         """
         return self.dependency_brokers_for(self.llmclient)

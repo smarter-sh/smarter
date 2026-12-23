@@ -29,8 +29,8 @@ class LLMClientCloning(MetaDataWithOwnershipModel):
         """
         Clone the LLMClient instance, creating a new instance with the same configuration.
 
-        The clone has the same plugins, MCPClients, guardrails, Vectorsearches and extensions, except those that
-        its owner may not use: see :meth:`clone_links`.
+        The clone has the same plugins, MCPClients, guardrails, Vectorsearches, extensions and agents, except those
+        that its owner may not use: see :meth:`clone_links`.
 
         :param new_name: Optional new name for the cloned LLMClient. If not provided, the name will be suffixed with "-copy".
         :param new_version: Optional new version for the cloned LLMClient.
@@ -54,16 +54,20 @@ class LLMClientCloning(MetaDataWithOwnershipModel):
 
     def clone_links(self, clone: "LLMClient") -> None:
         """
-        Link a clone of this LLMClient to the same plugins, MCPClients, guardrails, Vectorsearches and extensions.
+        Link a clone of this LLMClient to the same plugins, MCPClients, guardrails, Vectorsearches, extensions and agents.
 
         A clone may belong to another user, e.g. a built-in LLMClient of the Smarter admin that a
         user clones into their own account. It is linked only to the resources that its owner
-        may use, as ``smarter apply`` would allow: plugins, MCPClients, guardrails and Vectorsearches
-        that its owner may read, and extensions that are available to its owner's account.
+        may use, as ``smarter apply`` would allow: plugins, MCPClients, guardrails, Vectorsearches
+        and agents (the LLMClients that it may ask) that its owner may read, and extensions that are
+        available to its owner's account.
 
         :param clone: The clone, which has no links yet.
         """
         # pylint: disable=import-outside-toplevel
+        from smarter.apps.frontoffice.llmclient.models.llmclient_agent import (
+            LLMClientAgent,
+        )
         from smarter.apps.frontoffice.llmclient.models.llmclient_extension import (
             LLMClientExtensions,
         )
@@ -87,6 +91,7 @@ class LLMClientCloning(MetaDataWithOwnershipModel):
             (LLMClientMCPClients, "mcpclient"),
             (LLMClientGuardrails, "guardrail"),
             (LLMClientVectorsearches, "vectorsearch"),
+            (LLMClientAgent, "agent"),
         )
         for link_model, field in links:
             for link in link_model.objects.filter(llmclient=original).select_related(field):
@@ -100,7 +105,11 @@ class LLMClientCloning(MetaDataWithOwnershipModel):
                         clone.pk,
                     )
                     continue
-                link_model.objects.get_or_create(llmclient=clone, **{field: resource})
+                # an agent's link keeps what the LLM reads about the agent.
+                defaults = {}
+                if isinstance(link, LLMClientAgent):
+                    defaults["description"] = link.description
+                link_model.objects.get_or_create(llmclient=clone, defaults=defaults, **{field: resource})
                 logger.debug(
                     "linked %s %s to LLMClient %s",
                     field,

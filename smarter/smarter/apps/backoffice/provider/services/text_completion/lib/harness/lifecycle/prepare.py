@@ -187,6 +187,9 @@ class PreparePromptMixin(BeginPromptMixin):
         # add the tools with which the LLM acts outside the chat, e.g. sends an email
         self.handle_actions()
 
+        # add the tools with which the LLM asks other LLMClients a question
+        self.handle_agents()
+
         self.prep_first_request()
 
         # after prep_first_request(), which marks every earlier message as one that the chat already has.
