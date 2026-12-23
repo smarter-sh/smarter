@@ -6,11 +6,11 @@ from unittest.mock import MagicMock, Mock, patch
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.django import views
+from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
-class TestViewHelpersBase(TestAccountMixin):
+class TestViewHelpersBase(SmarterTestBase):
     """Base class for view helpers tests."""
 
     def setUp(self):

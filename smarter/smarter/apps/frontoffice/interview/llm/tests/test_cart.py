@@ -14,7 +14,7 @@ from pydantic import BaseModel, ValidationError
 
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.apps.frontoffice.catalog.cart import Cart
+from smarter.apps.frontoffice.catalog.cart import Cart, CartLineRequest
 from smarter.apps.frontoffice.catalog.models import Catalog
 from smarter.apps.frontoffice.catalog.tests.helpers import catalog_of
 from smarter.apps.frontoffice.interview.engine import step_named
@@ -96,6 +96,14 @@ class TestCartToolkit(TestAccountMixin):
         self.assertTrue(self.toolkit.is_cart_function(CHECKOUT))
         self.assertFalse(self.toolkit.is_cart_function("get_weather"))
         self.assertEqual(self.toolkit.call("get_weather"), {"error": "get_weather is not a cart tool."})
+
+    def test_add_line_tool_names_the_request_fields(self):
+        """The add-line tool tells the LLM exactly the fields that CartLineRequest validates, inlined."""
+        tools = {tool["function"]["name"]: tool for tool in self.toolkit.tools}
+        parameters = tools[ADD_LINE]["function"]["parameters"]
+        self.assertEqual(set(parameters["properties"]), set(CartLineRequest.model_fields))
+        self.assertEqual(parameters["required"], ["itemId"])
+        self.assertNotIn("$ref", json.dumps(parameters))
 
     def test_an_interview_without_a_catalog_has_no_cart(self):
         self.interview.catalog = None

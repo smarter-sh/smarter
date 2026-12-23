@@ -1,16 +1,26 @@
 # pylint: disable=wrong-import-position
-"""Test TimestampedModel model."""
+"""
+Test :class:`smarter.lib.django.models.timestamped_model.TimestampedModel`, through Account.
+
+TimestampedModel is abstract, and smarter.lib has no models of its own, so its behaviour is tested here, on the
+account app's Account, which every test of this app already has.
+"""
 
 import datetime
 from unittest.mock import patch
 
 from smarter.apps.core.account.models import Account
-from smarter.apps.core.account.tests.test_account_mixin import TestAccountMixin
 from smarter.common.exceptions import SmarterValueError
 
 # our stuff
 from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
+from smarter.lib.manifest.record_locator import (
+    parse_record_locator,
+    record_locator_prefix,
+)
+
+from .test_account_mixin import TestAccountMixin
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -83,6 +93,13 @@ class TestTimestampedModel(TestAccountMixin):
 
         record_locator = self.account.record_locator
         self.assertIsNotNone(record_locator)
+        self.assertEqual(record_locator, f"{record_locator_prefix(Account)}-{self.account.hashed_id}")
+
+    def test_record_locators_round_trip(self):
+        """Test that a record locator's hashed id is the model's own, so that the url finds the same row."""
+        prefix, hashed_id = parse_record_locator(Account(id=42).record_locator)
+        self.assertEqual(prefix, record_locator_prefix(Account))
+        self.assertEqual(Account.id_from_hashed_id(hashed_id), 42)
 
     def test_get_object_by_locator(self):
         """Test retrieving an object by its record locator."""

@@ -8,7 +8,6 @@ from celery.exceptions import NotRegistered
 from celery.signals import worker_init
 from django.apps import apps
 
-from smarter.apps.backoffice.llmtool.tasks.tool_calls import run_tool_call
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
 from smarter.common.exceptions import SmarterConfigurationError
@@ -105,11 +104,11 @@ def platform_task_names(app: Celery) -> list[str]:
 
 
 class TestToolWorkerTasks(SmarterTestBase):
-    """The tool worker registers only its own task; the other workers register every task."""
+    """
+    The tool worker registers only its own task; the other workers register every task.
 
-    def test_tool_worker_task_is_run_tool_call(self):
-        """The allowlist names the task that the app sends, so that a rename can't leave the tool worker idle."""
-        self.assertEqual(TOOL_WORKER_TASKS, (run_tool_call.name,))
+    That the allowlist names the llmtool app's run_tool_call is tested with that app's tasks.
+    """
 
     def test_keep_only_tool_worker_tasks(self):
         """Another worker's task is removed; the tool worker's and Celery's own are kept."""
@@ -258,7 +257,7 @@ class TestQueueTasks(SmarterTestBase):
 
     def test_platform_app_keeps_every_task(self):
         """Outside the tool worker, the platform's app still has other workers' tasks."""
-        self.assertIn(run_tool_call.name, APP.tasks)
+        self.assertIn(TOOL_WORKER_TASKS[0], APP.tasks)
         self.assertIn(OTHER_TASK, APP.tasks)
 
 
@@ -325,7 +324,7 @@ class TestWorkerStarting(SmarterTestBase):
     def test_task_names(self):
         """The registry's task names, in order, without Celery's own."""
         names = worker_task_names(APP)
-        self.assertIn(run_tool_call.name, names)
+        self.assertIn(TOOL_WORKER_TASKS[0], names)
         self.assertEqual(names, sorted(names))
         for name in names:
             self.assertFalse(name.startswith(CELERY_BUILTIN_TASK_PREFIX), name)

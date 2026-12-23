@@ -1,6 +1,8 @@
 # pylint: disable=wrong-import-position
 """
-Test :mod:`smarter.apps.backoffice.llmtool.tasks.plugins`.
+Test :mod:`smarter.apps.backoffice.llmtool.tasks.plugins`, and that the tool worker's allowlist names.
+
+:func:`smarter.apps.backoffice.llmtool.tasks.tool_calls.run_tool_call`.
 
 The Celery tasks are called directly, which runs them synchronously, in this
 process. An exception that a task raises is re-raised rather than retried.
@@ -12,9 +14,12 @@ from smarter.apps.backoffice.llmtool.tasks.plugins import (
     create_plugin_charge,
     create_plugin_selector_history,
 )
+from smarter.apps.backoffice.llmtool.tasks.tool_calls import run_tool_call
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import logging
+from smarter.lib.celery_conf import TOOL_WORKER_TASKS
 from smarter.lib.typing import SmarterDictType
+from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .base_classes import PluginAppTestBase, get_test_data
 
@@ -108,3 +113,11 @@ class TestPluginTasks(PluginAppTestBase):
     def test_create_plugin_charge(self):
         """Test that create_plugin_charge() is not yet implemented, and does nothing."""
         self.assertIsNone(create_plugin_charge(plugin_id=self.static_plugin.id))
+
+
+class TestToolWorkerTask(SmarterTestBase):
+    """The tool worker's allowlist, in smarter.lib.celery_conf, names the task that this app sends it."""
+
+    def test_tool_worker_task_is_run_tool_call(self):
+        """The allowlist names run_tool_call, so that a rename can't leave the tool worker idle."""
+        self.assertEqual(TOOL_WORKER_TASKS, (run_tool_call.name,))

@@ -1,4 +1,6 @@
-"""Test the LLMClient manifest's spec.config: its prompt and styles, and prompt.allowedOrigins."""
+"""Test the LLMClient manifest's spec.config: its prompt and styles, prompt.allowedOrigins, and the system role."""
+
+from unittest.mock import patch
 
 from pydantic import ValidationError
 
@@ -8,6 +10,7 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config im
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.prompt import (
     SAMLLMClientSpecConfigPrompt,
 )
+from smarter.lib.manifest import system_role
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
@@ -79,3 +82,26 @@ class TestLLMClientSpecConfigStaffOnly(SmarterTestBase):
 
     def test_true(self):
         self.assertTrue(SAMLLMClientSpecConfigPrompt(staffOnly=True).staffOnly)
+
+
+class TestLLMClientSpecConfigPromptSystemRole(SmarterTestBase):
+    """A default system role may be long, is logged when it is unusually long, and is rejected only when absurdly long."""
+
+    def test_default_system_role(self):
+        longest = "a" * system_role.SMARTER_MAX_SYSTEM_ROLE_LENGTH
+        too_long = "a" * (system_role.SMARTER_MAX_SYSTEM_ROLE_LENGTH + 1)
+        with patch.object(system_role, "logger") as logger:
+            self.assertIsNone(
+                SAMLLMClientSpecConfigPrompt.model_validate({"defaultSystemRole": None}).defaultSystemRole
+            )
+            self.assertEqual(
+                SAMLLMClientSpecConfigPrompt.model_validate({"defaultSystemRole": longest}).defaultSystemRole, longest
+            )
+        logger.warning.assert_called_once()
+        with self.assertRaises(ValidationError):
+            SAMLLMClientSpecConfigPrompt.model_validate({"defaultSystemRole": too_long})
+
+    def test_schema_publishes_the_maximum(self):
+        schema = SAMLLMClientSpecConfigPrompt.model_json_schema()["properties"]["defaultSystemRole"]
+        lengths = [schema.get("maxLength")] + [branch.get("maxLength") for branch in schema.get("anyOf", [])]
+        self.assertIn(system_role.SMARTER_MAX_SYSTEM_ROLE_LENGTH, lengths)

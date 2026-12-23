@@ -4,7 +4,6 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from smarter.apps.frontoffice.catalog.cart.models import CartLineRequest
 from smarter.lib.openai.tools import function_tool, inline_refs, model_parameters
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -23,6 +22,14 @@ class Branch(BaseModel):
     first: Leaf
     second: Optional[Leaf] = Field(default=None, description="The second leaf.")
     leaves: list[Leaf] = Field(default_factory=list)
+
+
+class LineRequest(BaseModel):
+    """A request with one required field, a default, and a list of nested models, as an LLM tool's arguments are."""
+
+    itemId: str = Field(..., description="The id of the item.")
+    quantity: int = Field(default=1, ge=1, description="How many of it.")
+    picks: list[Leaf] = Field(default_factory=list, description="The options picked.")
 
 
 class Loop(BaseModel):
@@ -70,12 +77,12 @@ class TestFunctionTool(SmarterTestBase):
             inline_refs({"$ref": "#/$defs/Missing"}, {})
 
     def test_function_tool(self):
-        """A cart's tool tells the LLM exactly the fields that its model validates."""
-        tool = function_tool("smarter_cart_add_line", "Adds a line.", CartLineRequest)
+        """A tool tells the LLM exactly the fields that its model validates."""
+        tool = function_tool("add_line", "Adds a line.", LineRequest)
         self.assertEqual(tool["type"], "function")
         function = tool["function"]
-        self.assertEqual((function["name"], function["description"]), ("smarter_cart_add_line", "Adds a line."))
+        self.assertEqual((function["name"], function["description"]), ("add_line", "Adds a line."))
         parameters = function["parameters"]
-        self.assertEqual(set(parameters["properties"]), set(CartLineRequest.model_fields))
+        self.assertEqual(set(parameters["properties"]), set(LineRequest.model_fields))
         self.assertEqual(parameters["required"], ["itemId"])
         self.assertEqual(references(parameters), [])

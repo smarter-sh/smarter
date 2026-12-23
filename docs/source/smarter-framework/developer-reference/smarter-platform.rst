@@ -113,6 +113,11 @@ when the account app imports an app above it, and when an app below the account 
 customdomain. Their tests may import anything, and so may an import inside ``if TYPE_CHECKING:``, which only type
 checkers read.
 
+``smarter/smarter/tests/test_lib_layering.py`` keeps the framework, ``smarter.lib``, below every app. It parses all of
+``smarter/smarter/lib``, its tests and ``if TYPE_CHECKING:`` blocks included, and fails on any import from
+``smarter.apps``. A test of the framework's code uses fixtures that need no app, such as Django's own ``User`` model,
+and a test of an app's code lives in that app.
+
 The Metadata Model
 ------------------
 

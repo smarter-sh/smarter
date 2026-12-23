@@ -60,6 +60,10 @@ The apps are in three groups, each a folder of `smarter/smarter/apps/`:
 A new app goes in the group it belongs to. Its label stays its own name (`llmclient`), so moving an app between groups
 changes no table or migration, and its Celery tasks keep the names they were given (see `TASK_NAME_PREFIX`).
 
+`smarter/smarter/lib` sits below every app and imports nothing from `smarter.apps`, tests and `TYPE_CHECKING` imports
+included (`smarter/smarter/tests/test_lib_layering.py`). Code that needs an app belongs in that app. A lib test uses
+fixtures that need no app (Django's `User`, a local Pydantic model, a mock); a test of an app's code lives in the app.
+
 Host path `smarter/smarter/<path>` is `/home/smarter_user/smarter/smarter/<path>`
 inside the `smarter-api` container.
 

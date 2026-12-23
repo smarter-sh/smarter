@@ -13,17 +13,19 @@ from smarter.apps.backoffice.guardrail.manifest.brokers.guardrail import (
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.serializers import GuardrailSerializer
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
+from smarter.apps.core.account.serializers import (
+    AccountMiniSerializer,
+    AccountSerializer,
+    MetaDataWithOwnershipModelSerializer,
+    UserMiniSerializer,
+    UserProfileSerializer,
+    UserSerializer,
+    user_can_delete,
+)
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.lib import logging
 from smarter.lib.manifest.broker import SAMBrokerNotImplementedError
 
-from ..serializers import (
-    AccountMiniSerializer,
-    AccountSerializer,
-    MetaDataWithOwnershipModelSerializer,
-    UserProfileSerializer,
-    user_can_delete,
-)
 from .mixins import TestAccountMixin
 
 logger = logging.getSmarterLogger(__name__)
@@ -164,3 +166,25 @@ class TestCanDelete(TestAccountMixin):
         for subclass in subclasses:
             with self.subTest(serializer=subclass.__name__):
                 self.assertIn("can_delete", subclass().fields)
+
+
+class TestUserSerializers(TestAccountMixin):
+    """Test the UserSerializer and UserMiniSerializer classes."""
+
+    def test_user_serializer_fields(self):
+        serializer = UserSerializer(instance=self.admin_user)
+        data = serializer.data
+        self.assertIsInstance(data, dict)
+
+        serializer = UserSerializer(instance=self.non_admin_user)
+        data = serializer.data
+        self.assertIsInstance(data, dict)
+
+    def test_user_mini_serializer_fields(self):
+        serializer = UserMiniSerializer(instance=self.admin_user)
+        data = serializer.data
+        self.assertIsInstance(data, dict)
+
+        serializer = UserMiniSerializer(instance=self.non_admin_user)
+        data = serializer.data
+        self.assertIsInstance(data, dict)
