@@ -127,7 +127,7 @@ Certain paths may bypass inspection through:
 Amnesty checks are applied before sensitive-file detection.
 
 Caching
-=======
+========
 
 The glob patterns are compiled once, into one regular expression, and each
 process remembers the result for the most recent paths in memory. Nothing is
@@ -188,7 +188,7 @@ Middleware activation is controlled using Django Waffle:
 When disabled, the middleware behaves as a transparent pass-through.
 
 Logging
-=======
+========
 
 The middleware emits structured logs for:
 
@@ -208,7 +208,7 @@ newline or Unicode's line separator. The logs write it through
 that a probe can neither split its log entry nor forge another (issue #1327).
 
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/
@@ -904,7 +904,7 @@ def loggable_path(path: str) -> str:
     A scanner writes a probe's path, and :meth:`SmarterBlockSensitiveFilesMiddleware.normalize_path`
     decodes it: ``%0A`` becomes a newline, and ``%E2%80%A8`` Unicode's line separator. Logged as it
     is, such a path splits its log entry in two, or forges a second one (issue #1327). Each such
-    character is written as its Python escape instead, e.g. ``\n`` or `` ``. Every other
+    character is written as its Python escape instead, e.g. ``\n`` or ``\u2028``. Every other
     character, non-ASCII ones included, is kept. The normalization turns backslashes into slashes,
     so an escape in the log is never one that the scanner wrote.
 
@@ -917,7 +917,7 @@ def loggable_path(path: str) -> str:
             characters.append(character)
             continue
         # the unicode_escape codec writes a character as a Python string literal would: a newline
-        # becomes the two characters backslash and n, and U+2028 the six characters  .
+        # becomes the two characters backslash and n, and U+2028 the six characters \u2028.
         escaped = character.encode("unicode_escape").decode("ascii")
         characters.append(escaped)
     loggable = "".join(characters)
