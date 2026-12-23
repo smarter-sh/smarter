@@ -6,7 +6,7 @@ default_language_version:
 default_install_hook_types: [pre-commit, commit-msg]
 repos:
   - repo: https://github.com/DanielNoord/pydocstringformatter
-    rev: v1.0.0
+    rev: v1.0.1
     hooks:
       - id: pydocstringformatter
   - repo: https://github.com/asottile/pyupgrade
@@ -48,7 +48,7 @@ repos:
         files: ^smarter/smarter/
         exclude: /migrations/
   - repo: https://github.com/PyCQA/isort
-    rev: 10.0.0b3
+    rev: 10.0.0b4
     hooks:
       - id: isort
         args: ["--settings-path=pyproject.toml"]
