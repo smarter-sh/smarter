@@ -7,7 +7,9 @@ from smarter.apps.backoffice.llmtool.actions.toolkit import (
     BLOCKED_TEXT,
     EMAIL_RESOURCE_NAME,
     LIMIT_TEXT,
+    POST_TO_SLACK,
     SEND_EMAIL,
+    SLACK_RESOURCE_NAME,
     ActionToolkit,
     ActionToolResult,
     actions_taken,
@@ -20,12 +22,24 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
     SAMLLMClientSpecConfigActions,
 )
+from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.openai.messages import user_message
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 QUEUE = "smarter.apps.backoffice.llmtool.tasks.queue.queue_send_action_email"
 """The queue function that the toolkit imports when it sends."""
+
+SLACK_QUEUE = "smarter.apps.backoffice.llmtool.tasks.queue.queue_post_action_slack_message"
+"""The queue function that the toolkit imports when it posts."""
+
+SETTINGS = "smarter.apps.backoffice.llmtool.actions.toolkit.smarter_settings"
+"""The platform's settings, as the toolkit reads them."""
+
+SLACK_SETTINGS = SAMLLMClientSpecConfigActions.model_validate(
+    {"email": {"to": ["help@example.com"]}, "slack": {"channel": "#Registrar"}}
+)
+"""An LLMClient that sends email and posts to the registrar's channel."""
 
 EMAIL_SETTINGS = SAMLLMClientSpecConfigActions.model_validate(
     {"email": {"to": ["help@example.com"]}, "maxPerConversation": 2}
@@ -123,6 +137,54 @@ class TestActionToolkit(SmarterTestBase):
         self.assertEqual(blocked.taken, 0)
 
 
+class TestSlackAction(SmarterTestBase):
+    """Test the Slack tool, which posts only to a channel that the platform's operator allows."""
+
+    def setUp(self):
+        super().setUp()
+        allowed = smarter_settings.model_copy(update={"subsystem_slack_action_channels": ["registrar"]})
+        self.enterContext(patch(SETTINGS, allowed))
+        self.toolkit = ActionToolkit(4, 11, SLACK_SETTINGS, 0, unchanged)
+
+    def test_the_slack_tool_is_offered(self):
+        self.assertEqual(self.toolkit.offered(), [SEND_EMAIL, POST_TO_SLACK])
+        names = [tool["function"]["name"] for tool in self.toolkit.tools]
+        self.assertEqual(names, [SEND_EMAIL, POST_TO_SLACK])
+        self.assertEqual(self.toolkit.resource_name(POST_TO_SLACK), SLACK_RESOURCE_NAME)
+
+    def test_a_channel_that_is_no_longer_allowed(self):
+        """A channel that the operator removed from the list is no longer offered."""
+        no_channels = smarter_settings.model_copy(update={"subsystem_slack_action_channels": []})
+        with patch(SETTINGS, no_channels):
+            self.assertEqual(self.toolkit.offered(), [SEND_EMAIL])
+            with patch(SLACK_QUEUE) as queue:
+                result = self.toolkit.call(POST_TO_SLACK, {"text": "Hi."})
+        self.assertEqual(ActionToolResult.model_validate(result).status, "invalid")
+        queue.assert_not_called()
+
+    def test_a_message_is_queued(self):
+        with patch(SLACK_QUEUE) as queue:
+            result = self.toolkit.call(POST_TO_SLACK, {"text": "Sam asks for a callback about Python 101."})
+        self.assertEqual(result, {"status": "queued", "message": ""})
+        queue.assert_called_once_with(4, 11, "Sam asks for a callback about Python 101.")
+        self.assertEqual(self.toolkit.taken, 1)
+
+    def test_a_blocked_message(self):
+        toolkit = ActionToolkit(4, 11, SLACK_SETTINGS, 0, lambda text: None)
+        with patch(SLACK_QUEUE) as queue:
+            result = toolkit.call(POST_TO_SLACK, {"text": "The secret is 42."})
+        self.assertEqual(result, {"status": "refused", "message": BLOCKED_TEXT})
+        queue.assert_not_called()
+
+    def test_invalid_text(self):
+        with patch(SLACK_QUEUE) as queue:
+            empty = self.toolkit.call(POST_TO_SLACK, {"text": ""})
+            extra = self.toolkit.call(POST_TO_SLACK, {"text": "Hi.", "channel": "general"})
+        self.assertEqual(ActionToolResult.model_validate(empty).status, "invalid")
+        self.assertIn("channel", ActionToolResult.model_validate(extra).message)
+        queue.assert_not_called()
+
+
 class TestActionsTaken(SmarterTestBase):
     """Test counting a conversation's actions from its thread."""
 
@@ -135,6 +197,7 @@ class TestActionsTaken(SmarterTestBase):
             tool_result_message('["queued"]', tool_call_id="call_4", name=SEND_EMAIL),
             tool_result_message('{"status": "queued"}', tool_call_id="call_5", name="get_weather"),
             tool_result_message('{"status": "queued"}', tool_call_id="call_6", name=SEND_EMAIL),
+            tool_result_message('{"status": "queued"}', tool_call_id="call_7", name=POST_TO_SLACK),
         ]
-        self.assertEqual(actions_taken(thread), 2)
+        self.assertEqual(actions_taken(thread), 3)
         self.assertEqual(actions_taken([]), 0)

@@ -305,6 +305,14 @@ class TestSettingsMethods(SmarterTestBase):
             self.assertFalse(settings.ready())
         self.assertEqual(mock_print.call_count, 2)
 
+    def test_slack_action_channels(self):
+        """Test that the channels are read from a comma-separated list, without their # and in lower case."""
+        settings = Settings(subsystem_slack_action_channels="#Registrar, front-desk,")
+        self.assertEqual(settings.subsystem_slack_action_channels, ["registrar", "front-desk"])
+        self.assertEqual(Settings(subsystem_slack_action_channels="").subsystem_slack_action_channels, [])
+        with self.assertRaises(SmarterConfigurationError):
+            Settings.validate_subsystem_slack_action_channels([7])  # type: ignore[call-arg, list-item]
+
     def test_email_is_configured(self):
         """Test that ses needs a From address and a region, and smtp what smtp_is_configured says."""
         cases = (

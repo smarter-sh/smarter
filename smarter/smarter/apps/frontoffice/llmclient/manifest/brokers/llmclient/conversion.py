@@ -55,6 +55,7 @@ from smarter.apps.frontoffice.llmclient.models import (
     LLMClientPlugin,
     LLMClientVectorsearches,
 )
+from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
@@ -366,11 +367,21 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         """
         Return the LLMClient's ``actions`` field for the manifest's ``spec.config.actions``.
 
+        A Slack channel must be one of the platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``: the bot token is
+        the platform's, so its operator decides where LLMs may post.
+
         :returns: The settings as JSON, or None when the LLM takes no actions.
+        :raises SAMLLMClientBrokerError: If the Slack channel is not one that the platform allows.
         """
         actions: Optional[SAMLLMClientSpecConfigActions] = self.manifest.spec.config.actions if self.manifest else None
         if actions is None:
             return None
+        if actions.slack is not None and actions.slack.channel not in smarter_settings.subsystem_slack_action_channels:
+            raise SAMLLMClientBrokerError(
+                f"spec.config.actions.slack.channel {actions.slack.channel} is not one of the Slack channels that this "
+                "platform allows. Its operator lists them in SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS.",
+                thing=self.kind,
+            )
         actions_json = actions.model_dump(mode="json")
         return actions_json
 

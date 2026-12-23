@@ -212,6 +212,7 @@
         "SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME": { "type": "string" },
         "SMARTER_SUBSYSTEM_K8S_NAMESPACE": { "type": "string" },
         "SMARTER_SUBSYSTEM_LOGGING_LOKI_URL": { "type": "string" },
+        "SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS": { "type": "string" },
         "SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL": { "type": "string" },
         "SMARTER_SUBSYSTEM_SLACK_APP_TOKEN": { "type": "string" },
         "SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN": { "type": "string" },

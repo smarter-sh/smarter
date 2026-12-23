@@ -15,7 +15,7 @@ from django.db import transaction
 from smarter.apps.backoffice.llmtool.approvals.requests import ToolCallApprovalRequest
 from smarter.lib.typing import SmarterDictType
 
-from .actions import send_action_email
+from .actions import post_action_slack_message, send_action_email
 from .approvals import decide_tool_call_approval, record_tool_call_approval
 from .plugins import create_plugin_selector_history
 from .tool_calls import run_tool_call
@@ -72,6 +72,26 @@ def queue_run_tool_call(
     args = (kind, call_token, label_json, call_id)
     async_result = run_tool_call.apply_async(args=args, queue=queue_name, expires=expires)
     return async_result
+
+
+def queue_post_action_slack_message(llmclient_id: int, prompt_id: Optional[int], text: str) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.actions.post_action_slack_message`, which posts the Slack message of an LLM's action.
+
+    An action tool calls it once the message's text has passed the LLMClient's Guardrails. The task reads the channel
+    from the manifest itself, and checks that the platform still allows it. It is queued once the current transaction
+    commits.
+
+    :param llmclient_id: The LLMClient's id.
+    :param prompt_id: The id of the prompt that took the action, or None.
+    :param text: The text that the LLM wrote, screened.
+    """
+    kwargs = {
+        "llmclient_id": llmclient_id,
+        "prompt_id": prompt_id,
+        "text": text,
+    }
+    transaction.on_commit(lambda: post_action_slack_message.delay(**kwargs))
 
 
 def queue_record_tool_call_approval(request: ToolCallApprovalRequest) -> None:
@@ -132,6 +152,7 @@ def queue_send_action_email(llmclient_id: int, prompt_id: Optional[int], subject
 __all__ = [
     "queue_create_plugin_selector_history",
     "queue_decide_tool_call_approval",
+    "queue_post_action_slack_message",
     "queue_record_tool_call_approval",
     "queue_run_tool_call",
     "queue_send_action_email",

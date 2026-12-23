@@ -1,8 +1,9 @@
 """
-The LLM's action tools, with which it does something outside the chat, e.g. send an email.
+The LLM's action tools, with which it does something outside the chat, e.g. send an email or post to Slack.
 
 The harness offers them in every prompt of an LLMClient whose manifest has ``spec.config.actions``, and Smarter answers
-them itself. **The manifest says where each action goes**, e.g. the addresses that an email goes to, and the LLM writes
+them itself. **The manifest says where each action goes**, e.g. the addresses that an email goes to, or the Slack
+channel, one of those that the platform's operator allows, and the LLM writes
 only what it says. So a web page, a file or an api's answer that carries text written to steer the LLM can make it
 write a message, but never send one to anybody the manifest doesn't name.
 
@@ -27,6 +28,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
     SAMLLMClientSpecConfigActions,
 )
+from smarter.common.conf import smarter_settings
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.openai.enum import OpenAIMessageKeys
@@ -45,11 +47,20 @@ SEND_EMAIL = f"{FUNCTION_NAME_PREFIX}send_email"
 EMAIL_RESOURCE_NAME = "email"
 """The resource that people see for :data:`SEND_EMAIL`, e.g. on a request for approval."""
 
+POST_TO_SLACK = f"{FUNCTION_NAME_PREFIX}post_to_slack"
+"""The tool that posts a message to the manifest's Slack channel."""
+
+SLACK_RESOURCE_NAME = "slack"
+"""The resource that people see for :data:`POST_TO_SLACK`, e.g. on a request for approval."""
+
 MAXIMUM_SUBJECT_LENGTH = 200
 """The longest subject that the LLM may write."""
 
 MAXIMUM_BODY_LENGTH = 20_000
 """The longest text that the LLM may write in one email."""
+
+MAXIMUM_SLACK_TEXT_LENGTH = 4_000
+"""The longest text that the LLM may write in one Slack message."""
 
 QUEUED = "queued"
 REFUSED = "refused"
@@ -82,6 +93,18 @@ class SendEmailArguments(BaseModel):
     )
 
 
+class PostToSlackArguments(BaseModel):
+    """The arguments of :data:`POST_TO_SLACK`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(
+        min_length=1,
+        max_length=MAXIMUM_SLACK_TEXT_LENGTH,
+        description="The message, in plain text, complete, as the channel's members will read it.",
+    )
+
+
 class ActionToolResult(BaseModel):
     """What an action tool tells the LLM."""
 
@@ -95,6 +118,12 @@ TOOLS: dict[str, tuple[type[BaseModel], str]] = {
         "Sends an email to the people who handle this assistant's requests. You write its subject and text; the "
         "addresses are set for you. Send it only when the person asks for something that those people must act on, "
         "and include everything that they need, e.g. the person's request and the details that they gave.",
+    ),
+    POST_TO_SLACK: (
+        PostToSlackArguments,
+        "Posts a message to the Slack channel of the people who handle this assistant's requests. You write its "
+        "text; the channel is set for you. Post only when the person asks for something that those people must act "
+        "on, and include everything that they need, e.g. the person's request and the details that they gave.",
     ),
 }
 """Each action tool's function name, the model of its arguments, and what the LLM reads about it."""
@@ -155,11 +184,16 @@ class ActionToolkit:
         """
         Return the function names of the action tools that the manifest sets up.
 
-        :returns: :data:`SEND_EMAIL` when the manifest has ``email``.
+        A Slack channel that the platform's operator no longer allows is left out.
+
+        :returns: :data:`SEND_EMAIL` when the manifest has ``email``, and :data:`POST_TO_SLACK` when it has ``slack``.
         """
         names = []
         if self.settings.email is not None:
             names.append(SEND_EMAIL)
+        slack = self.settings.slack
+        if slack is not None and slack.channel in smarter_settings.subsystem_slack_action_channels:
+            names.append(POST_TO_SLACK)
         return names
 
     @property
@@ -198,10 +232,13 @@ class ActionToolkit:
         Return the channel that an action goes through, so that ``spec.config.approval.tools`` can name its tool.
 
         :param function_name: The function that the LLM called.
-        :returns: :data:`EMAIL_RESOURCE_NAME` for :data:`SEND_EMAIL`, or None for any other function.
+        :returns: :data:`EMAIL_RESOURCE_NAME` for :data:`SEND_EMAIL`, :data:`SLACK_RESOURCE_NAME` for
+            :data:`POST_TO_SLACK`, or None for any other function.
         """
         if function_name == SEND_EMAIL:
             return EMAIL_RESOURCE_NAME
+        if function_name == POST_TO_SLACK:
+            return SLACK_RESOURCE_NAME
         return None
 
     def waits_for(self, function_name: str) -> ToolWait:
@@ -269,6 +306,8 @@ class ActionToolkit:
             return self.result(REFUSED, LIMIT_TEXT)
         if isinstance(request, SendEmailArguments):
             return self.send_email(request)
+        if isinstance(request, PostToSlackArguments):
+            return self.post_to_slack(request)
         return self.result(INVALID, f"{function_name} is not an action of this assistant.")
 
     def send_email(self, request: SendEmailArguments) -> JsonValue:
@@ -293,6 +332,27 @@ class ActionToolkit:
         logger.info("llmclient %s: an email was queued", self.llmclient_id)
         return self.result(QUEUED, "")
 
+    def post_to_slack(self, request: PostToSlackArguments) -> JsonValue:
+        """
+        Queue a message to the manifest's Slack channel, unless a Guardrail blocks its text.
+
+        :param request: The text that the LLM wrote.
+        :returns: An :class:`ActionToolResult`, as JSON.
+        """
+        text = self.screen_text(request.text)
+        if text is None:
+            return self.result(REFUSED, BLOCKED_TEXT)
+        # imported here, because the queue imports the tasks, which import this package.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.llmtool.tasks.queue import (
+            queue_post_action_slack_message,
+        )
+
+        queue_post_action_slack_message(self.llmclient_id, self.prompt_id, text)
+        self.taken += 1
+        logger.info("llmclient %s: a Slack message was queued", self.llmclient_id)
+        return self.result(QUEUED, "")
+
     def result(self, status: str, message: str) -> JsonValue:
         """
         Return what an action tool tells the LLM.
@@ -311,11 +371,15 @@ __all__ = [
     "FUNCTION_NAME_PREFIX",
     "LIMIT_TEXT",
     "MAXIMUM_BODY_LENGTH",
+    "MAXIMUM_SLACK_TEXT_LENGTH",
+    "POST_TO_SLACK",
     "MAXIMUM_SUBJECT_LENGTH",
     "SEND_EMAIL",
+    "SLACK_RESOURCE_NAME",
     "TOOLS",
     "ActionToolResult",
     "ActionToolkit",
+    "PostToSlackArguments",
     "SendEmailArguments",
     "actions_taken",
 ]

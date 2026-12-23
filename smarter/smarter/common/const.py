@@ -235,6 +235,16 @@ class SmarterPodCapabilities:
     caches them. The app reads that cache, and never holds the Slack bot token.
     """
 
+    slack_actions = [
+        SmarterKubernetesPodKinds.WORKER,
+    ]
+    """
+    Post the messages that an LLMClient's LLM writes to a Slack channel: the worker.
+
+    The LLM's ``smarter_action_post_to_slack`` tool queues the message, and the worker posts it. See
+    :mod:`smarter.apps.backoffice.llmtool.actions`.
+    """
+
     database_admin = [
         SmarterKubernetesPodKinds.JOB_INIT,
         SmarterKubernetesPodKinds.JOB_BACKUP,

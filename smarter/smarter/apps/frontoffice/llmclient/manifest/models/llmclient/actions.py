@@ -2,7 +2,7 @@
 Smarter API Manifest - LLMClient.spec.config.actions.
 
 Things that the LLM may do outside the chat, through the channels that the platform's operator set up, e.g. send an
-email to the people who handle the requests that the LLMClient takes. The manifest says where each action goes, and
+email to the people who handle the requests that the LLMClient takes, or post to their Slack channel. The manifest says where each action goes, and
 the LLM writes only what it says, so a page or a tool's result that tries to steer the LLM can never send a message to
 anybody else. Smarter's worker sends it, and the LLM is told that it was queued. See
 :mod:`smarter.apps.backoffice.llmtool.actions`.
@@ -13,7 +13,7 @@ An action needs nobody's approval unless ``spec.config.approval.tools`` names it
 import os
 from typing import ClassVar, Optional
 
-from pydantic import EmailStr, Field
+from pydantic import EmailStr, Field, field_validator
 
 from smarter.lib.manifest.models import AbstractSAMSpecBase
 
@@ -32,6 +32,9 @@ MAXIMUM_MAXIMUM_PER_CONVERSATION = 20
 
 MAXIMUM_SUBJECT_PREFIX_LENGTH = 60
 """The longest subject prefix that a manifest may give its emails."""
+
+MAXIMUM_CHANNEL_NAME_LENGTH = 80
+"""The longest name of a Slack channel, as Slack allows it."""
 
 
 class SAMLLMClientSpecConfigActionsEmail(AbstractSAMSpecBase):
@@ -65,6 +68,47 @@ class SAMLLMClientSpecConfigActionsEmail(AbstractSAMSpecBase):
     )
 
 
+class SAMLLMClientSpecConfigActionsSlack(AbstractSAMSpecBase):
+    """
+    Smarter API LLMClient Manifest LLMClient.spec.config.actions.slack.
+
+    The channel must be one of the platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``, which the operator lists:
+    the bot token is the platform's, so a manifest can't choose where it posts.
+
+    Example::
+
+        slack:
+          channel: registrar
+    """
+
+    class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.slack"
+
+    channel: str = Field(
+        min_length=1,
+        max_length=MAXIMUM_CHANNEL_NAME_LENGTH,
+        description=(
+            f"{class_identifier}.channel[str]. Required. The Slack channel, by name, with or without its #, that every "
+            "message goes to. It must be one of the channels that the platform's operator allows. The LLM can't "
+            "change it. Example: 'registrar'."
+        ),
+    )
+
+    @field_validator("channel")
+    @classmethod
+    def validate_channel(cls, v: str) -> str:
+        """
+        Return the channel's name as Slack writes it: without its ``#``, in lower case.
+
+        :param v: The name, e.g. ``#Registrar``.
+        :returns: The name, e.g. ``registrar``.
+        :raises ValueError: If nothing is left of it.
+        """
+        channel = v.strip().lstrip("#").lower()
+        if not channel:
+            raise ValueError("channel is empty")
+        return channel
+
+
 class SAMLLMClientSpecConfigActions(AbstractSAMSpecBase):
     """
     Smarter API LLMClient Manifest LLMClient.spec.config.actions.
@@ -76,6 +120,8 @@ class SAMLLMClientSpecConfigActions(AbstractSAMSpecBase):
             to:
               - registrar@example.com
             subjectPrefix: "[Stackademy]"
+          slack:
+            channel: registrar
           maxPerConversation: 3
     """
 
@@ -86,6 +132,13 @@ class SAMLLMClientSpecConfigActions(AbstractSAMSpecBase):
         description=(
             f"{class_identifier}.email[object]. Optional. Lets the LLM send an email, whose subject and text it "
             "writes, to the addresses that the manifest gives, through the platform's email service."
+        ),
+    )
+    slack: Optional[SAMLLMClientSpecConfigActionsSlack] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.slack[object]. Optional. Lets the LLM post a message, whose text it writes, to the "
+            "Slack channel that the manifest gives, one of those that the platform's operator allows."
         ),
     )
     maxPerConversation: int = Field(
@@ -102,8 +155,10 @@ class SAMLLMClientSpecConfigActions(AbstractSAMSpecBase):
 
 __all__ = [
     "DEFAULT_MAXIMUM_PER_CONVERSATION",
+    "MAXIMUM_CHANNEL_NAME_LENGTH",
     "MAXIMUM_MAXIMUM_PER_CONVERSATION",
     "MAXIMUM_SUBJECT_PREFIX_LENGTH",
     "SAMLLMClientSpecConfigActions",
     "SAMLLMClientSpecConfigActionsEmail",
+    "SAMLLMClientSpecConfigActionsSlack",
 ]

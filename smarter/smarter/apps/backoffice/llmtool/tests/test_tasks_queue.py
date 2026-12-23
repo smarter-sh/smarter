@@ -16,6 +16,7 @@ PREFIX = f"{TASK_NAME_PREFIX}."
 QUEUED_TASKS = {
     "create_plugin_selector_history": f"{PREFIX}create_plugin_selector_history",
     "decide_tool_call_approval": f"{PREFIX}decide_tool_call_approval",
+    "post_action_slack_message": f"{PREFIX}post_action_slack_message",
     "record_tool_call_approval": f"{PREFIX}record_tool_call_approval",
     "run_tool_call": f"{PREFIX}run_tool_call",
     "send_action_email": f"{PREFIX}send_action_email",
@@ -98,6 +99,14 @@ class TestLLMToolQueue(TestLLMToolQueuedTasksMixin, QueueConventionTests):
         self.assertEqual(
             self.llmtool_calls("decide_tool_call_approval"),
             [{"approval_id": 9, "status": "denied", "decided_by_id": 2, "reason": "cancelled"}],
+        )
+
+    def test_queue_post_action_slack_message(self):
+        """The message is queued with the LLMClient's and the prompt's ids, and the screened text."""
+        queue.queue_post_action_slack_message(llmclient_id=4, prompt_id=11, text="Sam asks for a callback.")
+        self.assertEqual(
+            self.llmtool_calls("post_action_slack_message"),
+            [{"llmclient_id": 4, "prompt_id": 11, "text": "Sam asks for a callback."}],
         )
 
     def test_queue_send_action_email(self):

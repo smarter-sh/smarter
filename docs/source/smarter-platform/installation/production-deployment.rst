@@ -294,6 +294,10 @@ your values file holds only the settings below.
         - The Slack channel, e.g. ``smarter``, whose newest messages the dashboard's Latest Runtime Activity
           shows. The worker reads it with the bot token, which then needs the scopes
           ``channels:history`` and ``channels:read``. Unset, the widget is hidden.
+      * - ``env.SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``
+        - The Slack channels, comma-separated, e.g. ``registrar,front-desk``, to which an LLMClient's
+          ``actions.slack`` may post. The bot must be a member of each, and needs the scope ``chat:write``.
+          Unset, no LLMClient posts to Slack.
       * - ``env.SMARTER_SUBSYSTEM_SQL_BACKUP_PASSWORD``
         - A read-only database account for the nightly backup. Unset, the backup uses the root account.
       * - ``env.SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``

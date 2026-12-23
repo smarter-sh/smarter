@@ -2,14 +2,18 @@
 """The settings of third-party services that the platform integrates with."""
 
 import warnings
-from typing import Annotated, Optional
+from typing import Annotated, List, Optional
 
 from pydantic import BaseModel, Field, SecretStr
 
 from smarter.common.conf.const import DEFAULT_MISSING_VALUE, THE_EMPTY_SET
 from smarter.common.conf.credentials import HeldBy
 from smarter.common.conf.env import is_missing_value
-from smarter.common.conf.util import before_field_validator, field_default
+from smarter.common.conf.util import (
+    before_field_validator,
+    comma_separated,
+    field_default,
+)
 from smarter.common.const import SmarterKubernetesPodKinds, SmarterPodCapabilities
 from smarter.common.exceptions import SmarterConfigurationError
 
@@ -319,7 +323,12 @@ class IntegrationSettings(BaseModel):
         return v
 
     subsystem_slack_bot_token: Annotated[
-        Optional[SecretStr], HeldBy(*SmarterPodCapabilities.job_logs, *SmarterPodCapabilities.slack_activity)
+        Optional[SecretStr],
+        HeldBy(
+            *SmarterPodCapabilities.job_logs,
+            *SmarterPodCapabilities.slack_activity,
+            *SmarterPodCapabilities.slack_actions,
+        ),
     ] = Field(
         None,
         description=(
@@ -338,6 +347,9 @@ class IntegrationSettings(BaseModel):
     ``chat:write`` and ``files:write``, and must be a member of the channel. The optional Slack
     bot, the Helm chart's ``slack-bot`` subchart, reads the same token from a Secret of its own,
     ``<appName>-env-slack-bot``, which holds only its two tokens.
+
+    The worker posts the messages that an LLMClient's LLM writes to one of :attr:`subsystem_slack_action_channels`
+    with it, which needs only ``chat:write``.
 
     The worker reads the newest messages of :attr:`subsystem_slack_activity_channel` with it too,
     for the dashboard's Latest Runtime Activity widget, which needs the scopes ``channels:history`` and
@@ -414,6 +426,52 @@ class IntegrationSettings(BaseModel):
         if not channel:
             return None
         return channel
+
+    subsystem_slack_action_channels: List[str] = Field(
+        [],
+        description=(
+            "The Slack channels, by name, e.g. registrar, that LLMClients may post to with their actions. A manifest "
+            "that names another channel is refused. Empty: no LLMClient posts to Slack."
+        ),
+        examples=[["registrar", "front-desk"]],
+        title="Slack Action Channels",
+    )
+    """
+    The Slack channels that an LLMClient's ``spec.config.actions.slack.channel`` may name: ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``.
+
+    A comma-separated list of channel names, with or without their ``#``, e.g. ``registrar, front-desk``. The bot
+    token is the platform's, so the operator decides here which channels the LLMs of every account may post to: a
+    manifest that names another channel is refused when it is applied, and a channel that is later removed from the
+    list stops receiving posts. The worker posts with :attr:`subsystem_slack_bot_token`, whose bot must be a member of
+    each channel. See :mod:`smarter.apps.backoffice.llmtool.actions`.
+
+    :type: List[str]
+    :default: ``[]``, and no LLMClient posts to Slack.
+    :raises SmarterConfigurationError: If the value is not a list of strings.
+    """
+
+    @before_field_validator("subsystem_slack_action_channels")
+    def validate_subsystem_slack_action_channels(cls, v: Optional[List[str]]) -> List[str]:
+        """Validates the `slack_action_channels` field.
+
+        Args:
+            v (Optional[List[str]]): The channels' names, as a list or a comma-separated string.
+        Returns:
+            List[str]: The names, without their ``#``, in lower case, as Slack writes them.
+        """
+        if v in THE_EMPTY_SET:
+            return field_default(cls, "subsystem_slack_action_channels")
+        v = comma_separated(v)
+        if not isinstance(v, list):
+            raise SmarterConfigurationError(f"slack_action_channels of type {type(v)} is not a list: {v}")
+        channels = []
+        for item in v:
+            if not isinstance(item, str):
+                raise SmarterConfigurationError(f"slack_action_channels has an item of type {type(item)}: {item}")
+            channel = item.strip().lstrip("#").lower()
+            if channel:
+                channels.append(channel)
+        return channels
 
     subsystem_slack_app_token: Annotated[Optional[SecretStr], HeldBy()] = Field(
         None,

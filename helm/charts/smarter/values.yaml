@@ -159,10 +159,12 @@ env:
   # The Slack app's tokens. The optional Slack bot reads both (slackBot.enabled). The init and backup Jobs post
   # their logs with the bot token, and the worker reads SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL's newest
   # messages with it, for the dashboard's Latest Runtime Activity widget, which then needs the scopes channels:history
-  # and channels:read too. Empty channel: the widget is hidden.
+  # and channels:read too. Empty channel: the widget is hidden. The worker also posts LLMClients' actions with it, to
+  # the channels of SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS, comma-separated names. Empty: no LLMClient posts to Slack.
   SMARTER_SUBSYSTEM_SLACK_APP_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL: ""
+  SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS: ""
 
   # How email is sent: ses, with AWS SES's HTTPS api and the pod's IAM role (no password, and no port
   # but 443 through the egress proxy, ADR-038 decision 2, #1085), or smtp, with the SMTP settings below.

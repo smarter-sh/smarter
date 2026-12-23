@@ -6,7 +6,7 @@ Celery tasks of the llmtool app, and how everything else queues them.
 - :mod:`~smarter.apps.backoffice.llmtool.tasks.tool_calls`: run a tool call, in the tool worker or the Extension worker (ADR-038).
 - :mod:`~smarter.apps.backoffice.llmtool.tasks.approvals`: record and decide requests for approval of a tool call, and expire
   those that waited too long. Celery Beat sends the expiry.
-- :mod:`~smarter.apps.backoffice.llmtool.tasks.actions`: send what the LLM's action tools queued, e.g. an email.
+- :mod:`~smarter.apps.backoffice.llmtool.tasks.actions`: send what the LLM's action tools queued: an email or a Slack message.
 - :mod:`~smarter.apps.backoffice.llmtool.tasks.queue`: the ``queue_*`` functions, the one place that queues these tasks
   (ADR-030, rule 10, issue #1098).
 
@@ -23,6 +23,7 @@ from . import extensions  # noqa: F401
 from .queue import (
     queue_create_plugin_selector_history,
     queue_decide_tool_call_approval,
+    queue_post_action_slack_message,
     queue_record_tool_call_approval,
     queue_run_tool_call,
     queue_send_action_email,
@@ -31,6 +32,7 @@ from .queue import (
 __all__ = [
     "queue_create_plugin_selector_history",
     "queue_decide_tool_call_approval",
+    "queue_post_action_slack_message",
     "queue_record_tool_call_approval",
     "queue_run_tool_call",
     "queue_send_action_email",

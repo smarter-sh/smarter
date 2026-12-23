@@ -590,6 +590,8 @@ page or a tool's result. So the manifest decides where an action goes, and the L
           to:
             - registrar@example.com
           subjectPrefix: "[Stackademy]"
+        slack:
+          channel: registrar
         maxPerConversation: 3
 
 With ``email``, the LLM is offered the tool ``smarter_action_send_email``, whose only arguments are a subject and a
@@ -597,14 +599,20 @@ text. The email goes to the addresses in ``to``, and nowhere else, with ``subjec
 Smarter reads the addresses from the manifest when it sends, so a message that steers the LLM can make it write an
 email, but never send one to anybody the manifest doesn't name.
 
-Each action's text passes the LLMClient's :doc:`Guardrails <smarter-guardrail>` before it is sent: its arguments, as
-every tool call's do, and its subject and text, as the reply that they are, so an output guardrail that redacts a
-phone number from the LLM's answer redacts it from the email too, and one that blocks the answer blocks the email.
-A worker sends it, so the chat never waits for the mail server, and the LLM is told that it was queued.
-``maxPerConversation`` caps the actions of one conversation, three by default and at most 20, so that a loop or a
-persistent visitor can't flood an inbox.
+With ``slack``, the LLM is offered ``smarter_action_post_to_slack``, whose only argument is the text, and the
+platform's Slack bot posts it to ``channel``. A Slack channel is often read by more people than an inbox, so the
+platform's operator chooses which channels an LLMClient may name, in ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``:
+applying a manifest that names any other channel fails, and an LLMClient whose channel the operator later removes is
+no longer offered the tool. The text is posted as written, so it can't mention ``@channel`` or anybody else.
 
-An action needs nobody's agreement: the operator set up the channel and its addresses once, in the manifest. An
+Each action's text passes the LLMClient's :doc:`Guardrails <smarter-guardrail>` before it is sent: its arguments, as
+every tool call's do, and its text, as the reply that it is, so an output guardrail that redacts a phone number from
+the LLM's answer redacts it from the email or the Slack message too, and one that blocks the answer blocks the
+action. A worker sends it, so the chat never waits for the mail server or Slack, and the LLM is told that it was
+queued. ``maxPerConversation`` caps the actions of one conversation, emails and Slack messages together, three by
+default and at most 20, so that a loop or a persistent visitor can't flood an inbox or a channel.
+
+An action needs nobody's agreement: the operator set up its addresses and its channel once, in the manifest. An
 LLMClient that should still have each one approved names it in ``approval.tools``, e.g. ``smarter_action_*``, as
 described below.
 

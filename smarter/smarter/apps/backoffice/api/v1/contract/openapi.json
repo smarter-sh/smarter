@@ -18968,7 +18968,7 @@
         "type": "object"
       },
       "SAMLLMClientSpecConfigActions": {
-        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.actions.\n\nExample::\n\n    actions:\n      email:\n        to:\n          - registrar@example.com\n        subjectPrefix: \"[Stackademy]\"\n      maxPerConversation: 3",
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.actions.\n\nExample::\n\n    actions:\n      email:\n        to:\n          - registrar@example.com\n        subjectPrefix: \"[Stackademy]\"\n      slack:\n        channel: registrar\n      maxPerConversation: 3",
         "properties": {
           "email": {
             "anyOf": [
@@ -18989,6 +18989,18 @@
             "minimum": 1,
             "title": "Maxperconversation",
             "type": "integer"
+          },
+          "slack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigActionsSlack"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.config.actions.slack[object]. Optional. Lets the LLM post a message, whose text it writes, to the Slack channel that the manifest gives, one of those that the platform's operator allows."
           }
         },
         "title": "SAMLLMClientSpecConfigActions",
@@ -19019,6 +19031,23 @@
           "to"
         ],
         "title": "SAMLLMClientSpecConfigActionsEmail",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigActionsSlack": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.actions.slack.\n\nThe channel must be one of the platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``, which the operator lists:\nthe bot token is the platform's, so a manifest can't choose where it posts.\n\nExample::\n\n    slack:\n      channel: registrar",
+        "properties": {
+          "channel": {
+            "description": "LLMClient.spec.config.actions.slack.channel[str]. Required. The Slack channel, by name, with or without its #, that every message goes to. It must be one of the channels that the platform's operator allows. The LLM can't change it. Example: 'registrar'.",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Channel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel"
+        ],
+        "title": "SAMLLMClientSpecConfigActionsSlack",
         "type": "object"
       },
       "SAMLLMClientSpecConfigApproval": {
