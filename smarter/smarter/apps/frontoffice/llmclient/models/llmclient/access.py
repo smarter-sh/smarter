@@ -16,11 +16,14 @@ from smarter.lib import json
 from .hosts import LLMClientHosts
 
 if TYPE_CHECKING:
-    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.actions import (
         SAMLLMClientSpecConfigActions,
     )
-    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.approval import (
         SAMLLMClientSpecConfigApproval,
+    )
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.media import (
+        SAMLLMClientSpecConfigMedia,
     )
 
     from . import LLMClient
@@ -84,6 +87,27 @@ class LLMClientAccess(LLMClientHosts):
     #: Example: 3
     agents_max_per_conversation = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
 
+    #: Images, speech and transcription: the manifest's ``spec.config.media`` as JSON, or null for none. Read it
+    #: with :meth:`media_settings`. See :mod:`smarter.apps.backoffice.llmtool.media`.
+    media = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
+
+    def media_settings(self) -> Optional["SAMLLMClientSpecConfigMedia"]:
+        """
+        Return the LLMClient's media settings, as the manifest's model.
+
+        :returns: The settings, or None when the LLMClient makes no media.
+        """
+        # imported here, so that loading the models doesn't load the manifest's package.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.media import (
+            SAMLLMClientSpecConfigMedia,
+        )
+
+        if not self.media:
+            return None
+        settings = SAMLLMClientSpecConfigMedia.model_validate(self.media)
+        return settings
+
     def actions_settings(self) -> Optional["SAMLLMClientSpecConfigActions"]:
         """
         Return the LLMClient's actions settings, as the manifest's model.
@@ -92,7 +116,7 @@ class LLMClientAccess(LLMClientHosts):
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.actions import (
             SAMLLMClientSpecConfigActions,
         )
 
@@ -110,7 +134,7 @@ class LLMClientAccess(LLMClientHosts):
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.approval import (
             SAMLLMClientSpecConfigApproval,
         )
 

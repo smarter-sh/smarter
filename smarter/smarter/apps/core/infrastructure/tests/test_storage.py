@@ -7,6 +7,7 @@ The S3 client is a real boto3 client, with fake credentials, whose requests boto
 so nothing reaches AWS. A presigned url is computed locally, without a request.
 """
 
+import io
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -14,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 import boto3
 from botocore.config import Config
 from botocore.credentials import Credentials, RefreshableCredentials
+from botocore.response import StreamingBody
 from botocore.stub import Stubber
 
 from smarter.apps.core.infrastructure.const import InfrastructureServiceNames
@@ -91,6 +93,8 @@ class TestInMemoryStorageService(InfrastructureTestBase):
         url_without_filename = self.storage.presigned_url(KEY, expires_in=60)
         self.assertNotIn("filename", url_without_filename)
 
+        self.assertEqual(self.storage.get_object(KEY), b"zip")
+
         self.storage.delete_object(KEY)
         self.assertNotIn(KEY, self.storage.objects)
         # deleting an object that does not exist is not an error.
@@ -150,6 +154,19 @@ class TestS3StorageService(InfrastructureTestBase):
         )
         self.storage.put_object(KEY, b"zip", content_type="application/zip")
         self.stubber.assert_no_pending_responses()
+
+    def test_get_object(self):
+        """An object's contents are read."""
+        body = StreamingBody(io.BytesIO(b"zip"), 3)
+        self.stubber.add_response("get_object", {"Body": body}, {"Bucket": BUCKET, "Key": KEY})
+        self.assertEqual(self.storage.get_object(KEY), b"zip")
+        self.stubber.assert_no_pending_responses()
+
+    def test_get_a_missing_object(self):
+        """Reading an object that doesn't exist raises the service's error."""
+        self.stubber.add_client_error("get_object", service_error_code="NoSuchKey", http_status_code=404)
+        with self.assertRaises(StorageServiceError):
+            self.storage.get_object(KEY)
 
     def test_delete_object(self):
         """An object is deleted."""

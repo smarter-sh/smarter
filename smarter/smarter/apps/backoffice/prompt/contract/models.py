@@ -65,6 +65,9 @@ PromptChatApiProgressEventType = Literal[
 See :class:`smarter.apps.backoffice.prompt.progress.events.PromptProgressEvents`.
 """
 
+PromptChatApiRecordingFormat = Literal["webm", "ogg", "mp4", "m4a", "mp3", "wav"]
+"""The formats of a recording that the transcription api reads: those that browsers record in."""
+
 PromptChatApiVote = Literal["like", "dislike", "neutral"]
 """A person's vote on one of the LLM's messages, ``neutral`` for no opinion either way: the choices of ``Feedback.vote``."""
 
@@ -286,7 +289,7 @@ class PromptChatApiStyleSection(PromptChatApiModel):
     A section of the LLMClient's styles: the colors of one of chatscope's components.
 
     A section has only the settings that its component has, in the manifest's
-    ``spec.config.styles``. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles`.
+    ``spec.config.styles``. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles`.
     """
 
     background_color: Optional[str] = None
@@ -356,7 +359,12 @@ class PromptChatApiLLMClientBase(PromptChatApiModel):
     app_example_prompts: Optional[list[str]] = None
     app_placeholder: Optional[str] = None
     app_info_url: Optional[str] = None
-    app_file_attachment: Optional[bool] = None
+    app_file_attachment: Optional[bool] = True
+    app_microphone: Optional[bool] = Field(
+        default=None,
+        description="Whether the chat shows a microphone, whose recordings the transcription api turns into text: "
+        "the LLMClient's spec.config.media.transcription.",
+    )
     total_tools: Optional[int] = Field(
         default=None, description="The number of the LLMClient's extensions, plugins and MCPClients."
     )
@@ -1466,6 +1474,40 @@ class PromptChatApiSmarterForgotten(PromptChatApiModel):
     )
 
 
+class PromptChatApiRecording(PromptChatApiModel):
+    """A recording of what a person said into the chat's microphone."""
+
+    format: PromptChatApiRecordingFormat = Field(..., description="The recording's format, e.g. webm.")
+    data: str = Field(..., description="The recording, base64-encoded: at most about three minutes.")
+
+
+class PromptChatApiTranscriptionRequest(PromptChatApiModel):
+    """The transcription api's request body: a recording, to turn into text."""
+
+    smarter_transcription: PromptChatApiRecording
+    session_key: Optional[str] = Field(
+        default=None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+
+
+class PromptChatApiTranscript(PromptChatApiModel):
+    """What a recording says, which the chat puts in the message box for the person to read and change."""
+
+    text: str = Field(..., description="The text.")
+
+
+class PromptChatApiSmarterTranscript(PromptChatApiModel):
+    """The transcription api's data."""
+
+    smarter_transcription: PromptChatApiTranscript
+
+
+class PromptChatApiTranscriptionResponse(PromptChatApiEnvelope):
+    """The transcription api's response: the recording's text."""
+
+    data: PromptChatApiSmarterTranscript
+
+
 class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
     """
     The feedback api's response.
@@ -1516,6 +1558,8 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     PromptChatApiPickRequest,
     PromptChatApiForgetRequest,
     PromptChatApiFeedbackResponse,
+    PromptChatApiTranscriptionRequest,
+    PromptChatApiTranscriptionResponse,
 )
 """The models whose JSON Schema is exported.
 
@@ -1550,6 +1594,12 @@ __all__ = [
     "PromptChatApiPickRequest",
     "PromptChatApiForgetRequest",
     "PromptChatApiSmarterForgotten",
+    "PromptChatApiRecording",
+    "PromptChatApiRecordingFormat",
+    "PromptChatApiSmarterTranscript",
+    "PromptChatApiTranscript",
+    "PromptChatApiTranscriptionRequest",
+    "PromptChatApiTranscriptionResponse",
     "PromptChatApiFeedbackSettings",
     "PromptChatApiSmarterFeedback",
     "PromptChatApiHistory",

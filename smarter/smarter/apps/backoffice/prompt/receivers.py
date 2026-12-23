@@ -4,7 +4,7 @@
 from typing import Any, Optional, Union
 
 from django.core.handlers.asgi import ASGIRequest
-from django.db.models.signals import post_save, pre_delete
+from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 from openai.types.chat.chat_completion import ChatCompletion
 
@@ -18,7 +18,7 @@ from smarter.lib.django import waffle
 from smarter.lib.django.request import SmarterRequestType
 from smarter.lib.typing import SmarterDictType
 
-from .models import Prompt, PromptPluginUsage, PromptToolCall
+from .models import Prompt, PromptMedia, PromptPluginUsage, PromptToolCall
 from .signals import (
     chat_plugin_called,
     chat_request,
@@ -97,6 +97,24 @@ def iteration_summary(iteration_data: Optional[SmarterDictType]) -> Optional[Sma
         "messages": message_count,
     }
     return summary
+
+
+@receiver(post_delete, sender=PromptMedia, dispatch_uid=prefix + ".prompt_media_deleted")
+def handle_prompt_media_deleted(sender, instance: PromptMedia, **kwargs):
+    """
+    Queue the deletion of a media file from the platform's storage, once its row is deleted.
+
+    The row is deleted with its chat session, e.g. by the history's purge or a visitor's request to be forgotten.
+
+    :param sender: :class:`~smarter.apps.backoffice.prompt.models.PromptMedia`.
+    :param instance: The deleted row.
+    :param kwargs: Other signal arguments, unused.
+    """
+    # imported here, because the queue imports the tasks, which import the models that import this module's app.
+    # pylint: disable=import-outside-toplevel
+    from .tasks.queue import queue_delete_prompt_media_object
+
+    queue_delete_prompt_media_object(instance.object_key)
 
 
 @receiver(plugin_deleting, dispatch_uid=prefix + ".plugin_deleting")

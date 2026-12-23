@@ -17,7 +17,7 @@ from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.common import (
     SAMLLMClientBrokerError,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.agents import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.agents import (
     SAMLLMClientSpecConfigAgents,
     SAMLLMClientSpecConfigAgentsLLMClient,
 )

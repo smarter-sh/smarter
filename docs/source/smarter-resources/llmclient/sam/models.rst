@@ -16,22 +16,62 @@ Pydantic Models
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.feedback
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.prompt
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.agents
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.authentication
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.feedback
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.profile
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.memory
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.approval
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.actions
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.agents
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.media
     :members:
     :undoc-members:
     :show-inheritance:

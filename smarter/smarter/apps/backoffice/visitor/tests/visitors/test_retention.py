@@ -13,7 +13,7 @@ from smarter.apps.backoffice.visitor.visitors.retention import (
     retention_days,
 )
 from smarter.apps.backoffice.visitor.visitors.sessions import link_visitor
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.profile import (
     DEFAULT_RETENTION_DAYS,
 )
 

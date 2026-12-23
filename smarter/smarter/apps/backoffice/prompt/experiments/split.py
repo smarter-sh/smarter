@@ -11,7 +11,7 @@ from smarter.apps.backoffice.prompt.models import (
     Prompt,
 )
 from smarter.apps.backoffice.prompt.thread import load_thread
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
     CONTROL_VARIANT,
     TOTAL_WEIGHT,
     SAMLLMClientSpecConfigExperiment,

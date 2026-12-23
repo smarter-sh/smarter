@@ -2,13 +2,13 @@
 
 from pydantic import ValidationError
 
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config import (
+    SAMLLMClientSpecConfig,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.profile import (
     DEFAULT_RETENTION_DAYS,
     MAXIMUM_RETENTION_DAYS,
     SAMLLMClientSpecConfigProfile,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
-    SAMLLMClientSpecConfig,
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 

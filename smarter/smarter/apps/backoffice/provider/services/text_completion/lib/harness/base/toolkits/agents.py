@@ -11,12 +11,12 @@ from smarter.apps.backoffice.prompt.receivers import (
 )
 from smarter.lib.openai.model_quirks import TOOLS_UNSUPPORTED_MODELS
 
-from .actions import (
-    ActionToolsMixin,
+from .media import (
+    MediaToolsMixin,
 )
 
 
-class AgentToolsMixin(ActionToolsMixin):
+class AgentToolsMixin(MediaToolsMixin):
     """Offer the LLM the agent tools, which Smarter answers by prompting the other LLMClient in-process."""
 
     def handle_agents(self) -> None:

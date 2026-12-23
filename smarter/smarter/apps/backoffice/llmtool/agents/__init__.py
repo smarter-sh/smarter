@@ -6,6 +6,6 @@ The LLM's agents: other LLMClients that it may ask a question, each as a built-i
   question from going round in a circle or deeper than the platform allows.
 
 An LLMClient's ``spec.config.agents`` lists its agents
-(:mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.agents`), and
+(:mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.agents`), and
 :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientAgent` links them.
 """

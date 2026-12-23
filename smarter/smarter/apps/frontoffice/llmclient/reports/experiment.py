@@ -45,7 +45,7 @@ from smarter.apps.frontoffice.llmclient.api.web.experiments.contract import (
     ExperimentReportQuery,
     ExperimentVariantRow,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
     CONTROL_VARIANT,
     SIDE_BY_SIDE,
     SPLIT,

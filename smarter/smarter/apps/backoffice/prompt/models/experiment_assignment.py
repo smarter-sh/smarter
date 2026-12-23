@@ -15,7 +15,7 @@ class ExperimentAssignment(TimestampedModel):
     A session is assigned a variant when it first needs one, and keeps it, so that a person isn't answered by two
     configurations in one conversation. There is at most one per session and experiment: a new experiment, with a new
     name, assigns the session again. It belongs to the chat session, and so to the session's LLMClient, and names no
-    person. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment`.
+    person. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment`.
     """
 
     # pylint: disable=C0115

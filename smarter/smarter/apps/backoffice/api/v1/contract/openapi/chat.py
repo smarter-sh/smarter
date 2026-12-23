@@ -30,6 +30,8 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiProgressResult,
     PromptChatApiPromptRequest,
     PromptChatApiPromptResponse,
+    PromptChatApiTranscriptionRequest,
+    PromptChatApiTranscriptionResponse,
 )
 from smarter.apps.frontoffice.llmclient.end_users import END_USER_TOKEN_HEADER
 
@@ -209,10 +211,35 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
             ),
         },
     )
+    transcription = OpenApiOperation(
+        operationId=family.operation_id("transcription"),
+        summary="Turn a recording of what a person said into text",
+        description="Transcribe a recording from Smarter Chat's microphone, with the Provider and model of the "
+        f"{family.resource}'s spec.config.media.transcription, for the person to read, change and send as a "
+        "message. The recording is base64-encoded, at most about three minutes long, in a format that browsers "
+        "record in. The session must be one of the chat's. The call to the Provider is journaled, and charged as "
+        f"media to the {family.resource}, its Provider, and its owner and their account, once their budgets allow "
+        f"it. A {family.resource} without spec.config.media.transcription answers with a 403.",
+        tags=[TAG_CHAT],
+        parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, END_USER_TOKEN_PARAMETER],
+        requestBody=OpenApiRequestBody(
+            required=True,
+            content={"application/json": OpenApiMediaType(schema_=ref(PromptChatApiTranscriptionRequest.__name__))},
+        ),
+        responses={
+            "200": json_response("The recording's text.", PromptChatApiTranscriptionResponse.__name__),
+            "default": json_response(
+                "An error, e.g. 400 for a recording that is too long, 403 for a used-up budget, or 502 for a Provider "
+                "that failed.",
+                PromptChatApiErrorResponse.__name__,
+            ),
+        },
+    )
     return {
         family.path("{id}/config/"): OpenApiPathItem(post=config),
         family.path("{id}/prompt/"): OpenApiPathItem(post=prompt),
         family.path("{id}/feedback/"): OpenApiPathItem(post=feedback),
+        family.path("{id}/transcription/"): OpenApiPathItem(post=transcription),
     }
 
 

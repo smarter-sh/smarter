@@ -300,7 +300,7 @@
               "type": "null"
             }
           ],
-          "default": null,
+          "default": true,
           "title": "App File Attachment"
         },
         "app_info_url": {
@@ -314,6 +314,19 @@
           ],
           "default": null,
           "title": "App Info Url"
+        },
+        "app_microphone": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the chat shows a microphone, whose recordings the transcription api turns into text: the LLMClient's spec.config.media.transcription.",
+          "title": "App Microphone"
         },
         "app_name": {
           "anyOf": [
@@ -1945,7 +1958,7 @@
               "type": "null"
             }
           ],
-          "default": null,
+          "default": true,
           "title": "App File Attachment"
         },
         "app_info_url": {
@@ -1959,6 +1972,19 @@
           ],
           "default": null,
           "title": "App Info Url"
+        },
+        "app_microphone": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the chat shows a microphone, whose recordings the transcription api turns into text: the LLMClient's spec.config.media.transcription.",
+          "title": "App Microphone"
         },
         "app_name": {
           "anyOf": [
@@ -3752,6 +3778,36 @@
       "title": "PromptChatApiProviderRequest",
       "type": "object"
     },
+    "PromptChatApiRecording": {
+      "additionalProperties": true,
+      "description": "A recording of what a person said into the chat's microphone.",
+      "properties": {
+        "data": {
+          "description": "The recording, base64-encoded: at most about three minutes.",
+          "title": "Data",
+          "type": "string"
+        },
+        "format": {
+          "description": "The recording's format, e.g. webm.",
+          "enum": [
+            "webm",
+            "ogg",
+            "mp4",
+            "m4a",
+            "mp3",
+            "wav"
+          ],
+          "title": "Format",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "data"
+      ],
+      "title": "PromptChatApiRecording",
+      "type": "object"
+    },
     "PromptChatApiRefusalPart": {
       "additionalProperties": true,
       "description": "An assistant message's refusal part.",
@@ -3847,9 +3903,23 @@
       "title": "PromptChatApiSmarterForgotten",
       "type": "object"
     },
+    "PromptChatApiSmarterTranscript": {
+      "additionalProperties": true,
+      "description": "The transcription api's data.",
+      "properties": {
+        "smarter_transcription": {
+          "$ref": "#/$defs/PromptChatApiTranscript"
+        }
+      },
+      "required": [
+        "smarter_transcription"
+      ],
+      "title": "PromptChatApiSmarterTranscript",
+      "type": "object"
+    },
     "PromptChatApiStyleSection": {
       "additionalProperties": true,
-      "description": "A section of the LLMClient's styles: the colors of one of chatscope's components.\n\nA section has only the settings that its component has, in the manifest's\n``spec.config.styles``. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles`.",
+      "description": "A section of the LLMClient's styles: the colors of one of chatscope's components.\n\nA section has only the settings that its component has, in the manifest's\n``spec.config.styles``. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles`.",
       "properties": {
         "background_color": {
           "anyOf": [
@@ -4319,6 +4389,73 @@
         "decision"
       ],
       "title": "PromptChatApiToolDecision",
+      "type": "object"
+    },
+    "PromptChatApiTranscript": {
+      "additionalProperties": true,
+      "description": "What a recording says, which the chat puts in the message box for the person to read and change.",
+      "properties": {
+        "text": {
+          "description": "The text.",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "PromptChatApiTranscript",
+      "type": "object"
+    },
+    "PromptChatApiTranscriptionRequest": {
+      "additionalProperties": true,
+      "description": "The transcription api's request body: a recording, to turn into text.",
+      "properties": {
+        "session_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The chat session's key, unless the session_key query parameter has it.",
+          "title": "Session Key"
+        },
+        "smarter_transcription": {
+          "$ref": "#/$defs/PromptChatApiRecording"
+        }
+      },
+      "required": [
+        "smarter_transcription"
+      ],
+      "title": "PromptChatApiTranscriptionRequest",
+      "type": "object"
+    },
+    "PromptChatApiTranscriptionResponse": {
+      "additionalProperties": true,
+      "description": "The transcription api's response: the recording's text.",
+      "properties": {
+        "api": {
+          "description": "The api version, e.g. \"smarter.sh/v1\".",
+          "title": "Api",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PromptChatApiSmarterTranscript"
+        },
+        "metadata": {
+          "$ref": "#/$defs/PromptChatApiJournalMetadata",
+          "description": "The journal's command and thing."
+        }
+      },
+      "required": [
+        "api",
+        "data"
+      ],
+      "title": "PromptChatApiTranscriptionResponse",
       "type": "object"
     },
     "PromptChatApiUsage": {

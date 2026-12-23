@@ -73,12 +73,14 @@ class ChargeTypes(SmarterEnumAbstract):
     - ``PLUGIN``: a plugin charge.
     - ``TOOL``: a tool charge.
     - ``COMPUTE``: an hour of infrastructure, e.g. the nodes of an LLMHostCompute. It has no tokens.
+    - ``MEDIA``: an image, a recording or a transcription that a media model made for an LLMClient.
     """
 
     PROMPT_COMPLETION = "completion"
     PLUGIN = "plugin"
     TOOL = "tool"
     COMPUTE = "compute"
+    MEDIA = "media"
 
 
 CHARGE_TYPES = [
@@ -86,6 +88,7 @@ CHARGE_TYPES = [
     (ChargeTypes.PLUGIN.value, "Plugin"),
     (ChargeTypes.TOOL.value, "Tool"),
     (ChargeTypes.COMPUTE.value, "Compute"),
+    (ChargeTypes.MEDIA.value, "Media"),
 ]
 
 

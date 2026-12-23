@@ -5181,7 +5181,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
+            "default": true,
             "description": "LLMClient.app_file_attachment.",
             "title": "Appfileattachment"
           },
@@ -5638,6 +5638,22 @@
             },
             "title": "Mcpclients",
             "type": "array"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.media: the images, speech and transcription that the LLMClient makes, with each one's provider, model and settings, the manifest's spec.config.media, or null for none.",
+            "title": "Media"
           },
           "memory": {
             "anyOf": [
@@ -10781,7 +10797,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
+            "default": true,
             "title": "App File Attachment"
           },
           "app_info_url": {
@@ -10795,6 +10811,19 @@
             ],
             "default": null,
             "title": "App Info Url"
+          },
+          "app_microphone": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Whether the chat shows a microphone, whose recordings the transcription api turns into text: the LLMClient's spec.config.media.transcription.",
+            "title": "App Microphone"
           },
           "app_name": {
             "anyOf": [
@@ -12326,6 +12355,36 @@
         "title": "PromptChatApiProviderRequest",
         "type": "object"
       },
+      "PromptChatApiRecording": {
+        "additionalProperties": true,
+        "description": "A recording of what a person said into the chat's microphone.",
+        "properties": {
+          "data": {
+            "description": "The recording, base64-encoded: at most about three minutes.",
+            "title": "Data",
+            "type": "string"
+          },
+          "format": {
+            "description": "The recording's format, e.g. webm.",
+            "enum": [
+              "webm",
+              "ogg",
+              "mp4",
+              "m4a",
+              "mp3",
+              "wav"
+            ],
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "data"
+        ],
+        "title": "PromptChatApiRecording",
+        "type": "object"
+      },
       "PromptChatApiRefusalPart": {
         "additionalProperties": true,
         "description": "An assistant message's refusal part.",
@@ -12421,9 +12480,23 @@
         "title": "PromptChatApiSmarterForgotten",
         "type": "object"
       },
+      "PromptChatApiSmarterTranscript": {
+        "additionalProperties": true,
+        "description": "The transcription api's data.",
+        "properties": {
+          "smarter_transcription": {
+            "$ref": "#/components/schemas/PromptChatApiTranscript"
+          }
+        },
+        "required": [
+          "smarter_transcription"
+        ],
+        "title": "PromptChatApiSmarterTranscript",
+        "type": "object"
+      },
       "PromptChatApiStyleSection": {
         "additionalProperties": true,
-        "description": "A section of the LLMClient's styles: the colors of one of chatscope's components.\n\nA section has only the settings that its component has, in the manifest's\n``spec.config.styles``. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles`.",
+        "description": "A section of the LLMClient's styles: the colors of one of chatscope's components.\n\nA section has only the settings that its component has, in the manifest's\n``spec.config.styles``. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles`.",
         "properties": {
           "background_color": {
             "anyOf": [
@@ -12893,6 +12966,73 @@
           "decision"
         ],
         "title": "PromptChatApiToolDecision",
+        "type": "object"
+      },
+      "PromptChatApiTranscript": {
+        "additionalProperties": true,
+        "description": "What a recording says, which the chat puts in the message box for the person to read and change.",
+        "properties": {
+          "text": {
+            "description": "The text.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PromptChatApiTranscript",
+        "type": "object"
+      },
+      "PromptChatApiTranscriptionRequest": {
+        "additionalProperties": true,
+        "description": "The transcription api's request body: a recording, to turn into text.",
+        "properties": {
+          "session_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The chat session's key, unless the session_key query parameter has it.",
+            "title": "Session Key"
+          },
+          "smarter_transcription": {
+            "$ref": "#/components/schemas/PromptChatApiRecording"
+          }
+        },
+        "required": [
+          "smarter_transcription"
+        ],
+        "title": "PromptChatApiTranscriptionRequest",
+        "type": "object"
+      },
+      "PromptChatApiTranscriptionResponse": {
+        "additionalProperties": true,
+        "description": "The transcription api's response: the recording's text.",
+        "properties": {
+          "api": {
+            "description": "The api version, e.g. \"smarter.sh/v1\".",
+            "title": "Api",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromptChatApiSmarterTranscript"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PromptChatApiJournalMetadata",
+            "description": "The journal's command and thing."
+          }
+        },
+        "required": [
+          "api",
+          "data"
+        ],
+        "title": "PromptChatApiTranscriptionResponse",
         "type": "object"
       },
       "PromptChatApiUsage": {
@@ -18945,6 +19085,18 @@
             "description": "LLMClient.spec.configuration.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
             "title": "Interview"
           },
+          "media": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigMedia"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.configuration.media[object]. Optional. Images, speech and transcription: lets the LLM create or edit an image and read a text aloud, and adds a microphone to the chat. The manifest chooses each one's provider, model and settings. Without it, the LLM makes no media, and the chat has no microphone."
+          },
           "memory": {
             "anyOf": [
               {
@@ -19428,6 +19580,179 @@
         "title": "SAMLLMClientSpecConfigFeedback",
         "type": "object"
       },
+      "SAMLLMClientSpecConfigMedia": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.\n\nExample::\n\n    media:\n      images:\n        size: 1024x1024\n        quality: low\n      speech:\n        voice: alloy\n      transcription: {}\n      maxPerConversation: 3",
+        "properties": {
+          "images": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigMediaImages"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.config.media.images[object]. Optional. Lets the LLM create an image, or edit an image that the person uploaded or that it created, from a description that it writes."
+          },
+          "maxPerConversation": {
+            "default": 3,
+            "description": "LLMClient.spec.config.media.maxPerConversation[int]. Optional. How many images and recordings the LLM may make in one conversation, of every kind together. A call past it is refused. Transcriptions don't count. 3 by default, at most 20. Example: 5.",
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Maxperconversation",
+            "type": "integer"
+          },
+          "speech": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigMediaSpeech"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.config.media.speech[object]. Optional. Lets the LLM read a text that it writes aloud, as a recording that the chat plays."
+          },
+          "transcription": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigMediaTranscription"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.config.media.transcription[object]. Optional. Adds a microphone to the chat, whose recording becomes the text of the person's message."
+          }
+        },
+        "title": "SAMLLMClientSpecConfigMedia",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigMediaImages": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.images.\n\nExample::\n\n    images:\n      model: gpt-image-2\n      size: 1024x1024\n      quality: low",
+        "properties": {
+          "model": {
+            "default": "gpt-image-2",
+            "description": "LLMClient.spec.config.media.images.model[str]. Optional. The image model, one that the provider lists. Example: 'gpt-image-2'.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.config.media.images.provider[str]. Optional. The Provider that creates the images, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+            "title": "Provider"
+          },
+          "quality": {
+            "default": "low",
+            "description": "LLMClient.spec.config.media.images.quality[str]. Optional. The quality of every image: low, medium, high, or auto. A higher quality takes longer, and costs more. Example: 'low'.",
+            "enum": [
+              "auto",
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Quality",
+            "type": "string"
+          },
+          "size": {
+            "default": "1024x1024",
+            "description": "LLMClient.spec.config.media.images.size[str]. Optional. The size of every image: 1024x1024, 1536x1024 (landscape), 1024x1536 (portrait), or auto, the model's choice. Example: '1024x1024'.",
+            "enum": [
+              "auto",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536"
+            ],
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "title": "SAMLLMClientSpecConfigMediaImages",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigMediaSpeech": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.speech.\n\nExample::\n\n    speech:\n      model: gpt-audio-mini\n      voice: alloy",
+        "properties": {
+          "model": {
+            "default": "gpt-audio-mini",
+            "description": "LLMClient.spec.config.media.speech.model[str]. Optional. A chat model that answers with audio, one that the provider lists. Example: 'gpt-audio-mini'.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.config.media.speech.provider[str]. Optional. The Provider that reads the texts aloud, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+            "title": "Provider"
+          },
+          "voice": {
+            "default": "alloy",
+            "description": "LLMClient.spec.config.media.speech.voice[str]. Optional. The voice, one of the model's. Example: 'alloy'.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Voice",
+            "type": "string"
+          }
+        },
+        "title": "SAMLLMClientSpecConfigMediaSpeech",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigMediaTranscription": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.transcription.\n\nIt adds a microphone to the chat. The person's recording is turned into text, which they can read and change\nbefore they send it.\n\nExample::\n\n    transcription:\n      model: gpt-transcribe",
+        "properties": {
+          "model": {
+            "default": "gpt-transcribe",
+            "description": "LLMClient.spec.config.media.transcription.model[str]. Optional. The transcription model, one that the provider lists. Example: 'gpt-transcribe'.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.config.media.transcription.provider[str]. Optional. The Provider that transcribes the recordings, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+            "title": "Provider"
+          }
+        },
+        "title": "SAMLLMClientSpecConfigMediaTranscription",
+        "type": "object"
+      },
       "SAMLLMClientSpecConfigMemory": {
         "description": "Smarter API LLMClient Manifest LLMClient.spec.config.memory.\n\nExample::\n\n    memory:\n      enabled: true\n      maxMemories: 50",
         "properties": {
@@ -19535,8 +19860,8 @@
                 "type": "null"
               }
             ],
-            "default": false,
-            "description": "LLMClient.spec.configuration.prompt.app_file_attachment[bool]. Optional. Whether the llmclient supports file attachments. Defaults to False. When set to True, a file attachment button will be displayed in the prompt input box of the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+            "default": true,
+            "description": "LLMClient.spec.configuration.prompt.app_file_attachment[bool]. Optional. Whether the llmclient supports file attachments. Defaults to True. When it is True, a file attachment button is displayed in the prompt input box of the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
             "title": "Appfileattachment"
           },
           "appInfoUrl": {
@@ -31740,6 +32065,78 @@
           }
         },
         "summary": "Prompt an LLMClient",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/llm-clients/{id}/transcription/": {
+      "post": {
+        "description": "Transcribe a recording from Smarter Chat's microphone, with the Provider and model of the LLMClient's spec.config.media.transcription, for the person to read, change and send as a message. The recording is base64-encoded, at most about three minutes long, in a format that browsers record in. The session must be one of the chat's. The call to the Provider is journaled, and charged as media to the LLMClient, its Provider, and its owner and their account, once their budgets allow it. A LLMClient without spec.config.media.transcription answers with a 403.",
+        "operationId": "llmclient_transcription",
+        "parameters": [
+          {
+            "description": "The LLMClient's numeric id, e.g. 12, or its hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The chat session's key. The platform looks for it in this parameter, then in the request body, a header and a cookie, in that order.",
+            "in": "query",
+            "name": "session_key",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The JSON Web Token of the user who is chatting: a user of the application that embeds the chat. The application's backend, or its identity provider, issues it, and its sub claim is the user's id. See spec.config.authentication in the LLMClient's manifest, which may require it. A missing one is then a 401, and so is one that isn't valid.",
+            "in": "header",
+            "name": "X-Smarter-User-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptChatApiTranscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptChatApiTranscriptionResponse"
+                }
+              }
+            },
+            "description": "The recording's text."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptChatApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for a recording that is too long, 403 for a used-up budget, or 502 for a Provider that failed."
+          }
+        },
+        "summary": "Turn a recording of what a person said into text",
         "tags": [
           "chat"
         ]

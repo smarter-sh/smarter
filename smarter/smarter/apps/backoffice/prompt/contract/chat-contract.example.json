@@ -267,8 +267,9 @@
         "app_example_prompts": [
           "app_example_prompts"
         ],
-        "app_file_attachment": false,
+        "app_file_attachment": true,
         "app_info_url": "app_info_url",
+        "app_microphone": false,
         "app_name": "app_name",
         "app_placeholder": "app_placeholder",
         "app_welcome_message": "app_welcome_message",
@@ -424,8 +425,9 @@
         "app_example_prompts": [
           "app_example_prompts"
         ],
-        "app_file_attachment": false,
+        "app_file_attachment": true,
         "app_info_url": "app_info_url",
+        "app_microphone": false,
         "app_name": "app_name",
         "app_placeholder": "app_placeholder",
         "app_welcome_message": "app_welcome_message",
@@ -1347,6 +1349,25 @@
       },
       "isBase64Encoded": false,
       "statusCode": 0
+    },
+    "metadata": {
+      "command": "command",
+      "thing": "thing"
+    }
+  },
+  "PromptChatApiTranscriptionRequest": {
+    "session_key": "session_key",
+    "smarter_transcription": {
+      "data": "data",
+      "format": "webm"
+    }
+  },
+  "PromptChatApiTranscriptionResponse": {
+    "api": "api",
+    "data": {
+      "smarter_transcription": {
+        "text": "text"
+      }
     },
     "metadata": {
       "command": "command",

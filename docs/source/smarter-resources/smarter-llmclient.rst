@@ -666,6 +666,58 @@ that needs a person's agreement is declined, and its LLM is told why, and its In
 so that its LLM answers the question at once. Work that takes longer than a visitor waits
 belongs in an :doc:`Orchestrator <smarter-orchestrator>`, whose runs go on in the background.
 
+.. _llmclient-media:
+
+Images, Speech and the Microphone
+---------------------------------
+
+Some answers are better shown than written: a course's cover, a diagram of a lab, or a visitor's own photo with the
+background changed. Others are better heard, by a visitor who is driving, or who reads with difficulty. And some
+visitors would rather talk than type. ``media`` gives an LLMClient all three, with the Provider and the model that its
+manifest chooses.
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      media:
+        images:
+          model: gpt-image-2
+          size: 1536x1024
+          quality: medium
+        speech:
+          model: gpt-audio-mini
+          voice: alloy
+        transcription:
+          model: gpt-transcribe
+        maxPerConversation: 3
+
+With ``images``, the LLM is offered two tools. ``smarter_media_create_image`` draws an image from the LLM's
+description. ``smarter_media_edit_image`` changes one of the conversation's images, which the LLM names by its number:
+the visitor's attached photos and the images that the LLM drew, counted in order. So the LLM can change a visitor's
+photo, or its own last drawing, without ever handling a file. ``size`` and ``quality`` are the manifest's, so the LLM
+can't make an image larger, or dearer, than its author meant. With ``speech``, the LLM is offered
+``smarter_media_speak``, which reads a text aloud, word for word, in ``voice``. The chat shows each image, and a player
+for each recording.
+
+With ``transcription``, the chat shows a microphone beside the message box. The person speaks, and the chat writes
+down what they said, in the box, where they read it, correct it, and send it as any other message. A recording lasts
+at most two minutes.
+
+Each kind of media takes the LLMClient's own Provider, or the one in its ``provider`` field, which must speak OpenAI's
+api, and the model must be one that the Provider lists: applying the manifest fails otherwise. What the LLM asks for
+passes the LLMClient's output :doc:`Guardrails <smarter-guardrail>` first, as the reply that it becomes, so an image
+can't be drawn from a description that the LLMClient would not have said. Each call is
+:doc:`journaled </smarter-platform/system-administration/costs-and-auditing/smarter-journal>`, and charged as
+``media`` to the LLMClient, its Provider, and whoever pays for the prompt, once their budgets allow it.
+``maxPerConversation`` caps the images and recordings of one conversation, three by default and at most 20, since each
+one costs far more than a reply. Transcriptions aren't counted, since the person, not the LLM, asks for them.
+
+The files are kept privately in the platform's storage. Each has a link of its own, with a long random token in it,
+which the chat shows, and which leads anybody who has it to the file through a fresh, short-lived link. Deleting the
+conversation deletes its files. An LLMClient that should have an image or a recording approved before it is made
+names its tools in ``approval.tools``, e.g. ``smarter_media_*``, as described below.
+
 .. _llmclient-approval:
 
 Approving Tool Calls

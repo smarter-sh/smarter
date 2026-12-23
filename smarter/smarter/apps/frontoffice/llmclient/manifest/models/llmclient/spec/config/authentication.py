@@ -13,11 +13,10 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 
-from smarter.lib.manifest.models import AbstractSAMSpecBase
-
-from .const import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
     MANIFEST_KIND,
 )
+from smarter.lib.manifest.models import AbstractSAMSpecBase
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"

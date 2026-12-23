@@ -46,7 +46,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     with_content,
 )
 from smarter.apps.core.account.models import ChargeTypes
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
     SAMLLMClientSpecConfigExperiment,
 )
 from smarter.common.exceptions import SmarterValueError

@@ -451,6 +451,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         llmclient = self.to_snake_case(llmclient_serializer.data) if llmclient_serializer else {}
         llmclient["url_llmclient"] = self.prompt_url(llmclient.get("url_llmclient"))
         llmclient["feedback"] = self.feedback_settings()
+        llmclient["app_microphone"] = self.has_microphone()
 
         return PromptChatApiConfig(
             contract=CHAT_CONTRACT_V2,
@@ -473,6 +474,19 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
                 extensions=[PromptChatApiLLMClientExtension.from_model(link) for link in llmclient_extensions],
             ),
         )
+
+    def has_microphone(self) -> bool:
+        """
+        Whether the chat shows a microphone, whose recordings the transcription api turns into text.
+
+        :returns: True if the LLMClient's manifest has ``spec.config.media.transcription``.
+        """
+        if self.llmclient is None:
+            return False
+        settings = self.llmclient.media_settings()
+        if settings is None:
+            return False
+        return settings.transcription is not None
 
     def feedback_settings(self) -> PromptChatApiFeedbackSettings:
         """

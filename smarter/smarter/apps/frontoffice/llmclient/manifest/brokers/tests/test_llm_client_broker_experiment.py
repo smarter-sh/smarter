@@ -9,7 +9,7 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
     SAMLLMClientBroker,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
     SAMLLMClientSpecConfigExperiment,
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient

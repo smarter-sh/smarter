@@ -35,11 +35,11 @@ Prompts and Settings
        ``defaultSystemRole``, ``defaultTemperature``, ``defaultMaxTokens`` and the ``app...``
        settings, each with a description. A misspelled key is rejected, with an error that says
        why.
-     - `llmclient/manifest/models/llmclient/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/manifest/models/llmclient/spec.py>`__
+     - `llmclient/manifest/models/llmclient/spec/__init__.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/manifest/models/llmclient/spec/__init__.py>`__
    * - Branding
      - ``spec.config.styles``: logo, background, avatars, fonts and colors for each part of the
        chat, validated as plain CSS. :doc:`/smarter-resources/llmclient/styles`.
-     - `llmclient/manifest/models/llmclient/styles.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/manifest/models/llmclient/styles.py>`__
+     - `llmclient/manifest/models/llmclient/spec/config/styles.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/manifest/models/llmclient/spec/config/styles.py>`__
 
 Knowledge and Tools
 ~~~~~~~~~~~~~~~~~~~

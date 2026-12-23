@@ -30,6 +30,7 @@ from .history import (
     create_prompt_tool_call_history,
     save_prompt_message,
 )
+from .media import delete_prompt_media_object, save_prompt_media
 
 if TYPE_CHECKING:
     from smarter.apps.backoffice.prompt.models import ContentChoice
@@ -159,10 +160,51 @@ def queue_save_content_choice_answer(  # pylint: disable=too-many-arguments
     )
 
 
+def queue_delete_prompt_media_object(object_key: str) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.prompt.tasks.media.delete_prompt_media_object`, which deletes a media file.
+
+    The receiver of a deleted :class:`~smarter.apps.backoffice.prompt.models.PromptMedia` calls it, so that the file in
+    the platform's storage goes with its row.
+
+    :param object_key: The file's key in the storage.
+    """
+    transaction.on_commit(lambda: delete_prompt_media_object.delay(object_key))
+
+
+def queue_save_prompt_media(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    prompt_id: int,
+    kind: str,
+    token: str,
+    object_key: str,
+    content_type: str,
+    extension: str,
+    size: int,
+) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.prompt.tasks.media.save_prompt_media`, which inserts the row of a media file.
+
+    A media tool (:mod:`smarter.apps.backoffice.llmtool.media`) calls it, once the file is in the storage.
+
+    :param prompt_id: The id of the Prompt that made it.
+    :param kind: ``image`` or ``speech``.
+    :param token: The secret part of its url.
+    :param object_key: Its key in the storage.
+    :param content_type: Its MIME type.
+    :param extension: Its extension.
+    :param size: Its size, in bytes.
+    """
+    transaction.on_commit(
+        lambda: save_prompt_media.delay(prompt_id, kind, token, object_key, content_type, extension, size)
+    )
+
+
 __all__ = [
     "queue_create_prompt_plugin_usage",
+    "queue_delete_prompt_media_object",
     "queue_create_prompt_tool_call_history",
     "queue_save_content_choice",
     "queue_save_content_choice_answer",
+    "queue_save_prompt_media",
     "queue_save_prompt_message",
 ]

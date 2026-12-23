@@ -331,6 +331,18 @@
           "description": "LLMClient.spec.configuration.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
           "title": "Interview"
         },
+        "media": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigMedia"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.configuration.media[object]. Optional. Images, speech and transcription: lets the LLM create or edit an image and read a text aloud, and adds a microphone to the chat. The manifest chooses each one's provider, model and settings. Without it, the LLM makes no media, and the chat has no microphone."
+        },
         "memory": {
           "anyOf": [
             {
@@ -814,6 +826,179 @@
       "title": "SAMLLMClientSpecConfigFeedback",
       "type": "object"
     },
+    "SAMLLMClientSpecConfigMedia": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.\n\nExample::\n\n    media:\n      images:\n        size: 1024x1024\n        quality: low\n      speech:\n        voice: alloy\n      transcription: {}\n      maxPerConversation: 3",
+      "properties": {
+        "images": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigMediaImages"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.media.images[object]. Optional. Lets the LLM create an image, or edit an image that the person uploaded or that it created, from a description that it writes."
+        },
+        "maxPerConversation": {
+          "default": 3,
+          "description": "LLMClient.spec.config.media.maxPerConversation[int]. Optional. How many images and recordings the LLM may make in one conversation, of every kind together. A call past it is refused. Transcriptions don't count. 3 by default, at most 20. Example: 5.",
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Maxperconversation",
+          "type": "integer"
+        },
+        "speech": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigMediaSpeech"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.media.speech[object]. Optional. Lets the LLM read a text that it writes aloud, as a recording that the chat plays."
+        },
+        "transcription": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigMediaTranscription"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.media.transcription[object]. Optional. Adds a microphone to the chat, whose recording becomes the text of the person's message."
+        }
+      },
+      "title": "SAMLLMClientSpecConfigMedia",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigMediaImages": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.images.\n\nExample::\n\n    images:\n      model: gpt-image-2\n      size: 1024x1024\n      quality: low",
+      "properties": {
+        "model": {
+          "default": "gpt-image-2",
+          "description": "LLMClient.spec.config.media.images.model[str]. Optional. The image model, one that the provider lists. Example: 'gpt-image-2'.",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.media.images.provider[str]. Optional. The Provider that creates the images, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+          "title": "Provider"
+        },
+        "quality": {
+          "default": "low",
+          "description": "LLMClient.spec.config.media.images.quality[str]. Optional. The quality of every image: low, medium, high, or auto. A higher quality takes longer, and costs more. Example: 'low'.",
+          "enum": [
+            "auto",
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Quality",
+          "type": "string"
+        },
+        "size": {
+          "default": "1024x1024",
+          "description": "LLMClient.spec.config.media.images.size[str]. Optional. The size of every image: 1024x1024, 1536x1024 (landscape), 1024x1536 (portrait), or auto, the model's choice. Example: '1024x1024'.",
+          "enum": [
+            "auto",
+            "1024x1024",
+            "1536x1024",
+            "1024x1536"
+          ],
+          "title": "Size",
+          "type": "string"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigMediaImages",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigMediaSpeech": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.speech.\n\nExample::\n\n    speech:\n      model: gpt-audio-mini\n      voice: alloy",
+      "properties": {
+        "model": {
+          "default": "gpt-audio-mini",
+          "description": "LLMClient.spec.config.media.speech.model[str]. Optional. A chat model that answers with audio, one that the provider lists. Example: 'gpt-audio-mini'.",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.media.speech.provider[str]. Optional. The Provider that reads the texts aloud, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+          "title": "Provider"
+        },
+        "voice": {
+          "default": "alloy",
+          "description": "LLMClient.spec.config.media.speech.voice[str]. Optional. The voice, one of the model's. Example: 'alloy'.",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Voice",
+          "type": "string"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigMediaSpeech",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigMediaTranscription": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.transcription.\n\nIt adds a microphone to the chat. The person's recording is turned into text, which they can read and change\nbefore they send it.\n\nExample::\n\n    transcription:\n      model: gpt-transcribe",
+      "properties": {
+        "model": {
+          "default": "gpt-transcribe",
+          "description": "LLMClient.spec.config.media.transcription.model[str]. Optional. The transcription model, one that the provider lists. Example: 'gpt-transcribe'.",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.media.transcription.provider[str]. Optional. The Provider that transcribes the recordings, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+          "title": "Provider"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigMediaTranscription",
+      "type": "object"
+    },
     "SAMLLMClientSpecConfigMemory": {
       "description": "Smarter API LLMClient Manifest LLMClient.spec.config.memory.\n\nExample::\n\n    memory:\n      enabled: true\n      maxMemories: 50",
       "properties": {
@@ -921,8 +1106,8 @@
               "type": "null"
             }
           ],
-          "default": false,
-          "description": "LLMClient.spec.configuration.prompt.app_file_attachment[bool]. Optional. Whether the llmclient supports file attachments. Defaults to False. When set to True, a file attachment button will be displayed in the prompt input box of the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+          "default": true,
+          "description": "LLMClient.spec.configuration.prompt.app_file_attachment[bool]. Optional. Whether the llmclient supports file attachments. Defaults to True. When it is True, a file attachment button is displayed in the prompt input box of the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
           "title": "Appfileattachment"
         },
         "appInfoUrl": {

@@ -126,6 +126,7 @@ def charge_model_call(
     provider: Optional[str] = None,
     model: Optional[str] = None,
     journal_key: Optional[str] = None,
+    charge_type: ChargeTypes = ChargeTypes.PROMPT_COMPLETION,
 ) -> None:
     """
     Charge one LLM provider call's tokens to each of the resources that pay for it.
@@ -139,6 +140,7 @@ def charge_model_call(
     :param provider: The Provider's name, to price the tokens.
     :param model: The model, to price the tokens.
     :param journal_key: The key of the call's journal entry, or None while the journal is off.
+    :param charge_type: What the call made: a completion, or e.g. an image (:attr:`ChargeTypes.MEDIA`).
     """
     # pylint: disable=import-outside-toplevel
     from .tasks.queue import queue_create_charge
@@ -148,7 +150,7 @@ def charge_model_call(
         try:
             queue_create_charge(
                 resource_locator,
-                ChargeTypes.PROMPT_COMPLETION.value,
+                charge_type.value,
                 prompt_tokens,
                 completion_tokens,
                 total_tokens,

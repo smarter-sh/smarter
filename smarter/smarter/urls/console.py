@@ -29,6 +29,7 @@ from smarter.apps.backoffice.llmtool import urls as llmtool_urls
 from smarter.apps.backoffice.llmtool.const import namespace as llmtool_namespace
 from smarter.apps.backoffice.llmtool.extension import urls as extension_urls
 from smarter.apps.backoffice.llmtool.views.file_library import FileLibraryFileView
+from smarter.apps.backoffice.llmtool.views.media import PromptMediaView
 from smarter.apps.backoffice.mcpclient import urls as mcp_urls
 from smarter.apps.backoffice.mcpclient.const import namespace as mcp_namespace
 from smarter.apps.backoffice.orchestrator import urls as orchestrator_urls
@@ -40,6 +41,7 @@ from smarter.apps.backoffice.prompt.const import namespace as prompt_workbench_n
 from smarter.apps.backoffice.prompt.views.detailviews import (
     PromptConfigView,
     PromptFeedbackView,
+    PromptTranscriptionView,
 )
 from smarter.apps.backoffice.provider import urls as provider_urls
 from smarter.apps.backoffice.provider.const import namespace as provider_namespace
@@ -196,6 +198,7 @@ class ConsoleReverseNames:
     sitemap_xml = to_snake_case(SitemapXmlView.__name__)
     csp_report = to_snake_case(CspReportView.__name__)
     file_library_file = to_snake_case(FileLibraryFileView.__name__)
+    prompt_media = to_snake_case(PromptMediaView.__name__)
     site_webmanifest = "site_webmanifest"
 
 
@@ -244,6 +247,12 @@ urlpatterns = [
     # -----------------------------------
     # a FileLibraryPlugin's link to one file, which records the open and redirects to it. See ADR-040.
     path("files/<str:token>/", FileLibraryFileView.as_view(), name=ConsoleReverseNames.file_library_file),
+    # an image or a recording that the LLM made, which redirects to the file. See smarter.apps.backoffice.llmtool.media.
+    path(
+        "chat-media/<str:token>.<str:extension>",
+        PromptMediaView.as_view(),
+        name=ConsoleReverseNames.prompt_media,
+    ),
     path("favicon.png", FaviconView.as_view(), name=f"{name_prefix}_favicon"),
     path("robots.txt", RobotsTxtView.as_view(), name=ConsoleReverseNames.robots_txt),
     path("sitemap.xml", SitemapXmlView.as_view(), name=ConsoleReverseNames.sitemap_xml),
@@ -325,6 +334,11 @@ if app_is_enabled(get_sam_app("app_llmclient_enable"), smarter_settings):
         path("prompt/", browser_friendly(DefaultLLMClientApiView.as_view()), name=f"{name_prefix}_chat"),
         path("config/", browser_friendly(PromptConfigView.as_view()), name=f"{name_prefix}_config"),
         path("feedback/", browser_friendly(PromptFeedbackView.as_view()), name=f"{name_prefix}_feedback"),
+        path(
+            "transcription/",
+            browser_friendly(PromptTranscriptionView.as_view()),
+            name=f"{name_prefix}_transcription",
+        ),
     ]
 
 # mcdaniel 2026-01-20: converting static() to list(static(...)) to fix

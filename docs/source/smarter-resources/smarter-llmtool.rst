@@ -244,6 +244,7 @@ Technical Reference
    llmtool/api
    llmtool/actions
    llmtool/agents
+   llmtool/media
    llmtool/approvals
    llmtool/caching
    llmtool/const

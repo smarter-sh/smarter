@@ -9,7 +9,9 @@ import xml.etree.ElementTree as ET  # nosec B405: parses a report that this test
 from unittest import mock
 
 from smarter.apps.core.account.tests.cleanup import PurgeReport
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient import styles
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config import (
+    styles,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.runner import (
     INFRASTRUCTURE,

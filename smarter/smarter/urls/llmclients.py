@@ -38,6 +38,7 @@ from django.views.i18n import JavaScriptCatalog
 from smarter.apps.backoffice.prompt.views.detailviews import (
     PromptConfigView,
     PromptFeedbackView,
+    PromptTranscriptionView,
 )
 from smarter.apps.core.platform.sam.apps import app_is_enabled, get_sam_app
 from smarter.apps.frontoffice.llmclient.api.v1.views.default import (
@@ -72,6 +73,11 @@ if llmclients_enabled:
         path("config/", config_view, name="llmclient_named_config"),
         path("prompt/", browser_friendly(DefaultLLMClientApiView.as_view()), name="llmclient_named_chat"),
         path("feedback/", browser_friendly(PromptFeedbackView.as_view()), name="llmclient_named_feedback"),
+        path(
+            "transcription/",
+            browser_friendly(PromptTranscriptionView.as_view()),
+            name="llmclient_named_transcription",
+        ),
     ]
 else:
     # a disabled llmclient app serves no LLMClients. See smarter.apps.core.platform.sam.apps. The error pages

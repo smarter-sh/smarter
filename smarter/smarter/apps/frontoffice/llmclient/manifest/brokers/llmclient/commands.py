@@ -10,12 +10,6 @@ from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.utils import is_platform_staff
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.authentication import (
-    SAMLLMClientSpecConfigAuthentication,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.feedback import (
-    SAMLLMClientSpecConfigFeedback,
-)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.metadata import (
     SAMLLMClientMetadata,
 )
@@ -24,16 +18,26 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model import (
 )
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
     SAMLLMClientSpec,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config import (
     SAMLLMClientSpecConfig,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.authentication import (
+    SAMLLMClientSpecConfigAuthentication,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.feedback import (
+    SAMLLMClientSpecConfigFeedback,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.prompt import (
     SAMLLMClientSpecConfigPrompt,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.status import (
-    SAMLLMClientStatus,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles import (
     SAMLLMClientSpecConfigStyles,
     SAMLLMClientStylesConversationHeader,
     SAMLLMClientStylesMessage,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.status import (
+    SAMLLMClientStatus,
 )
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
@@ -135,7 +139,7 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
             ],
             appPlaceholder="Type your message here...",
             appInfoUrl="https://example.com/info",
-            appFileAttachment=False,
+            appFileAttachment=True,
         )
         # The style models declare their defaults positionally, as Field(None, ...), which type
         # checkers don't read as a default, so the unused settings are passed as None explicitly.

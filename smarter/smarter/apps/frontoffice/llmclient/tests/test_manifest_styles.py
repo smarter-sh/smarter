@@ -5,7 +5,7 @@ from unittest.mock import patch
 from pydantic import ValidationError
 
 from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeHttpError, SafeResponse
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles import (
     SAMLLMClientSpecConfigStyles,
     SAMLLMClientStylesConversationHeader,
     SAMLLMClientStylesMessage,
@@ -166,7 +166,7 @@ def response(content_type: str = "image/png") -> SafeResponse:
     )
 
 
-FETCH = "smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles.fetch"
+FETCH = "smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles.fetch"
 URL = "https://cdn.example.com/logo.png"
 
 

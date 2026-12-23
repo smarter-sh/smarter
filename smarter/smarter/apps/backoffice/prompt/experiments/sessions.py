@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Optional
 from smarter.apps.backoffice.prompt.models import (
     Prompt,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
     SPLIT,
     SAMLLMClientSpecConfigExperimentPrompt,
 )

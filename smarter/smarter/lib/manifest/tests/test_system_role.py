@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
     SAMPluginCommonSpecPrompt,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.prompt import (
     SAMLLMClientSpecConfigPrompt,
 )
 from smarter.lib.manifest import system_role

@@ -24,6 +24,8 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model import (
 )
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
     SAMLLMClientSpec,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config import (
     SAMLLMClientSpecConfig,
 )
 from smarter.apps.frontoffice.llmclient.models import (

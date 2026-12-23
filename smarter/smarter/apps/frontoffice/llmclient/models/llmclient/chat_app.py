@@ -8,13 +8,13 @@ from smarter.apps.core.account.models import MetaDataWithOwnershipModel
 from smarter.lib import json
 
 if TYPE_CHECKING:
-    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
         SAMLLMClientSpecConfigExperiment,
     )
-    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.memory import (
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.memory import (
         SAMLLMClientSpecConfigMemory,
     )
-    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.profile import (
         SAMLLMClientSpecConfigProfile,
     )
 
@@ -58,10 +58,10 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
 
     #: The LLMClient UI configuration fields. Enables or disables file attachment feature in the Smarter React LLMClient component.
     #: Example: True
-    app_file_attachment = models.BooleanField(default=False, blank=True, null=True)
+    app_file_attachment = models.BooleanField(default=True, blank=True, null=True)
 
     #: The look of the LLMClient's chat: its manifest's ``spec.config.styles``, validated by
-    #: :class:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles.SAMLLMClientSpecConfigStyles`,
+    #: :class:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles.SAMLLMClientSpecConfigStyles`,
     #: with its camelCase keys, and without the settings that the manifest leaves out.
     #: Example: {"appLogoUrl": "https://cdn.smarter.sh/images/logo/smarter-crop.png",
     #: "conversationHeader": {"backgroundColor": "#1b1f3b"}}
@@ -96,7 +96,7 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
     )
 
     #: The LLMClient's A/B test, the manifest's ``spec.config.experiment`` as JSON, or null when it has none. Read it
-    #: with :meth:`experiment_settings`. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment`.
+    #: with :meth:`experiment_settings`. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment`.
     experiment = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
     def experiment_settings(self) -> Optional["SAMLLMClientSpecConfigExperiment"]:
@@ -107,7 +107,7 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
             SAMLLMClientSpecConfigExperiment,
         )
 
@@ -128,7 +128,7 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.profile import (
             SAMLLMClientSpecConfigProfile,
         )
 
@@ -157,7 +157,7 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.memory import (
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.memory import (
             SAMLLMClientSpecConfigMemory,
         )
 

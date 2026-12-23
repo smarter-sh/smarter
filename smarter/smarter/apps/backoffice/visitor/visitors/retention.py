@@ -16,7 +16,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from smarter.apps.backoffice.visitor.models import Visitor
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.profile import (
     DEFAULT_RETENTION_DAYS,
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient

@@ -13,7 +13,7 @@ from smarter.apps.backoffice.prompt.models import (
     Prompt,
 )
 from smarter.apps.backoffice.prompt.tasks.queue import queue_save_content_choice_answer
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment import (
     CONTROL_VARIANT,
     SIDE_BY_SIDE,
     TOTAL_WEIGHT,

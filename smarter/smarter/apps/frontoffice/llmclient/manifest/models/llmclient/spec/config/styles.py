@@ -24,11 +24,10 @@ from typing import ClassVar, Literal, Optional
 from pydantic import ConfigDict, Field, field_validator
 
 from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeHttpError, fetch
-from smarter.lib.manifest.models import AbstractSAMSpecBase, is_client_manifest
-
-from .const import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
     MANIFEST_KIND,
 )
+from smarter.lib.manifest.models import AbstractSAMSpecBase, is_client_manifest
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

@@ -78,3 +78,9 @@ class TestModelCalls(SmarterTestBase):
         self.assertEqual(charged, ["first", "second"])
         self.assertEqual(queue.call_args.kwargs["journal_key"], "a-key")
         logger.error.assert_called_once()
+
+    def test_charge_a_media_call(self):
+        """A media call is charged as media, not as a completion."""
+        with patch(QUEUE_CREATE_CHARGE) as queue:
+            model_calls.charge_model_call(["llmclient"], 20, 270, 290, charge_type=model_calls.ChargeTypes.MEDIA)
+        self.assertEqual(queue.call_args.args[1], "media")

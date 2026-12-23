@@ -218,6 +218,13 @@ class InMemoryStorageService(StorageService):
             url += f"&filename={quote(filename)}"
         return url
 
+    def _get_object(self, key: str) -> bytes:
+        self._check()
+        stored = self.objects.get(key)
+        if stored is None:
+            raise KeyError(f"no object {key}")
+        return stored.content
+
     def _delete_object(self, key: str) -> None:
         self._check()
         self.objects.pop(key, None)

@@ -128,6 +128,11 @@ class S3StorageService(StorageService):
         url = client.generate_presigned_url("get_object", Params=params, ExpiresIn=expires_in)
         return str(url)
 
+    def _get_object(self, key: str) -> bytes:
+        response = self.client.get_object(Bucket=self.bucket, Key=key)
+        content = response["Body"].read()
+        return bytes(content)
+
     def _delete_object(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=key)
 

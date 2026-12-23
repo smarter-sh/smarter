@@ -26,9 +26,14 @@ page restores the conversation. Each chat session has a 64-character key, which 
 cookie for the page's path, so that each LLMClient's page keeps its own session. The **new chat**
 button, a blank page, discards the key and starts a new session.
 
-If the LLMClient allows file attachments (``appFileAttachment`` in its manifest), the message box
-has an attach button, which sends the text of a ``.py``, ``.txt``, ``.md``, ``.json``, ``.yaml``,
-``.yml`` or ``.csv`` file as a message.
+The message box has an attach button, which sends the text of a ``.py``, ``.txt``, ``.md``, ``.json``,
+``.yaml``, ``.yml`` or ``.csv`` file as a message. An LLMClient turns it off with ``appFileAttachment: false``
+in its manifest.
+
+When the LLMClient listens (``media.transcription`` in its manifest), a microphone sits beside the message box.
+The person presses it, speaks for up to two minutes, and presses it again, and the chat writes down what they said in
+the box, where they correct it before they send it. The browser asks for the microphone the first time. See
+:ref:`Images, Speech and the Microphone <llmclient-media>`.
 
 
 Likes and Dislikes

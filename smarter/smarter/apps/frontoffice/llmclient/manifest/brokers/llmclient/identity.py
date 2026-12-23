@@ -11,11 +11,13 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model import (
     SAMLLMClient,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config import (
     SAMLLMClientSpecConfig,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.prompt import (
     SAMLLMClientSpecConfigPrompt,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles import (
     SAMLLMClientSpecConfigStyles,
 )
 from smarter.apps.frontoffice.llmclient.models import (

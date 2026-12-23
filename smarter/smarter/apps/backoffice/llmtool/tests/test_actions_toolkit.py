@@ -19,7 +19,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     SmarterThreadMessage,
     tool_result_message,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.actions import (
     SAMLLMClientSpecConfigActions,
 )
 from smarter.common.conf import smarter_settings

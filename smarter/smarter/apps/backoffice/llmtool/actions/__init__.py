@@ -6,5 +6,5 @@ The LLM's actions: built-in tools with which it does something outside the chat,
 - :mod:`~smarter.apps.backoffice.llmtool.actions.slack`: post an action's Slack message, which the worker does.
 
 An LLMClient's ``spec.config.actions`` sets them up, and says where each one goes
-(:mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions`).
+(:mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.actions`).
 """

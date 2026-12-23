@@ -14,7 +14,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     tool_result_message,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.actions import (
     SAMLLMClientSpecConfigActions,
 )
 from smarter.lib.openai.messages import reply, system_message, user_message

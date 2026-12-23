@@ -380,7 +380,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
     app_example_prompts: Optional[list[str]] = Field(None, description="LLMClient.app_example_prompts.")
     app_placeholder: Optional[str] = Field(None, description="LLMClient.app_placeholder.")
     app_info_url: Optional[str] = Field(None, description="LLMClient.app_info_url.")
-    app_file_attachment: Optional[bool] = Field(None, description="LLMClient.app_file_attachment.")
+    app_file_attachment: Optional[bool] = Field(True, description="LLMClient.app_file_attachment.")
     styles: Optional[dict[str, JsonValue]] = Field(None, description="LLMClient.styles: the chat's CSS styles.")
     allowed_origins: list[str] = Field(..., description="LLMClient.allowed_origins: the CORS origins of its pages.")
     staff_only: bool = Field(
@@ -437,6 +437,13 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
         description=(
             "LLMClient.actions: the things that the LLM may do outside the chat, e.g. send an email, the manifest's "
             "spec.config.actions, or null for none."
+        ),
+    )
+    media: Optional[dict[str, JsonValue]] = Field(
+        default=None,
+        description=(
+            "LLMClient.media: the images, speech and transcription that the LLMClient makes, with each one's "
+            "provider, model and settings, the manifest's spec.config.media, or null for none."
         ),
     )
     agents_max_per_conversation: Optional[int] = Field(
@@ -597,6 +604,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             memory=llmclient.memory,
             approval=llmclient.approval,
             actions=llmclient.actions,
+            media=llmclient.media,
             agents_max_per_conversation=llmclient.agents_max_per_conversation,
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]

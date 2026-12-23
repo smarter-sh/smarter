@@ -84,7 +84,7 @@ JUNIT_XML_ENVIRONMENT_VARIABLE = "SMARTER_TEST_JUNIT_XML"
 """The environment variable that names the file to write a JUnit XML report of the test results to."""
 SHARD_ENVIRONMENT_VARIABLE = "SMARTER_TEST_SHARD"
 """The environment variable that picks the part of the suite to run, as ``<shard>/<shards>``, e.g. ``2/8``."""
-IMAGE_URL_FETCH = "smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles.fetch"
+IMAGE_URL_FETCH = "smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles.fetch"
 """The ``fetch`` with which an LLMClient manifest's image urls are checked to be available, faked for the suite."""
 
 
@@ -190,7 +190,7 @@ def fake_image_url_fetch() -> mock._patch:
 
     An LLMClient manifest that a client sends, e.g. to apply, has each of its styles' image urls
     checked to be available (see
-    :func:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles.validate_image_url_is_available`).
+    :func:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles.validate_image_url_is_available`).
     Unfaked, the test manifests' urls are requested from the real CDN, and a test fails whenever a
     request times out. Tests of the check itself patch ``fetch`` again, which takes precedence.
 

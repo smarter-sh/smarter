@@ -187,6 +187,9 @@ class PreparePromptMixin(BeginPromptMixin):
         # add the tools with which the LLM acts outside the chat, e.g. sends an email
         self.handle_actions()
 
+        # add the tools with which the LLM draws an image, changes one, or reads a text aloud
+        self.handle_media()
+
         # add the tools with which the LLM asks other LLMClients a question
         self.handle_agents()
 

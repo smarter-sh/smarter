@@ -16,6 +16,8 @@ PREFIX = f"{TASK_NAME_PREFIX}."
 QUEUED_TASKS = {
     "create_prompt_plugin_usage": f"{PREFIX}create_prompt_plugin_usage",
     "create_prompt_tool_call_history": f"{PREFIX}create_prompt_tool_call_history",
+    "delete_prompt_media_object": f"{PREFIX}delete_prompt_media_object",
+    "save_prompt_media": f"{PREFIX}save_prompt_media",
     "save_content_choice": f"{PREFIX}save_content_choice",
     "save_content_choice_answer": f"{PREFIX}save_content_choice_answer",
     "save_prompt_message": f"{PREFIX}save_prompt_message",

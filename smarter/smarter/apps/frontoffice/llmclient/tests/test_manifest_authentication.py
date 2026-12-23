@@ -2,7 +2,7 @@
 
 from pydantic import ValidationError
 
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.authentication import (
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase

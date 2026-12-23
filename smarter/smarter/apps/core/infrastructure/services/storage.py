@@ -15,6 +15,7 @@ with the environment's private exports bucket, ``smarter_settings.aws_s3_exports
     from smarter.apps.core.infrastructure.services import infrastructure
 
     infrastructure.storage.put_object("data-exports/42/export.zip", content, "application/zip")
+    content = infrastructure.storage.get_object("data-exports/42/export.zip")
     url = infrastructure.storage.presigned_url("data-exports/42/export.zip", expires_in=86400, filename="export.zip")
     infrastructure.storage.delete_object("data-exports/42/export.zip")
 """
@@ -63,6 +64,10 @@ class StorageService(InfrastructureService):
     @abstractmethod
     def _presigned_url(self, key: str, expires_in: int, filename: Optional[str]) -> str:
         """Return a url that downloads an object until it expires, as an attachment named ``filename``."""
+
+    @abstractmethod
+    def _get_object(self, key: str) -> bytes:
+        """Return an object's contents."""
 
     @abstractmethod
     def _delete_object(self, key: str) -> None:
@@ -120,6 +125,21 @@ class StorageService(InfrastructureService):
             expires_in,
         )
         return url
+
+    def get_object(self, key: str) -> bytes:
+        """
+        Return the contents of a private object.
+
+        :param key: The object's key.
+        :returns: Its contents.
+        :raises InfrastructureNotReadyError: If the service is not ready.
+        :raises StorageServiceError: If the object cannot be read, e.g. it doesn't exist.
+        """
+        self.require_ready()
+        with self.operation("get_object"):
+            content = self._get_object(key)
+        logger.info("read %s (%s bytes) from %s", key, len(content), self.bucket)
+        return content
 
     def delete_object(self, key: str) -> None:
         """

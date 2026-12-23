@@ -5,6 +5,7 @@ from typing import Optional
 from smarter.apps.backoffice.llmtool.actions.toolkit import ActionToolkit
 from smarter.apps.backoffice.llmtool.agents.toolkit import AgentToolkit
 from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
+from smarter.apps.backoffice.llmtool.media.toolkit import MediaToolkit
 from smarter.apps.backoffice.llmtool.plugin.toolkit import PluginToolkit
 from smarter.apps.backoffice.llmtool.toolkit import Toolkit
 from smarter.apps.backoffice.mcpclient.toolkit import MCPToolkit
@@ -65,6 +66,12 @@ class ToolkitRegistryMixin(GuardrailsMixin):
     See :meth:`~.actions.ActionToolsMixin.handle_actions`.
     """
 
+    media_toolkit: Optional[MediaToolkit] = None
+    """The media tools of the current prompt, which the LLMClient's ``spec.config.media`` sets up.
+
+    See :meth:`~.media.MediaToolsMixin.handle_media`.
+    """
+
     agent_toolkit: Optional[AgentToolkit] = None
     """The agent tools of the current prompt, which ask the LLMClients that its ``spec.config.agents`` lists.
 
@@ -91,7 +98,7 @@ class ToolkitRegistryMixin(GuardrailsMixin):
 
     def toolkits(self) -> list[Optional[Toolkit]]:
         """
-        Return the prompt's toolkits: its Extensions', MCP servers', Vectorsearches', cart's, memory's, actions', agents' and plugins'.
+        Return the prompt's toolkits: its Extensions', MCP servers', Vectorsearches', cart's, memory's, actions', media's, agents' and plugins'.
 
         A plugin's toolkit comes last, since it owns every function whose name has the plugin prefix.
 
@@ -110,6 +117,7 @@ class ToolkitRegistryMixin(GuardrailsMixin):
             self.cart_toolkit,
             self.memory_toolkit,
             self.action_toolkit,
+            self.media_toolkit,
             self.agent_toolkit,
             plugin_toolkit,
         ]

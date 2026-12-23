@@ -12,44 +12,51 @@ from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.utils import resolve_secret
 from smarter.apps.frontoffice.interview.models import Interview
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
-    SAMLLMClientSpecConfigActions,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.agents import (
-    SAMLLMClientSpecConfigAgents,
-    SAMLLMClientSpecConfigAgentsLLMClient,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
-    SAMLLMClientSpecConfigApproval,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.authentication import (
-    SAMLLMClientSpecConfigAuthentication,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.feedback import (
-    SAMLLMClientSpecConfigFeedback,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.memory import (
-    SAMLLMClientSpecConfigMemory,
-)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.metadata import (
     SAMLLMClientMetadata,
 )
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model import (
     SAMLLMClient,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
-    SAMLLMClientSpecConfigProfile,
-)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
     SAMLLMClientSpec,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config import (
     SAMLLMClientSpecConfig,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.actions import (
+    SAMLLMClientSpecConfigActions,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.agents import (
+    SAMLLMClientSpecConfigAgents,
+    SAMLLMClientSpecConfigAgentsLLMClient,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.approval import (
+    SAMLLMClientSpecConfigApproval,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.authentication import (
+    SAMLLMClientSpecConfigAuthentication,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.feedback import (
+    SAMLLMClientSpecConfigFeedback,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.media import (
+    SAMLLMClientSpecConfigMedia,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.memory import (
+    SAMLLMClientSpecConfigMemory,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.profile import (
+    SAMLLMClientSpecConfigProfile,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.prompt import (
     SAMLLMClientSpecConfigPrompt,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles import (
+    SAMLLMClientSpecConfigStyles,
 )
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.status import (
     SAMLLMClientStatus,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles import (
-    SAMLLMClientSpecConfigStyles,
 )
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
@@ -92,7 +99,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     :meth:`manifest_to_django_orm` turns the manifest's ``spec.config`` into the LLMClient's fields, which
     :meth:`~LLMClientBrokerCommands.apply` writes. Each optional section of the config has its own pair of
     converters, one in each direction: ``authentication`` (with the Secret that it names), ``feedback``,
-    ``experiment``, ``profile``, ``memory``, ``approval``, ``actions``, and the ``interview`` that the LLMClient starts each chat
+    ``experiment``, ``profile``, ``memory``, ``approval``, ``actions``, ``media``, and the ``interview`` that the LLMClient starts each chat
     with.
 
     :meth:`django_orm_to_manifest_dict` goes the other way: it builds the manifest from the LLMClient's row and
@@ -160,6 +167,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             "memory": self.memory_to_django_orm(),
             "approval": self.approval_to_django_orm(),
             "actions": self.actions_to_django_orm(),
+            "media": self.media_to_django_orm(),
             "agents_max_per_conversation": self.agents_max_per_conversation(),
         }
         logger.debug(
@@ -391,6 +399,70 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         actions_json = actions.model_dump(mode="json", exclude_none=True)
         return actions_json
 
+    def media_to_django_orm(self) -> Optional[SmarterDictType]:
+        """
+        Return the LLMClient's ``media`` field for the manifest's ``spec.config.media``.
+
+        Each of ``images``, ``speech`` and ``transcription`` names a provider, the LLMClient's own by default, which the
+        owner must be able to read, which must speak OpenAI's api, the one whose media endpoints Smarter calls, and
+        which must list the model.
+
+        :returns: The settings as JSON, or None when the LLMClient makes no media.
+        :raises SAMLLMClientBrokerError: If a provider can't be used, or doesn't list the model.
+        """
+        media: Optional[SAMLLMClientSpecConfigMedia] = self.manifest.spec.config.media if self.manifest else None
+        if media is None:
+            return None
+        default_provider = self.manifest.spec.config.prompt.provider if self.manifest else None
+        for kind, settings in (
+            ("images", media.images),
+            ("speech", media.speech),
+            ("transcription", media.transcription),
+        ):
+            if settings is None:
+                continue
+            provider_name = settings.provider or default_provider
+            self.verify_media_model(kind, provider_name, settings.model)
+        media_json = media.model_dump(mode="json", exclude_none=True)
+        return media_json
+
+    def verify_media_model(self, kind: str, provider_name: Optional[str], model: str) -> None:
+        """
+        Check that one kind of media can be made with a provider and a model.
+
+        :param kind: ``images``, ``speech`` or ``transcription``, for the error message.
+        :param provider_name: The provider's name.
+        :param model: The model's name.
+        :raises SAMLLMClientBrokerError: If the owner can't read an active provider of that name, it doesn't speak
+            OpenAI's api, or it doesn't list the model.
+        """
+        # imported here, because the provider app's models import the llmclient app's.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.llmtool.media.providers import (
+            media_provider,
+            speaks_openai,
+        )
+        from smarter.apps.backoffice.provider.models import ProviderModel
+
+        user = self.user_profile.user if self.user_profile else None
+        provider = media_provider(provider_name, user)
+        if provider is None:
+            raise SAMLLMClientBrokerError(
+                f"spec.config.media.{kind}: there is no active Provider {provider_name} that the owner may use.",
+                thing=self.kind,
+            )
+        if not speaks_openai(provider):
+            raise SAMLLMClientBrokerError(
+                f"spec.config.media.{kind}: Provider {provider_name} speaks {provider.api}. Media need a provider "
+                "that speaks OpenAI's api: name one in its provider field.",
+                thing=self.kind,
+            )
+        if not ProviderModel.objects.filter(provider=provider, name=model).exists():
+            raise SAMLLMClientBrokerError(
+                f"spec.config.media.{kind}.model: Provider {provider_name} doesn't list the model {model}.",
+                thing=self.kind,
+            )
+
     def agents_max_per_conversation(self) -> Optional[int]:
         """
         Return the LLMClient's ``agents_max_per_conversation`` field for the manifest's ``spec.config.agents``.
@@ -566,6 +638,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             memory=self.llmclient.memory_settings(),
             approval=self.llmclient.approval_settings() if self.llmclient.approval else None,
             actions=self.llmclient.actions_settings(),
+            media=self.llmclient.media_settings(),
             agents=self.agents_to_manifest(self.llmclient),
         )
         spec = SAMLLMClientSpec(
