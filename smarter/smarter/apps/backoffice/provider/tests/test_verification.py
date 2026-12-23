@@ -27,11 +27,15 @@ from openai import (
 from smarter.apps.backoffice.provider import receivers as provider_receivers
 from smarter.apps.backoffice.provider.models import (
     Provider,
+    ProviderApis,
     ProviderModel,
     ProviderModelVerification,
     ProviderModelVerificationTypes,
     ProviderStatus,
     ProviderVerification,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+    ProviderRejection,
 )
 from smarter.apps.backoffice.provider.verification import provider as provider_checks
 from smarter.apps.backoffice.provider.verification import provider_model as model_checks
@@ -484,6 +488,78 @@ class TestProviderModelVerification(ProviderTestBase):
         self.assertIsNone(model_checks.verify_provider_model(self.model.id))
         self.openai.chat.completions.create.assert_not_called()
         self.assertTrue(ProviderModel.objects.get(pk=self.model.pk).is_active)
+
+
+class TestProviderModelVerificationThroughAnotherApi(ProviderTestBase):
+    """A Provider that speaks Anthropic's Messages api is checked through its ProviderApi, never the openai package."""
+
+    def setUp(self):
+        super().setUp()
+        secret = Secret.objects.create(
+            name=f"test_provider_verification_other_api_key_{self.hash_suffix}",
+            user_profile=self.user_profile,
+            encrypted_value=Secret.encrypt(API_KEY),
+        )
+        self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
+        self.provider.api_key = secret
+        self.provider.api = ProviderApis.ANTHROPIC_MESSAGES
+        self.provider.save()
+        self.model = ProviderModel.objects.create(provider=self.provider, name="claude-haiku-5-5")
+        # the api that build_provider_api() returns: complete() answers, rejection_of() describes its errors.
+        self.api = MagicMock()
+        self.api.complete.return_value = completion("Hola")
+        self.api.rejection_of.return_value = None
+        patchers = (
+            patch.object(model_checks, "build_provider_api", return_value=self.api),
+            patch.object(model_checks, "openai"),
+            patch.object(model_checks, "set_model_verification", record),
+        )
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_check_goes_through_the_providers_api(self):
+        """The request is the check's, with the model's name, sent through the api that the Provider speaks."""
+        self.assertTrue(model_checks.verify_model_text_input(provider_model=self.model))
+        model_checks.build_provider_api.assert_called_once_with(  # type: ignore[attr-defined]
+            ProviderApis.ANTHROPIC_MESSAGES.value, self.provider.base_url, API_KEY
+        )
+        request = self.api.complete.call_args.args[0]
+        self.assertEqual(request["model"], self.model.name)
+        model_checks.openai.chat.completions.create.assert_not_called()  # type: ignore[attr-defined]
+
+    def test_a_rejection_of_the_model_fails_the_check(self):
+        """A 404 is the provider's answer about the model: the check fails, with a warning that has no provider text."""
+        self.api.complete.side_effect = RuntimeError("the model claude-haiku-5-5 was not found, said the provider")
+        self.api.rejection_of.return_value = ProviderRejection(status_code=404, message="not found, said the provider")
+        with self.assertLogs(model_checks.__name__, "WARNING") as logs:
+            self.assertFalse(model_checks.verify_model_text_input(provider_model=self.model))
+        output = "\n".join(logs.output)
+        self.assertIn("404 ProviderCheckRejected", output)
+        self.assertNotIn("said the provider", output)
+
+    def test_a_rejection_of_the_account_is_inconclusive(self):
+        """A 429, a 5xx, or a 502 for a connection error says nothing about the model."""
+        for status_code in (429, 502, 504):
+            with self.subTest(status_code=status_code):
+                self.api.complete.side_effect = RuntimeError("busy")
+                self.api.rejection_of.return_value = ProviderRejection(status_code=status_code, message="busy")
+                with self.assertRaises(model_checks.ProviderModelVerificationInconclusiveError):
+                    model_checks.verify_model_text_input(provider_model=self.model)
+                ProviderModelVerification.objects.filter(provider_model=self.model).delete()
+
+    def test_streaming_is_inconclusive(self):
+        """Another api takes whole requests only, so its streaming check leaves the verification as it was."""
+        with self.assertRaises(model_checks.ProviderModelVerificationInconclusiveError):
+            model_checks.verify_model_streaming(provider_model=self.model)
+        self.api.complete.assert_not_called()
+
+    def test_an_error_that_is_not_the_providers(self):
+        """An error that the api doesn't describe is Smarter's: the check fails, with a traceback."""
+        self.api.complete.side_effect = RuntimeError("a bug")
+        with self.assertLogs(model_checks.__name__, "ERROR") as logs:
+            self.assertFalse(model_checks.verify_model_text_input(provider_model=self.model))
+        self.assertIn("Traceback", "\n".join(logs.output))
 
 
 class TestVerificationSignals(ProviderTestBase):

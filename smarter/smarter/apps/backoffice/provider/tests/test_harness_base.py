@@ -15,12 +15,17 @@ import logging
 import secrets
 from unittest.mock import MagicMock, PropertyMock, patch
 
+from anthropic.types import Message, TextBlock, Usage
 from openai.types.chat import ChatCompletion
 from openai.types.chat.completion_create_params import (
     CompletionCreateParamsNonStreaming,
 )
 from pydantic import SecretStr, TypeAdapter
 
+from smarter.apps.backoffice.prompt.contract.models import (
+    PromptChatApiAnthropicRequest,
+    PromptChatApiPromptResult,
+)
 from smarter.apps.backoffice.prompt.models import Prompt, PromptMessage
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.prompt.thread import load_thread
@@ -35,6 +40,9 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness impor
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     introduction,
     message_thread,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+    ANTHROPIC_MESSAGES,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -411,6 +419,40 @@ class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin, Tes
         roles = [role_of(message) for message in provider_request["messages"]]
         self.assertEqual(roles[0], OpenAIMessageKeys.SYSTEM_MESSAGE_KEY)
         self.assertEqual(content_text(content_of(provider_request["messages"][-1])), ANSWER)
+
+    def test_the_workbench_receives_an_anthropic_request(self):
+        """A Provider of Anthropic's api answers through it, and the workbench gets the body in that api's format."""
+        prompt = self.new_prompt()
+        harness = self.provider(prompt)
+        assert harness.provider is not None
+        # the Provider is the platform's openai row, read for this test, and speaks Anthropic's api in memory only.
+        harness.provider.api = ANTHROPIC_MESSAGES
+        reply = Message(
+            id="msg_1",
+            type="message",
+            role="assistant",
+            model="claude-haiku-5-5",
+            content=[TextBlock(type="text", text=ANSWER)],
+            stop_reason="end_turn",
+            usage=Usage(input_tokens=30, output_tokens=5),
+        )
+        data = {"session_key": prompt.session_key, **widget_first_request()}
+        with patch("anthropic.resources.messages.Messages.create", return_value=reply) as create:
+            response = harness.harness(self.user_profile, prompt, data, prompting_user_profile=self.user_profile)
+        body = json.loads(response["body"])
+        provider_request = body["smarter"][_InternalKeys.SMARTER_PROVIDER_REQUEST_KEY]
+        # the body is the contract's model of Anthropic's api, and the request that was sent, plus the answer.
+        PromptChatApiAnthropicRequest.model_validate(provider_request)
+        sent = create.call_args.kwargs
+        self.assertEqual(provider_request["system"], sent["system"])
+        self.assertEqual(provider_request["max_tokens"], sent["max_tokens"])
+        self.assertIn(SYSTEM_ROLE, provider_request["system"])
+        roles = [message["role"] for message in provider_request["messages"]]
+        self.assertEqual(set(roles), {"user", "assistant"})
+        self.assertEqual(provider_request["messages"][-1]["content"][-1]["text"], ANSWER)
+        # the prompt's result, as the chat contract describes it, keeps the body as Anthropic's.
+        result = PromptChatApiPromptResult.model_validate({"status": 200, "smarter_provider_request": provider_request})
+        self.assertIsInstance(result.smarter_provider_request, PromptChatApiAnthropicRequest)
 
     def test_other_prompts_get_no_provider_request(self):
         """A deployed LLMClient's, the cli's and an SDK's prompts get no provider request."""

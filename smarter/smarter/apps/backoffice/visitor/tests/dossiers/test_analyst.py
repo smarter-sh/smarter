@@ -1,11 +1,17 @@
-"""Test :mod:`smarter.apps.backoffice.visitor.dossiers.analyst`, with a fake OpenAI client."""
+"""Test :mod:`smarter.apps.backoffice.visitor.dossiers.analyst`, with a fake OpenAI or Anthropic client."""
 
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import openai
+from anthropic.types import Message, TextBlock, Usage
 
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+    ANTHROPIC_MESSAGES,
+    OPENAI_CHAT_COMPLETIONS,
+)
 from smarter.apps.backoffice.visitor.dossiers.analyst import (
+    ANALYSIS_TIMEOUT_SECONDS,
     MAXIMUM_TEXT_LENGTH,
     DossierAnalysisError,
     analysis_completion,
@@ -23,7 +29,7 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .data import IMAGE_URL
 
-MODULE = "smarter.apps.backoffice.visitor.dossiers.analyst"
+OPENAI_API_MODULE = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api"
 
 
 class TestAnalystMessages(SmarterTestBase):
@@ -55,12 +61,13 @@ class TestAnalysisCompletion(TestAccountMixin):
         )
         self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).delete)
 
-    def provider(self, api_key: str = "sk-test") -> MagicMock:
+    def provider(self, api_key: str = "sk-test", api: str = OPENAI_CHAT_COMPLETIONS) -> MagicMock:
         """A Provider, with an api key or none."""
         provider = MagicMock()
         provider.name = "openai"
         provider.record_locator = "provider-rabc"
         provider.base_url = ""
+        provider.api = api
         if api_key:
             provider.api_key.get_secret.return_value = api_key
         else:
@@ -92,13 +99,38 @@ class TestAnalysisCompletion(TestAccountMixin):
                 "smarter.apps.backoffice.provider.models.get_cached_active_provider_for_user",
                 return_value=self.provider(),
             ),
-            patch(f"{MODULE}.openai.OpenAI", return_value=client),
+            patch(f"{OPENAI_API_MODULE}.openai.OpenAI", return_value=client) as build_client,
         ):
             reply, usage = analysis_completion(self.llmclient, text_messages("x"))
         self.assertEqual(reply, '{"tone": "warm"}')
         self.assertEqual((usage.provider_locator, usage.total_tokens), ("provider-rabc", 7))
         kwargs = client.chat.completions.create.call_args.kwargs
         self.assertEqual(kwargs["response_format"], {"type": "json_object"})
+        client_kwargs = build_client.call_args.kwargs
+        self.assertEqual((client_kwargs["timeout"], client_kwargs["max_retries"]), (ANALYSIS_TIMEOUT_SECONDS, 1))
+        self.assertIsNone(client_kwargs["base_url"])
+
+    def test_a_reply_from_anthropic(self):
+        """A default Provider of Anthropic's api analyzes through it, and its fenced JSON reply is unwrapped."""
+        reply = Message(
+            id="msg_1",
+            type="message",
+            role="assistant",
+            model="claude-haiku-5-5",
+            content=[TextBlock(type="text", text='```json\n{"tone": "warm"}\n```')],
+            stop_reason="end_turn",
+            usage=Usage(input_tokens=5, output_tokens=2),
+        )
+        with (
+            patch(
+                "smarter.apps.backoffice.provider.models.get_cached_active_provider_for_user",
+                return_value=self.provider(api=ANTHROPIC_MESSAGES),
+            ),
+            patch("anthropic.resources.messages.Messages.create", return_value=reply),
+        ):
+            text, usage = analysis_completion(self.llmclient, text_messages("x"))
+        self.assertEqual(text, '{"tone": "warm"}')
+        self.assertEqual(usage.total_tokens, 7)
 
     def test_a_failed_call(self):
         client = MagicMock()
@@ -108,7 +140,7 @@ class TestAnalysisCompletion(TestAccountMixin):
                 "smarter.apps.backoffice.provider.models.get_cached_active_provider_for_user",
                 return_value=self.provider(),
             ),
-            patch(f"{MODULE}.openai.OpenAI", return_value=client),
+            patch(f"{OPENAI_API_MODULE}.openai.OpenAI", return_value=client),
         ):
             with self.assertRaisesRegex(DossierAnalysisError, "failed"):
                 analysis_completion(self.llmclient, text_messages("x"))

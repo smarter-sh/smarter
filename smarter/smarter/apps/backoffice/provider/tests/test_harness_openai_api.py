@@ -38,6 +38,12 @@ class TestOpenAIChatCompletionsApi(SmarterTestBase):
             _InternalKeys.MESSAGES_KEY: [user_message("Hello.")],
         }
 
+    def test_auth_headers(self):
+        """A request without the SDK authenticates with the api key as a bearer token, or with nothing."""
+        self.assertEqual(self.api.auth_headers(), {"Authorization": "Bearer sk-test"})
+        keyless = OpenAIChatCompletionsApi("https://api.example.com/v1/", None)
+        self.assertEqual(keyless.auth_headers(), {})
+
     def test_complete_points_the_client_at_the_provider(self):
         with (
             patch(f"{MODULE}.configure_openai_module") as configure,
@@ -46,6 +52,24 @@ class TestOpenAIChatCompletionsApi(SmarterTestBase):
             response = self.api.complete(self.request)
         self.assertEqual(response, "the answer")
         configure.assert_called_once_with("https://api.example.com/v1/", "sk-test")
+        create.assert_called_once_with(**self.request)
+
+    def test_client_options(self):
+        """A timeout or retries of the caller's own are its client's, and the request goes through that client."""
+        self.assertEqual(self.api.client_options(), {})
+        api = OpenAIChatCompletionsApi("https://api.example.com/v1/", "sk-test", timeout=15.0, max_retries=1)
+        self.assertEqual(api.client_options(), {"timeout": 15.0, "max_retries": 1})
+        client = api.client()
+        self.assertIs(api.client(), client)
+        self.assertEqual((client.timeout, client.max_retries), (15.0, 1))
+        self.assertEqual(str(client.base_url), "https://api.example.com/v1/")
+        with (
+            patch(f"{MODULE}.configure_openai_module") as configure,
+            patch.object(client.chat.completions, "create", return_value="the answer") as create,
+        ):
+            response = api.complete(self.request)
+        self.assertEqual(response, "the answer")
+        configure.assert_not_called()
         create.assert_called_once_with(**self.request)
 
     def test_the_request_body_is_the_request(self):

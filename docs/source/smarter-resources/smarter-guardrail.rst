@@ -216,7 +216,10 @@ Strategies
 ``regex``, ``keyword`` and ``detector`` run locally, in well under a millisecond for a typical
 message: about 0.03 to 0.1 ms per 1,000 characters, ``detector`` being the slowest. ``semantic``, ``moderation``
 and ``llm_judge`` call the ``provider`` (default ``openai``), with its API key, and add latency to
-each prompt, so order them after the local Guardrails. On the ``arguments`` stage, an ``llm_judge``
+each prompt, so order them after the local Guardrails. An ``llm_judge`` works with a Provider of any api
+that Smarter speaks, e.g. Anthropic's Messages api. Embeddings and moderations are endpoints of
+OpenAI's api, so ``semantic`` and ``moderation`` need a Provider whose ``api`` is
+``openai-chat-completions``. On the ``arguments`` stage, an ``llm_judge``
 adds a model call to every tool call: use it sparingly there, and prefer ``detector``, ``keyword`` or
 ``regex``.
 

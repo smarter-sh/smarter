@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import anthropic
 import httpx2
+from anthropic._constants import ANTHROPIC_API_VERSION
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 from openai.types.chat import ChatCompletionMessageFunctionToolCallParam
 
@@ -227,6 +228,15 @@ class TestAnthropicMessagesApi(SmarterTestBase):
         self.api = AnthropicMessagesApi("https://api.anthropic.com/v1/", "sk-ant-test")
         self.request: SmarterDictType = {"model": "claude-haiku-5-5", "messages": [user_message("Hi.")]}
 
+    def test_auth_headers(self):
+        """A request without the SDK sends the headers that the SDK sends: the api key's, and the api's version."""
+        headers = self.api.auth_headers()
+        self.assertEqual(headers["anthropic-version"], ANTHROPIC_API_VERSION)
+        for name, value in self.api.client().auth_headers.items():
+            self.assertEqual(headers[name], value)
+        keyless = AnthropicMessagesApi("https://api.anthropic.com/v1/", None)
+        self.assertEqual(keyless.auth_headers(), {})
+
     def test_complete(self):
         reply = answer(TextBlock(type="text", text="Hello."))
         with patch("anthropic.resources.messages.Messages.create", return_value=reply) as create:
@@ -242,6 +252,36 @@ class TestAnthropicMessagesApi(SmarterTestBase):
         self.assertIsInstance(
             module.http_client()._transport, module.Httpx2ProviderTransport
         )  # pylint: disable=protected-access
+
+    def test_client_options(self):
+        """A timeout or retries of the caller's own are its client's; without them, the client keeps the SDK's."""
+        api = AnthropicMessagesApi("https://api.anthropic.com/v1/", "sk-ant-test", timeout=15.0, max_retries=1)
+        client = api.client()
+        self.assertEqual((client.timeout, client.max_retries), (15.0, 1))
+        default = self.api.client()
+        self.assertEqual(
+            (default.timeout, default.max_retries), (anthropic.DEFAULT_TIMEOUT, anthropic.DEFAULT_MAX_RETRIES)
+        )
+
+    def test_json_mode(self):
+        """In JSON mode, a JSON answer in a code fence is unwrapped, so that it parses; otherwise, it is kept."""
+        fenced = '```json\n{"tone": "warm"}\n```'
+        json_request: SmarterDictType = {**self.request, "response_format": {"type": "json_object"}}
+        cases = [(json_request, '{"tone": "warm"}'), (self.request, fenced)]
+        for request, content in cases:
+            with self.subTest(response_format=request.get("response_format")):
+                reply = answer(TextBlock(type="text", text=fenced))
+                with patch("anthropic.resources.messages.Messages.create", return_value=reply) as create:
+                    completion = self.api.complete(request)
+                self.assertEqual(completion.choices[0].message.content, content)
+                self.assertNotIn("response_format", create.call_args.kwargs)
+
+    def test_unfenced(self):
+        self.assertEqual(module.unfenced(' {"a": 1}\n'), '{"a": 1}')
+        self.assertEqual(module.unfenced('```\n{"a": 1}\n```'), '{"a": 1}')
+        self.assertEqual(module.unfenced("```json\n{}"), "```json\n{}")
+        self.assertFalse(module.asks_for_json({"response_format": {"type": "text"}}))
+        self.assertFalse(module.asks_for_json({"response_format": "json_object"}))
 
     def test_the_request_body(self):
         self.assertEqual(self.api.request_body(self.request), module.messages_request(self.request))

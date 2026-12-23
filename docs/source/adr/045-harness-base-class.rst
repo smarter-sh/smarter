@@ -3,7 +3,7 @@ ADR-045: One Prompt Lifecycle, and a Thin Translation for Each Provider's API
 
 Status
 ------
-Proposed. Issue #1325.
+Accepted. Issue #1325.
 
 Context
 -------
@@ -30,23 +30,27 @@ Nothing on a Provider says which api it speaks.
 
 Decision
 --------
-1. **One harness runs every prompt's lifecycle, for every provider.** Its ``harness()`` runs every Smarter rule, in
-   order. Every module of ``lib/harness/openai/`` that holds a rule moves to ``lib/harness/base/``: caching,
-   confirmations, content choices, guardrails, the Interview, side by side, tool calls, toolkits and model warnings.
+1. **One harness runs every prompt's lifecycle, for every provider.** ``SmarterHarness``, in the package
+   ``lib/harness/``, holds only ``harness()``, which runs the steps of a prompt in order. Each step is a mixin in
+   ``lib/harness/lifecycle/``. Every module of ``lib/harness/openai/`` that holds a rule moves to
+   ``lib/harness/base/``: caching, confirmations, content choices, guardrails, the Interview, side by side, tool
+   calls, toolkits and model warnings.
 2. **OpenAI's Chat Completions types are Smarter's conversation format.** Inside Smarter, a thread message is a
    ``ChatCompletionMessageParam``, a tool call is a ``ChatCompletionMessageToolCall``, a tool is an OpenAI function
    tool, and an answer is a ``ChatCompletion`` with its ``CompletionUsage``, built and read with
    ``smarter.lib.openai.messages`` and ``lib/thread.py`` as today. ``lib/harness/base/`` may import ``openai.types``,
    and nothing else from the ``openai`` package. A guard test holds it.
 3. **A provider api translates, and does nothing else.** ``ProviderApi``, an ``abc.ABC`` in
-   ``lib/harness/base/``, is built for one Provider, and declares three abstract methods:
+   ``lib/harness/base/``, is built for one Provider, and declares four abstract methods:
 
    - ``complete(request)``: translate a Chat Completions request into the provider's api, send it, and translate the
      answer into a ``ChatCompletion``;
    - ``request_body(request)``: the JSON body that ``complete()`` sends, for rule 6;
    - ``rejection_of(error)``: translate the provider's error into Smarter's description of it (its HTTP status and
      message, and what it rejected: a parameter, a reasoning effort, or tools at that effort), or None for an
-     error that isn't the provider's, so that the base's retries, e.g. without tools, stay neutral.
+     error that isn't the provider's, so that the base's retries, e.g. without tools, stay neutral;
+   - ``auth_headers()``: the headers that authenticate a request that Smarter sends without the api's SDK, e.g. the
+     connectivity check of a Provider's verification.
 
    ``lib/harness/openai/`` keeps only its ``ProviderApi``, from today's ``completions.py`` and the OpenAI error
    parsing. ``lib/harness/anthropic/`` implements one with the ``anthropic`` package's own types (ADR-031, rule 4).
@@ -97,6 +101,11 @@ Consequences
 - ``Provider.api`` is a schema change: a migration, a manifest field, and a change to the api contract and the SDKs'
   models.
 - Moving verification, the guardrails' strategies and the dossier analyst onto ``complete()`` touches three apps.
+- ``complete()`` takes whole requests, so a Provider of another api can't have its models' streaming checked:
+  verification leaves that check inconclusive. The checks of OpenAI's own endpoints, e.g. image generation, audio
+  and fine-tuning, apply to OpenAI's api alone, as do the guardrails' embeddings and moderations.
+- OpenAI's JSON mode has no counterpart in Anthropic's api, whose structured outputs need a schema. The Messages api
+  relies on the request's instructions, which JSON mode requires anyway, and unwraps a JSON answer from a code fence.
 
 Related ADRs
 ------------

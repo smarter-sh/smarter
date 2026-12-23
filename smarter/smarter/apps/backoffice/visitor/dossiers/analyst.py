@@ -9,7 +9,8 @@ removing it, which is why :mod:`~smarter.apps.backoffice.visitor.dossiers.vocabu
 at low detail, with the words of its url as a hint.
 
 :func:`analysis_completion` sends it to the platform's default model (``smarter_settings.llm_default_model``) of the
-default provider, with the provider's api key as the LLMClient's owner may use it, in JSON mode. The model is the
+default provider, through the provider's api (ADR-045), with its api key as the LLMClient's owner may use it, in JSON
+mode. The model is the
 platform's, not the LLMClient's, because the analysis serves the platform's profiles and must give the same labels
 whatever model an LLMClient answers with. Each call times out after :data:`ANALYSIS_TIMEOUT_SECONDS`, with one retry, so
 that a slow provider can't hold the dossier's row lock (see :mod:`~smarter.apps.backoffice.visitor.dossiers.analysis`) past
@@ -21,21 +22,17 @@ This module neither journals nor charges: it returns the reply and its :class:`A
 
 from dataclasses import dataclass
 
-import openai
 from openai.types.chat import (
     ChatCompletionContentPartParam,
     ChatCompletionMessageParam,
 )
-from openai.types.chat.completion_create_params import (
-    CompletionCreateParamsNonStreaming,
-)
 from openai.types.shared_params import ResponseFormatJSONObject
 
-from smarter.apps.backoffice.provider.egress import provider_http_client
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.openai.messages import system_message, user_message
+from smarter.lib.typing import SmarterDictType
 
 from .image_urls import url_words
 from .vocabulary import IMAGE_LABELS, TEXT_LABELS
@@ -128,9 +125,14 @@ def analysis_completion(llmclient: LLMClient, messages: list[ChatCompletionMessa
     :returns: The reply, and its usage.
     :raises DossierAnalysisError: If the owner may use no such Provider, or the call fails.
     """
+    # the harness, whose api this module uses, imports the prompt app, which imports the visitor's dossiers, so both
+    # are imported here, when the app registry is ready.
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.provider.models import (
         get_cached_active_provider_for_user,
+    )
+    from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+        provider_api_for,
     )
 
     provider_name = smarter_settings.llm_default_provider
@@ -142,20 +144,19 @@ def analysis_completion(llmclient: LLMClient, messages: list[ChatCompletionMessa
     api_key = provider.api_key.get_secret() if provider.api_key else None
     if not api_key:
         raise DossierAnalysisError(f"the LLM provider '{provider_name}' has no API key.")
-    client = openai.OpenAI(
-        api_key=api_key,
-        base_url=provider.base_url or None,
-        max_retries=1,
-        timeout=ANALYSIS_TIMEOUT_SECONDS,
-        http_client=provider_http_client(),
-    )
-    kwargs = CompletionCreateParamsNonStreaming(
-        model=model, messages=messages, response_format=ResponseFormatJSONObject(type="json_object")
-    )
+    provider_api = provider_api_for(provider, timeout=ANALYSIS_TIMEOUT_SECONDS, max_retries=1)
+    kwargs: SmarterDictType = {
+        "model": model,
+        "messages": messages,
+        "response_format": ResponseFormatJSONObject(type="json_object"),
+    }
     try:
-        response = client.chat.completions.create(**kwargs)
-    except openai.OpenAIError as e:
-        raise DossierAnalysisError(f"the analysis failed: {e}") from e
+        response = provider_api.complete(kwargs)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        rejection = provider_api.rejection_of(e)
+        if rejection is None:
+            raise
+        raise DossierAnalysisError(f"the analysis failed: {rejection.message}") from e
     usage = AnalysisUsage(provider=provider.name, provider_locator=provider.record_locator, model=model)
     if response.usage is not None:
         usage.prompt_tokens = response.usage.prompt_tokens

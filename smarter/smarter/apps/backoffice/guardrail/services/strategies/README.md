@@ -86,9 +86,12 @@ them run later.
 
 - `GuardrailClient` is the protocol they call: `embed()`, `moderate()` and
   `judge()`.
-- `OpenAIGuardrailClient` implements it with the OpenAI SDK, for any
-  OpenAI-compatible Smarter `Provider`. Its timeout is 15 seconds, and it
-  retries once. It raises SDK errors as `GuardrailProviderError`.
+- `ProviderGuardrailClient` implements it for a Smarter `Provider`. Its judge
+  goes through the Provider's api (ADR-045), so any api that Smarter speaks can
+  judge, e.g. Anthropic's Messages api. Embeddings and moderations are OpenAI's
+  api alone, and raise `GuardrailConfigError` for a Provider of another api.
+  Its timeout is 15 seconds, and it retries once. It raises the provider's
+  errors as `GuardrailProviderError`.
 - `default_client_for(guardrail)` returns a client for the Provider named in
   the guardrail's `provider` field (`openai` by default), with that Provider's
   API key. The guardrail's owner must be able to read the Provider. Clients are

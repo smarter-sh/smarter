@@ -9,7 +9,8 @@ e.g. a guardrail, a budget or a retry without tools, is the harness's, so that i
 
 A Provider's ``api`` field says which api it speaks, and :func:`provider_api_for` builds the api of that kind for it.
 Everything that sends a Provider a completion goes through it: the harness, a side-by-side variant, the Provider's
-verification, the guardrails' LLM strategies and the visitor dossier analyst.
+verification, a guardrail's LLM judge and the visitor dossier analyst. A caller that must not wait long, e.g. the
+judge, builds its api with a timeout and retries of its own.
 """
 
 from abc import ABC, abstractmethod
@@ -76,6 +77,8 @@ class ProviderApi(ABC):
 
     :param base_url: The Provider's base url.
     :param api_key: The Provider's api key, or None for a provider that needs none.
+    :param timeout: How long one request may take, in seconds, or None for the SDK's default.
+    :param max_retries: How many times a failed request is sent again, or None for the SDK's default.
 
     **Example usage**::
 
@@ -83,9 +86,33 @@ class ProviderApi(ABC):
         response = api.complete({"model": "gpt-5", "messages": [user_message("Hello.")]})
     """
 
-    def __init__(self, base_url: Optional[str], api_key: Optional[str]):
+    def __init__(
+        self,
+        base_url: Optional[str],
+        api_key: Optional[str],
+        timeout: Optional[float] = None,
+        max_retries: Optional[int] = None,
+    ):
         self.base_url = base_url
         self.api_key = api_key
+        self.timeout = timeout
+        self.max_retries = max_retries
+
+    def client_options(self) -> SmarterDictType:
+        """
+        Return the options of the api's SDK client that the caller set: its timeout and its retries.
+
+        Both vendors' SDKs take them by these names. An option that the caller left as None isn't returned, so that
+        the SDK keeps its default, e.g. a ``timeout`` of None would mean no timeout at all.
+
+        :returns: ``timeout`` and ``max_retries``, each only when it is set.
+        """
+        options: SmarterDictType = {}
+        if self.timeout is not None:
+            options["timeout"] = self.timeout
+        if self.max_retries is not None:
+            options["max_retries"] = self.max_retries
+        return options
 
     @abstractmethod
     def complete(self, completions_kwargs: SmarterDictType) -> ChatCompletion:
@@ -104,6 +131,17 @@ class ProviderApi(ABC):
 
         :param completions_kwargs: The request: the keyword arguments of ``openai.chat.completions.create()``.
         :returns: The body, which ``curl`` can send to the provider's api with only its url and api key added.
+        """
+
+    @abstractmethod
+    def auth_headers(self) -> dict[str, str]:
+        """
+        Return the headers that authenticate a request to the provider's api with :attr:`api_key`.
+
+        A request that Smarter sends without the api's SDK uses them, e.g. the GET with which a Provider's
+        verification checks that its api answers and accepts its key.
+
+        :returns: The headers, or an empty dictionary when there is no api key.
         """
 
     @abstractmethod
@@ -151,33 +189,55 @@ def provider_api_class(api: str) -> type[ProviderApi]:
     return api_class
 
 
-def build_provider_api(api: str, base_url: Optional[str], api_key: Optional[str]) -> ProviderApi:
+def build_provider_api(
+    api: str,
+    base_url: Optional[str],
+    api_key: Optional[str],
+    timeout: Optional[float] = None,
+    max_retries: Optional[int] = None,
+) -> ProviderApi:
     """
     Return an api, built for a provider's url and api key.
 
     :param api: The name of the api that the provider speaks, a :class:`~smarter.apps.backoffice.provider.models.ProviderApis`.
     :param base_url: The provider's base url.
     :param api_key: The provider's api key.
+    :param timeout: How long one request may take, in seconds, or None for the SDK's default.
+    :param max_retries: How many times a failed request is sent again, or None for the SDK's default.
     :returns: The api.
     :raises SmarterConfigurationError: If Smarter has no translation for the api.
     """
     api_class = provider_api_class(api)
-    provider_api = api_class(base_url, api_key)
+    provider_api = api_class(base_url, api_key, timeout=timeout, max_retries=max_retries)
     return provider_api
 
 
-def provider_api_for(provider: Provider) -> ProviderApi:
+def provider_api_for(
+    provider: Provider,
+    timeout: Optional[float] = None,
+    max_retries: Optional[int] = None,
+) -> ProviderApi:
     """
     Return the api of a Provider: the one that its ``api`` field names, built for its url and api key.
 
     :param provider: The Provider.
+    :param timeout: How long one request may take, in seconds, or None for the SDK's default.
+    :param max_retries: How many times a failed request is sent again, or None for the SDK's default.
     :returns: The api.
     :raises SmarterConfigurationError: If Smarter has no translation for the Provider's api.
     """
     api_key = None
     if provider.api_key is not None:
         api_key = provider.api_key.get_secret()
-    provider_api = build_provider_api(provider.api, provider.base_url, api_key)
+    # an empty base url means the SDK's own, e.g. OpenAI's, as it always has for a Provider.
+    base_url = provider.base_url or None
+    provider_api = build_provider_api(
+        provider.api,
+        base_url,
+        api_key,
+        timeout=timeout,
+        max_retries=max_retries,
+    )
     return provider_api
 
 

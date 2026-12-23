@@ -3,6 +3,11 @@ The api of OpenAI's v1/chat/completions, which most LLM providers offer: Smarter
 
 Smarter's requests and answers are already in this api's format (ADR-045), so :class:`OpenAIChatCompletionsApi`
 sends a request as it is, with the ``openai`` package, and describes the package's errors for the harness.
+
+The harness sends its requests through the package's module-level client, ``openai.chat.completions.create()``.
+A caller that sets a timeout or retries of its own, e.g. a guardrail's LLM judge, gets a client of its own instead,
+:meth:`OpenAIChatCompletionsApi.client`, since the module-level client's options are shared by every request of the
+process. That client also serves the endpoints that only OpenAI's api has, e.g. a guardrail's embeddings.
 """
 
 from typing import Optional
@@ -10,7 +15,10 @@ from typing import Optional
 import openai
 from openai.types.chat.chat_completion import ChatCompletion
 
-from smarter.apps.backoffice.provider.egress import configure_openai_module
+from smarter.apps.backoffice.provider.egress import (
+    configure_openai_module,
+    provider_http_client,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.exception_map import (
     provider_error_status_and_message,
 )
@@ -32,23 +40,57 @@ class OpenAIChatCompletionsApi(ProviderApi):
 
     :param base_url: The Provider's base url.
     :param api_key: The Provider's api key.
+    :param timeout: How long one request may take, in seconds, or None for the SDK's default.
+    :param max_retries: How many times a failed request is sent again, or None for the SDK's default.
     """
+
+    _client: Optional[openai.OpenAI] = None
+
+    def client(self) -> openai.OpenAI:
+        """
+        Return a client of the Provider's api, with this api's timeout and retries, built on the first call.
+
+        :returns: The client, which sends its requests through the egress transport (ADR-038).
+        """
+        if self._client is None:
+            self._client = openai.OpenAI(
+                api_key=self.api_key,
+                base_url=self.base_url,
+                http_client=provider_http_client(),
+                **self.client_options(),
+            )
+        return self._client
 
     def complete(self, completions_kwargs: SmarterDictType) -> ChatCompletion:
         """
         Send a request to the Provider's v1/chat/completions, and return its answer.
 
-        The ``openai`` package's module-level client is pointed at the Provider before each request, since one
-        prompt may send requests to two Providers, e.g. in a side-by-side test.
+        Without a timeout or retries of its own, the request goes through the ``openai`` package's module-level
+        client, which is pointed at the Provider before each request, since one prompt may send requests to two
+        Providers, e.g. in a side-by-side test. With them, it goes through :meth:`client`.
 
         :param completions_kwargs: The keyword arguments of ``openai.chat.completions.create()``.
         :returns: The answer.
         :raises openai.OpenAIError: If the Provider rejects or fails the request.
         """
+        if self.client_options():
+            response = self.client().chat.completions.create(**completions_kwargs)
+            return response
         # a custom Provider's host is called through the tool worker (ADR-038): see smarter.apps.backoffice.provider.egress.
         configure_openai_module(self.base_url, self.api_key)
         response = openai.chat.completions.create(**completions_kwargs)
         return response
+
+    def auth_headers(self) -> dict[str, str]:
+        """
+        Return the bearer token header of OpenAI's api, which most providers accept.
+
+        :returns: ``{"Authorization": "Bearer <api key>"}``, or an empty dictionary when there is no api key.
+        """
+        headers: dict[str, str] = {}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
 
     def request_body(self, completions_kwargs: SmarterDictType) -> SmarterDictType:
         """

@@ -1,5 +1,5 @@
 """
-Test :mod:`smarter.apps.backoffice.guardrail.services.strategies.clients`, with a mocked OpenAI SDK.
+Test :mod:`smarter.apps.backoffice.guardrail.services.strategies.clients`, with a mocked OpenAI or Anthropic SDK.
 
 .. note::
 
@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import openai
+from anthropic.types import Message, TextBlock, Usage
 from openai.types.shared_params import ResponseFormatJSONObject
 
 from smarter.apps.backoffice.guardrail.services.exceptions import (
@@ -25,11 +26,15 @@ from smarter.apps.backoffice.guardrail.services.strategies import (
 from smarter.apps.backoffice.guardrail.services.strategies.clients import (
     JUDGE_SYSTEM_MESSAGE,
     GuardrailUsage,
-    OpenAIGuardrailClient,
+    ProviderGuardrailClient,
     default_client_for,
     metered_usage,
     metering_guardrail,
     record_usage,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+    ANTHROPIC_MESSAGES,
+    OPENAI_CHAT_COMPLETIONS,
 )
 from smarter.lib.openai.messages import system_message, user_message
 from smarter.lib.openai.model_quirks import DEFAULT_TEMPERATURE_ONLY_MODELS
@@ -45,14 +50,58 @@ class Scores(SimpleNamespace):
 
 
 class TestGuardrailClients(GuardrailTestBase):
-    """Test OpenAIGuardrailClient and default_client_for."""
+    """Test ProviderGuardrailClient and default_client_for."""
 
-    def client(self) -> tuple[OpenAIGuardrailClient, mock.MagicMock]:
+    def client(self, **kwargs) -> tuple[ProviderGuardrailClient, mock.MagicMock]:
         """Return a client whose OpenAI SDK client is a mock."""
-        client = OpenAIGuardrailClient(api_key="sk-test")
+        client = ProviderGuardrailClient(api_key="sk-test", **kwargs)
         sdk = mock.MagicMock()
-        client._client = sdk  # pylint: disable=protected-access
+        # the OpenAI api builds its SDK client on the first call to client(), and keeps it in _client.
+        client.provider_api._client = sdk  # type: ignore[attr-defined]  # pylint: disable=protected-access
         return client, sdk
+
+    def test_the_default_api_is_the_harness_s(self):
+        """The module's own name of OpenAI's api, which it can't import from the harness, is the harness's."""
+        self.assertEqual(clients_module.OPENAI_CHAT_COMPLETIONS, OPENAI_CHAT_COMPLETIONS)
+
+    def test_the_client_options(self):
+        """The judge's calls time out after CLIENT_TIMEOUT seconds, and are retried once."""
+        client = ProviderGuardrailClient(api_key="sk-test")
+        options = client.provider_api.client_options()
+        self.assertEqual(options, {"timeout": clients_module.CLIENT_TIMEOUT, "max_retries": 1})
+
+    def test_judge_through_anthropic(self):
+        """A Provider of Anthropic's api judges through it, in JSON mode, and its tokens are recorded."""
+        client = ProviderGuardrailClient(
+            api_key="sk-ant-test", base_url="https://api.anthropic.com/v1/", api=ANTHROPIC_MESSAGES
+        )
+        verdict_text = '```json\n{"triggered": true, "confidence": 0.8, "rationale": "r"}\n```'
+        reply = Message(
+            id="msg_1",
+            type="message",
+            role="assistant",
+            model="claude-haiku-5-5",
+            content=[TextBlock(type="text", text=verdict_text)],
+            stop_reason="end_turn",
+            usage=Usage(input_tokens=30, output_tokens=9),
+        )
+        with mock.patch("anthropic.resources.messages.Messages.create", return_value=reply) as create:
+            with metered_usage() as meter:
+                verdict = client.judge("prompt", model="claude-haiku-5-5")
+        self.assertTrue(verdict.triggered)
+        self.assertEqual(verdict.confidence, 0.8)
+        self.assertEqual(meter, [GuardrailUsage("openai", "claude-haiku-5-5", 30, 9, 39)])
+        request = create.call_args.kwargs
+        self.assertEqual(request["system"], JUDGE_SYSTEM_MESSAGE)
+        self.assertNotIn("temperature", request)
+
+    def test_embeddings_and_moderations_need_openai(self):
+        """A Provider of another api has no embeddings or moderations: a configuration error, without a call."""
+        client = ProviderGuardrailClient(api_key="sk-ant-test", api=ANTHROPIC_MESSAGES)
+        with self.assertRaisesRegex(GuardrailConfigError, "no embeddings or moderations"):
+            client.embed(["a"], model="m")
+        with self.assertRaisesRegex(GuardrailConfigError, "no embeddings or moderations"):
+            client.moderate("a", model="m")
 
     def test_embed(self):
         """Test that embed returns the vectors in the order of the texts."""
@@ -79,7 +128,9 @@ class TestGuardrailClients(GuardrailTestBase):
         """Test that judge asks for a JSON object, and parses the verdict."""
         client, sdk = self.client()
         message = SimpleNamespace(content='{"triggered": true, "confidence": 0.9, "rationale": "r"}')
-        sdk.chat.completions.create.return_value = SimpleNamespace(choices=[SimpleNamespace(message=message)])
+        sdk.chat.completions.create.return_value = SimpleNamespace(
+            choices=[SimpleNamespace(message=message)], usage=None
+        )
         verdict = client.judge("prompt", model="test-judge-model")
         self.assertTrue(verdict.triggered)
         kwargs = sdk.chat.completions.create.call_args.kwargs
@@ -157,9 +208,7 @@ class TestGuardrailClients(GuardrailTestBase):
 
     def test_the_client_records_its_provider_locator(self):
         """The client's judge and embeddings calls are recorded with its Provider's record locator."""
-        client = OpenAIGuardrailClient(api_key="sk-test", provider_name="test_provider", provider_locator="provider-x")
-        sdk = mock.MagicMock()
-        client._client = sdk  # pylint: disable=protected-access
+        client, sdk = self.client(provider_name="test_provider", provider_locator="provider-x")
         message = SimpleNamespace(content='{"triggered": false}')
         judge_usage = SimpleNamespace(prompt_tokens=40, completion_tokens=6, total_tokens=46)
         sdk.chat.completions.create.return_value = SimpleNamespace(
@@ -188,6 +237,7 @@ class TestGuardrailClients(GuardrailTestBase):
             updated_at=f"test-{uuid.uuid4()}",
             api_key=SimpleNamespace(get_secret=lambda: "sk-test"),
             base_url=None,
+            api="openai-chat-completions",
             name="test_clients_provider",
             record_locator="provider-test-clients",
         )
@@ -199,8 +249,8 @@ class TestGuardrailClients(GuardrailTestBase):
         ) as get_provider:
             client = default_client_for(g)
         get_provider.assert_called_once()
-        self.assertIsInstance(client, OpenAIGuardrailClient)
-        assert isinstance(client, OpenAIGuardrailClient)
+        self.assertIsInstance(client, ProviderGuardrailClient)
+        assert isinstance(client, ProviderGuardrailClient)
         self.assertEqual(client.provider_name, "test_clients_provider")
         self.assertEqual(client.provider_locator, "provider-test-clients")
 
@@ -230,7 +280,7 @@ class TestGuardrailClients(GuardrailTestBase):
         model = "test-default-temperature-only"
         self.addCleanup(DEFAULT_TEMPERATURE_ONLY_MODELS.discard, model)
         message = SimpleNamespace(content='{"triggered": false, "confidence": 0.1, "rationale": "r"}')
-        completion = SimpleNamespace(choices=[SimpleNamespace(message=message)])
+        completion = SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=None)
         rejected = openai.BadRequestError(
             "temperature", response=mock.MagicMock(status_code=400), body={"param": "temperature"}
         )
@@ -289,5 +339,5 @@ class TestGuardrailClients(GuardrailTestBase):
             self.skipTest("the platform's openai Provider does not exist, or has no API key.")
         g = self.new_guardrail("test_clients_openai", strategy="moderation", config={})
         client = default_client_for(g)
-        self.assertIsInstance(client, OpenAIGuardrailClient)
+        self.assertIsInstance(client, ProviderGuardrailClient)
         self.assertIs(default_client_for(g), client)

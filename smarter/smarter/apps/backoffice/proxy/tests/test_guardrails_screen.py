@@ -56,7 +56,7 @@ JUDGE_PROVIDER = "test_judge_provider"
 
 
 class MeteredJudgeClient(FakeGuardrailClient):
-    """A fake judge that reports its tokens, as :class:`OpenAIGuardrailClient` does."""
+    """A fake judge that reports its tokens, as :class:`ProviderGuardrailClient` does."""
 
     def judge(self, prompt: str, *, model: str, temperature: float = 0.0):
         usage = SimpleNamespace(prompt_tokens=50, completion_tokens=5, total_tokens=55)

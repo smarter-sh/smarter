@@ -339,14 +339,31 @@ class Provider(MetaDataWithOwnershipModel):
 
     @property
     def authorization_header(self) -> SmarterDictType:
-        """Return the authorization header for the provider."""
+        """
+        Return the headers that authenticate a request to the provider's api, in the form that its api takes.
+
+        The key is the production api key, when the environment holds one, or else the Provider's Secret. Each api
+        authenticates its own way, e.g. OpenAI's with a bearer token, so the headers come from the Provider's
+        :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderApi`.
+
+        :returns: The headers, or an empty dictionary when the Provider has no api key.
+        """
+        # pylint: disable=import-outside-toplevel
+        from .services.text_completion.lib.harness.base.api import (
+            build_provider_api,
+        )
+
+        api_key: Optional[str] = None
         try:
-            return {"Authorization": f"Bearer {self.production_api_key(mask=False)}"}
+            api_key = self.production_api_key(mask=False)
         except SmarterConfigurationError:
-            pass
-        if self.api_key:
-            return {"Authorization": f"Bearer {self.api_key.get_secret()}"}
-        return {}
+            if self.api_key:
+                api_key = self.api_key.get_secret()
+        if not api_key:
+            return {}
+        provider_api = build_provider_api(self.api, self.base_url, api_key)
+        headers: SmarterDictType = dict(provider_api.auth_headers())
+        return headers
 
     @property
     def can_activate(self) -> bool:

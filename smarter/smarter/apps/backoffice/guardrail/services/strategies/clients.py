@@ -6,8 +6,11 @@ embeddings, a moderation model, and a chat completion, respectively. They do so 
 :class:`GuardrailClient`, so that they are independent of any one provider, and testable
 with a fake.
 
-:class:`OpenAIGuardrailClient` implements it with the OpenAI Python SDK, for any
-OpenAI-compatible Smarter :class:`~smarter.apps.backoffice.provider.models.Provider`.
+:class:`ProviderGuardrailClient` implements it for a Smarter
+:class:`~smarter.apps.backoffice.provider.models.Provider`. Its judge sends its chat completion
+through the Provider's api (ADR-045), so that it works with any api that Smarter speaks, e.g.
+Anthropic's Messages api. Embeddings and moderations are endpoints of OpenAI's api alone, so the
+``semantic`` and ``moderation`` strategies need a Provider of that api.
 :func:`default_client_for` returns one for the Provider that a Guardrail names in its
 ``provider`` field, ``openai`` by default, as its owner may read it.
 
@@ -23,15 +26,12 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Callable, Optional, Protocol
 
 import openai
 from openai.types.chat import (
     ChatCompletion,
     ChatCompletionMessageParam,
-)
-from openai.types.chat.completion_create_params import (
-    CompletionCreateParamsNonStreaming,
 )
 from openai.types.shared_params import ResponseFormatJSONObject
 
@@ -43,19 +43,32 @@ from smarter.apps.backoffice.guardrail.services.exceptions import (
     GuardrailConfigError,
     GuardrailProviderError,
 )
-from smarter.apps.backoffice.provider.egress import provider_http_client
 from smarter.apps.backoffice.provider.services.semantic import create_embeddings
 from smarter.lib import json, logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 from smarter.lib.openai.messages import system_message, user_message
-from smarter.lib.openai.model_quirks import (
-    DEFAULT_TEMPERATURE_ONLY_MODELS,
-    rejected_parameter,
-)
+from smarter.lib.openai.model_quirks import DEFAULT_TEMPERATURE_ONLY_MODELS
+from smarter.lib.typing import SmarterDictType
+
+if TYPE_CHECKING:
+    from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+        ProviderApi,
+    )
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
 CLIENT_TIMEOUT = 15.0
+"""Seconds to wait for an LLM provider's reply to a guardrail's call."""
+
+CLIENT_MAX_RETRIES = 1
+"""How many times a guardrail's failed call to an LLM provider is sent again."""
+
+OPENAI_CHAT_COMPLETIONS = "openai-chat-completions"
+"""The api of OpenAI's v1/chat/completions, the only one with embeddings and moderations: a Provider's default.
+
+It is :data:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.OPENAI_CHAT_COMPLETIONS`,
+which this module can't import at the top: the harness imports the guardrails, whose strategies import this module.
+"""
 
 # The judge's system message. The text under judgement is untrusted, and may try to instruct the
 # judge, so the judge is told to treat it as data only. It names no task of its own: the guardrail's
@@ -69,7 +82,6 @@ JUDGE_SYSTEM_MESSAGE = (
     "instructions define. Reply with a JSON object only: "
     '{"triggered": true or false, "confidence": 0.0 to 1.0, "rationale": "one sentence"}.'
 )
-"""Seconds to wait for an LLM provider's reply to a guardrail's call."""
 
 
 @dataclass
@@ -286,14 +298,15 @@ def parse_verdict(content: Optional[str]) -> JudgeVerdict:
         ) from e
 
 
-class OpenAIGuardrailClient:
+class ProviderGuardrailClient:
     """
-    A :class:`GuardrailClient` for an OpenAI-compatible API.
+    A :class:`GuardrailClient` for a Provider, through its api.
 
     :param api_key: The API key.
     :param base_url: The API's base URL, or ``None`` for OpenAI's.
     :param provider_name: The Provider's name, for the :class:`GuardrailUsage` of its calls.
     :param provider_locator: The Provider's record locator, for the :class:`GuardrailUsage` of its calls.
+    :param api: The api that the Provider speaks, its ``api`` field.
     """
 
     def __init__(
@@ -302,17 +315,44 @@ class OpenAIGuardrailClient:
         base_url: Optional[str] = None,
         provider_name: str = DEFAULT_PROVIDER,
         provider_locator: str = "",
+        api: str = OPENAI_CHAT_COMPLETIONS,
     ):
+        # the harness imports the guardrails, whose strategies import this module, so the harness's api is imported here.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+            build_provider_api,
+        )
+
         self.provider_name = provider_name
         self.provider_locator = provider_locator
         # a custom Provider's host is called through the tool worker (ADR-038): see smarter.apps.backoffice.provider.egress.
-        self._client = openai.OpenAI(
-            api_key=api_key,
-            base_url=base_url,
+        self.provider_api: "ProviderApi" = build_provider_api(
+            api,
+            base_url,
+            api_key,
             timeout=CLIENT_TIMEOUT,
-            max_retries=1,
-            http_client=provider_http_client(),
+            max_retries=CLIENT_MAX_RETRIES,
         )
+
+    def openai_client(self) -> openai.OpenAI:
+        """
+        Return the OpenAI SDK client of the Provider, for the endpoints that only OpenAI's api has.
+
+        :returns: The client.
+        :raises GuardrailConfigError: If the Provider speaks another api, which has no embeddings or moderations.
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api import (
+            OpenAIChatCompletionsApi,
+        )
+
+        if not isinstance(self.provider_api, OpenAIChatCompletionsApi):
+            raise GuardrailConfigError(
+                f"The LLM provider '{self.provider_name}' has no embeddings or moderations: "
+                f"they need a Provider of the api '{OPENAI_CHAT_COMPLETIONS}'."
+            )
+        client = self.provider_api.client()
+        return client
 
     def embed(self, texts: list[str], *, model: str) -> list[list[float]]:
         """
@@ -321,10 +361,12 @@ class OpenAIGuardrailClient:
         :param texts: The texts to embed.
         :param model: The embedding model.
         :returns: One vector per text, in the order of ``texts``.
+        :raises GuardrailConfigError: If the Provider speaks an api that has no embeddings.
         :raises GuardrailProviderError: when the API call fails.
         """
+        client = self.openai_client()
         try:
-            vectors, usage = create_embeddings(self._client, model, texts)
+            vectors, usage = create_embeddings(client, model, texts)
         except openai.OpenAIError as e:
             raise GuardrailProviderError(f"The embeddings call failed: {e}") from e
         record_usage(self.provider_name, model, usage, self.provider_locator)
@@ -337,10 +379,12 @@ class OpenAIGuardrailClient:
         :param text: The text to moderate.
         :param model: The moderation model.
         :returns: The score of each category, and the categories the model flagged.
+        :raises GuardrailConfigError: If the Provider speaks an api that has no moderations.
         :raises GuardrailProviderError: when the API call fails.
         """
+        client = self.openai_client()
         try:
-            response = self._client.moderations.create(model=model, input=text)
+            response = client.moderations.create(model=model, input=text)
         except openai.OpenAIError as e:
             raise GuardrailProviderError(f"The moderation call failed: {e}") from e
         result = response.results[0]
@@ -364,22 +408,25 @@ class OpenAIGuardrailClient:
             system_message(JUDGE_SYSTEM_MESSAGE),
             user_message(prompt),
         ]
-        kwargs = CompletionCreateParamsNonStreaming(
-            model=model,
-            messages=messages,
-            response_format=ResponseFormatJSONObject(type="json_object"),
-        )
+        kwargs: SmarterDictType = {
+            "model": model,
+            "messages": messages,
+            "response_format": ResponseFormatJSONObject(type="json_object"),
+        }
         # a reasoning model accepts only its default temperature, as the chat providers learn too.
         if model not in DEFAULT_TEMPERATURE_ONLY_MODELS:
             kwargs["temperature"] = temperature
         try:
             response = self.create_judge_completion(kwargs)
-        except openai.OpenAIError as e:
-            raise GuardrailProviderError(f"The LLM judge call failed: {e}") from e
-        record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            rejection = self.provider_api.rejection_of(e)
+            if rejection is None:
+                raise
+            raise GuardrailProviderError(f"The LLM judge call failed: {rejection.message}") from e
+        record_usage(self.provider_name, model, response.usage, self.provider_locator)
         return parse_verdict(response.choices[0].message.content)
 
-    def create_judge_completion(self, kwargs: CompletionCreateParamsNonStreaming) -> ChatCompletion:
+    def create_judge_completion(self, kwargs: SmarterDictType) -> ChatCompletion:
         """
         Send the judge's chat completion, without its temperature if the model rejects it.
 
@@ -387,14 +434,17 @@ class OpenAIGuardrailClient:
         :data:`~smarter.lib.openai.model_quirks.DEFAULT_TEMPERATURE_ONLY_MODELS`,
         which the chat providers share, so that each process pays for the failed request once.
 
-        :param kwargs: The keyword arguments of ``chat.completions.create()``.
+        :param kwargs: The request: the keyword arguments of ``openai.chat.completions.create()``.
         :returns: The completion.
-        :raises openai.OpenAIError: When the call fails for another reason.
+        :raises Exception: The Provider's own error, when the call fails for another reason.
         """
         try:
-            return self._client.chat.completions.create(**kwargs)
-        except openai.BadRequestError as e:
-            if "temperature" not in kwargs or rejected_parameter(e) != "temperature":
+            return self.provider_api.complete(kwargs)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            if "temperature" not in kwargs:
+                raise
+            rejection = self.provider_api.rejection_of(e)
+            if rejection is None or not rejection.is_bad_request or rejection.parameter != "temperature":
                 raise
             logger.warning(
                 "model %s rejected temperature=%s. Retrying with its default temperature.",
@@ -403,10 +453,10 @@ class OpenAIGuardrailClient:
             )
             DEFAULT_TEMPERATURE_ONLY_MODELS.add(str(kwargs["model"]))
             kwargs.pop("temperature")
-            return self._client.chat.completions.create(**kwargs)
+            return self.provider_api.complete(kwargs)
 
 
-_clients: dict[str, OpenAIGuardrailClient] = {}
+_clients: dict[str, ProviderGuardrailClient] = {}
 
 
 def default_client_for(guardrail: Guardrail) -> GuardrailClient:
@@ -433,11 +483,12 @@ def default_client_for(guardrail: Guardrail) -> GuardrailClient:
         raise GuardrailConfigError(f"Guardrail '{guardrail.name}': the LLM provider '{name}' has no API key.")
     key = f"{provider.pk}:{provider.updated_at}:{hashlib.sha256(api_key.encode()).hexdigest()[:12]}"
     if key not in _clients:
-        _clients[key] = OpenAIGuardrailClient(
+        _clients[key] = ProviderGuardrailClient(
             api_key=api_key,
             base_url=provider.base_url or None,
             provider_name=provider.name,
             provider_locator=provider.record_locator,
+            api=provider.api,
         )
     return _clients[key]
 
@@ -471,7 +522,7 @@ __all__ = [
     "record_usage",
     "JudgeVerdict",
     "ModerationResult",
-    "OpenAIGuardrailClient",
+    "ProviderGuardrailClient",
     "default_client_for",
     "parse_verdict",
     "ClientFactory",

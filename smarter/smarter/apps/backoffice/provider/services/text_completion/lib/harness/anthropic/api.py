@@ -10,7 +10,10 @@ into a Messages request, sends it with the ``anthropic`` package, and translates
 - a function tool becomes a tool with an ``input_schema``. The tool choice ``none`` stays ``none``, and every other
   becomes ``auto``: Anthropic's current models reject a forced tool choice;
 - ``max_completion_tokens`` becomes ``max_tokens``, which the api requires;
-- the reasoning effort becomes ``output_config.effort``: OpenAI's ``none`` and ``minimal`` are Anthropic's ``low``.
+- the reasoning effort becomes ``output_config.effort``: OpenAI's ``none`` and ``minimal`` are Anthropic's ``low``;
+- JSON mode, a ``response_format`` of ``json_object``, has no counterpart, since Anthropic's structured outputs need
+  a schema. The request's own instructions ask for JSON, as OpenAI's JSON mode requires them to, and the answer's
+  text is unwrapped from the markdown code fence that a model may put around it, so that it parses as JSON.
 
 The temperature isn't sent: Anthropic's api rejects it, on every model, since its version 2026-10-21. Thinking is
 left to the model's default, adaptive thinking. Its thinking blocks aren't kept in Smarter's conversation format, so
@@ -23,6 +26,7 @@ from http import HTTPStatus
 from typing import Optional, Union, cast
 
 import anthropic
+from anthropic._constants import ANTHROPIC_API_VERSION
 from anthropic.types import (
     Base64ImageSourceParam,
     ImageBlockParam,
@@ -89,6 +93,15 @@ FINISH_REASONS = {
 
 DATA_URL = re.compile(r"^data:(?P<media_type>image/[a-z]+);base64,(?P<data>.+)$", re.DOTALL)
 """An image in a data url, e.g. ``data:image/png;base64,iVBORw0KG...``: its media type, and its base64 data."""
+
+JSON_OBJECT = "json_object"
+"""The type of the ``response_format`` of OpenAI's JSON mode."""
+
+CODE_FENCE = re.compile(r"^```[a-z]*\n(?P<text>.*)\n```$", re.DOTALL)
+"""A markdown code fence around a whole text: a first line of three backticks, followed by a language such as json.
+
+or by nothing, then the text, then a last line of three backticks. Its group ``text`` is the text inside the fence.
+"""
 
 REJECTED_PARAMETER = re.compile(r"^(?P<parameter>[a-z_]+)(\.[\w.]+)?: ")
 """The parameter that an Anthropic error message names first, e.g. ``temperature`` in.
@@ -337,6 +350,35 @@ def messages_request(completions_kwargs: SmarterDictType) -> SmarterDictType:
     return request
 
 
+def asks_for_json(completions_kwargs: SmarterDictType) -> bool:
+    """
+    Return whether a request is in OpenAI's JSON mode: its ``response_format`` is ``{"type": "json_object"}``.
+
+    :param completions_kwargs: The keyword arguments of ``openai.chat.completions.create()``.
+    :returns: Whether the answer must be a JSON object.
+    """
+    response_format = completions_kwargs.get(_InternalKeys.RESPONSE_FORMAT_KEY)
+    if not isinstance(response_format, dict):
+        return False
+    is_json_object = response_format.get("type") == JSON_OBJECT
+    return is_json_object
+
+
+def unfenced(text: str) -> str:
+    """
+    Return a text without the markdown code fence around it, if it has one.
+
+    :param text: The text, e.g. a JSON object inside a fence that opens with three backticks and ``json``.
+    :returns: The text inside the fence, or the whole text, stripped of surrounding whitespace.
+    """
+    stripped = text.strip()
+    match = CODE_FENCE.match(stripped)
+    if match is None:
+        return stripped
+    inside = match.group("text").strip()
+    return inside
+
+
 def tool_call_of(block) -> ChatCompletionMessageFunctionToolCall:
     """
     Translate a ``tool_use`` block of an answer into a Chat Completions tool call.
@@ -424,18 +466,21 @@ class AnthropicMessagesApi(ProviderApi):
 
     :param base_url: The Provider's base url, e.g. ``https://api.anthropic.com``.
     :param api_key: The Provider's api key.
+    :param timeout: How long one request may take, in seconds, or None for the SDK's default.
+    :param max_retries: How many times a failed request is sent again, or None for the SDK's default.
     """
 
     def client(self) -> anthropic.Anthropic:
         """
         Return a client of the Provider's api, which sends its requests through the egress transport (ADR-038).
 
-        :returns: The client.
+        :returns: The client, with this api's timeout and retries.
         """
         client = anthropic.Anthropic(
             api_key=self.api_key,
             base_url=sdk_base_url(self.base_url),
             http_client=http_client(),
+            **self.client_options(),
         )
         return client
 
@@ -444,13 +489,34 @@ class AnthropicMessagesApi(ProviderApi):
         Translate a request into a Messages request, send it, and translate the answer into a ``ChatCompletion``.
 
         :param completions_kwargs: The keyword arguments of ``openai.chat.completions.create()``.
-        :returns: The answer.
+        :returns: The answer. In JSON mode, its content is unwrapped from a code fence, see :func:`unfenced`.
         :raises anthropic.AnthropicError: If the Provider rejects or fails the request.
         """
         request = messages_request(completions_kwargs)
         message = self.client().messages.create(**request)
         completion = chat_completion_of(message)
+        answer = completion.choices[0].message
+        if asks_for_json(completions_kwargs) and answer.content:
+            answer.content = unfenced(answer.content)
         return completion
+
+    def auth_headers(self) -> dict[str, str]:
+        """
+        Return the headers of Anthropic's api: the api key's, and the version of the api that Smarter speaks.
+
+        Both come from the SDK, so that they are the ones that :meth:`complete` sends: the SDK's client builds the
+        api key's header (a bearer token, in SDK 2.x), and ``ANTHROPIC_API_VERSION`` is the api version that it speaks.
+
+        :returns: The api key's header and ``anthropic-version``, or an empty dictionary when there is no api key.
+        """
+        headers: dict[str, str] = {}
+        if not self.api_key:
+            return headers
+        client = self.client()
+        # client.auth_headers is the header that the SDK authenticates with, built from the client's api_key.
+        headers.update(client.auth_headers)
+        headers["anthropic-version"] = ANTHROPIC_API_VERSION
+        return headers
 
     def request_body(self, completions_kwargs: SmarterDictType) -> SmarterDictType:
         """

@@ -20,15 +20,18 @@ a Smarter error, which the chat displays.
 import ast
 import re
 import traceback
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from openai.types.chat import ChatCompletionMessageParam
 from openai.types.chat.chat_completion import ChatCompletion
 from openai.types.chat.chat_completion_message import ChatCompletionMessage
+from pydantic import TypeAdapter
 
 from smarter.apps.backoffice.prompt.contract.models import (
+    PromptChatApiAnthropicRequest,
     PromptChatApiExperimentVariant,
     PromptChatApiProviderRequest,
+    PromptChatApiProviderRequestBody,
 )
 from smarter.apps.backoffice.prompt.signals import (
     chat_request,
@@ -83,6 +86,12 @@ from .toolkits import (
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
+
+
+PROVIDER_REQUEST_BODY: TypeAdapter[Union[PromptChatApiProviderRequest, PromptChatApiAnthropicRequest]] = TypeAdapter(
+    PromptChatApiProviderRequestBody
+)
+"""Validates a provider request body as the contract's model of its api: OpenAI's Chat Completions or Anthropic's Messages."""
 
 
 class RequestResponseMixin(ToolkitsMixin):
@@ -681,7 +690,7 @@ class RequestResponseMixin(ToolkitsMixin):
         response[_InternalKeys.SMARTER_RESPONSE_KEY] = smarter_message
         return response
 
-    def provider_request(self) -> PromptChatApiProviderRequest:
+    def provider_request(self) -> Union[PromptChatApiProviderRequest, PromptChatApiAnthropicRequest]:
         """
         Return the conversation as the request body that Smarter sends to the LLM provider.
 
@@ -692,8 +701,8 @@ class RequestResponseMixin(ToolkitsMixin):
         :func:`~smarter.lib.openai.model_quirks.apply_model_quirks`. The Provider's api gives the body in its own
         format: see :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderApi.request_body`.
 
-        :returns: The request body.
-        :rtype: PromptChatApiProviderRequest
+        :returns: The request body: a :class:`PromptChatApiProviderRequest` for OpenAI's api, or a
+            :class:`PromptChatApiAnthropicRequest` for Anthropic's.
         """
         thread = self.messages or []
         body: SmarterDictType = {
@@ -710,7 +719,7 @@ class RequestResponseMixin(ToolkitsMixin):
         apply_model_quirks(body, self.model)
         # the body in the Provider's own api, which is what Smarter sends it (ADR-045, rule 6).
         provider_body = self.provider_api.request_body(body)
-        provider_request = PromptChatApiProviderRequest.model_validate(provider_body)
+        provider_request = PROVIDER_REQUEST_BODY.validate_python(provider_body)
         return provider_request
 
     def request_meta_data_factory(self):

@@ -24,7 +24,7 @@ is. Adding a field is backward compatible. Removing or renaming one that is decl
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, JsonValue, Tag
 from typing_extensions import deprecated
 
 from .const import CHAT_CONTRACT_V2, PUBLIC_LLMCLIENT_FIELDS, PUBLIC_META_DATA_FIELDS
@@ -1194,6 +1194,7 @@ class PromptChatApiProviderRequest(PromptChatApiModel):
 
     It is a request to an OpenAI-compatible ``v1/chat/completions`` api, without any of Smarter's own
     content: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.
+    A Provider of Anthropic's api gets a :class:`PromptChatApiAnthropicRequest` instead.
     It can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole
     conversation, including the latest answer, so that a prompt engineer can add the next user
     message. Its model, temperature, token limit and tools are the latest prompt's.
@@ -1213,6 +1214,74 @@ class PromptChatApiProviderRequest(PromptChatApiModel):
     )
     tool_choice: Optional[str] = Field(default=None, description="auto, when the request has tools.")
     reasoning_effort: Optional[str] = Field(default=None, description="none, for a model that requires it with tools.")
+
+
+class PromptChatApiAnthropicMessage(PromptChatApiModel):
+    """
+    A turn of a conversation, in the format of Anthropic's Messages api.
+
+    The api has no system or tool messages: the system prompt is the request's ``system``, an assistant's tool calls
+    are its ``tool_use`` blocks, and the tools' results are ``tool_result`` blocks of the user's turn that follows.
+    """
+
+    role: Literal["user", "assistant"] = Field(..., description="Whose turn it is.")
+    content: Union[str, list[dict[str, JsonValue]]] = Field(
+        ...,
+        description="The turn's text, or its blocks: text, image, tool_use and tool_result blocks.",
+    )
+
+
+class PromptChatApiAnthropicRequest(PromptChatApiModel):
+    """
+    The chat session's conversation, as the body of a request to Anthropic's ``v1/messages`` api.
+
+    It is what Smarter sends a Provider whose ``api`` is ``anthropic-messages`` (ADR-045): the conversation of
+    :class:`PromptChatApiProviderRequest`, translated, without any of Smarter's own content. It can be sent with curl,
+    with the Provider's api key and the ``anthropic-version`` header. Fields without a value are left out.
+    """
+
+    model: Optional[str] = Field(default=None, description="The LLM's model, e.g. claude-opus-5-5.")
+    max_tokens: int = Field(..., description="The most tokens that the answer may have, which the api requires.")
+    system: Optional[str] = Field(default=None, description="The system prompt.")
+    messages: list[PromptChatApiAnthropicMessage] = Field(
+        default_factory=list, description="The conversation's turns, the user's and the assistant's in turn."
+    )
+    tools: Optional[list[dict[str, JsonValue]]] = Field(
+        default=None, description="The tools that the LLM may call: a name, a description and an input_schema each."
+    )
+    tool_choice: Optional[dict[str, JsonValue]] = Field(
+        default=None, description='{"type": "auto"}, when the request has tools.'
+    )
+    output_config: Optional[dict[str, JsonValue]] = Field(
+        default=None, description='The effort of the answer, e.g. {"effort": "low"}.'
+    )
+
+
+def provider_request_api(value: object) -> str:
+    """
+    Return the api of a provider request body: Anthropic's when it has ``max_tokens``, which only that api has.
+
+    It is the discriminator of :data:`PromptChatApiProviderRequestBody`, which receives either a body's JSON or a
+    model that was built from it.
+
+    :param value: The body, as a dictionary or a model.
+    :returns: ``anthropic-messages`` or ``openai-chat-completions``, the names of a Provider's apis.
+    """
+    if isinstance(value, PromptChatApiAnthropicRequest):
+        return "anthropic-messages"
+    if isinstance(value, dict) and "max_tokens" in value:
+        return "anthropic-messages"
+    return "openai-chat-completions"
+
+
+PromptChatApiProviderRequestBody = Annotated[
+    Union[
+        Annotated[PromptChatApiProviderRequest, Tag("openai-chat-completions")],
+        Annotated[PromptChatApiAnthropicRequest, Tag("anthropic-messages")],
+    ],
+    Discriminator(provider_request_api),
+]
+"""A provider request body, in the api of the Provider: OpenAI's Chat Completions or Anthropic's Messages."""
 
 
 class PromptChatApiPromptResult(PromptChatApiModel):
@@ -1252,10 +1321,11 @@ class PromptChatApiPromptResult(PromptChatApiModel):
         default=None,
         description="The variant of the LLMClient's split A/B test that answered, if the session is part of one.",
     )
-    smarter_provider_request: Optional[PromptChatApiProviderRequest] = Field(
+    smarter_provider_request: Optional[PromptChatApiProviderRequestBody] = Field(
         default=None,
         description=(
-            "The conversation, after this prompt, as the request body that Smarter sends to the LLM provider. "
+            "The conversation, after this prompt, as the request body that Smarter sends to the LLM provider, in "
+            "the Provider's own api: OpenAI's Chat Completions, or Anthropic's Messages. "
             "In the web console's workbench only."
         ),
     )
@@ -1481,6 +1551,10 @@ __all__ = [
     "PromptChatApiProgressEventType",
     "PromptChatApiProgressResult",
     "PromptChatApiProviderRequest",
+    "PromptChatApiProviderRequestBody",
+    "PromptChatApiAnthropicMessage",
+    "PromptChatApiAnthropicRequest",
+    "provider_request_api",
     "PromptChatApiCompletionV1",
     "PromptChatApiFailureV1",
     "PromptChatApiProviderErrorV1",

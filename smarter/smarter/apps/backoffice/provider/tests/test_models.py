@@ -14,6 +14,7 @@ from smarter.apps.backoffice.llmtool.plugin.tests.base_classes import (
 )
 from smarter.apps.backoffice.provider.models import (
     Provider,
+    ProviderApis,
     ProviderModel,
     ProviderModelVerification,
     ProviderModelVerificationTypes,
@@ -158,6 +159,24 @@ class TestProviderApiKeys(ProviderTestBase):
         )
         self.addCleanup(Secret.objects.filter(pk=self.provider.api_key.pk).delete)
         self.assertEqual(self.provider.authorization_header, {"Authorization": "Bearer sk-secret"})
+
+    def test_authorization_header_of_another_api(self):
+        """A Provider that speaks Anthropic's Messages api gets that api's headers, from its ProviderApi."""
+        self.provider.api_key = Secret.objects.create(
+            name=f"test_provider_models_anthropic_key_{self.hash_suffix}",
+            user_profile=self.user_profile,
+            encrypted_value=Secret.encrypt("sk-ant-secret"),
+        )
+        self.addCleanup(Secret.objects.filter(pk=self.provider.api_key.pk).delete)
+        self.provider.api = ProviderApis.ANTHROPIC_MESSAGES
+        headers = self.provider.authorization_header
+        self.assertIn("anthropic-version", headers)
+        self.assertIn("sk-ant-secret", " ".join(headers.values()))
+
+    def test_authorization_header_without_a_key(self):
+        """A Provider without an api key authenticates with nothing."""
+        self.provider.api_key = None
+        self.assertEqual(self.provider.authorization_header, {})
 
     def test_connectivity(self):
         """

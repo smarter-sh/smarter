@@ -9228,6 +9228,146 @@
         "title": "PluginApiPluginMeta",
         "type": "object"
       },
+      "PromptChatApiAnthropicMessage": {
+        "additionalProperties": true,
+        "description": "A turn of a conversation, in the format of Anthropic's Messages api.\n\nThe api has no system or tool messages: the system prompt is the request's ``system``, an assistant's tool calls\nare its ``tool_use`` blocks, and the tools' results are ``tool_result`` blocks of the user's turn that follows.",
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "The turn's text, or its blocks: text, image, tool_use and tool_result blocks.",
+            "title": "Content"
+          },
+          "role": {
+            "description": "Whose turn it is.",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "PromptChatApiAnthropicMessage",
+        "type": "object"
+      },
+      "PromptChatApiAnthropicRequest": {
+        "additionalProperties": true,
+        "description": "The chat session's conversation, as the body of a request to Anthropic's ``v1/messages`` api.\n\nIt is what Smarter sends a Provider whose ``api`` is ``anthropic-messages`` (ADR-045): the conversation of\n:class:`PromptChatApiProviderRequest`, translated, without any of Smarter's own content. It can be sent with curl,\nwith the Provider's api key and the ``anthropic-version`` header. Fields without a value are left out.",
+        "properties": {
+          "max_tokens": {
+            "description": "The most tokens that the answer may have, which the api requires.",
+            "title": "Max Tokens",
+            "type": "integer"
+          },
+          "messages": {
+            "description": "The conversation's turns, the user's and the assistant's in turn.",
+            "items": {
+              "$ref": "#/components/schemas/PromptChatApiAnthropicMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The LLM's model, e.g. claude-opus-5-5.",
+            "title": "Model"
+          },
+          "output_config": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The effort of the answer, e.g. {\"effort\": \"low\"}.",
+            "title": "Output Config"
+          },
+          "system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The system prompt.",
+            "title": "System"
+          },
+          "tool_choice": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "{\"type\": \"auto\"}, when the request has tools.",
+            "title": "Tool Choice"
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The tools that the LLM may call: a name, a description and an input_schema each.",
+            "title": "Tools"
+          }
+        },
+        "required": [
+          "max_tokens"
+        ],
+        "title": "PromptChatApiAnthropicRequest",
+        "type": "object"
+      },
       "PromptChatApiAudioPart": {
         "additionalProperties": true,
         "description": "A message's audio part.",
@@ -11846,14 +11986,22 @@
           "smarter_provider_request": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PromptChatApiProviderRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PromptChatApiProviderRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PromptChatApiAnthropicRequest"
+                  }
+                ]
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "The conversation, after this prompt, as the request body that Smarter sends to the LLM provider. In the web console's workbench only."
+            "description": "The conversation, after this prompt, as the request body that Smarter sends to the LLM provider, in the Provider's own api: OpenAI's Chat Completions, or Anthropic's Messages. In the web console's workbench only.",
+            "title": "Smarter Provider Request"
           },
           "status": {
             "description": "The prompt's http status: 200, or the LLM provider's error status.",
@@ -12009,7 +12157,7 @@
       },
       "PromptChatApiProviderRequest": {
         "additionalProperties": true,
-        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider.\n\nIt is a request to an OpenAI-compatible ``v1/chat/completions`` api, without any of Smarter's own\ncontent: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.\nIt can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole\nconversation, including the latest answer, so that a prompt engineer can add the next user\nmessage. Its model, temperature, token limit and tools are the latest prompt's.\n\nA prompt's result includes it, as ``smarter_provider_request``, in the web console's workbench only, whose\nSmarter Chat saves it as a JSON file. Fields without a value are left out.",
+        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider.\n\nIt is a request to an OpenAI-compatible ``v1/chat/completions`` api, without any of Smarter's own\ncontent: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.\nA Provider of Anthropic's api gets a :class:`PromptChatApiAnthropicRequest` instead.\nIt can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole\nconversation, including the latest answer, so that a prompt engineer can add the next user\nmessage. Its model, temperature, token limit and tools are the latest prompt's.\n\nA prompt's result includes it, as ``smarter_provider_request``, in the web console's workbench only, whose\nSmarter Chat saves it as a JSON file. Fields without a value are left out.",
         "properties": {
           "max_completion_tokens": {
             "anyOf": [
