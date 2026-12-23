@@ -36,7 +36,7 @@ class ToolCallDispatcher:
     **Example usage**::
 
         dispatcher = ToolCallDispatcher([extension_toolkit, mcp_toolkit, plugin_toolkit])
-        refusal = dispatcher.budget_refusal(function_name, "OpenAICompatibleHarness")
+        refusal = dispatcher.budget_refusal(function_name, "SmarterHarness")
         if refusal is None:
             result = dispatcher.answer(function_name, arguments)
     """

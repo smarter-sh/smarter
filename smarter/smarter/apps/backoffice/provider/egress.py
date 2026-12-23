@@ -38,10 +38,12 @@ response, e.g. a Proxy's ``"stream": true``, arrives as one chunk, with every ev
     A request's headers hold the Provider's api key. Never log a request, its headers, or the tool call.
 """
 
-from typing import Optional
+from types import ModuleType
+from typing import ClassVar, Optional, Union
 from urllib.parse import urlparse
 
 import httpx
+import httpx2
 import openai
 from django.apps import apps
 
@@ -120,7 +122,7 @@ def runs_in_process(url: str) -> bool:
     return in_cluster
 
 
-def request_timeout(request: httpx.Request) -> float:
+def request_timeout(request: Union[httpx.Request, httpx2.Request]) -> float:
     """
     Return the seconds that a request may wait for its response: its read timeout.
 
@@ -134,7 +136,7 @@ def request_timeout(request: httpx.Request) -> float:
     return float(read_timeout)
 
 
-def forwarded_headers(request: httpx.Request) -> dict[str, str]:
+def forwarded_headers(request: Union[httpx.Request, httpx2.Request]) -> dict[str, str]:
     """
     Return the request's headers that the tool worker sends, the api key's included.
 
@@ -164,9 +166,13 @@ def returned_headers(response: safe_http.SafeResponse) -> dict[str, str]:
     return headers
 
 
-class ProviderTransport(httpx.BaseTransport):
+class ProviderTransportMixin:
     """
-    An httpx transport that sends each request from the app, or through the tool worker, as :func:`runs_in_process` decides.
+    The logic of a transport that sends each request from the app, or through the tool worker, as :func:`runs_in_process` decides.
+
+    It works with ``httpx`` and with its fork ``httpx2``, whose classes have the same api: the Anthropic SDK uses
+    ``httpx2``, and every other caller ``httpx``. A transport class mixes it into its library's ``BaseTransport``,
+    and names the library in :attr:`httpx_module`.
 
     A request that the app sends itself goes through an ordinary httpx client, which uses the environment's proxy
     settings (``HTTPS_PROXY``, ``NO_PROXY``), as every client of the app does. The client that holds this transport
@@ -174,15 +180,18 @@ class ProviderTransport(httpx.BaseTransport):
     :func:`provider_http_client` builds it so.
 
     :param direct: The transport of the requests that the app sends itself, e.g. a test's
-        :class:`httpx.MockTransport`; None for httpx's own.
+        :class:`httpx.MockTransport`; None for the library's own.
     """
 
-    def __init__(self, direct: Optional[httpx.BaseTransport] = None):
+    httpx_module: ClassVar[ModuleType] = httpx
+    """The library whose requests and responses the transport handles: ``httpx`` or ``httpx2``."""
+
+    def __init__(self, direct=None):
         # no timeout of its own: the client that holds this transport puts its timeout on each request, which
         # this client keeps (httpx sets a client's timeout only on a request that has none).
-        self.direct = httpx.Client(transport=direct, timeout=None, follow_redirects=False)  # nosec B113
+        self.direct = self.httpx_module.Client(transport=direct, timeout=None, follow_redirects=False)  # nosec B113
 
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
+    def handle_request(self, request):
         """
         Send a request, and return its response.
 
@@ -210,8 +219,9 @@ class ProviderTransport(httpx.BaseTransport):
                 permit_local_loopback=True,
             )
         except safe_http.SafeHttpError as e:
-            raise httpx.ConnectError(f"the tool worker could not reach the provider: {e}", request=request) from e
-        response = httpx.Response(
+            message = f"the tool worker could not reach the provider: {e}"
+            raise self.httpx_module.ConnectError(message, request=request) from e
+        response = self.httpx_module.Response(
             status_code=safe_response.status_code,
             headers=returned_headers(safe_response),
             content=safe_response.content,
@@ -222,6 +232,18 @@ class ProviderTransport(httpx.BaseTransport):
     def close(self) -> None:
         """Close the client of the requests that the app sends itself."""
         self.direct.close()
+
+
+class ProviderTransport(ProviderTransportMixin, httpx.BaseTransport):
+    """The transport of an ``httpx`` client, e.g. the OpenAI SDK's or LangChain's: see :class:`ProviderTransportMixin`."""
+
+    httpx_module: ClassVar[ModuleType] = httpx
+
+
+class Httpx2ProviderTransport(ProviderTransportMixin, httpx2.BaseTransport):
+    """The transport of an ``httpx2`` client, e.g. the Anthropic SDK's: see :class:`ProviderTransportMixin`."""
+
+    httpx_module: ClassVar[ModuleType] = httpx2
 
 
 _provider_http_client: Optional[httpx.Client] = None
@@ -260,7 +282,9 @@ def configure_openai_module(base_url: Optional[str], api_key: Optional[str]) -> 
 __all__ = [
     "ANY_STATUS",
     "BUILTIN_PROVIDER_HOSTS",
+    "Httpx2ProviderTransport",
     "ProviderTransport",
+    "ProviderTransportMixin",
     "configure_openai_module",
     "llmhost_hosts",
     "provider_http_client",

@@ -1,7 +1,7 @@
 """
 Test an Interview of each mode besides survey and quiz, from its first message to its record, in a chat session.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.modes.InterviewModesMixin`
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.modes.InterviewModesMixin`
 and the parts of :mod:`smarter.apps.frontoffice.interview.modes` that read a run's answers. The submit tool's call is faked where
 it would run the tool: its result is what each test sets.
 """
@@ -17,13 +17,13 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiInterviewProgress,
 )
 from smarter.apps.backoffice.prompt.models import ContentChoice
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.interviews import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.interviews import (
     InterviewTurn,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.modes import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.modes import (
     ALREADY_VOTED_TEXT,
     SIGN_IN_TO_ATTEST_TEXT,
     SUBMIT_CALL_ID,
@@ -69,7 +69,7 @@ SUBMIT_FUNCTION = "smarter_plugin_0000000001"
 """The function name that the fake submit tool is called by."""
 
 
-def provider_progress(provider: OpenAICompatibleHarness) -> PromptChatApiInterviewProgress:
+def provider_progress(provider: SmarterHarness) -> PromptChatApiInterviewProgress:
     """The progress that a prompt's response carries."""
     return required(provider.interview_progress, "progress")
 
@@ -86,7 +86,7 @@ class InterviewModesTestBase(InterviewPromptTestBase):
         # the token counts (prompt, completion, total) that each tool call would be charged.
         self.charged_tokens: list[tuple[Optional[int], Optional[int], Optional[int]]] = []
         self.function_name: Optional[str] = SUBMIT_FUNCTION
-        self.last_provider: Optional[OpenAICompatibleHarness] = None
+        self.last_provider: Optional[SmarterHarness] = None
 
     def hold(self, filename: str) -> Interview:
         """Hold the Interview of a test manifest instead of the survey."""
@@ -97,7 +97,7 @@ class InterviewModesTestBase(InterviewPromptTestBase):
         self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).update, interview=self.survey)
         return interview
 
-    def run_tool(self, harness: OpenAICompatibleHarness, tool_call: ChatCompletionMessageToolCall) -> None:
+    def run_tool(self, harness: SmarterHarness, tool_call: ChatCompletionMessageToolCall) -> None:
         """A fake of process_tool_call(), which answers a quote with the test's next quote, and a submission with its result."""
         arguments = json.loads(tool_call.function.arguments)
         tokens = (harness.prompt_tokens, harness.completion_tokens, harness.total_tokens)
@@ -114,7 +114,7 @@ class InterviewModesTestBase(InterviewPromptTestBase):
         """Fake the submit tool, which the LLMClient offers as SUBMIT_FUNCTION."""
         test = self
         patches = mock.patch.multiple(
-            OpenAICompatibleHarness,
+            SmarterHarness,
             interview_tool_function=mock.Mock(side_effect=lambda *_: test.function_name),
             process_tool_call=lambda harness, tool_call: test.run_tool(harness, tool_call),
             screen_tool_call=lambda harness, tool_call: tool_call,
@@ -123,7 +123,7 @@ class InterviewModesTestBase(InterviewPromptTestBase):
 
     def generated(self):
         """Fake the LLM that fills in a step: it shows the step's own options."""
-        return mock.patch.object(OpenAICompatibleHarness, "generate_step", side_effect=lambda step: (step, [], ""))
+        return mock.patch.object(SmarterHarness, "generate_step", side_effect=lambda step: (step, [], ""))
 
     def last_row(self) -> ContentChoice:
         """The question that waits."""
@@ -216,7 +216,7 @@ class TestInterviewModes(InterviewModesTestBase):
         interview.save()
         return catalog
 
-    def after_calls(self, provider: OpenAICompatibleHarness) -> Optional[InterviewTurn]:
+    def after_calls(self, provider: SmarterHarness) -> Optional[InterviewTurn]:
         """After a round of the LLM's tool calls, let the harness end the cart step, as run_tool_rounds() does."""
         turn: Optional[InterviewTurn] = None
         try:
@@ -285,7 +285,7 @@ class TestInterviewModes(InterviewModesTestBase):
         toolkit.call(ADD_LINE, '{"itemId": "cola"}')
         toolkit.call(CHECKOUT)
         # the test's harness has no account to charge, and the charges aren't what this test is about.
-        with mock.patch.object(OpenAICompatibleHarness, "_create_charge_by_type"):
+        with mock.patch.object(SmarterHarness, "_create_charge_by_type"):
             # the LLM's round of tool calls, as run_tool_rounds() records it before it ends the cart step.
             provider.iteration = 2
             provider.second_response = calls(call(CHECKOUT, {}))
@@ -517,7 +517,7 @@ class TestInterviewModes(InterviewModesTestBase):
         provider.plugins = []
         provider.available_functions = {SUBMIT_FUNCTION: mock.Mock(), "get_weather": mock.Mock()}
         with mock.patch.object(
-            OpenAICompatibleHarness,
+            SmarterHarness,
             "tool_display_name",
             side_effect=lambda name: {SUBMIT_FUNCTION: "place_order"}.get(name, name),
         ):
@@ -532,8 +532,8 @@ class TestInterviewModes(InterviewModesTestBase):
         provider = self.provider()
         provider.messages = []
         with (
-            mock.patch.object(OpenAICompatibleHarness, "interview_tool_function", return_value=SUBMIT_FUNCTION),
-            mock.patch.object(OpenAICompatibleHarness, "screen_tool_call", return_value=None),
+            mock.patch.object(SmarterHarness, "interview_tool_function", return_value=SUBMIT_FUNCTION),
+            mock.patch.object(SmarterHarness, "screen_tool_call", return_value=None),
         ):
             run = self.session_run()
             submission = required(
@@ -548,9 +548,9 @@ class TestInterviewModes(InterviewModesTestBase):
         provider = self.provider()
         provider.messages = []
         with (
-            mock.patch.object(OpenAICompatibleHarness, "interview_tool_function", return_value=SUBMIT_FUNCTION),
-            mock.patch.object(OpenAICompatibleHarness, "screen_tool_call", side_effect=lambda tool_call: tool_call),
-            mock.patch.object(OpenAICompatibleHarness, "process_tool_call", side_effect=SmarterPluginError("down")),
+            mock.patch.object(SmarterHarness, "interview_tool_function", return_value=SUBMIT_FUNCTION),
+            mock.patch.object(SmarterHarness, "screen_tool_call", side_effect=lambda tool_call: tool_call),
+            mock.patch.object(SmarterHarness, "process_tool_call", side_effect=SmarterPluginError("down")),
             self.assertLogs(level="WARNING"),
         ):
             run = self.session_run()
@@ -652,7 +652,7 @@ class TestInterviewQuotes(InterviewModesTestBase):
         }
         for reason, patches in cases.items():
             with self.subTest(reason=reason):
-                with mock.patch.multiple(OpenAICompatibleHarness, **patches), self.assertLogs(level="WARNING"):
+                with mock.patch.multiple(SmarterHarness, **patches), self.assertLogs(level="WARNING"):
                     provider.quote_order(run)
                 quote = required(saved_quote(run), "quote")
                 self.assertEqual((quote.status, quote.reason), ("failed", reason))

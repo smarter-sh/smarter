@@ -1,4 +1,14 @@
-"""The state of a provider while it runs a prompt."""
+"""
+The harness's constructor, and everything that it holds while it runs one prompt.
+
+A harness runs one prompt and is then thrown away, so its attributes are the prompt's state: the request and its
+person, account and LLMClient, the Provider and its settings, the session's message thread, each request and response,
+and the token counts that are charged. :class:`ProviderState` declares them all, in ``__slots__``, and its
+``__init__`` sets them from the caller's arguments.
+
+Every other mixin of :class:`~.SmarterHarnessBase` builds on this class and reads its attributes. It is the only one
+that declares ``__slots__``, because Python can't combine two base classes that each declare slots of their own.
+"""
 
 from functools import cached_property
 from typing import List, Optional

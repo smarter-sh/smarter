@@ -6,7 +6,7 @@ Test :class:`SmarterHarnessBase`.
   is built from the LLMClient's configuration and the client's latest user message only. A system
   message, or earlier turns, that a client sends never reach the LLM: input guardrails scan only the
   latest user message, so these would reach it unscanned.
-- The same, end to end, through :meth:`OpenAICompatibleHarness.harness`, with the openai client mocked, so
+- The same, end to end, through :meth:`SmarterHarness.harness`, with the openai client mocked, so
   no request leaves the test.
 """
 
@@ -27,14 +27,14 @@ from smarter.apps.backoffice.prompt.thread import load_thread
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib import prompt_cache
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     base as module,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     introduction,
     message_thread,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -59,7 +59,9 @@ from smarter.lib.openai.messages import (
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
+CREATE_PATCH = (
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
+)
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
 SYSTEM_ROLE = "You are the operator's assistant. Answer questions about gardening only."
@@ -123,7 +125,12 @@ class TestGetMessageThread(SmarterTestBase):
     def setUp(self):
         super().setUp()
         # get_message_thread() needs only the prompt
-        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        self.client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        self.client._base_url = "https://api.example.com/v1/"
+        self.client._api_key = None
+        self.client._provider = None
+        self.client._provider_name = None
         self.llmclient = MagicMock(
             default_system_role=SYSTEM_ROLE,
             app_welcome_message=WELCOME_MESSAGE,
@@ -133,7 +140,7 @@ class TestGetMessageThread(SmarterTestBase):
         self.set_prompt(MagicMock(llmclient=self.llmclient))
 
     def set_prompt(self, prompt) -> None:
-        patcher = patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=prompt)
+        patcher = patch.object(SmarterHarness, "prompt", new_callable=PropertyMock, return_value=prompt)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -307,11 +314,11 @@ class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin, Tes
         self.addCleanup(prompt.delete)
         return prompt
 
-    def provider(self, prompt: Prompt) -> OpenAICompatibleHarness:
+    def provider(self, prompt: Prompt) -> SmarterHarness:
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAICompatibleHarness(
+        provider = SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",

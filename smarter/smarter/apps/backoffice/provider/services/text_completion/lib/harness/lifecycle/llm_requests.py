@@ -1,0 +1,224 @@
+"""
+Ask the LLM: send the prompt's first request, then answer its tool calls round by round.
+
+:meth:`LLMRequestsMixin.send_first_request` sends the prepared thread, with the tools that the LLM may call, through
+the Provider's api. An answer without tool calls is the final one, and the output guardrails run on it.
+
+An answer with tool calls goes to :meth:`LLMRequestsMixin.run_tool_rounds`: it runs each tool, adds the results to the
+thread, and asks the LLM again, which may call more tools, until it answers in text or reaches
+``smarter_settings.max_tool_rounds``. The last request offers no tools, so that the LLM answers. A tool call that
+needs the person, whether to allow it or to answer a question, pauses the prompt, and the person's answer resumes it
+in the next prompt (:meth:`LLMRequestsMixin.continue_prompt`).
+
+Every response is charged and recorded as it arrives. :meth:`LLMRequestsMixin.completion_kwargs` builds each
+request's settings: the model, the messages, the temperature, the maximum tokens and the reasoning effort.
+"""
+
+from openai.types.chat.chat_completion import ChatCompletion
+from openai.types.chat.chat_completion_message import ChatCompletionMessage
+from openai.types.chat.chat_completion_message_tool_call import (
+    ChatCompletionMessageToolCallUnion,
+)
+
+from smarter.apps.backoffice.prompt.contract.models import PromptChatApiToolDecision
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
+    OPENAI_TOOL_CHOICE,
+    should_log,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
+    tool_rounds_since_user,
+)
+from smarter.common.conf import smarter_settings
+from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
+from smarter.lib import json, logging
+from smarter.lib.typing import SmarterDictType, required
+
+from .local_answers import LocalAnswersMixin
+
+base_logger = logging.getSmarterLogger(__name__)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
+
+
+class LLMRequestsMixin(LocalAnswersMixin):
+    """Send the prompt's requests to the LLM, and answer its tool calls until it answers in text."""
+
+    def completion_kwargs(self, offer_tools: bool) -> SmarterDictType:
+        """
+        Return the keyword arguments of a request to ``openai.chat.completions.create()``.
+
+        :param offer_tools: Whether the request offers the LLM the prompt's tools.
+        :returns: The request's model, messages, temperature, maximum completion tokens and
+            reasoning effort, and its tools and tool choice when it offers them.
+        """
+        kwargs: SmarterDictType = {
+            _InternalKeys.MODEL_KEY: self.model,
+            _InternalKeys.MESSAGES_KEY: self.openai_messages,
+            _InternalKeys.TEMPERATURE_KEY: self.temperature,
+            _InternalKeys.MAX_COMPLETION_TOKENS_KEY: self.max_completion_tokens,
+        }
+        reasoning_effort = getattr(self, "reasoning_effort", None)
+        if reasoning_effort:
+            kwargs[_InternalKeys.REASONING_EFFORT_KEY] = reasoning_effort
+        if offer_tools:
+            # tool_choice is only provided with tools, otherwise OpenAI's api answers 400:
+            # 'Invalid value 'tool_choice' is only allowed when 'tools' are specified.'
+            kwargs[_InternalKeys.TOOLS_KEY] = self.tools
+            kwargs[_InternalKeys.TOOL_CHOICE] = OPENAI_TOOL_CHOICE
+        return kwargs
+
+    def send_first_request(self) -> ChatCompletionMessage:
+        """
+        Send the prompt's first request, then charge and record its response.
+
+        A response without tool calls is the final answer, so the output guardrails run on it.
+
+        :returns: The response's message, whose ``tool_calls`` are answered by :meth:`run_tool_rounds`.
+        :raises SmarterValueError: If the response is not a ChatCompletion.
+        """
+        completions_kwargs = self.completion_kwargs(offer_tools=bool(self.tools))
+        # only the first request is pruned: a tool round sends its settings as they are.
+        completions_kwargs = self.prune_empty_values(completions_kwargs)
+        logger.debug(
+            "openai.chat.completions.create() completions_kwargs: %s",
+            completions_kwargs,
+        )
+
+        first_response = self.create_first_completion(completions_kwargs)
+        if not isinstance(first_response, ChatCompletion):
+            raise SmarterValueError(
+                f"{self.formatted_class_name}: first_response must be a ChatCompletion, got {type(first_response)}"
+            )
+        if first_response.choices and first_response.choices[0].message.tool_calls is None:
+            # this is the final response, so the output guardrails run on it
+            first_response = self.handle_output_guardrails(first_response)
+        self.first_response = first_response
+        self.handle_response()
+        self.append_openai_response(first_response)
+        response_message = first_response.choices[0].message
+        if not isinstance(response_message, ChatCompletionMessage):
+            raise SmarterValueError(
+                f"{self.formatted_class_name}: response_message must be a ChatCompletionMessage, got {type(response_message)}"
+            )
+        return response_message
+
+    def check_request_settings(self) -> None:
+        """
+        Check the types of the settings that each tool round's request sends.
+
+        :raises SmarterConfigurationError: If the model, messages, temperature or maximum
+            completion tokens has the wrong type.
+        """
+        if not isinstance(self.model, str):
+            raise SmarterConfigurationError(
+                f"{self.formatted_class_name}: model must be a string, got {type(self.model)}"
+            )
+        if not isinstance(self.openai_messages, list):
+            raise SmarterConfigurationError(
+                f"{self.formatted_class_name}: openai_messages must be a list, got {type(self.openai_messages)}"
+            )
+        if not isinstance(self.temperature, (float, int)):
+            raise SmarterConfigurationError(
+                f"{self.formatted_class_name}: temperature must be a float or int, got {type(self.temperature)}"
+            )
+        if not isinstance(self.max_completion_tokens, int):
+            raise SmarterConfigurationError(
+                f"{self.formatted_class_name}: max_completion_tokens must be an int, got {type(self.max_completion_tokens)}"
+            )
+
+    def run_tool_rounds(self, tool_calls: list[ChatCompletionMessageToolCallUnion], tool_rounds: int = 1) -> None:
+        """
+        Answer the LLM's tool calls, and send their results back, until the LLM answers without calling a tool.
+
+        The LLM may call more tools, e.g. an image search with the place that a forecast named,
+        until ``smarter_settings.max_tool_rounds`` requests have offered them. The last request
+        doesn't offer them, so that the LLM answers.
+
+        A call that waits for the user pauses the prompt: one that they must allow (see
+        :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.confirmations.ConfirmationsMixin`), whose answer continues it, or a question (see
+        :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.content_choices.ContentChoicesMixin`), which their next message answers.
+
+        :param tool_calls: The tool calls of the first response, or none, for a prompt that continues
+            a paused one, whose calls are answered.
+        :param tool_rounds: How many requests offered tools so far.
+        :raises SmarterValueError: If a response is not a ChatCompletion.
+        """
+        logger.debug(
+            "%s tool calls detected, preparing second request",
+            len(tool_calls),
+        )
+        self.iteration = 2
+        if self.serialized_tool_calls is None:
+            self.serialized_tool_calls = []
+
+        while True:
+            answered = self.answer_tool_calls(tool_calls or [])
+            if not answered:
+                # a call waits for the user, so the prompt pauses.
+                return
+            # once a tool's result is in the thread, the LLM can no longer save a fact.
+            self.withdraw_remember_after_tool_results()
+            # a checkout ends an order's cart step, and raises InterviewTurn with the step that follows it.
+            self.after_cart_calls()
+
+            self.prep_second_request()
+            self.check_request_settings()
+            offer_tools = bool(self.tools) and tool_rounds < smarter_settings.max_tool_rounds
+            completions_kwargs = self.completion_kwargs(offer_tools)
+            if offer_tools:
+                response = self.create_first_completion(completions_kwargs)
+            else:
+                response = self.create_completion(completions_kwargs)
+            if not isinstance(response, ChatCompletion):
+                raise SmarterValueError(
+                    f"{self.formatted_class_name}: second_response must be a ChatCompletion, got {type(response)}"
+                )
+            self.second_response = response
+            message = response.choices[0].message if response.choices else None
+            if offer_tools and message is not None and message.tool_calls:
+                # another round: charge and record this response, then answer its tool calls.
+                self.handle_response()
+                self.append_openai_response(response)
+                tool_calls = message.tool_calls
+                tool_rounds += 1
+                self.iteration += 1
+                logger.debug(
+                    "%s more tool calls in round %s",
+                    len(tool_calls),
+                    tool_rounds,
+                )
+                continue
+            # the final answer. Note that it is recorded before it is charged, the reverse of a
+            # tool round's order above.
+            response = self.handle_output_guardrails(response)
+            self.second_response = response
+            self.append_openai_response(response)
+            self.handle_response()
+            break
+
+    def continue_prompt(self, decision: PromptChatApiToolDecision) -> None:
+        """
+        Continue the prompt that the session's last prompt paused, with the user's answer to its tool call.
+
+        :param decision: The user's answer.
+        """
+        answered = self.resume_tool_round(decision)
+        if answered:
+            # the LLM's request for tools was sent and charged by the paused prompt.
+            thread = required(self.messages, "messages")
+            tool_rounds = tool_rounds_since_user(thread)
+            self.run_tool_rounds([], tool_rounds=max(tool_rounds, 1))
+            return
+        # another call of the round waits, and the LLM was not called: the response says so.
+        if self.content_choice is not None:
+            paused = self.local_completion("answer_required", "Waiting for you to answer a question.", "stop")
+        else:
+            content = "Waiting for you to allow or deny a tool call."
+            paused = self.local_completion("confirmation_required", content, "stop")
+        self.first_response = paused
+        self.first_iteration[_InternalKeys.RESPONSE_KEY] = json.loads(paused.model_dump_json())
+
+
+__all__ = ["LLMRequestsMixin"]

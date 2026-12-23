@@ -1,7 +1,7 @@
 """
 Test the typed values of an Interview's fields, from the person's words to the run's record, in a chat session.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.fields.InterviewFieldsMixin`:
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.fields.InterviewFieldsMixin`:
 an address that the LLM sorts into its parts, a date and time read in the step's time zone, and a field's validator
 tool, which may accept, refuse, replace or suggest a value. The LLM and the tools are faked: their results are the JSON
 that each test sets, so the tests check what Smarter does with them, not what a model or a service writes.
@@ -15,16 +15,16 @@ from zoneinfo import ZoneInfo
 from django.utils import timezone
 
 from smarter.apps.backoffice.llmtool.plugin.base.common import SmarterPluginError
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    completions as completions_module,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.fields import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.fields import (
     VALIDATE_CALL_ID_PREFIX,
     save_field_value,
     words_as_saved,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+    api as api_module,
 )
 from smarter.apps.core.account.models import SmarterBudgetExceededError
 from smarter.apps.frontoffice.interview.formats.addresses import (
@@ -69,9 +69,7 @@ class TestInterviewFields(InterviewModesTestBase):
 
     def sorted_as(self, parts: dict[str, str]):
         """A fake of the LLM, which sorts any address into these parts."""
-        return mock.patch.object(
-            completions_module.openai.chat.completions, "create", return_value=reply([json.dumps(parts)])
-        )
+        return mock.patch.object(api_module.openai.chat.completions, "create", return_value=reply([json.dumps(parts)]))
 
     def test_a_delivery_from_its_address_to_its_record(self):
         """Test the typed values of every field, in the notes, the run, the confirmation and the submitted record."""
@@ -129,7 +127,7 @@ class TestInterviewFields(InterviewModesTestBase):
             with self.sorted_as({}):
                 _, turn = self.send("purple", picks=[], other="purple")
             self.assertTrue(self.reply_text(turn).startswith(NOT_AN_ADDRESS_TEXT))
-            with mock.patch.object(completions_module.openai.chat.completions, "create", return_value=reply(["no"])):
+            with mock.patch.object(api_module.openai.chat.completions, "create", return_value=reply(["no"])):
                 _, turn = self.send("somewhere", picks=[], other="somewhere")
             self.assertTrue(self.reply_text(turn).startswith(NOT_AN_ADDRESS_TEXT))
             self.assertIn("The LLM found no address in the answer to step address", " ".join(self.notes()))
@@ -194,9 +192,7 @@ class TestInterviewFieldValidators(InterviewModesTestBase):
 
     def answer_address(self):
         """Answer the address step, with the LLM's sorting faked."""
-        with mock.patch.object(
-            completions_module.openai.chat.completions, "create", return_value=reply([json.dumps(ADDRESS)])
-        ):
+        with mock.patch.object(api_module.openai.chat.completions, "create", return_value=reply([json.dumps(ADDRESS)])):
             return self.send(ADDRESS_WORDS, picks=[], other=ADDRESS_WORDS)
 
     def test_a_valid_value_replaces_the_answers(self):
@@ -244,7 +240,7 @@ class TestInterviewFieldValidators(InterviewModesTestBase):
             self.assertEqual(len(self.session_run().values[SUGGESTIONS_KEY]["address"]), 2)
             calls = len(self.submitted)
             # 3 is no suggestion's number: it is a new answer, which the LLM sorts and the validator checks.
-            with mock.patch.object(completions_module.openai.chat.completions, "create", return_value=reply(["{}"])):
+            with mock.patch.object(api_module.openai.chat.completions, "create", return_value=reply(["{}"])):
                 _, turn = self.send("3", picks=[], other="3")
             self.assertTrue(self.reply_text(turn).startswith(NOT_AN_ADDRESS_TEXT))
             self.assertNotIn(SUGGESTIONS_KEY, self.session_run().values)
@@ -294,7 +290,7 @@ class TestInterviewFieldValidators(InterviewModesTestBase):
                 self.notes(),
             )
         self.function_name = "smarter_plugin_0000000001"
-        with self.submit(), mock.patch.object(OpenAICompatibleHarness, "screen_tool_call", return_value=None):
+        with self.submit(), mock.patch.object(SmarterHarness, "screen_tool_call", return_value=None):
             _, turn = self.answer_address()
         self.assertTrue(self.reply_text(turn).startswith(VALIDATION_FAILED_TEXT))
         self.assertEqual(self.session_run().values, {})
@@ -313,9 +309,7 @@ class TestInterviewFieldValidators(InterviewModesTestBase):
         with self.submit():
             self.send("Hello")
             with (
-                mock.patch.object(
-                    OpenAICompatibleHarness, "process_tool_call", side_effect=SmarterPluginError("bad arguments")
-                ),
+                mock.patch.object(SmarterHarness, "process_tool_call", side_effect=SmarterPluginError("bad arguments")),
                 self.assertLogs(level="WARNING") as logs,
             ):
                 _, turn = self.answer_address()
@@ -331,6 +325,6 @@ class TestInterviewFieldValidators(InterviewModesTestBase):
         with self.submit():
             self.send("Hello")
             with mock.patch.object(
-                OpenAICompatibleHarness, "process_tool_call", side_effect=SmarterBudgetExceededError("Used up.")
+                SmarterHarness, "process_tool_call", side_effect=SmarterBudgetExceededError("Used up.")
             ):
                 self.assertRaises(SmarterBudgetExceededError, self.answer_address)

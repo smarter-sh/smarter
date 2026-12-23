@@ -7,7 +7,7 @@ whose arguments are what the step shows, and :func:`generated_step` checks them 
 checked. If it fails, :func:`fallback_step` returns what the step shows instead, if anything.
 
 The harness sends the requests and runs the tools: see
-:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.generation.InterviewGenerationMixin`.
+:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.generation.InterviewGenerationMixin`.
 """
 
 from typing import Final, Optional

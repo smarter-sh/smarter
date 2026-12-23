@@ -1,7 +1,7 @@
 """
 Test that the harness pairs a sample of the LLM's answers with a variant's, for a side-by-side A/B test.
 
-See :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.side_by_side`.
+See :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.side_by_side`.
 """
 
 import secrets
@@ -20,8 +20,12 @@ from smarter.apps.backoffice.prompt.experiments import save_pick
 from smarter.apps.backoffice.prompt.models import ContentChoice, Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+    OPENAI_CHAT_COMPLETIONS,
+    provider_api_for,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -38,7 +42,7 @@ from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType, required
 
-MODULE = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.side_by_side"
+MODULE = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.side_by_side"
 
 SIDE_BY_SIDE: SmarterDictType = {
     "name": "brevity",
@@ -106,9 +110,9 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
         self.harness = self.answered_harness()
         self.charges: list[tuple[list[str], int]] = []
 
-    def answered_harness(self) -> OpenAICompatibleHarness:
+    def answered_harness(self) -> SmarterHarness:
         """A harness whose prompt the control answered at once."""
-        harness = OpenAICompatibleHarness(
+        harness = SmarterHarness(
             provider=self.provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -118,8 +122,8 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
         harness.prompt = self.prompt
         harness.data = {"messages": [user_message("What is Python?")]}
         with (
-            patch.object(OpenAICompatibleHarness, "validate"),
-            patch.object(OpenAICompatibleHarness, "authorize_budgets"),
+            patch.object(SmarterHarness, "validate"),
+            patch.object(SmarterHarness, "authorize_budgets"),
         ):
             harness.prepare_settings()
         thread: list[SmarterThreadMessage] = [
@@ -148,8 +152,8 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
             variant = completion(VARIANT_ANSWER, model="gpt-4o")
         with (
             patch(f"{MODULE}.is_sampled", return_value=sampled),
-            patch.object(OpenAICompatibleHarness, "create_completion", return_value=variant) as create,
-            patch.object(OpenAICompatibleHarness, "_create_charge_by_type", side_effect=self.charge),
+            patch.object(SmarterHarness, "create_completion", return_value=variant) as create,
+            patch.object(SmarterHarness, "_create_charge_by_type", side_effect=self.charge),
         ):
             self.harness.offer_side_by_side()
         return create
@@ -231,22 +235,27 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
     def test_a_variant_that_fails_leaves_the_control_alone(self):
         with (
             patch(f"{MODULE}.is_sampled", return_value=True),
-            patch.object(OpenAICompatibleHarness, "create_completion", side_effect=openai.OpenAIError("down")),
+            patch.object(SmarterHarness, "create_completion", side_effect=openai.OpenAIError("down")),
             self.assertLogs(MODULE, level="WARNING") as logs,
         ):
             self.harness.offer_side_by_side()
-        self.assertIn("didn't answer: OpenAIError", logs.output[0])
+        self.assertIn("the provider answered 500", logs.output[0])
         self.assertIsNone(self.pair())
         self.assertIsNone(self.harness.content_choice)
 
     def test_a_variants_answer_that_a_guardrail_blocks(self):
         blocked = completion("That answer was blocked.", finish_reason="content_filter")
-        with patch.object(OpenAICompatibleHarness, "handle_output_guardrails", return_value=blocked):
+        with patch.object(SmarterHarness, "handle_output_guardrails", return_value=blocked):
             self.offer()
         self.assertIsNone(self.pair())
 
     def test_a_variant_with_another_provider(self):
-        other = MagicMock(base_url="https://other.example.com/v1/", default_model="other-model", record_locator="other")
+        other = MagicMock(
+            api=OPENAI_CHAT_COMPLETIONS,
+            base_url="https://other.example.com/v1/",
+            default_model="other-model",
+            record_locator="other",
+        )
         other.api_key.get_secret.return_value = "sk-other"
         experiment = {**SIDE_BY_SIDE, "variants": [{"name": "other", "prompt": {"provider": "other"}}]}
         LLMClient.objects.filter(pk=self.llmclient.pk).update(experiment=experiment)
@@ -254,12 +263,16 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
         lookup = "smarter.apps.backoffice.provider.services.text_completion.providers.smarter_compatible_client"
         with (
             patch(f"{lookup}.get_client_orm_by_provider_name_and_user", return_value=other),
-            patch(f"{MODULE}.configure_openai_module") as configure,
+            patch(f"{MODULE}.provider_api_for", wraps=provider_api_for) as api_for,
         ):
             create = self.offer()
         self.assertEqual(create.call_args.args[0][_InternalKeys.MODEL_KEY], "other-model")
-        urls = [call.args[0] for call in configure.call_args_list]
-        self.assertEqual(urls, ["https://other.example.com/v1/", "https://api.example.com/v1/"])
+        # the variant's request goes through its own Provider's api, and the control's api is left as it was.
+        api_for.assert_called_once_with(other)
+        variant_api = create.call_args.kwargs["provider_api"]
+        self.assertEqual(variant_api.base_url, "https://other.example.com/v1/")
+        self.assertEqual(variant_api.api_key, "sk-other")
+        self.assertEqual(self.harness.provider_api.base_url, "https://api.example.com/v1/")
         self.assertEqual(self.charges[0][0][0], "other")
         self.assertEqual(required(self.pair(), "pair").experiment, "brevity")
 

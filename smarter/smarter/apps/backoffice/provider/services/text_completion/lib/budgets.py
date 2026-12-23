@@ -1,7 +1,7 @@
 """
 The resources whose budgets a prompt must respect.
 
-:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.client.OpenAICompatibleHarness.authorize_budgets`
+:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle.begin.BeginPromptMixin.authorize_budgets`
 checks them before it calls the LLM, and the web console's budgets diagram
 (:mod:`smarter.apps.backoffice.dashboard.diagrams.budget_checks`) draws them, so that the two never disagree.
 """

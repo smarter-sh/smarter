@@ -1,7 +1,7 @@
 """
 Test that budgets are enforced on prompts: an exceeded budget is answered in the chat window, without calling the LLM.
 
-This tests :meth:`OpenAICompatibleHarness.authorize_budgets` and :meth:`OpenAICompatibleHarness.tool_budget_refusal`,
+This tests :meth:`SmarterHarness.authorize_budgets` and :meth:`SmarterHarness.tool_budget_refusal`,
 with a mocked LLM.
 """
 
@@ -19,8 +19,8 @@ from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
 from smarter.apps.core.account.models import Budget, Charge, ChargeTypes
 from smarter.apps.core.account.models.budget import get_resource_lock_message
@@ -34,7 +34,9 @@ from .base_classes import TestAccountQueuedTasksMixin
 from .mixins import TestAccountMixin
 
 SYSTEM_ROLE = "You are a helpful assistant."
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
+CREATE_PATCH = (
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
+)
 
 
 def completion(content: str) -> ChatCompletion:
@@ -106,12 +108,12 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
             total_cost=Decimal("5.00"),
         )
 
-    def provider(self) -> OpenAICompatibleHarness:
+    def provider(self) -> SmarterHarness:
         """Return a chat provider for the test prompt."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        return OpenAICompatibleHarness(
+        return SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",

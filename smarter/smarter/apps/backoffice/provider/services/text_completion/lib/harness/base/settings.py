@@ -1,7 +1,19 @@
-"""The settings of a provider: its url, its API key, and the defaults of a prompt."""
+"""
+The Provider that a prompt is sent to, and the defaults that it gives the prompt.
+
+A prompt runs against a Provider: the LLM vendor's api that answers it, e.g. OpenAI's, Anthropic's or a self-hosted
+model's. :class:`ProviderSettings` reads what the harness needs from it:
+
+- where to send requests, and how to authenticate: its base url and its API key, read from its Secret;
+- :attr:`ProviderSettings.provider_api`, the :class:`~.api.ProviderApi` that speaks its api (the Provider's ``api``
+  field: ``openai-chat-completions`` or ``anthropic-messages``), and through which every request is sent (ADR-045);
+- the defaults that a prompt uses when its LLMClient sets none: model, system role, temperature and maximum tokens,
+  and the models that the Provider offers.
+"""
 
 from typing import Optional
 
+from .api import OPENAI_CHAT_COMPLETIONS, ProviderApi, build_provider_api
 from .state import (
     ProviderState,
 )
@@ -54,6 +66,22 @@ class ProviderSettings(ProviderState):
         :rtype: Optional[str]
         """
         return self._api_key
+
+    @property
+    def provider_api(self) -> ProviderApi:
+        """
+        Return the api of the LLM provider, which sends the prompt's requests to it in its own format (ADR-045).
+
+        It is built at each use, from the provider's base url and api key as they are then. Its kind is the one that the
+        Provider's ``api`` field names: OpenAI's Chat Completions, for a harness without a Provider.
+
+        :returns: The api.
+        """
+        api = OPENAI_CHAT_COMPLETIONS
+        if self.provider is not None:
+            api = self.provider.api
+        provider_api = build_provider_api(api, self.base_url, self.api_key)
+        return provider_api
 
     @property
     def default_model(self) -> Optional[str]:

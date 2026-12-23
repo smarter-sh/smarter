@@ -1,8 +1,8 @@
 """
 Test that an LLMClient's MCPClients' tools and instructions are injected into its prompts.
 
-This tests :meth:`OpenAICompatibleHarness.handle_mcp_clients` and the MCP branch of
-:meth:`OpenAICompatibleHarness.process_tool_call`, without calling an LLM.
+This tests :meth:`SmarterHarness.handle_mcp_clients` and the MCP branch of
+:meth:`SmarterHarness.process_tool_call`, without calling an LLM.
 
 .. note::
 
@@ -26,10 +26,10 @@ from smarter.apps.backoffice.mcpclient.connection import MCPServerConnection
 from smarter.apps.backoffice.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.const import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
     BLOCKED_TOOL_RESULT_PLACEHOLDER,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
@@ -92,12 +92,12 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         self.link = LLMClientMCPClients.objects.create(llmclient=self.llmclient, mcpclient=self.mcpclient)
         self.addCleanup(LLMClientMCPClients.objects.filter(llmclient=self.llmclient).delete)
 
-    def provider(self) -> OpenAICompatibleHarness:
+    def provider(self) -> SmarterHarness:
         """Return a chat provider for the test prompt, with a system and a user message."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAICompatibleHarness(
+        provider = SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -164,8 +164,8 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
             with (
                 self.subTest(user=user),
                 mock_mcp_server(),
-                mock.patch.object(OpenAICompatibleHarness, "handle_plugin_selected") as handle_plugin_selected,
-                mock.patch.object(OpenAICompatibleHarness, "user_profile", self.user_profile, create=True),
+                mock.patch.object(SmarterHarness, "handle_plugin_selected") as handle_plugin_selected,
+                mock.patch.object(SmarterHarness, "user_profile", self.user_profile, create=True),
                 end_user_context(user),
             ):
                 provider.prepare_tools()
@@ -206,7 +206,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
                 type="function",
                 function=Function(name=f"mcp{self.mcpclient.id}_add_numbers", arguments=json.dumps({"a": 2, "b": 3})),
             )
-            with mock.patch.object(OpenAICompatibleHarness, "handle_tool_called") as handle_tool_called:
+            with mock.patch.object(SmarterHarness, "handle_tool_called") as handle_tool_called:
                 provider.process_tool_call(tool_call)
         tool_message = required(provider.messages, "provider.messages")[-1]
         self.assertEqual(role_of(tool_message), "tool")
@@ -252,7 +252,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
                 type="function",
                 function=Function(name=f"mcp{self.mcpclient.id}_add_numbers", arguments=json.dumps({"a": 2, "b": 3})),
             )
-            with mock.patch.object(OpenAICompatibleHarness, "handle_tool_called"):
+            with mock.patch.object(SmarterHarness, "handle_tool_called"):
                 provider.process_tool_call(tool_call)
         tool_message = required(provider.messages, "provider.messages")[-1]
         self.assertEqual(role_of(tool_message), "tool")
@@ -287,7 +287,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         self.addCleanup(LLMClientGuardrails.objects.filter(llmclient=self.llmclient).delete)
         return guardrail
 
-    def offered(self) -> OpenAICompatibleHarness:
+    def offered(self) -> SmarterHarness:
         """Run the prompt's input guardrails, then offer the LLM the MCP tools, and return the provider."""
         provider = self.provider()
         provider.handle_input_guardrails()

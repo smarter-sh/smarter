@@ -1,8 +1,8 @@
 """
 Test that an LLMClient's Vectorsearches are offered to the LLM as search tools, and answer its calls.
 
-This tests :meth:`OpenAICompatibleHarness.handle_vectorsearches` and the Vectorsearch branch of
-:meth:`OpenAICompatibleHarness.process_tool_call`, with a mocked LLM that searches a Vectorsearch, whose
+This tests :meth:`SmarterHarness.handle_vectorsearches` and the Vectorsearch branch of
+:meth:`SmarterHarness.process_tool_call`, with a mocked LLM that searches a Vectorsearch, whose
 vectorstore is in-memory Qdrant with fake embeddings.
 """
 
@@ -18,8 +18,8 @@ from pydantic import SecretStr
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -83,12 +83,12 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase, TestPromptQueuedTas
         service_patcher.start()
         self.addCleanup(service_patcher.stop)
 
-    def chat_provider(self) -> OpenAICompatibleHarness:
+    def chat_provider(self) -> SmarterHarness:
         """Return a chat provider for the test prompt."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        return OpenAICompatibleHarness(
+        return SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",

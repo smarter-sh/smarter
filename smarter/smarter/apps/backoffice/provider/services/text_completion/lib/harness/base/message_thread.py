@@ -1,4 +1,16 @@
-"""The message thread of a session, built from the LLMClient and the client's latest user message."""
+"""
+The message thread of a new session, and the person's message in a request.
+
+A session's thread is the conversation that the LLM reads. For a session that has no saved history yet,
+:meth:`MessageThread.get_message_thread` builds it from the LLMClient's settings (its system role and introduction:
+see :mod:`.introduction`) and the latest user message of the request, and nothing else. The server is the authority on
+the system prompt and on the history: a client may send a system message, or earlier turns, but those would replace
+the LLMClient's instructions, or put words in the LLM's mouth that no guardrail checked. So they are dropped, and
+logged as a warning, without their content. A session that has a saved history uses it instead.
+
+:meth:`MessageThread.get_input_text_prompt` reads the person's message from the request, for the input guardrails and
+the prompt's records.
+"""
 
 from typing import Optional
 

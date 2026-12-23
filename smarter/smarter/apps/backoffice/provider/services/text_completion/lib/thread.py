@@ -18,7 +18,7 @@ Python SDK, and are re-exported here:
   ``smarter_message_id``, on each of the LLM's messages, which names it in a person's feedback
   (:func:`message_id_of`, :func:`identified`).
 
-:func:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.messages.provider_messages`
+:func:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.messages.provider_messages`
 turns a thread into the messages that are sent to an LLM provider.
 """
 

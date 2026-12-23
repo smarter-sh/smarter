@@ -17,10 +17,10 @@ from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib import prompt_cache
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     caching as provider_module,
 )
 from smarter.apps.backoffice.visitor.memories import (
@@ -204,7 +204,7 @@ class TestHandlerPromptCache(TestAccountMixin, TestPromptQueuedTasksMixin):
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAICompatibleHarness(
+        provider = SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -280,7 +280,12 @@ class TestProviderPromptCache(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        self.client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        self.client._base_url = "https://api.example.com/v1/"
+        self.client._api_key = None
+        self.client._provider = None
+        self.client._provider_name = None
         self.llmclient = MagicMock(pk=abs(hash(self.id())) % 1_000_000_000)
         self.llmclient.updated_at = datetime.datetime(2026, 10, 28, tzinfo=datetime.timezone.utc)
         self.client._prompt = MagicMock(spec=Prompt, llmclient=self.llmclient, pk=self.llmclient.pk)
@@ -299,7 +304,7 @@ class TestProviderPromptCache(SmarterTestBase):
             assistant_message("Welcome!"),
             user_message("What's the weather in Paris?"),
         ]
-        patcher = patch.object(OpenAICompatibleHarness, "provider_name", "openai")
+        patcher = patch.object(SmarterHarness, "provider_name", "openai")
         patcher.start()
         self.addCleanup(patcher.stop)
 

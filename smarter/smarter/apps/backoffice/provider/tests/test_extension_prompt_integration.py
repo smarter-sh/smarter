@@ -1,8 +1,8 @@
 """
 Test that an LLMClient's extensions offer their tools to the LLM, and run the LLM's tool calls.
 
-This tests :meth:`OpenAICompatibleHarness.handle_extensions` and the extension branch of
-:meth:`OpenAICompatibleHarness.process_tool_call`, with a mocked LLM that calls the echo
+This tests :meth:`SmarterHarness.handle_extensions` and the extension branch of
+:meth:`SmarterHarness.process_tool_call`, with a mocked LLM that calls the echo
 fixture extension's tool.
 """
 
@@ -23,8 +23,8 @@ from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -46,7 +46,7 @@ from smarter.lib.openai.messages import (
 )
 
 PROVIDER_SETTINGS_PATCH = (
-    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.client.smarter_settings"
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle.llm_requests.smarter_settings"
 )
 SYSTEM_ROLE = "You are a helpful assistant."
 
@@ -64,7 +64,9 @@ class SettingsWithMaxToolRounds:
         return getattr(smarter_settings, name)
 
 
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
+CREATE_PATCH = (
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
+)
 
 
 def completion(content: str = "", tool_calls=None) -> ChatCompletion:
@@ -117,12 +119,12 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         cls.llmclient.delete()
         super().tearDownClass()
 
-    def provider(self) -> OpenAICompatibleHarness:
+    def provider(self) -> SmarterHarness:
         """Return a chat provider for the test prompt."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        return OpenAICompatibleHarness(
+        return SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",

@@ -1,4 +1,16 @@
-"""The messages that start a new session: the system role, the welcome message and the example prompts."""
+"""
+The messages that start a new session: the system role, the welcome message and the example prompts.
+
+When a person opens an LLMClient, the conversation already has messages in it before they type anything:
+
+1. the LLMClient's system role, the instructions that the LLM follows, which starts with the date and time;
+2. its welcome message, as an assistant message;
+3. its example prompts, as one assistant message under :data:`EXAMPLE_PROMPTS_HEADING`.
+
+Smarter Chat displays the last two as the LLMClient's introduction. :func:`introduction_messages` builds all three,
+from the LLMClient's settings, for :meth:`~.message_thread.MessageThread.get_message_thread`. A prompt without an
+LLMClient gets the date and time as its system role, and no introduction.
+"""
 
 from typing import TYPE_CHECKING, Optional
 

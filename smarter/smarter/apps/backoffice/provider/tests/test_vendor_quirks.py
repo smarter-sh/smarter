@@ -27,8 +27,10 @@ from openai.types.chat import ChatCompletion
 from smarter.apps.backoffice.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     completions,
     model_warnings,
 )
@@ -47,7 +49,9 @@ from .vendor_profiles import (
     simulate,
 )
 
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
+CREATE_PATCH = (
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
+)
 MODEL_SETS = (
     "DEFAULT_TEMPERATURE_ONLY_MODELS",
     "SUPPORTED_REASONING_EFFORTS",
@@ -119,7 +123,12 @@ class TestVendorQuirks(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        self.client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        self.client._base_url = "https://api.example.com/v1/"
+        self.client._api_key = None
+        self.client._provider = None
+        self.client._provider_name = None
         patcher = patch.object(self.client, "append_message")
         self.append_message = patcher.start()
         self.addCleanup(patcher.stop)

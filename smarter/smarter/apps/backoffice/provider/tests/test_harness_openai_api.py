@@ -1,0 +1,75 @@
+"""Test :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api`, OpenAI's v1/chat/completions."""
+
+from unittest.mock import patch
+
+import httpx
+import openai
+
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api import (
+    OpenAIChatCompletionsApi,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.messages import user_message
+from smarter.lib.typing import SmarterDictType
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+MODULE = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api"
+REQUEST = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+
+
+def bad_request(body: SmarterDictType) -> openai.BadRequestError:
+    """A 400 from the provider, as the openai client raises it."""
+    return openai.BadRequestError(
+        "the openai client's message", response=httpx.Response(400, request=REQUEST), body=body
+    )
+
+
+class TestOpenAIChatCompletionsApi(SmarterTestBase):
+    """Smarter's requests are sent as they are, and the openai client's errors are described for the harness."""
+
+    def setUp(self):
+        super().setUp()
+        self.api = OpenAIChatCompletionsApi("https://api.example.com/v1/", "sk-test")
+        self.request: SmarterDictType = {
+            _InternalKeys.MODEL_KEY: "gpt-4o",
+            _InternalKeys.MESSAGES_KEY: [user_message("Hello.")],
+        }
+
+    def test_complete_points_the_client_at_the_provider(self):
+        with (
+            patch(f"{MODULE}.configure_openai_module") as configure,
+            patch(f"{MODULE}.openai.chat.completions.create", return_value="the answer") as create,
+        ):
+            response = self.api.complete(self.request)
+        self.assertEqual(response, "the answer")
+        configure.assert_called_once_with("https://api.example.com/v1/", "sk-test")
+        create.assert_called_once_with(**self.request)
+
+    def test_the_request_body_is_the_request(self):
+        body = self.api.request_body(self.request)
+        self.assertEqual(body, self.request)
+        self.assertIsNot(body, self.request)
+
+    def test_a_rejected_parameter(self):
+        error = bad_request({"message": "Unsupported value: 'temperature'.", "param": "temperature"})
+        rejection = self.api.rejection_of(error)
+        assert rejection is not None
+        self.assertEqual(rejection.status_code, 400)
+        self.assertEqual(rejection.message, "Unsupported value: 'temperature'.")
+        self.assertEqual(rejection.parameter, "temperature")
+        self.assertTrue(rejection.is_bad_request)
+        self.assertFalse(rejection.rejects_tools_at_reasoning_effort)
+
+    def test_an_error_without_a_response(self):
+        rejection = self.api.rejection_of(openai.APITimeoutError(request=REQUEST))
+        assert rejection is not None
+        self.assertEqual(rejection.status_code, 504)
+        self.assertFalse(rejection.is_client_error)
+        self.assertIsNone(rejection.parameter)
+
+    def test_any_other_error_is_not_the_providers(self):
+        self.assertIsNone(self.api.rejection_of(SmarterValueError("Smarter's own")))
+        self.assertIsNone(self.api.rejection_of(KeyError("model")))

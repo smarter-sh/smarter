@@ -1,10 +1,10 @@
 """
 Test that an LLMClient's guardrails protect its prompts.
 
-This tests :meth:`OpenAICompatibleHarness.handle_input_guardrails`,
-:meth:`OpenAICompatibleHarness.handle_arguments_guardrails` and the screening of each tool call before it runs,
-:meth:`OpenAICompatibleHarness.handle_tool_guardrails`,
-:meth:`OpenAICompatibleHarness.handle_output_guardrails`, and, with a mocked LLM, the handler's
+This tests :meth:`SmarterHarness.handle_input_guardrails`,
+:meth:`SmarterHarness.handle_arguments_guardrails` and the screening of each tool call before it runs,
+:meth:`SmarterHarness.handle_tool_guardrails`,
+:meth:`SmarterHarness.handle_output_guardrails`, and, with a mocked LLM, the handler's
 response to a blocked message.
 
 .. note::
@@ -32,11 +32,11 @@ from smarter.apps.backoffice.guardrail.services import GuardrailBlockedError
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     BLOCKED_MESSAGE_PLACEHOLDER,
-    OpenAICompatibleHarness,
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.const import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
     BLOCKED_TOOL_CALL_PLACEHOLDER,
     BLOCKED_TOOL_RESULT_PLACEHOLDER,
 )
@@ -71,7 +71,9 @@ from .base_classes import (
 
 PROMPTS = get_test_data("prompts.yaml")
 SYSTEM_ROLE = "You are a helpful assistant."
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
+CREATE_PATCH = (
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
+)
 JOURNAL_IS_ENABLED_PATCH = "smarter.apps.core.account.model_calls.journal_is_enabled"
 JUDGE_PROVIDER_LOCATOR = "provider-test-prompt-integration"
 
@@ -141,12 +143,12 @@ class TestGuardrailPromptIntegration(
             LLMClientGuardrails.objects.create(llmclient=self.llmclient, guardrail=guardrail)
         self.addCleanup(LLMClientGuardrails.objects.filter(llmclient=self.llmclient).delete)
 
-    def provider(self, user_text: str) -> OpenAICompatibleHarness:
+    def provider(self, user_text: str) -> SmarterHarness:
         """Return a chat provider for the test prompt, with a system message and the user's message."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAICompatibleHarness(
+        provider = SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -300,7 +302,7 @@ class TestGuardrailPromptIntegration(
         call = ChatCompletionMessageToolCall(id=call_id, type="function", function=function)
         return call
 
-    def calling(self, *tool_calls: ChatCompletionMessageToolCall) -> OpenAICompatibleHarness:
+    def calling(self, *tool_calls: ChatCompletionMessageToolCall) -> SmarterHarness:
         """Return a chat provider whose thread ends with the LLM's request for the tool calls given."""
         provider = self.provider(PROMPTS["benign"])
         provider.handle_input_guardrails()
@@ -344,7 +346,7 @@ class TestGuardrailPromptIntegration(
         )
         provider = self.calling(call)
         provider.prompt_cacheable = True
-        with mock.patch.object(OpenAICompatibleHarness, "process_tool_call") as process:
+        with mock.patch.object(SmarterHarness, "process_tool_call") as process:
             self.assertTrue(provider.answer_tool_calls([call]))
         ran = process.call_args.args[0]
         self.assertEqual(ran.id, "call_plugin")
@@ -363,7 +365,7 @@ class TestGuardrailPromptIntegration(
         blocked = self.tool_call("call_blocked", "ext_weather_forecast", {"city": "jane.doe@example.com"})
         allowed = self.tool_call("call_allowed", "ext_weather_forecast", {"city": "Vancouver"})
         provider = self.calling(blocked, allowed)
-        with mock.patch.object(OpenAICompatibleHarness, "process_tool_call") as process:
+        with mock.patch.object(SmarterHarness, "process_tool_call") as process:
             self.assertTrue(provider.answer_tool_calls([blocked, allowed]))
         self.assertEqual([c.args[0].id for c in process.call_args_list], ["call_allowed"])
         messages = required(provider.messages, "provider.messages")
@@ -375,7 +377,7 @@ class TestGuardrailPromptIntegration(
         guardrail = self.arguments_guardrail("test_prompt_arguments_flag", "flag")
         call = self.tool_call("call_flag", "ext_weather_forecast", {"city": "jane.doe@example.com"})
         provider = self.calling(call)
-        with mock.patch.object(OpenAICompatibleHarness, "process_tool_call") as process:
+        with mock.patch.object(SmarterHarness, "process_tool_call") as process:
             provider.answer_tool_calls([call])
         self.assertIs(process.call_args.args[0], call)
         self.assertEqual(self.events(guardrail).get().disposition, "flagged")

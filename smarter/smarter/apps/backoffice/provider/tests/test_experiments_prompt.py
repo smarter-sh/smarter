@@ -2,7 +2,7 @@
 Test that the variant of an LLMClient's split A/B test answers its chat sessions.
 
 This tests the harness's side of :mod:`smarter.apps.backoffice.prompt.experiments`: the settings that
-:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.client.OpenAICompatibleHarness.prepare_settings`
+:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle.prepare.PreparePromptMixin.prepare_settings`
 reads, and the ``smarter_experiment`` key of the completion, which the journal records.
 """
 
@@ -13,8 +13,8 @@ from pydantic import SecretStr
 
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -57,7 +57,7 @@ class TestExperimentsInTheHarness(TestAccountMixin):
         )
         self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).delete)
 
-    def harness(self, number: int) -> OpenAICompatibleHarness:
+    def harness(self, number: int) -> SmarterHarness:
         """A harness of a new session, assigned to a variant by this roll, with its settings read."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
@@ -71,7 +71,7 @@ class TestExperimentsInTheHarness(TestAccountMixin):
             url="https://www.example.com",
         )
         self.addCleanup(Prompt.objects.filter(pk=prompt.pk).delete)
-        harness = OpenAICompatibleHarness(
+        harness = SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -82,13 +82,13 @@ class TestExperimentsInTheHarness(TestAccountMixin):
         harness.data = {"messages": [user_message("Hello")]}
         with (
             patch("smarter.apps.backoffice.prompt.experiments.roll", return_value=number),
-            patch.object(OpenAICompatibleHarness, "validate"),
-            patch.object(OpenAICompatibleHarness, "authorize_budgets"),
+            patch.object(SmarterHarness, "validate"),
+            patch.object(SmarterHarness, "authorize_budgets"),
         ):
             harness.prepare_settings()
         return harness
 
-    def completion(self, harness: OpenAICompatibleHarness) -> SmarterDictType:
+    def completion(self, harness: SmarterHarness) -> SmarterDictType:
         """The harness's completion of a first request that answered at once."""
         harness.first_iteration = {_InternalKeys.REQUEST_KEY: {}, _InternalKeys.RESPONSE_KEY: dict(COMPLETION)}
         harness.second_iteration = {}

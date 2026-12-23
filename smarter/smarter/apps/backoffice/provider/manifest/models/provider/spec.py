@@ -1,8 +1,17 @@
-"""Smarter API Manifest - Plugin.spec."""
+"""
+The ``spec`` of a ``Provider`` manifest: what a Provider is, and how Smarter reaches it.
+
+A Provider manifest declares an LLM vendor's api that Smarter sends prompts to. Its ``spec.provider``
+(:class:`SAMProviderSpecProvider`) holds the vendor's name and contact details, the url of its api and the name of the
+Secret that holds its API key, the api that it speaks (``openai-chat-completions`` or ``anthropic-messages``, ADR-045),
+its default model and limits, and the urls of its terms, privacy policy and docs, which the Provider's verification
+checks. The broker (:mod:`~smarter.apps.backoffice.provider.manifest.brokers.provider`) copies these fields into a
+:class:`~smarter.apps.backoffice.provider.models.Provider`.
+"""
 
 import os
 import re
-from typing import ClassVar, Optional
+from typing import ClassVar, Literal, Optional
 
 from pydantic import EmailStr, Field, field_validator
 
@@ -33,7 +42,12 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMProviderSpecProvider(SmarterBasePydanticModel):
-    """Smarter API - generic API Connection class."""
+    """
+    The fields of a Provider: the vendor, its api, its API key's Secret, its default model, and its terms.
+
+    Each one is copied into the field of the same name, in snake case, of
+    :class:`~smarter.apps.backoffice.provider.models.Provider`.
+    """
 
     name: str = Field(
         ...,
@@ -50,6 +64,13 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
     api_key: Optional[str] = Field(
         None,
         description="The name of the Smarter Secret containing the API key to use for verification tests.",
+    )
+    api: Literal["openai-chat-completions", "anthropic-messages"] = Field(
+        default="openai-chat-completions",
+        description=(
+            "The api that the Provider speaks: 'openai-chat-completions', OpenAI's v1/chat/completions, which most "
+            "providers offer, or 'anthropic-messages', Anthropic's v1/messages. Smarter translates its requests into it."
+        ),
     )
     connectivity_test_path: Optional[str] = Field(
         default="",
@@ -236,7 +257,11 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
 
 
 class SAMProviderSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Api Connection Manifest ApiConnection.spec."""
+    """
+    The ``spec`` of a ``Provider`` manifest.
+
+    Its one field, ``provider``, is a :class:`SAMProviderSpecProvider`.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

@@ -1,7 +1,7 @@
 """
 Test that a prompt pauses before an MCP tool call that the user must allow, and continues with the user's answer.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.confirmations.ConfirmationsMixin`,
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.confirmations.ConfirmationsMixin`,
 with the test MCP server, without calling an LLM. The test server's ``add_numbers`` is not
 marked read-only, so it waits by default, and ``echo`` is, so it doesn't.
 """
@@ -26,14 +26,14 @@ from smarter.apps.backoffice.prompt.signals import (
     llm_tool_confirmation_requested,
 )
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.confirmations import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.confirmations import (
     DECLINED,
     declined_text,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.const import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
     BLOCKED_TOOL_CALL_PLACEHOLDER,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
@@ -99,12 +99,12 @@ class TestPromptConfirmations(MCPClientTestBase):
         LLMClientMCPClients.objects.create(llmclient=self.llmclient, mcpclient=self.mcpclient)
         self.addCleanup(LLMClientMCPClients.objects.filter(llmclient=self.llmclient).delete)
 
-    def provider(self, messages: list[SmarterThreadMessage]) -> OpenAICompatibleHarness:
+    def provider(self, messages: list[SmarterThreadMessage]) -> SmarterHarness:
         """Return a chat provider for the test prompt, with the messages given, and the MCP tools loaded."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAICompatibleHarness(
+        provider = SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -134,7 +134,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         ]
         return thread
 
-    def tool_messages(self, provider: OpenAICompatibleHarness) -> list[SmarterThreadMessage]:
+    def tool_messages(self, provider: SmarterHarness) -> list[SmarterThreadMessage]:
         """Return the provider's tool messages."""
         messages = required(provider.messages, "provider.messages")
         tool_messages = [message for message in messages if role_of(message) == OpenAIMessageKeys.TOOL_MESSAGE_KEY]
@@ -148,7 +148,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         provider.prompt_cacheable = True
         with (
             mock_mcp_server(),
-            mock.patch.object(OpenAICompatibleHarness, "handle_tool_called"),
+            mock.patch.object(SmarterHarness, "handle_tool_called"),
             capture_signal(llm_tool_confirmation_requested) as requested,
         ):
             answered = provider.answer_tool_calls([echo, add])
@@ -194,7 +194,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         decision = PromptChatApiToolDecision(toolCallId="call_add", decision="allow")
         with (
             mock_mcp_server(),
-            mock.patch.object(OpenAICompatibleHarness, "handle_tool_called"),
+            mock.patch.object(SmarterHarness, "handle_tool_called"),
             capture_signal(llm_tool_confirmation_answered) as answers,
         ):
             answered = provider.resume_tool_round(decision)
@@ -210,7 +210,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         add = self.tool_call("call_add", "add_numbers", {"a": 2, "b": 3})
         provider = self.provider(self.paused_thread(add))
         decision = PromptChatApiToolDecision(toolCallId="call_add", decision="deny")
-        with mock.patch.object(OpenAICompatibleHarness, "process_tool_call") as process_tool_call:
+        with mock.patch.object(SmarterHarness, "process_tool_call") as process_tool_call:
             answered = provider.resume_tool_round(decision)
         self.assertTrue(answered)
         process_tool_call.assert_not_called()
@@ -253,7 +253,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         add = self.tool_call("call_add", "add_numbers", {"a": 2, "b": 3})
         provider = self.provider(self.paused_thread(add))
         decision = PromptChatApiToolDecision(toolCallId="call_add", decision="deny")
-        with mock.patch.object(OpenAICompatibleHarness, "run_tool_rounds") as run_tool_rounds:
+        with mock.patch.object(SmarterHarness, "run_tool_rounds") as run_tool_rounds:
             provider.continue_prompt(decision)
         run_tool_rounds.assert_called_once_with([], tool_rounds=1)
 
@@ -263,7 +263,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         second = self.tool_call("call_second", "add_numbers", {"a": 4, "b": 5})
         provider = self.provider(self.paused_thread(first, second))
         decision = PromptChatApiToolDecision(toolCallId="call_first", decision="deny")
-        with mock.patch.object(OpenAICompatibleHarness, "run_tool_rounds") as run_tool_rounds:
+        with mock.patch.object(SmarterHarness, "run_tool_rounds") as run_tool_rounds:
             provider.continue_prompt(decision)
         run_tool_rounds.assert_not_called()
         self.assertEqual(required(provider.confirmation, "provider.confirmation").toolCallId, "call_second")
@@ -282,7 +282,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         with self.assertRaises(SmarterValueError):
             provider.requested_decision()
 
-    def arguments_guardrail(self, provider: OpenAICompatibleHarness, action: str) -> Guardrail:
+    def arguments_guardrail(self, provider: SmarterHarness, action: str) -> Guardrail:
         """Give the provider an arguments Guardrail that matches the word secret, deleted when the test ends."""
         guardrail = Guardrail.objects.create(
             name=f"test_confirmations_arguments_{action}",
@@ -307,7 +307,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         self.arguments_guardrail(provider, "block")
         with (
             mock_mcp_server(),
-            mock.patch.object(OpenAICompatibleHarness, "handle_tool_called"),
+            mock.patch.object(SmarterHarness, "handle_tool_called"),
             capture_signal(llm_tool_confirmation_requested) as requested,
         ):
             answered = provider.answer_tool_calls([add, echo])
@@ -338,7 +338,7 @@ class TestPromptConfirmations(MCPClientTestBase):
         echo = self.tool_call("call_echo", "echo", {"text": "a secret"})
         provider = self.provider(self.paused_thread(echo))
         guardrail = self.arguments_guardrail(provider, "flag")
-        with mock_mcp_server(), mock.patch.object(OpenAICompatibleHarness, "handle_tool_called"):
+        with mock_mcp_server(), mock.patch.object(SmarterHarness, "handle_tool_called"):
             self.assertTrue(provider.answer_tool_calls([echo]))
         self.assertEqual(content_text(content_of(self.tool_messages(provider)[0])), "a secret")
         self.assertEqual(GuardrailEvent.objects.get(guardrail=guardrail).stage, "arguments")

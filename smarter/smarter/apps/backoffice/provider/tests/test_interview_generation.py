@@ -1,7 +1,7 @@
 """
 Test that the LLM fills in the steps of an Interview that have ``generate``, when the person reaches them.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.generation.InterviewGenerationMixin`,
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.generation.InterviewGenerationMixin`,
 with a fake of the LLM, whose responses are each test's tool calls.
 """
 
@@ -22,20 +22,20 @@ from pydantic import ValidationError
 from smarter.apps.backoffice.prompt.content_choices import OFFER_PAIR
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiContentChoice
 from smarter.apps.backoffice.prompt.models import ContentChoice
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    completions as completions_module,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview import (
     generation as generation_module,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.generation import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.generation import (
     FILLED_TEXT,
     REFUSED_TOOL_TEXT,
     StepGenerationError,
     failure_reason,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+    api as api_module,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -92,13 +92,13 @@ def fills(arguments: object) -> ChatCompletion:
     return calls(call(FILL_STEP, arguments))
 
 
-def offer_lookup(provider: OpenAICompatibleHarness, input_text: str) -> None:
+def offer_lookup(provider: SmarterHarness, input_text: str) -> None:
     """A stand-in for offer_resource_tools, which offers the LLMClient's one tool."""
     provider.tools = [LOOKUP_TOOL]
     provider.available_functions[LOOKUP] = mock.Mock()
 
 
-def run_lookup(provider: OpenAICompatibleHarness, tool_call: ChatCompletionMessageToolCall) -> None:
+def run_lookup(provider: SmarterHarness, tool_call: ChatCompletionMessageToolCall) -> None:
     """A stand-in for process_tool_call, which answers the lookup with the courses."""
     # the real one charges the tool the tokens of the response that called it, which must be known by now.
     assert provider.total_tokens == TOKENS, "a tool call has no tokens to be charged"
@@ -118,7 +118,7 @@ class TestInterviewGeneration(InterviewPromptTestBase):
         # cleanups run last first: this one lets the LLMClient go of the Interview before the Interview is deleted.
         self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).update, interview=self.survey)
 
-    def provider(self) -> OpenAICompatibleHarness:
+    def provider(self) -> SmarterHarness:
         """A harness for the session, without the list of tool calls that a prompt's own tool rounds start."""
         provider = super().provider()
         provider.serialized_tool_calls = None
@@ -128,13 +128,13 @@ class TestInterviewGeneration(InterviewPromptTestBase):
         """The fakes of the LLM, which returns the responses given in order, and of the LLMClient's tool."""
         stack = ExitStack()
         self.offer = stack.enter_context(
-            mock.patch.object(OpenAICompatibleHarness, "offer_resource_tools", autospec=True, side_effect=offer_lookup)
+            mock.patch.object(SmarterHarness, "offer_resource_tools", autospec=True, side_effect=offer_lookup)
         )
         stack.enter_context(
-            mock.patch.object(OpenAICompatibleHarness, "process_tool_call", autospec=True, side_effect=run_lookup)
+            mock.patch.object(SmarterHarness, "process_tool_call", autospec=True, side_effect=run_lookup)
         )
         self.create = stack.enter_context(
-            mock.patch.object(completions_module.openai.chat.completions, "create", side_effect=list(responses))
+            mock.patch.object(api_module.openai.chat.completions, "create", side_effect=list(responses))
         )
         if max_tool_rounds is not None:
             settings = SettingsWithMaxToolRounds(max_tool_rounds)
@@ -259,7 +259,7 @@ class TestInterviewGeneration(InterviewPromptTestBase):
         )
         with (
             self.faked(refused, fills({"options": COURSES})),
-            mock.patch.object(OpenAICompatibleHarness, "waits_for_user", return_value=True),
+            mock.patch.object(SmarterHarness, "waits_for_user", return_value=True),
         ):
             self.send("Hello")
         self.assertEqual(self.tool_texts(), [REFUSED_TOOL_TEXT, REFUSED_TOOL_TEXT, REFUSED_TOOL_TEXT, FILLED_TEXT])
@@ -269,14 +269,14 @@ class TestInterviewGeneration(InterviewPromptTestBase):
     def test_a_guardrail_blocks_a_tool_call(self):
         with (
             self.faked(calls(call(LOOKUP, {"q": "secret"})), fills({"options": COURSES})),
-            mock.patch.object(OpenAICompatibleHarness, "handle_arguments_guardrails", return_value=None),
+            mock.patch.object(SmarterHarness, "handle_arguments_guardrails", return_value=None),
         ):
             self.send("Hello")
         self.assertEqual(len(self.tool_texts()), 2)
         self.assertEqual(self.row("pick_course").options[0]["content"], COURSES[0])
 
     def test_the_output_guardrails_screen_what_the_llm_filled_in(self):
-        def redacted(provider: OpenAICompatibleHarness, choice: PromptChatApiContentChoice):
+        def redacted(provider: SmarterHarness, choice: PromptChatApiContentChoice):
             options = []
             for option in choice.options:
                 options.append(option.model_copy(update={"content": "[redacted]"}))
@@ -284,7 +284,7 @@ class TestInterviewGeneration(InterviewPromptTestBase):
 
         with (
             self.faked(fills({"options": COURSES})),
-            mock.patch.object(OpenAICompatibleHarness, "screen_question", autospec=True, side_effect=redacted),
+            mock.patch.object(SmarterHarness, "screen_question", autospec=True, side_effect=redacted),
         ):
             self.send("Hello")
         self.assertEqual([option["content"] for option in self.row("pick_course").options], ["[redacted]"] * 2)
@@ -293,7 +293,7 @@ class TestInterviewGeneration(InterviewPromptTestBase):
         self.thread = []
         with (
             self.faked(fills({"options": COURSES}), fills({"options": ["Go", "Rust"]})),
-            mock.patch.object(OpenAICompatibleHarness, "screen_question", return_value=None),
+            mock.patch.object(SmarterHarness, "screen_question", return_value=None),
         ):
             _, turn = self.send("Hello")
         # a blocked pair has no options of its own, so it is skipped.

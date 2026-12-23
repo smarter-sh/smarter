@@ -1,4 +1,16 @@
-"""What a provider appends to the message thread while it runs a prompt."""
+"""
+Add messages to a session's thread while a prompt runs, and save them.
+
+A prompt adds two kinds of messages to the thread:
+
+- **The conversation's own**: the LLM's answers, its tool calls and the tools' results.
+  :meth:`MessageNotes.append_message` adds each one, marks it as new to this prompt, gives the LLM's messages an id
+  (which a person's like or dislike names), and saves it at once.
+- **Smarter's notes and errors** (the ``smarter`` and ``smarter_error`` roles): which plugin was selected, which tool
+  was called, what went wrong. Smarter Chat displays them, and they are never sent to an LLM
+  (:func:`~.messages.provider_messages` leaves them out). :meth:`MessageNotes.append_note` and
+  :meth:`MessageNotes.append_error` add them.
+"""
 
 from typing import Optional
 

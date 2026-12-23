@@ -20,4 +20,18 @@ Base
    base/notes
    base/charges
    base/tools
+   base/api
    base/introduction
+   base/request_response
+   base/toolkits
+   base/tool_calls
+   base/confirmations
+   base/content_choices
+   base/interview
+   base/side_by_side
+   base/caching
+   base/guardrails
+   base/completions
+   base/model_warnings
+   base/messages
+   base/const

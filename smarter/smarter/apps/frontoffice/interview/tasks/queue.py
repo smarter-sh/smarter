@@ -24,7 +24,7 @@ def queue_save_interview_session(run: InterviewSession) -> None:
     Queue :func:`~smarter.apps.frontoffice.interview.tasks.sessions.save_interview_session`, which saves a chat session's Interview run.
 
     The harness calls it once, when a prompt that changed the run ends: see
-    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.interviews.InterviewsMixin.save_interview_run`.
+    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.interviews.InterviewsMixin.save_interview_run`.
     The task is queued once the current transaction commits.
 
     :param run: The run, saved or not, as the prompt left it.

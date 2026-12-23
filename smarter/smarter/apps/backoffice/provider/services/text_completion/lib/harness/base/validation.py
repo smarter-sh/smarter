@@ -1,4 +1,11 @@
-"""The checks that a provider makes before it runs a prompt."""
+"""
+Check that the harness has everything a prompt needs, before it sends anything.
+
+:meth:`ProviderValidation.validate` raises :class:`~smarter.common.exceptions.SmarterValueError` when the prompt,
+its Provider's settings or the Provider's API key are missing, or when the default model is not one that the Provider
+offers. A missing API key is logged with instructions for setting one. :meth:`ProviderValidation.ready` also checks
+that the person who is billed may be charged for the prompt, before its first request.
+"""
 
 from functools import cached_property
 

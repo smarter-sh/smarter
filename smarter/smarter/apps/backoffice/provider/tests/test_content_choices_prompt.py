@@ -1,7 +1,7 @@
 """
 Test that a prompt pauses when the LLM asks a question with options to pick from, and that the next prompt answers it.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.content_choices.ContentChoicesMixin`,
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.content_choices.ContentChoicesMixin`,
 without calling an LLM.
 """
 
@@ -35,17 +35,20 @@ from smarter.apps.backoffice.prompt.models import (
 )
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     completions as completions_module,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.const import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
     BLOCKED_TOOL_CALL_PLACEHOLDER,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.content_choices import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.content_choices import (
     NOTHING_WAITS,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+    api as api_module,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -103,12 +106,12 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         )
         self.addCleanup(Prompt.objects.filter(pk=self.prompt.pk).delete)
 
-    def provider(self, messages: list[SmarterThreadMessage], shown: bool = True) -> OpenAICompatibleHarness:
+    def provider(self, messages: list[SmarterThreadMessage], shown: bool = True) -> SmarterHarness:
         """A harness for the session, with the messages given, and the question tools offered if the chat shows them."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAICompatibleHarness(
+        provider = SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -133,12 +136,12 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         request = identified(assistant_message_of(reply_message(tool_calls=list(tool_calls))))
         return [system_message("You plan holidays."), user_message("Help me."), request]
 
-    def tool_texts(self, provider: OpenAICompatibleHarness) -> list[str]:
+    def tool_texts(self, provider: SmarterHarness) -> list[str]:
         """The texts of the thread's tool messages."""
         messages = required(provider.messages, "messages")
         return [content_text(content_of(m)) for m in messages if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY]
 
-    def ask(self, name: str = OFFER_PAIR, arguments: object = None) -> OpenAICompatibleHarness:
+    def ask(self, name: str = OFFER_PAIR, arguments: object = None) -> SmarterHarness:
         """A harness that paused for a question."""
         call = self.call("call_ask", name, arguments or PAIR)
         provider = self.provider(self.thread(call))
@@ -149,17 +152,17 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
 
     def prepare(
         self, thread: Optional[list[SmarterThreadMessage]], text: str, answer: Optional[SmarterDictType] = None, **mocks
-    ) -> OpenAICompatibleHarness:
+    ) -> SmarterHarness:
         """Prepare the session's next prompt, whose stored thread is the one given."""
         provider = self.provider([])
         provider.data = {"messages": [user_message(text)]}  # type: ignore[assignment]
         if answer is not None:
             provider.data[_InternalKeys.SMARTER_CONTENT_CHOICE_ANSWER_KEY] = answer  # type: ignore[index,call-overload]
         with (
-            mock.patch.object(OpenAICompatibleHarness, "prepare_settings"),
-            mock.patch.object(OpenAICompatibleHarness, "prepare_tools"),
-            mock.patch.object(OpenAICompatibleHarness, "saved_thread", thread),
-            mock.patch.object(OpenAICompatibleHarness, "handle_input_guardrails", autospec=True, **mocks),
+            mock.patch.object(SmarterHarness, "prepare_settings"),
+            mock.patch.object(SmarterHarness, "prepare_tools"),
+            mock.patch.object(SmarterHarness, "saved_thread", thread),
+            mock.patch.object(SmarterHarness, "handle_input_guardrails", autospec=True, **mocks),
         ):
             provider.prepare_prompt()
         # the answer is queued: save it, as the worker would.
@@ -225,7 +228,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         second = self.call("call_2", ASK_MULTIPLE_CHOICE, MULTIPLE_CHOICE)
         other = self.call("call_3", "get_weather", {})
         provider = self.provider(self.thread(first, second, other))
-        with mock.patch.object(OpenAICompatibleHarness, "process_tool_call") as process_tool_call:
+        with mock.patch.object(SmarterHarness, "process_tool_call") as process_tool_call:
             self.assertFalse(provider.answer_tool_calls([first, second, other]))
         process_tool_call.assert_called_once_with(other)
         self.assertEqual(self.tool_texts(provider), [ONE_QUESTION_TEXT])
@@ -255,7 +258,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         """Test that the person, and the saved question, have what the output guardrails let through."""
         redacted = reply(["Which one?", "Sea", "[redacted]", "Snow", "Ice."])
         with mock.patch.object(
-            OpenAICompatibleHarness, "handle_output_guardrails", return_value=redacted
+            SmarterHarness, "handle_output_guardrails", return_value=redacted
         ) as handle_output_guardrails:
             provider = self.ask()
         screened = handle_output_guardrails.call_args.args[0]
@@ -270,7 +273,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         blocked.choices[0].finish_reason = "content_filter"
         call = self.call("call_1", OFFER_PAIR, PAIR)
         provider = self.provider(self.thread(call))
-        with mock.patch.object(OpenAICompatibleHarness, "handle_output_guardrails", return_value=blocked):
+        with mock.patch.object(SmarterHarness, "handle_output_guardrails", return_value=blocked):
             self.assertTrue(provider.answer_tool_calls([call]))
         self.assertEqual(self.tool_texts(provider), [BLOCKED_TOOL_CALL_PLACEHOLDER])
         self.assertFalse(ContentChoice.objects.filter(prompt=self.prompt).exists())
@@ -297,7 +300,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
     def test_input_guardrails_redact_an_answer_of_their_own(self):
         """Test that what a guardrail redacted from the message isn't saved with the answer either."""
 
-        def redact(provider: OpenAICompatibleHarness) -> None:
+        def redact(provider: SmarterHarness) -> None:
             provider.input_text = "Rome, [redacted]"
 
         thread = self.ask(ASK_MULTIPLE_CHOICE, MULTIPLE_CHOICE).messages
@@ -337,7 +340,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         """Test that a prompt that fails early doesn't return the last prompt's messages again."""
         provider = self.provider([])
         stored = [marked(user_message("hello"), True)]
-        with mock.patch.object(OpenAICompatibleHarness, "saved_thread", stored):
+        with mock.patch.object(SmarterHarness, "saved_thread", stored):
             thread = provider.stored_thread()
         self.assertFalse(is_new(thread[0]))
 
@@ -362,10 +365,10 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         """Test that a prompt that continues after a confirmation loads the LLMClient's guardrails."""
         provider = self.provider([])
         with (
-            mock.patch.object(OpenAICompatibleHarness, "prepare_settings"),
-            mock.patch.object(OpenAICompatibleHarness, "prepare_tools"),
-            mock.patch.object(OpenAICompatibleHarness, "saved_thread", [user_message("hello")]),
-            mock.patch.object(OpenAICompatibleHarness, "load_guardrails") as load_guardrails,
+            mock.patch.object(SmarterHarness, "prepare_settings"),
+            mock.patch.object(SmarterHarness, "prepare_tools"),
+            mock.patch.object(SmarterHarness, "saved_thread", [user_message("hello")]),
+            mock.patch.object(SmarterHarness, "load_guardrails") as load_guardrails,
         ):
             provider.prepare_resumed_prompt()
         load_guardrails.assert_called_once_with()
@@ -379,7 +382,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
             with (
                 content_choices_context(shown),
                 mock.patch(
-                    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.caching."
+                    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.caching."
                     "claim_first_message",
                     return_value=True,
                 ),
@@ -401,8 +404,8 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         unsupported: set[str] = set()
         with (
             mock.patch.object(completions_module, "TOOLS_UNSUPPORTED_MODELS", unsupported),
-            mock.patch.object(OpenAICompatibleHarness, "append_message") as append_message,
-            mock.patch.object(completions_module.openai.chat.completions, "create") as create,
+            mock.patch.object(SmarterHarness, "append_message") as append_message,
+            mock.patch.object(api_module.openai.chat.completions, "create") as create,
         ):
             create.side_effect = [self.rejected(), reply(["Hello."])]
             response = provider.create_first_completion({"model": model, "messages": [], "tools": provider.tools})
@@ -419,7 +422,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         kwargs = {"model": "example-model", "messages": [], "tools": provider.tools}
         with (
             mock.patch.object(completions_module, "TOOLS_UNSUPPORTED_MODELS", unsupported),
-            mock.patch.object(completions_module.openai.chat.completions, "create", side_effect=self.rejected()),
+            mock.patch.object(api_module.openai.chat.completions, "create", side_effect=self.rejected()),
             self.assertRaises(openai.BadRequestError),
         ):
             provider.create_first_completion(kwargs)
@@ -430,12 +433,12 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         provider.model = "example-model"
         own_tool = {"type": "function", "function": {"name": "get_weather"}}
         kwargs = {"model": "example-model", "messages": [], "tools": [own_tool, *(provider.tools or [])]}
-        with mock.patch.object(completions_module.openai.chat.completions, "create", side_effect=self.rejected()):
+        with mock.patch.object(api_module.openai.chat.completions, "create", side_effect=self.rejected()):
             with self.assertRaises(openai.BadRequestError):
                 provider.create_first_completion(kwargs)
 
     def test_no_warning_about_the_question_tools(self):
         provider = self.provider([])
-        with mock.patch.object(OpenAICompatibleHarness, "append_model_warning") as warning:
+        with mock.patch.object(SmarterHarness, "append_model_warning") as warning:
             provider.append_message_tools_unsupported(provider.tools or [])  # type: ignore[arg-type]
         warning.assert_not_called()

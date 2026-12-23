@@ -29,8 +29,8 @@ from smarter.apps.backoffice.provider.const import BUILTIN_PROVIDER_API_KEY_SECR
 from smarter.apps.backoffice.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.secret.models import Secret
@@ -136,7 +136,12 @@ class TestVendorQuirksLive(SmarterTestBase):
         self.addCleanup(setattr, openai, "api_key", original_api_key)
         self.addCleanup(setattr, openai, "base_url", original_base_url)
 
-        provider = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        provider = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        provider._base_url = "https://api.example.com/v1/"
+        provider._api_key = None
+        provider._provider = None
+        provider._provider_name = None
         patcher = patch.object(provider, "append_message")
         patcher.start()
         self.addCleanup(patcher.stop)

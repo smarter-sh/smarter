@@ -1,5 +1,18 @@
 # pylint: disable=W0613,C0115
-"""All models for the Provider app."""
+"""
+The database models of Providers: the LLM vendors' apis that answer prompts, and their models.
+
+A :class:`Provider` is an LLM vendor's api that Smarter sends prompts to, e.g. OpenAI's, Anthropic's, or a
+self-hosted model's behind an OpenAI-compatible server. It is a SAM resource, declared by a ``Provider`` manifest and
+owned by a user, and it holds what the harness needs to reach it: its base url, the Secret that holds its API key,
+and the api that it speaks (:class:`ProviderApis`, ADR-045), plus the vendor's contact details and terms.
+
+A Provider is checked before LLMClients may use it. :class:`ProviderVerification` records each check of the Provider
+(:class:`ProviderVerificationTypes`: that its api answers, that its urls and emails work, that its terms were
+accepted), and :class:`ProviderModel` lists the models that it offers, each with what it supports and its own
+capability checks (:class:`ProviderModelVerification`). The checks run in a Celery task, and :class:`ProviderStatus`
+is where the Provider stands.
+"""
 
 import datetime
 import os
@@ -138,8 +151,27 @@ class ProviderModelVerificationTypes(models.TextChoices):
     SUMMARIZATION = "summarization", "Summarization"
 
 
+class ProviderApis(models.TextChoices):
+    """
+    The apis that a Provider may speak, each of which Smarter translates its requests into (ADR-045).
+
+    Each has a :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderApi`,
+    found by its value in
+    :data:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.PROVIDER_APIS`.
+    """
+
+    OPENAI_CHAT_COMPLETIONS = "openai-chat-completions", "OpenAI Chat Completions"
+    ANTHROPIC_MESSAGES = "anthropic-messages", "Anthropic Messages"
+
+
 class Provider(MetaDataWithOwnershipModel):
-    """Provider model."""
+    """
+    An LLM vendor's api that Smarter sends prompts to, declared by a ``Provider`` manifest.
+
+    It holds where to send requests (:attr:`base_url`), the Secret that holds the API key, the api that the Provider
+    speaks (:attr:`api`), the default model and its limits, and the vendor's contact details, urls and terms, which
+    its verification checks.
+    """
 
     class Meta:
         verbose_name = "Provider"
@@ -177,6 +209,14 @@ class Provider(MetaDataWithOwnershipModel):
     )
     default_model = models.CharField(
         max_length=255, blank=True, null=True, help_text="The default model to use for the provider."
+    )
+    api = models.CharField(
+        max_length=64,
+        choices=ProviderApis,
+        default=ProviderApis.OPENAI_CHAT_COMPLETIONS,
+        blank=False,
+        null=False,
+        help_text="The api that the provider speaks, into which Smarter translates its requests.",
     )
     connectivity_test_path = models.CharField(
         max_length=255,
@@ -636,7 +676,12 @@ class Provider(MetaDataWithOwnershipModel):
 
 
 class ProviderModel(TimestampedModel):
-    """Provider completion models for a provider."""
+    """
+    A model that a Provider offers, e.g. ``gpt-5`` or ``claude-sonnet-5-5``.
+
+    Its ``supports_*`` flags say what it can do, e.g. tools, streaming or image input, and its verifications
+    (:class:`ProviderModelVerification`) check them. One of a Provider's models may be its default.
+    """
 
     class Meta:
         verbose_name = "Provider Model"
@@ -690,7 +735,11 @@ class ProviderModel(TimestampedModel):
 # Verification history for providers and provider models
 # ------------------------------------------------------------------------------
 class ProviderVerification(TimestampedModel):
-    """Provider completion model verifications for a provider."""
+    """
+    One check of a Provider, of one :class:`ProviderVerificationTypes`, and its result.
+
+    E.g. that its api answers, or that its terms of service url works. A failed check keeps its error message.
+    """
 
     class Meta:
         verbose_name = "Provider Verification"
@@ -736,7 +785,11 @@ class ProviderVerification(TimestampedModel):
 
 
 class ProviderModelVerification(TimestampedModel):
-    """Provider completion model verifications for a provider."""
+    """
+    One capability check of a Provider's model, of one :class:`ProviderModelVerificationTypes`, and its result.
+
+    E.g. that the model accepts tools, or streams its answers. A failed check keeps its error message.
+    """
 
     class Meta:
         verbose_name = "Provider Model Verification"

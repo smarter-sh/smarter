@@ -18,7 +18,7 @@ tools may know who the chat's signed-in user is, the key includes the user too.
 
 An answer is cached only when everything it used can be cached too: a prompt whose LLM
 called a tool that may change something, failed, or was refused by a budget, is not
-cached. See :meth:`OpenAICompatibleChatProvider.process_tool_call`.
+cached. See :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.tool_calls.ToolCallsMixin.process_tool_call`.
 
 - :func:`get_cached_prompt_response` returns a cached answer, or None.
 - :func:`cache_prompt_response` caches an answer.

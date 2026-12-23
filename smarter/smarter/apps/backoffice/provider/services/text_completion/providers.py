@@ -49,8 +49,8 @@ from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.typing import SmarterDictType
 
-from .lib.harness.openai import (
-    OpenAICompatibleHarness,
+from .lib.harness import (
+    SmarterHarness,
 )
 from .lib.protocols import (
     SmarterChatCompletionResponseType,
@@ -179,7 +179,7 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
             )
             secret_value = client_orm.api_key.get_secret() if client_orm.api_key else None
             api_key = SecretStr(secret_value) if secret_value is not None else None
-            smarter_openai_compatible_provider = OpenAICompatibleHarness(
+            smarter_openai_compatible_provider = SmarterHarness(
                 provider=client_orm,
                 provider_name=client_orm.name,
                 base_url=client_orm.base_url,

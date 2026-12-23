@@ -99,7 +99,7 @@
       "type": "object"
     },
     "SAMProviderSpec": {
-      "description": "Smarter API Api Connection Manifest ApiConnection.spec.",
+      "description": "The ``spec`` of a ``Provider`` manifest.\n\nIts one field, ``provider``, is a :class:`SAMProviderSpecProvider`.",
       "properties": {
         "provider": {
           "$ref": "#/$defs/SAMProviderSpecProvider",
@@ -130,8 +130,18 @@
       "type": "object"
     },
     "SAMProviderSpecProvider": {
-      "description": "Smarter API - generic API Connection class.",
+      "description": "The fields of a Provider: the vendor, its api, its API key's Secret, its default model, and its terms.\n\nEach one is copied into the field of the same name, in snake case, of\n:class:`~smarter.apps.backoffice.provider.models.Provider`.",
       "properties": {
+        "api": {
+          "default": "openai-chat-completions",
+          "description": "The api that the Provider speaks: 'openai-chat-completions', OpenAI's v1/chat/completions, which most providers offer, or 'anthropic-messages', Anthropic's v1/messages. Smarter translates its requests into it.",
+          "enum": [
+            "openai-chat-completions",
+            "anthropic-messages"
+          ],
+          "title": "Api",
+          "type": "string"
+        },
         "api_key": {
           "anyOf": [
             {

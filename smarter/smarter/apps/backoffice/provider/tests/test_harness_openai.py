@@ -1,12 +1,12 @@
 """
-Test :class:`OpenAICompatibleHarness`.
+Test :class:`SmarterHarness`.
 
-- :meth:`OpenAICompatibleHarness.create_first_completion`: how the first request sets reasoning_effort.
+- :meth:`SmarterHarness.create_first_completion`: how the first request sets reasoning_effort.
   Some reasoning models, such as gpt-6-luna, reject function tools on v1/chat/completions unless
   reasoning_effort is 'none'.
-- :meth:`OpenAICompatibleHarness.harness`: that an error response from the LLM provider is returned
+- :meth:`SmarterHarness.harness`: that an error response from the LLM provider is returned
   with the provider's status and message.
-- :meth:`OpenAICompatibleHarness.handle_plugin_selected`: that a plugin does not change the LLM settings.
+- :meth:`SmarterHarness.handle_plugin_selected`: that a plugin does not change the LLM settings.
 
 The openai client is mocked, so no request leaves the test.
 """
@@ -23,12 +23,14 @@ from smarter.apps.backoffice.llmtool.models import PluginPrompt
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
-    model_warnings,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     completions as module,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
+    model_warnings,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
@@ -43,7 +45,9 @@ from smarter.lib.openai.messages import content_text, user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
+CREATE_PATCH = (
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
+)
 TOOLS = [{"type": "function", "function": {"name": "get_current_weather", "parameters": {}}}]
 UNKNOWN_MODEL = "test-reasoning-model"
 
@@ -98,7 +102,12 @@ class TestCreateFirstCompletion(SmarterTestBase):
     def setUp(self):
         super().setUp()
         # the handler's other state is not needed to send the first request
-        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        self.client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        self.client._base_url = "https://api.example.com/v1/"
+        self.client._api_key = None
+        self.client._provider = None
+        self.client._provider_name = None
         patcher = patch.object(self.client, "append_message")
         self.append_message = patcher.start()
         self.addCleanup(patcher.stop)
@@ -269,7 +278,12 @@ class TestCreateCompletion(SmarterTestBase):
     def setUp(self):
         super().setUp()
         # the handler's other state is not needed to send a request
-        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        self.client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        self.client._base_url = "https://api.example.com/v1/"
+        self.client._api_key = None
+        self.client._provider = None
+        self.client._provider_name = None
         patcher = patch.object(self.client, "append_message")
         self.append_message = patcher.start()
         self.addCleanup(patcher.stop)
@@ -296,7 +310,7 @@ class TestCreateCompletion(SmarterTestBase):
         self.client.model = UNKNOWN_MODEL
         with patch.object(model_quirks, "apply_model_quirks"), patch.object(module, "apply_model_quirks"):
             with patch(CREATE_PATCH, side_effect=rejections) as create:
-                with patch.object(OpenAICompatibleHarness, "learn_from_rejection", return_value=True):
+                with patch.object(SmarterHarness, "learn_from_rejection", return_value=True):
                     with self.assertRaises(openai.BadRequestError):
                         self.client.create_completion(self.kwargs(UNKNOWN_MODEL))
         self.assertEqual(create.call_count, module.MAX_REQUEST_ATTEMPTS)
@@ -405,11 +419,11 @@ class TestHandlerProviderErrors(TestAccountMixin, TestAccountQueuedTasksMixin, T
         cls.llmclient.delete()
         super().tearDownClass()
 
-    def provider(self) -> OpenAICompatibleHarness:
+    def provider(self) -> SmarterHarness:
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAICompatibleHarness(
+        provider = SmarterHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -443,7 +457,12 @@ class TestHandlePluginSelected(SmarterTestBase):
     """Test that a selected plugin does not change the LLMClient's model, temperature or max tokens."""
 
     def test_plugin_does_not_change_llm_settings(self):
-        client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        client._base_url = "https://api.example.com/v1/"
+        client._api_key = None
+        client._provider = None
+        client._provider_name = None
         client.model = "llmclient-model"
         client.temperature = 0.3
         client.max_completion_tokens = 1000
@@ -454,7 +473,7 @@ class TestHandlePluginSelected(SmarterTestBase):
         plugin.plugin_prompt = MagicMock(spec=PluginPrompt, model="plugin-model", temperature=1.0)
         plugin.plugin_prompt.max_completion_tokens = 4096
         plugin.customize_prompt.side_effect = lambda messages: messages
-        with patch.object(OpenAICompatibleHarness, "append_message_plugin_selected"):
+        with patch.object(SmarterHarness, "append_message_plugin_selected"):
             client.handle_plugin_selected(plugin)
         self.assertEqual(client.model, "llmclient-model")
         self.assertEqual(client.temperature, 0.3)
@@ -472,14 +491,19 @@ class TestModelWarnings(SmarterTestBase):
     def setUp(self):
         super().setUp()
         # the handler's other state is not needed to send a request
-        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        self.client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        self.client._base_url = "https://api.example.com/v1/"
+        self.client._api_key = None
+        self.client._provider = None
+        self.client._provider_name = None
         patcher = patch.object(self.client, "append_message")
         self.append_message = patcher.start()
         self.addCleanup(patcher.stop)
         self.prompt = MagicMock()
         self.prompt.llmclient.default_temperature = 0.2
         self.prompt.llmclient.default_reasoning_effort = None
-        patcher = patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=self.prompt)
+        patcher = patch.object(SmarterHarness, "prompt", new_callable=PropertyMock, return_value=self.prompt)
         patcher.start()
         self.addCleanup(patcher.stop)
         patch_model_set(self, "DEFAULT_TEMPERATURE_ONLY_MODELS", {"gpt-6-luna"})

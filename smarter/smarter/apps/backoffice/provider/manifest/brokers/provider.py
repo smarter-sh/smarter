@@ -1,5 +1,14 @@
 # pylint: disable=W0718
-"""Smarter API Provider Manifest handler."""
+"""
+The broker of ``Provider`` manifests: what each cli and api verb does to a Provider.
+
+A Provider is an LLM vendor's api that Smarter sends prompts to (see
+:class:`~smarter.apps.backoffice.provider.models.Provider`). :class:`SAMProviderBroker` translates between its
+manifest and its database row: ``apply`` creates or updates the Provider from the manifest, ``describe`` returns the
+Provider as a manifest that can be applied again, ``get`` lists the Providers that the user may read, and ``delete``
+removes one that nothing depends on. A Provider is ready once it is applied and verified, so ``deploy`` and
+``undeploy`` are not implemented. Every response is journaled.
+"""
 
 import datetime
 from typing import List, Optional, Type
@@ -269,6 +278,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             description=self.provider.description,
             base_url=self.provider.base_url,
             api_key="*****" if self.provider.api_key else None,
+            api=self.provider.api,  # type: ignore[arg-type]
             connectivity_test_path=self.provider.connectivity_test_path,
             logo=self.logo_url,
             website_url=self.provider.website_url,
@@ -452,6 +462,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             description="Leading provider of innovative LLM solutions.",
             base_url="https://api.acme-llm.com",
             api_key="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            api="openai-chat-completions",
             connectivity_test_path="https://api.acme-llm.com/api/v1/ping",
             logo="https://www.acme-llm.com/assets/logo.png",
             website_url="https://www.acme-llm.com",

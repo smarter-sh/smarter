@@ -1,4 +1,11 @@
-"""Internal keys used in the prompt provider."""
+"""
+The names of the keys of the dictionaries that a prompt passes around inside Smarter.
+
+The harness keeps a prompt's requests and responses, and the journal records them, as dictionaries:
+:class:`_InternalKeys` names their keys, e.g. ``request``, ``messages``, ``tools``, ``model``, and the keys of Smarter's
+own fields, which start with ``smarter_``, e.g. which plugin, MCP client, Extension or Vectorsearch a tool belongs
+to. One name for each key keeps every reader and writer of these dictionaries in step.
+"""
 
 SMARTER_SYSTEM_KEY_PREFIX = "smarter_"
 

@@ -88,7 +88,7 @@ def result_text(run: InterviewSession) -> str:
 
     A quiz's says the score and whether it passes, and, if the quiz shows them at the end, each scored answer and the
     right one. Every other mode's thanks the person: see :data:`~smarter.apps.frontoffice.interview.steps.const.CLOSING_TEXTS`, and what
-    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.modes.InterviewModesMixin.result_lines`
+    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.modes.InterviewModesMixin.result_lines`
     adds.
 
     :param run: The run, which is over.

@@ -23,7 +23,7 @@ The tools, each prefixed with :data:`FUNCTION_NAME_PREFIX`:
 - ``checkout``: ends the cart step, once the cart is priced again from the Catalog as it is now and has nothing to
   correct (:func:`smarter.apps.frontoffice.catalog.cart.checkout_errors`). The toolkit then sets :attr:`CartToolkit.checked_out`,
   and the harness answers the step, as if the person had pressed its Check out button, which they may also do:
-  see :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.interviews.InterviewsMixin.end_cart_step`.
+  see :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.interviews.InterviewsMixin.end_cart_step`.
 
 When the step starts, the LLM is told how to take the order with these tools, and whatever the step's
 ``instructions`` add, by :func:`cart_instructions`, a system message that stays in the thread.

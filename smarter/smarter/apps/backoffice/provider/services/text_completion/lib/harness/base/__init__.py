@@ -53,16 +53,11 @@ class SmarterHarnessBase(ProviderValidation, MessageThread, MessageNotes, Provid
       (:mod:`.charges`);
     - the answers to the LLM's tool calls, from whichever toolkit owns the function that it called (:mod:`.tools`).
 
-    A subclass adds what is particular to one provider's API: how the thread becomes a request, how the request is
-    sent, and how the response is read. :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.OpenAICompatibleHarness`
-    is the harness of every provider whose API is OpenAI-compatible.
-
-    .. code-block:: python
-
-        class MyProviderHarness(SmarterHarnessBase):
-            def harness(self, data):
-                # build the request from self.messages, send it, read the answer and its tool calls.
-                ...
+    The rules of a prompt's lifecycle are mixins in this package too: the tools that the LLM is offered
+    (:mod:`.toolkits`), its tool calls (:mod:`.tool_calls`), confirmations, caching, guardrails, the Interview and side
+    by side. :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.SmarterHarness` is built
+    from them, and runs every prompt for every provider. What is particular to one provider's API, how a request is
+    sent and how its errors read, is the Provider's :class:`~.api.ProviderApi` (ADR-045).
     """
 
     def personalization_paused(self) -> bool:

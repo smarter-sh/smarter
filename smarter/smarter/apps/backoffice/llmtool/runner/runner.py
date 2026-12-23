@@ -162,7 +162,7 @@ def labeled_tool_calls(label: ToolCallLabel) -> Generator[None]:
     Label every tool call made inside the ``with`` block, so that the tool worker's log says what it was for.
 
     The chat provider sets it around each tool call that the LLM makes
-    (``OpenAICompatibleChatProvider.process_tool_call()``). A call made without one is logged without it.
+    (``SmarterHarness.process_tool_call()``). A call made without one is logged without it.
 
     :param label: The label, names and ids only.
     """

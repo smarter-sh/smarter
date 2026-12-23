@@ -71,6 +71,7 @@ langchain_openai                        #
 langchain-text-splitters                #
 langchain-core                          # -----------------------------
 openai                                  # OpenAI API
+anthropic                               # Anthropic API, for the Providers that speak its Messages api (ADR-045)
 mcp                                     # Model Context Protocol SDK, for the MCPClient resource
 pinecone                                # Pinecone vector database support
 qdrant-client                           # Qdrant vector database support: self-hosted, and Qdrant Cloud

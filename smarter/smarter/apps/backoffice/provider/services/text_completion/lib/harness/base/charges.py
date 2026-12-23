@@ -1,4 +1,20 @@
-"""The charges for the tokens that a prompt uses."""
+"""
+The charges for the tokens that a prompt uses: who and what pays for each response of the LLM.
+
+Every response of the LLM uses tokens, which the provider bills. Smarter records a charge for them against each
+resource that the prompt used, so that budgets can limit each one and the usage reports can show where the tokens
+went. One response is charged to:
+
+- the resources that answered it, e.g. the Provider and the LLMClient, or a plugin or tool;
+- for a model call's own completion, also the person who is billed (the LLMClient's owner, or in the web console's
+  workbench, the person who is prompting), their account, and the Smarter API key that authenticated the prompt.
+
+A tool's charge, whose tokens are the completion's, goes to the tool's resources only, so that a model call's tokens
+are counted once for the person and the account.
+
+Each charge is a database write, so :meth:`ProviderCharges._create_charge_by_type` queues it for the Celery worker
+(``queue_create_charge``), and the prompt never waits for it.
+"""
 
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.tasks.queue import queue_create_charge

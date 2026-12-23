@@ -4,8 +4,10 @@ from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 from smarter.apps.backoffice.guardrail.services import PipelineDisposition
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
-    OpenAICompatibleHarness,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
+    SmarterHarness,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     toolkits,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
@@ -39,7 +41,7 @@ MEMORIES = VisitorMemories(
 """A visitor with one fact."""
 
 
-def offered(client: OpenAICompatibleHarness) -> list[str]:
+def offered(client: SmarterHarness) -> list[str]:
     """The names of the tools that the harness offers the LLM."""
     names = [tool["function"]["name"] for tool in client.tools or []]
     return names
@@ -50,7 +52,12 @@ class TestHarnessMemories(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        self.client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        self.client._base_url = "https://api.example.com/v1/"
+        self.client._api_key = None
+        self.client._provider = None
+        self.client._provider_name = None
         self.client._messages = [system_message("You are a test."), user_message("I use metric units.")]
         self.client.tools = None
         # the handler sets available_functions to None until it has functions, though it is annotated as a dict.
@@ -59,7 +66,7 @@ class TestHarnessMemories(SmarterTestBase):
         self.client.guardrail_pipeline = None
         self.client.model = "gpt-test"
         self.client._prompt = None
-        paused = patch.object(OpenAICompatibleHarness, "personalization_paused", return_value=False)
+        paused = patch.object(SmarterHarness, "personalization_paused", return_value=False)
         self.paused = paused.start()
         self.addCleanup(paused.stop)
 
@@ -170,14 +177,19 @@ class TestMemoryGuardrails(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
+        self.client = SmarterHarness.__new__(SmarterHarness)
+        # the provider that its api sends requests to.
+        self.client._base_url = "https://api.example.com/v1/"
+        self.client._api_key = None
+        self.client._provider = None
+        self.client._provider_name = None
         self.client.guardrail_pipeline = None
         self.pipeline = MagicMock()
         self.pipeline.llmclient.record_locator = "llmclient-test"
-        patcher = patch.object(OpenAICompatibleHarness, "append_note")
+        patcher = patch.object(SmarterHarness, "append_note")
         self.append_note = patcher.start()
         self.addCleanup(patcher.stop)
-        charged = patch.object(OpenAICompatibleHarness, "charged_guardrail_calls", return_value=nullcontext())
+        charged = patch.object(SmarterHarness, "charged_guardrail_calls", return_value=nullcontext())
         self.charged = charged.start()
         self.addCleanup(charged.stop)
 
