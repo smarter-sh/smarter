@@ -18,6 +18,7 @@ from django.dispatch import receiver
 
 from smarter.common.utils import mask_identifier
 from smarter.lib import logging
+from smarter.lib.celery_conf import worker_starting
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import InfrastructureResource
@@ -413,3 +414,18 @@ def handle_email_failed(sender, service, provider, subject=None, recipients=None
         logged_recipients,
         error,
     )
+
+
+@receiver(worker_starting, dispatch_uid=f"{__name__}.worker_starting")
+def worker_starting_receiver(sender, tasks: list[str], **kwargs) -> None:
+    """
+    Run a Celery worker's startup checks, once, when it starts.
+
+    :param sender: The Celery app's class.
+    :param tasks: The names of the tasks that the worker runs, without Celery's own.
+    :param kwargs: The rest of the signal's arguments.
+    """
+    # pylint: disable=import-outside-toplevel
+    from .startup import run_worker_startup_checks
+
+    run_worker_startup_checks(tasks)

@@ -9,7 +9,6 @@ from celery.signals import worker_init
 from django.apps import apps
 
 from smarter.apps.backoffice.llmtool.tasks.tool_calls import run_tool_call
-from smarter.apps.core.infrastructure.startup import TOOL_WORKER_CHECKS, WORKER_CHECKS
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
 from smarter.common.exceptions import SmarterConfigurationError
@@ -26,8 +25,10 @@ from smarter.lib.celery_conf import (
     keep_only_tool_worker_tasks,
     queue_task_names,
     restrict_worker_tasks,
-    run_worker_startup_checks,
+    send_worker_starting,
     task_packages,
+    worker_starting,
+    worker_task_names,
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -248,28 +249,6 @@ class TestQueueTasks(SmarterTestBase):
         self.assertIn(OTHER_TASK, queue_task_names(APP, [smarter_settings.app_infrastructure_tasks_celery_task_queue]))
         self.assertIn(OPERATIONAL_TASK, queue_task_names(APP, [smarter_settings.app_llmclient_tasks_celery_task_queue]))
 
-    def test_startup_checks(self):
-        """A worker runs the workers' startup checks; the tool worker its own, then sums them up."""
-        with (
-            mock.patch("smarter.apps.core.infrastructure.startup.run_startup_checks") as run,
-            mock.patch("smarter.apps.core.infrastructure.startup.log_tool_worker_readiness") as readiness,
-        ):
-            run_worker_startup_checks()
-            run.assert_called_once_with(WORKER_CHECKS)
-            readiness.assert_not_called()
-            run.reset_mock()
-            run.return_value = {"check_tool_worker_isolation": True, "check_tool_worker_redis": True}
-            with in_the_tool_worker():
-                run_worker_startup_checks()
-            run.assert_called_once_with(TOOL_WORKER_CHECKS)
-            readiness.assert_called_once()
-            results, tasks, queue = readiness.call_args.args
-            self.assertEqual(results, run.return_value)
-            self.assertIn(TOOL_WORKER_TASKS[0], tasks)
-            for name in tasks:
-                self.assertFalse(name.startswith("celery."), name)
-            self.assertEqual(queue, "tools_celery_task_queue")
-
     def test_task_packages(self):
         """The tool worker discovers only llmtool's tasks; the other workers every installed app's."""
         installed = [config.name for config in apps.get_app_configs()]
@@ -303,7 +282,7 @@ class TestFreezeImportedObjects(SmarterTestBase):
         for _key, receiver in worker_init.receivers:
             receivers.append(receiver)
         self.assertIs(receivers[-1], freeze_imported_objects)
-        self.assertIn(run_worker_startup_checks, receivers)
+        self.assertLess(receivers.index(restrict_worker_tasks), receivers.index(send_worker_starting))
 
 
 class TestPrefetch(SmarterTestBase):
@@ -338,3 +317,27 @@ class TestToolWorkerQueue(SmarterTestBase):
         configure_tool_worker(app)
         self.assertIsNone(app.conf.task_queues)
         self.assertTrue(app.conf.worker_enable_remote_control)
+
+
+class TestWorkerStarting(SmarterTestBase):
+    """A worker sends worker_starting once it has its own tasks, so that the apps can check what it depends on."""
+
+    def test_task_names(self):
+        """The registry's task names, in order, without Celery's own."""
+        names = worker_task_names(APP)
+        self.assertIn(run_tool_call.name, names)
+        self.assertEqual(names, sorted(names))
+        for name in names:
+            self.assertFalse(name.startswith(CELERY_BUILTIN_TASK_PREFIX), name)
+
+    def test_sends_the_tasks(self):
+        """The signal carries the worker's task names."""
+        received = []
+
+        def receiver(sender, tasks, **kwargs):
+            received.append(tasks)
+
+        worker_starting.connect(receiver, weak=False, dispatch_uid="test_sends_the_tasks")
+        self.addCleanup(worker_starting.disconnect, dispatch_uid="test_sends_the_tasks")
+        send_worker_starting(sender=None)
+        self.assertEqual(received, [worker_task_names(APP)])

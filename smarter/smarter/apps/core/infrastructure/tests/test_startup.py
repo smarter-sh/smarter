@@ -48,6 +48,7 @@ from smarter.apps.core.infrastructure.startup import (
     log_tool_worker_readiness,
     redis_client,
     run_startup_checks,
+    run_worker_startup_checks,
     tool_worker_forbidden_targets,
     tool_worker_redis_breaches,
     tool_worker_redis_probes,
@@ -59,6 +60,7 @@ from smarter.common.conf.settings.cache import (
 )
 from smarter.common.utils.redis_url import redis_server_url
 from smarter.lib import json
+from smarter.lib.celery_conf import worker_starting
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 MODULE = "smarter.apps.core.infrastructure.startup"
@@ -992,3 +994,36 @@ class TestExtensionWorkerRedisAcl(SmarterTestBase):
         self.assertEqual(self.extensions.get(key), b"result")
         archive = f"{settings.CACHE_KEY_PREFIX}:1:smarter:extension:archive:test-{self.suffix}"
         self.assertIsNone(self.extensions_cache.get(archive))
+
+
+class TestRunWorkerStartupChecks(SmarterTestBase):
+    """A worker runs the workers' startup checks; the tool worker its own, then sums them up."""
+
+    def test_worker(self):
+        """A worker with a database checks its database, cache and Kubernetes cluster."""
+        with (
+            patch("smarter.apps.core.infrastructure.startup.run_startup_checks", return_value={}) as run,
+            patch("smarter.apps.core.infrastructure.startup.log_tool_worker_readiness") as readiness,
+        ):
+            run_worker_startup_checks(["a.task"])
+        run.assert_called_once_with(WORKER_CHECKS)
+        readiness.assert_not_called()
+
+    def test_tool_worker(self):
+        """The tool worker checks its isolation and its Redis user, then logs one line with its tasks."""
+        results = {"check_tool_worker_isolation": True, "check_tool_worker_redis": True}
+        with (
+            patch.object(Settings, "database_unavailable", new_callable=PropertyMock, return_value=True, create=True),
+            patch("smarter.apps.core.infrastructure.startup.run_startup_checks", return_value=results) as run,
+            patch("smarter.apps.core.infrastructure.startup.log_tool_worker_readiness") as readiness,
+        ):
+            returned = run_worker_startup_checks(["a.task"])
+        run.assert_called_once_with(TOOL_WORKER_CHECKS)
+        readiness.assert_called_once_with(results, ["a.task"], smarter_settings.tool_worker_queue)
+        self.assertEqual(returned, results)
+
+    def test_connected_to_worker_starting(self):
+        """The infrastructure app's receiver runs the checks when a worker sends worker_starting."""
+        with patch("smarter.apps.core.infrastructure.startup.run_worker_startup_checks") as checks:
+            worker_starting.send(sender=None, tasks=["a.task"])
+        checks.assert_called_once_with(["a.task"])

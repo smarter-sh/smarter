@@ -13,8 +13,8 @@ when the tool worker can reach what it must not.
 :func:`run_startup_checks` runs one of the lists below, once per server, and never raises, so
 that no check can keep a server from starting. It is called from :mod:`smarter.asgi`, in the
 first of uvicorn's workers, with :data:`WEB_SERVER_CHECKS`, and from each Celery worker's main
-process, through Celery's ``worker_init`` signal (:mod:`smarter.lib.celery_conf`), with
-:data:`WORKER_CHECKS`, or :data:`TOOL_WORKER_CHECKS` in the tool worker. Celery Beat,
+process, through :data:`smarter.lib.celery_conf.worker_starting`, which this app's receivers connect to
+:func:`run_worker_startup_checks`, with :data:`WORKER_CHECKS`, or :data:`TOOL_WORKER_CHECKS` in the tool worker. Celery Beat,
 ``manage.py`` commands, the Docker build and the unit tests don't check: an ``AppConfig.ready()``
 would run the checks in all of them.
 """
@@ -677,6 +677,27 @@ def run_startup_checks(checks: Sequence[StartupCheck]) -> dict[str, bool]:
     return results
 
 
+def run_worker_startup_checks(tasks: Sequence[str]) -> dict[str, bool]:
+    """
+    Check what a Celery worker depends on, once, when it starts.
+
+    Every worker but the tool worker checks its database, cache and Kubernetes cluster
+    (:data:`WORKER_CHECKS`). The tool worker (``smarter_settings.database_unavailable``) checks its isolation (ADR-038)
+    and its Redis user (ADR-030), then logs one line that sums them up, with the tasks that it runs.
+    :func:`smarter.lib.celery_conf.restrict_worker_tasks` has already left only its own in the registry. The receiver
+    of :data:`smarter.lib.celery_conf.worker_starting` calls it.
+
+    :param tasks: The names of the tasks that the worker runs, without Celery's own.
+    :returns: Whether each check passed, by its name, as :func:`run_startup_checks` returns them.
+    """
+    if not smarter_settings.database_unavailable:
+        results = run_startup_checks(WORKER_CHECKS)
+        return results
+    results = run_startup_checks(TOOL_WORKER_CHECKS)
+    log_tool_worker_readiness(results, tasks, smarter_settings.tool_worker_queue)
+    return results
+
+
 __all__ = [
     "TOOL_WORKER_CHECKS",
     "WEB_SERVER_CHECKS",
@@ -694,6 +715,7 @@ __all__ = [
     "kubernetes_problem",
     "log_tool_worker_readiness",
     "run_startup_checks",
+    "run_worker_startup_checks",
     "redis_client",
     "tool_worker_name",
     "tool_worker_forbidden_targets",

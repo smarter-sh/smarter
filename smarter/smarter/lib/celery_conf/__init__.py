@@ -14,6 +14,7 @@ from collections.abc import Sequence
 
 from celery import Celery
 from celery.signals import worker_init, worker_process_init
+from django.dispatch import Signal
 
 APP = Celery("smarter")
 """The Celery app that the Smarter workers and Celery Beat run."""
@@ -364,41 +365,47 @@ def restrict_worker_tasks(**kwargs) -> None:
 worker_init.connect(restrict_worker_tasks, weak=False)
 
 
-def run_worker_startup_checks(**kwargs) -> None:
-    """
-    Check, when a worker starts, what it depends on, the way the settings check AWS.
+worker_starting = Signal()
+"""
+Sent once when a Celery worker starts, so that the apps can check what the worker depends on.
 
-    Connected to ``worker_init``, so that the checks run once, in the worker's main process, before its
-    pool's processes fork. The tool worker (``smarter_settings.database_unavailable``) checks its isolation
-    (ADR-038) and its Redis user (ADR-030), then logs one line that sums them up, with the tasks it runs:
-    :func:`restrict_worker_tasks`, connected before this, has already left only its own in the
-    registry. Every other worker checks its database, cache and Kubernetes cluster. See
-    :mod:`smarter.apps.core.infrastructure.startup`.
+It is sent by :func:`send_worker_starting`, in the worker's main process, after :func:`restrict_worker_tasks` has left
+only the worker's own tasks in the registry, and before :func:`freeze_imported_objects`, so that what its receivers
+import is frozen too. A receiver gets ``tasks``, the names of the tasks that the worker runs, without Celery's own.
+Connect a receiver in an ``AppConfig.ready()``: Celery sets Django up, and so readies every app, before it sends
+``worker_init``. The infrastructure app runs its startup checks this way
+(:func:`smarter.apps.core.infrastructure.startup.run_worker_startup_checks`).
+"""
+
+
+def worker_task_names(app: Celery) -> list[str]:
+    """
+    Return the names of the tasks in an app's registry, without Celery's own, in order.
+
+    :param app: The Celery app.
+    :returns: The task names.
+    """
+    retval = []
+    for name in sorted(app.tasks.keys()):
+        if not name.startswith(CELERY_BUILTIN_TASK_PREFIX):
+            retval.append(name)
+    return retval
+
+
+def send_worker_starting(**kwargs) -> None:
+    """
+    Send :data:`worker_starting`, with the names of the tasks that the worker runs.
+
+    Connected to ``worker_init`` after :func:`restrict_worker_tasks` and before :func:`freeze_imported_objects`.
 
     :param kwargs: The signal's arguments, unused.
     :returns: None
     """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.core.infrastructure.startup import (
-        TOOL_WORKER_CHECKS,
-        WORKER_CHECKS,
-        log_tool_worker_readiness,
-        run_startup_checks,
-    )
-    from smarter.common.conf import smarter_settings
-
-    if not smarter_settings.database_unavailable:
-        run_startup_checks(WORKER_CHECKS)
-        return
-    results = run_startup_checks(TOOL_WORKER_CHECKS)
-    tasks = []
-    for name in sorted(APP.tasks.keys()):
-        if not name.startswith(CELERY_BUILTIN_TASK_PREFIX):
-            tasks.append(name)
-    log_tool_worker_readiness(results, tasks, smarter_settings.tool_worker_queue)
+    tasks = worker_task_names(APP)
+    worker_starting.send(sender=APP.__class__, tasks=tasks)
 
 
-worker_init.connect(run_worker_startup_checks, weak=False)
+worker_init.connect(send_worker_starting, weak=False)
 
 
 def freeze_imported_objects(**kwargs) -> int:
@@ -413,7 +420,7 @@ def freeze_imported_objects(**kwargs) -> int:
     as before.
 
     It collects first, so that the garbage of the imports isn't kept forever. Connected to ``worker_init`` last, after
-    :func:`restrict_worker_tasks` and :func:`run_worker_startup_checks`, whose imports it freezes too. A worker whose
+    :func:`restrict_worker_tasks` and :func:`send_worker_starting`, whose receivers' imports it freezes too. A worker whose
     pool doesn't fork, e.g. a thread pool, is no worse off: its collections skip the frozen objects.
 
     :param kwargs: The signal's arguments, unused.
