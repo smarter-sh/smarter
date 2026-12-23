@@ -31,7 +31,7 @@ class IntegrationSettings(BaseModel):
     The platform's key for Account Manager's subscription status api.
 
     A multitenant platform asks Account Manager, when a user signs in, whether the user has an
-    active subscription (see :py:mod:`smarter.lib.social_core.backends.multitenant`). The key
+    active subscription (see :py:mod:`smarter.apps.core.account.auth.multitenant`). The key
     identifies the platform to Account Manager, which issues one per platform with its
     ``create_platform_api_key`` management command. It is sent only to Account Manager, as
     ``Authorization: Platform <key>``.

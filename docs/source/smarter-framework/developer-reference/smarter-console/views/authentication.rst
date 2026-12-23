@@ -8,4 +8,5 @@ Dashboard Authentication Views
 
    authentication/data_export
    authentication/login_audit
+   authentication/multitenant
    authentication/profile_image

@@ -40,7 +40,7 @@ class HelpdeskTestBase(OperationsTestBase):
     def setUp(self):
         super().setUp()
         # a hosted platform checks the subscription with the Account Manager: never call it from a test.
-        verify = mock.patch("smarter.lib.social_core.backends.multitenant.verify_payment_status", return_value=True)
+        verify = mock.patch("smarter.apps.core.account.auth.multitenant.verify_payment_status", return_value=True)
         self.verify_payment_status = verify.start()
         self.addCleanup(verify.stop)
         self.social_user = User.objects.create(username="test_helpdesk_social", email=SOCIAL_EMAIL)

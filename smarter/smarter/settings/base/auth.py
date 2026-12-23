@@ -19,7 +19,7 @@ Google's and GitHub's, and Django's model backend. Smarter additionally implemen
 key-based REST API authentication backend.
 
 A deployment overrides them with ``DJANGO_AUTHENTICATION_BACKENDS``, comma-separated, e.g. the
-multitenant backends in ``smarter.lib.social_core.backends.multitenant`` (see
+multitenant backends in ``smarter.apps.core.account.auth.multitenant`` (see
 :mod:`smarter.settings.utils.overrides`).
 
 See:

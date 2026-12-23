@@ -694,7 +694,7 @@ msgstr "LLMClient"
 msgid "Platform Admin"
 msgstr "Administración de la plataforma"
 
-#: smarter/lib/social_core/backends/multitenant.py
+#: smarter/apps/core/account/auth/multitenant.py
 msgid "Your subscription is not active. Please check your payment status."
 msgstr "Tu suscripción no está activa. Revisa el estado de tu pago."
 

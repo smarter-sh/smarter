@@ -21,13 +21,13 @@ logger = logging.getSmarterLogger(
 
 GOOGLE_OAUTH_BACKENDS = [
     "social_core.backends.google.GoogleOAuth2",
-    "smarter.lib.social_core.backends.multitenant.GoogleOAuth2Multitenant",
+    "smarter.apps.core.account.auth.multitenant.GoogleOAuth2Multitenant",
 ]
 """The authentication backends that sign in with Google."""
 
 GITHUB_OAUTH_BACKENDS = [
     "social_core.backends.github.GithubOAuth2",
-    "smarter.lib.social_core.backends.multitenant.GithubOAuth2Multitenant",
+    "smarter.apps.core.account.auth.multitenant.GithubOAuth2Multitenant",
 ]
 """The authentication backends that sign in with GitHub."""
 

@@ -58,7 +58,7 @@ are:
    ]
 
 A deployment can replace them with ``DJANGO_AUTHENTICATION_BACKENDS``, e.g. with the multitenant
-backends in ``smarter.lib.social_core.backends.multitenant`` (see :doc:`../../overrides`). Passwords must
+backends in ``smarter.apps.core.account.auth.multitenant`` (see :doc:`../../overrides`). Passwords must
 pass Django's four validators: similarity to the user's attributes, minimum length, common
 passwords, and all-numeric. See :doc:`../accounts-and-access/user-management`.
 

@@ -1,5 +1,5 @@
 """
-Test :mod:`smarter.lib.social_core.backends.multitenant`.
+Test :mod:`smarter.apps.core.account.auth.multitenant`.
 
 The subscription status api is never called: requests.get is mocked.
 """
@@ -16,9 +16,7 @@ from requests.exceptions import (
     TooManyRedirects,
 )
 
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.common.const import SmarterEnvironments
-from smarter.lib.social_core.backends.multitenant import (
+from smarter.apps.core.account.auth.multitenant import (
     INACTIVE_ACCOUNT_REDIRECT_URL,
     DjangoModelBackendMultitenant,
     GithubOAuth2Multitenant,
@@ -28,8 +26,12 @@ from smarter.lib.social_core.backends.multitenant import (
     subscription_status_headers,
     verify_payment_status,
 )
+from smarter.common.const import SmarterEnvironments
+from smarter.lib.unittest.narrowing import http_response
 
-MODULE = "smarter.lib.social_core.backends.multitenant"
+from .mixins import TestAccountMixin
+
+MODULE = "smarter.apps.core.account.auth.multitenant"
 
 
 def verify(username: str, email=None) -> bool:
@@ -195,7 +197,10 @@ class TestMultitenantBackends(TestAccountMixin):
                         patch(f"{MODULE}.smarter_settings", MagicMock(environment=SmarterEnvironments.PROD)),
                     ):
                         self.assertIsNone(backend.get_user_details({}))
-                    self.assertEqual(backend.strategy.request.session["account_status"], "inactive")
+                    # the backend's strategy is the MagicMock that backend() made; python-social-auth types it as a
+                    # BaseStrategy, which declares no request.
+                    strategy: MagicMock = backend.strategy  # type: ignore[assignment]
+                    self.assertEqual(strategy.request.session["account_status"], "inactive")
                 with patch(parent, return_value=None):
                     self.assertIsNone(backend.get_user_details({}))
                 with patch(parent, return_value="not a dict"):
@@ -240,6 +245,7 @@ class TestMultitenantBackends(TestAccountMixin):
             patch(f"{MODULE}.verify_payment_status", return_value=False),
             patch(f"{MODULE}.messages"),
         ):
-            response = DjangoModelBackendMultitenant().authenticate(request, username="u", password="p")
+            # authenticate() is typed to return a user, but it returns the redirect for an inactive subscription.
+            response = http_response(DjangoModelBackendMultitenant().authenticate(request, username="u", password="p"))
         self.assertEqual(response.status_code, HTTPStatus.FOUND)
         self.assertEqual(response["Location"], "/account/inactive/")

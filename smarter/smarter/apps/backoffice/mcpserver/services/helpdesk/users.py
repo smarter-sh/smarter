@@ -65,7 +65,7 @@ MAX_SIGN_IN_LINES = 500
 REASON = re.compile(r"reason=(?P<reason>[a-z_]+)")
 """The reason of a failed sign-in, in the line that :func:`~smarter.apps.core.account.auth.login_audit.log_login_failure` writes."""
 
-MULTITENANT_BACKEND = "smarter.lib.social_core.backends.multitenant.DjangoModelBackendMultitenant"
+MULTITENANT_BACKEND = "smarter.apps.core.account.auth.multitenant.DjangoModelBackendMultitenant"
 """The sign-in backend of a hosted platform, which also requires an active subscription."""
 
 
@@ -217,7 +217,7 @@ def subscription_active(user: User) -> Optional[bool]:
     if MULTITENANT_BACKEND not in settings.AUTHENTICATION_BACKENDS:
         return None
     # pylint: disable=import-outside-toplevel
-    from smarter.lib.social_core.backends.multitenant import (
+    from smarter.apps.core.account.auth.multitenant import (
         email_or_none,
         verify_payment_status,
     )
