@@ -68,14 +68,15 @@ class TestApprovalDecisions(ApprovalsTestBase):
         self.assertEqual(entries[0].args[0]["command"], SmarterJournalCliCommands.REJECT.value)
 
     def test_a_prompt_that_fails_marks_the_request_failed(self):
-        """A prompt that can't finish marks the request failed, with the error's class only, and forgets its context."""
+        """A prompt that can't finish marks the request failed, keeps the approver's note as written, and forgets its context."""
         approval = self.pending_approval(run_context={"end_user_key": "k"})
         with mock.patch.object(decisions, "finish_prompt", side_effect=ValueError("details")):
-            self.assertTrue(decisions.decide(approval.pk, ToolCallApproval.Status.APPROVED, self.admin_user.pk))
+            self.assertTrue(
+                decisions.decide(approval.pk, ToolCallApproval.Status.APPROVED, self.admin_user.pk, "Go ahead.")
+            )
         approval.refresh_from_db()
         self.assertEqual(approval.status, ToolCallApproval.Status.FAILED)
-        self.assertIn("ValueError", approval.reason)
-        self.assertNotIn("details", approval.reason)
+        self.assertEqual(approval.reason, "Go ahead.")
         self.assertIsNone(approval.run_context)
 
     def test_finish_prompt_runs_inside_the_decision(self):

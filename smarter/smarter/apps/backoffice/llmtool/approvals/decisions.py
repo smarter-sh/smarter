@@ -181,16 +181,16 @@ def forget_run_context(approval: ToolCallApproval) -> None:
     approval.save(update_fields=["run_context", "end_user_id", "updated_at"])
 
 
-def mark_failed(approval: ToolCallApproval, error: Exception) -> None:
+def mark_failed(approval: ToolCallApproval) -> None:
     """
-    Record that a request's prompt failed to finish: its status is ``failed``, and its reason the error's class.
+    Record that a request's prompt failed to finish: its status is ``failed``.
+
+    The approver's note stays as they wrote it. The error is in the log, by its class.
 
     :param approval: The request.
-    :param error: What the prompt raised. Its message isn't kept: it may quote the LLM provider.
     """
     approval.status = ToolCallApproval.Status.FAILED
-    approval.reason = f"{approval.reason} ({type(error).__name__})".strip()
-    approval.save(update_fields=["status", "reason", "updated_at"])
+    approval.save(update_fields=["status", "updated_at"])
 
 
 def decide(approval_id: int, status: str, decided_by_id: Optional[int] = None, reason: str = "") -> bool:
@@ -220,7 +220,7 @@ def decide(approval_id: int, status: str, decided_by_id: Optional[int] = None, r
             approval.pk,
             type(e).__name__,
         )
-        mark_failed(approval, e)
+        mark_failed(approval)
         return True
     finally:
         forget_run_context(approval)
