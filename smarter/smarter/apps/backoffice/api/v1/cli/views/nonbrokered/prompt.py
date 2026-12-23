@@ -18,7 +18,6 @@ from openai.types.chat import (
 from pydantic import ValidationError
 from rest_framework.request import Request
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.backoffice.prompt.contract.const import CHAT_CONTRACT_V1
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiMessage,
@@ -45,6 +44,7 @@ from smarter.apps.frontoffice.llmclient.api.v1.views.default import (
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json, logging
 from smarter.lib.django import waffle

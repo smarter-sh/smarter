@@ -8,7 +8,7 @@ from typing import Optional, Union
 
 from cache_results import lazy_cache
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import AnonymousUser, User
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.http.response import HttpResponseBase
 from django.shortcuts import redirect, render
@@ -18,7 +18,6 @@ from django.utils.html import strip_spaces_between_tags
 from django.views import View
 from django.views.decorators.cache import cache_control, cache_page, never_cache
 
-from smarter.apps.core.account.models import User
 from smarter.apps.core.platform.api.throttling import throttle_wait
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging

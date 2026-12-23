@@ -8,12 +8,12 @@ from django.dispatch import receiver
 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.signals import plugin_deleting
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.signals import (
     custom_domain_verification_status_changed,
     custom_domain_verified,
 )
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
 from smarter.lib.django.listview import (

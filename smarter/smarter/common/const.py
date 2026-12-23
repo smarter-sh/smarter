@@ -20,6 +20,13 @@ SMARTER_ADMIN_ACCOUNT_NAME = "smarter_admin_account"
 SMARTER_API_SUBDOMAIN = "api"
 
 
+SMARTER_CHAT_SESSION_KEY_NAME = "session_key"
+"""
+The name of a chat's session key: a Prompt's field, the chat api's parameter, and the browser cookie.
+
+The web console and Smarter Chat have the same name in their own constants, which must stay in sync.
+"""
+
 # This is a custom attribute that can be added to the request
 # to indicate that the request is an internal API request. This
 # is used to bypass DRF authentication and permission checks in the API views.

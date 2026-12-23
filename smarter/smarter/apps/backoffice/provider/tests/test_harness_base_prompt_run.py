@@ -3,7 +3,6 @@
 import secrets
 import uuid
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.backoffice.prompt.models import Prompt, PromptMessage
 from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.models import Provider
@@ -13,6 +12,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.frontoffice.llmclient.models import LLMClient
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.messages import user_message
 

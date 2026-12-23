@@ -41,7 +41,6 @@ Exception
     Any exception during task execution will trigger a retry according to Celery settings.
 """
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.frontoffice.llmclient.const import TASK_NAME_PREFIX
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientRequests
 from smarter.apps.frontoffice.llmclient.signals import (
@@ -49,6 +48,7 @@ from smarter.apps.frontoffice.llmclient.signals import (
     pre_create_llmclient_request,
 )
 from smarter.common.conf import smarter_settings
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType

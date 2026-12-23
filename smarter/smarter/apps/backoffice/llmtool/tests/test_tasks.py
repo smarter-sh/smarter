@@ -12,7 +12,7 @@ from smarter.apps.backoffice.llmtool.tasks.plugins import (
     create_plugin_charge,
     create_plugin_selector_history,
 )
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import logging
 from smarter.lib.typing import SmarterDictType
 

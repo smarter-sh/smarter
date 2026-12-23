@@ -6,12 +6,12 @@ import typing
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.backoffice.prompt.manifest.models.prompt.const import MANIFEST_KIND
 from smarter.apps.backoffice.prompt.manifest.models.prompt.model import SAMPrompt
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import logging
 from smarter.lib.django import waffle

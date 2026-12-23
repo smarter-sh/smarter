@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING, Optional
 from cache_results import lazy_cache as cache
 from django.views.decorators.csrf import csrf_exempt
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.backoffice.prompt.views.detailviews import PromptConfigView
 from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 

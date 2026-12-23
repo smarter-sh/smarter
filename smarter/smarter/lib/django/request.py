@@ -31,13 +31,15 @@ from django.http.request import RawPostDataException
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request as RestFrameworkRequest
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.core.account.caching import get_cached_admin_user_for_account
 from smarter.apps.core.account.mixins import AccountMixin, UserType
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.utils import account_number_from_url
 from smarter.common.conf import smarter_settings
-from smarter.common.const import SMARTER_IS_INTERNAL_API_REQUEST
+from smarter.common.const import (
+    SMARTER_CHAT_SESSION_KEY_NAME,
+    SMARTER_IS_INTERNAL_API_REQUEST,
+)
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.helpers.url_helpers import session_key_from_url
 from smarter.common.utils import (

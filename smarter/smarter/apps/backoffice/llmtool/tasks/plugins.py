@@ -14,10 +14,10 @@ from smarter.apps.backoffice.llmtool.const import TASK_NAME_PREFIX
 from smarter.apps.backoffice.llmtool.manifest.controller import PluginController
 from smarter.apps.backoffice.llmtool.models import PluginMeta, PluginSelectorHistory
 from smarter.apps.backoffice.llmtool.plugin.base import SmarterPluginError
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.core.account.caching import get_cached_user_for_user_id
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.common.conf import smarter_settings
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType, required

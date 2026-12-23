@@ -7,7 +7,6 @@ the broker methods that those commands don't reach.
 
 import os
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.backoffice.prompt.manifest.brokers.prompt import (
     PromptSerializer,
     SAMPromptBroker,
@@ -16,6 +15,7 @@ from smarter.apps.backoffice.prompt.manifest.brokers.prompt import (
 from smarter.apps.backoffice.prompt.manifest.models.prompt.model import SAMPrompt
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.frontoffice.llmclient.models import LLMClient
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import json
 from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,

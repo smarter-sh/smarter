@@ -19,7 +19,6 @@ from typing import Optional
 
 from smarter_types.messages import SmarterThreadMessage
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.thread import load_thread, save_changes
 from smarter.apps.backoffice.provider.models import (
@@ -29,6 +28,7 @@ from smarter.apps.backoffice.provider.models import (
 from smarter.apps.core.account.mixins import AccountMixin
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
@@ -69,7 +69,7 @@ class PromptRunState(AccountMixin):
         :param kwargs: Passed on to :class:`~smarter.apps.core.account.mixins.AccountMixin`. These keys are read
             here:
 
-            - ``session_key`` (:data:`~smarter.apps.backoffice.prompt.const.SMARTER_CHAT_SESSION_KEY_NAME`): the chat
+            - ``session_key`` (:data:`~smarter.common.const.SMARTER_CHAT_SESSION_KEY_NAME`): the chat
               session to run, found by its key.
             - ``prompt``: the chat session to run, when no session key is given.
             - ``provider_name`` and ``provider``: the Provider that answers the prompt, or its name.

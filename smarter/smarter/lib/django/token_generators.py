@@ -3,6 +3,7 @@
 from typing import Union
 from urllib.parse import urlparse
 
+from django.contrib.auth.models import User
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.contrib.sites.shortcuts import get_current_site
 from django.http import HttpRequest
@@ -14,7 +15,6 @@ from django.utils.http import (
 )
 from rest_framework.request import Request
 
-from smarter.apps.core.account.models import User
 from smarter.common.exceptions import SmarterException
 
 from .shortcuts import reverse

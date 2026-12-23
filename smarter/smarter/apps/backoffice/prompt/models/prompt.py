@@ -3,13 +3,13 @@
 from cache_results import cache_results
 from django.db import models
 
-from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.core.account.models import (
     MetaDataWithOwnershipModel,
     MetaDataWithOwnershipModelManager,
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
