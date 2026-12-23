@@ -1,6 +1,6 @@
-"""Test :mod:`smarter.lib.reports.engine.resources`: the resources that record locators name."""
+"""Test :mod:`smarter.apps.core.account.reports.engine.resources`: the resources that record locators name."""
 
-from smarter.lib.reports.engine.resources import (
+from smarter.apps.core.account.reports.engine.resources import (
     kind_of,
     locator_models,
     resolve_resources,

@@ -56,6 +56,7 @@ from smarter.apps.backoffice.guardrail.services.visibility import (
 )
 from smarter.apps.backoffice.guardrail.tasks import EVENT_RETENTION_DAYS
 from smarter.apps.core.account.models import User, UserProfile
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.lib.reports.periods import (
     TRUNCATE,
     UsageQueryError,
@@ -66,7 +67,6 @@ from smarter.lib.reports.periods import (
     today_utc,
 )
 from smarter.lib.reports.remainder import UNATTRIBUTED
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 FAILED = Q(error__gt="")

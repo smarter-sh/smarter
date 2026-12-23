@@ -10,7 +10,7 @@ An account's usage is its own charges (:data:`~smarter.apps.core.account.reports
 that any of its users made, aggregated or not, as its budgets read it. Its last activity is the later of its last
 charge, at any time, and its users' last sign-in.
 
-Who sees which accounts is :func:`~smarter.lib.reports.scope.usage_scope`'s decision: a superuser every account, an
+Who sees which accounts is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: a superuser every account, an
 account's administrator their account. Anyone else sees none: an account's usage is every one of its users'.
 """
 
@@ -39,6 +39,7 @@ from smarter.apps.core.account.models.charge import (
     get_last_charged,
     get_lifetime_actuals,
 )
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.apps.core.account.reports.users import (
     add_actuals,
     owned_resource_models,
@@ -56,7 +57,6 @@ from smarter.lib.reports.periods import (
     report_range,
     today_utc,
 )
-from smarter.lib.reports.scope import usage_scope
 
 
 def month_range(month: Optional[str], today: date) -> tuple[date, date]:

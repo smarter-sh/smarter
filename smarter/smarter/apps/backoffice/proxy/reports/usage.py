@@ -20,7 +20,7 @@ A superuser's report, unfiltered, counts the tokens and cost of every charge tha
 requests, which the journal keeps for ``smarter_settings.platform_journal_retention_months``.
 
 A user sees the requests of their own account only, unless they are a superuser, and only their own requests,
-unless they administer the account (:func:`~smarter.lib.reports.scope.usage_scope`). Built-in Proxies are shared
+unless they administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Built-in Proxies are shared
 with every account, so no account ever sees another account's users. Periods are in UTC, and a week starts on
 Monday: :mod:`smarter.lib.reports.periods`, which the Provider's reports share.
 """
@@ -60,13 +60,7 @@ from smarter.apps.core.account.reports.charges import (
     totals_of,
     visible_charges,
 )
-from smarter.apps.core.journal.enum import (
-    SmarterJournalCliCommands,
-    SmarterJournalThings,
-)
-from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.reports.contract import Granularity
-from smarter.lib.reports.entries import (
+from smarter.apps.core.account.reports.entries import (
     ERROR_STATUS,
     entries_of_api_key,
     entries_of_user,
@@ -76,6 +70,13 @@ from smarter.lib.reports.entries import (
     first_profiles,
     visible_entries,
 )
+from smarter.apps.core.account.reports.scope import usage_scope
+from smarter.apps.core.journal.enum import (
+    SmarterJournalCliCommands,
+    SmarterJournalThings,
+)
+from smarter.apps.core.journal.models import SAMJournal
+from smarter.lib.reports.contract import Granularity
 from smarter.lib.reports.periods import (
     TRUNCATE,
     UsageQueryError,
@@ -88,7 +89,6 @@ from smarter.lib.reports.periods import (
     today_utc,
 )
 from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 ProxyUsageQueryError = UsageQueryError
@@ -403,7 +403,7 @@ def report_accounts(
     Each account's usage, the costliest first.
 
     A request's account is its Smarter API key's, or its user's for a request without one
-    (:func:`~smarter.lib.reports.entries.entry_account_counts`). The usage of no account, or a deleted one,
+    (:func:`~smarter.apps.core.account.reports.entries.entry_account_counts`). The usage of no account, or a deleted one,
     the tokens of unjournaled requests, and the part of the totals that no account can be named for are one entry,
     with a null account id, no account number and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
 

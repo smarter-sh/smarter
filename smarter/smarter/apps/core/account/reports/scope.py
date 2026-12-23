@@ -1,8 +1,7 @@
 """Whose records a user may see in a usage report: everyone's, their account's, or their own."""
 
 from smarter.apps.core.account.models import UserProfile, user_administers_account
-
-from .contract import UsageScope
+from smarter.lib.reports.contract import UsageScope
 
 
 def usage_scope(user_profile: UserProfile) -> UsageScope:

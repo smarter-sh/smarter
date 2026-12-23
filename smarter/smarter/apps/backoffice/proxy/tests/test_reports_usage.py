@@ -15,6 +15,7 @@ from smarter.apps.backoffice.proxy.reports.usage import (
 )
 from smarter.apps.backoffice.proxy.services import Usage
 from smarter.apps.core.account.models import Charge, UserProfile
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.apps.core.account.tests.factories import (
     factory_account_teardown,
     mortal_user_factory,
@@ -31,7 +32,6 @@ from smarter.apps.core.journal.tasks.entries import (
 )
 from smarter.lib.reports.contract import NO_API_KEY
 from smarter.lib.reports.remainder import UNATTRIBUTED
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.reports.tests.footing import assert_foots
 
 from .base_classes import ProxyTestBase, create_charges, create_request, delete_requests

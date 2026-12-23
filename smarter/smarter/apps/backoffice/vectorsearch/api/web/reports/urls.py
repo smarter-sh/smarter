@@ -1,7 +1,7 @@
 """
 URL configuration for the usage reports of a Vectorsearch in the web console's api.
 
-These are mounted at ``/api/web/vectorsearch/reports/``. See :mod:`smarter.lib.reports.engine.views` for their query strings and answers.
+These are mounted at ``/api/web/vectorsearch/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
 
 - ``summary/``: the usage of every one of the Vectorsearches that the user may read.
 - ``usage/<vectorsearch_id>/``: the usage report of a Vectorsearch.

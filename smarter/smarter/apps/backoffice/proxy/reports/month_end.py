@@ -38,12 +38,12 @@ from smarter.apps.core.account.reports.charges import (
     grouped,
     locator_id,
 )
+from smarter.apps.core.account.reports.entries import entry_counts
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
 )
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.reports.entries import entry_counts
 from smarter.lib.reports.periods import next_period_start
 from smarter.lib.typing import SmarterDictType
 

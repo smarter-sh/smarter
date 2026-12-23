@@ -1,7 +1,7 @@
 """
 URL configuration for the usage reports of a Vectorstore in the web console's api.
 
-These are mounted at ``/api/web/vectorstore/reports/``. See :mod:`smarter.lib.reports.engine.views` for their query strings and answers.
+These are mounted at ``/api/web/vectorstore/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
 
 - ``summary/``: the usage of every one of the Vectorstores that the user may read.
 - ``usage/<vectorstore_id>/``: the usage report of a Vectorstore.

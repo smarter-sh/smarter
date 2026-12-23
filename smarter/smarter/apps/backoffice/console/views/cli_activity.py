@@ -4,7 +4,7 @@ The web console's CLI Activity page: the single-page console's (ADR-035).
 The console renders ``@smarter/cli-reports`` at ``/dashboard/cli-activity``: the cli's usage reports and its
 history, which it reads from the web console's api, ``/api/web/cli/reports/``
 (:mod:`smarter.apps.backoffice.api.web.cli.reports`). Every signed-in user may open it; which commands they see is the api's
-decision (:func:`~smarter.lib.reports.scope.usage_scope`).
+decision (:func:`~smarter.apps.core.account.reports.scope.usage_scope`).
 
 Example:
     Wire up the view in your URL configuration::

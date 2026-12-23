@@ -3,8 +3,8 @@ The requests of a usage report: journal entries, and who may see them.
 
 Every request that a usage report counts is a :class:`~smarter.apps.core.journal.models.SAMJournal` entry, which records who
 sent it, with which Smarter API key, to which resource, and how it ended. The Proxy's reports
-(:mod:`smarter.apps.backoffice.proxy.reports.usage`) and the resource reports (:mod:`smarter.lib.reports.engine.usage`) filter, count
-and page through them with these helpers. Who sees which entries follows :func:`~smarter.lib.reports.scope.usage_scope`.
+(:mod:`smarter.apps.backoffice.proxy.reports.usage`) and the resource reports (:mod:`smarter.apps.core.account.reports.engine.usage`) filter, count
+and page through them with these helpers. Who sees which entries follows :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
 
 A history is paged with a keyset, not an offset: the cursor of a page is the time and key of its last request, and
 the next page is the requests before it, so that every page costs the same, however deep.
@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
 from typing import Optional
 
+from django.apps import apps
 from django.db.models import (
     Count,
     DateTimeField,
@@ -26,22 +27,21 @@ from django.db.models import (
 )
 
 from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.account.reports.charges import (
-    api_key_filter_locator,
-    api_key_id,
-    api_key_locator,
-)
-from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
 )
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.apps.core.journal.retention import retention_cutoff
+from smarter.lib.reports.contract import NO_API_KEY, Granularity, UsageScope
+from smarter.lib.reports.periods import UsageQueryError, as_date, report_range
 from smarter.lib.typing import SmarterDictType
 
-from .contract import NO_API_KEY, Granularity, UsageScope
-from .periods import UsageQueryError, as_date, report_range
+from .charges import (
+    api_key_filter_locator,
+    api_key_id,
+    api_key_locator,
+)
 
 ERROR_STATUS = 400
 """The lowest HTTP status that counts as an error."""
@@ -143,7 +143,7 @@ def visible_entries(
 
     :param entries: The entries.
     :param user_profile: The user's profile.
-    :param scope: The user's :func:`~smarter.lib.reports.scope.usage_scope`.
+    :param scope: The user's :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
     :returns: The entries.
     """
     if scope == "account":
@@ -166,7 +166,9 @@ def other_accounts_api_key_locators(account_id: int) -> list[str]:
     :returns: The locators, as journal entries record them.
     """
     account_users = UserProfile.objects.filter(account_id=account_id).values("user_id")
-    other_keys = SmarterAuthToken.objects.filter(user_profile__user_id__in=account_users)
+    # the drf app's token model, which is built on this app, so it is looked up by name.
+    smarter_auth_token_model = apps.get_model("drf", "SmarterAuthToken")
+    other_keys = smarter_auth_token_model.objects.filter(user_profile__user_id__in=account_users)
     other_keys = other_keys.exclude(user_profile__account_id=account_id)
     key_ids = other_keys.values_list("key_id", flat=True)
     retval = [api_key_locator(str(key_id)) for key_id in key_ids]
@@ -185,7 +187,9 @@ def api_key_accounts(record_locators: Iterable[str]) -> dict[str, int]:
         key_id = api_key_id(record_locator)
         if key_id is not None:
             locators_by_key_id[key_id] = record_locator
-    keys = SmarterAuthToken.objects.filter(key_id__in=list(locators_by_key_id))
+    # the drf app's token model, which is built on this app, so it is looked up by name.
+    smarter_auth_token_model = apps.get_model("drf", "SmarterAuthToken")
+    keys = smarter_auth_token_model.objects.filter(key_id__in=list(locators_by_key_id))
     key_rows = keys.values("key_id", "user_profile__account_id")
     retval: dict[str, int] = {}
     for row in key_rows:

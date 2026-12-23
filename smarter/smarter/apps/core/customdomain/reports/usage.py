@@ -2,7 +2,7 @@
 A CustomDomain's usage reports: the requests and LLM calls of the LLMClients and Proxies that it serves.
 
 A CustomDomain answers no prompts of its own: the LLMClients and Proxies that are served on it do, in the journal
-and in their charges. Its reports, built by :mod:`smarter.lib.reports.engine.usage`, add up the usage of the resources
+and in their charges. Its reports, built by :mod:`smarter.apps.core.account.reports.engine.usage`, add up the usage of the resources
 that use the domain now, and ``sources`` says how much of it was each one's. Its own journal entries are the cli
 commands sent to it, e.g. its ``apply`` and ``deploy``, which its ``commands`` breakdown counts.
 
@@ -16,9 +16,9 @@ from typing import Optional
 from django.db.models import CharField, Expression, ExpressionWrapper, F, Model
 
 from smarter.apps.backoffice.proxy.models import Proxy
+from smarter.apps.core.account.reports.engine.usage import ResourceReportKind
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.frontoffice.llmclient.models import LLMClient
-from smarter.lib.reports.engine.usage import ResourceReportKind
 
 
 class CustomDomainReportKind(ResourceReportKind):

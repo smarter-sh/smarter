@@ -14,7 +14,7 @@ The report is built by :func:`build_usage_report`:
   superuser's), by HTTP status and by failure, and the resources that the commands acted on.
 
 A user sees the commands of their own account only, unless they are a superuser, and only their own, unless they
-administer the account (:func:`~smarter.lib.reports.scope.usage_scope`). Periods are in UTC, and a week starts on
+administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Periods are in UTC, and a week starts on
 Monday: :mod:`smarter.lib.reports.periods`. The report is not part of any scheduled distribution.
 """
 
@@ -42,20 +42,21 @@ from smarter.apps.backoffice.api.web.cli.reports.contract import (
 )
 from smarter.apps.core.account.models import Account, UserProfile
 from smarter.apps.core.account.reports.charges import resolve_api_keys
-from smarter.apps.core.journal.enum import (
-    SmarterJournalCliCommands,
-    SmarterJournalThings,
-)
-from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.reports.contract import UsageScope
-from smarter.lib.reports.engine.resources import resolve_resources
-from smarter.lib.reports.entries import (
+from smarter.apps.core.account.reports.engine.resources import resolve_resources
+from smarter.apps.core.account.reports.entries import (
     ERROR_STATUS,
     entries_of_api_key,
     entries_of_user,
     first_profiles,
     visible_entries,
 )
+from smarter.apps.core.account.reports.scope import usage_scope
+from smarter.apps.core.journal.enum import (
+    SmarterJournalCliCommands,
+    SmarterJournalThings,
+)
+from smarter.apps.core.journal.models import SAMJournal
+from smarter.lib.reports.contract import UsageScope
 from smarter.lib.reports.periods import (
     TRUNCATE,
     as_date,
@@ -65,7 +66,6 @@ from smarter.lib.reports.periods import (
     report_range,
     today_utc,
 )
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 ANONYMOUS_USERNAME = "(anonymous)"

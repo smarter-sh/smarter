@@ -162,7 +162,7 @@ def visible_charges(charges: QuerySet[Charge], user_profile: UserProfile, scope:
 
     :param charges: Charges with the columns of :func:`annotate_siblings`.
     :param user_profile: The user's profile.
-    :param scope: The user's :func:`~smarter.lib.reports.scope.usage_scope`.
+    :param scope: The user's :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
     :returns: The charges.
     """
     if scope == "account":

@@ -18,7 +18,7 @@ slowest requests include those that failed, e.g. a provider's timeout.
 A percentile is the nearest-rank one: the time of the request that stands at that rank. The database ranks the
 requests, with window functions, so that only the ranked rows are read.
 
-Who sees which requests follows :func:`~smarter.lib.reports.scope.usage_scope`. The report has names, counts and
+Who sees which requests follows :func:`~smarter.apps.core.account.reports.scope.usage_scope`. The report has names, counts and
 times, never what a user, or an LLM, wrote.
 """
 
@@ -41,11 +41,11 @@ from smarter.apps.core.account.api.web.reports.contract import (
     SlowRequest,
 )
 from smarter.apps.core.account.models import Charge, ChargeTypes, UserProfile
-from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
-from smarter.lib.reports.contract import Granularity
-from smarter.lib.reports.engine.resources import ResolvedResource, resolve_resources
-from smarter.lib.reports.entries import (
+from smarter.apps.core.account.reports.engine.resources import (
+    ResolvedResource,
+    resolve_resources,
+)
+from smarter.apps.core.account.reports.entries import (
     IS_FAILED,
     IS_OWN_REQUEST,
     IS_PROMPT,
@@ -54,6 +54,10 @@ from smarter.lib.reports.entries import (
     journal_range,
     visible_entries,
 )
+from smarter.apps.core.account.reports.scope import usage_scope
+from smarter.apps.core.journal.models import SAMJournal
+from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
+from smarter.lib.reports.contract import Granularity
 from smarter.lib.reports.periods import (
     TRUNCATE,
     as_date,
@@ -61,7 +65,6 @@ from smarter.lib.reports.periods import (
     range_bounds,
     today_utc,
 )
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 PERCENTILES: dict[str, int] = {"median_ms": 50, "p95_ms": 95, "p99_ms": 99}

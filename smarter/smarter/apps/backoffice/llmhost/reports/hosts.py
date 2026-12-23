@@ -7,7 +7,7 @@ from which :func:`status_hours` adds up how long it was deployed, and serving. T
 (:func:`~smarter.apps.backoffice.llmhost.tasks.compute.charge_llmhost_computes`), an hour of its ready nodes at a time, are what
 the nodes cost. A charge names the compute, not the LLMHosts that ran on it, so an LLMHost has only an estimate.
 
-Who sees whose LLMHosts is :func:`~smarter.lib.reports.scope.usage_scope`'s decision: everyone's for a superuser,
+Who sees whose LLMHosts is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: everyone's for a superuser,
 their account's for its administrator, else only their own. A deleted LLMHost's events name no owner, so only a
 superuser sees them.
 """
@@ -38,6 +38,7 @@ from smarter.apps.backoffice.llmhost.manifest.enum import (
 from smarter.apps.backoffice.llmhost.models import LLMHost, LLMHostCompute, LLMHostEvent
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.models.charge import get_daily_actuals
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.apps.core.account.reports.users import visible_profiles
 from smarter.lib.reports.contract import Granularity, UsageScope
 from smarter.lib.reports.periods import (
@@ -48,7 +49,6 @@ from smarter.lib.reports.periods import (
     report_range,
     today_utc,
 )
-from smarter.lib.reports.scope import usage_scope
 
 SERVING = (SAMLLMHostStatusEnum.ACTIVE.value, SAMLLMHostStatusEnum.DEGRADED.value)
 """The statuses in which an LLMHost has a replica that answers."""
@@ -260,7 +260,7 @@ def visible_events(profiles: QuerySet[UserProfile], scope: UsageScope) -> QueryS
     The events that a user may see: those of the LLMHosts that they may, and for a superuser, of deleted ones.
 
     :param profiles: The profiles that the user may see.
-    :param scope: Their :func:`~smarter.lib.reports.scope.usage_scope`.
+    :param scope: Their :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
     :returns: The events.
     """
     condition = Q(llmhost__user_profile__in=profiles)

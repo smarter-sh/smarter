@@ -4,7 +4,7 @@ The usage reports of LLM tools: plugins, and Extensions.
 When an LLM calls a plugin, the call is charged to the plugin (its :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`),
 and when it calls an Extension's tool, to the :class:`~smarter.apps.backoffice.llmtool.models.Extension`, with the tokens of the
 LLM call that called it and the journal key of the prompt. The reports are built from those charges and the prompts'
-journal entries, by :mod:`smarter.lib.reports.engine.usage`: a tool's calls, the prompts that made them, which of them
+journal entries, by :mod:`smarter.apps.core.account.reports.engine.usage`: a tool's calls, the prompts that made them, which of them
 failed, who made them, and through which LLMClients (``sources``), Providers and models.
 
 Extensions' calls are charged since the release that added these reports; earlier calls were not, so they are in no
@@ -15,7 +15,7 @@ from django.db.models import Model, Q, QuerySet
 
 from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
 from smarter.apps.core.account.models import ChargeTypes, UserProfile
-from smarter.lib.reports.engine.usage import ToolReportKind
+from smarter.apps.core.account.reports.engine.usage import ToolReportKind
 
 
 class PluginReportKind(ToolReportKind):

@@ -3,7 +3,7 @@ The cli's history: its commands one by one, newest first, a page at a time.
 
 Each row is one journal entry of :func:`~smarter.apps.backoffice.api.reports.usage.cli_entries`: when, who, with which Smarter API
 key, the kind of resource and the command, its HTTP status, the resource that it acted on, and its message, or its
-error. A page is read with a keyset cursor (:mod:`smarter.lib.reports.entries`), so that the thousandth page opens as
+error. A page is read with a keyset cursor (:mod:`smarter.apps.core.account.reports.entries`), so that the thousandth page opens as
 fast as the first, and can be narrowed to a user, a key, a command, a kind, a resource, the failures, or the changes.
 """
 
@@ -14,11 +14,15 @@ from smarter.apps.backoffice.api.web.cli.reports.contract import (
 )
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.reports.charges import resolve_api_keys
+from smarter.apps.core.account.reports.engine.resources import resolve_resources
+from smarter.apps.core.account.reports.entries import (
+    ERROR_STATUS,
+    first_profiles,
+    page_of,
+)
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.apps.core.journal.messages import journal_message
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.reports.engine.resources import resolve_resources
-from smarter.lib.reports.entries import ERROR_STATUS, first_profiles, page_of
-from smarter.lib.reports.scope import usage_scope
 
 from .usage import (
     ANONYMOUS_USERNAME,

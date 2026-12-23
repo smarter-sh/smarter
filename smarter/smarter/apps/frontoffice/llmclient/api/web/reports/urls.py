@@ -1,7 +1,7 @@
 """
 URL configuration for the usage reports of an LLMClient in the web console's api.
 
-These are mounted at ``/api/web/llmclient/reports/``. See :mod:`smarter.lib.reports.engine.views` for their query strings and answers.
+These are mounted at ``/api/web/llmclient/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
 
 - ``summary/``: the usage of every one of the LLMClients that the user may read.
 - ``usage/<llmclient_id>/``: the usage report of an LLMClient.

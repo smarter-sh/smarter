@@ -1,7 +1,7 @@
 """
-Test :mod:`smarter.lib.reports.engine.usage`: the usage reports, histories and summaries of every kind of resource.
+Test :mod:`smarter.apps.core.account.reports.engine.usage`: the usage reports, histories and summaries of every kind of resource.
 
-The prompts of May 2033, of the test LLMClient (:class:`~smarter.lib.reports.engine.tests.base_classes.ResourceReportsTestBase`):
+The prompts of May 2033, of the test LLMClient (:class:`~smarter.apps.core.account.reports.engine.tests.base_classes.ResourceReportsTestBase`):
 
 1. day 1, the superuser: one call, a Guardrail's check through the judge's Provider, and calls of the plugin and the
    MCPClient;
@@ -30,6 +30,15 @@ from smarter.apps.backoffice.vectorsearch.reports.usage import VECTORSEARCH_REPO
 from smarter.apps.backoffice.vectorstore.reports.usage import VECTORSTORE_REPORTS
 from smarter.apps.core.account.models import Charge, ChargeTypes, UserProfile
 from smarter.apps.core.account.reports.charges import call_sibling_locator
+from smarter.apps.core.account.reports.engine.usage import (
+    CALL_FIELDS,
+    TOTALS_FIELDS,
+    UNATTRIBUTED_USERNAME,
+    ResourceReportKind,
+    build_history_page,
+    build_summary,
+    build_usage_report,
+)
 from smarter.apps.core.customdomain.reports.usage import CUSTOM_DOMAIN_REPORTS
 from smarter.apps.core.drf.reports.usage import API_KEY_REPORTS
 from smarter.apps.core.journal.context import new_journal_key
@@ -42,15 +51,6 @@ from smarter.lib.reports.engine.contract import (
     ResourceUsageQuery,
     ResourceUsageReport,
     ResourceUsageTotals,
-)
-from smarter.lib.reports.engine.usage import (
-    CALL_FIELDS,
-    TOTALS_FIELDS,
-    UNATTRIBUTED_USERNAME,
-    ResourceReportKind,
-    build_history_page,
-    build_summary,
-    build_usage_report,
 )
 from smarter.lib.reports.periods import UsageQueryError
 from smarter.lib.reports.remainder import UNATTRIBUTED

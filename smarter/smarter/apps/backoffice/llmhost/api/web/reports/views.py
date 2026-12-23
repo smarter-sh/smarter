@@ -6,7 +6,7 @@ The web console's LLMHosts report api.
   ``start`` and ``end`` (ISO dates). The answer is an
   :class:`~smarter.apps.backoffice.llmhost.api.web.reports.contract.LLMHostsReport`.
 
-Whose LLMHosts a user sees is decided by :func:`~smarter.lib.reports.scope.usage_scope`.
+Whose LLMHosts a user sees is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
 """
 
 from http import HTTPStatus

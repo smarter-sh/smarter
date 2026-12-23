@@ -14,6 +14,7 @@ from smarter.apps.core.account.api.web.reports.contract import (
     StudentProgressReport,
 )
 from smarter.apps.core.account.models import Account, User, UserProfile
+from smarter.apps.core.account.reports import entries
 from smarter.apps.core.account.tests.account_reports_fixtures import (
     AccountReportsTestBase,
 )
@@ -23,7 +24,6 @@ from smarter.apps.core.account.tests.factories import (
 )
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.apps.frontoffice.llmclient.models import LLMClient
-from smarter.lib.reports import entries
 from smarter.lib.reports.periods import UsageQueryError, period_start, today_utc
 from smarter.lib.unittest.base_classes import SmarterTestBase
 

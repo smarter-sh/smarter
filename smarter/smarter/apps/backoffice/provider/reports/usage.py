@@ -20,7 +20,7 @@ calls older than the journal's lifespan, are in its totals and periods, though n
 Every other report, and every breakdown, counts the journaled calls whose charges are kept.
 
 A user sees the calls of their own account only, unless they are a superuser, and only their own calls, unless they
-administer the account (:func:`~smarter.lib.reports.scope.usage_scope`). Built-in Providers are shared with every
+administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Built-in Providers are shared with every
 account, so no account ever sees another account's users. Periods are in UTC: :mod:`smarter.lib.reports.periods`.
 """
 
@@ -68,6 +68,7 @@ from smarter.apps.core.account.reports.charges import (
     totals_of,
     visible_charges,
 )
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.reports.contract import Granularity
 from smarter.lib.reports.periods import (
@@ -81,7 +82,6 @@ from smarter.lib.reports.periods import (
     today_utc,
 )
 from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 SOURCE_COLUMN = "source_locator"

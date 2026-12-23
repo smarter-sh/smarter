@@ -1,7 +1,7 @@
 """
 URL configuration for the usage reports of a CustomDomain in the web console's api.
 
-These are mounted at ``/api/web/customdomain/reports/``. See :mod:`smarter.lib.reports.engine.views` for their query strings and answers.
+These are mounted at ``/api/web/customdomain/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
 
 - ``summary/``: the usage of every one of the CustomDomains that the user may read.
 - ``usage/<custom_domain_id>/``: the usage report of a CustomDomain.

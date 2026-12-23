@@ -3,14 +3,14 @@ A Vectorsearch's usage reports: its searches that an LLM called it for, and the 
 
 When an LLM calls a Vectorsearch as a tool, the call is charged to the Vectorsearch, with the tokens of the LLM call
 that called it and the journal key of the prompt. The reports are built from those charges and the prompts' journal
-entries, by :mod:`smarter.lib.reports.engine.usage`: its calls, the prompts that made them, which of them failed, who
+entries, by :mod:`smarter.apps.core.account.reports.engine.usage`: its calls, the prompts that made them, which of them failed, who
 made them, and through which LLMClients (``sources``), Providers and models. A search that is run from the REST api
 calls no LLM, so it isn't charged, or counted.
 """
 
 from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.core.account.models import ChargeTypes
-from smarter.lib.reports.engine.usage import ToolReportKind
+from smarter.apps.core.account.reports.engine.usage import ToolReportKind
 
 
 class VectorsearchReportKind(ToolReportKind):

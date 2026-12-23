@@ -38,7 +38,7 @@ The web console's account reports api: the Reports page's Users reports.
   :class:`~smarter.apps.core.account.api.web.reports.contract.FailedRequestsQuery`, and the answer a
   :class:`~smarter.apps.core.account.api.web.reports.contract.FailedRequestsPage`.
 
-Whom a user sees is decided by :func:`~smarter.lib.reports.scope.usage_scope`: everyone, for a superuser; their
+Whom a user sees is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`: everyone, for a superuser; their
 account's users, for its administrator; else only themselves. A user whom they may not see is not found. The account
 summary has no accounts, and no account is found, for anyone but a superuser or an account's administrator. A budget
 is seen by those who see it in the console's list of budgets

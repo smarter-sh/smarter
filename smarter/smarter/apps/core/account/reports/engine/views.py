@@ -2,7 +2,7 @@
 The web console's api views of the resource usage reports: a usage report, a history and a summary.
 
 Each app that reports on its resources subclasses these views in its ``api/web/reports/urls.py``, with its
-:class:`~smarter.lib.reports.engine.usage.ResourceReportKind`, and mounts them under its ``reports/`` path:
+:class:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind`, and mounts them under its ``reports/`` path:
 
 - ``GET .../reports/summary/``: every resource of the kind that the user may read, and its usage. Its query string is
   :class:`~smarter.lib.reports.engine.contract.ResourceSummaryQuery`: ``granularity``, ``start`` and ``end``.
@@ -13,8 +13,8 @@ Each app that reports on its resources subclasses these views in its ``api/web/r
   :class:`~smarter.lib.reports.engine.contract.ResourceHistoryQuery`: ``before`` (the previous page's ``nextCursor``),
   ``limit``, ``user``, ``apiKey`` and ``errorsOnly``.
 
-The user must be able to read the resource: :meth:`~smarter.lib.reports.engine.usage.ResourceReportKind.readable`. Which of
-its requests they see is decided by :func:`~smarter.lib.reports.scope.usage_scope`. Every answer is JSON of
+The user must be able to read the resource: :meth:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind.readable`. Which of
+its requests they see is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`. Every answer is JSON of
 :mod:`smarter.lib.reports.engine.contract`; an invalid query is a 400, and a resource that the user may not read a 404.
 """
 
@@ -28,14 +28,14 @@ from pydantic import BaseModel, ValidationError
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.reports.periods import UsageQueryError
-from smarter.lib.typing import SmarterDictType
-
-from .contract import (
+from smarter.lib.reports.engine.contract import (
     ResourceHistoryQuery,
     ResourceSummaryQuery,
     ResourceUsageQuery,
 )
+from smarter.lib.reports.periods import UsageQueryError
+from smarter.lib.typing import SmarterDictType
+
 from .usage import (
     ResourceReportKind,
     build_history_page,

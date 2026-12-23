@@ -10,12 +10,12 @@ Nothing is recorded for the reports alone. What a student did is their journal e
 spent is their profile's charges. So:
 
 - the journal is written only while the ``ENABLE_JOURNAL`` switch is on, and kept for
-  ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months: a range starts no earlier than :func:`~smarter.lib.reports.entries.earliest_day`;
+  ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months: a range starts no earlier than :func:`~smarter.apps.core.account.reports.entries.earliest_day`;
 - a request that no user signed in for, e.g. a prompt to a deployed LLMClient, is nobody's;
 - an entry names a user, not an account: the requests of a user of several accounts are counted in each;
 - a deleted LLMClient isn't counted.
 
-Who sees whom is :func:`~smarter.lib.reports.scope.usage_scope`'s decision, as in the user list: a superuser sees every
+Who sees whom is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision, as in the user list: a superuser sees every
 account, an account's administrator their account, and anyone else only themselves. The reports have counts and times,
 never what a student, or an LLM, wrote.
 """
@@ -50,6 +50,18 @@ from smarter.apps.core.account.models import (
     user_administers_account,
 )
 from smarter.apps.core.account.models.charge import Actuals, get_lifetime_actuals
+from smarter.apps.core.account.reports.entries import (
+    ERROR_STATUS,
+    IS_FAILED,
+    IS_OWN_REQUEST,
+    IS_PROMPT,
+    LIMIT_STATUSES,
+    SERVER_ERROR_STATUS,
+    TO_LLMCLIENT,
+    earliest_day,
+    journal_range,
+)
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.apps.core.account.reports.users import (
     full_name,
     owned_resources,
@@ -61,17 +73,6 @@ from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
-from smarter.lib.reports.entries import (
-    ERROR_STATUS,
-    IS_FAILED,
-    IS_OWN_REQUEST,
-    IS_PROMPT,
-    LIMIT_STATUSES,
-    SERVER_ERROR_STATUS,
-    TO_LLMCLIENT,
-    earliest_day,
-    journal_range,
-)
 from smarter.lib.reports.periods import (
     TRUNCATE,
     as_date,
@@ -79,7 +80,6 @@ from smarter.lib.reports.periods import (
     range_bounds,
     today_utc,
 )
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 from .accounts import month_actuals
@@ -111,7 +111,7 @@ def progress_range(query: StudentProgressQuery, today: date) -> tuple[date, date
 
     :param query: The report's query.
     :param today: Today, in UTC.
-    :returns: The first and last days: see :func:`~smarter.lib.reports.entries.journal_range`.
+    :returns: The first and last days: see :func:`~smarter.apps.core.account.reports.entries.journal_range`.
     :raises UsageQueryError: if the range ends before it starts, or before the earliest day.
     """
     retval = journal_range(query.granularity, query.start, query.end, today)

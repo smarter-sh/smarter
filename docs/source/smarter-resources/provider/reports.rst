@@ -36,7 +36,7 @@ Who sees what
 -------------
 
 A user may see a Provider's report if they may read the Provider. Which of its calls they see follows their account,
-as in the Proxy's reports (:func:`~smarter.lib.reports.scope.usage_scope`):
+as in the Proxy's reports (:func:`~smarter.apps.core.account.reports.scope.usage_scope`):
 
 - a superuser sees every account's calls (scope ``all``), and the billing comparison;
 - an account's admin sees the calls of every user and API key of their account (scope ``account``);

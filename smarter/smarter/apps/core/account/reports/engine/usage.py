@@ -12,7 +12,7 @@ Nothing is recorded for them that Smarter doesn't keep anyway:
 
 What a kind of resource counts is a :class:`ResourceReportKind`: which charges are its own, which journal entries
 are its requests, which resources it may be read by, and which breakdowns apply to it. Each app defines its kind in
-its own ``reports`` package, and its web api's views (:mod:`smarter.lib.reports.engine.views`) build three reports from it:
+its own ``reports`` package, and its web api's views (:mod:`smarter.apps.core.account.reports.engine.views`) build three reports from it:
 
 - :func:`build_usage_report`: one resource's usage per day, week, month or year, and who and what used it;
 - :func:`build_history_page`: one resource's requests, newest first, a page at a time;
@@ -22,7 +22,7 @@ A superuser's unfiltered calls, tokens and cost count every charge that the reso
 :class:`~smarter.apps.core.account.models.AggregatedCharges` too, as budgets do. Every other figure counts the journaled
 requests, which the journal keeps for ``smarter_settings.platform_journal_retention_months``. A user sees the
 requests of their own account only, unless they are a superuser, and only their own requests, unless they
-administer the account (:func:`~smarter.lib.reports.scope.usage_scope`). Periods are in UTC, and a week starts on
+administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Periods are in UTC, and a week starts on
 Monday: :mod:`smarter.lib.reports.periods`.
 
 These reports are not part of any scheduled distribution: they are read in the web console, on demand.
@@ -64,10 +64,7 @@ from smarter.apps.core.account.reports.charges import (
     resource_daily_totals,
     visible_charges,
 )
-from smarter.apps.core.journal.enum import SmarterJournalThings
-from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.reports.contract import Granularity, UsageScope
-from smarter.lib.reports.entries import (
+from smarter.apps.core.account.reports.entries import (
     ERROR_STATUS,
     entries_of_api_key,
     entries_of_user,
@@ -78,21 +75,11 @@ from smarter.lib.reports.entries import (
     page_of,
     visible_entries,
 )
-from smarter.lib.reports.periods import (
-    TRUNCATE,
-    as_date,
-    next_period_start,
-    period_start,
-    period_starts,
-    range_bounds,
-    report_range,
-    today_utc,
-)
-from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
-from smarter.lib.reports.scope import usage_scope
-from smarter.lib.typing import SmarterDictType
-
-from .contract import (
+from smarter.apps.core.account.reports.scope import usage_scope
+from smarter.apps.core.journal.enum import SmarterJournalThings
+from smarter.apps.core.journal.models import SAMJournal
+from smarter.lib.reports.contract import Granularity, UsageScope
+from smarter.lib.reports.engine.contract import (
     Breakdown,
     ReportKind,
     ResourceHistoryEntry,
@@ -113,6 +100,19 @@ from .contract import (
     ResourceUsageTotals,
     ResourceUsageUser,
 )
+from smarter.lib.reports.periods import (
+    TRUNCATE,
+    as_date,
+    next_period_start,
+    period_start,
+    period_starts,
+    range_bounds,
+    report_range,
+    today_utc,
+)
+from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
+from smarter.lib.typing import SmarterDictType
+
 from .resources import TOOL_KINDS, resolve_resources
 
 Key = TypeVar("Key", bound=Hashable)
@@ -663,7 +663,7 @@ def report_accounts(
     Each account's usage, the costliest first.
 
     A request's account is its Smarter API key's, or its user's for a request without one
-    (:func:`~smarter.lib.reports.entries.entry_account_counts`). The usage of no account, or a deleted one,
+    (:func:`~smarter.apps.core.account.reports.entries.entry_account_counts`). The usage of no account, or a deleted one,
     and the part of the totals that no account can be named for are one entry, with a null id, no account number and
     the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
 

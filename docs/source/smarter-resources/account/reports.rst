@@ -77,3 +77,50 @@ failed, and why. See
     :members:
     :undoc-members:
     :show-inheritance:
+
+Who may see which records
+-------------------------
+
+.. automodule:: smarter.apps.core.account.reports.scope
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+The journal entries of a report
+-------------------------------
+
+.. automodule:: smarter.apps.core.account.reports.entries
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+The common report engine
+------------------------
+
+The usage reports of LLMClients, Smarter API keys, Custom Domains, LLM tools, Extensions and MCP Clients:
+:doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`. Each of those apps declares its
+kind of resource, a :class:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind`, in its own ``reports`` package,
+and subclasses the engine's three views with it in its ``api/web/reports`` package; the engine builds the reports.
+To report on a new kind of resource, copy one of those two packages, e.g. ``smarter.apps.backoffice.mcpclient.reports`` and
+``smarter.apps.backoffice.mcpclient.api.web.reports``, and mount its urls under the app's ``reports/`` path. The engine's
+JSON is :mod:`smarter.lib.reports.engine.contract` (see :doc:`/smarter-framework/developer-reference/lib/reports`).
+
+.. automodule:: smarter.apps.core.account.reports.engine
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.core.account.reports.engine.usage
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.core.account.reports.engine.resources
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.core.account.reports.engine.views
+    :members:
+    :undoc-members:
+    :show-inheritance:

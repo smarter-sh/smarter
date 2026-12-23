@@ -14,7 +14,7 @@ A call of a model without an LLM price has no cost, and budgets that measure cos
 ``unpriced_requests`` counts it. A price isn't applied to earlier calls, so a model may have a price now
 (``is_priced``) and unpriced calls.
 
-Who sees which calls is :func:`~smarter.lib.reports.scope.usage_scope`'s decision. A superuser's report counts every
+Who sees which calls is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision. A superuser's report counts every
 charge that the Providers ever had, from :class:`~smarter.apps.core.account.models.AggregatedCharges` too, which names no
 model: those calls are one unattributed row.
 """
@@ -53,9 +53,9 @@ from smarter.apps.core.account.reports.charges import (
     totals_of,
     visible_charges,
 )
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.lib.reports.periods import range_bounds, report_range, today_utc
 from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 from .usage import (

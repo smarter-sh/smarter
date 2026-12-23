@@ -9,7 +9,7 @@ A Secret's last use is the last time that its value was read to be sent to the s
 don't record theirs, e.g. a Proxy, which reads its provider's key on every request. So a Secret that a resource names
 (``used_by``) is never said to be unused or idle, whatever its last use.
 
-Who sees whose credentials is :func:`~smarter.lib.reports.scope.usage_scope`'s decision: everyone's for a superuser,
+Who sees whose credentials is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: everyone's for a superuser,
 their account's for its administrator, else only their own.
 """
 
@@ -28,10 +28,10 @@ from smarter.apps.core.account.api.web.reports.contract import (
     CredentialTotals,
 )
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.apps.core.account.reports.users import visible_profiles
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.secret.models import Secret
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 STATUS_ORDER: tuple[CredentialStatus, ...] = ("expired", "expiring", "inactive", "never_used", "idle", "ok")

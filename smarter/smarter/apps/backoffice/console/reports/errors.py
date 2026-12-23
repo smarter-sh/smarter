@@ -17,7 +17,7 @@ The statuses are sorted into the four reasons of :data:`~smarter.apps.core.accou
 The class of an error is in its entry's compressed response, so it is read only for the requests of a page, and isn't
 counted.
 
-Who sees which requests follows :func:`~smarter.lib.reports.scope.usage_scope`. An error's message may quote what the
+Who sees which requests follows :func:`~smarter.apps.core.account.reports.scope.usage_scope`. An error's message may quote what the
 caller sent, so a page shows it to those who may see the caller's requests, and to nobody else. It never has a stack
 trace.
 """
@@ -44,12 +44,11 @@ from smarter.apps.core.account.api.web.reports.contract import (
     FailedRequestsQuery,
 )
 from smarter.apps.core.account.models import Account, UserProfile
-from smarter.apps.core.journal.messages import JournalFailure, journal_failure
-from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
-from smarter.lib.reports.contract import UsageScope
-from smarter.lib.reports.engine.resources import ResolvedResource, resolve_resources
-from smarter.lib.reports.entries import (
+from smarter.apps.core.account.reports.engine.resources import (
+    ResolvedResource,
+    resolve_resources,
+)
+from smarter.apps.core.account.reports.entries import (
     ERROR_STATUS,
     IS_FAILED,
     IS_OWN_REQUEST,
@@ -63,6 +62,11 @@ from smarter.lib.reports.entries import (
     unanswered_cli_prompts,
     visible_entries,
 )
+from smarter.apps.core.account.reports.scope import usage_scope
+from smarter.apps.core.journal.messages import JournalFailure, journal_failure
+from smarter.apps.core.journal.models import SAMJournal
+from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
+from smarter.lib.reports.contract import UsageScope
 from smarter.lib.reports.periods import (
     TRUNCATE,
     as_date,
@@ -70,7 +74,6 @@ from smarter.lib.reports.periods import (
     range_bounds,
     today_utc,
 )
-from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
 SIGN_IN_STATUSES = (401, 403)
@@ -132,7 +135,7 @@ def requests_of(
     The requests that a report covers.
 
     :param user_profile: The signed-in user's profile.
-    :param scope: The user's :func:`~smarter.lib.reports.scope.usage_scope`.
+    :param scope: The user's :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
     :param kind: Which requests.
     :param entries: The range's entries.
     :returns: Those that the user may see.

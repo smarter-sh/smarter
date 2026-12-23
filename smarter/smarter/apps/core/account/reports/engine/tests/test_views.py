@@ -1,5 +1,5 @@
 """
-Test :mod:`smarter.lib.reports.engine.views`, through the url of every kind's reports in the web console's api.
+Test :mod:`smarter.apps.core.account.reports.engine.views`, through the url of every kind's reports in the web console's api.
 
 Each app mounts the engine's views for its kind of resource. A user who may read the resource gets its usage report
 and its history; a summary lists every resource of the kind; an invalid query is a 400, and a resource that the user
@@ -25,6 +25,10 @@ from smarter.apps.backoffice.vectorsearch.api.web.reports.urls import (
 from smarter.apps.backoffice.vectorstore.api.web.reports.urls import (
     VectorstoreReportsApiWebReverseNames,
 )
+from smarter.apps.core.account.reports.engine.views import (
+    USAGE_QUERY_FIELDS,
+    query_fields,
+)
 from smarter.apps.core.customdomain.api.web.reports.urls import (
     CustomDomainReportsApiWebReverseNames,
 )
@@ -38,7 +42,6 @@ from smarter.lib.reports.engine.contract import (
     ResourceUsageReport,
     ResourceUsageSummary,
 )
-from smarter.lib.reports.engine.views import USAGE_QUERY_FIELDS, query_fields
 
 from .base_classes import ResourceReportsTestBase, at
 

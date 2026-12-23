@@ -1,4 +1,4 @@
-"""Test the requests of a usage report and who may see them, :mod:`smarter.lib.reports.entries`."""
+"""Test the requests of a usage report and who may see them, :mod:`smarter.apps.core.account.reports.entries`."""
 
 import uuid
 from http import HTTPStatus
@@ -8,23 +8,24 @@ from django.db.models import QuerySet
 
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.reports.charges import api_key_locator
-from smarter.apps.core.account.tests.factories import (
-    factory_account_teardown,
-    mortal_user_factory,
+from smarter.apps.core.account.reports.entries import (
+    api_key_accounts,
+    entry_account_counts,
+    other_accounts_api_key_locators,
+    visible_entries,
 )
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
 )
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.reports.entries import (
-    api_key_accounts,
-    entry_account_counts,
-    other_accounts_api_key_locators,
-    visible_entries,
+
+from .factories import (
+    factory_account_teardown,
+    mortal_user_factory,
 )
+from .mixins import TestAccountMixin
 
 
 class TestEntriesOfAUserOfTwoAccounts(TestAccountMixin):

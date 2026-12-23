@@ -1,7 +1,7 @@
 """
 URL configuration for the usage reports of a Smarter API key in the web console's api.
 
-These are mounted at ``/api/web/authtoken/reports/``. See :mod:`smarter.lib.reports.engine.views` for their query strings and answers.
+These are mounted at ``/api/web/authtoken/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
 
 - ``summary/``: the usage of every one of the Smarter API keys that the user may read.
 - ``usage/<key_id>/``: the usage report of a Smarter API key.

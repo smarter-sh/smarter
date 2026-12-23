@@ -2,7 +2,7 @@
 A Proxy's history: its requests, newest first, a page at a time, as the History tab of its detail shows them.
 
 The requests are the Proxy's journal entries, the same that the usage reports count, and who sees which follows the
-same :func:`~smarter.lib.reports.scope.usage_scope`. Each entry's method, path, model and elapsed time are read from
+same :func:`~smarter.apps.core.account.reports.scope.usage_scope`. Each entry's method, path, model and elapsed time are read from
 its documents, a page at a time, and its tokens and cost are the request's own charge to the Proxy, which carries
 the entry's key.
 
@@ -23,12 +23,7 @@ from smarter.apps.backoffice.proxy.api.web.reports.usage_contract import (
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.account.models import Charge, UserProfile
 from smarter.apps.core.account.reports.charges import resolve_api_keys
-from smarter.apps.core.journal.enum import (
-    SmarterJournalCliCommands,
-    SmarterJournalThings,
-)
-from smarter.apps.core.journal.models import SAMJournal
-from smarter.lib.reports.entries import (
+from smarter.apps.core.account.reports.entries import (
     ERROR_STATUS,
     cursor_of,
     entries_of_api_key,
@@ -38,7 +33,12 @@ from smarter.lib.reports.entries import (
     parse_cursor,
     visible_entries,
 )
-from smarter.lib.reports.scope import usage_scope
+from smarter.apps.core.account.reports.scope import usage_scope
+from smarter.apps.core.journal.enum import (
+    SmarterJournalCliCommands,
+    SmarterJournalThings,
+)
+from smarter.apps.core.journal.models import SAMJournal
 from smarter.lib.typing import SmarterDictType
 
 
@@ -169,4 +169,4 @@ def build_history_page(proxy: Proxy, user_profile: UserProfile, query: ProxyHist
 
 
 __all__ = ["build_history_page", "cursor_of", "document", "parse_cursor", "request_charges"]
-"""``cursor_of`` and ``parse_cursor`` are :mod:`smarter.lib.reports.entries`'s, which every resource's history shares."""
+"""``cursor_of`` and ``parse_cursor`` are :mod:`smarter.apps.core.account.reports.entries`'s, which every resource's history shares."""

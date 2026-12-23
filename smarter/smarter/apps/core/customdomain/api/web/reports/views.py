@@ -1,15 +1,15 @@
 """
 The views of the usage reports of a CustomDomain, in the web console's api.
 
-Each is a :mod:`smarter.lib.reports.engine.views` view, with its kind of resource: see that module for their query strings and answers.
+Each is a :mod:`smarter.apps.core.account.reports.engine.views` view, with its kind of resource: see that module for their query strings and answers.
 """
 
-from smarter.apps.core.customdomain.reports.usage import CUSTOM_DOMAIN_REPORTS
-from smarter.lib.reports.engine.views import (
+from smarter.apps.core.account.reports.engine.views import (
     ResourceHistoryViewBase,
     ResourceSummaryViewBase,
     ResourceUsageViewBase,
 )
+from smarter.apps.core.customdomain.reports.usage import CUSTOM_DOMAIN_REPORTS
 
 
 class CustomDomainSummaryView(ResourceSummaryViewBase):

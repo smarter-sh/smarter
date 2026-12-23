@@ -4,7 +4,7 @@ Reports
 The cli's activity reports: :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`, "CLI
 activity". They read the journal's entries with the helpers of :doc:`/smarter-framework/developer-reference/lib/reports`,
 and name the resources that the commands were sent to with the common report engine's
-:func:`~smarter.lib.reports.engine.resources.resolve_resources`.
+:func:`~smarter.apps.core.account.reports.engine.resources.resolve_resources`.
 
 .. automodule:: smarter.apps.backoffice.api.reports
    :members:

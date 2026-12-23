@@ -3,7 +3,7 @@ A Smarter API key's usage reports: every request that it authenticated, and the 
 
 Every journaled request records the API key that authenticated it (``SAMJournal.api_key_locator``): a cli command, an
 LLMClient's prompt, a Proxy's request. Every LLM call of an LLMClient's prompt or a Proxy's request is charged to
-the key too, with the request's journal key. The reports are built from those, by :mod:`smarter.lib.reports.engine.usage`:
+the key too, with the request's journal key. The reports are built from those, by :mod:`smarter.apps.core.account.reports.engine.usage`:
 
 - ``commands`` says what the key was used for, e.g. ``apply`` of an LLMClient, or ``prompt``;
 - ``sources`` says which LLMClients, Proxies and Guardrails made its LLM calls, and ``providers`` and ``models``
@@ -15,9 +15,9 @@ the key too, with the request's journal key. The reports are built from those, b
 A key belongs to one user, so its reports have no breakdown by user, account or key.
 """
 
+from smarter.apps.core.account.reports.engine.usage import ResourceReportKind
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.lib.reports.engine.contract import Breakdown
-from smarter.lib.reports.engine.usage import ResourceReportKind
 
 
 class ApiKeyReportKind(ResourceReportKind):

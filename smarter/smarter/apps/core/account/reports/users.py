@@ -11,7 +11,7 @@ A user's usage is their profile's charges (:data:`~smarter.apps.core.account.rep
 that they made, aggregated or not, as their budgets read it. Tools' charges aren't charged to the user, so a call's
 tokens are counted once.
 
-Who sees whom is :func:`~smarter.lib.reports.scope.usage_scope`'s decision: a superuser sees every account, an
+Who sees whom is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: a superuser sees every account, an
 account's administrator their account, and anyone else only themselves.
 """
 
@@ -60,7 +60,8 @@ from smarter.lib.reports.periods import (
     report_range,
     today_utc,
 )
-from smarter.lib.reports.scope import usage_scope
+
+from .scope import usage_scope
 
 
 def visible_profiles(user_profile: UserProfile, scope: UsageScope) -> QuerySet[UserProfile]:
@@ -68,7 +69,7 @@ def visible_profiles(user_profile: UserProfile, scope: UsageScope) -> QuerySet[U
     The user profiles that a user may see in the account reports.
 
     :param user_profile: The signed-in user's profile.
-    :param scope: Their :func:`~smarter.lib.reports.scope.usage_scope`.
+    :param scope: Their :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
     :returns: Every profile for a superuser, their account's for its administrator, else their own.
     """
     profiles = UserProfile.objects.all()
@@ -84,7 +85,7 @@ def visible_accounts(user_profile: UserProfile, scope: UsageScope) -> QuerySet[A
     The accounts that a user may see in the account reports.
 
     :param user_profile: The signed-in user's profile.
-    :param scope: Their :func:`~smarter.lib.reports.scope.usage_scope`.
+    :param scope: Their :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
     :returns: Every account for a superuser, else their own.
     """
     accounts = Account.objects.all()

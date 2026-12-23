@@ -8,7 +8,7 @@ The web console api of the cli's usage reports.
   :class:`~smarter.apps.backoffice.api.web.cli.reports.contract.CliHistoryQuery`.
 
 Every signed-in user may read them: which commands they see is decided by
-:func:`~smarter.lib.reports.scope.usage_scope`. An invalid query is a 400, with the reason.
+:func:`~smarter.apps.core.account.reports.scope.usage_scope`. An invalid query is a 400, with the reason.
 """
 
 from http import HTTPStatus
@@ -19,9 +19,9 @@ from pydantic import BaseModel, ValidationError
 from smarter.apps.backoffice.api.reports.history import build_history_page
 from smarter.apps.backoffice.api.reports.usage import build_usage_report
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.reports.engine.views import error_response, query_fields
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.reports.engine.views import error_response, query_fields
 from smarter.lib.reports.periods import UsageQueryError
 
 from .contract import (
