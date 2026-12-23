@@ -607,19 +607,6 @@ class InMemorySlackService(SlackService):
         self._uploads[file_id] = (self._uploads[file_id][0], content)
 
 
-def escape(text: str) -> str:
-    """
-    Escape the characters that Slack's ``mrkdwn`` reserves, ``&``, ``<`` and ``>``.
-
-    Use it on text that is not markup, e.g. a log, so that it is shown as it is, and cannot
-    mention people or channels, e.g. ``<!channel>``.
-
-    :param text: The text.
-    :returns: The text, escaped.
-    """
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
 _slack_factory: Optional[Callable[[], SlackService]] = None
 _slack: Optional[SlackService] = None
 
@@ -654,6 +641,5 @@ __all__ = [
     "SlackWebApiService",
     "UploadedSlackFile",
     "configure_slack",
-    "escape",
     "get_slack",
 ]

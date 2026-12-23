@@ -19,7 +19,7 @@ from smarter.apps.core.infrastructure.services import (
     get_slack,
     infrastructure,
 )
-from smarter.apps.core.infrastructure.services.slack import SlackApiResponse, escape
+from smarter.apps.core.infrastructure.services.slack import SlackApiResponse
 from smarter.lib import json
 
 from .base import InfrastructureTestBase
@@ -42,13 +42,6 @@ def response(body=None, status_code: int = 200) -> MagicMock:
     else:
         fake.json.return_value = body
     return fake
-
-
-class TestEscape(InfrastructureTestBase):
-    """Test escape()."""
-
-    def test_escape(self):
-        self.assertEqual(escape("a & b <!channel> c > d"), "a &amp; b &lt;!channel&gt; c &gt; d")
 
 
 class TestConfigureSlack(InfrastructureTestBase):

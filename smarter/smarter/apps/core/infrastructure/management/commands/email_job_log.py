@@ -52,8 +52,8 @@ from django.core.files.storage import default_storage
 from django.utils.text import slugify
 
 from smarter.apps.core.infrastructure.services import EmailAttachment, infrastructure
-from smarter.apps.core.infrastructure.services.slack import escape
 from smarter.common.conf import smarter_settings
+from smarter.common.helpers.text_helpers import escape
 from smarter.lib import logging
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.django.validators import SmarterValidator
