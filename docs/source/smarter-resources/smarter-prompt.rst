@@ -81,6 +81,7 @@ Technical Reference
    prompt/example-request
    prompt/example-response
    prompt/api
+   prompt/budgets
    prompt/const
    prompt/manifest
    prompt/models

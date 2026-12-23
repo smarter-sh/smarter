@@ -3,7 +3,7 @@ Which budget stops a prompt first.
 
 A prompt must respect the budgets of everything that it is charged to. :func:`budget_checks` lists them, as the prompt
 itself is checked: for an LLMClient, from
-:func:`~smarter.apps.backoffice.provider.services.text_completion.lib.budgets.prompt_budget_resources`, and for a Proxy, from
+:func:`~smarter.apps.backoffice.prompt.budgets.prompt_budget_resources`, and for a Proxy, from
 :func:`~smarter.apps.backoffice.proxy.services.budget_resource_locators`.
 
 What has been spent is the budgets' own count. When a budget will stop prompts is an estimate: it supposes that
@@ -19,10 +19,10 @@ from django.http import HttpRequest
 from django.utils import timezone
 
 from smarter.apps.backoffice.dashboard.resource_detail import row_kind
-from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.budgets import (
+from smarter.apps.backoffice.prompt.budgets import (
     prompt_budget_resources,
 )
+from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.backoffice.proxy.services import budget_resource_locators
 from smarter.apps.core.account.models import (

@@ -15,12 +15,12 @@ of its own, without calling the LLM.
 from typing import Optional, Union
 
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
+from smarter.apps.backoffice.prompt.budgets import (
+    prompt_budget_resources,
+)
 from smarter.apps.backoffice.prompt.experiments import SessionSettings
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.signals import prompt_started
-from smarter.apps.backoffice.provider.services.text_completion.lib.budgets import (
-    prompt_budget_resources,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.completions import (
     CompletionsMixin,
 )

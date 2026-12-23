@@ -44,10 +44,10 @@ from smarter.apps.backoffice.guardrail.tests.base_classes import (
     input_messages,
 )
 from smarter.apps.backoffice.llmtool.models import PluginMeta
-from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.budgets import (
+from smarter.apps.backoffice.prompt.budgets import (
     prompt_budget_resources,
 )
+from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.proxy.models import Proxy, ProxyGuardrails
 from smarter.apps.core.account.models import (
     Account,
