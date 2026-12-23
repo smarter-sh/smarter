@@ -585,7 +585,7 @@ Streaming the prompt's progress
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 When the request's ``Accept`` header includes ``text/event-stream``
-(:py:func:`~smarter.apps.backoffice.prompt.progress.wants_event_stream`), the response is Server-Sent Events,
+(:py:func:`~smarter.apps.backoffice.prompt.progress.stream.wants_event_stream`), the response is Server-Sent Events,
 in either version. Its http status is always 200; the prompt's own status is in its ``result`` event.
 
 .. code-block:: text
@@ -611,7 +611,7 @@ in either version. Its http status is always 200; the prompt's own status is in 
 - ``result`` (:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiProgressResult`) comes last, once.
   ``response`` is exactly the JSON of a non-streaming response.
 
-.. list-table:: Progress event types (:py:class:`~smarter.apps.backoffice.prompt.progress.PromptProgressEvents`)
+.. list-table:: Progress event types (:py:class:`~smarter.apps.backoffice.prompt.progress.events.PromptProgressEvents`)
    :header-rows: 1
    :widths: 22 33 45
 

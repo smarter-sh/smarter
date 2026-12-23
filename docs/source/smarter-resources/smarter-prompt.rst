@@ -83,6 +83,8 @@ Technical Reference
    prompt/api
    prompt/budgets
    prompt/const
+   prompt/content-choices
+   prompt/experiments
    prompt/manifest
    prompt/models
    prompt/management

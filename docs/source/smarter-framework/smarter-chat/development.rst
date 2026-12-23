@@ -407,7 +407,7 @@ Handling a new kind of progress event
 Nothing is required: the chat displays any ``progress`` event's ``message``. To treat a type
 specially, switch on ``event.type`` in ``SmarterChat``'s ``onProgress``, and add an example to
 ``progressEvents`` in ``src/mocks/fixtures.ts``. The types are listed in
-:py:class:`~smarter.apps.backoffice.prompt.progress.PromptProgressEvents`.
+:py:class:`~smarter.apps.backoffice.prompt.progress.events.PromptProgressEvents`.
 
 Adding a Console tab
 ~~~~~~~~~~~~~~~~~~~~

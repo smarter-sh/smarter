@@ -39,7 +39,7 @@ def prompt_context(
     - the visitor's profile and the facts that the LLMClient remembers about them, if it keeps them
       (:mod:`smarter.apps.backoffice.visitor.personalization`, :mod:`smarter.apps.backoffice.visitor.memories`);
     - whether the session's client can display the LLM's questions with options
-      (:func:`~smarter.apps.backoffice.prompt.content_choices.content_choices_context`).
+      (:func:`~smarter.apps.backoffice.prompt.content_choices.context.content_choices_context`).
 
     Its charges and journal entry name the session's LLMClient (:func:`~smarter.apps.core.journal.context.journal_resource`).
 

@@ -81,7 +81,7 @@ class TestExperimentsInTheHarness(TestAccountMixin):
         harness.prompt = prompt
         harness.data = {"messages": [user_message("Hello")]}
         with (
-            patch("smarter.apps.backoffice.prompt.experiments.roll", return_value=number),
+            patch("smarter.apps.backoffice.prompt.experiments.split.roll", return_value=number),
             patch.object(SmarterHarness, "validate"),
             patch.object(SmarterHarness, "authorize_budgets"),
         ):

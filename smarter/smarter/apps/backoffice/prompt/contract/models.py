@@ -62,7 +62,7 @@ PromptChatApiProgressEventType = Literal[
 ]
 """The ``type`` of a progress event.
 
-See :class:`smarter.apps.backoffice.prompt.progress.PromptProgressEvents`.
+See :class:`smarter.apps.backoffice.prompt.progress.events.PromptProgressEvents`.
 """
 
 PromptChatApiVote = Literal["like", "dislike", "neutral"]

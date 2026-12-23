@@ -3,7 +3,7 @@ Which budget stops a prompt first.
 
 A prompt must respect the budgets of everything that it is charged to. :func:`budget_checks` lists them, as the prompt
 itself is checked: for an LLMClient, from
-:func:`~smarter.apps.backoffice.prompt.budgets.prompt_budget_resources`, and for a Proxy, from
+:func:`~smarter.apps.backoffice.prompt.budgets.resources.prompt_budget_resources`, and for a Proxy, from
 :func:`~smarter.apps.backoffice.proxy.services.budget_resource_locators`.
 
 What has been spent is the budgets' own count. When a budget will stop prompts is an estimate: it supposes that

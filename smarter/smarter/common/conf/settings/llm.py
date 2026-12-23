@@ -525,7 +525,7 @@ class LLMSettings(BaseModel):
     A prompt holds its thread for as long as it runs, mostly waiting on the LLM and its tools, so
     the threads are cheap. A process runs this many prompts at once, and queues the next ones. The
     pool is the prompts' own, apart from the event loop's default executor, where Django renders
-    error pages and asyncio resolves host names. See :func:`smarter.apps.backoffice.prompt.progress.prompt_executor`.
+    error pages and asyncio resolves host names. See :func:`smarter.apps.backoffice.prompt.progress.executor.prompt_executor`.
 
     Set it with ``SMARTER_PROMPT_THREADS``.
 

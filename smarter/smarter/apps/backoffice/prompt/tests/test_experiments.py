@@ -90,7 +90,7 @@ class TestChoosingVariants(SmarterTestBase):
         self.assertGreater(len(rolls), 10)
 
     def test_an_anonymous_person_rolls_at_random(self):
-        with patch("smarter.apps.backoffice.prompt.experiments.secrets.randbelow", return_value=42) as randbelow:
+        with patch("smarter.apps.backoffice.prompt.experiments.split.secrets.randbelow", return_value=42) as randbelow:
             self.assertEqual(roll(split(), ""), 42)
         randbelow.assert_called_once_with(100)
 
@@ -128,14 +128,14 @@ class TestAssigningSessions(TestAccountMixin):
     def assigned(self, number: int, end_user: str = "") -> tuple[Prompt, Optional[str]]:
         """A new session, assigned with this roll of the dice."""
         prompt = self.session(end_user)
-        with patch("smarter.apps.backoffice.prompt.experiments.roll", return_value=number):
+        with patch("smarter.apps.backoffice.prompt.experiments.split.roll", return_value=number):
             variant = assign(prompt, split())
         return prompt, variant
 
     def test_a_new_session_is_assigned_once(self):
         prompt, variant = self.assigned(60)
         self.assertEqual(variant, "b")
-        with patch("smarter.apps.backoffice.prompt.experiments.roll", return_value=0):
+        with patch("smarter.apps.backoffice.prompt.experiments.split.roll", return_value=0):
             self.assertEqual(assign(prompt, split()), "b")
         self.assertEqual(ExperimentAssignment.objects.filter(prompt=prompt).count(), 1)
         self.assertIn("models - b", str(ExperimentAssignment.objects.get(prompt=prompt)))
@@ -149,7 +149,7 @@ class TestAssigningSessions(TestAccountMixin):
 
     def test_a_new_experiment_assigns_the_session_again(self):
         prompt, _ = self.assigned(10)
-        with patch("smarter.apps.backoffice.prompt.experiments.roll", return_value=90):
+        with patch("smarter.apps.backoffice.prompt.experiments.split.roll", return_value=90):
             self.assertEqual(assign(prompt, split(name="prompts")), "c")
         names = set(ExperimentAssignment.objects.filter(prompt=prompt).values_list("experiment", flat=True))
         self.assertEqual(names, {"models", "prompts"})
@@ -160,7 +160,7 @@ class TestAssigningSessions(TestAccountMixin):
         with patch.object(ExperimentAssignment.objects, "filter") as filtered:
             filtered.return_value.first.return_value = None
             filtered.return_value.exists.return_value = False
-            with patch("smarter.apps.backoffice.prompt.experiments.has_started", return_value=False):
+            with patch("smarter.apps.backoffice.prompt.experiments.split.has_started", return_value=False):
                 self.assertEqual(assign(prompt, split()), "c")
 
     def test_the_control_keeps_the_llmclients_settings(self):
@@ -259,7 +259,7 @@ class TestSideBySidePairs(TestAccountMixin, TestPromptQueuedTasksMixin):
     def pair(self, message_id: str = "m1", variant_first: bool = False) -> ContentChoice:
         """A pair of answers to the message, the control's and the variant's."""
         randbelow = 1 if variant_first else 0
-        with patch("smarter.apps.backoffice.prompt.experiments.secrets.randbelow", return_value=randbelow):
+        with patch("smarter.apps.backoffice.prompt.experiments.side_by_side.secrets.randbelow", return_value=randbelow):
             options = pair_options("The control's answer.", "brief", "Brief.")
         row = ContentChoice.objects.create(
             prompt=self.prompt,
@@ -296,9 +296,9 @@ class TestSideBySidePairs(TestAccountMixin, TestPromptQueuedTasksMixin):
         self.assertIsNone(side_by_side_experiment(self.llmclient))
 
     def test_the_percent_samples_the_answers(self):
-        with patch("smarter.apps.backoffice.prompt.experiments.secrets.randbelow", return_value=24):
+        with patch("smarter.apps.backoffice.prompt.experiments.side_by_side.secrets.randbelow", return_value=24):
             self.assertTrue(is_sampled(self.experiment()))
-        with patch("smarter.apps.backoffice.prompt.experiments.secrets.randbelow", return_value=25):
+        with patch("smarter.apps.backoffice.prompt.experiments.side_by_side.secrets.randbelow", return_value=25):
             self.assertFalse(is_sampled(self.experiment()))
 
     def test_one_of_the_variants_answers(self):
