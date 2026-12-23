@@ -430,6 +430,11 @@ PIP_AUDIT_IGNORE += PYSEC-2026-4403
 PIP_AUDIT_IGNORE += PYSEC-2026-4404
 PIP_AUDIT_IGNORE += PYSEC-2026-4405
 PIP_AUDIT_IGNORE += PYSEC-2026-4406
+#   pillow 13.0.0: ImageMath's integer division and modulo crash on INT32_MIN / -1, from a crafted
+#   TIFF. Smarter never imports Pillow, and Django uses it only to check uploaded images, never
+#   ImageMath. Ignored only because no fixed release exists: remove it, and bump pillow in the
+#   lockfiles, once one does.
+PIP_AUDIT_IGNORE += CVE-2026-137940
 python-audit: ## Fail when a Python lockfile pins a release with a known vulnerability
 	pip install --quiet "pip-audit==$(PIP_AUDIT_VERSION)"
 	set -e; for lockfile in $(PIP_AUDIT_LOCKFILES); do \
