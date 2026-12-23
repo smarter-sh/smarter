@@ -58,3 +58,4 @@ See: `Michael Nygard’s ADRs <https://cognitect.com/blog/2011/11/15/documenting
    adr/045-harness-base-class
    adr/046-tool-call-approvals
    adr/047-actions
+   adr/048-agents
