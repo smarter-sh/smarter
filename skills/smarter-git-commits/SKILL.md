@@ -70,6 +70,11 @@ git commit --author="Claude <noreply@anthropic.com>" \
   unstaged `models.py` and `const.py`. Split only along a line that each commit
   passes on its own, and check that by staging exactly its files and running
   `pre-commit run` before handing the commands over.
+- **Never write `git stash push` / `git stash pop` steps around commits.** The
+  user has rejected them repeatedly as needless complexity. When an earlier
+  commit can't pass while a later commit's untracked files sit beside it, order
+  the commits so that it can: list them in reverse, the commit whose files
+  import the others' first, or fold them into one commit.
 
 ## Commits made on GitHub
 
