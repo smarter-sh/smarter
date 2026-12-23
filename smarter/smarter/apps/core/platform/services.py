@@ -12,7 +12,7 @@ that does it provides the function here, in its AppConfig, as a dotted path:
             RESOURCE_DETAIL_URL: "smarter.apps.backoffice.console.console_pages.resource_detail_url",
         }
 
-:meth:`smarter.lib.django.apps.SmarterAppConfig.ready` registers them with :func:`provide`, so the registry is complete
+:meth:`smarter.apps.core.platform.app_config.SmarterAppConfig.ready` registers them with :func:`provide`, so the registry is complete
 once Django's apps are ready. A core app calls a service through its accessor, a function of this module with the
 service's own signature, so that mypy checks every call:
 

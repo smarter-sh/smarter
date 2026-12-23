@@ -23,7 +23,7 @@ from django.utils.translation import gettext as _
 from smarter.apps.core.account.models import Account, User, get_resolved_user
 from smarter.apps.core.account.utils.account_tree import AccountNode, AccountTree
 from smarter.apps.core.account.utils.new_accounts import SHARE_WITH_SELF
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 
 from .account_editor import (
     account_detail,

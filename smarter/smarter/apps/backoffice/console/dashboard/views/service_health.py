@@ -31,11 +31,9 @@ from django.db import connection
 from django.http import JsonResponse
 from django.http.request import HttpRequest
 
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.common.conf import smarter_settings
 from smarter.lib import json, logging
-from smarter.lib.django.views import (
-    SmarterAuthenticatedWebView,
-)
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -184,7 +182,7 @@ class ServiceHealthView(SmarterAuthenticatedWebView):
     """
     Authenticated JSON API view that reports platform version and environment metadata.
 
-    Extends :class:`~smarter.lib.django.views.SmarterAuthenticatedWebView` to
+    Extends :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedWebView` to
     restrict access to authenticated users.
 
     On a ``POST`` request the view reads version strings and environment

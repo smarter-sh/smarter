@@ -1,7 +1,7 @@
 """
 The Annotation model: one row per annotation of a Smarter resource.
 
-Annotations belong to :class:`smarter.lib.django.models.MetaDataModel`, which is abstract, so a
+Annotations belong to :class:`smarter.apps.core.platform.models.MetaDataModel`, which is abstract, so a
 row points at its resource through Django's content types framework, as django-taggit's tags do:
 a ``content_type`` and an ``object_id``. A resource that uses multi-table inheritance, e.g. a
 ``PluginMetaStatic``, keeps its annotations under its root model, ``PluginMeta``, the table that
@@ -90,7 +90,7 @@ def prefetch_annotations(instances: Iterable[models.Model]) -> None:
     This is ``prefetch_related()`` for annotations, which aren't a relation that Django can
     prefetch. A list that shows every resource's annotations calls it with a page of resources,
     so that the page doesn't cost one query per resource. Each instance then answers
-    :attr:`smarter.lib.django.models.MetaDataModel.annotations` from what was read, until its
+    :attr:`smarter.apps.core.platform.models.MetaDataModel.annotations` from what was read, until its
     annotations are next assigned or saved. Instances that have no annotations are skipped.
 
     **Example:**
@@ -104,7 +104,7 @@ def prefetch_annotations(instances: Iterable[models.Model]) -> None:
     :param instances: The resources, of one kind or several.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.lib.django.models import MetaDataModel
+    from smarter.apps.core.platform.models import MetaDataModel
 
     by_content_type: dict[int, dict[str, list[MetaDataModel]]] = {}
     for instance in instances:
@@ -230,7 +230,7 @@ class AnnotationQuerySet(QuerySet["Annotation"]):
         :returns: The changes, in key order.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.lib.django.models import MetaDataModel
+        from smarter.apps.core.platform.models import MetaDataModel
 
         from .handlers import dispatch_annotation_changes
 
@@ -396,7 +396,7 @@ class Annotation(TimestampedModel):
     One annotation of a Smarter resource: a key and a string value, as in Kubernetes.
 
     Read and write a resource's annotations through
-    :attr:`smarter.lib.django.models.MetaDataModel.annotations`. Use this model directly to query
+    :attr:`smarter.apps.core.platform.models.MetaDataModel.annotations`. Use this model directly to query
     annotations across resources.
 
     **Example:**

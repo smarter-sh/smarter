@@ -10,8 +10,11 @@ signaled, with :data:`smarter.apps.core.journal.signals.journal_entry_accessed` 
 from django.db.models import QuerySet
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.generics import ListAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from smarter.apps.core.journal.contract.models import (
     SAMJournalApiEntry,
@@ -27,12 +30,12 @@ from smarter.apps.core.journal.signals import (
     journal_entries_listed,
     journal_entry_accessed,
 )
-from smarter.apps.core.platform.api.token_authentication_helpers import (
-    SmarterAdminAPIView,
-    SmarterAdminListAPIView,
+from smarter.apps.core.platform.api.helpers import SmarterSuperuserPermissionClass
+from smarter.apps.core.platform.api.token_authentication import (
+    SmarterTokenAuthentication,
 )
+from smarter.apps.core.platform.pagination import ListViewPagination, paginate_listview
 from smarter.lib import logging
-from smarter.lib.django.pagination import ListViewPagination, paginate_listview
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.API_LOGGING])
@@ -50,7 +53,7 @@ SORT_FIELDS = {
 """
 The columns that the list may be sorted by.
 
-See :data:`smarter.lib.django.pagination.DEFAULT_SORT_FIELDS`.
+See :data:`smarter.apps.core.platform.pagination.DEFAULT_SORT_FIELDS`.
 """
 
 
@@ -64,9 +67,15 @@ def journal_entries() -> QuerySet[SAMJournal]:
     return entries
 
 
-class SAMJournalView(SmarterAdminAPIView):
-    """A journal entry, by its key, with its request and response documents: a :class:`SAMJournalApiEntry`."""
+class SAMJournalView(APIView):
+    """
+    A journal entry, by its key, with its request and response documents: a :class:`SAMJournalApiEntry`.
 
+    Only superusers may read it, with an API key or a session.
+    """
+
+    authentication_classes = [SmarterTokenAuthentication, SessionAuthentication]
+    permission_classes = [SmarterSuperuserPermissionClass]
     serializer_class = SAMJournalSerializer
 
     def get_queryset(self) -> QuerySet[SAMJournal]:
@@ -104,15 +113,17 @@ class SAMJournalView(SmarterAdminAPIView):
         return self.get(request, key, *args, **kwargs)
 
 
-class SAMJournalListView(SmarterAdminListAPIView):
+class SAMJournalListView(ListAPIView):
     """
     One page of the journal entries, newest first, without their request and response documents.
 
     The response is a :class:`SAMJournalApiPage`. The query parameters ``page``, ``page_size``, ``search`` and ``ordering`` are those of
-    :func:`smarter.lib.django.pagination.paginate_listview`. A search matches an entry's key, thing or
-    command.
+    :func:`smarter.apps.core.platform.pagination.paginate_listview`. A search matches an entry's key, thing or
+    command. Only superusers may read it, with an API key or a session.
     """
 
+    authentication_classes = [SmarterTokenAuthentication, SessionAuthentication]
+    permission_classes = [SmarterSuperuserPermissionClass]
     serializer_class = SAMJournalMiniSerializer
 
     def get_queryset(self) -> QuerySet[SAMJournal]:

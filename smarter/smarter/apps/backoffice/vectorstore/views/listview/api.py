@@ -18,17 +18,17 @@ from smarter.apps.backoffice.vectorstore.service import (
     VectorstoreServiceError,
 )
 from smarter.apps.backoffice.vectorstore.tasks import queue
-from smarter.apps.core.account.models import UserProfile
-from smarter.lib import logging
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
     SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
     SmarterListApiRenameView,
 )
-from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.platform.pagination import DEFAULT_SORT_FIELDS
+from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 

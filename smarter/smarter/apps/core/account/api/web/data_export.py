@@ -21,8 +21,8 @@ from smarter.apps.core.account.utils.data_export import (
     DataExportStartRefusedError,
     DataExportStatusResponse,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])

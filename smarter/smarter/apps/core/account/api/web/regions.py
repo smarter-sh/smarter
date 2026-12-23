@@ -18,7 +18,7 @@ from django import http
 from django.utils.translation import gettext as _
 
 from smarter.apps.core.account.models import get_resolved_user
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 
 from .administered_accounts import may_add_users
 from .contract import Region, Regions

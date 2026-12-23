@@ -38,14 +38,14 @@ from smarter.apps.backoffice.orchestrator.serializers import (
 from smarter.apps.backoffice.orchestrator.tasks.queue import (
     queue_execute_orchestration_run,
 )
-from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
-from smarter.apps.core.account.shortcuts import get_visible_or_404
-from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAdminAPIView,
     SmarterAdminListAPIView,
     SmarterAuthenticatedAPIView,
 )
+from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
+from smarter.apps.core.account.shortcuts import get_visible_or_404
+from smarter.apps.core.platform.api.contract import ContractListMixin
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,

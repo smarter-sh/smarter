@@ -5,6 +5,13 @@ This module contains views to implement the React.
 Secret list view in the Smarter Dashboard.
 """
 
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
+    SmarterListApiActionView,
+    SmarterListApiCloneView,
+    SmarterListApiDeleteView,
+    SmarterListApiRenameView,
+)
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.secret.caching import (
     invalidate_all_cached_secrets_for_user_profile,
@@ -12,13 +19,6 @@ from smarter.apps.core.secret.caching import (
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.serializers import SecretSerializer
 from smarter.lib import logging
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
-    SmarterListApiActionView,
-    SmarterListApiCloneView,
-    SmarterListApiDeleteView,
-    SmarterListApiRenameView,
-)
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.SECRET_LOGGING])

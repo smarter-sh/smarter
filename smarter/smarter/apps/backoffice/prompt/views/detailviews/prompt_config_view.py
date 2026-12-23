@@ -67,6 +67,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 )
 from smarter.apps.backoffice.visitor.visitors import link_visitor
 from smarter.apps.core.account.models import get_resolved_user
+from smarter.apps.core.account.views.base import SmarterOptionallyAuthenticatedApiView
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
@@ -100,9 +101,6 @@ from smarter.common.utils import is_authenticated_request, mask_identifier
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.views import (
-    SmarterOptionallyAuthenticatedApiView,
-)
 from smarter.lib.logging.redis_log_handler import session_key_context, valid_session_key
 from smarter.lib.typing import SmarterDictType
 

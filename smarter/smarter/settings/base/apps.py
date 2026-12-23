@@ -170,7 +170,7 @@ MIDDLEWARE = [
     # this replaces django.middleware.csrf.SmarterCsrfViewMiddleware
     # to add llmclient-specific CSRF handling
     # -------------------------------
-    "smarter.lib.django.middleware.csrf.SmarterCsrfViewMiddleware",
+    "smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware",
     #
     # -------------------------------
     # sends the Content-Security-Policy(-Report-Only) header from SECURE_CSP and

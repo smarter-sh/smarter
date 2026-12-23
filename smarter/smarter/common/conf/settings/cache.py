@@ -277,7 +277,7 @@ class CacheSettings(BaseModel):
     The cache expiration time in seconds for the pages of the web console's list views.
 
     Each list api caches the pages that it returns, per user. Saving or deleting a resource
-    makes its list's cached pages stale at once (see :mod:`smarter.lib.django.listview`), so this
+    makes its list's cached pages stale at once (see :mod:`smarter.apps.core.account.listview`), so this
     expiration only bounds how long a change made without Django's signals, such as a
     ``QuerySet.update()``, can go unnoticed. A day, by default: an unchanged list stays cached
     across a working day, and a change shows at once.

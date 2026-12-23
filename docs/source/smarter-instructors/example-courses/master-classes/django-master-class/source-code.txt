@@ -56,7 +56,7 @@ The Request
        the request. A diagnostic middleware checks what every class in the chain returns.
      - `settings/base/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/apps.py>`__
        (``MIDDLEWARE``),
-       `lib/django/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/request.py>`__,
+       `apps/core/account/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/request.py>`__,
        `common/utils/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/utils/request.py>`__,
        `lib/django/middleware/debug.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/debug.py>`__
    * - 5. Writing middleware

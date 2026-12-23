@@ -22,8 +22,8 @@ from smarter.apps.core.account.console.profile_selection import (
     SELECTED_USER_PROFILE_SESSION_KEY,
 )
 from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
@@ -109,7 +109,7 @@ def not_signed_in() -> http.JsonResponse:
     """
     The response to a request without a signed-in user.
 
-    :class:`~smarter.lib.django.views.SmarterAuthenticatedNeverCachedWebView` redirects anonymous
+    :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedNeverCachedWebView` redirects anonymous
     requests to the login page, so this is only for a user that :func:`get_resolved_user` can't resolve.
 
     :returns: A 401 response.

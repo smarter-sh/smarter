@@ -5,7 +5,7 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from smarter.lib import logging
-from smarter.lib.django.listview import connect_listview_cache
+from smarter.lib.django.listview_cache import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import VectorstoreMeta
@@ -107,7 +107,7 @@ def document_load_failed_receiver(sender, document, error, **kwargs):
     logger.warning("%s failed to load: %s", document, error)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
 connect_listview_cache(
     "Vectorstore",
     "vectorstore.VectorstoreMeta",

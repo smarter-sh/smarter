@@ -113,17 +113,3 @@ class TestSmarterWebHtmlView(TestViewHelpersBase):
         response = view.get(request)
         self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED)
         mock_clean_http_response.assert_not_called()
-
-
-class TestSmarterAuthenticatedNeverCachedWebView(TestViewHelpersBase):
-    """Test the SmarterAuthenticatedNeverCachedWebView class."""
-
-    def test_inheritance(self):
-        self.assertTrue(issubclass(views.SmarterAuthenticatedNeverCachedWebView, views.SmarterAuthenticatedWebView))
-
-
-class TestSmarterAdminWebView(TestViewHelpersBase):
-    """Test the SmarterAdminWebView class."""
-
-    def test_inheritance(self):
-        self.assertTrue(issubclass(views.SmarterAdminWebView, views.SmarterAuthenticatedNeverCachedWebView))

@@ -3,7 +3,7 @@ The API Key list page, ``/authtoken/``, which the single-page console serves (AD
 
 The console renders ``@smarter/authtoken-list``'s list at the page's path, and the list calls its list api,
 :mod:`smarter.apps.core.drf.views.listview.api`. The page keeps its view class, named after the list api's, which
-:func:`smarter.lib.django.listview.listview_registry` pairs it with, so that the dashboard's global search links to it.
+:func:`smarter.apps.core.account.listview.listview_registry` pairs it with, so that the dashboard's global search links to it.
 """
 
 from smarter.apps.core.platform.console.app import ConsoleAppView

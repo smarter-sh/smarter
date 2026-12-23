@@ -35,9 +35,9 @@ from smarter.apps.backoffice.proxy.custom_domains import (
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.backoffice.proxy.serializers import ProxySerializer
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])

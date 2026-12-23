@@ -10,16 +10,16 @@ from smarter.apps.backoffice.vectorsearch.caching import (
 )
 from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.backoffice.vectorsearch.serializers import VectorsearchSerializer
-from smarter.apps.core.account.models import UserProfile
-from smarter.lib import logging
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
     SmarterListApiRenameView,
 )
-from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.platform.pagination import DEFAULT_SORT_FIELDS
+from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])

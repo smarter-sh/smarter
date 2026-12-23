@@ -33,7 +33,7 @@ Smarter / SAM Checklist
     - :class:`smarter.apps.core.account.tests.mixins.TestAccountMixin`
     - :class:`smarter.common.mixins.SmarterHelperMixin`
     - :func:`cache_results.decorators.cache_results` decorator
-    - :class:`smarter.lib.django.request.SmarterRequestMixin`
+    - :class:`smarter.apps.core.account.request.SmarterRequestMixin`
     - :class:`smarter.lib.django.validators.SmarterValidator`
     - :class:`smarter.lib.django.camel_case_serializer.SmarterCamelCaseSerializer` and :class:`smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer`
     - :class:`smarter.lib.manifest.broker.AbstractBroker`

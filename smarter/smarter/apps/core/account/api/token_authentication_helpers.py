@@ -1,4 +1,10 @@
-"""Django template and view helper functions for knox token authentication."""
+"""
+The base classes of the api's authenticated views: an API key or a session, and the request's account.
+
+Each mixes in :class:`~smarter.apps.core.account.request.SmarterRequestMixin`, which resolves the request's user,
+user profile and account, and sends the api's request signals. The permissions and the public views' base
+classes are in :mod:`smarter.apps.core.platform.api.helpers`.
+"""
 
 from functools import cached_property
 from typing import Union
@@ -11,19 +17,18 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.platform.api.helpers import SmarterAuthenticatedPermissionClass
+from smarter.apps.core.platform.api.token_authentication import (
+    SmarterTokenAuthentication,
+)
 from smarter.apps.core.platform.signals import (
     api_request_completed,
     api_request_initiated,
 )
 from smarter.common.utils import is_authenticated_request
 from smarter.lib import logging
-from smarter.lib.django.request import SmarterRequestMixin
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-
-from .helpers import SmarterAuthenticatedPermissionClass
-from .token_authentication import (
-    SmarterTokenAuthentication,
-)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.API_LOGGING])
 

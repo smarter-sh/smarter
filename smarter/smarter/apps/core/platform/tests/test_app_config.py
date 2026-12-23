@@ -1,9 +1,10 @@
-"""Test :mod:`smarter.lib.django.apps`, the base class of every Smarter app's AppConfig."""
+"""Test :mod:`smarter.apps.core.platform.app_config`, the base class of every Smarter app's AppConfig."""
 
 from unittest.mock import patch
 
 from django.apps import AppConfig, apps
 
+from smarter.apps.core.platform.app_config import SmarterAppConfig
 from smarter.apps.core.platform.sam.apps import (
     SAM_APPS,
     app_env_name,
@@ -11,10 +12,9 @@ from smarter.apps.core.platform.sam.apps import (
     app_setting,
 )
 from smarter.apps.core.platform.sam.tests.flags import disabled_sam_apps
-from smarter.lib.django.apps import SmarterAppConfig
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-SMARTER_APPS_MODULE = "smarter.lib.django.apps"
+SMARTER_APPS_MODULE = "smarter.apps.core.platform.app_config"
 
 
 def smarter_app_configs() -> list[AppConfig]:

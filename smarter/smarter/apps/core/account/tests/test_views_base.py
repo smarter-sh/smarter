@@ -8,12 +8,15 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.views import (
+from smarter.apps.core.account.views.base import (
     SmarterAdminWebView,
     SmarterAuthenticatedCachedWebView,
+    SmarterAuthenticatedNeverCachedWebView,
+    SmarterAuthenticatedWebView,
     SmarterOptionallyAuthenticatedApiView,
+)
+from smarter.lib.django.shortcuts import reverse
+from smarter.lib.django.views import (
     SmarterView,
     SmarterWebHtmlView,
     SmarterWebTxtView,
@@ -23,7 +26,9 @@ from smarter.lib.django.views import (
 )
 from smarter.lib.unittest.narrowing import http_response
 
-MODULE = "smarter.lib.django.views"
+from .mixins import TestAccountMixin
+
+MODULE = "smarter.apps.core.account.views.base"
 
 
 class OkAdminView(SmarterAdminWebView):
@@ -146,9 +151,9 @@ class TestSmarterViews(TestAccountMixin):
         request.user = AnonymousUser()
         view = OkOptionallyAuthenticatedApiView.as_view()
         with patch(f"{MODULE}.throttle_wait", return_value=None):
-            self.assertEqual(view(request).content, b"api ok")
+            self.assertEqual(http_response(view(request)).content, b"api ok")
         with patch(f"{MODULE}.throttle_wait", return_value=7):
-            response = view(request)
+            response = http_response(view(request))
         self.assertEqual(response.status_code, HTTPStatus.TOO_MANY_REQUESTS)
         self.assertEqual(response["Retry-After"], "7")
         self.assertIn(b"throttled", response.content)
@@ -168,7 +173,7 @@ class TestSmarterViews(TestAccountMixin):
         SessionMiddleware(lambda r: None).process_request(request)  # type: ignore[arg-type]
         request.user = AnonymousUser()
         with patch(f"{MODULE}.throttle_wait", return_value=None) as wait:
-            self.assertEqual(EarlyThrottledView.as_view()(request).content, b"api ok")
+            self.assertEqual(http_response(EarlyThrottledView.as_view()(request)).content, b"api ok")
         wait.assert_called_once()
         with patch(f"{MODULE}.throttle_wait", return_value=3) as wait:
             response = EarlyThrottledView.as_view()(request)
@@ -215,3 +220,13 @@ class TestSmarterCachePageByUser(TestAccountMixin):
                 self.assertEqual(self.view(self.request(user)).content, first)
             self.invalidate(None)
         self.assertEqual(self.calls, 2)
+
+
+class TestSmarterViewInheritance(TestAccountMixin):
+    """The signed-in views build on each other: an admin page is never cached, and a never-cached page is signed in."""
+
+    def test_never_cached_view_is_authenticated(self):
+        self.assertTrue(issubclass(SmarterAuthenticatedNeverCachedWebView, SmarterAuthenticatedWebView))
+
+    def test_admin_view_is_never_cached(self):
+        self.assertTrue(issubclass(SmarterAdminWebView, SmarterAuthenticatedNeverCachedWebView))

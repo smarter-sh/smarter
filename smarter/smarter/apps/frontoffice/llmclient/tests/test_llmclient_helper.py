@@ -6,12 +6,12 @@ from urllib.parse import urlparse
 from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 
+from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.models.llmclient_helper import LLMClientHelper
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
-from smarter.lib.django.request import SmarterRequestMixin
 
 PLATFORM_HOST = urlparse(smarter_settings.environment_platform_url).netloc
 

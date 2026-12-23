@@ -112,7 +112,7 @@ Classic Web Security
    * - CSRF and CORS
      - Django's CSRF protection for the console, and CORS for an embedded chat limited to the
        origins listed in its LLMClient's manifest.
-     - `lib/django/middleware/csrf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/csrf.py>`__,
+     - `apps/core/account/middleware/csrf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/middleware/csrf.py>`__,
        `llmclient/cors.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/cors.py>`__
    * - Infrastructure
      - A non-root container with read-only application files, Calico network policies with

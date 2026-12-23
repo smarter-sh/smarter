@@ -3,6 +3,13 @@
 
 from django.db.models import OuterRef, QuerySet, Subquery
 
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
+    SmarterListApiActionView,
+    SmarterListApiCloneView,
+    SmarterListApiDeleteView,
+    SmarterListApiRenameView,
+)
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.drf.caching import (
     invalidate_all_cached_authtokens_for_user_profile,
@@ -12,15 +19,8 @@ from smarter.apps.core.drf.models import SmarterAuthTokenTag
 from smarter.apps.core.drf.serializers.authtoken import (
     SmarterAuthTokenSerializer as AuthTokenSerializer,
 )
+from smarter.apps.core.platform.pagination import DEFAULT_SORT_FIELDS
 from smarter.lib import logging
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
-    SmarterListApiActionView,
-    SmarterListApiCloneView,
-    SmarterListApiDeleteView,
-    SmarterListApiRenameView,
-)
-from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.SECRET_LOGGING])
@@ -46,7 +46,7 @@ class AuthTokenListApiView(SmarterListApiView):
     Return one page of the API keys available to the authenticated user, as json.
 
     This is the list api of the ``smarter-authtoken-list`` React app. See
-    :class:`~smarter.lib.django.listview.SmarterListApiView` for the response and its caching.
+    :class:`~smarter.apps.core.account.listview.SmarterListApiView` for the response and its caching.
     """
 
     model = AuthToken

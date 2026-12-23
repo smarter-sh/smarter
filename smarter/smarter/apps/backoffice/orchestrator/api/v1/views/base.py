@@ -19,9 +19,9 @@ from smarter.apps.core.account.models.budget import (
     SmarterBudgetExceededError,
     charge_authorization,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.common.const import SmarterHttpMethods
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 base_logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ORCHESTRATOR])

@@ -72,16 +72,16 @@ from smarter.apps.backoffice.mcpclient.pins import decide
 from smarter.apps.backoffice.mcpclient.serializers import MCPClientSerializer
 from smarter.apps.backoffice.mcpclient.signals import mcpclient_called
 from smarter.apps.backoffice.mcpserver.services import acting_user
+from smarter.apps.core.account.api.token_authentication_helpers import (
+    SmarterAuthenticatedAPIView,
+    SmarterAuthenticatedListAPIView,
+)
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
 )
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
-    SmarterAuthenticatedAPIView,
-    SmarterAuthenticatedListAPIView,
-)
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 

@@ -12,12 +12,12 @@ from django.shortcuts import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from smarter.apps.core.account.models import User, UserProfile
-from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAdminAPIView,
     SmarterAdminListAPIView,
 )
+from smarter.apps.core.account.models import User, UserProfile
+from smarter.apps.core.platform.api.contract import ContractListMixin
 from smarter.apps.core.secret.contract.models import SecretApiSecret
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.serializers import SecretSerializer

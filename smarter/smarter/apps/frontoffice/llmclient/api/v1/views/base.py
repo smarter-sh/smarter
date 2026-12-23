@@ -33,6 +33,7 @@ from smarter.apps.backoffice.prompt.progress import (
 from smarter.apps.backoffice.visitor.visitors import link_visitor
 from smarter.apps.core.account.models import get_resolved_user
 from smarter.apps.core.account.models.user_profile import UserProfile
+from smarter.apps.core.account.views.base import SmarterOptionallyAuthenticatedApiView
 from smarter.apps.core.journal.context import journal_context
 from smarter.apps.core.journal.enum import (
     SmarterJournalApiResponseKeys,
@@ -60,7 +61,6 @@ from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterHttpMethods
 from smarter.common.utils import is_authenticated_request
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterOptionallyAuthenticatedApiView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 

@@ -2,7 +2,7 @@
 The Provider app's signal receivers: they queue verifications, log changes, and keep the Provider list's cache fresh.
 
 Django connects them when the app is ready
-(:class:`~smarter.lib.django.apps.SmarterAppConfig` imports this module):
+(:class:`~smarter.apps.core.platform.app_config.SmarterAppConfig` imports this module):
 
 - ``provider_verification_requested`` and ``model_verification_requested`` queue the Celery task that verifies a
   Provider or a model, through :mod:`smarter.apps.backoffice.provider.tasks.queue`;
@@ -11,7 +11,7 @@ Django connects them when the app is ready
 - the other receivers log what happened: a verification's result, a Provider's change of state (activated,
   suspended, deprecated, flagged and their reverses), a save, an embedding's start, success or failure. They log only
   while the ``RECEIVER_LOGGING`` waffle switch is on;
-- :func:`~smarter.lib.django.listview.connect_listview_cache` drops the web console's cached pages of the Provider
+- :func:`~smarter.lib.django.listview_cache.connect_listview_cache` drops the web console's cached pages of the Provider
   list when a Provider, a Proxy or a Secret, which the list shows, changes.
 """
 
@@ -24,7 +24,7 @@ from django.dispatch import receiver
 
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.listview import connect_listview_cache
+from smarter.lib.django.listview_cache import connect_listview_cache
 
 from .models import (
     Provider,
@@ -483,5 +483,5 @@ def handle_embed_failed(sender, backend, provider, user_profile, **kwargs):
     )
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
 connect_listview_cache("Provider", "provider.Provider", "proxy.Proxy", "secret.Secret")

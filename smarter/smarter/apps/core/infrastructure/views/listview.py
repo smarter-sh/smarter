@@ -10,14 +10,16 @@ by the infrastructure signals' receivers, so the list is read-only.
 from http import HTTPStatus
 from typing import Any, Optional
 
+from django.contrib.auth.decorators import login_required
 from django.core.handlers.asgi import ASGIRequest
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, QuerySet
 from django.http import JsonResponse
+from django.utils.decorators import method_decorator
 
 from smarter.apps.core.platform.console.app import ConsoleAppView
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+from smarter.lib.django.views import SmarterNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
@@ -114,7 +116,8 @@ class InfrastructureResourceListView(ConsoleAppView):
     """
 
 
-class InfrastructureResourceListApiView(SmarterAuthenticatedNeverCachedWebView):
+@method_decorator(login_required, name="dispatch")
+class InfrastructureResourceListApiView(SmarterNeverCachedWebView):
     """
     A page of the ledger's resources that match the list's filters, newest first, and a summary of all of them.
 
@@ -130,11 +133,6 @@ class InfrastructureResourceListApiView(SmarterAuthenticatedNeverCachedWebView):
             "choices": {"providers": ["aws"], "resourceTypes": ["dns.record", "dns.zone"]}
         }
     """
-
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        return f"{self.formatted_text(__name__)}.{InfrastructureResourceListApiView.__name__}[{id(self)}]"
 
     def post(self, request: ASGIRequest, *args, **kwargs) -> JsonResponse:
         """

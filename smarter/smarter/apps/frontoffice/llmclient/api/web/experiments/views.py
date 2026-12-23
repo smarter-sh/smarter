@@ -22,6 +22,7 @@ from smarter.apps.backoffice.console.api.web.reports.views import (
     not_signed_in,
     query_fields,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.frontoffice.llmclient.reports.experiment import (
     build_report,
     chosen_experiment,
@@ -31,7 +32,6 @@ from smarter.apps.frontoffice.llmclient.reports.experiment import (
     report_llmclient,
 )
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .contract import (

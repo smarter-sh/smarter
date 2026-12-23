@@ -2,8 +2,8 @@ List API Caching
 ================
 
 Every resource list in the web console, e.g. the LLMClient, Secret or Guardrail list, is a React
-app that asks its Django list api for one page of resources at a time (see :doc:`pagination`).
-Each list api is a subclass of :class:`~smarter.lib.django.listview.SmarterListApiView`, which
+app that asks its Django list api for one page of resources at a time (see :doc:`/smarter-framework/developer-reference/smarter-platform`).
+Each list api is a subclass of :class:`~smarter.apps.core.account.listview.SmarterListApiView`, which
 declares the resource's model and serializer, the columns that sort it, and the relations that
 its serializer reads. The base class does the rest: it filters the resources by ownership, joins
 their owners and prefetches their tags and the declared relations, so that a page costs a few
@@ -43,7 +43,7 @@ The React side is shared by every list, in the ``@smarter/common`` package
   Storybook, gets a cache of its own (``SmarterQueryProvider``).
 - ``TabbedListView`` (``src/components/TabbedListView``), the tabs, toolbar and pagination of every
   list, opens a row's detail when the row is chosen (see
-  :doc:`../../smarter-console/resource_detail`), loads each tab's page as a query, and marks the
+  :doc:`/smarter-framework/developer-reference/smarter-console/resource_detail`), loads each tab's page as a query, and marks the
   tab ``isRefreshing`` while it shows a cached page. Its Refresh button, and a clone, rename or
   delete, mark every page of the list stale, and ask the api for a fresh page with
   ``?invalidate_cache=true``, which also makes the user's cached pages on the server stale.
@@ -53,10 +53,10 @@ The server cache
 
 The list api caches each page's whole response in Redis, with
 :func:`~cache_results.decorators.cache_results`, in
-:func:`~smarter.lib.django.listview.cached_listview_page`. Its key is everything that can change the
+:func:`~smarter.apps.core.account.listview.cached_listview_page`. Its key is everything that can change the
 page: the user, the ownership tab, the page, page size, search, ordering and filter, and the
 generations described below. A page that is in the cache costs no query beyond the request's
-session. On a miss, :meth:`~smarter.lib.django.listview.SmarterListApiView.build_page` builds it with
+session. On a miss, :meth:`~smarter.apps.core.account.listview.SmarterListApiView.build_page` builds it with
 the relations that the list api declared, and its ``can_delete`` column asks once per page which
 rows the user owns, rather than once per row.
 
@@ -64,11 +64,11 @@ Staying correct
 ---------------
 
 A cached page is never stale for long, because its cache key includes three *generations*, values
-that change whenever they are invalidated (:func:`~smarter.lib.django.listview.listview_cache_generation`):
+that change whenever they are invalidated (:func:`~smarter.lib.django.listview_cache.listview_cache_generation`):
 
 - **the list's generation**, which changes whenever a resource that the list shows is saved or
   deleted. Each app connects its list to the models it shows, in its ``receivers.py``, with
-  :func:`~smarter.lib.django.listview.connect_listview_cache`: the resource, the rows that its
+  :func:`~smarter.lib.django.listview_cache.connect_listview_cache`: the resource, the rows that its
   serializer nests, and the rows that decide whether it can be deleted, e.g. an LLMClient's
   plugins. Because ``receivers.py`` is imported by the app's ``AppConfig.ready()``, the Celery
   workers invalidate lists too;
@@ -80,7 +80,7 @@ that change whenever they are invalidated (:func:`~smarter.lib.django.listview.l
 Invalidating a generation is a single cache delete, however many users and pages the list has,
 and waits for the database transaction to commit, so that a request can't cache the old rows under
 the new generation. A change made with ``QuerySet.update()`` sends no signal, so code that updates
-a column that a list shows calls :func:`~smarter.lib.django.listview.invalidate_listview_cache`
+a column that a list shows calls :func:`~smarter.lib.django.listview_cache.invalidate_listview_cache`
 afterwards, as the custom domain verification status and the MCPClient connection status do.
 Pages expire after ``SMARTER_SUBSYSTEM_CACHE_LISTVIEW_EXPIRATION`` seconds, a day by default, which bounds
 how long any other such change can go unnoticed.
@@ -106,7 +106,12 @@ A serializer method that reads a reverse relation uses
 :func:`~smarter.lib.django.serializers.related_rows`, which reads the prefetched rows on a list
 page, and queries them elsewhere.
 
-.. automodule:: smarter.lib.django.listview
+.. automodule:: smarter.apps.core.account.listview
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.lib.django.listview_cache
     :members:
     :undoc-members:
     :show-inheritance:

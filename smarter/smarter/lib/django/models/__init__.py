@@ -1,6 +1,5 @@
 """Django ORM base models."""
 
-from .metadata_model import MetaDataModel
 from .timestamped_model import TimestampedModel
 from .utils import (
     assign_changed_fields,
@@ -11,7 +10,6 @@ from .utils import (
 )
 
 __all__ = [
-    "MetaDataModel",
     "TimestampedModel",
     "assign_changed_fields",
     "dict_keys_to_list",

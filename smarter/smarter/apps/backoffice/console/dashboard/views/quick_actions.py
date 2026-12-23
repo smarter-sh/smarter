@@ -16,10 +16,10 @@ from smarter.apps.backoffice.guardrail.urls import GuardrailReverseNames
 from smarter.apps.backoffice.llmtool.urls import PluginReverseNames
 from smarter.apps.backoffice.prompt.urls import PromptReverseNames
 from smarter.apps.core.account.models import get_resolved_user
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.core.account.views.budget.urls import BudgetReverseNames
 from smarter.apps.core.secret.urls import SecretReverseNames
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 
 DOCS_URL = "https://docs.smarter.sh/"
 

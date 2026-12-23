@@ -2,19 +2,20 @@
 Cached pages for the list apis of the React list views in the Smarter web console.
 
 Every resource list, e.g. the LLMClient or Secret list, asks its Django list api for one page of
-its resources at a time (see :mod:`smarter.lib.django.pagination`). :class:`SmarterListApiView` is
+its resources at a time (see :mod:`smarter.apps.core.platform.pagination`). :class:`SmarterListApiView` is
 the base class of those apis. It builds the page's whole response once, and caches it in Redis
 with :func:`~cache_results.decorators.cache_results`, per user and per page, so that the next request for
 the same page costs a few cache reads instead of a query and a serializer per resource.
 
 The cached pages stay correct because their cache key includes three *generations*, each a value
-from :func:`listview_cache_generation` that changes when it is invalidated:
+from :func:`~smarter.lib.django.listview_cache.listview_cache_generation` that changes when it is
+invalidated:
 
 - the list's generation, e.g. ``LLMClient``'s, which changes whenever a resource that the list
-  shows is saved or deleted (see :func:`connect_listview_cache`);
+  shows is saved or deleted (see :func:`~smarter.lib.django.listview_cache.connect_listview_cache`);
 - the user's generation of the list, which changes when the user asks for a fresh list, with the
   list api's ``invalidate_cache=true``;
-- the generation of every list, :data:`LISTVIEW_CACHE_ALL`, which changes whenever a change can
+- the generation of every list, :data:`~smarter.lib.django.listview_cache.LISTVIEW_CACHE_ALL`, which changes whenever a change can
   alter what any list shows, such as a user's profile, an account, or a resource's tags or annotations.
 
 A new generation leaves the previous pages unread, until they expire after
@@ -35,11 +36,9 @@ delete, however many users and pages it has.
 """
 
 import functools
-import time
 from http import HTTPStatus
 from typing import (
     TYPE_CHECKING,
-    Callable,
     ClassVar,
     Iterator,
     Mapping,
@@ -52,25 +51,18 @@ from typing import (
 from urllib.parse import urlparse
 
 from cache_results import cache_results
-from django.apps import apps
 from django.contrib.auth.models import User
 from django.core.exceptions import FieldDoesNotExist
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import models, transaction
+from django.db import models
 from django.db.models import Prefetch, Q
-from django.db.models.signals import m2m_changed, post_delete, post_save
 from django.http import HttpRequest, JsonResponse
 from django.urls import NoReverseMatch, URLPattern, URLResolver, get_resolver
 from django.urls import reverse as django_reverse
 from django.utils.module_loading import import_string
 from rest_framework import serializers
 
-from smarter.common.conf import smarter_settings
-from smarter.common.enum import SmarterResourceOwnershipFilterEnum
-from smarter.lib import json, logging
-from smarter.lib.typing import SmarterDictType
-
-from .pagination import (
+from smarter.apps.core.platform.pagination import (
     DEFAULT_SEARCH_FIELDS,
     DEFAULT_SORT_FIELDS,
     MAX_LIST_ANNOTATIONS,
@@ -79,16 +71,22 @@ from .pagination import (
     has_field,
     paginate_queryset,
 )
-from .views import SmarterAuthenticatedNeverCachedWebView
-from .waffle import SmarterWaffleSwitches
+from smarter.common.conf import smarter_settings
+from smarter.common.enum import SmarterResourceOwnershipFilterEnum
+from smarter.lib import json, logging
+from smarter.lib.django.listview_cache import (
+    LISTVIEW_CACHE_ALL,
+    listview_cache_generation,
+)
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.typing import SmarterDictType
+
+from .views.base import SmarterAuthenticatedNeverCachedWebView
 
 if TYPE_CHECKING:
-    from smarter.apps.core.account.models import UserProfile
+    from .models import UserProfile
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.CACHE_LOGGING])
-
-LISTVIEW_CACHE_ALL = "*"
-"""The generation of every list: invalidating it makes the cached pages of every list stale."""
 
 OWNERSHIP_FILTERS = (
     SmarterResourceOwnershipFilterEnum.OWNED,
@@ -135,79 +133,6 @@ class OwnershipManager(Protocol):
         :returns: The resources that the user owns or that are shared with them.
         """
         ...
-
-
-@cache_results(timeout=smarter_settings.subsystem_cache_listview_expiration)
-def listview_cache_generation(kind: str, user_profile_id: Optional[int] = None) -> int:  # pylint: disable=W0613
-    """
-    Return the current generation of a list's cached pages.
-
-    The generation is any value that changes when it is invalidated: the time of the first call
-    after the last invalidation, in nanoseconds. It is part of the cache key of every cached page,
-    so invalidating it makes all of them stale at once.
-
-    :param kind: The list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for every list.
-    :param user_profile_id: The user profile whose pages of the list it is, or None for every user's.
-    :returns: The generation.
-    """
-    return time.time_ns()
-
-
-def invalidate_listview_cache(kind: str, user_profile_id: Optional[int] = None) -> None:
-    """
-    Make the cached pages of a list stale, once the current transaction commits.
-
-    Waiting for the commit keeps a request that reads the database before the change commits
-    from caching the old rows under the new generation. Outside a transaction, it happens at once.
-
-    :param kind: The list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for every list.
-    :param user_profile_id: The user profile whose pages to make stale, or None for every user's.
-    """
-    logger.debug("kind=%s user_profile_id=%s", kind, user_profile_id)
-    transaction.on_commit(lambda: listview_cache_generation.invalidate(kind, user_profile_id))
-
-
-def _listview_cache_receiver(kind: str) -> Callable[..., None]:
-    """Return a signal receiver that invalidates a list's cached pages."""
-
-    def receiver(sender, **kwargs) -> None:  # pylint: disable=W0613
-        # m2m_changed sends pre_ and post_ actions; a change is complete only after the post_ ones.
-        action = kwargs.get("action")
-        if action is not None and not str(action).startswith("post_"):
-            return
-        invalidate_listview_cache(kind)
-
-    return receiver
-
-
-def connect_listview_cache(kind: str, *model_labels: str) -> None:
-    """
-    Invalidate a list's cached pages whenever one of these models is saved or deleted.
-
-    Call it from an app's ``receivers.py``, which its ``AppConfig.ready()`` imports, so that every
-    process connects it, including the Celery workers, which save resources too. List every
-    model whose rows the list's serializer shows: the resource, and the related models that it
-    nests, e.g. an LLMClient's plugins. A many-to-many model is invalidated by ``m2m_changed``
-    too, since ``add()`` and ``remove()`` save no row through ``save()``.
-
-    Each model's proxy models and multi-table children are connected too, since they send their
-    signals as themselves. A change made with ``QuerySet.update()`` sends no signal. Call :func:`invalidate_listview_cache`
-    after it, if the list shows what it changes.
-
-    :param kind: The list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for every list.
-    :param model_labels: The models, as ``app_label.ModelName``, e.g. ``llmclient.LLMClientPlugin``.
-    """
-    receiver = _listview_cache_receiver(kind)
-    for label in model_labels:
-        model = apps.get_model(label)
-        # a proxy model, e.g. PluginMetaStatic, or a multi-table child, e.g. ApiConnection, sends its
-        # signals as itself, not as the model that it extends.
-        senders = [candidate for candidate in apps.get_models() if issubclass(candidate, model)]
-        for sender in senders:
-            dispatch_uid = f"{__name__}.{kind}.{sender._meta.label}"  # pylint: disable=W0212
-            post_save.connect(receiver, sender=sender, weak=False, dispatch_uid=f"{dispatch_uid}.post_save")
-            post_delete.connect(receiver, sender=sender, weak=False, dispatch_uid=f"{dispatch_uid}.post_delete")
-            m2m_changed.connect(receiver, sender=sender, weak=False, dispatch_uid=f"{dispatch_uid}.m2m_changed")
 
 
 def _is_relation(model: type[models.Model], name: str) -> bool:
@@ -263,7 +188,7 @@ def cached_listview_page(  # pylint: disable=W0613,R0913,R0917
     Return one page of a list api's response, from the cache when it holds it.
 
     Its parameters are the cache key: everything that can change the page. The generations are
-    not read, but they make the page stale when the list changes (see :func:`listview_cache_generation`).
+    not read, but they make the page stale when the list changes (see :func:`~smarter.lib.django.listview_cache.listview_cache_generation`).
 
     :param view: The list api's class, as a dotted path, whose :meth:`SmarterListApiView.build_page` builds the page.
     :param kind_generation: The list's generation.
@@ -276,12 +201,12 @@ def cached_listview_page(  # pylint: disable=W0613,R0913,R0917
     :param search: The ``search`` query parameter.
     :param ordering: The ``ordering`` query parameter.
     :param list_filter: The ``filter`` query parameter.
-    :param tags: The ``tag`` query parameters, cleaned with :func:`~smarter.lib.django.pagination.clean_query_values`.
+    :param tags: The ``tag`` query parameters, cleaned with :func:`~smarter.apps.core.platform.pagination.clean_query_values`.
     :param annotations: The ``annotation`` query parameters, cleaned the same way.
     :returns: The list api's response, as JSON-compatible values.
     """
     # pylint: disable=C0415
-    from smarter.apps.core.account.models import UserProfile
+    from .models import UserProfile
 
     view_class: type[SmarterListApiView] = import_string(view)
     user_profile = UserProfile.objects.select_related("user", "account").get(id=user_profile_id)
@@ -333,13 +258,13 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
     """The serializer of the list's resources."""
 
     listview_cache_kind: ClassVar[str]
-    """The list's name in the cache, as :func:`connect_listview_cache` invalidates it, e.g. ``LLMClient``."""
+    """The list's name in the cache, as :func:`~smarter.lib.django.listview_cache.connect_listview_cache` invalidates it, e.g. ``LLMClient``."""
 
     sort_fields: ClassVar[Mapping[str, str]] = DEFAULT_SORT_FIELDS
     """
     The columns that the list may be sorted by.
 
-    See :func:`~smarter.lib.django.pagination.paginate_queryset`.
+    See :func:`~smarter.apps.core.platform.pagination.paginate_queryset`.
     """
 
     search_fields: ClassVar[Sequence[str]] = DEFAULT_SEARCH_FIELDS
@@ -437,9 +362,10 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
         :returns: ``{"user": ..., "admin": ..., "objects": [...], "pagination": {...}}``.
         """
         # pylint: disable=C0415
-        from smarter.apps.core.account.caching import smarter_cached_objects
-        from smarter.apps.core.account.serializers import UserProfileSerializer
         from smarter.apps.core.annotation.models import prefetch_annotations
+
+        from .caching import smarter_cached_objects
+        from .serializers import UserProfileSerializer
 
         objects, pagination = paginate_queryset(
             cls.get_queryset(user_profile.user, ownership_filter),
@@ -656,14 +582,10 @@ def listview_registry() -> tuple[ListviewEntry, ...]:
 
 
 __all__ = [
-    "LISTVIEW_CACHE_ALL",
     "LISTVIEW_PAGE_SUFFIX",
     "ListviewEntry",
     "ListviewPageRequest",
     "SmarterListApiView",
     "cached_listview_page",
-    "connect_listview_cache",
-    "invalidate_listview_cache",
-    "listview_cache_generation",
     "listview_registry",
 ]

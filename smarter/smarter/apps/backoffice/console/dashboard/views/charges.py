@@ -19,8 +19,8 @@ from smarter.apps.core.account.pricing.token_usage import (
     TokenUsageWindow,
     token_usage_series,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 
 logger = logging.getSmarterLogger(__name__)
 

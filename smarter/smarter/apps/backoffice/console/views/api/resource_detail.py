@@ -11,8 +11,8 @@ from http import HTTPStatus
 from django.http import HttpRequest, JsonResponse
 
 from smarter.apps.backoffice.console.resource_detail import resource_detail
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 
 logger = logging.getSmarterLogger(__name__)
 

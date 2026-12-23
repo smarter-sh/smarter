@@ -5,16 +5,16 @@ They are routed in the web console's api, at ``/api/web/catalog/`` (:mod:`smarte
 the Catalog list page's React app calls them.
 """
 
-from smarter.apps.frontoffice.catalog.models import Catalog
-from smarter.apps.frontoffice.catalog.serializers import CatalogSerializer
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
     SmarterListApiRenameView,
 )
-from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
+from smarter.apps.core.platform.pagination import DEFAULT_SORT_FIELDS
+from smarter.apps.frontoffice.catalog.models import Catalog
+from smarter.apps.frontoffice.catalog.serializers import CatalogSerializer
 
 SORT_FIELDS = {
     **DEFAULT_SORT_FIELDS,
@@ -27,7 +27,7 @@ class CatalogListApiView(SmarterListApiView):
     """
     Return one page of the Catalogs that the authenticated user owns, that are shared with them, or both.
 
-    See :class:`~smarter.lib.django.listview.SmarterListApiView`.
+    See :class:`~smarter.apps.core.account.listview.SmarterListApiView`.
     """
 
     model = Catalog

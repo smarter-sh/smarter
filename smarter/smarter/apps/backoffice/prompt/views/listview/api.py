@@ -45,7 +45,15 @@ Example Endpoints
 
 from django.db.models import Q
 
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
+    SmarterListApiActionView,
+    SmarterListApiCloneView,
+    SmarterListApiDeleteView,
+    SmarterListApiRenameView,
+)
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.platform.pagination import DEFAULT_SORT_FIELDS
 from smarter.apps.frontoffice.llmclient.caching import (
     invalidate_all_cached_llmclients_for_user_profile,
 )
@@ -54,14 +62,6 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.serializers import LLMClientSerializer
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
-    SmarterListApiActionView,
-    SmarterListApiCloneView,
-    SmarterListApiDeleteView,
-    SmarterListApiRenameView,
-)
-from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
@@ -101,7 +101,7 @@ class PromptListApiView(SmarterListApiView):
     List API view of the LLMClients, for the Smarter workbench web console.
 
     It returns a page of the LLMClients that the authenticated user owns, that are shared with
-    them, or both, cached per user. See :class:`~smarter.lib.django.listview.SmarterListApiView`.
+    them, or both, cached per user. See :class:`~smarter.apps.core.account.listview.SmarterListApiView`.
 
     Example URL Paths:
         /api/web/prompt/listview/

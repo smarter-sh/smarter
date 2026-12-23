@@ -84,9 +84,9 @@ from smarter.apps.core.account.reports.users import (
     build_users_report,
     detail_profile,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.core.drf.reports.credentials import build_credentials_report
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.reports.periods import MAX_PERIODS, UsageQueryError
 from smarter.lib.typing import SmarterDictType

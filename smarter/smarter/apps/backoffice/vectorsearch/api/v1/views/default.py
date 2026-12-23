@@ -26,10 +26,10 @@ from smarter.apps.backoffice.vectorsearch.run import (
 )
 from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
 from smarter.apps.backoffice.vectorstore.service import VectorstoreService
-from smarter.apps.core.account.models.budget import SmarterBudgetExceededError
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
 )
+from smarter.apps.core.account.models.budget import SmarterBudgetExceededError
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches

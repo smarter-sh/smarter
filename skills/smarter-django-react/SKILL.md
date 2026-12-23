@@ -109,7 +109,7 @@ Don't add another: a new page is a console page.
    that names the module as part of the Django-React integration and links
    `:doc:`/smarter-framework/developer-reference/react-integration``.
    - `listview/(owned|shared|all)/`: a subclass of
-     `SmarterListApiView` (`smarter.lib.django.listview`) that sets `model`,
+     `SmarterListApiView` (`smarter.apps.core.account.listview`) that sets `model`,
      `serializer_class`, `listview_cache_kind`, `sort_fields`, and the
      `select_related`/`prefetch_related` its serializer reads. Never write its
      `post()`: the base class filters by ownership, paginates, filters by
@@ -127,7 +127,7 @@ Don't add another: a new page is a console page.
      siblings of `listview/` (the console's `actionUrl()` relies on it). Never
      write their `post()`: subclass `SmarterListApiCloneView`,
      `SmarterListApiRenameView` and `SmarterListApiDeleteView`
-     (`smarter.lib.django.listview_actions`), with one
+     (`smarter.apps.core.account.listview_actions`), with one
      `<Kind>ListApiActionMixin(SmarterListApiActionView)` that sets `model`,
      `serializer_class`, `id_kwarg` and `invalidate_caches()`. A resource whose
      action differs overrides `clone_row()`, `rename_row()`, `delete_row()` or

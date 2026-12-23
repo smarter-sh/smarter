@@ -55,9 +55,9 @@ from smarter.apps.core.account.utils.new_accounts import (
     check_company_name_is_free,
 )
 from smarter.apps.core.account.utils.shared_in_use import SharedInUse, shared_in_use
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .administered_accounts import (

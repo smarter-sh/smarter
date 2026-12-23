@@ -21,9 +21,9 @@ from smarter.apps.backoffice.guardrail.caching import (
 )
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.urls import GuardrailReverseNames as Names
+from smarter.apps.core.account.listview import listview_registry
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.lib import json
-from smarter.lib.django.listview import listview_registry
 from smarter.lib.typing import SmarterDictType
 from smarter.tests.resource_views import (
     ResourceViewsTestMixin,

@@ -317,7 +317,7 @@ where ``mode`` is ``required``. Its ``errorClass`` is ``PromptChatApiUnauthorize
 ask the page for a new token and try once more. Smarter's own users, in the workbench or with the cli, need no
 token.
 
-Both views extend :py:class:`~smarter.lib.django.views.SmarterOptionallyAuthenticatedApiView`, which,
+Both views extend :py:class:`~smarter.apps.core.account.views.base.SmarterOptionallyAuthenticatedApiView`, which,
 unlike the web console's views, never redirects to the login page: it lets every request through to
 the view, which authorizes it for the LLMClient it asks for, and answers with the error envelope if
 not. It is never cached, and CSRF exempt.

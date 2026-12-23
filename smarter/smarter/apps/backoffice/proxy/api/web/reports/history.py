@@ -17,8 +17,8 @@ from pydantic import ValidationError
 
 from smarter.apps.backoffice.proxy.reports.history import build_history_page
 from smarter.apps.backoffice.proxy.reports.usage import ProxyUsageQueryError
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 

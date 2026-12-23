@@ -43,16 +43,16 @@ from django.http import HttpRequest, JsonResponse
 from rest_framework import serializers
 
 from smarter.lib import logging
-from smarter.lib.typing import SmarterDictType
-
-from .http.client_errors import (
+from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
     client_error_message,
 )
-from .views import SmarterAuthenticatedNeverCachedWebView
+from smarter.lib.typing import SmarterDictType
+
+from .views.base import SmarterAuthenticatedNeverCachedWebView
 
 if TYPE_CHECKING:
-    from smarter.apps.core.account.models import UserProfile
+    from .models import UserProfile
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -135,7 +135,7 @@ class SmarterListApiActionView(SmarterAuthenticatedNeverCachedWebView):
         """
         Invalidate the user's cached resources of this kind, after an action changed them.
 
-        The list's cached pages are invalidated by signals (:func:`smarter.lib.django.listview.connect_listview_cache`).
+        The list's cached pages are invalidated by signals (:func:`smarter.lib.django.listview_cache.connect_listview_cache`).
         This is for the app's own caches, e.g. ``invalidate_all_cached_guardrails_for_user_profile()``.
 
         :param user_profile: The user's profile.

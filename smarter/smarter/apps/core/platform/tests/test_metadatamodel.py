@@ -8,10 +8,10 @@ from django.db.models.query import QuerySet
 
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.account.tests.test_account_mixin import TestAccountMixin
+from smarter.apps.core.platform import models as metadata_model
 
 # our stuff
 from smarter.lib import logging
-from smarter.lib.django.models import metadata_model
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
 logger = logging.getSmarterLogger(__name__)

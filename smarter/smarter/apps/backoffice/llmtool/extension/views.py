@@ -33,11 +33,11 @@ from waffle import get_waffle_switch_model
 from smarter.apps.backoffice.llmtool.models import Extension, ExtensionVersion
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import Account, User
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.core.platform.console.app import ConsoleAppView
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 

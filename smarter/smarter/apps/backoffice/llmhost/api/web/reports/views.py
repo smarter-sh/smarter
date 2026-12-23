@@ -21,8 +21,8 @@ from smarter.apps.backoffice.console.api.web.reports.views import (
     query_fields,
 )
 from smarter.apps.backoffice.llmhost.reports.hosts import build_llmhosts_report
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.reports.periods import MAX_PERIODS, UsageQueryError
 

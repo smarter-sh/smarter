@@ -10,7 +10,7 @@ Each SAM resource app declares the brokers of its kinds in its AppConfig, as dot
             SAMKinds.GUARDRAIL.value: "smarter.apps.backoffice.guardrail.manifest.brokers.guardrail.SAMGuardrailBroker",
         }
 
-:meth:`smarter.lib.django.apps.SmarterAppConfig.ready` registers them with :func:`register_brokers`, so the registry is
+:meth:`smarter.apps.core.platform.app_config.SmarterAppConfig.ready` registers them with :func:`register_brokers`, so the registry is
 complete once Django's apps are ready. Code that needs a kind's broker asks the registry, with :func:`get_broker`,
 rather than importing the apps that define them: the account app, which every other app imports, finds the brokers of
 the resources that a user owns this way.

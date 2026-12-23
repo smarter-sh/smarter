@@ -49,12 +49,12 @@ from django.db import models
 from django.test.client import RequestFactory
 from django.utils.functional import SimpleLazyObject
 
+from smarter.apps.core.platform.models import MetaDataModel
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.models import MetaDataModel
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.typing import SmarterDictType, required
 

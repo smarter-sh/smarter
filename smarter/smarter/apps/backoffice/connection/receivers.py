@@ -10,7 +10,7 @@ from django.forms.models import model_to_dict
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.mixins.helper_mixin import SmarterReadyState
 from smarter.lib import logging
-from smarter.lib.django.listview import connect_listview_cache
+from smarter.lib.django.listview_cache import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
@@ -374,5 +374,5 @@ def handle_sql_connection_pre_delete(sender, instance, **kwargs):
     )
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
 connect_listview_cache("Connection", "connection.ConnectionBase", "llmtool.PluginDataApi", "llmtool.PluginDataSql")

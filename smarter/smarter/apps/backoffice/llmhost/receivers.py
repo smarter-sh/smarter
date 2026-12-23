@@ -6,7 +6,7 @@ from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 
 from smarter.lib import logging
-from smarter.lib.django.listview import connect_listview_cache
+from smarter.lib.django.listview_cache import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import LLMHost, LLMHostCompute
@@ -106,6 +106,6 @@ def llmhost_compute_deleted(sender, instance: LLMHostCompute, **kwargs):
     logger.info("queued the deletion of the node group of %s", instance)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
 connect_listview_cache("LLMHost", "llmhost.LLMHost", "llmhost.LLMHostCompute")
 connect_listview_cache("LLMHostCompute", "llmhost.LLMHostCompute", "llmhost.LLMHost")

@@ -5,7 +5,7 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from smarter.lib import logging
-from smarter.lib.django.listview import (
+from smarter.lib.django.listview_cache import (
     connect_listview_cache,
     invalidate_listview_cache,
 )

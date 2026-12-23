@@ -16,22 +16,22 @@ from smarter.apps.backoffice.llmtool.manifest.controller import PluginController
 from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.base import SmarterPluginError
 from smarter.apps.backoffice.llmtool.serializers import PluginSerializer
-from smarter.apps.core.account.models import UserProfile
-from smarter.lib import logging
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
     SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
     SmarterListApiRenameView,
 )
-from smarter.lib.django.pagination import (
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
+from smarter.apps.core.platform.pagination import (
     DEFAULT_SORT_FIELDS,
     ListViewPagination,
     paginate_listview,
 )
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .contract import ExtensionListItem, ExtensionListPage
@@ -103,7 +103,7 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
 
     It has no clone, rename or delete: superusers manage extensions in the Extensions console.
     The response is paginated, searched and sorted like the plugin list's, with
-    :func:`~smarter.lib.django.pagination.paginate_listview`, and is an
+    :func:`~smarter.apps.core.platform.pagination.paginate_listview`, and is an
     :class:`~smarter.apps.backoffice.llmtool.views.listview.contract.ExtensionListPage`, whose JSON Schema
     ``@smarter/llmtool-list`` generates its types from.
     """
@@ -135,7 +135,7 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
         Handle POST requests for a page of the extensions that the user may use.
 
         :param request: The HTTP request, whose query parameters are ``page``, ``page_size``,
-            ``search`` and ``ordering``. See :func:`~smarter.lib.django.pagination.paginate_listview`.
+            ``search`` and ``ordering``. See :func:`~smarter.apps.core.platform.pagination.paginate_listview`.
         :returns: An :class:`~smarter.apps.backoffice.llmtool.views.listview.contract.ExtensionListPage`:
             ``{"objects": [...], "pagination": {...}}``.
         :rtype: JsonResponse

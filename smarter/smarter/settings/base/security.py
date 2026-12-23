@@ -29,7 +29,7 @@ CSRF_COOKIE_NAME = "csrftoken"
 The name of the CSRF cookie.
 
 Default is 'csrftoken'. This is a placeholder for Smarter-specific
-functionality in smarter.lib.django.middleware.csrf.SmarterCsrfViewMiddleware.
+functionality in smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware.
 
 See:
 
@@ -57,7 +57,7 @@ CSRF_COOKIE_AGE = 60 * 60 * 24
 The age of the CSRF cookie, in seconds.
 
 Default is 60 * 60 * 24 (1 day). This is a placeholder
-for Smarter-specific functionality in smarter.lib.django.middleware.csrf.SmarterCsrfViewMiddleware.
+for Smarter-specific functionality in smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware.
 The default value should be sufficient for most use cases, unless your use case involves
 e-commerce checkouts that need a shorter CSRF token lifetime.
 

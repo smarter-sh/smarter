@@ -7,11 +7,11 @@ from rest_framework import serializers
 
 from smarter.apps.core.platform import services
 from smarter.apps.core.platform.sam import registry
+from smarter.apps.core.platform.serializers import MetaDataModelSerializer
 from smarter.lib import logging
 from smarter.lib.django.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
-from smarter.lib.django.serializers import MetaDataModelSerializer
 
 from .models import (
     Account,

@@ -51,11 +51,11 @@ from smarter.apps.backoffice.guardrail.services.visibility import visible_events
 from smarter.apps.backoffice.guardrail.signals import guardrail_called
 from smarter.apps.backoffice.mcpclient.connection import MCPToolInfo
 from smarter.apps.backoffice.mcpclient.pins import tool_definition, tool_definition_json
-from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
 )
+from smarter.apps.core.platform.api.contract import ContractListMixin
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.openai.enum import OpenAIMessageKeys

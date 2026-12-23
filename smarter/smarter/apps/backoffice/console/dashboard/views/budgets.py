@@ -32,8 +32,8 @@ from smarter.apps.core.account.models import (
 )
 from smarter.apps.core.account.models.budget import is_visible, resolve_resource
 from smarter.apps.core.account.models.charge import get_actuals
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 from smarter.lib.manifest.record_locator import (
     parse_record_locator,
     record_locator_prefix,

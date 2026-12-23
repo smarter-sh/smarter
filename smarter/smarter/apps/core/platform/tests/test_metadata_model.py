@@ -1,9 +1,9 @@
-"""Test :class:`smarter.lib.django.models.metadata_model.MetaDataModel`, with Account, a direct subclass."""
+"""Test :class:`smarter.apps.core.platform.models.MetaDataModel`, with Account, a direct subclass."""
 
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.platform.models import MetaDataModel
 from smarter.common.exceptions import SmarterValueError
-from smarter.lib.django.models.metadata_model import MetaDataModel
 
 
 class TestMetaDataModel(TestAccountMixin):

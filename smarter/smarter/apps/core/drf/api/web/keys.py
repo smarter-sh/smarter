@@ -40,6 +40,7 @@ from smarter.apps.core.account.models import (
 )
 from smarter.apps.core.account.models.budget import is_visible, resolve_resource
 from smarter.apps.core.account.models.charge import Actuals, get_daily_actuals
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.core.annotation.models import prefetch_annotations
 from smarter.apps.core.annotation.validation import SmarterAnnotationError
 from smarter.apps.core.drf.caching import (
@@ -47,7 +48,6 @@ from smarter.apps.core.drf.caching import (
 )
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .contract import (

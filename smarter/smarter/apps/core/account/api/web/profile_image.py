@@ -12,8 +12,8 @@ from django.utils.translation import gettext_lazy as _
 from smarter.apps.core.account.caching import get_cached_avatar_url
 from smarter.apps.core.account.console.profile_selection import selected_user_profile_id
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])

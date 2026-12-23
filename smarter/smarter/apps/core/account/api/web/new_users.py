@@ -45,10 +45,10 @@ from smarter.apps.core.account.utils.new_users import (
     matching_user,
     run_create_user,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 
 from .administered_accounts import (
     account_choice,

@@ -12,7 +12,7 @@ from smarter.apps.core.platform.api.signals import (
 )
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.listview import connect_listview_cache
+from smarter.lib.django.listview_cache import connect_listview_cache
 
 from .models import SmarterAuthToken, invalidate_cached_auth_tokens
 
@@ -128,7 +128,7 @@ def handle_smarter_token_authentication_failure(sender, user, token, error: Auth
     )
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
 connect_listview_cache(
     "SmarterAuthToken", "drf.SmarterAuthToken", "drf.SmarterAuthTokenTag", "llmclient.LLMClientAPIKey"
 )

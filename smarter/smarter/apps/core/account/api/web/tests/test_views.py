@@ -28,7 +28,7 @@ PASSWORD = "Correct-Horse-Battery-9"
 RESET_MODULE = "smarter.apps.core.account.auth.password_reset"
 ACTIVATION_MODULE = "smarter.apps.core.account.auth.activation"
 LINKS_MODULE = "smarter.apps.core.account.auth.email_links"
-CSRF_MODULE = "smarter.lib.django.middleware.csrf"
+CSRF_MODULE = "smarter.apps.core.account.middleware.csrf"
 
 # each test signs in from its own address, so that the credentials rate limit, which is counted per
 # address, never carries over from another test.

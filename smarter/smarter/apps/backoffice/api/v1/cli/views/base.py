@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.backoffice.api.v1.manifests.version import SMARTER_API_VERSION
 from smarter.apps.core.account.models import Account, User, UserProfile
+from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonErrorResponse
 from smarter.apps.core.platform.api.helpers import SmarterAuthenticatedPermissionClass
@@ -46,7 +47,6 @@ from smarter.common.exceptions import (
 )
 from smarter.common.utils import is_authenticated_request, mask_string
 from smarter.lib import json, logging
-from smarter.lib.django.request import SmarterRequestMixin
 from smarter.lib.django.token_generators import SmarterTokenError
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (

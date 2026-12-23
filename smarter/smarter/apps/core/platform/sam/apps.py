@@ -10,7 +10,7 @@ app but the core ones has a flag, ``smarter_settings.app_<app>_enable``, set wit
 - the cli api refuses its kinds, e.g. ``smarter apply`` of a Guardrail manifest
   (:func:`raise_if_kind_disabled`),
 - its AppConfig doesn't connect its signal receivers
-  (:class:`smarter.lib.django.apps.SmarterAppConfig`).
+  (:class:`smarter.apps.core.platform.app_config.SmarterAppConfig`).
 
 The core apps (:data:`CORE_APPS`) have no flag: the platform doesn't work without them.
 """

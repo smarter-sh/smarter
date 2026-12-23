@@ -19,8 +19,8 @@ from pydantic import BaseModel, ValidationError
 from smarter.apps.backoffice.api.reports.history import build_history_page
 from smarter.apps.backoffice.api.reports.usage import build_usage_report
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.reports.engine.views import error_response, query_fields
 from smarter.lib.reports.periods import UsageQueryError
 

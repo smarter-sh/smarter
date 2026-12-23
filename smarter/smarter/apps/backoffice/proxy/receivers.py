@@ -14,7 +14,7 @@ from smarter.apps.core.customdomain.signals import (
 )
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.lib import logging
-from smarter.lib.django.listview import connect_listview_cache
+from smarter.lib.django.listview_cache import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .caching import invalidate_all_cached_proxies_for_user_profile
@@ -239,7 +239,7 @@ def forget_proxy_hosts_of_domain(sender, custom_domain_id: int, **kwargs):
         invalidate_cached_proxy_by_host(proxy.custom_host_name)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
 connect_listview_cache(
     "Proxy",
     "proxy.Proxy",

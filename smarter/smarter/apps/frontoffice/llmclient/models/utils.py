@@ -5,9 +5,9 @@ from typing import Callable, NamedTuple, Optional
 from cache_results import cache_results
 from django.http import HttpRequest
 
+from smarter.apps.core.account.request import NAMED_URL_PATHS
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
-from smarter.lib.django.request import NAMED_URL_PATHS
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 
 from .llmclient import LLMClient
@@ -22,7 +22,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 LLMCLIENT_HOST_PATHS = tuple(f"{path}/" for path in NAMED_URL_PATHS)
 """The paths that a deployed LLMClient's own host serves, with their trailing slash.
 
-They are :data:`smarter.lib.django.request.NAMED_URL_PATHS`. See ``smarter.urls.llmclients``.
+They are :data:`smarter.apps.core.account.request.NAMED_URL_PATHS`. See ``smarter.urls.llmclients``.
 """
 
 

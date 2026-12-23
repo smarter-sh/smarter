@@ -16,7 +16,7 @@ from smarter.apps.core.customdomain.signals import (
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
-from smarter.lib.django.listview import (
+from smarter.lib.django.listview_cache import (
     connect_listview_cache,
     invalidate_listview_cache,
 )

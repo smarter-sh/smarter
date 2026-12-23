@@ -17,15 +17,15 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from smarter.apps.backoffice.llmtool.manifest.controller import SAMPluginControllerError
+from smarter.apps.core.account.api.token_authentication_helpers import (
+    SmarterAdminAPIView,
+    SmarterAdminListAPIView,
+)
 from smarter.apps.core.account.shortcuts import get_visible_or_404
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.serializers import CustomDomainSerializer
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
-    SmarterAdminAPIView,
-    SmarterAdminListAPIView,
-)
 from smarter.apps.frontoffice.llmclient.contract.models import (
     LLMClientApiCustomDomain,
     LLMClientApiExtension,

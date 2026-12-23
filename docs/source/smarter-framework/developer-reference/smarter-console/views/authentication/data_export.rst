@@ -11,7 +11,7 @@ left out. **Request my data** starts an export, and the dialog then follows it, 
 illustration of each one:
 
 1. **Find your resources**: every resource that the user owns, from every list of the web console, with
-   each list's own queryset (:func:`smarter.lib.django.listview.listview_registry`), so that the export
+   each list's own queryset (:func:`smarter.apps.core.account.listview.listview_registry`), so that the export
    holds what the user's lists show them as theirs.
 2. **Write their manifests**: each resource's manifest, as ``smarter describe`` returns it
    (:func:`smarter.apps.backoffice.console.resource_detail.manifest_data`), one YAML file per resource, at

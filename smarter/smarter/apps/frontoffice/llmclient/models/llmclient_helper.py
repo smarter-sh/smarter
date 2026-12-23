@@ -8,12 +8,12 @@ from django.http import HttpRequest
 
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.account.models import Account
+from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.core.account.utils import account_number_from_url
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
-from smarter.lib.django.request import SmarterRequestMixin
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 

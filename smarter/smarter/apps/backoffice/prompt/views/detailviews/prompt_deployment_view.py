@@ -19,6 +19,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from pydantic import BaseModel, ValidationError
 
 from smarter.apps.core.account.models import UserProfile, user_administers_account
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientAPIKey
 from smarter.apps.frontoffice.llmclient.views.deployment_contract import (
@@ -39,7 +40,6 @@ from smarter.common.utils import to_snake_case
 from smarter.lib import json, logging
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])

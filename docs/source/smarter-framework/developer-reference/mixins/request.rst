@@ -1,7 +1,7 @@
 Smarter Request Mixin
 ========================
 
-.. autoclass:: smarter.lib.django.request.SmarterRequestMixin
+.. autoclass:: smarter.apps.core.account.request.SmarterRequestMixin
     :members:
     :undoc-members:
     :show-inheritance:

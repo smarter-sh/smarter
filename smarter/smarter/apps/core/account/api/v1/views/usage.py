@@ -10,13 +10,13 @@ from http import HTTPStatus
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from smarter.apps.core.account.api.token_authentication_helpers import (
+    SmarterAuthenticatedAPIView,
+)
 from smarter.apps.core.account.models import UserProfile, get_resolved_user
 from smarter.apps.core.account.pricing.token_usage import (
     TokenUsageWindow,
     token_usage_series,
-)
-from smarter.apps.core.platform.api.token_authentication_helpers import (
-    SmarterAuthenticatedAPIView,
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches

@@ -33,11 +33,11 @@ from smarter.apps.backoffice.provider.serializers import (
     ProviderModelSerializer,
     ProviderSerializer,
 )
-from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
 )
+from smarter.apps.core.platform.api.contract import ContractListMixin
 
 
 def readable_providers(request: Request) -> QuerySet[Provider]:

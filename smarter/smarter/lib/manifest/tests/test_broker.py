@@ -9,6 +9,7 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 from django.test import RequestFactory
 
+from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
@@ -17,7 +18,6 @@ from smarter.apps.core.journal.enum import (
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.common.const import PYTHON_ROOT
 from smarter.lib import json, logging
-from smarter.lib.django.request import SmarterRequestMixin
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
     SAMBrokerNotFoundError,

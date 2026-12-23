@@ -59,10 +59,10 @@ from smarter.apps.core.account.utils.new_accounts import (
     check_account_is_new,
     run_create_account,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json, logging
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .administered_accounts import (

@@ -24,8 +24,8 @@ from typing import TYPE_CHECKING, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic.alias_generators import to_camel
 
+from smarter.apps.core.platform.pagination import ListViewPagination
 from smarter.common.api import SmarterApiVersions
-from smarter.lib.django.pagination import ListViewPagination
 from smarter.lib.typing import SmarterDictType
 
 from .const import JOURNAL_KEY_PATTERN

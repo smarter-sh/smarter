@@ -8,7 +8,7 @@ e.g. ``600/minute``. Either can be set to ``none`` to disable it.
 
 - **Django REST Framework views** are throttled by ``REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"]``.
 - **The apis that a deployed LLMClient serves** are plain Django views, derived from
-  :class:`smarter.lib.django.views.SmarterOptionallyAuthenticatedApiView`, which calls
+  :class:`smarter.apps.core.account.views.base.SmarterOptionallyAuthenticatedApiView`, which calls
   :func:`throttle_wait` in its ``dispatch()``.
 
 A client that exceeds a rate receives HTTP 429 Too Many Requests, with a

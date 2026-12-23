@@ -45,9 +45,10 @@ from smarter.apps.core.account.signals import (
     charge_authorized,
     charge_declined,
 )
+from smarter.apps.core.platform.models import MetaDataModel
 from smarter.common.exceptions import SmarterException, SmarterValueError
 from smarter.lib import logging
-from smarter.lib.django.models import MetaDataModel, TimestampedModel
+from smarter.lib.django.models import TimestampedModel
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.record_locator import models_by_record_locator_prefix

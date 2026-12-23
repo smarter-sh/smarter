@@ -233,7 +233,7 @@ Every family is covered now, so this is for a new app's routes. The chat api
    Keep a response's existing key style, even if it isn't camelCase (a
    Guardrail's events and the prompt history are snake_case): clients already
    read it. A paged list (the journal's) is `{"objects": [...], "pagination":
-...}`, whose `pagination` is `smarter.lib.django.pagination.ListViewPagination`:
+...}`, whose `pagination` is `smarter.apps.core.platform.pagination.ListViewPagination`:
    document its query parameters with `query()`.
 5. **Remove the routes from `UNDOCUMENTED_ROUTES`** as they're documented.
 6. **Test real responses** of each operation against the document, including

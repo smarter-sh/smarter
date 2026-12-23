@@ -17,15 +17,15 @@ from http import HTTPStatus
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from smarter.apps.core.account.api.token_authentication_helpers import (
+    SmarterAuthenticatedAPIView,
+)
 from smarter.apps.core.account.models import DataExport, get_resolved_user
 from smarter.apps.core.account.tasks.queue import queue_create_data_export
 from smarter.apps.core.account.utils.data_export import (
     DataExportOverviewResponse,
     DataExportStartRefusedError,
     DataExportStatusResponse,
-)
-from smarter.apps.core.platform.api.token_authentication_helpers import (
-    SmarterAuthenticatedAPIView,
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches

@@ -123,7 +123,7 @@ to the same Account as the resource being accessed.
 Smarter Chat React Component
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-API Backend: see `smarter/apps/core/platform/api/token_authentication_helpers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication_helpers.py>`_
+API Backend: see `smarter/apps/core/account/api/token_authentication_helpers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/api/token_authentication_helpers.py>`_
 
 .. code-block:: python
 

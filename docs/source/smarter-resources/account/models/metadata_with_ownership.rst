@@ -1,7 +1,7 @@
 MetaDataWithOwnership Model
 =============================
 
-Adds the concept of ownership to the base :class:`smarter.lib.django.models.MetaDataModel`
+Adds the concept of ownership to the base :class:`smarter.apps.core.platform.models.MetaDataModel`
 model, which is used as a base for all AI resource models in the Smarter
 platform. Ownership is defined in terms of a UserProfile (User + Account)
 and is used to determine permissions for reading and editing resources.
@@ -9,7 +9,7 @@ and is used to determine permissions for reading and editing resources.
 Role Based Access Control (RBAC)
 --------------------------------
 
-This model extends the base :class:`smarter.lib.django.models.MetaDataModel` model to include ownership based on a UserProfile.
+This model extends the base :class:`smarter.apps.core.platform.models.MetaDataModel` model to include ownership based on a UserProfile.
 MetaDataWithOwnership inherits from from MetaDataModel and
 then it additionally extends the base Django ORM model manager to include
 readership and ownership based on a few simple concepts:

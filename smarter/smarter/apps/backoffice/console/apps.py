@@ -3,6 +3,7 @@
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
+from smarter.apps.core.platform.app_config import SmarterAppConfig
 from smarter.apps.core.platform.services import (
     BUDGET_SERIES_URL,
     DELETE_WITH_BROKER,
@@ -11,7 +12,6 @@ from smarter.apps.core.platform.services import (
     RESOURCE_DETAIL_URL,
 )
 from smarter.common.conf import smarter_settings
-from smarter.lib.django.apps import SmarterAppConfig
 
 from .const import namespace, presentation_app_name
 
@@ -19,7 +19,7 @@ from .const import namespace, presentation_app_name
 class ConsoleConfig(SmarterAppConfig):
     """Django app configuration of the web console's backend, whose label is ``console``.
 
-    See :class:`~smarter.lib.django.apps.SmarterAppConfig`.
+    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """
 
     name = f"smarter.apps.backoffice.{namespace}"

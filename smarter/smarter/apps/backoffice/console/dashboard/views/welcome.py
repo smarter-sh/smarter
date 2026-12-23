@@ -28,11 +28,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from smarter.apps.backoffice.prompt.urls import PromptReverseNames
 from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
 from smarter.lib import json, logging
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -170,7 +170,7 @@ def not_signed_in() -> JsonResponse:
     """
     The response to a request without a signed-in user.
 
-    :class:`~smarter.lib.django.views.SmarterAuthenticatedWebView` redirects anonymous requests to the
+    :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedWebView` redirects anonymous requests to the
     login page, so this is only for a user that :func:`get_resolved_user` can't resolve.
 
     :returns: A 401 response.

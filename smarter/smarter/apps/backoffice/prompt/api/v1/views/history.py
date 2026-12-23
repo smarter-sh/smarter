@@ -29,11 +29,11 @@ from smarter.apps.backoffice.prompt.models import (
     PromptPluginUsage,
     PromptToolCall,
 )
-from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
 )
+from smarter.apps.core.platform.api.contract import ContractListMixin
 
 
 def sessions_for_user(user) -> QuerySet[Prompt]:

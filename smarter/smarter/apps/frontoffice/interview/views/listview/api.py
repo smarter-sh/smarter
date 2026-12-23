@@ -7,17 +7,17 @@ and the Interview list page's React app calls them.
 
 from django.db import models
 
-from smarter.apps.frontoffice.interview.models import Interview
-from smarter.apps.frontoffice.interview.serializers import InterviewSerializer
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
     SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
     SmarterListApiRenameView,
 )
-from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
+from smarter.apps.core.platform.pagination import DEFAULT_SORT_FIELDS
+from smarter.apps.frontoffice.interview.models import Interview
+from smarter.apps.frontoffice.interview.serializers import InterviewSerializer
 
 SORT_FIELDS = {
     **DEFAULT_SORT_FIELDS,
@@ -30,7 +30,7 @@ class InterviewListApiView(SmarterListApiView):
     """
     Return one page of the Interviews that the authenticated user owns, that are shared with them, or both.
 
-    See :class:`~smarter.lib.django.listview.SmarterListApiView`.
+    See :class:`~smarter.apps.core.account.listview.SmarterListApiView`.
     """
 
     model = Interview

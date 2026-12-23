@@ -30,8 +30,8 @@ from smarter.apps.backoffice.llmtool.extension.contract import (
     Source,
     TrustBadge,
 )
+from smarter.apps.core.platform.pagination import ListViewPagination
 from smarter.lib import json
-from smarter.lib.django.pagination import ListViewPagination
 from smarter.lib.json_schema import smarter_schema_id
 from smarter.lib.typing import SmarterDictType, required
 

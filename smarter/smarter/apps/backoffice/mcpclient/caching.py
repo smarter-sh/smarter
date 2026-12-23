@@ -249,7 +249,7 @@ FAILURE_CACHE_TTL = 60
 def _invalidate_mcpclient_listview() -> None:
     """Make the MCPClient list's cached pages stale, since update() sends no post_save for its status columns."""
     # pylint: disable=import-outside-toplevel
-    from smarter.lib.django.listview import invalidate_listview_cache
+    from smarter.lib.django.listview_cache import invalidate_listview_cache
 
     invalidate_listview_cache("MCPClient")
 

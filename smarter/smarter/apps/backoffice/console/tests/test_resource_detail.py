@@ -31,6 +31,7 @@ from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.serializers import GuardrailSerializer
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.backoffice.llmtool.models import PluginMeta
+from smarter.apps.core.account.listview import ListviewPageRequest
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
@@ -41,7 +42,6 @@ from smarter.apps.core.platform.sam.kinds import (
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.lib import json
-from smarter.lib.django.listview import ListviewPageRequest
 
 
 def locator_url(record_locator: str) -> str:

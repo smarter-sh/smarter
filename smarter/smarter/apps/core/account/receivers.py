@@ -7,7 +7,7 @@ from django.dispatch import receiver
 from django.forms.models import model_to_dict
 
 from smarter.lib import json, logging
-from smarter.lib.django.listview import LISTVIEW_CACHE_ALL, connect_listview_cache
+from smarter.lib.django.listview_cache import LISTVIEW_CACHE_ALL, connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .caching import (

@@ -87,6 +87,7 @@ from smarter.apps.core.account.models import (
     UserProfile,
     get_resolved_user,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.urls import CustomDomainReverseNames
 from smarter.apps.core.platform.sam.apps import reverse_if_enabled
@@ -96,9 +97,6 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientAPIKey
 from smarter.common.utils.decorators import snake_case
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.views import (
-    SmarterAuthenticatedWebView,
-)
 
 logger = logging.getSmarterLogger(__name__)
 

@@ -35,11 +35,11 @@ from smarter.apps.backoffice.llmtool.plugin.file.drives.oauth import (
     complete_authorization,
     start_authorization,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.core.secret.oauth import remember_authorization, take_authorization
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])

@@ -29,8 +29,8 @@ from smarter.apps.core.account.models import (
     get_resolved_user,
 )
 from smarter.apps.core.account.utils.hierarchy import descendant_ids
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 
 from .contract import (
     AdministeredAccount,

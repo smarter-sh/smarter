@@ -82,7 +82,7 @@ Metadata
 
 Every kind's metadata is validated by
 :class:`~smarter.lib.manifest.models.AbstractSAMMetadataBase`, and stored on the resource's Django model by
-:class:`~smarter.lib.django.models.metadata_model.MetaDataModel`, the base class of every resource model.
+:class:`~smarter.apps.core.platform.models.MetaDataModel`, the base class of every resource model.
 
 - **name** (required): the resource's name, unique among the resources of its kind that the same user owns. It must be URL-friendly and
   less than 50 characters long. Smarter converts it to ``snake_case``, and logs a warning when it does.

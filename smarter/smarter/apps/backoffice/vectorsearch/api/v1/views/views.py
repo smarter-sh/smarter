@@ -25,12 +25,12 @@ from smarter.apps.backoffice.vectorsearch.models import (
 from smarter.apps.backoffice.vectorsearch.serializers import (
     VectorsearchSerializer,
 )
-from smarter.apps.core.account.shortcuts import get_visible_or_404
-from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAdminAPIView,
     SmarterAdminListAPIView,
 )
+from smarter.apps.core.account.shortcuts import get_visible_or_404
+from smarter.apps.core.platform.api.contract import ContractListMixin
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,

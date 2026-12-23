@@ -11,6 +11,7 @@ from rest_framework import serializers
 from smarter_types.messages import SmarterThreadMessage
 
 from smarter.apps.backoffice.prompt.thread import load_thread
+from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
     get_cached_llmclient_by_request,
@@ -18,7 +19,6 @@ from smarter.apps.frontoffice.llmclient.models import (
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.common.utils import mask_identifier
 from smarter.lib import logging
-from smarter.lib.django.request import SmarterRequestMixin
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
@@ -120,7 +120,7 @@ class PromptHelper(SmarterRequestMixin):
         - :class:`smarter.apps.frontoffice.llmclient.models.LLMClient`
         - :class:`smarter.apps.core.account.models.Account`
         - :class:`smarter.apps.backoffice.prompt.models.Prompt`
-        - :class:`smarter.lib.django.request.SmarterRequestMixin`
+        - :class:`smarter.apps.core.account.request.SmarterRequestMixin`
     """
 
     _chat: Optional[Prompt] = None

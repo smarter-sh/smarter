@@ -5,9 +5,9 @@ from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
+from smarter.apps.core.platform.models import MetaDataModel
 from smarter.lib import logging
-from smarter.lib.django.listview import LISTVIEW_CACHE_ALL, connect_listview_cache
-from smarter.lib.django.models import MetaDataModel
+from smarter.lib.django.listview_cache import LISTVIEW_CACHE_ALL, connect_listview_cache
 
 from .models import Annotation, get_cached_annotations
 
@@ -21,7 +21,7 @@ def delete_annotations(sender, instance, **kwargs):
 
     Annotations point at their resource through a content type, not a foreign key, so the database
     doesn't cascade the deletion. Instances of models that aren't a
-    :class:`~smarter.lib.django.models.MetaDataModel`, or have no primary key, are ignored.
+    :class:`~smarter.apps.core.platform.models.MetaDataModel`, or have no primary key, are ignored.
 
     :param sender: The model of the deleted instance.
     :param instance: The deleted instance.

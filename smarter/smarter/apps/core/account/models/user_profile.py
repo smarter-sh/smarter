@@ -21,11 +21,11 @@ from django.utils import translation
 # our stuff
 from smarter.apps.core.account.console.profile_selection import selected_user_profile_id
 from smarter.apps.core.account.signals import new_user_created
+from smarter.apps.core.platform.models import MetaDataModel
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import mask_email
 from smarter.lib import logging
-from smarter.lib.django.models import MetaDataModel
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 

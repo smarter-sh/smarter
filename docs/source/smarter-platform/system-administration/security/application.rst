@@ -110,7 +110,7 @@ than Django's. The full chain is ``MIDDLEWARE`` in
   each request, so a deployed LLMClient's own domains are trusted, then hands the check to Django's
   CSRF middleware. It exempts a deployed LLMClient's chat API and requests from inside the cluster's
   network. See
-  `csrf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/csrf.py>`__.
+  `csrf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/middleware/csrf.py>`__.
 - **JSON errors.** ``SmarterJsonErrorMiddleware`` returns API errors as JSON. See
   `json.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/json.py>`__.
 

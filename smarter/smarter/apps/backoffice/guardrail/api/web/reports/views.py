@@ -39,8 +39,8 @@ from smarter.apps.backoffice.guardrail.reports.events import (
 )
 from smarter.apps.backoffice.guardrail.services.visibility import may_review
 from smarter.apps.backoffice.guardrail.tasks import EVENT_RETENTION_DAYS
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.reports.periods import UsageQueryError
 

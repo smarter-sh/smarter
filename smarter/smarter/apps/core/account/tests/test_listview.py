@@ -1,4 +1,4 @@
-"""Test the cached pages of the list apis, :mod:`smarter.lib.django.listview`."""
+"""Test the cached pages of the list apis, :mod:`smarter.apps.core.account.listview`."""
 
 import copy
 from http import HTTPStatus
@@ -16,21 +16,24 @@ from smarter.apps.backoffice.guardrail.api.web.urls import GuardrailApiWebRevers
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.backoffice.guardrail.views.listview.api import GuardrailListApiView
-from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.apps.core.drf.views.listview.api import AuthTokenListApiView
-from smarter.common.conf import smarter_settings
-from smarter.lib import json
-from smarter.lib.django.listview import (
-    LISTVIEW_CACHE_ALL,
+from smarter.apps.core.account.listview import (
     LISTVIEW_PAGE_SUFFIX,
     ListviewPageRequest,
     SmarterListApiView,
+    listview_registry,
+)
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.drf.views.listview.api import AuthTokenListApiView
+from smarter.common.conf import smarter_settings
+from smarter.lib import json
+from smarter.lib.django.listview_cache import (
+    LISTVIEW_CACHE_ALL,
     connect_listview_cache,
     invalidate_listview_cache,
     listview_cache_generation,
-    listview_registry,
 )
+
+from .mixins import TestAccountMixin
 
 TEST_KIND = "TestListviewKind"
 """A list that no app connects, so that only these tests change its generation."""
@@ -86,7 +89,7 @@ class TestConnectListviewCache(TestAccountMixin):
 
     def test_subclasses_are_connected(self):
         """A multi-table child, e.g. ApiConnection, is connected too, since it sends post_save as itself."""
-        dispatch_uid = f"smarter.lib.django.listview.{TEST_KIND}.connection.ApiConnection.post_save"
+        dispatch_uid = f"smarter.lib.django.listview_cache.{TEST_KIND}.connection.ApiConnection.post_save"
         lookup_keys = [lookup_key for lookup_key, *_ in post_save.receivers]
         self.assertTrue(any(key[0] == dispatch_uid for key in lookup_keys), dispatch_uid)
 

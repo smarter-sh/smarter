@@ -4,8 +4,8 @@ from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 from smarter_types import SAMKinds
 
+from smarter.apps.core.platform.app_config import SmarterAppConfig
 from smarter.common.conf import smarter_settings
-from smarter.lib.django.apps import SmarterAppConfig
 
 from .const import namespace, presentation_app_name
 
@@ -13,7 +13,7 @@ from .const import namespace, presentation_app_name
 class VectorsearchConfig(SmarterAppConfig):
     """Django app configuration of the Vectorsearch app.
 
-    See :class:`~smarter.lib.django.apps.SmarterAppConfig`.
+    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """
 
     name = f"smarter.apps.backoffice.{namespace}"

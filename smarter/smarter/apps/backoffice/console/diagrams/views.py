@@ -28,9 +28,9 @@ from smarter.apps.core.account.models import (
     UserProfile,
     get_resolved_user,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 
 from .budget_checks import budget_checks
 from .change_reach import change_reach

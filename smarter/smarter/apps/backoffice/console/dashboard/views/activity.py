@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiCompletion
 from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.core.journal.contract.models import SAMJournalApiEntry
 from smarter.apps.core.journal.enum import (
     SmarterJournalApiResponseKeys,
@@ -35,9 +36,8 @@ from smarter.apps.core.journal.enum import (
 from smarter.apps.core.journal.messages import journal_message
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.apps.core.journal.signals import journal_entry_accessed
+from smarter.apps.core.platform.pagination import ListViewPagination, paginate_queryset
 from smarter.lib import json
-from smarter.lib.django.pagination import ListViewPagination, paginate_queryset
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
 from smarter.lib.typing import SmarterDictType
 

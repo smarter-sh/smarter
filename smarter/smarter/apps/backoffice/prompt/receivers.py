@@ -10,12 +10,12 @@ from openai.types.chat.chat_completion import ChatCompletion
 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.signals import plugin_deleting
+from smarter.apps.core.account.request import SmarterRequestType
 from smarter.common.conf import smarter_settings
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.utils import mask_url_query, request_to_json
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.request import SmarterRequestType
 from smarter.lib.typing import SmarterDictType
 
 from .models import Prompt, PromptMedia, PromptPluginUsage, PromptToolCall

@@ -38,7 +38,7 @@ from smarter.apps.core.account.utils.hierarchy import (
     readable_account_ids,
     root_account_id,
 )
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 
 from .administered_accounts import (
     account_choice,

@@ -19,8 +19,8 @@ from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, JsonResponse
 from django.utils.decorators import method_decorator
 
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 
 from .const import TERMINAL_TICKET_TIMEOUT, TERMINAL_WEBSOCKET_PATH
 from .messages import TerminalTicket

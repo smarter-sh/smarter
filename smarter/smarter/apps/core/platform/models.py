@@ -21,9 +21,11 @@ from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import rfc1034_compliant_str
 from smarter.lib import logging
+from smarter.lib.django.models.timestamped_model import (
+    TimestampedModel,
+    should_log_verbose,
+)
 from smarter.lib.django.validators import SmarterValidator
-
-from .timestamped_model import TimestampedModel, should_log_verbose
 
 logger = logging.getSmarterLogger(__name__)
 cache_prefix = f"{__name__}."
@@ -65,7 +67,7 @@ class MetaDataModel(TimestampedModel):
 
     .. code-block:: python
 
-        from smarter.lib.django.models import MetaDataModel
+        from smarter.apps.core.platform.models import MetaDataModel
 
         class MyModel(MetaDataModel):
             name = models.CharField(max_length=100)

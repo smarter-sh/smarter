@@ -51,10 +51,10 @@ from django.db import models
 from django.db.models.expressions import Combinable
 from django.db.models.query import Prefetch
 
+from smarter.apps.core.platform.models import MetaDataModel
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
-from smarter.lib.django.models import MetaDataModel
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .account import Account

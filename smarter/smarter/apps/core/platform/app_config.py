@@ -25,17 +25,18 @@ from typing import Optional
 
 from django.apps import AppConfig
 
-from smarter.apps.core.platform.sam.apps import (
-    app_env_name,
-    app_is_enabled,
-    get_sam_app,
-)
-from smarter.apps.core.platform.sam.registry import register_brokers
-from smarter.apps.core.platform.services import provide
 from smarter.common.conf import smarter_settings
 from smarter.common.mixins.helper_mixin import SmarterReadyState
 from smarter.common.utils.environment_settings import log_environment_variables
 from smarter.lib import logging
+
+from .sam.apps import (
+    app_env_name,
+    app_is_enabled,
+    get_sam_app,
+)
+from .sam.registry import register_brokers
+from .services import provide
 
 logger = logging.getSmarterLogger(__name__)
 

@@ -24,8 +24,8 @@ from smarter.apps.backoffice.llmtool.approvals.decisions import decider
 from smarter.apps.backoffice.llmtool.models import ToolCallApproval
 from smarter.apps.backoffice.llmtool.tasks.queue import queue_decide_tool_call_approval
 from smarter.apps.core.account.models import User, get_resolved_user
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])

@@ -34,6 +34,29 @@ class SmarterAuthenticatedPermissionClass(IsAuthenticated):
     """
 
 
+class SmarterSuperuserPermissionClass(IsAuthenticated):
+    """
+    Permission class of api views that only superusers may use.
+
+    A request is allowed when its user is authenticated, however it was authenticated, and is a
+    superuser. An authenticated user who isn't one gets 403 Forbidden.
+    """
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        """
+        Allow a request whose authenticated user is a superuser.
+
+        :param request: The request.
+        :param view: The view.
+        :returns: True if the request's user is authenticated and a superuser.
+        """
+        if not super().has_permission(request, view):
+            return False
+        # DRF types request.user loosely; an authenticated user is a User or a subclass, which has is_superuser.
+        is_superuser = getattr(request.user, "is_superuser", False)
+        return bool(is_superuser)
+
+
 class SmarterUnauthenticatedAPIView(APIView):
     """Base class of Smarter's public api views, which allow every request."""
 

@@ -23,12 +23,12 @@ from smarter.apps.core.account.models import (
     get_resolved_user,
     user_administers_account,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.drf.urls import AuthTokenReverseNames
 from smarter.apps.core.secret.urls import SecretReverseNames
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 
 from .my_resources import get_secrets
 

@@ -13,7 +13,7 @@ from smarter.lib.django.checks import (
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 SMARTER_SECURITY_MIDDLEWARE = "smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware"
-SMARTER_CSRF_MIDDLEWARE = "smarter.lib.django.middleware.csrf.SmarterCsrfViewMiddleware"
+SMARTER_CSRF_MIDDLEWARE = "smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware"
 
 # settings that pass every check that the security and CSRF middleware gate
 SECURE_SETTINGS = {

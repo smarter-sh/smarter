@@ -11,7 +11,7 @@ The search box on the dashboard sends one query, which is one of:
   begins with ``!``, is a requirement. Text with a ``/`` and no spaces is a requirement when it is a
   valid annotation key, e.g. ``acme.com/crm-account-id``, and text otherwise.
 
-Every list of the web console (:func:`smarter.lib.django.listview.listview_registry`) is searched
+Every list of the web console (:func:`smarter.apps.core.account.listview.listview_registry`) is searched
 with its list api's own queryset, so a user finds only what their lists show them, and with its own
 serializer, so each result links to the same page as the list does. The results are grouped by
 list, a few per list, each group with a link to its list, narrowed by the same query.
@@ -24,18 +24,22 @@ from django.db.models import Q, QuerySet
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from smarter.apps.core.account.listview import (
+    ListviewEntry,
+    ListviewPageRequest,
+    listview_registry,
+)
 from smarter.apps.core.annotation.selectors import (
     filter_by_annotations,
     parse_annotation_requirement,
 )
 from smarter.apps.core.annotation.validation import SmarterAnnotationError
-from smarter.lib import logging
-from smarter.lib.django.listview import (
-    ListviewEntry,
-    ListviewPageRequest,
-    listview_registry,
+from smarter.apps.core.platform.pagination import (
+    MAX_SEARCH_LENGTH,
+    has_field,
+    tag_condition,
 )
-from smarter.lib.django.pagination import MAX_SEARCH_LENGTH, has_field, tag_condition
+from smarter.lib import logging
 
 logger = logging.getSmarterLogger(__name__)
 

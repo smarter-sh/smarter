@@ -31,10 +31,6 @@ from django.http.request import RawPostDataException
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request as RestFrameworkRequest
 
-from smarter.apps.core.account.caching import get_cached_admin_user_for_account
-from smarter.apps.core.account.mixins import AccountMixin, UserType
-from smarter.apps.core.account.models import Account, User, UserProfile
-from smarter.apps.core.account.utils import account_number_from_url
 from smarter.common.conf import smarter_settings
 from smarter.common.const import (
     SMARTER_CHAT_SESSION_KEY_NAME,
@@ -49,11 +45,15 @@ from smarter.common.utils import (
     smarter_build_absolute_uri,
 )
 from smarter.lib import json, logging
+from smarter.lib.django import waffle
+from smarter.lib.django.models import TimestampedModel
+from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.typing import SmarterDictType
 
-from . import waffle
-from .models import TimestampedModel
-from .validators import SmarterValidator
+from .caching import get_cached_admin_user_for_account
+from .mixins import AccountMixin, UserType
+from .models import Account, User, UserProfile
+from .utils import account_number_from_url
 
 extract_domain = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 """
@@ -376,7 +376,7 @@ class SmarterRequestMixin(AccountMixin):
 
         Example::
 
-            from smarter.lib.django.request import SmarterRequestMixin
+            from smarter.apps.core.account.request import SmarterRequestMixin
 
             class Foo(SmarterRequestMixin):
                 pass

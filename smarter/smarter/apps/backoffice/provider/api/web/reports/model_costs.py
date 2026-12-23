@@ -28,8 +28,8 @@ from smarter.apps.backoffice.provider.reports.model_costs import (
     build_model_costs,
     build_model_detail,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.reports.periods import MAX_PERIODS, UsageQueryError
 

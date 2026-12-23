@@ -14,7 +14,7 @@ from django.forms.models import model_to_dict
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
-from smarter.lib.django.listview import connect_listview_cache
+from smarter.lib.django.listview_cache import connect_listview_cache
 from smarter.lib.typing import SmarterDictType
 
 from .manifest.transformers.secret import SecretTransformer
@@ -251,7 +251,7 @@ def secret_updated_receiver(sender, secret: SecretTransformer, user_profile: Use
     logger.debug("dump: %s, tags: %s", json_data, tags)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
 connect_listview_cache(
     "Secret",
     "secret.Secret",

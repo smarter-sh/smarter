@@ -18,11 +18,11 @@ from http import HTTPStatus
 from django.http import HttpRequest, JsonResponse
 from django.utils import timezone
 
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.frontoffice.doodle.caching import newest_drawn_doodles
 from smarter.apps.frontoffice.doodle.const import NEWEST_DRAWN_DOODLES
 from smarter.apps.frontoffice.doodle.contract.models import DrawnDoodlesResponse
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 
 logger = logging.getSmarterLogger(__name__)
 

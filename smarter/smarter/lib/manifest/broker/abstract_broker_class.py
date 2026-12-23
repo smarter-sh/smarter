@@ -45,6 +45,7 @@ from smarter.apps.core.account.models import (
     User,
     UserProfile,
 )
+from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.core.account.signals import cache_invalidate
 from smarter.apps.core.annotation.const import ANNOTATION_SELECTOR_PARAM
 from smarter.apps.core.annotation.selectors import QuerySetType, filter_by_annotations
@@ -59,14 +60,13 @@ from smarter.apps.core.journal.http import (
     SmarterJournaledJsonErrorResponse,
     SmarterJournaledJsonResponse,
 )
+from smarter.apps.core.platform.models import MetaDataModel
 from smarter.apps.core.secret.models import Secret
 from smarter.common.api import SmarterApiVersions
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
-from smarter.lib.django.models import MetaDataModel
 from smarter.lib.django.models.utils import assign_changed_fields, tags_changed
-from smarter.lib.django.request import SmarterRequestMixin
 from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.keys import unknown_keys
@@ -353,7 +353,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param file_path: The path of a manifest file, read when no manifest is passed.
         :param url: Accepted, for compatibility, but not used.
         :param kwargs: ``user``, ``account`` and ``user_profile``, and the rest, which are passed on to
-            :class:`~smarter.lib.django.request.SmarterRequestMixin`.
+            :class:`~smarter.apps.core.account.request.SmarterRequestMixin`.
         :raises SmarterValueError: If the kind, name or manifest is invalid.
         :raises SAMBrokerError: If the manifest's kind is not the broker's kind.
         """

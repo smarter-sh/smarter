@@ -55,7 +55,7 @@ from .event_fixtures import (
     GuardrailEventsTestBase,
 )
 
-CSRF_MODULE = "smarter.lib.django.middleware.csrf"
+CSRF_MODULE = "smarter.apps.core.account.middleware.csrf"
 
 COUNT_FIELDS = ("events", "findings", "errors", "blocked", "redacted", "monitored")
 

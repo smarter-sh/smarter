@@ -131,7 +131,7 @@ itself. Consider the Secret that a ``User`` manifest names:
 4. **The provider.** A search of the apps' ``apps.py`` files for ``RESOLVE_SECRET`` leads to
    ``smarter/apps/core/secret/apps.py``, whose ``services = {RESOLVE_SECRET:
    "smarter.apps.core.secret.utils.resolve_secret"}`` names the code that actually runs.
-5. **The registration.** ``SmarterAppConfig.ready()``, in ``smarter/lib/django/apps.py``, passed that mapping to
+5. **The registration.** ``SmarterAppConfig.ready()``, in ``smarter/apps/core/platform/app_config.py``, passed that mapping to
    ``provide()`` when Django started.
 
 Brokers are traced in the same manner. ``registry.get_broker(kind)``, in

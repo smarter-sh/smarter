@@ -21,8 +21,8 @@ from smarter.apps.backoffice.api.repositories.apply import (
 )
 from smarter.apps.backoffice.api.tasks.queue import queue_apply_repository
 from smarter.apps.core.account.models import UserProfile, get_resolved_user
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MANIFEST_LOGGING])

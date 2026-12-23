@@ -63,8 +63,8 @@ The resource lists
 ------------------
 
 Every resource list page has the same five endpoints, all POSTs, served by a
-:class:`~smarter.lib.django.listview.SmarterListApiView` and the shared clone, rename and delete views
-(see :doc:`List Actions <lib/django/listview-actions>`).
+:class:`~smarter.apps.core.account.listview.SmarterListApiView` and the shared clone, rename and delete views
+(see :doc:`List Actions </smarter-resources/account/listview-actions>`).
 The actions are siblings of ``listview/``, so a React app derives them from its list url with
 ``actionUrl()`` in ``@smarter/common``.
 
@@ -75,7 +75,7 @@ The actions are siblings of ``listview/``, so a React app derives them from its 
    * - Path
      - Does
    * - ``listview/``, ``listview/<owned|shared|all>/``
-     - One page of the list. See :doc:`List Pagination, Search and Sorting <lib/django/pagination>`.
+     - One page of the list. See :doc:`List Pagination, Search and Sorting <smarter-platform>`.
    * - ``clone/<id>/<new_name>/``
      - Copies the resource for the user.
    * - ``rename/<id>/<new_name>/``
@@ -148,7 +148,7 @@ A resource family's endpoints are mounted only while the platform enables it, e.
 
 Each list's console page stays at its own path (``/guardrail/``, ``/secret/``, ...). Its view class
 is named after its list api's, e.g. ``GuardrailListView`` for ``GuardrailListApiView``, which is how
-:func:`~smarter.lib.django.listview.listview_registry` pairs them.
+:func:`~smarter.apps.core.account.listview.listview_registry` pairs them.
 
 The session
 -----------
@@ -333,7 +333,7 @@ The workbench's chat uses the public api, ``/api/v1/llm-clients/<hashed_id>/conf
 Adding an endpoint
 ------------------
 
-1. Write the view, e.g. a :class:`~smarter.lib.django.listview.SmarterListApiView` subclass or a
+1. Write the view, e.g. a :class:`~smarter.apps.core.account.listview.SmarterListApiView` subclass or a
    ``SmarterAuthenticatedNeverCachedWebView`` that returns JSON.
 2. Route it in the app's ``api/web/urls.py``, named through its ``<App>ApiWebReverseNames`` class.
    An app that has none yet copies ``smarter/apps/backoffice/guardrail/api/web/urls.py``, and adds itself to

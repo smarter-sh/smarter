@@ -37,7 +37,10 @@ Technical Reference
    account/const
    account/hierarchy
    account/llm_price_catalog
+   account/listview
+   account/listview-actions
    account/llm_price_checker
+   account/middleware
    account/model_calls
    account/models
    account/receivers
@@ -49,3 +52,4 @@ Technical Reference
    account/tasks
    account/user_merge
    account/utils
+   account/views-base

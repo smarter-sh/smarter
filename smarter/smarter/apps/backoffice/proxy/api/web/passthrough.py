@@ -23,8 +23,8 @@ from django.http.response import HttpResponseBase
 
 from smarter.apps.backoffice.proxy.exceptions import ProxyError
 from smarter.apps.backoffice.proxy.services import ProxyForwarder, resolve_proxy
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])

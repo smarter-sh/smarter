@@ -20,7 +20,7 @@ flag itself:
   manifest, and the commands that apply manifests skip a kind for which
   :func:`~smarter.apps.core.platform.sam.apps.kind_is_enabled` is false;
 - each app's AppConfig names its flag in ``enabled_setting``. See
-  :doc:`/smarter-framework/developer-reference/lib/django/apps`.
+  :doc:`/smarter-framework/developer-reference/smarter-platform`.
 
 A new resource kind is added to its app's ``kinds`` in smarter-types. A new SAM app is added there too,
 and gets a flag in :class:`~smarter.common.conf.settings.features.FeatureSettings` and a row in each

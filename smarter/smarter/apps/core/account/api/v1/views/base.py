@@ -3,11 +3,11 @@
 
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.core.account.serializers import AccountSerializer
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAdminAPIView,
     SmarterAdminListAPIView,
 )
+from smarter.apps.core.account.serializers import AccountSerializer
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 

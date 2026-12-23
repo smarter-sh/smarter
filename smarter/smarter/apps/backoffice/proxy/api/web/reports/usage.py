@@ -23,8 +23,8 @@ from smarter.apps.backoffice.proxy.reports.usage import (
 )
 from smarter.apps.backoffice.proxy.services import proxies_for
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 

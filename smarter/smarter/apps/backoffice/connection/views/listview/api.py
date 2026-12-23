@@ -20,16 +20,16 @@ from smarter.apps.backoffice.connection.serializers import (
     ConnectionSerializer,
     SqlConnectionSerializer,
 )
-from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.platform.sam.kinds import SAMKinds
-from smarter.lib import logging
-from smarter.lib.django.listview import SmarterListApiView
-from smarter.lib.django.listview_actions import (
+from smarter.apps.core.account.listview import SmarterListApiView
+from smarter.apps.core.account.listview_actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
     SmarterListApiRenameView,
 )
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.platform.sam.kinds import SAMKinds
+from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 

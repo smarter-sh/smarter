@@ -1,4 +1,4 @@
-"""Test the pagination, search and sorting of the list apis, :mod:`smarter.lib.django.pagination`."""
+"""Test the pagination, search and sorting of the list apis, :mod:`smarter.apps.core.platform.pagination`."""
 
 from django.contrib.auth.models import Group
 from django.db.models import Q
@@ -8,7 +8,7 @@ from django.utils import timezone
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
-from smarter.lib.django.pagination import (
+from smarter.apps.core.platform.pagination import (
     DEFAULT_PAGE_SIZE,
     DEFAULT_SORT_FIELDS,
     MAX_LIST_TAGS,
@@ -26,6 +26,7 @@ from smarter.lib.django.pagination import (
     tag_condition,
     tag_queryset,
 )
+from smarter.lib.typing import SmarterDictType
 
 
 class TestPositiveInt(TestAccountMixin):
@@ -151,13 +152,15 @@ class TestPagination(TestAccountMixin):
         self.assertEqual(pagination["page"], 2)
 
     def test_invalid_page_and_page_size(self):
-        for params in (
+        # each case is a dict of query parameters, typed loosely so that it may be passed as paginate()'s **params.
+        cases: list[SmarterDictType] = [
             {"page": "x"},
             {"page": 0},
             {"page_size": 0},
             {"page_size": "x"},
             {"page_size": MAX_PAGE_SIZE + 1},
-        ):
+        ]
+        for params in cases:
             with self.subTest(params=params):
                 _, pagination = self.paginate(**params)
                 self.assertEqual((pagination["page"], pagination["pageSize"]), (1, DEFAULT_PAGE_SIZE))

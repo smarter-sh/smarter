@@ -31,9 +31,9 @@ from smarter.apps.backoffice.console.dashboard.community.slack import (
 )
 from smarter.apps.backoffice.console.dashboard.const import COMMUNITY_ITEMS
 from smarter.apps.backoffice.mcpserver.services.repositories import project_blog
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 
 logger = logging.getSmarterLogger(__name__)
 

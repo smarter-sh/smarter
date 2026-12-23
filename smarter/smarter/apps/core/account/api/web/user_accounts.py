@@ -39,8 +39,8 @@ from smarter.apps.core.account.utils.leave_account import (
     resources_in_the_way,
 )
 from smarter.apps.core.account.utils.new_users import run_create_user
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .administered_accounts import (

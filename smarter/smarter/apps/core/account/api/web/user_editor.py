@@ -48,9 +48,9 @@ from smarter.apps.core.account.models import (
     UserProfile,
     get_resolved_user,
 )
+from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import json, logging
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .administered_accounts import (

@@ -36,7 +36,7 @@ columns that record them, in the prompt app's ``ExperimentAssignment`` and ``Con
 LLMCLIENT_LISTVIEW_CACHE_KIND = "LLMClient"
 """The LLMClient list's name in the list view cache.
 
-See :mod:`smarter.lib.django.listview`.
+See :mod:`smarter.apps.core.account.listview`.
 """
 
 LLMCLIENT_LISTVIEW_CACHE_MODELS = (

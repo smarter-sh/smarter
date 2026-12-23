@@ -8,7 +8,7 @@ The user menu's Download My Data starts an export with
 :class:`~smarter.apps.core.account.models.DataExport`, from which the web console shows its progress:
 
 1. **inventory**: the resources that the user owns, in every account that they belong to, from every list
-   of the web console (:func:`smarter.lib.django.listview.listview_registry`).
+   of the web console (:func:`smarter.apps.core.account.listview.listview_registry`).
 2. **manifests**: each resource's manifest, as ``smarter describe`` returns it, one YAML file per resource,
    at ``<account number>/<kind>/<name>.yaml``. A Secret's value is redacted, because the zip file is
    shared by a link in an email.
@@ -37,6 +37,7 @@ from django.utils.translation import gettext as _
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from smarter.apps.core.account.listview import listview_registry
 from smarter.apps.core.account.models import (
     DataExport,
     DataExportStatus,
@@ -49,7 +50,6 @@ from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.apps.core.platform import services
 from smarter.common.enum import SmarterResourceOwnershipFilterEnum
 from smarter.lib import logging
-from smarter.lib.django.listview import listview_registry
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.parsing import manifest_to_yaml
 from smarter.lib.typing import SmarterDictType

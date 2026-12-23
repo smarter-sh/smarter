@@ -3,7 +3,7 @@
 
 from django.http import HttpRequest
 
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
 )
 

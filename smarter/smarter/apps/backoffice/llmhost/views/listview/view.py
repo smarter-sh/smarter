@@ -5,7 +5,7 @@ The pages are ``/llmhost/`` and ``/llmhost/compute/``.
 
 The console renders each package's list at its page's path, and the lists call their list apis,
 :mod:`smarter.apps.backoffice.llmhost.views.listview.api`. The pages keep their view classes, named after the list apis', which
-:func:`smarter.lib.django.listview.listview_registry` pairs them with, so that the dashboard's global search links to
+:func:`smarter.apps.core.account.listview.listview_registry` pairs them with, so that the dashboard's global search links to
 them.
 """
 

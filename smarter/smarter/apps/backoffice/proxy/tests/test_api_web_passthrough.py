@@ -37,7 +37,7 @@ from .base_classes import API_KEY, BASE_URL, ProxyTestBase
 
 CHAT = {"model": "gpt-6-luna", "messages": [user_message("Hi")]}
 PROXY_NAME = "test_web_passthrough_proxy"
-CSRF_MODULE = "smarter.lib.django.middleware.csrf"
+CSRF_MODULE = "smarter.apps.core.account.middleware.csrf"
 
 logger = logging.getSmarterLogger(__name__)
 

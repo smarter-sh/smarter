@@ -21,12 +21,12 @@ from smarter.apps.backoffice.llmtool.manifest.controller import (
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase, SmarterPluginError
 from smarter.apps.backoffice.llmtool.serializers import PluginMetaSerializer
-from smarter.apps.core.account.models import UserProfile, get_resolved_user
-from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
 )
+from smarter.apps.core.account.models import UserProfile, get_resolved_user
+from smarter.apps.core.platform.api.contract import ContractListMixin
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging

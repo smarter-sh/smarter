@@ -62,11 +62,11 @@ from smarter.apps.backoffice.vectorstore.sources import (
     request_sources,
 )
 from smarter.apps.backoffice.vectorstore.tasks import queue
-from smarter.apps.core.platform.api.contract import ContractListMixin
-from smarter.apps.core.platform.api.token_authentication_helpers import (
+from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
 )
+from smarter.apps.core.platform.api.contract import ContractListMixin
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches

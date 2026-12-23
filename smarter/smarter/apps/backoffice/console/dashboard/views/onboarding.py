@@ -22,8 +22,8 @@ from smarter.apps.backoffice.console.models import (
     OnboardingOutcomes,
 )
 from smarter.apps.core.account.models import User, get_resolved_user
+from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedWebView
 
 logger = logging.getSmarterLogger(__name__)
 
