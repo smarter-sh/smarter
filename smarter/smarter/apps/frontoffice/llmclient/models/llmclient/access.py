@@ -16,6 +16,9 @@ from smarter.lib import json
 from .hosts import LLMClientHosts
 
 if TYPE_CHECKING:
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
+        SAMLLMClientSpecConfigActions,
+    )
     from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
         SAMLLMClientSpecConfigApproval,
     )
@@ -69,6 +72,27 @@ class LLMClientAccess(LLMClientHosts):
     #: ``spec.config.approval`` as JSON, or null for the defaults. Read it with :meth:`approval_settings`. See
     #: :mod:`smarter.apps.backoffice.llmtool.approvals`.
     approval = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
+
+    #: The things that the LLM may do outside the chat, e.g. send an email: the manifest's ``spec.config.actions`` as
+    #: JSON, or null for none. Read it with :meth:`actions_settings`. See :mod:`smarter.apps.backoffice.llmtool.actions`.
+    actions = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
+
+    def actions_settings(self) -> Optional["SAMLLMClientSpecConfigActions"]:
+        """
+        Return the LLMClient's actions settings, as the manifest's model.
+
+        :returns: The settings, or None when the LLM takes no actions.
+        """
+        # imported here, so that loading the models doesn't load the manifest's package.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
+            SAMLLMClientSpecConfigActions,
+        )
+
+        if not self.actions:
+            return None
+        settings = SAMLLMClientSpecConfigActions.model_validate(self.actions)
+        return settings
 
     def approval_settings(self) -> "SAMLLMClientSpecConfigApproval":
         """

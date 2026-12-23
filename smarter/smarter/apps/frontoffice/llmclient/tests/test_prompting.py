@@ -3,6 +3,7 @@
 from http import HTTPStatus
 from unittest import mock
 
+from smarter.apps.backoffice.mcpserver.services.acting_user import acting_user
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiMessage,
     PromptChatApiPromptResult,
@@ -15,10 +16,14 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.frontoffice.llmclient import prompting
 from smarter.apps.frontoffice.llmclient.models import LLMClient
+from smarter.apps.frontoffice.llmclient.prompting import chat_api, in_process
 from smarter.common.const import SmarterEnvironments
 from smarter.lib import json
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, user_message
+
+PROMPT_CONTEXT_ACTING_USER = "smarter.apps.frontoffice.llmclient.prompting.context.acting_user"
+"""The acting_user that prompt_context calls, as its module imports it."""
 
 LLMCLIENT = mock.Mock(id=7)
 LLMCLIENT.name = "test_prompting_llmclient"
@@ -29,7 +34,7 @@ class TestPrompting(TestAccountMixin):
 
     def post(self, *responses):
         """Patch the chat api's client with responses, in order."""
-        api_client = mock.patch.object(prompting, "APIClient")
+        api_client = mock.patch.object(chat_api, "APIClient")
         patched = api_client.start()
         self.addCleanup(api_client.stop)
         patched.return_value.post.side_effect = list(responses)
@@ -75,7 +80,7 @@ class TestPrompting(TestAccountMixin):
         api_client = self.post(config, prompt)
         environment = SmarterEnvironments.aws_environments[0]
         settings = mock.Mock(environment=environment, environment_platform_domain="platform.example.com")
-        with mock.patch.object(prompting, "smarter_settings", settings):
+        with mock.patch.object(chat_api, "smarter_settings", settings):
             prompting.prompt_llmclient(LLMCLIENT, "a-key", "Hi")
         headers = api_client.return_value.post.call_args_list[0].kwargs["headers"]
         self.assertEqual(headers["Host"], "platform.example.com")
@@ -161,7 +166,7 @@ class TestPromptingInProcess(TestAccountMixin):
         """The message reaches the handler, as the owner, in the session, with the acting user."""
         handler = self.handler(return_value=lambda_response("Hello."))
         session = prompting.new_session(self.llmclient, "https://platform.example.com/api/v1/x/", "smarter-test")
-        with mock.patch.object(prompting, "acting_user", wraps=prompting.acting_user) as acting:
+        with mock.patch(PROMPT_CONTEXT_ACTING_USER, wraps=acting_user) as acting:
             result = prompting.send_message(session, "Hi", acting=self.non_admin_user)
         self.assertEqual(prompting.assistant_text(result), "Hello.")
         user_profile, prompt, data = handler.call_args.args
@@ -178,7 +183,7 @@ class TestPromptingInProcess(TestAccountMixin):
         with self.assertRaisesRegex(prompting.SmarterLLMClientPromptError, "500"):
             prompting.send_message(session, "Hi")
         self.handler(side_effect=RuntimeError("provider secret"))
-        with mock.patch.object(prompting, "logger"):
+        with mock.patch.object(in_process, "logger"):
             with self.assertRaises(prompting.SmarterLLMClientPromptError) as raised:
                 prompting.send_message(session, "Hi")
         self.assertNotIn("provider secret", str(raised.exception))

@@ -8,6 +8,7 @@ from http import HTTPStatus
 from typing import Optional
 from unittest.mock import patch
 
+from smarter.apps.backoffice.mcpserver.services.acting_user import acting_user
 from smarter.apps.backoffice.orchestrator import runtime
 from smarter.apps.backoffice.orchestrator.models import (
     OrchestrationRun,
@@ -42,7 +43,6 @@ from smarter.apps.core.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.core.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.apps.frontoffice.llmclient import prompting
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import json
 from smarter.lib.openai.messages import assistant_message, content_text
@@ -51,6 +51,9 @@ from .base_classes import (
     FakeEmbedder,
     TestOrchestratorQueuedTasksMixin,
 )
+
+PROMPT_CONTEXT_ACTING_USER = "smarter.apps.frontoffice.llmclient.prompting.context.acting_user"
+"""The acting_user that prompt_context calls, as its module imports it."""
 
 ROLE = OrchestratorHarness.Role
 
@@ -338,7 +341,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestAccountQueuedTasksMixin, Te
         member = UserProfile.objects.get(pk=self.non_admin_user_profile.pk)
         run = OrchestrationRun.objects.create(orchestrator=self.orchestrator, objective="x", started_by=member)
         self.use(FakeHandler())
-        with patch.object(prompting, "acting_user", wraps=prompting.acting_user) as acting:
+        with patch(PROMPT_CONTEXT_ACTING_USER, wraps=acting_user) as acting:
             self.executed(run)
         self.assertEqual({call.args[0] for call in acting.call_args_list}, {self.non_admin_user})
 

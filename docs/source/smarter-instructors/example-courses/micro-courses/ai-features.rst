@@ -18,8 +18,8 @@ to be right:
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/planner.py>`__.
 - **The AI parts are configuration.** The editor, the artist and their judge are SAM resources
   in YAML, with their own models, prompts and Guardrails, which the platform's code prompts
-  through the chat api like any client: `prompting.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/prompting.py>`__.
+  through the chat api like any client: `prompting/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/llmclient/prompting>`__.
 - **A menu, not a blank page.** The editor chooses from a JSON list of candidates, and code checks
   every choice again: `editor.py
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/editor.py>`__.
@@ -53,8 +53,8 @@ and testing a feature whose models are patched out.
   <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-smarter-doodle-editor.yaml>`__,
   the editor's manifest, and its `artist
   <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-smarter-doodle-artist.yaml>`__.
-- `prompting.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/prompting.py>`__,
+- `prompting/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/llmclient/prompting>`__,
   how the platform's own code prompts an LLMClient.
 - `smarter-doodle <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-doodle>`__,
   the React app on the sign-in page.

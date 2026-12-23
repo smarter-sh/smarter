@@ -710,7 +710,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             # usage reports of its Provider join them by. See smarter.apps.core.journal.context.
             with journal_context(llmclient_locator):
                 # the LLM's tools learn who is chatting, in which session, the visitor's profile and memories, and what
-                # this client can display: see smarter.apps.frontoffice.llmclient.prompting.prompt_context.
+                # this client can display: see smarter.apps.frontoffice.llmclient.prompting.context.prompt_context.
                 with prompt_context(
                     prompt,
                     acting=prompting_user,

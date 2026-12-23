@@ -7,7 +7,7 @@ the manifest that would make the winner the LLMClient's own settings. A split te
 likes, dislikes and votes of no opinion. A side-by-side test's are its pairs and the person's picks.
 
 The CSV of the sessions or the pairs is a file, not JSON, so it has no model here: see
-:func:`smarter.apps.frontoffice.llmclient.experiment_report.experiment_csv`.
+:func:`smarter.apps.frontoffice.llmclient.reports.experiment.experiment_csv`.
 
 Its api, :mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.views`, builds every response from these models. The JSON is
 camelCase.

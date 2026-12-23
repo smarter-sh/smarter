@@ -15,6 +15,7 @@ from django.db import transaction
 from smarter.apps.backoffice.llmtool.approvals.requests import ToolCallApprovalRequest
 from smarter.lib.typing import SmarterDictType
 
+from .actions import send_action_email
 from .approvals import decide_tool_call_approval, record_tool_call_approval
 from .plugins import create_plugin_selector_history
 from .tool_calls import run_tool_call
@@ -107,9 +108,31 @@ def queue_decide_tool_call_approval(approval_id: int, status: str, decided_by_id
     transaction.on_commit(lambda: decide_tool_call_approval.delay(**kwargs))
 
 
+def queue_send_action_email(llmclient_id: int, prompt_id: Optional[int], subject: str, body: str) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.actions.send_action_email`, which sends the email of an LLM's action.
+
+    An action tool calls it once the email's text has passed the LLMClient's Guardrails. The task reads the addresses
+    from the manifest itself, so nothing here checks them. It is queued once the current transaction commits.
+
+    :param llmclient_id: The LLMClient's id.
+    :param prompt_id: The id of the prompt that took the action, or None.
+    :param subject: The subject that the LLM wrote, screened.
+    :param body: The text that the LLM wrote, screened.
+    """
+    kwargs = {
+        "llmclient_id": llmclient_id,
+        "prompt_id": prompt_id,
+        "subject": subject,
+        "body": body,
+    }
+    transaction.on_commit(lambda: send_action_email.delay(**kwargs))
+
+
 __all__ = [
     "queue_create_plugin_selector_history",
     "queue_decide_tool_call_approval",
     "queue_record_tool_call_approval",
     "queue_run_tool_call",
+    "queue_send_action_email",
 ]

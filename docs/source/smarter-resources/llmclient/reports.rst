@@ -21,7 +21,7 @@ The A/B test report
 How each variant of an LLMClient's experiment compares with the control: see A/B Testing in
 :doc:`/smarter-resources/smarter-llmclient`.
 
-.. automodule:: smarter.apps.frontoffice.llmclient.experiment_report
+.. automodule:: smarter.apps.frontoffice.llmclient.reports.experiment
     :members:
     :undoc-members:
     :show-inheritance:

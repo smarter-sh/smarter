@@ -73,7 +73,6 @@ from smarter.lib.openai.messages import (
     tool_message,
     user_message,
 )
-from smarter.lib.typing import required
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .toolkits import toolkit_stand_in
@@ -818,10 +817,10 @@ class TestSmarterHarnessUnits(SmarterTestBase):
         calls.usage = CompletionUsage.model_validate(usage)
         answer = chat_completion("5")
         answer.usage = CompletionUsage.model_validate(usage)
-        self.client.messages = []
         self.client.append_openai_response(calls)
         self.client.append_openai_response(answer)
-        messages = required(self.client.messages, "messages")
+        # setUp patched append_message, which receives each message that would join the thread.
+        messages = [call.args[0] for call in self.append_message.call_args_list]
         self.assertEqual(messages[0][OpenAIMessageKeys.SMARTER_USAGE_KEY], usage)  # type: ignore[typeddict-item]
         self.assertNotIn(OpenAIMessageKeys.SMARTER_USAGE_KEY, messages[1])
 

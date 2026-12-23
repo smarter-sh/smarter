@@ -70,7 +70,7 @@ HARNESS = "smarter.apps.backoffice.provider.services.text_completion.providers.s
 
 
 VIEW_MODULE = "smarter.apps.frontoffice.llmclient.api.v1.views.base"
-PROMPTING_MODULE = "smarter.apps.frontoffice.llmclient.prompting"
+PROMPTING_MODULE = "smarter.apps.frontoffice.llmclient.prompting.context"
 """The module of the view, where a test patches what it calls."""
 
 
@@ -415,7 +415,7 @@ class TestLLMClientApiForDeployedHosts(
 
         end_user = EndUser(user_id="ada", key="a" * 64)
         with patch(
-            "smarter.apps.frontoffice.llmclient.end_users.verify_end_user_token", return_value=end_user
+            "smarter.apps.frontoffice.llmclient.end_users.authentication.verify_end_user_token", return_value=end_user
         ) as verify:
             response, handler = self.post(HTTP_X_SMARTER_USER_TOKEN="a-token")
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
@@ -434,7 +434,10 @@ class TestLLMClientApiForDeployedHosts(
             return TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
 
         with (
-            patch("smarter.apps.frontoffice.llmclient.end_users.verify_end_user_token", return_value=end_user),
+            patch(
+                "smarter.apps.frontoffice.llmclient.end_users.authentication.verify_end_user_token",
+                return_value=end_user,
+            ),
             patch.object(TestLLMClientApiForDeployedHosts, "prompt_handler", side_effect=harness_handler),
         ):
             self.post(HTTP_X_SMARTER_USER_TOKEN="a-token")

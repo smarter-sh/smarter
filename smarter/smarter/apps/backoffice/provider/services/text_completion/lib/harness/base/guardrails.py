@@ -8,7 +8,8 @@ and :class:`GuardrailsMixin` runs each one at the stages that it names:
 - **input**: the person's message, before the LLM reads it (:meth:`GuardrailsMixin.handle_input_guardrails`). A
   blocked message is replaced in the history by :data:`~.const.BLOCKED_MESSAGE_PLACEHOLDER`, and the prompt is
   answered without the LLM. The input guardrails also check a fact that the LLM is about to save about the visitor
-  (:meth:`GuardrailsMixin.handle_memory_guardrails`).
+  (:meth:`GuardrailsMixin.handle_memory_guardrails`), and the text of an action, as a reply
+  (:meth:`GuardrailsMixin.handle_action_guardrails`).
 - **arguments**: the arguments that the LLM chose for a tool call, before the tool runs
   (:meth:`GuardrailsMixin.handle_arguments_guardrails`).
 - **tool**: each tool's result, before the LLM reads it (:meth:`GuardrailsMixin.handle_tool_guardrails`).
@@ -46,7 +47,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib import logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import content_text, user_message
+from smarter.lib.openai.messages import content_text, reply, user_message
 from smarter.lib.typing import SmarterDictType
 
 from . import (
@@ -228,6 +229,36 @@ class GuardrailsMixin(SmarterHarnessBase):
         screened = content_of(screened_messages[-1])
         if not isinstance(screened, str):
             return fact
+        return screened
+
+    def handle_action_guardrails(self, text: str) -> Optional[str]:
+        """
+        Run the LLMClient's output guardrails on text that the LLM wrote for an action, e.g. an email's subject or body.
+
+        An action sends what the LLM wrote to people outside the chat, so its text is screened as the reply that it
+        is, by the same guardrails as the LLM's answer. See :mod:`smarter.apps.backoffice.llmtool.actions.toolkit`.
+
+        :param text: The text.
+        :returns: The text to send, redacted or transformed if a guardrail changed it, or None if a guardrail blocked it.
+        """
+        pipeline = self.guardrail_pipeline
+        if pipeline is None or not pipeline.guardrails_for(GuardrailStage.POST):
+            return text
+        llmclient_locator = ""
+        if pipeline.llmclient is not None:
+            llmclient_locator = pipeline.llmclient.record_locator
+        with self.charged_guardrail_calls(llmclient_locator):
+            result = pipeline.run_post(reply([text]))
+        self.append_guardrail_message("action", result)
+        if result.blocked:
+            logger.info("an output guardrail blocked the text of an action.")
+            return None
+        if result.disposition not in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
+            return text
+        screened_completion = result.completion()
+        screened = screened_completion.choices[0].message.content
+        if screened is None:
+            return text
         return screened
 
     def handle_arguments_guardrails(self, tool_name: str, arguments: SmarterDictType) -> Optional[SmarterDictType]:

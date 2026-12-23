@@ -2,8 +2,8 @@
 Choose the tools that a prompt offers the LLM, and keep them in toolkits that answer the LLM's tool calls.
 
 An LLMClient reaches data and services through tools: its plugins, MCP servers, Extensions and Vectorsearches. Smarter
-adds its own, when they apply: the cart of an order Interview, and the memory tools with which the LLM remembers facts
-about a visitor. :class:`ToolkitsMixin` loads each kind into a toolkit, which holds the tools' definitions, offered in
+adds its own, when they apply: the cart of an order Interview, the memory tools with which the LLM remembers facts
+about a visitor, and the action tools with which it does something outside the chat, e.g. send an email. :class:`ToolkitsMixin` loads each kind into a toolkit, which holds the tools' definitions, offered in
 the request, and the functions that run them. When the LLM calls a tool, :mod:`.tool_calls` asks the toolkits which
 one owns it.
 
@@ -20,6 +20,7 @@ These modules are a chain of mixins, each built on the one before:
 - :mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.vectorsearches`: its Vectorsearches.
 - :mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.cart`: the cart of an order Interview.
 - :mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.memories`: the memory tools.
+- :mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.actions`: the action tools, e.g. the one that sends an email.
 - :mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.resources`: all of them, offered together.
 
 The rest of the harness uses only what this package exports: :class:`ToolkitsMixin`, the last of the chain.

@@ -21,7 +21,7 @@ fails is ignored, and the calendar's doodle stays. A drawn doodle is proposed, a
 approves it in the admin, unless the ``enable_doodle_auto_approve`` switch is on.
 
 Both LLMClients are prompted in-process, as their owner, with
-:func:`smarter.apps.frontoffice.llmclient.prompting.prompt_in_process`: their system prompts, guardrails and
+:func:`smarter.apps.frontoffice.llmclient.prompting.in_process.prompt_in_process`: their system prompts, guardrails and
 budgets apply, as they would to a person's prompt. Every editor prompt is recorded as a
 :class:`~smarter.apps.frontoffice.doodle.models.DoodleEditorRun`. A day is asked
 once, or until it has failed :data:`~smarter.apps.frontoffice.doodle.const.EDITOR_MAX_ATTEMPTS` times.

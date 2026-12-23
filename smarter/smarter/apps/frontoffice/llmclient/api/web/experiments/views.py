@@ -9,7 +9,7 @@ The web console's api of an LLMClient's A/B test report.
   to download. Its query string is the report's.
 
 Anyone who may read the LLMClient may read its report, as its usage reports: see
-:func:`~smarter.apps.frontoffice.llmclient.experiment_report.report_llmclient`. Any other LLMClient is a 404.
+:func:`~smarter.apps.frontoffice.llmclient.reports.experiment.report_llmclient`. Any other LLMClient is a 404.
 """
 
 from http import HTTPStatus
@@ -22,7 +22,7 @@ from smarter.apps.backoffice.dashboard.api.web.reports.views import (
     not_signed_in,
     query_fields,
 )
-from smarter.apps.frontoffice.llmclient.experiment_report import (
+from smarter.apps.frontoffice.llmclient.reports.experiment import (
     build_report,
     chosen_experiment,
     csv_filename,

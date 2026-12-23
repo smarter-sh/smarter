@@ -99,7 +99,7 @@ def finish_prompt(approval: ToolCallApproval, decision: ApprovalDecision) -> Sma
 
     It runs as the person's own prompt would: as the LLMClient's owner, charged to whoever the request recorded, with
     the chat's signed-in end user, and inside :func:`~.context.approval_decision_context`, so that the harness may run
-    the call. See :func:`smarter.apps.frontoffice.llmclient.prompting.send_decision`.
+    the call. See :func:`smarter.apps.frontoffice.llmclient.prompting.in_process.send_decision`.
 
     :param approval: The request, decided.
     :param decision: Its decision.
@@ -107,7 +107,7 @@ def finish_prompt(approval: ToolCallApproval, decision: ApprovalDecision) -> Sma
     """
     # imported here: the llmclient app's prompting imports the harness, which imports this app.
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.frontoffice.llmclient.prompting import send_decision
+    from smarter.apps.frontoffice.llmclient.prompting.in_process import send_decision
 
     run_context = ApprovalRunContext.model_validate(approval.run_context or {})
     prompting_user_profile = None

@@ -19,6 +19,7 @@
   "spec": {
     "apiKey": "snake_case_api_key_name",
     "config": {
+      "actions": null,
       "approval": null,
       "authentication": {
         "audience": null,

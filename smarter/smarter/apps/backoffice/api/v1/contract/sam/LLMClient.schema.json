@@ -246,6 +246,18 @@
     "SAMLLMClientSpecConfig": {
       "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, ``experiment`` an A/B\ntest of its prompt settings, and ``profile`` the profiles of its visitors' tastes, learned from their likes.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
       "properties": {
+        "actions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigActions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.configuration.actions[object]. Optional. Things that the LLM may do outside the chat, through the channels that the platform's operator set up, e.g. send an email to the addresses that the manifest gives. The LLM writes only what each one says. Without it, the LLM takes no actions."
+        },
         "approval": {
           "anyOf": [
             {
@@ -352,6 +364,60 @@
         "prompt"
       ],
       "title": "SAMLLMClientSpecConfig",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigActions": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.actions.\n\nExample::\n\n    actions:\n      email:\n        to:\n          - registrar@example.com\n        subjectPrefix: \"[Stackademy]\"\n      maxPerConversation: 3",
+      "properties": {
+        "email": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigActionsEmail"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.actions.email[object]. Optional. Lets the LLM send an email, whose subject and text it writes, to the addresses that the manifest gives, through the platform's email service."
+        },
+        "maxPerConversation": {
+          "default": 3,
+          "description": "LLMClient.spec.config.actions.maxPerConversation[int]. Optional. How many actions the LLM may take in one conversation, of every kind together. A call past it is refused. 3 by default, at most 20. Example: 1.",
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Maxperconversation",
+          "type": "integer"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigActions",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigActionsEmail": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.actions.email.\n\nExample::\n\n    email:\n      to:\n        - registrar@example.com\n      subjectPrefix: \"[Stackademy]\"",
+      "properties": {
+        "subjectPrefix": {
+          "default": "",
+          "description": "LLMClient.spec.config.actions.email.subjectPrefix[str]. Optional. Text that starts the subject of every email, before the LLM's, at most 60 characters. Example: '[Stackademy]'.",
+          "maxLength": 60,
+          "title": "Subjectprefix",
+          "type": "string"
+        },
+        "to": {
+          "description": "LLMClient.spec.config.actions.email.to[list]. Required. The addresses that every email goes to. The LLM can't change them. Example: ['registrar@example.com'].",
+          "items": {
+            "format": "email",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "To",
+          "type": "array"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "title": "SAMLLMClientSpecConfigActionsEmail",
       "type": "object"
     },
     "SAMLLMClientSpecConfigApproval": {

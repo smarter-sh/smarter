@@ -93,7 +93,7 @@ class TestApprovalDecisions(ApprovalsTestBase):
             seen.update(kwargs)
             return FINISHED
 
-        target = "smarter.apps.frontoffice.llmclient.prompting.send_decision"
+        target = "smarter.apps.frontoffice.llmclient.prompting.in_process.send_decision"
         with mock.patch(target, side_effect=send_decision):
             response = decisions.finish_prompt(approval, decision)
         self.assertEqual(response, FINISHED)
@@ -115,7 +115,7 @@ class TestApprovalDecisions(ApprovalsTestBase):
             seen["decision"] = current_approval_decision()
             return FINISHED
 
-        target = "smarter.apps.frontoffice.llmclient.prompting.send_decision"
+        target = "smarter.apps.frontoffice.llmclient.prompting.in_process.send_decision"
         with mock.patch(target, side_effect=send_decision):
             decisions.finish_prompt(approval, ApprovalDecision("call_1", ToolCallApproval.Status.APPROVED))
         decision = seen["decision"]

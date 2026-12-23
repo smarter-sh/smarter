@@ -39,6 +39,11 @@ Toolkits
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.actions
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 .. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.resources
     :members:
     :undoc-members:

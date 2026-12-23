@@ -23,7 +23,7 @@ checked or changed. Celery Beat runs :func:`smarter.apps.frontoffice.platform_ad
 while the ``enable_llm_price_checker`` switch is on.
 
 The LLMClient is prompted in-process, as its owner, with
-:func:`smarter.apps.frontoffice.llmclient.prompting.prompt_in_process`: its system prompt, guardrails and
+:func:`smarter.apps.frontoffice.llmclient.prompting.in_process.prompt_in_process`: its system prompt, guardrails and
 budget apply, as they would to a person's prompt.
 """
 

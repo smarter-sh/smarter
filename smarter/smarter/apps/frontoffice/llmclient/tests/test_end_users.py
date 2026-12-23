@@ -84,7 +84,7 @@ class EndUserTestCase(TestAccountMixin):
 
     def assert_refused(self, token: str, log_level: str = "warning"):
         """The token is refused, and neither it nor its user is in the log."""
-        with patch(f"{MODULE}.logger") as logger:
+        with patch(f"{MODULE}.tokens.logger") as logger:
             with self.assertRaises(end_users.PromptChatApiUnauthorizedError) as context:
                 end_users.verify_end_user_token(self.llmclient, token)
         self.assertEqual(context.exception.status, HTTPStatus.UNAUTHORIZED)
@@ -177,7 +177,7 @@ class TestIssuerTokens(EndUserTestCase):
         self.key_set: SmarterDictType = {"keys": [self.public_key(KEY_ID)]}
         self.status = HTTPStatus.OK.value
         self.fetched: list[str] = []
-        patcher = patch(f"{MODULE}.fetch", side_effect=self.fetch)
+        patcher = patch(f"{MODULE}.identity_provider.fetch", side_effect=self.fetch)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -264,7 +264,7 @@ class TestIssuerTokens(EndUserTestCase):
         """A failure refuses the token, and isn't cached."""
         self.status = HTTPStatus.BAD_GATEWAY.value
         self.assert_refused(self.issuer_token(), log_level="error")
-        with patch(f"{MODULE}.fetch", side_effect=SafeHttpError("timed out")):
+        with patch(f"{MODULE}.identity_provider.fetch", side_effect=SafeHttpError("timed out")):
             self.assert_refused(self.issuer_token(), log_level="error")
         self.status = HTTPStatus.OK.value
         self.assertEqual(end_users.verify_end_user_token(self.llmclient, self.issuer_token()).user_id, USER_ID)

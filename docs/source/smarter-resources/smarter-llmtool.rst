@@ -242,6 +242,7 @@ Technical Reference
    :maxdepth: 1
 
    llmtool/api
+   llmtool/actions
    llmtool/approvals
    llmtool/caching
    llmtool/const

@@ -12,6 +12,9 @@ from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.utils import resolve_secret
 from smarter.apps.frontoffice.interview.models import Interview
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.actions import (
+    SAMLLMClientSpecConfigActions,
+)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.approval import (
     SAMLLMClientSpecConfigApproval,
 )
@@ -83,7 +86,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     :meth:`manifest_to_django_orm` turns the manifest's ``spec.config`` into the LLMClient's fields, which
     :meth:`~LLMClientBrokerCommands.apply` writes. Each optional section of the config has its own pair of
     converters, one in each direction: ``authentication`` (with the Secret that it names), ``feedback``,
-    ``experiment``, ``profile``, ``memory``, ``approval``, and the ``interview`` that the LLMClient starts each chat
+    ``experiment``, ``profile``, ``memory``, ``approval``, ``actions``, and the ``interview`` that the LLMClient starts each chat
     with.
 
     :meth:`django_orm_to_manifest_dict` goes the other way: it builds the manifest from the LLMClient's row and
@@ -150,6 +153,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             "profile": self.profile_to_django_orm(),
             "memory": self.memory_to_django_orm(),
             "approval": self.approval_to_django_orm(),
+            "actions": self.actions_to_django_orm(),
         }
         logger.debug(
             "converted manifest to Django ORM dict: %s",
@@ -358,6 +362,18 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         approval_json = approval.model_dump(mode="json")
         return approval_json
 
+    def actions_to_django_orm(self) -> Optional[SmarterDictType]:
+        """
+        Return the LLMClient's ``actions`` field for the manifest's ``spec.config.actions``.
+
+        :returns: The settings as JSON, or None when the LLM takes no actions.
+        """
+        actions: Optional[SAMLLMClientSpecConfigActions] = self.manifest.spec.config.actions if self.manifest else None
+        if actions is None:
+            return None
+        actions_json = actions.model_dump(mode="json")
+        return actions_json
+
     def unknown_approvers(self, usernames: list[str]) -> list[str]:
         """
         Return the usernames that are not users of the broker's account.
@@ -483,6 +499,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             profile=self.llmclient.profile_settings(),
             memory=self.llmclient.memory_settings(),
             approval=self.llmclient.approval_settings() if self.llmclient.approval else None,
+            actions=self.llmclient.actions_settings(),
         )
         spec = SAMLLMClientSpec(
             sharing=self.llmclient.sharing,  # type: ignore[arg-type]

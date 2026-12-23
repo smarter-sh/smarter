@@ -111,7 +111,7 @@ class Command(SmarterCommand):
         Verify that a Stackademy LLMClient answers :data:`VERIFICATION_PROMPT` with its plugin's data.
 
         The prompt is sent in-process to the chat api, with
-        :func:`~smarter.apps.frontoffice.llmclient.prompting.prompt_llmclient`. The LLMClient works if the
+        :func:`~smarter.apps.frontoffice.llmclient.prompting.chat_api.prompt_llmclient`. The LLMClient works if the
         prompt succeeds, the LLM calls a tool, every tool call returns data, and the LLM answers.
 
         :param name: The LLMClient's name.

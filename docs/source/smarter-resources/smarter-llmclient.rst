@@ -571,6 +571,43 @@ An anonymous visitor's LLM isn't offered a tool that needs the id. That applies 
 ``{smarter_user_id}``, every MCPClient with ``sendUserId``, and every Extension tool that sets
 ``requires_end_user``. Results are cached separately for each user.
 
+.. _llmclient-actions:
+
+Actions
+-------
+
+An assistant that can only talk leaves the person to do the rest. A visitor who asks for a callback, a seat in a
+full course or a refund needs somebody at the organization to hear about it, and an action lets the LLM tell them.
+The risk is plain: an LLM that can send email can be talked into sending it, by the person or by text hidden in a web
+page or a tool's result. So the manifest decides where an action goes, and the LLM decides only what it says.
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      actions:
+        email:
+          to:
+            - registrar@example.com
+          subjectPrefix: "[Stackademy]"
+        maxPerConversation: 3
+
+With ``email``, the LLM is offered the tool ``smarter_action_send_email``, whose only arguments are a subject and a
+text. The email goes to the addresses in ``to``, and nowhere else, with ``subjectPrefix`` before the LLM's subject.
+Smarter reads the addresses from the manifest when it sends, so a message that steers the LLM can make it write an
+email, but never send one to anybody the manifest doesn't name.
+
+Each action's text passes the LLMClient's :doc:`Guardrails <smarter-guardrail>` before it is sent: its arguments, as
+every tool call's do, and its subject and text, as the reply that they are, so an output guardrail that redacts a
+phone number from the LLM's answer redacts it from the email too, and one that blocks the answer blocks the email.
+A worker sends it, so the chat never waits for the mail server, and the LLM is told that it was queued.
+``maxPerConversation`` caps the actions of one conversation, three by default and at most 20, so that a loop or a
+persistent visitor can't flood an inbox.
+
+An action needs nobody's agreement: the operator set up the channel and its addresses once, in the manifest. An
+LLMClient that should still have each one approved names it in ``approval.tools``, e.g. ``smarter_action_*``, as
+described below.
+
 .. _llmclient-approval:
 
 Approving Tool Calls

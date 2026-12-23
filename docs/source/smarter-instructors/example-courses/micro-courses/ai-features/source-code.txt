@@ -92,7 +92,7 @@ AI Resources as Configuration
        ``single_use_api_key()`` creates an api key and always deletes it, ``prompt_llmclient()``
        sends one prompt in a new session and validates the result, and ``assistant_text()``
        returns the answer. The journal and the account's cost accounting see every prompt.
-     - `prompting.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/prompting.py>`__
+     - `prompting/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/llmclient/prompting>`__
    * - Extracted, not copied
      - ``verify_stackademy`` had the same logic first. When the Doodle needed it, it was moved to
        ``prompting.py`` and both use it. :doc:`ADR 033 </adr/033-dry>`.

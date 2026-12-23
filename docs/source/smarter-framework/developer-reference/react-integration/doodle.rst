@@ -64,7 +64,7 @@ The Smarter Doodle Editor and Artist
 The doodle is itself a Smarter AI application. Two staff-only LLMClients of the Smarter account,
 from the `example manifests <https://github.com/smarter-sh/example-manifests>`__, choose and draw
 it, and the platform's own code prompts them in-process, as their owner, with
-:func:`~smarter.apps.frontoffice.llmclient.prompting.prompt_in_process`: through the same provider handler
+:func:`~smarter.apps.frontoffice.llmclient.prompting.in_process.prompt_in_process`: through the same provider handler
 as the chat api, without an api key or an http request, so their system prompts, guardrails,
 budgets and chat history apply as they would to anyone's prompt. An Orchestrator's steps are
 prompted the same way.
@@ -203,6 +203,18 @@ Technical Reference
    :no-index:
 
 .. automodule:: smarter.apps.frontoffice.llmclient.prompting
+   :members:
+   :no-index:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.prompting.in_process
+   :members:
+   :no-index:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.prompting.answers
+   :members:
+   :no-index:
+
+.. automodule:: smarter.apps.frontoffice.llmclient.prompting.llmclients
    :members:
    :no-index:
 

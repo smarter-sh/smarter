@@ -39,6 +39,19 @@ from smarter.apps.backoffice.prompt.models import (
     Feedback,
 )
 from smarter.apps.core.account.models import UserProfile
+from smarter.apps.frontoffice.llmclient.api.web.experiments.contract import (
+    ExperimentReport,
+    ExperimentReportMode,
+    ExperimentReportQuery,
+    ExperimentVariantRow,
+)
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
+    CONTROL_VARIANT,
+    SIDE_BY_SIDE,
+    SPLIT,
+    SAMLLMClientSpecConfigExperiment,
+)
+from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.manifest.parsing import manifest_to_yaml
 from smarter.lib.significance import (
     SIGNIFICANCE_LEVEL,
@@ -46,20 +59,7 @@ from smarter.lib.significance import (
     sign_test_with_ties_p_value,
 )
 
-from .api.web.experiments.contract import (
-    ExperimentReport,
-    ExperimentReportMode,
-    ExperimentReportQuery,
-    ExperimentVariantRow,
-)
-from .manifest.models.llmclient.experiment import (
-    CONTROL_VARIANT,
-    SIDE_BY_SIDE,
-    SPLIT,
-    SAMLLMClientSpecConfigExperiment,
-)
-from .models import LLMClient
-from .reports.usage import LLMCLIENT_REPORTS
+from .usage import LLMCLIENT_REPORTS
 
 MINIMUM_VOTES = 100
 """The fewest votes, of any kind, that the control and a variant each need in a split test before they are compared."""

@@ -18,6 +18,7 @@ QUEUED_TASKS = {
     "decide_tool_call_approval": f"{PREFIX}decide_tool_call_approval",
     "record_tool_call_approval": f"{PREFIX}record_tool_call_approval",
     "run_tool_call": f"{PREFIX}run_tool_call",
+    "send_action_email": f"{PREFIX}send_action_email",
 }
 """The Celery name of each task that queue.py queues: the names that tasks.py gave them, kept in the package."""
 
@@ -97,4 +98,12 @@ class TestLLMToolQueue(TestLLMToolQueuedTasksMixin, QueueConventionTests):
         self.assertEqual(
             self.llmtool_calls("decide_tool_call_approval"),
             [{"approval_id": 9, "status": "denied", "decided_by_id": 2, "reason": "cancelled"}],
+        )
+
+    def test_queue_send_action_email(self):
+        """The email is queued with the LLMClient's and the prompt's ids, and the screened subject and text."""
+        queue.queue_send_action_email(llmclient_id=4, prompt_id=11, subject="A seat in Python 101", body="Please call.")
+        self.assertEqual(
+            self.llmtool_calls("send_action_email"),
+            [{"llmclient_id": 4, "prompt_id": 11, "subject": "A seat in Python 101", "body": "Please call."}],
         )

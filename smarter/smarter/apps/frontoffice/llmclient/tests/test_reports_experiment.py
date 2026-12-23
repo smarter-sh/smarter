@@ -3,7 +3,7 @@ Test the report of an LLMClient's A/B test: the split and side-by-side figures, 
 
 promotion, the CSV, and their api.
 
-See :mod:`smarter.apps.frontoffice.llmclient.experiment_report` and :mod:`smarter.apps.frontoffice.llmclient.api.web.experiments`.
+See :mod:`smarter.apps.frontoffice.llmclient.reports.experiment` and :mod:`smarter.apps.frontoffice.llmclient.api.web.experiments`.
 """
 
 import csv
@@ -39,7 +39,8 @@ from smarter.apps.frontoffice.llmclient.api.web.experiments.contract import (
 from smarter.apps.frontoffice.llmclient.api.web.experiments.urls import (
     ExperimentReportApiWebReverseNames as Names,
 )
-from smarter.apps.frontoffice.llmclient.experiment_report import (
+from smarter.apps.frontoffice.llmclient.models import LLMClient
+from smarter.apps.frontoffice.llmclient.reports.experiment import (
     MINIMUM_DECISIVE_PICKS,
     MINIMUM_VOTES,
     build_report,
@@ -50,7 +51,6 @@ from smarter.apps.frontoffice.llmclient.experiment_report import (
     side_by_side_verdict,
     split_verdict,
 )
-from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.typing import SmarterDictType, required
 from smarter.lib.unittest.base_classes import SmarterTestBase
 

@@ -394,8 +394,8 @@ Recommended Texts
   on designing the prompts and answers that software consumes.
 - **In the repository:** `editor.py
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/editor.py>`__,
-  `prompting.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/prompting.py>`__
+  `prompting/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/llmclient/prompting>`__
   and `sanitize.py
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/sanitize.py>`__.
 

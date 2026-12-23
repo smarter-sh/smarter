@@ -19,6 +19,9 @@ from smarter.lib.manifest.system_role import (
 from smarter.lib.openai.enum import OpenAIReasoningEffort
 from smarter.lib.openai.model_capabilities import llmclient_settings_errors
 
+from .actions import (
+    SAMLLMClientSpecConfigActions,
+)
 from .approval import (
     SAMLLMClientSpecConfigApproval,
 )
@@ -307,6 +310,15 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             f"{class_identifier}.approval[object]. Optional. Tool calls that an approver of the account must allow "
             "before they run, and who the approvers are. The prompt waits for the decision, and finishes when it "
             "comes. Without it, the account's admins approve the calls that the tools' own resources require them to."
+        ),
+    )
+
+    actions: Optional[SAMLLMClientSpecConfigActions] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.actions[object]. Optional. Things that the LLM may do outside the chat, through the "
+            "channels that the platform's operator set up, e.g. send an email to the addresses that the manifest "
+            "gives. The LLM writes only what each one says. Without it, the LLM takes no actions."
         ),
     )
 

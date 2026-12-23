@@ -4,7 +4,7 @@ The orchestration runtime: check that an Orchestrator's run may start, then exec
 :func:`smarter.apps.backoffice.orchestrator.tasks.queue.queue_execute_orchestration_run` starts a run.
 
 A step is a prompt. It calls its harness LLMClient in-process, with
-:func:`smarter.apps.frontoffice.llmclient.prompting.send_message`, through the same handler as the LLMClient prompt api, as the
+:func:`smarter.apps.frontoffice.llmclient.prompting.in_process.send_message`, through the same handler as the LLMClient prompt api, as the
 LLMClient's owner, in a ``Prompt`` session of its own, so that tools, guardrails, the chat history, charges and
 budgets apply to it exactly as to any other prompt. The user who started the run is each step's acting user, whom MCP
 servers learn of.
