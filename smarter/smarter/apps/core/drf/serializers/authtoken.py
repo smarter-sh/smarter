@@ -10,7 +10,7 @@ from smarter.apps.core.drf.manifest.models.auth_token.const import (
     MANIFEST_KIND as AUTH_TOKEN_KIND,
 )
 from smarter.apps.core.drf.models import SmarterAuthToken
-from smarter.apps.core.platform.api.camel_case_serializer import (
+from smarter.lib.django.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
 

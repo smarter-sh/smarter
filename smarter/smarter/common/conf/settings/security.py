@@ -532,7 +532,7 @@ class SecuritySettings(BaseModel):
 
     Applies to Django REST Framework views and to the apis that a deployed LLMClient serves,
     e.g. the prompt api of a page that embeds Smarter Chat. A client that exceeds it receives
-    HTTP 429 Too Many Requests with a ``Retry-After`` header. See :mod:`smarter.apps.core.platform.api.throttling`.
+    HTTP 429 Too Many Requests with a ``Retry-After`` header. See :mod:`smarter.lib.django.throttling`.
 
     :type: Optional[str]
     :default: ``"120/minute"``
@@ -562,7 +562,7 @@ class SecuritySettings(BaseModel):
 
     Applies to Django REST Framework views and to the apis that a deployed LLMClient serves.
     A user who exceeds it receives HTTP 429 Too Many Requests with a ``Retry-After`` header.
-    See :mod:`smarter.apps.core.platform.api.throttling`.
+    See :mod:`smarter.lib.django.throttling`.
 
     :type: Optional[str]
     :default: ``"600/minute"``

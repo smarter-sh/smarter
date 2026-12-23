@@ -270,7 +270,7 @@ whole form, and the messages of each field, which the console shows beside it.
        :doc:`react-integration/dashboard-user-menu`.
 
 Signing in, signing up and asking for an activation or password reset link are limited to ten a
-minute per IP address, by :class:`~smarter.apps.core.platform.api.throttling.SmarterCredentialsRateThrottle`, on top
+minute per IP address, by :class:`~smarter.lib.django.throttling.SmarterCredentialsRateThrottle`, on top
 of the api's general rate limits. Every ``POST`` needs the CSRF token that the session api sets. Social
 sign-in stays a redirect flow, through ``/social-auth/``. The emailed links keep their paths, which the
 console serves: ``/account/activate/<uidb64>/<token>/`` and ``/password-reset-link/<uidb64>/<token>/``.

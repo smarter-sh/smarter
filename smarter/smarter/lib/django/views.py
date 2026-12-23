@@ -18,13 +18,13 @@ from django.utils.html import strip_spaces_between_tags
 from django.views import View
 from django.views.decorators.cache import cache_control, cache_page, never_cache
 
-from smarter.apps.core.platform.api.throttling import throttle_wait
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.typing import SmarterDictType
 
 from . import waffle
 from .request import SmarterRequestMixin
+from .throttling import throttle_wait
 
 
 # pylint: disable=W0613
@@ -597,7 +597,7 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
     - **No login redirect.** An anonymous request reaches the subclass's ``dispatch()``.
     - **CSRF exempt.** Its clients send api keys or no credentials, not the web console's session.
     - **Never cached**, and responses vary by ``Cookie``, so that one client's data is never served to another.
-    - **Rate limited**, as Django REST Framework views are, by :func:`smarter.apps.core.platform.api.throttling.throttle_wait`:
+    - **Rate limited**, as Django REST Framework views are, by :func:`smarter.lib.django.throttling.throttle_wait`:
       per user if authenticated, otherwise per IP address. A throttled request receives
       :meth:`throttled_response`, before the subclass's handler runs.
 

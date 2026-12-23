@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.platform.api.camel_case_serializer import (
+from smarter.lib.django.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
 from smarter.lib.manifest.broker import SAMBrokerError

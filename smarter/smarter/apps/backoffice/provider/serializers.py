@@ -18,11 +18,11 @@ from smarter.apps.core.account.serializers import (
     UserMiniSerializer,
     UserProfileSerializer,
 )
-from smarter.apps.core.platform.api.camel_case_serializer import (
-    SmarterCamelCaseSerializer,
-)
 from smarter.apps.core.secret.serializers import SecretMiniSerializer
 from smarter.common.exceptions import SmarterException
+from smarter.lib.django.camel_case_serializer import (
+    SmarterCamelCaseSerializer,
+)
 
 from .manifest.models.provider.const import MANIFEST_KIND as PROVIDER_KIND
 from .models import (

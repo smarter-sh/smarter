@@ -11,7 +11,7 @@ from smarter.apps.core.account.serializers import (
     MetaDataWithOwnershipModelSerializer,
     UserProfileSerializer,
 )
-from smarter.apps.core.platform.api.camel_case_serializer import (
+from smarter.lib.django.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
 

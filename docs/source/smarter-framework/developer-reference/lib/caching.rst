@@ -47,7 +47,7 @@ does without the cache:
 - the console's page asks the CDN's bucket whether its build is uploaded (see
   :mod:`smarter.lib.django.static_storage`);
 - the api's rate limits, the sign-in limit included, let every request through (see
-  :mod:`smarter.apps.core.platform.api.throttling`), and the middlewares that block clients probing for sensitive
+  :mod:`smarter.lib.django.throttling`), and the middlewares that block clients probing for sensitive
   files or sending too many 404s stop counting, so no client is blocked until Redis is back;
 - Content Security Policy violations are logged every time, rather than once an hour.
 

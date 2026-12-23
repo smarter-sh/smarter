@@ -1,4 +1,4 @@
-"""Test the request rate limits of :mod:`smarter.apps.core.platform.api.throttling`."""
+"""Test the request rate limits of :mod:`smarter.lib.django.throttling`."""
 
 from unittest.mock import Mock, patch
 
@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.apps.core.platform.api.throttling import (
+from smarter.lib.django.throttling import (
     CREDENTIALS_THROTTLE_RATE,
     SMARTER_THROTTLE_CLASSES,
     SmarterAnonRateThrottle,
@@ -22,7 +22,7 @@ from smarter.apps.core.platform.api.throttling import (
 )
 from smarter.lib.unittest.cache_outage import unreachable_cache
 
-MODULE = "smarter.apps.core.platform.api.throttling"
+MODULE = "smarter.lib.django.throttling"
 
 #: A documentation address, reserved by RFC 5737, so that no other test shares its counter.
 CLIENT_IP = "192.0.2.17"

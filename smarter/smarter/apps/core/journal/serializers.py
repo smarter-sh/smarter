@@ -5,7 +5,7 @@ from typing import Union
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
-from smarter.apps.core.platform.api.camel_case_serializer import (
+from smarter.lib.django.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
 

@@ -12,10 +12,10 @@ from rest_framework import serializers
 from smarter.apps.backoffice.connection.models import ApiConnection
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
-from smarter.apps.core.platform.api.camel_case_serializer import (
+from smarter.apps.core.secret.models import Secret
+from smarter.lib.django.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
-from smarter.apps.core.secret.models import Secret
 
 from .manifest.models.vectorstore.const import MANIFEST_KIND as VECTORSTORE_KIND
 from .models import VectorstoreDocument, VectorstoreMeta, VectorstoreSnapshot

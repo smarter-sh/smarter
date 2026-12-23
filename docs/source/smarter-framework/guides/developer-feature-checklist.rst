@@ -35,7 +35,7 @@ Smarter / SAM Checklist
     - :func:`cache_results.decorators.cache_results` decorator
     - :class:`smarter.lib.django.request.SmarterRequestMixin`
     - :class:`smarter.lib.django.validators.SmarterValidator`
-    - :class:`smarter.apps.core.platform.api.camel_case_serializer.SmarterCamelCaseSerializer` and :class:`smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer`
+    - :class:`smarter.lib.django.camel_case_serializer.SmarterCamelCaseSerializer` and :class:`smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer`
     - :class:`smarter.lib.manifest.broker.AbstractBroker`
     - :class:`smarter.lib.manifest.models.AbstractSAMBase`
     - get_cached_object() and get_cached_objects() class methods on SAM ORM models

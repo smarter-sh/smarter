@@ -6,10 +6,9 @@ from django.db import models
 from rest_framework import serializers
 from taggit.serializers import TaggitSerializer, TagListSerializerField
 
-from smarter.apps.core.platform.api.camel_case_serializer import (
+from .camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
-
 from .models import MetaDataModel
 
 _RowT = TypeVar("_RowT", bound=models.Model)

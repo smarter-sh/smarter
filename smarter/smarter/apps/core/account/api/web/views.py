@@ -6,7 +6,7 @@ and resetting a password.
 These replace what the server-rendered sign-in pages' forms did, as JSON for the single-page console
 (ADR-035). Every POST needs the CSRF token, which ``GET /api/web/session/`` sets. Signing in, signing up and
 asking for an activation or password reset link are limited per IP address by
-:class:`~smarter.apps.core.platform.api.throttling.SmarterCredentialsRateThrottle`. The bodies and responses are the models
+:class:`~smarter.lib.django.throttling.SmarterCredentialsRateThrottle`. The bodies and responses are the models
 of :mod:`smarter.apps.core.account.api.web.contract`.
 
 These endpoints are part of Smarter's Django-React integration. See
@@ -40,10 +40,10 @@ from smarter.apps.core.account.auth.sign_in import (
 )
 from smarter.apps.core.account.models import User
 from smarter.apps.core.platform import services
-from smarter.apps.core.platform.api.throttling import credentials_throttle_wait
 from smarter.apps.core.platform.console.contract import ConsoleSessionModel
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
+from smarter.lib.django.throttling import credentials_throttle_wait
 from smarter.lib.django.views import SmarterView
 
 from .contract import (

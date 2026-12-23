@@ -80,9 +80,7 @@ class TestSchemaAndExampleManifestViews(ApiV1CliTestBase):
         client = Client()
         views = (ApiV1CliReverseViews.example_manifest, ApiV1CliReverseViews.json_schema)
         # two anonymous requests per kind would otherwise reach the anonymous rate limit.
-        with patch(
-            "smarter.apps.core.platform.api.throttling.SmarterAnonRateThrottle.allow_request", return_value=True
-        ):
+        with patch("smarter.lib.django.throttling.SmarterAnonRateThrottle.allow_request", return_value=True):
             for kind in kinds:
                 for view in views:
                     with self.subTest(kind=kind, view=view):
@@ -103,9 +101,7 @@ class TestSchemaAndExampleManifestViews(ApiV1CliTestBase):
         views = (ApiV1CliReverseViews.example_manifest, ApiV1CliReverseViews.json_schema)
         broker_logger = "smarter.apps.core.drf.manifest.brokers.auth_token"
         # two anonymous requests would otherwise reach the anonymous rate limit.
-        with patch(
-            "smarter.apps.core.platform.api.throttling.SmarterAnonRateThrottle.allow_request", return_value=True
-        ):
+        with patch("smarter.lib.django.throttling.SmarterAnonRateThrottle.allow_request", return_value=True):
             for view in views:
                 with self.subTest(view=view):
                     with self.assertNoLogs(broker_logger, level="WARNING"):

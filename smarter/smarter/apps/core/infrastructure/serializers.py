@@ -1,6 +1,6 @@
 """Serializers of the infrastructure app."""
 
-from smarter.apps.core.platform.api.camel_case_serializer import (
+from smarter.lib.django.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
 

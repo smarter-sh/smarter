@@ -18,7 +18,7 @@ from smarter.apps.core.account.serializers import (
     UserProfileSerializer,
 )
 from smarter.apps.core.customdomain.serializers import CustomDomainSerializer
-from smarter.apps.core.platform.api.camel_case_serializer import (
+from smarter.lib.django.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
 from smarter.lib.django.serializers import related_rows

@@ -6,11 +6,11 @@ from typing import List, Optional, Set, Union
 from rest_framework import serializers
 
 from smarter.apps.core.platform import services
-from smarter.apps.core.platform.api.camel_case_serializer import (
-    SmarterCamelCaseSerializer,
-)
 from smarter.apps.core.platform.sam import registry
 from smarter.lib import logging
+from smarter.lib.django.camel_case_serializer import (
+    SmarterCamelCaseSerializer,
+)
 from smarter.lib.django.serializers import MetaDataModelSerializer
 
 from .models import (

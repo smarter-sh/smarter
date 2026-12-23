@@ -12,8 +12,8 @@ REST_FRAMEWORK = {
         "rest_framework.parsers.MultiPartParser",
     ],
     "DEFAULT_THROTTLE_CLASSES": [
-        "smarter.apps.core.platform.api.throttling.SmarterAnonRateThrottle",
-        "smarter.apps.core.platform.api.throttling.SmarterUserRateThrottle",
+        "smarter.lib.django.throttling.SmarterAnonRateThrottle",
+        "smarter.lib.django.throttling.SmarterUserRateThrottle",
     ],
 }
 """
@@ -21,7 +21,7 @@ The Django REST Framework configuration for Smarter, including default authentic
 
 permission classes, parser classes and throttle classes. The throttle rates are
 ``smarter_settings.app_api_throttle_rate_anon`` and ``smarter_settings.app_api_throttle_rate_user``.
-See :mod:`smarter.apps.core.platform.api.throttling`.
+See :mod:`smarter.lib.django.throttling`.
 
 Do not change these values unless you know what you are doing. Even then, it's probably a bad idea.
 
