@@ -33,7 +33,7 @@ subjects list every budget's spending in its last billing periods, and every Sec
 failed, and why. See
 :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
 
-.. automodule:: smarter.apps.backoffice.dashboard.reports.accounts
+.. automodule:: smarter.apps.backoffice.console.reports.accounts
     :members:
     :undoc-members:
     :show-inheritance:
@@ -43,7 +43,7 @@ failed, and why. See
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.backoffice.dashboard.reports.progress
+.. automodule:: smarter.apps.backoffice.console.reports.progress
     :members:
     :undoc-members:
     :show-inheritance:
@@ -58,12 +58,12 @@ failed, and why. See
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.backoffice.dashboard.reports.latency
+.. automodule:: smarter.apps.backoffice.console.reports.latency
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.backoffice.dashboard.reports.errors
+.. automodule:: smarter.apps.backoffice.console.reports.errors
     :members:
     :undoc-members:
     :show-inheritance:
@@ -73,7 +73,7 @@ failed, and why. See
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.backoffice.dashboard.api.web.reports.views
+.. automodule:: smarter.apps.backoffice.console.api.web.reports.views
     :members:
     :undoc-members:
     :show-inheritance:

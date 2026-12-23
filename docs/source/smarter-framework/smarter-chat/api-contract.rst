@@ -188,7 +188,7 @@ Endpoints
      - :py:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response.completion.RequestResponseMixin.provider_request`
    * - Server logs, workbench only
      - The ``smarter-log-stream-url`` that Django passes the workbench
-     - ``smarter.apps.backoffice.dashboard.views.terminal_emulator.api.streams.stream_user_logs``
+     - ``smarter.apps.backoffice.console.views.terminal_emulator.api.streams.stream_user_logs``
    * - Manifest, workbench only
      - The ``smarter-manifest-url`` that Django passes the workbench:
        ``/api/web/prompt/llm-clients/<hashed_id>/manifest/``

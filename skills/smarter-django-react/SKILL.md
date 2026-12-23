@@ -55,18 +55,18 @@ A resource's manifest page, e.g. `/guardrail/guardrails/<hashed id>/`, is the co
 
 1. **Page view** (`<app>/views/detailview.py`): a one-line `ConsoleAppView` subclass, routed at
    the page's path with its url name, which `console_paths()` in
-   `smarter/smarter/apps/backoffice/dashboard/console_pages.py` reverses: add the model there.
+   `smarter/smarter/apps/backoffice/console/console_pages.py` reverses: add the model there.
 2. **Kind**: add the model's record locator prefix and its SAM kind to
    `KIND_BY_RECORD_LOCATOR_PREFIX` in `apps/core/platform/sam/kinds.py`, unless the model has its
    own `kind` field, as a plugin does. `test_kinds_of_the_manifest_pages` checks it.
-3. **The console** reads `/api/web/dashboard/resource/<prefix>-<id>/` (a `MANIFEST_PAGES` entry in
+3. **The console** reads `/api/web/console/resource/<prefix>-<id>/` (a `MANIFEST_PAGES` entry in
    smarter-console).
 
 ## A console page that shows one resource
 
 The workbench (`/workbench/llm-clients/<hashed_id>/prompt/`) is the example. Its view,
 `PromptWorkbenchView`, is a `ConsoleAppView` subclass that keeps its url name. The console asks the
-resource api, `/api/web/dashboard/resource/<prefix>-<id>/`, first, and shows Page not found on its 404,
+resource api, `/api/web/console/resource/<prefix>-<id>/`, first, and shows Page not found on its 404,
 which is also the answer for a resource the user may not read. The page's own JSON endpoints are in
 `/api/web/<app>/`, and refuse a resource the user may not read with the same 404.
 
@@ -136,7 +136,7 @@ Don't add another: a new page is a console page.
      refusal.
    - The list page's view class is named after its api's (`GuardrailListView`
      for `GuardrailListApiView`): `listview_registry()` pairs them by name, and
-     the dashboard's global search (`smarter.apps.backoffice.dashboard.search`) finds every
+     the dashboard's global search (`smarter.apps.backoffice.console.search`) finds every
      list api through it, so keep that naming, or
      `test_every_list_api_has_its_page` fails. Set `listview_label` when the
      model's plural verbose name is a poor label.
@@ -151,8 +151,8 @@ Don't add another: a new page is a console page.
    - All are POSTs, scoped to what the user may read, own, or delete. A
      superuser sees every account's rows.
 2. **Sidebar**: add the URL to `sidebar_context()` in
-   `smarter/smarter/apps/backoffice/dashboard/context_processors.py` and a field to `ConsoleSidebar`
-   (`smarter.apps.backoffice.api.web.session`), then `make console-session-contract`. The console's
+   `smarter/smarter/apps/backoffice/console/context_processors.py` and a field to `ConsoleSidebar`
+   (`smarter.apps.backoffice.console.session`), then `make console-session-contract`. The console's
    `lib/sidebar.ts` gets the item. Never leave the sidebar pointing at a placeholder.
 3. **Headers**: the console sends `X-CSRFToken` and `X-Smarter-Client`, `-ClientVersion`,
    `-ClientType`, `-RequestId` and `-Capabilities`. A new custom header must also be added to

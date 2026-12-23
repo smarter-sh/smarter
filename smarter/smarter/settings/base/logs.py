@@ -126,7 +126,7 @@ redis
     to Redis, for the web console's log viewer and the workbench's Server Logs tab.
     Uses the 'standard' formatter. Its level is DEBUG, whatever
     ``smarter_settings.log_level_name`` is: the log stream,
-    :func:`smarter.apps.backoffice.dashboard.views.terminal_emulator.api.streams.stream_user_logs`,
+    :func:`smarter.apps.backoffice.console.views.terminal_emulator.api.streams.stream_user_logs`,
     sends DEBUG records only when they are asked for, as Smarter Chat's Sandbox mode
     does, and otherwise only the records at ``smarter_settings.log_level_name`` and above.
 

@@ -22,7 +22,7 @@ def disabled_sam_apps(*settings: str, modules: tuple[str, ...] = ()) -> Generato
 
     :param settings: The flags to turn off, e.g. ``app_guardrail_enable``.
     :param modules: The dotted names of more modules whose ``smarter_settings`` to patch, e.g.
-        ``smarter.apps.backoffice.api.web.session.views``.
+        ``smarter.apps.backoffice.console.session.views``.
     :returns: The patched copy of the settings.
     """
     update = {}

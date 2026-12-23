@@ -23,11 +23,10 @@ from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils.functional import SimpleLazyObject
 
-from smarter.apps.backoffice.dashboard.admin import EmailContactListAdmin
-from smarter.apps.backoffice.dashboard.models import EmailContactList
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.backoffice.orchestrator.models import OrchestrationStep
+from smarter.apps.core.account.admin import LLMPricesAdmin
 from smarter.apps.core.account.admin_site import (
     DELETE_ERRORS_ATTRIBUTE,
     SITE_HEADER,
@@ -49,7 +48,12 @@ from smarter.apps.core.account.admin_site import (
     smarter_restricted_admin_site,
     smarter_scoped_queryset,
 )
-from smarter.apps.core.account.models import Account, AccountContact, UserProfile
+from smarter.apps.core.account.models import (
+    Account,
+    AccountContact,
+    LLMPrices,
+    UserProfile,
+)
 from smarter.apps.core.customdomain.models import CustomDomainDNS
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.infrastructure.models import InfrastructureResource
@@ -204,8 +208,8 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertFalse(smarter_scoped_queryset(tokens, self.outsider).filter(pk=self.api_key.pk).exists())
         self.assertFalse(smarter_scoped_queryset(tokens, None).exists())
         # a model of unowned rows is returned as it is: its admin scopes it.
-        contacts = EmailContactList.objects.all()
-        self.assertEqual(str(smarter_scoped_queryset(contacts, self.outsider).query), str(contacts.query))
+        prices = LLMPrices.objects.all()
+        self.assertEqual(str(smarter_scoped_queryset(prices, self.outsider).query), str(prices.query))
 
     def test_smarter_queryset_contains(self):
         tokens = SmarterAuthToken.objects.all()
@@ -221,11 +225,11 @@ class TestDashboardAdmin(TestAccountMixin):
         """Foreign keys to users, user profiles and accounts are shown as ids; others, as Django shows them."""
         self.assertEqual(set(smarter_raw_id_fields(SmarterAuthToken)), {"user", "user_profile"})
         self.assertEqual(smarter_raw_id_fields(LLMClientGuardrails), ())
-        self.assertEqual(smarter_raw_id_fields(EmailContactList), ())
+        self.assertEqual(smarter_raw_id_fields(LLMPrices), ())
 
     def test_smarter_resource_kind(self):
         self.assertEqual(smarter_resource_kind(self.guardrail), "Guardrail")
-        self.assertIsNone(smarter_resource_kind(EmailContactList(email="test@example.com")))
+        self.assertIsNone(smarter_resource_kind(LLMPrices(provider="example", model="example")))
         with patch("smarter.apps.core.platform.sam.registry.get_broker", return_value=None):
             self.assertIsNone(smarter_resource_kind(self.guardrail))
 
@@ -280,7 +284,7 @@ class TestDashboardAdmin(TestAccountMixin):
 
     def test_customer_model_admin_anonymous_user_is_not_a_warning(self):
         """An anonymous visitor of the admin, e.g. of its login page, gets no access and logs no warning (issue #979)."""
-        model_admin = SmarterCustomerModelAdmin(EmailContactList, RestrictedAdminSite())
+        model_admin = SmarterCustomerModelAdmin(LLMPrices, RestrictedAdminSite())
         # Django's request.user is a SimpleLazyObject, which wraps an AnonymousUser when no one is signed in.
         lazy_anonymous_user = SimpleLazyObject(AnonymousUser)
         for user in (AnonymousUser(), lazy_anonymous_user):
@@ -314,7 +318,7 @@ class TestDashboardAdmin(TestAccountMixin):
                 self.assertFalse(check(self.request(self.outsider), self.api_key))
 
     def test_superuser_only_model_admin(self):
-        model_admin = SmarterSuperUserOnlyModelAdmin(EmailContactList, RestrictedAdminSite())
+        model_admin = SmarterSuperUserOnlyModelAdmin(LLMPrices, RestrictedAdminSite())
         self.assertTrue(model_admin.has_module_permission(self.request(self.admin_user)))
         self.assertFalse(model_admin.has_module_permission(self.request(self.staff_user)))
         self.assertFalse(model_admin.has_module_permission(self.request(AnonymousUser())))
@@ -330,7 +334,7 @@ class TestDashboardAdmin(TestAccountMixin):
         site = smarter_restricted_admin_site
         staff_request = self.request(self.staff_user)
         admin_request = self.request(self.admin_user)
-        for model in (EmailContactList, LogEntry):
+        for model in (LLMPrices, LogEntry):
             with self.subTest(model=model.__name__):
                 self.assertFalse(site._registry[model].has_module_permission(staff_request))  # pylint: disable=W0212
         read_only_models: tuple[type[models.Model], ...] = (LogEntry, InfrastructureResource, CustomDomainDNS)
@@ -341,7 +345,7 @@ class TestDashboardAdmin(TestAccountMixin):
                 self.assertFalse(model_admin.has_change_permission(admin_request))
                 self.assertFalse(model_admin.has_delete_permission(admin_request))
         self.assertIsInstance(site._registry[LogEntry], LogEntryAdmin)  # pylint: disable=protected-access
-        self.assertIsInstance(site._registry[EmailContactList], EmailContactListAdmin)  # pylint: disable=W0212
+        self.assertIsInstance(site._registry[LLMPrices], LLMPricesAdmin)  # pylint: disable=W0212
 
     def test_staff_see_nothing_of_another_account(self):
         """A staff user of an account that owns nothing sees no other account's rows in any list of the admin."""
@@ -390,10 +394,10 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertEqual(list(account_admin.get_queryset(self.request(self.staff_user))), [self.account])
         self.assertTrue(account_admin.get_queryset(self.request(self.admin_user)).filter(pk=self.outsider_account.pk))
         self.assertFalse(account_admin.get_queryset(self.request(AnonymousUser())).exists())
-        contact_admin = smarter_restricted_admin_site._registry[AccountContact]  # pylint: disable=protected-access
-        contacts = contact_admin.get_queryset(self.request(self.staff_user))
+        prices_admin = smarter_restricted_admin_site._registry[AccountContact]  # pylint: disable=protected-access
+        contacts = prices_admin.get_queryset(self.request(self.staff_user))
         self.assertFalse(contacts.exclude(account=self.account).exists())
-        self.assertFalse(contact_admin.get_queryset(self.request(AnonymousUser())).exists())
+        self.assertFalse(prices_admin.get_queryset(self.request(AnonymousUser())).exists())
 
     # -------------------------------------------------------------------------
     # the site's header
@@ -425,8 +429,8 @@ class TestDashboardAdmin(TestAccountMixin):
             guardrail_admin.get_list_select_related(self.request(self.admin_user)),
             ["user_profile", "user_profile__user", "user_profile__account"],
         )
-        email_admin = EmailContactListAdmin(EmailContactList, RestrictedAdminSite())
-        self.assertFalse(email_admin.get_list_select_related(self.request(self.admin_user)))
+        prices_admin = LLMPricesAdmin(LLMPrices, RestrictedAdminSite())
+        self.assertFalse(prices_admin.get_list_select_related(self.request(self.admin_user)))
 
         class OwnSelectRelatedAdmin(SmarterSuperUserOnlyModelAdmin):
             list_select_related = ["user"]
@@ -502,9 +506,7 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertEqual(
             token_admin.get_search_fields(request), ("name", "description", "user_profile__user__username")
         )
-        self.assertEqual(
-            SmarterCustomerModelAdmin(EmailContactList, RestrictedAdminSite()).get_search_fields(request), ()
-        )
+        self.assertEqual(SmarterCustomerModelAdmin(LLMPrices, RestrictedAdminSite()).get_search_fields(request), ())
         guardrail_admin = smarter_restricted_admin_site._registry[Guardrail]  # pylint: disable=protected-access
         self.assertEqual(list(guardrail_admin.get_search_fields(request)), ["name", "description"])
 
@@ -531,8 +533,8 @@ class TestDashboardAdmin(TestAccountMixin):
         """The export action is offered on a list of SAM resources, and nowhere else."""
         guardrail_admin = smarter_restricted_admin_site._registry[Guardrail]  # pylint: disable=protected-access
         self.assertIn("export_manifests", guardrail_admin.get_actions(self.request(self.staff_user)))
-        email_admin = smarter_restricted_admin_site._registry[EmailContactList]  # pylint: disable=protected-access
-        self.assertNotIn("export_manifests", email_admin.get_actions(self.request(self.admin_user)))
+        prices_admin = smarter_restricted_admin_site._registry[LLMPrices]  # pylint: disable=protected-access
+        self.assertNotIn("export_manifests", prices_admin.get_actions(self.request(self.admin_user)))
         popup = RequestFactory().get("/admin/", {"_popup": "1"})
         popup.user = self.admin_user
         self.assertNotIn("export_manifests", guardrail_admin.get_actions(popup))
@@ -607,7 +609,7 @@ class TestDashboardAdmin(TestAccountMixin):
         """A Guardrail that nothing uses is deleted by its broker."""
         unused = self.unused_guardrail()
         with patch(
-            "smarter.apps.backoffice.dashboard.resource_detail.delete_with_broker", wraps=self.real_delete_with_broker()
+            "smarter.apps.backoffice.console.resource_detail.delete_with_broker", wraps=self.real_delete_with_broker()
         ) as delete:
             response = self.client_for(self.admin_user).post(admin_url(Guardrail, "delete", unused.pk), {"post": "yes"})
         self.assertEqual(response.status_code, HTTPStatus.FOUND)
@@ -617,7 +619,7 @@ class TestDashboardAdmin(TestAccountMixin):
     def real_delete_with_broker(self):
         """Return the real delete_with_broker, for a patch that wraps it."""
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.backoffice.dashboard.resource_detail import delete_with_broker
+        from smarter.apps.backoffice.console.resource_detail import delete_with_broker
 
         return delete_with_broker
 
@@ -627,7 +629,7 @@ class TestDashboardAdmin(TestAccountMixin):
         model_admin.message_user = MagicMock()  # type: ignore[method-assign]
         request = self.request(self.admin_user)
         unused = self.unused_guardrail()
-        with patch("smarter.apps.backoffice.dashboard.resource_detail.delete_with_broker", return_value="refused"):
+        with patch("smarter.apps.backoffice.console.resource_detail.delete_with_broker", return_value="refused"):
             model_admin.delete_model(request, unused)
         self.assertEqual(getattr(request, DELETE_ERRORS_ATTRIBUTE), [f"Guardrail {unused} was not deleted: refused"])
         response = model_admin.response_delete(request, str(unused), unused.pk)
@@ -638,11 +640,13 @@ class TestDashboardAdmin(TestAccountMixin):
 
     def test_delete_model_of_a_row_without_a_kind(self):
         """A row that isn't a SAM resource is deleted as Django deletes it."""
-        model_admin = SmarterSuperUserOnlyModelAdmin(EmailContactList, smarter_restricted_admin_site)
-        contact = EmailContactList.objects.create(email=f"test-admin-{self.hash_suffix}@example.com")
-        self.addCleanup(EmailContactList.objects.filter(pk=contact.pk).delete)
-        model_admin.delete_model(self.request(self.admin_user), contact)
-        self.assertFalse(EmailContactList.objects.filter(pk=contact.pk).exists())
+        model_admin = SmarterSuperUserOnlyModelAdmin(LLMPrices, smarter_restricted_admin_site)
+        price = LLMPrices.objects.create(
+            charge_type="prompt", provider=f"test-admin-{self.hash_suffix}", model="example", price=0
+        )
+        self.addCleanup(LLMPrices.objects.filter(pk=price.pk).delete)
+        model_admin.delete_model(self.request(self.admin_user), price)
+        self.assertFalse(LLMPrices.objects.filter(pk=price.pk).exists())
 
     def test_delete_queryset(self):
         """The delete action deletes each SAM resource with its broker, reports a failure, and deletes other rows."""
@@ -655,8 +659,10 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertTrue(Guardrail.objects.filter(pk=self.guardrail.pk).exists())
         model_admin.message_user.assert_called_once()
 
-        contact_admin = SmarterSuperUserOnlyModelAdmin(EmailContactList, smarter_restricted_admin_site)
-        contact = EmailContactList.objects.create(email=f"test-admin-bulk-{self.hash_suffix}@example.com")
-        self.addCleanup(EmailContactList.objects.filter(pk=contact.pk).delete)
-        contact_admin.delete_queryset(request, EmailContactList.objects.filter(pk=contact.pk))
-        self.assertFalse(EmailContactList.objects.filter(pk=contact.pk).exists())
+        prices_admin = SmarterSuperUserOnlyModelAdmin(LLMPrices, smarter_restricted_admin_site)
+        price = LLMPrices.objects.create(
+            charge_type="prompt", provider=f"test-admin-bulk-{self.hash_suffix}", model="example", price=0
+        )
+        self.addCleanup(LLMPrices.objects.filter(pk=price.pk).delete)
+        prices_admin.delete_queryset(request, LLMPrices.objects.filter(pk=price.pk))
+        self.assertFalse(LLMPrices.objects.filter(pk=price.pk).exists())

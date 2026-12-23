@@ -43,7 +43,7 @@ The React side is shared by every list, in the ``@smarter/common`` package
   Storybook, gets a cache of its own (``SmarterQueryProvider``).
 - ``TabbedListView`` (``src/components/TabbedListView``), the tabs, toolbar and pagination of every
   list, opens a row's detail when the row is chosen (see
-  :doc:`../../smarter-dashboard/resource_detail`), loads each tab's page as a query, and marks the
+  :doc:`../../smarter-console/resource_detail`), loads each tab's page as a query, and marks the
   tab ``isRefreshing`` while it shows a cached page. Its Refresh button, and a clone, rename or
   delete, mark every page of the list stale, and ask the api for a fresh page with
   ``?invalidate_cache=true``, which also makes the user's cached pages on the server stale.

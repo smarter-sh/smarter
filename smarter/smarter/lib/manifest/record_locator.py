@@ -7,7 +7,7 @@ as ``status.recordLocator``. See
 :attr:`smarter.lib.django.models.timestamped_model.TimestampedModel.record_locator`.
 
 The web console's pages of a resource are built from its record locator by
-:mod:`smarter.apps.backoffice.dashboard.console_pages`.
+:mod:`smarter.apps.backoffice.console.console_pages`.
 """
 
 import functools

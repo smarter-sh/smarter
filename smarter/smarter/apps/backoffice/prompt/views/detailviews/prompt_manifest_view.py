@@ -35,7 +35,7 @@ class LLMClientManifestEditorView(SmarterAuthenticatedNeverCachedWebView):
     The workbench, ``@smarter/workbench``, renders the ``@smarter/manifest-editor`` component in its Console's
     "Manifest" tab, and fetches the manifest from this view when the tab is first opened. The manifest is the one
     that the resource api returns, the cli api's describe as the llmclient's owner
-    (:func:`smarter.apps.backoffice.dashboard.resource_detail.manifest_yaml`). The editor saves it with the cli api, as the
+    (:func:`smarter.apps.backoffice.console.resource_detail.manifest_yaml`). The editor saves it with the cli api, as the
     signed-in user, and the workbench then reloads the llmclient's configuration.
 
     A user who may not read the llmclient gets the same 404 as for an unknown id, by the rule of the workbench's other
@@ -67,7 +67,7 @@ class LLMClientManifestEditorView(SmarterAuthenticatedNeverCachedWebView):
         :rtype: django.http.JsonResponse
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.backoffice.dashboard.resource_detail import manifest_yaml
+        from smarter.apps.backoffice.console.resource_detail import manifest_yaml
 
         llmclient = readable_llmclient(request, kwargs.get("hashed_id"))
         if llmclient is None:

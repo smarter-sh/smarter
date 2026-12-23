@@ -4,7 +4,7 @@ from pathlib import Path
 
 from django.core.management.base import CommandError
 
-from smarter.apps.backoffice.dashboard.dependency_tree import (
+from smarter.apps.backoffice.console.dependency_tree import (
     DependencyTree,
     SAMDependencyTreeNode,
 )

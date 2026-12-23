@@ -6,8 +6,8 @@ from smarter.apps.core.platform import services
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-DASHBOARD_RESOURCE_DETAIL = "smarter.apps.backoffice.dashboard.resource_detail"
-DASHBOARD_CONSOLE_PAGES = "smarter.apps.backoffice.dashboard.console_pages"
+DASHBOARD_RESOURCE_DETAIL = "smarter.apps.backoffice.console.resource_detail"
+DASHBOARD_CONSOLE_PAGES = "smarter.apps.backoffice.console.console_pages"
 
 
 class TestRegistry(SmarterTestBase):
@@ -84,7 +84,7 @@ class TestAccessors(SmarterTestBase):
     def test_console_session(self):
         request = MagicMock()
         session = MagicMock()
-        with patch("smarter.apps.backoffice.api.web.session.views.console_session", return_value=session) as function:
+        with patch("smarter.apps.backoffice.console.session.views.console_session", return_value=session) as function:
             result = services.console_session(request)
         function.assert_called_once_with(request)
         self.assertIs(result, session)

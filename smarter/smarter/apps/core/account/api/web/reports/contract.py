@@ -26,7 +26,7 @@ The web console's Reports page reports on an organization's people from these:
   the share of all requests that they are, and those requests one by one (:class:`FailedRequestsPage`).
 
 A user's usage is their profile's charges: every LLM call that they made, from any LLMClient, Proxy or guardrail,
-whether aggregated or not, the same figures as their budgets read. Its api, :mod:`smarter.apps.backoffice.dashboard.api.web.reports.views`,
+whether aggregated or not, the same figures as their budgets read. Its api, :mod:`smarter.apps.backoffice.console.api.web.reports.views`,
 builds every response from these models. The JSON is camelCase.
 
 ``manage.py export_account_reports_schema`` writes the models' JSON Schema to ``account-reports.schema.json``, beside

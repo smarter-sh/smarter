@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.utils import timezone as django_timezone
 
-from smarter.apps.backoffice.dashboard.views.views.api.budgets import is_visible
+from smarter.apps.backoffice.console.dashboard.views.budgets import is_visible
 from smarter.apps.core.account.models import (
     AggregatedCharges,
     Budget,

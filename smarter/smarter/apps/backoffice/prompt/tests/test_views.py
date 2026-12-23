@@ -16,7 +16,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 from django.test import RequestFactory, override_settings
 
-from smarter.apps.backoffice.dashboard.dependency_tree import SAMDependencyTreeNode
+from smarter.apps.backoffice.console.dependency_tree import SAMDependencyTreeNode
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.urls import GuardrailReverseNames
 from smarter.apps.backoffice.prompt.api.web.urls import PromptApiWebReverseNames

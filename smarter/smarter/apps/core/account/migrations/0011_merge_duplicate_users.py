@@ -23,7 +23,7 @@ class Migration(migrations.Migration):
         ("admin", "0003_logentry_add_action_flag_choices"),
         ("auth", "0012_alter_user_first_name_max_length"),
         ("connection", "0003_annotation_rows"),
-        ("dashboard", "0002_onboardinghint"),
+        ("console", "0001_initial"),
         ("drf", "0005_annotation_rows"),
         ("guardrail", "0002_annotation_rows"),
         ("journal", "0008_samjournal_image_search_plugin"),

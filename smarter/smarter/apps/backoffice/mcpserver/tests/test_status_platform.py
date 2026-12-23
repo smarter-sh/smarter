@@ -97,7 +97,7 @@ class TestHealthChecks(SmarterTestBase):
             {"name": "Workers", "healthy": False, "error": "TimeoutError: no answer"},
         ]
         with mock.patch(
-            "smarter.apps.backoffice.dashboard.views.views.api.service_health.run_health_checks", return_value=results
+            "smarter.apps.backoffice.console.dashboard.views.service_health.run_health_checks", return_value=results
         ):
             self.assertEqual(
                 platform.health_checks(),

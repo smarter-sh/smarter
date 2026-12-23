@@ -260,7 +260,7 @@ Pods and Containers
 - **The bastion pod** is the one place for a shell with the platform's environment, reached with
   ``kubectl exec``, which needs the cluster's IAM credentials.
 - **The web console's Terminal**, a shell inside the app's container for superusers, is off by
-  default. Leave ``SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE`` unset in production unless
+  default. Leave ``SMARTER_APP_CONSOLE_TERMINAL_ENABLE`` unset in production unless
   you need it: the shell runs with the server's credentials.
 
 

@@ -50,7 +50,7 @@ page for a signed-in user. ``welcomeContext()``, in the console's
 ``GET /api/web/session/``: the dialog's state under ``welcome``, ``show``
 (whether it opens by itself when the console loads) and ``showAtStartup`` (the box), the
 user's first name, the logo, the onboarding state, and the urls of the welcome
-api, ``/api/web/dashboard/welcome/``, and of ``welcome/dismiss/``, which records
+api, ``/api/web/console/welcome/``, and of ``welcome/dismiss/``, which records
 the box's choice. Its illustrations are the Keen theme's ``dozzy-1`` set, which
 has a version of each for the dark theme. The dialog is a modal: Escape, its
 close button, Skip tour and a click outside of it close it, the arrow keys move
@@ -59,7 +59,7 @@ between its steps, and Tab keeps the focus inside it.
 API
 ---
 
-.. automodule:: smarter.apps.backoffice.dashboard.views.views.api.welcome
+.. automodule:: smarter.apps.backoffice.console.dashboard.views.welcome
    :members:
    :show-inheritance:
    :no-index:

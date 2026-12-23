@@ -3,8 +3,8 @@ The manifest pages of an LLMHost and of an LLMHostCompute, which the single-page
 
 The pages are ``/llmhost/llmhosts/<hashed id>/`` and ``/llmhost/compute/<hashed id>/``. The console shows the
 resource's manifest in the manifest editor, from the dashboard's resource api,
-:mod:`smarter.apps.backoffice.dashboard.resource_detail`, which finds it by its record locator if the user may read it. The pages keep their view classes and url names, which
-:func:`smarter.apps.backoffice.dashboard.console_pages.console_paths` reverses.
+:mod:`smarter.apps.backoffice.console.resource_detail`, which finds it by its record locator if the user may read it. The pages keep their view classes and url names, which
+:func:`smarter.apps.backoffice.console.console_pages.console_paths` reverses.
 """
 
 from smarter.apps.core.platform.console.app import ConsoleAppView

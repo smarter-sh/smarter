@@ -2,7 +2,7 @@
 The contract of the console's account api, ``/api/web/account/``: its request bodies and responses, as Pydantic models.
 
 Signing in, signing out and activating an account answer with the new
-:class:`~smarter.apps.backoffice.api.web.session.contract.ConsoleSession`, so that the console needn't ask again.
+:class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`, so that the console needn't ask again.
 Signing up, asking for a new activation link and the password reset endpoints answer with an
 :class:`AccountMessage`. A refused request answers with an
 :class:`AccountErrors`: a message for the whole form, and one or more messages per field, which the
@@ -22,7 +22,7 @@ The Users page finds users with :class:`FoundUsers`, and changes one, a :class:`
 :class:`UserPermissionMap`: see :mod:`smarter.apps.core.account.api.web.user_permission_map`.
 
 The models are part of the console's schema, ``console-session.schema.json``: see
-:func:`smarter.apps.backoffice.api.web.session.contract.contract_schema`.
+:func:`smarter.apps.backoffice.console.session.contract.contract_schema`.
 """
 
 from typing import Literal, Optional

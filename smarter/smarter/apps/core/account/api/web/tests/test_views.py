@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from django.test import Client, RequestFactory
 from waffle.testutils import override_switch
 
-from smarter.apps.backoffice.api.web.session.contract import ConsoleSession
+from smarter.apps.backoffice.console.session.contract import ConsoleSession
 from smarter.apps.core.account.api.web import views
 from smarter.apps.core.account.api.web.contract import AccountErrors, AccountMessage
 from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames

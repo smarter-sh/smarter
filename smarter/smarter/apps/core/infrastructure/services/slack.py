@@ -26,7 +26,7 @@ thread, needs. Like email, Slack never breaks the work that posts to it: failure
 returned as None or False, never raised.
 
 The service also reads a channel, for the dashboard's Latest Runtime Activity widget
-(:mod:`smarter.apps.backoffice.dashboard.community.slack`): :meth:`SlackService.find_channel_id`,
+(:mod:`smarter.apps.backoffice.console.dashboard.community.slack`): :meth:`SlackService.find_channel_id`,
 :meth:`SlackService.channel_history` and :meth:`SlackService.permalink`, which need the scopes
 ``channels:read`` and ``channels:history``. They raise :class:`SlackServiceError` on failure, so
 that their caller's cache never stores one.

@@ -20,8 +20,8 @@ The Sphinx docs and the api's responses are not translated. The user-facing expl
 | Language menu (shown with 2+ languages) | smarter-console's `packages/smarter-dashboard-user-menu` (the user menu)                        |
 | React runtime                           | smarter-console's `packages/smarter-common/src/lib/i18n.tsx`                                    |
 | The console's messages                  | smarter-console's `i18n/messages.js`, in each release → `smarter/console/i18n/`                 |
-| makemessages + compilemessages          | `apps/backoffice/dashboard/management/commands/update_console_messages.py`                      |
-| Tests                                   | `apps/backoffice/dashboard/tests/test_i18n.py`, smarter-console's `i18n/extract.test.ts`        |
+| makemessages + compilemessages          | `apps/backoffice/console/management/commands/update_console_messages.py`                        |
+| Tests                                   | `apps/backoffice/console/tests/test_i18n.py`, smarter-console's `i18n/extract.test.ts`          |
 
 ## Marking text
 

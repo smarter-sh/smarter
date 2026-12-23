@@ -7,7 +7,7 @@ from pathlib import Path
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from smarter.apps.backoffice.dashboard.dependency_tree import SAMDependencyTreeNode
+from smarter.apps.backoffice.console.dependency_tree import SAMDependencyTreeNode
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardrails

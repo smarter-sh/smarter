@@ -1,7 +1,7 @@
 Django View
 ===================
 
-.. automodule:: smarter.apps.backoffice.dashboard.views.dropzone.view
+.. automodule:: smarter.apps.backoffice.console.views.dropzone.view
    :members:
    :undoc-members:
    :show-inheritance:

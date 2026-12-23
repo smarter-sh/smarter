@@ -9,7 +9,7 @@ that the platform depends on. It reads:
 - **the health checks** of the web console dashboard's Service Health widget: whether the database
   answers a query, the cache keeps a value, the Celery broker accepts a connection, and a Celery worker
   answers a ping. :func:`health_checks` runs the dashboard's own checks,
-  :func:`~smarter.apps.backoffice.dashboard.views.views.api.service_health.run_health_checks`, rather than a copy
+  :func:`~smarter.apps.backoffice.console.dashboard.views.service_health.run_health_checks`, rather than a copy
   of them, and runs them now, rather than reading the dashboard's one-minute cache.
 - **the depth of each Celery task queue**: how many tasks wait for a worker. A queue that grows means
   that the workers are behind, or down, and that background work, e.g. a deploy, is late.
@@ -243,7 +243,7 @@ def health_checks() -> list[HealthCheckResult]:
     Run the web console dashboard's health checks, now.
 
     These are the checks of the dashboard's Service Health widget,
-    :data:`~smarter.apps.backoffice.dashboard.views.views.api.service_health.HEALTH_CHECKS`: ``Database``,
+    :data:`~smarter.apps.backoffice.console.dashboard.views.service_health.HEALTH_CHECKS`: ``Database``,
     ``Cache``, ``Task Broker`` and ``Workers``. They run now, uncached, because a help desk question is
     about this moment. A check that raises counts as failed: it never raises.
 
@@ -254,7 +254,7 @@ def health_checks() -> list[HealthCheckResult]:
     :returns: Each check's name, whether it passed, and why not, so that a failure can be diagnosed.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.dashboard.views.views.api.service_health import (
+    from smarter.apps.backoffice.console.dashboard.views.service_health import (
         run_health_checks,
     )
 

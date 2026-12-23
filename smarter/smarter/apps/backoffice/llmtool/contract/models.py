@@ -74,7 +74,7 @@ class PluginApiPluginMeta(AccountApiModel):
         """
         # the dashboard's resource detail imports the brokers, which import this module.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.backoffice.dashboard.console_pages import resource_detail_url
+        from smarter.apps.backoffice.console.console_pages import resource_detail_url
 
         kind = plugin_meta.kind.value
         return cls(

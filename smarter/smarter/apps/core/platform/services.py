@@ -9,7 +9,7 @@ that does it provides the function here, in its AppConfig, as a dotted path:
 
     class DashboardConfig(SmarterAppConfig):
         services = {
-            RESOURCE_DETAIL_URL: "smarter.apps.backoffice.dashboard.console_pages.resource_detail_url",
+            RESOURCE_DETAIL_URL: "smarter.apps.backoffice.console.console_pages.resource_detail_url",
         }
 
 :meth:`smarter.lib.django.apps.SmarterAppConfig.ready` registers them with :func:`provide`, so the registry is complete
@@ -24,7 +24,7 @@ service's own signature, so that mypy checks every call:
 
 Each accessor finds the function with :func:`get` on every call, and :func:`get` imports the function's module the
 first time, never at registration. Nothing keeps the function, so a test may patch it where it is defined, e.g.
-``smarter.apps.backoffice.dashboard.console_pages.resource_detail_url``.
+``smarter.apps.backoffice.console.console_pages.resource_detail_url``.
 """
 
 from collections.abc import Callable, Mapping
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     # the types of the services' arguments and results, from apps that this module never imports at run time.
     from django.contrib.auth.models import User
 
-    from smarter.apps.backoffice.api.web.session.contract import ConsoleSession
+    from smarter.apps.backoffice.console.session.contract import ConsoleSession
     from smarter.apps.core.account.models import UserProfile
     from smarter.apps.core.secret.models import Secret
 
@@ -89,7 +89,7 @@ def provide(services: Mapping[str, str]) -> None:
     Register the functions that an app provides.
 
     :param services: The dotted path of each function, by its service's name, e.g.
-        ``{RESOURCE_DETAIL_URL: "smarter.apps.backoffice.dashboard.console_pages.resource_detail_url"}``.
+        ``{RESOURCE_DETAIL_URL: "smarter.apps.backoffice.console.console_pages.resource_detail_url"}``.
     :raises SmarterConfigurationError: If a name isn't one of :data:`SERVICES`, or another function provides it.
     """
     for name, path in services.items():

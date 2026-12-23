@@ -352,7 +352,7 @@ class UserProfile(MetaDataModel):
     :param profile_image: ImageField. The profile image that the user uploaded. Takes precedence over ``profile_image_url``.
     :param is_test: Boolean. Indicates if this profile is for testing purposes.
     :param welcomed_at: DateTimeField. When the user closed the web console's welcome dialog, or ``None`` if they
-        haven't seen it yet. See :mod:`smarter.apps.backoffice.dashboard.views.views.api.welcome`.
+        haven't seen it yet. See :mod:`smarter.apps.backoffice.console.dashboard.views.welcome`.
     :param language: CharField. The user's preferred language, a code of ``settings.LANGUAGES``, e.g. ``es``.
         Defaults to English. The emails that the user is sent, such as the welcome email, are written in it. A
         console sign-up stores the language of the sign-up request (see :func:`active_language`).

@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.crypto import get_random_string
 from social_django.models import UserSocialAuth
 
-from smarter.apps.backoffice.dashboard.models import OnboardingHint, OnboardingHints
+from smarter.apps.backoffice.console.models import OnboardingHint, OnboardingHints
 from smarter.apps.core.account.migrations.utils.user_merge import (
     MERGED_NAME_SUFFIX,
     UserMergeReport,

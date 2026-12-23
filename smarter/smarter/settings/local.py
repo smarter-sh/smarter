@@ -58,7 +58,7 @@ CSRF_COOKIE_SAMESITE = "lax"
 for template in TEMPLATES:
     if "OPTIONS" in template and "context_processors" in template["OPTIONS"]:
         template["OPTIONS"]["context_processors"].append(
-            "smarter.apps.backoffice.dashboard.context_processors.cache_buster"
+            "smarter.apps.backoffice.console.context_processors.cache_buster"
         )
 
 # Disable Django template caching in development environment.

@@ -77,7 +77,7 @@ class VectorsearchApiVectorsearch(AccountApiModel):
         :rtype: VectorsearchApiVectorsearch
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.backoffice.dashboard.console_pages import resource_detail_url
+        from smarter.apps.backoffice.console.console_pages import resource_detail_url
         from smarter.apps.backoffice.vectorsearch.manifest.models.vectorsearch.const import (
             MANIFEST_KIND,
         )

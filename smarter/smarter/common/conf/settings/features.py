@@ -129,7 +129,7 @@ class FeatureSettings(BaseModel):
 
         raise SmarterConfigurationError(f"could not validate developer_mode: {v}")
 
-    app_dashboard_manifest_dropzone_enable: bool = Field(
+    app_console_manifest_dropzone_enable: bool = Field(
         True,
         description="True if the file drop zone feature is enabled based on the current environment.",
         title="Enable File Drop Zone",
@@ -140,23 +140,23 @@ class FeatureSettings(BaseModel):
         bool: True if the file drop zone is enabled, False otherwise.
     """
 
-    @before_field_validator("app_dashboard_manifest_dropzone_enable")
-    def parse_app_dashboard_manifest_dropzone_enable(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'app_dashboard_manifest_dropzone_enable' field.
+    @before_field_validator("app_console_manifest_dropzone_enable")
+    def parse_app_console_manifest_dropzone_enable(cls, v: Optional[Union[bool, str]]) -> bool:
+        """Validates the 'app_console_manifest_dropzone_enable' field.
 
         Args:
-            v (Optional[Union[bool, str]]): the app_dashboard_manifest_dropzone_enable value to validate
+            v (Optional[Union[bool, str]]): the app_console_manifest_dropzone_enable value to validate
         Returns:
-            bool: The validated app_dashboard_manifest_dropzone_enable.
+            bool: The validated app_console_manifest_dropzone_enable.
         """
         if isinstance(v, bool):
             return v
         if v in THE_EMPTY_SET:
-            return field_default(cls, "app_dashboard_manifest_dropzone_enable")
+            return field_default(cls, "app_console_manifest_dropzone_enable")
         if isinstance(v, str):
             return v.lower() in ["true", "1", "t", "y", "yes"]
 
-        raise SmarterConfigurationError(f"could not validate app_dashboard_manifest_dropzone_enable: {v}")
+        raise SmarterConfigurationError(f"could not validate app_console_manifest_dropzone_enable: {v}")
 
     # -------------------------------------------------------------------------
     # One flag per SAM resource app. Each one mounts, or leaves out, the app's
@@ -376,7 +376,7 @@ class FeatureSettings(BaseModel):
 
         raise SmarterConfigurationError(f"could not validate {field_name}: {v}")
 
-    app_dashboard_server_logs_enable: bool = Field(
+    app_console_server_logs_enable: bool = Field(
         True,
         description="True if the terminal app feature is enabled based on the current environment.",
         title="Enabled Terminal App",
@@ -387,25 +387,25 @@ class FeatureSettings(BaseModel):
         bool: True if the terminal app is enabled, False otherwise.
     """
 
-    @before_field_validator("app_dashboard_server_logs_enable")
+    @before_field_validator("app_console_server_logs_enable")
     def parse_enabled_terminal_app(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'app_dashboard_server_logs_enable' field.
+        """Validates the 'app_console_server_logs_enable' field.
 
         Args:
-            v (Optional[Union[bool, str]]): the app_dashboard_server_logs_enable value to validate
+            v (Optional[Union[bool, str]]): the app_console_server_logs_enable value to validate
         Returns:
-            bool: The validated app_dashboard_server_logs_enable.
+            bool: The validated app_console_server_logs_enable.
         """
         if isinstance(v, bool):
             return v
         if v in THE_EMPTY_SET:
-            return field_default(cls, "app_dashboard_server_logs_enable")
+            return field_default(cls, "app_console_server_logs_enable")
         if isinstance(v, str):
             return v.lower() in ["true", "1", "t", "y", "yes"]
 
-        raise SmarterConfigurationError(f"could not validate app_dashboard_server_logs_enable: {v}")
+        raise SmarterConfigurationError(f"could not validate app_console_server_logs_enable: {v}")
 
-    app_dashboard_web_console_terminal_enable: bool = Field(
+    app_console_terminal_enable: bool = Field(
         False,
         description=(
             "True if superusers can open a bash shell inside the server's container from the web console's "
@@ -417,31 +417,31 @@ class FeatureSettings(BaseModel):
 
     The shell runs as the server's own operating system user, with the server's environment and
     credentials, inside whichever server process (and so whichever pod or container) accepted the
-    connection. See :mod:`smarter.apps.backoffice.dashboard.views.terminal_emulator.api.consumers`.
+    connection. See :mod:`smarter.apps.backoffice.console.views.terminal_emulator.api.consumers`.
 
-    Set with ``SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE``. Defaults to False.
+    Set with ``SMARTER_APP_CONSOLE_TERMINAL_ENABLE``. Defaults to False.
 
     Returns:
         bool: True if the web console terminal is enabled, False otherwise.
     """
 
-    @before_field_validator("app_dashboard_web_console_terminal_enable")
-    def parse_app_dashboard_web_console_terminal_enable(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'app_dashboard_web_console_terminal_enable' field.
+    @before_field_validator("app_console_terminal_enable")
+    def parse_app_console_terminal_enable(cls, v: Optional[Union[bool, str]]) -> bool:
+        """Validates the 'app_console_terminal_enable' field.
 
         Args:
-            v (Optional[Union[bool, str]]): the app_dashboard_web_console_terminal_enable value to validate
+            v (Optional[Union[bool, str]]): the app_console_terminal_enable value to validate
         Returns:
-            bool: The validated app_dashboard_web_console_terminal_enable.
+            bool: The validated app_console_terminal_enable.
         """
         if isinstance(v, bool):
             return v
         if v in THE_EMPTY_SET:
-            return field_default(cls, "app_dashboard_web_console_terminal_enable")
+            return field_default(cls, "app_console_terminal_enable")
         if isinstance(v, str):
             return v.lower() in ["true", "1", "t", "y", "yes"]
 
-        raise SmarterConfigurationError(f"could not validate app_dashboard_web_console_terminal_enable: {v}")
+        raise SmarterConfigurationError(f"could not validate app_console_terminal_enable: {v}")
 
     platform_static_files_on_cdn: bool = Field(
         False,

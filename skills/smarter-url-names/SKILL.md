@@ -68,7 +68,7 @@ urlpatterns = [
 The rules:
 
 - **Every value is `to_snake_case(<ViewClass>.__name__)`**, for a class-based view, or
-  `to_snake_case(<function>.__name__)` for a function view (`DashboardLogsApiReverseNames.stream`).
+  `to_snake_case(<function>.__name__)` for a function view (`ConsoleLogsApiReverseNames.stream`).
   Never a string literal.
 - **`namespace` is the first attribute**, and is the module's namespace, without a trailing colon.
 - **The attribute name is the role, not the class**: `listview`, `detailview`, `deployment_by_hashed_id`.
@@ -141,7 +141,7 @@ from django.conf import settings
 path = reverse(AuthTokenReverseNames.namespace, AuthTokenReverseNames.listview, urlconf=settings.ROOT_URLCONF)
 ```
 
-The context processors wrap this as `console_reverse(*args)` (`apps/backoffice/dashboard/context_processors.py`).
+The context processors wrap this as `console_reverse(*args)` (`apps/backoffice/console/context_processors.py`).
 
 ### Absolute urls
 

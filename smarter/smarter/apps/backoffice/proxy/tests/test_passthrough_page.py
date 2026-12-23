@@ -3,7 +3,7 @@
 from django.test import Client
 from django.urls import reverse
 
-from smarter.apps.backoffice.dashboard.context_processors import sidebar_context
+from smarter.apps.backoffice.console.context_processors import sidebar_context
 from smarter.apps.backoffice.proxy.urls import ProxyReverseNames as Names
 from smarter.apps.core.platform.sam.tests.flags import disabled_sam_apps
 from smarter.lib.unittest.resource_views import assert_console_page
@@ -34,6 +34,6 @@ class TestProxyPassthroughPage(ProxyTestBase):
         """Test that the sidebar links to the page while the Proxy app is enabled, and only then."""
         self.assertEqual(sidebar_context()["sidebar"]["prompt_passthrough"], PAGE_URL)
         sidebar_context.invalidate()  # type: ignore[attr-defined]
-        with disabled_sam_apps("app_proxy_enable", modules=("smarter.apps.backoffice.dashboard.context_processors",)):
+        with disabled_sam_apps("app_proxy_enable", modules=("smarter.apps.backoffice.console.context_processors",)):
             sidebar = sidebar_context()["sidebar"]
         self.assertNotIn("prompt_passthrough", sidebar)

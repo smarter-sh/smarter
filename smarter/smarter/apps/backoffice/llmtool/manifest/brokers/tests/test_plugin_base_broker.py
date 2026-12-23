@@ -3,7 +3,7 @@
 import os
 from unittest.mock import MagicMock, PropertyMock, patch
 
-from smarter.apps.backoffice.dashboard.dependency_tree import dependency_tree
+from smarter.apps.backoffice.console.dependency_tree import dependency_tree
 from smarter.apps.backoffice.llmtool.manifest.brokers import SAMPluginBrokerError
 from smarter.apps.backoffice.llmtool.manifest.brokers.plugin_base import (
     SAMPluginBaseBroker,

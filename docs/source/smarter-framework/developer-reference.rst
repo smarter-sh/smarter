@@ -20,5 +20,5 @@ Developer Technical Reference
    developer-reference/smarter-settings
    developer-reference/smarter-utils
    developer-reference/smarter-devops
-   developer-reference/smarter-dashboard
+   developer-reference/smarter-console
    developer-reference/lib

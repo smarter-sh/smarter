@@ -35,8 +35,8 @@ Measuring Cost
        (``AggregatedCharges``, ``get_actuals()``)
    * - The dashboard
      - Charts of charges and budgets in the web console, served by the dashboard's API.
-     - `dashboard/views/views/api/charges.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/dashboard/views/views/api/charges.py>`__,
-       `budgets.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/dashboard/views/views/api/budgets.py>`__
+     - `dashboard/views/views/api/charges.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/console/dashboard/views/charges.py>`__,
+       `budgets.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/console/dashboard/views/budgets.py>`__
 
 Comparing Models and Hosting
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

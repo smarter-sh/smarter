@@ -244,7 +244,7 @@ def handle_chat_completion_response_received(
     sender_name = get_sender_name(sender)
 
     logger.info("prompt %s iteration %s from %s", prompt_id(prompt), iteration, sender_name)
-    if smarter_settings.app_dashboard_server_logs_enable or (logger_level == logging.DEBUG):
+    if smarter_settings.app_console_server_logs_enable or (logger_level == logging.DEBUG):
         request_data = request_to_json(request) if request else None
         if isinstance(request_data, (dict, list)):
             formatted_request_data = SmarterFormattedText.json(

@@ -7,7 +7,7 @@ are, in one place, so that its two readers never disagree:
 
 - :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle.begin.BeginPromptMixin.authorize_budgets`
   checks each one's budgets before the harness calls the LLM, through core's charge authorization;
-- the web console's budgets diagram (:mod:`smarter.apps.backoffice.dashboard.diagrams.budget_checks`) draws them.
+- the web console's budgets diagram (:mod:`smarter.apps.backoffice.console.diagrams.budget_checks`) draws them.
 
 It belongs to the prompt app because it says what a prompt is charged to; enforcing a budget is core's.
 

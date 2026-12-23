@@ -353,7 +353,7 @@ class MetaDataWithOwnershipModelSerializer(MetaDataModelSerializer):
     set ``Meta.kind`` to the resource's SAM kind, which ``can_delete`` needs to find its broker.
 
     It also adds ``detail_url``, the url of the resource's detail
-    (:class:`smarter.apps.backoffice.dashboard.views.views.api.resource_detail.ResourceDetailView`): its manifest,
+    (:class:`smarter.apps.backoffice.console.views.api.resource_detail.ResourceDetailView`): its manifest,
     the resources that it uses, and those that use it, which a web console list shows when one of its
     rows is chosen. Every subclass includes both, whatever its ``Meta.fields``.
     """
@@ -405,7 +405,7 @@ class MetaDataWithOwnershipModelSerializer(MetaDataModelSerializer):
 
         :param obj: The resource.
         :type obj: MetaDataWithOwnershipModel
-        :return: The url, e.g. ``/api/web/dashboard/resource/Guardrail/guardrail-rMTAwx/``, or None if the
+        :return: The url, e.g. ``/api/web/console/resource/Guardrail/guardrail-rMTAwx/``, or None if the
             serializer does not know the resource's kind, or the resource has no record locator.
         :rtype: Optional[str]
         """

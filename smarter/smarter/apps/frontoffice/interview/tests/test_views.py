@@ -6,7 +6,7 @@ See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
 
 from http import HTTPStatus
 
-from smarter.apps.backoffice.api.web.session.views import flags, sidebar
+from smarter.apps.backoffice.console.session.views import flags, sidebar
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.interview.api.web.urls import InterviewApiWebReverseNames
 from smarter.apps.frontoffice.interview.models import Interview

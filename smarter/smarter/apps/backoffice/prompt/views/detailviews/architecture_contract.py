@@ -2,8 +2,8 @@
 The contract of the Prompt Engineer's Workbench's "Architecture" tab: the JSON that it draws, as Pydantic models.
 
 The tab draws an LLMClient's architecture, an :class:`LLMClientArchitecture`: the tree of the SAM resources
-that it is built from, which :func:`smarter.apps.backoffice.dashboard.dependency_tree.dependency_tree` returns as
-:class:`~smarter.apps.backoffice.dashboard.dependency_tree.SAMDependencyTreeNode`, whether its chat is styled, and the web console
+that it is built from, which :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree` returns as
+:class:`~smarter.apps.backoffice.console.dependency_tree.SAMDependencyTreeNode`, whether its chat is styled, and the web console
 pages where a user browses the Guardrails, tools and api keys that it could use. Beneath the tree, the tab
 suggests the next steps for an LLMClient that has no Guardrail, no tools, no styles or no api key. The JSON is camelCase. The
 ``@smarter/llmclient-architecture`` React package draws it, and the workbench fetches it from
@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from pydantic.json_schema import models_json_schema
 
-from smarter.apps.backoffice.dashboard.dependency_tree import SAMDependencyTreeNode
+from smarter.apps.backoffice.console.dependency_tree import SAMDependencyTreeNode
 from smarter.lib import json
 from smarter.lib.json_schema import smarter_schema_id
 from smarter.lib.typing import SmarterDictType

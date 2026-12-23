@@ -13,8 +13,8 @@ from smarter.common.conf import smarter_settings
 # wsgi.py choose it, so that beat needs no DJANGO_SETTINGS_MODULE of its own. One that is set still wins.
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "smarter.settings." + smarter_settings.environment)
 
-# after the Celery app, which configures Django: the dashboard's constants use its translation functions.
-from smarter.apps.backoffice.dashboard.const import (  # noqa: E402
+# after the Celery app, which configures Django: the dashboard's constants read the platform's version.
+from smarter.apps.backoffice.console.dashboard.const import (  # noqa: E402
     SLACK_ACTIVITY_REFRESH_INTERVAL,
 )
 

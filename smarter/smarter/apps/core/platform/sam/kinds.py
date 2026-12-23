@@ -108,7 +108,7 @@ KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
 The SAM kind of the resources of each record locator prefix that has a manifest page.
 
 A plugin's kind is its own ``kind`` field, so its prefix isn't here. A test checks the map against
-:func:`smarter.apps.backoffice.dashboard.console_pages.console_paths`.
+:func:`smarter.apps.backoffice.console.console_pages.console_paths`.
 """
 
 

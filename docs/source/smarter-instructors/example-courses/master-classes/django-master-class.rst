@@ -56,7 +56,7 @@ lab, in six themes:
   the middleware, abstract models, Waffle helpers and template tags.
 - `smarter/smarter/apps/core/account/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models>`__,
   the user profile and the ownership manager.
-- `smarter/smarter/apps/backoffice/dashboard/views/terminal_emulator/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/dashboard/views/terminal_emulator>`__
+- `smarter/smarter/apps/backoffice/console/views/terminal_emulator/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/console/views/terminal_emulator>`__
   and `smarter/react/packages/smarter-terminal-emulator/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-terminal-emulator>`__,
   the terminal window, end to end.
 

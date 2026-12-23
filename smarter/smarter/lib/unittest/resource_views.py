@@ -68,11 +68,11 @@ def resource_api_url(record_locator: str) -> str:
     # pylint: disable=import-outside-toplevel
     from django.urls import reverse as django_reverse
 
-    from smarter.apps.backoffice.dashboard.views.views.api.urls import (
-        DashboardApiReverseNames,
+    from smarter.apps.backoffice.console.views.api.urls import (
+        ConsoleApiReverseNames,
     )
 
-    name = f"{DashboardApiReverseNames.namespace}:{DashboardApiReverseNames.resource_detail_by_locator}"
+    name = f"{ConsoleApiReverseNames.namespace}:{ConsoleApiReverseNames.resource_detail_by_locator}"
     return django_reverse(name, kwargs={"record_locator": record_locator})
 
 

@@ -50,7 +50,7 @@ The Services
   under Smarter's control, so the certificate service creates those validation records with
   the DNS service.
 - ``storage``: private object storage, for files that belong to one person, such as the zip file of a
-  user's :doc:`data export <../developer-reference/smarter-dashboard/views/authentication/data_export>`.
+  user's :doc:`data export <../developer-reference/smarter-console/views/authentication/data_export>`.
   The environment's public bucket serves the web console and the chat widget through the CDN, so
   nothing private can go there. An object is shared with a presigned url, which works without
   credentials until it expires, at most seven days later, and no later than the credentials that

@@ -15,7 +15,7 @@ from http import HTTPStatus
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
-from smarter.apps.backoffice.dashboard.dependency_tree import DependencyTree
+from smarter.apps.backoffice.console.dependency_tree import DependencyTree
 from smarter.apps.backoffice.guardrail.urls import GuardrailReverseNames
 from smarter.apps.backoffice.llmtool.extension.urls import ExtensionReverseNames
 from smarter.apps.backoffice.llmtool.urls import PluginReverseNames
@@ -44,8 +44,8 @@ class LLMClientArchitectureView(SmarterAuthenticatedNeverCachedWebView):
 
     The architecture is an
     :class:`~smarter.apps.backoffice.prompt.views.detailviews.architecture_contract.LLMClientArchitecture`: the
-    llmclient's :func:`~smarter.apps.backoffice.dashboard.dependency_tree.dependency_tree`, a
-    :class:`~smarter.apps.backoffice.dashboard.dependency_tree.SAMDependencyTreeNode`, as the signed-in user may see it (a
+    llmclient's :func:`~smarter.apps.backoffice.console.dependency_tree.dependency_tree`, a
+    :class:`~smarter.apps.backoffice.console.dependency_tree.SAMDependencyTreeNode`, as the signed-in user may see it (a
     resource that the user may not read has only its kind and record locator), whether its chat is styled,
     and the urls of the web console's Guardrails, Plugins, Extensions, MCPClients and API Keys pages.
 

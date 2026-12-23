@@ -200,7 +200,7 @@ class VectorstoreApiVectorstore(AccountApiModel):
         # pylint: disable=import-outside-toplevel
         from django.urls import reverse
 
-        from smarter.apps.backoffice.dashboard.console_pages import resource_detail_url
+        from smarter.apps.backoffice.console.console_pages import resource_detail_url
         from smarter.apps.backoffice.vectorstore.deployment import (
             VectorstoreDeploymentState,
         )

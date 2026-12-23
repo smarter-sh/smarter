@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 21:49+0000\n"
+"POT-Creation-Date: 2026-12-23 19:37+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: Latin American Spanish\n"
@@ -15,6 +15,131 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: smarter/apps/backoffice/api/const.py
+msgid "API"
+msgstr "API"
+
+#: smarter/apps/backoffice/api/repositories/apply.py
+msgid ""
+"Enter the url of a public GitHub repository, e.g. https://github.com/smarter-"
+"sh/example-manifests."
+msgstr ""
+"Introduce la url de un repositorio público de GitHub, p. ej. https://"
+"github.com/smarter-sh/example-manifests."
+
+#: smarter/apps/backoffice/api/repositories/apply.py
+msgid "That isn't the url of a GitHub repository."
+msgstr "Esa no es la url de un repositorio de GitHub."
+
+#: smarter/apps/backoffice/api/repositories/apply.py
+#, python-format
+msgid "Cloning the repository took longer than %(seconds)s seconds."
+msgstr "La clonación del repositorio tardó más de %(seconds)s segundos."
+
+#: smarter/apps/backoffice/api/repositories/apply.py
+msgid ""
+"The repository could not be cloned. Check that it exists, and that it is "
+"public."
+msgstr ""
+"No se pudo clonar el repositorio. Comprueba que existe y que es público."
+
+#: smarter/apps/backoffice/api/repositories/apply.py
+#, python-format
+msgid ""
+"The repository's owners.yaml gives its folder to %(username)s: only the "
+"platform applies it."
+msgstr ""
+"El owners.yaml del repositorio asigna su carpeta a %(username)s: solo la "
+"plataforma lo aplica."
+
+#: smarter/apps/backoffice/api/repositories/apply.py
+msgid "The run stopped before it finished. Start it again."
+msgstr "La ejecución se detuvo antes de terminar. Iníciala de nuevo."
+
+#: smarter/apps/backoffice/api/repositories/apply.py
+msgid "The repository holds no Smarter manifest."
+msgstr "El repositorio no contiene ningún manifiesto de Smarter."
+
+#: smarter/apps/backoffice/api/repositories/apply.py
+#, python-format
+msgid ""
+"The repository holds %(count)s manifests: at most %(limit)s are applied at "
+"once."
+msgstr ""
+"El repositorio contiene %(count)s manifiestos: se aplican como máximo "
+"%(limit)s a la vez."
+
+#: smarter/apps/backoffice/api/tasks/queue.py
+#, python-format
+msgid "You can apply %(count)s repositories a day. Please try again tomorrow."
+msgstr ""
+"Puedes aplicar %(count)s repositorios al día. Inténtalo de nuevo mañana."
+
+#: smarter/apps/backoffice/connection/const.py
+msgid "Connection"
+msgstr "Conexión"
+
+#: smarter/apps/backoffice/console/const.py
+msgid "Web Console"
+msgstr "Consola web"
+
+#: smarter/apps/backoffice/console/diagrams/views.py
+msgid "Not found."
+msgstr "No se encontró."
+
+#: smarter/apps/backoffice/console/diagrams/views.py
+#, python-format
+msgid "Enter a text of at most %(count)s characters."
+msgstr "Escribe un texto de %(count)s caracteres como máximo."
+
+#: smarter/apps/backoffice/guardrail/const.py
+msgid "Guardrail"
+msgstr "Guardrail"
+
+#: smarter/apps/backoffice/llmhost/const.py
+msgid "LLMHost"
+msgstr "LLMHost"
+
+#: smarter/apps/backoffice/llmtool/const.py
+msgid "LLMTool"
+msgstr "LLMTool"
+
+#: smarter/apps/backoffice/mcpclient/const.py
+msgid "MCPClient"
+msgstr "MCPClient"
+
+#: smarter/apps/backoffice/mcpserver/const.py
+msgid "MCPServer"
+msgstr "MCPServer"
+
+#: smarter/apps/backoffice/orchestrator/const.py
+msgid "Orchestrator"
+msgstr "Orquestador"
+
+#: smarter/apps/backoffice/prompt/const.py
+msgid "Prompt"
+msgstr "Prompt"
+
+#: smarter/apps/backoffice/provider/const.py
+msgid "Provider"
+msgstr "Proveedor"
+
+#: smarter/apps/backoffice/proxy/const.py
+msgid "Proxy"
+msgstr "Proxy"
+
+#: smarter/apps/backoffice/vectorsearch/const.py
+msgid "Vectorsearch"
+msgstr "Búsqueda vectorial"
+
+#: smarter/apps/backoffice/vectorstore/const.py
+msgid "Vectorstore"
+msgstr "Almacén vectorial"
+
+#: smarter/apps/backoffice/visitor/const.py
+msgid "Visitor"
+msgstr "Visitante"
 
 #: smarter/apps/core/account/api/web/account_editor.py
 msgid ""
@@ -395,11 +520,6 @@ msgid "Registration is closed."
 msgstr "El registro está cerrado."
 
 #: smarter/apps/core/account/api/web/views.py
-msgid "An account with this email address already exists. Please sign in."
-msgstr ""
-"Ya existe una cuenta con esta dirección de correo electrónico. Inicia sesión."
-
-#: smarter/apps/core/account/api/web/views.py
 msgid "Please correct the errors below."
 msgstr "Corrige los errores que se indican a continuación."
 
@@ -409,6 +529,11 @@ msgid ""
 msgstr ""
 "Te enviamos por correo electrónico un enlace para activar tu cuenta. Síguelo "
 "para iniciar sesión."
+
+#: smarter/apps/core/account/api/web/views.py
+msgid "An account with this email address already exists. Please sign in."
+msgstr ""
+"Ya existe una cuenta con esta dirección de correo electrónico. Inicia sesión."
 
 #: smarter/apps/core/account/api/web/views.py
 msgid ""
@@ -486,56 +611,6 @@ msgstr "¡Te damos la bienvenida a Smarter!"
 msgid "Join the Smarter community on Slack"
 msgstr "Únete a la comunidad de Smarter en Slack"
 
-#: smarter/apps/backoffice/api/repositories/apply.py
-msgid ""
-"Enter the url of a public GitHub repository, e.g. https://github.com/smarter-"
-"sh/example-manifests."
-msgstr ""
-"Introduce la url de un repositorio público de GitHub, p. ej. https://"
-"github.com/smarter-sh/example-manifests."
-
-#: smarter/apps/backoffice/api/repositories/apply.py
-msgid "That isn't the url of a GitHub repository."
-msgstr "Esa no es la url de un repositorio de GitHub."
-
-#: smarter/apps/backoffice/api/repositories/apply.py
-#, python-format
-msgid "Cloning the repository took longer than %(seconds)s seconds."
-msgstr "La clonación del repositorio tardó más de %(seconds)s segundos."
-
-#: smarter/apps/backoffice/api/repositories/apply.py
-msgid ""
-"The repository could not be cloned. Check that it exists, and that it is "
-"public."
-msgstr ""
-"No se pudo clonar el repositorio. Comprueba que existe y que es público."
-
-#: smarter/apps/backoffice/api/repositories/apply.py
-#, python-format
-msgid ""
-"The repository's owners.yaml gives its folder to %(username)s: only the "
-"platform applies it."
-msgstr ""
-"El owners.yaml del repositorio asigna su carpeta a %(username)s: solo la "
-"plataforma lo aplica."
-
-#: smarter/apps/backoffice/api/repositories/apply.py
-msgid "The run stopped before it finished. Start it again."
-msgstr "La ejecución se detuvo antes de terminar. Iníciala de nuevo."
-
-#: smarter/apps/backoffice/api/repositories/apply.py
-msgid "The repository holds no Smarter manifest."
-msgstr "El repositorio no contiene ningún manifiesto de Smarter."
-
-#: smarter/apps/backoffice/api/repositories/apply.py
-#, python-format
-msgid ""
-"The repository holds %(count)s manifests: at most %(limit)s are applied at "
-"once."
-msgstr ""
-"El repositorio contiene %(count)s manifiestos: se aplican como máximo "
-"%(limit)s a la vez."
-
 #: smarter/apps/core/account/tasks/queue.py
 msgid "Your account has no email address to send the download link to."
 msgstr ""
@@ -549,12 +624,6 @@ msgid ""
 msgstr ""
 "Puedes descargar tus datos %(count)s veces al día. Vuelve a intentarlo "
 "mañana."
-
-#: smarter/apps/core/account/tasks/queue.py
-#, python-format
-msgid "You can apply %(count)s repositories a day. Please try again tomorrow."
-msgstr ""
-"Puedes aplicar %(count)s repositorios al día. Inténtalo de nuevo mañana."
 
 #: smarter/apps/core/account/utils/data_export.py
 #: smarter/templates/account/email/data-export.html
@@ -573,50 +642,45 @@ msgstr ""
 "Este enlace para darte de baja no es válido. Copia el enlace completo del "
 "correo e inténtalo de nuevo."
 
-#: smarter/apps/backoffice/api/const.py
-msgid "API"
-msgstr "API"
-
-#: smarter/apps/frontoffice/catalog/const.py
-msgid "Catalog"
-msgstr "Catálogo"
-
-#: smarter/apps/backoffice/connection/const.py
-msgid "Connection"
-msgstr "Conexión"
+#: smarter/apps/core/annotation/const.py
+msgid "Annotation"
+msgstr "Anotación"
 
 #: smarter/apps/core/customdomain/const.py
 msgid "Custom Domain"
 msgstr "Dominio personalizado"
 
-#: smarter/apps/backoffice/dashboard/const.py
-msgid "Dashboard"
-msgstr "Panel"
-
-#: smarter/apps/backoffice/dashboard/diagrams/views.py
-msgid "Not found."
-msgstr "No se encontró."
-
-#: smarter/apps/backoffice/dashboard/diagrams/views.py
-#, python-format
-msgid "Enter a text of at most %(count)s characters."
-msgstr "Escribe un texto de %(count)s caracteres como máximo."
-
 #: smarter/apps/core/docs/const.py
 msgid "Docs"
 msgstr "Documentación"
 
-#: smarter/apps/frontoffice/doodle/const.py
-msgid "Doodle"
-msgstr "Doodle"
-
-#: smarter/apps/backoffice/guardrail/const.py
-msgid "Guardrail"
-msgstr "Guardrail"
+#: smarter/apps/core/drf/const.py
+msgid "API Keys"
+msgstr "Claves de API"
 
 #: smarter/apps/core/infrastructure/const.py
 msgid "Infrastructure"
 msgstr "Infraestructura"
+
+#: smarter/apps/core/journal/const.py
+msgid "Journal"
+msgstr "Diario"
+
+#: smarter/apps/core/platform/const.py
+msgid "Platform"
+msgstr "Plataforma"
+
+#: smarter/apps/core/secret/const.py
+msgid "Secret"
+msgstr "Secreto"
+
+#: smarter/apps/frontoffice/catalog/const.py
+msgid "Catalog"
+msgstr "Catálogo"
+
+#: smarter/apps/frontoffice/doodle/const.py
+msgid "Doodle"
+msgstr "Doodle"
 
 #: smarter/apps/frontoffice/interview/const.py
 msgid "Interview"
@@ -626,65 +690,9 @@ msgstr "Entrevista"
 msgid "LLMClient"
 msgstr "LLMClient"
 
-#: smarter/apps/backoffice/llmhost/const.py
-msgid "LLMHost"
-msgstr "LLMHost"
-
-#: smarter/apps/backoffice/llmtool/const.py
-msgid "LLMTool"
-msgstr "LLMTool"
-
-#: smarter/apps/backoffice/mcpclient/const.py
-msgid "MCPClient"
-msgstr "MCPClient"
-
-#: smarter/apps/backoffice/mcpserver/const.py
-msgid "MCPServer"
-msgstr "MCPServer"
-
-#: smarter/apps/backoffice/orchestrator/const.py
-msgid "Orchestrator"
-msgstr "Orquestador"
-
-#: smarter/apps/backoffice/prompt/const.py
-msgid "Prompt"
-msgstr "Prompt"
-
-#: smarter/apps/backoffice/provider/const.py
-msgid "Provider"
-msgstr "Proveedor"
-
-#: smarter/apps/backoffice/proxy/const.py
-msgid "Proxy"
-msgstr "Proxy"
-
-#: smarter/apps/core/secret/const.py
-msgid "Secret"
-msgstr "Secreto"
-
-#: smarter/apps/backoffice/vectorsearch/const.py
-msgid "Vectorsearch"
-msgstr "Búsqueda vectorial"
-
-#: smarter/apps/backoffice/vectorstore/const.py
-msgid "Vectorstore"
-msgstr "Almacén vectorial"
-
-#: smarter/apps/backoffice/visitor/const.py
-msgid "Visitor"
-msgstr "Visitante"
-
-#: smarter/apps/core/annotation/const.py
-msgid "Annotation"
-msgstr "Anotación"
-
-#: smarter/apps/core/drf/const.py
-msgid "API Keys"
-msgstr "Claves de API"
-
-#: smarter/apps/core/journal/const.py
-msgid "Journal"
-msgstr "Diario"
+#: smarter/apps/frontoffice/platform_admin/const.py
+msgid "Platform Admin"
+msgstr "Administración de la plataforma"
 
 #: smarter/lib/social_core/backends/multitenant.py
 msgid "Your subscription is not active. Please check your payment status."
@@ -1491,6 +1499,9 @@ msgstr "Política de privacidad"
 msgid "Close"
 msgstr "Cerrar"
 
+#~ msgid "Dashboard"
+#~ msgstr "Panel"
+
 #~ msgid "Thank you for using Smarter!"
 #~ msgstr "¡Gracias por usar Smarter!"
 
@@ -1883,9 +1894,6 @@ msgstr "Cerrar"
 
 #~ msgid "Settings"
 #~ msgstr "Configuración"
-
-#~ msgid "Django Admin"
-#~ msgstr "Administración de Django"
 
 #~ msgid "User not found. Please log in to activate your account."
 #~ msgstr "Usuario no encontrado. Inicia sesión para activar tu cuenta."

@@ -608,14 +608,14 @@ llmclient-architecture-contract: ## Regenerate the workbench Architecture tab co
 
 # Regenerate the contract of the web console's diagrams of a resource from its Pydantic models, in the
 # smarter-api container. smarter-console copies it into @smarter/common with its make contracts.
-RESOURCE_DIAGRAMS_CONTRACT_SCHEMA := smarter/apps/backoffice/dashboard/diagrams/resource-diagrams.schema.json
+RESOURCE_DIAGRAMS_CONTRACT_SCHEMA := smarter/apps/backoffice/console/diagrams/resource-diagrams.schema.json
 resource-diagrams-contract: ## Regenerate the resource diagrams contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_resource_diagrams_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(RESOURCE_DIAGRAMS_CONTRACT_SCHEMA) smarter/$(RESOURCE_DIAGRAMS_CONTRACT_SCHEMA)
 
 # Regenerate the web console session's contract, GET /api/web/session/, from its Pydantic models, in the
 # smarter-api container. smarter-console copies it into @smarter/console with its make contracts.
-CONSOLE_SESSION_CONTRACT_SCHEMA := smarter/apps/backoffice/api/web/session/console-session.schema.json
+CONSOLE_SESSION_CONTRACT_SCHEMA := smarter/apps/backoffice/console/session/console-session.schema.json
 console-session-contract: ## Regenerate the web console session contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_console_session_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(CONSOLE_SESSION_CONTRACT_SCHEMA) smarter/$(CONSOLE_SESSION_CONTRACT_SCHEMA)

@@ -133,7 +133,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     def test_resources_without_a_manifest_are_listed(self):
         """A resource that can't be described is counted, and named in the README."""
         with patch(
-            "smarter.apps.backoffice.dashboard.resource_detail.manifest_data", return_value=(None, "it is broken")
+            "smarter.apps.backoffice.console.resource_detail.manifest_data", return_value=(None, "it is broken")
         ):
             export = data_export.run_data_export(self.new_export().pk)
         self.assertEqual(export.status, DataExportStatus.SUCCEEDED)

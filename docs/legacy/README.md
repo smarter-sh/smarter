@@ -28,7 +28,7 @@ Table of contents:
 - **[Chatbot](../smarter/smarter/apps/chatbot)**: customer chat api deployment manager for custom domain, api keys and skinning options.
 - **[Chatapp](../smarter/smarter/apps/chat/)**: A Django app implementing a ReactJS web UI for plugin-enabled chat. This is included in the dashboard as a prototyping/testing tool and is also included as a default front-end for customer apis.
 - **[API](../smarter/smarter/apps/backoffice/api/)**: Smarter's flagship product offering. Provides REST API endpoints for account management, plugin-enabled LLM requests, and customer api's.
-- **[dashboard](../smarter/smarter/apps/backoffice/dashboard/)**: The customer dashboard for performing prompt engineering development and testing, and for managing an enterprise account.
+- **[dashboard](../smarter/smarter/apps/backoffice/console/)**: The customer dashboard for performing prompt engineering development and testing, and for managing an enterprise account.
 
 ### Everything Else In This Repo
 

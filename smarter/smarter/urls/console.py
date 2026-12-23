@@ -19,8 +19,10 @@ from smarter.apps.backoffice.api import urls
 from smarter.apps.backoffice.api.const import namespace as api_namespace
 from smarter.apps.backoffice.connection import urls as connection_urls
 from smarter.apps.backoffice.connection.const import namespace as connection_namespace
-from smarter.apps.backoffice.dashboard import urls as dashboard_urls
-from smarter.apps.backoffice.dashboard.const import namespace as dashboard_namespace
+from smarter.apps.backoffice.console import urls as dashboard_urls
+from smarter.apps.backoffice.console.dashboard.const import (
+    namespace as dashboard_namespace,
+)
 from smarter.apps.backoffice.guardrail import urls as guardrail_urls
 from smarter.apps.backoffice.guardrail.const import namespace as guardrail_namespace
 from smarter.apps.backoffice.llmhost import urls as llmhost_urls

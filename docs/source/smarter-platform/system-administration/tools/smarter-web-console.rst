@@ -50,7 +50,7 @@ deployments. The platform's worker reads the channel every five minutes with the
 which the web server itself never holds, when ``SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL`` names it,
 and the bot has the scopes ``channels:history`` and ``channels:read``. A widget with nothing to show,
 for example on a platform without a Slack channel, is hidden. See
-:mod:`smarter.apps.backoffice.dashboard.community`.
+:mod:`smarter.apps.backoffice.console.dashboard.community`.
 
 The dashboard's search box finds resources of every kind at once, among those that you may read. Type
 text to find resources whose name or description contains it, or that have that tag;
@@ -256,7 +256,7 @@ as in k9s or ``less``:
 Browsers keep :kbd:`Ctrl+W` and :kbd:`Cmd+W` to close the tab, so wrap is :kbd:`w`, as in k9s. On
 macOS, Mission Control keeps :kbd:`Ctrl+↑` and :kbd:`Ctrl+↓`: use :kbd:`Cmd+↑` and :kbd:`Cmd+↓`.
 
-The server logs are viewable while ``SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE`` is set and the
+The server logs are viewable while ``SMARTER_APP_CONSOLE_SERVER_LOGS_ENABLE`` is set and the
 ``enable_web_console_server_logs`` waffle switch is active.
 
 .. raw:: html
@@ -354,7 +354,7 @@ browser clears when the tab is closed, because it can show credentials, e.g. the
 
 The shell runs as the server's operating system user, with the server's environment, and so with
 every credential that the server has: the database's, the cloud provider's, and the LLM providers'
-api keys. For that reason the Terminal is off unless ``SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE`` is
+api keys. For that reason the Terminal is off unless ``SMARTER_APP_CONSOLE_TERMINAL_ENABLE`` is
 set to ``true``, and even then only superusers see it, or can open it. The page asks the server
 for a single use ticket, which is valid for a minute, and opens its WebSocket, ``/ws/terminal/``,
 with it, so that another site's page cannot open a terminal with a superuser's session cookie.

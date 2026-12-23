@@ -1,7 +1,7 @@
 Charges
 ========
 
-.. automodule:: smarter.apps.backoffice.dashboard.views.views.api.charges
+.. automodule:: smarter.apps.backoffice.console.dashboard.views.charges
     :members:
     :undoc-members:
     :show-inheritance:

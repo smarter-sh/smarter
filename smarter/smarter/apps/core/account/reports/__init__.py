@@ -4,7 +4,7 @@ Reports built from charges, shared by every resource that reports its usage, and
 data.
 
 The reports that combine accounts with other apps' resources, the account summary and a class's progress, are the
-dashboard's: :mod:`smarter.apps.backoffice.dashboard.reports`.
+dashboard's: :mod:`smarter.apps.backoffice.console.reports`.
 
 - :mod:`~smarter.apps.core.account.reports.charges`: a request's charges, joined by their journal key, and the names of
   the users, accounts and API keys that they were charged to.
@@ -13,5 +13,5 @@ dashboard's: :mod:`smarter.apps.backoffice.dashboard.reports`.
 - :mod:`~smarter.apps.core.account.reports.budgets`: every budget's spending in its last billing periods.
 
 The credentials report is drf's (:mod:`smarter.apps.core.drf.reports.credentials`), and the latency and errors
-reports, which read the journal, are the dashboard's (:mod:`smarter.apps.backoffice.dashboard.reports`).
+reports, which read the journal, are the dashboard's (:mod:`smarter.apps.backoffice.console.reports`).
 """

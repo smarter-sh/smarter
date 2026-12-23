@@ -4,7 +4,7 @@ from http import HTTPStatus
 
 from django.test import Client
 
-from smarter.apps.backoffice.dashboard.context_processors import sidebar_context
+from smarter.apps.backoffice.console.context_processors import sidebar_context
 from smarter.apps.core.docs.urls import DocsReverseNames
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.unittest.base_classes import SmarterTestBase

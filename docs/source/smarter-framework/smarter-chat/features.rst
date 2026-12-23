@@ -310,7 +310,7 @@ deployment:
        pretty-printed JSON, such as a prompt's request and response, are collapsed to their first
        line and their length: each block's **+** button expands it, and **Expand JSON** expands or
        collapses all of them. Copying the lines copies the JSON in full. The tab is right of Budgets. Present only
-       when log viewing in the browser is enabled (``SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE``), and
+       when log viewing in the browser is enabled (``SMARTER_APP_CONSOLE_SERVER_LOGS_ENABLE``), and
        then selected when the Console opens. A new chat clears it.
    * - Tool Calls
      - The chat session's tool calls, each collapsed to its function's name: click one to see its

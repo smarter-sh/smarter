@@ -7,7 +7,7 @@ See
 
 from http import HTTPStatus
 
-from smarter.apps.backoffice.dashboard.context_processors import sidebar_context
+from smarter.apps.backoffice.console.context_processors import sidebar_context
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.customdomain.api.web.urls import CustomDomainApiWebReverseNames
 from smarter.apps.core.customdomain.models import CustomDomain, CustomDomainDNS

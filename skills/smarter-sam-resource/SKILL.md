@@ -111,7 +111,7 @@ summary:
    repository with `load_from_github`, in `SAMKinds.apply_order()`, so give the
    kind its place there. See `smarter-management-commands`.
 10. **Dashboard counts** (if the dashboard shows them):
-    `smarter/smarter/apps/backoffice/dashboard/views/views/api/my_resources.py`.
+    `smarter/smarter/apps/backoffice/console/dashboard/views/my_resources.py`.
 11. **Sphinx page**: `docs/source/smarter-resources/smarter-<kind>.rst`, plus the
     toctree in `docs/source/smarter-resources.rst` and the autodoc pages. See
     `smarter-sphinx-docs`.

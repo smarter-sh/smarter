@@ -16,14 +16,15 @@ from django.urls import include, path
 from smarter.apps.backoffice.api.v1.cli.const import namespace as cli_namespace
 from smarter.apps.backoffice.connection.api.web import urls as connection_web_urls
 from smarter.apps.backoffice.connection.const import namespace as connection_namespace
-from smarter.apps.backoffice.dashboard.api.web import urls as dashboard_web_urls
-from smarter.apps.backoffice.dashboard.api.web.reports import (
+from smarter.apps.backoffice.console.api.web import urls as console_web_urls
+from smarter.apps.backoffice.console.api.web.reports import (
     urls as account_reports_web_urls,
 )
-from smarter.apps.backoffice.dashboard.api.web.reports.urls import (
+from smarter.apps.backoffice.console.api.web.reports.urls import (
     namespace as account_reports_namespace,
 )
-from smarter.apps.backoffice.dashboard.const import namespace as dashboard_namespace
+from smarter.apps.backoffice.console.const import namespace as console_namespace
+from smarter.apps.backoffice.console.session.views import ConsoleSessionView
 from smarter.apps.backoffice.guardrail.api.web import urls as guardrail_web_urls
 from smarter.apps.backoffice.guardrail.const import namespace as guardrail_namespace
 from smarter.apps.backoffice.llmhost.api.web import urls as llmhost_web_urls
@@ -72,7 +73,6 @@ from smarter.common.utils import to_snake_case
 from .cli import urls as cli_web_urls
 from .const import namespace
 from .repository_apply import urls as repository_apply_web_urls
-from .session.views import ConsoleSessionView
 
 app_name = namespace
 
@@ -98,7 +98,7 @@ urlpatterns = [
     path(f"{cli_namespace}/", include(cli_web_urls, namespace=cli_namespace)),
     # the Apply page's batch apply of a GitHub repository.
     path("repository-apply/", include(repository_apply_web_urls, namespace=repository_apply_web_urls.app_name)),
-    path(f"{dashboard_namespace}/", include(dashboard_web_urls, namespace=dashboard_namespace)),
+    path(f"{console_namespace}/", include(console_web_urls, namespace=console_namespace)),
     path(f"{infrastructure_namespace}/", include(infrastructure_web_urls, namespace=infrastructure_namespace)),
     path(f"{llmclient_namespace}/", include(llmclient_web_urls, namespace=llmclient_namespace)),
     path(f"{prompt_namespace}/", include(prompt_web_urls, namespace=prompt_namespace)),

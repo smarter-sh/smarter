@@ -475,7 +475,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
         :rtype: LLMClientApiLLMClient
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.backoffice.dashboard.console_pages import resource_detail_url
+        from smarter.apps.backoffice.console.console_pages import resource_detail_url
         from smarter.apps.core.customdomain.models import CustomDomain
         from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
             MANIFEST_KIND as LLMCLIENT_KIND,

@@ -27,7 +27,7 @@ The dashboard is a page of the single-page console (:doc:`ADR-035 </adr/035-sing
 ``/dashboard/``, the console's home. ``@smarter/console`` renders ``@smarter/dashboard``'s ``Dashboard``
 component inside its frame, with the sidebar and the user menu, and builds its context from the console's
 session: the cookies of its requests, and the urls of its widgets' endpoints in the console's dashboard api,
-``/api/web/dashboard/``. The package has no build of its own; ``npm run dev`` in it renders the dashboard
+``/api/web/console/``. The package has no build of its own; ``npm run dev`` in it renders the dashboard
 from its example context, against the Django dev server's api. Django answers ``/dashboard/`` with the
 console's page, and keeps the url name ``dashboard:dashboard``. See :doc:`../web-console-api`.
 

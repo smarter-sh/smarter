@@ -16,7 +16,7 @@ from smarter.apps.core.account.receivers import (
 
 from .mixins import TestAccountMixin
 
-CACHE_INVALIDATIONS = "smarter.apps.backoffice.dashboard.context_processors.cache_invalidations"
+CACHE_INVALIDATIONS = "smarter.apps.backoffice.console.context_processors.cache_invalidations"
 RECEIVERS_LOGGER = "smarter.apps.core.account.receivers.logger"
 
 

@@ -18,7 +18,7 @@ class ApiConfig(SmarterAppConfig):
 
     name = f"smarter.apps.backoffice.{namespace}"
     services = {
-        CONSOLE_SESSION: "smarter.apps.backoffice.api.web.session.views.console_session",
+        CONSOLE_SESSION: "smarter.apps.backoffice.console.session.views.console_session",
     }
     """The functions that the API app provides to the core apps: see :mod:`smarter.apps.core.platform.services`."""
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))

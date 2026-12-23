@@ -187,7 +187,7 @@ Adding a Language
 Technical Reference
 -------------------
 
-- :doc:`smarter-dashboard/management`: the ``update_console_messages`` management command.
-- :doc:`smarter-dashboard/templatetags/smarter_i18n`: the ``to_locale`` filter that ``base.html``
+- :doc:`smarter-console/management`: the ``update_console_messages`` management command.
+- :doc:`smarter-console/templatetags/smarter_i18n`: the ``to_locale`` filter that ``base.html``
   uses for its ``og:locale`` meta tag.
 - :doc:`react-integration`: how Django hosts the React apps.

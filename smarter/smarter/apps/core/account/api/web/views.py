@@ -99,7 +99,7 @@ def session_response(request: HttpRequest) -> JsonResponse:
     The console's session after signing in, out or up.
 
     :param request: The request, whose session changed.
-    :returns: The new :class:`~smarter.apps.backoffice.api.web.session.contract.ConsoleSession`, as JSON.
+    :returns: The new :class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`, as JSON.
     """
     # the API app builds the console's session: see smarter.apps.core.platform.services.
     session = services.console_session(request)

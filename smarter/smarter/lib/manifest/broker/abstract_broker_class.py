@@ -1529,7 +1529,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         A resource uses another when it refers to it, by name in its manifest or by a foreign key,
         e.g. an LLMClient uses the Guardrails in its ``spec.guardrails``, and an SqlConnection uses
         the Secret of its password. Each edge here is the same edge that the other kind's
-        :meth:`dependents` lists, seen from this end. :func:`smarter.apps.backoffice.dashboard.dependency_tree.dependency_tree` follows them, recursively.
+        :meth:`dependents` lists, seen from this end. :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree` follows them, recursively.
 
         A kind of resource that uses no others returns an empty list.
 
@@ -1553,7 +1553,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     def dependency_tree_instance(self) -> Optional[models.Model]:
         """The Django ORM instance that is the root of the resource's dependency tree, and that :meth:`references` takes.
 
-        :func:`smarter.apps.backoffice.dashboard.dependency_tree.dependency_tree` builds the tree from it.
+        :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree` builds the tree from it.
 
         It is :attr:`orm_instance`, unless a broker's ORM instance is not the row that the other kinds
         refer to, e.g. a plugin's, whose rows are referred to by their PluginMeta.

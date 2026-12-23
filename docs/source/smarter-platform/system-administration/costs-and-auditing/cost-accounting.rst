@@ -245,9 +245,9 @@ Budget versus actual
   which are details of the LLMClients that call them; the **Budgets** page still lists them.
 - The **Budgets** page of the web console lists the budgets, with each resource's spending this
   billing period and in total, and a chart of its last 12 billing periods.
-- The dashboard API returns the same data, as JSON: ``POST /api/web/dashboard/budgets/`` for the status of
-  each budget, ``POST /api/web/dashboard/budgets/chart/`` for those that the chart offers, with the kind
-  and name of each resource, and ``POST /api/web/dashboard/budgets/<record locator>/series/?periods=12``
+- The dashboard API returns the same data, as JSON: ``POST /api/web/console/budgets/`` for the status of
+  each budget, ``POST /api/web/console/budgets/chart/`` for those that the chart offers, with the kind
+  and name of each resource, and ``POST /api/web/console/budgets/<record locator>/series/?periods=12``
   for a resource's budget versus actual spending of each billing period.
 
 Users see the budgets attached to themselves and to the resources they own. Staff also see those of

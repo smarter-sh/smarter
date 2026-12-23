@@ -11,7 +11,7 @@ hour are therefore counted before they're aggregated.
 - :class:`TokenUsageWindow`: the windows of time, e.g. the last 24 hours, by hour.
 - :func:`token_usage_series`: the points of a window, cached for five minutes.
 
-The web console's dashboard charts them (:class:`smarter.apps.backoffice.dashboard.views.views.api.charges.ChargesView`),
+The web console's dashboard charts them (:class:`smarter.apps.backoffice.console.dashboard.views.charges.ChargesView`),
 and the REST api returns them at ``GET /api/v1/accounts/usage/``
 (:class:`smarter.apps.core.account.api.v1.views.usage.TokenUsageView`).
 """

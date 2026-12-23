@@ -28,7 +28,7 @@ The Page
    * - ``src/routes/WorkbenchPage.tsx``, in ``@smarter/console``
      - The console's route, ``/workbench/llm-clients/:id/prompt``, loaded lazily, so that the chat and the
        Console's editor are in a chunk of their own. It asks the resource api for the LLMClient,
-       ``/api/web/dashboard/resource/llmclient-<hashed_id>/``, first, and shows Page not found when the
+       ``/api/web/console/resource/llmclient-<hashed_id>/``, first, and shows Page not found when the
        api answers 404: an unknown LLMClient, another account's, or a staff-only one for a user who is not
        the platform's staff.
    * - ``src/lib/workbench.ts``, in ``@smarter/console``
@@ -63,7 +63,7 @@ The Configuration
    * - ``smarterRequestId``
      - A new id of the page's requests, sent as the ``X-Smarter-RequestId`` header.
    * - ``logStreamUrl``
-     - The user's server log stream, ``/api/web/dashboard/logs/stream/``, while the session's
+     - The user's server log stream, ``/api/web/console/logs/stream/``, while the session's
        ``serverLogs`` is on; otherwise null, and the Console has no Server Logs tab.
    * - ``manifestUrl``
      - ``/api/web/prompt/llm-clients/<hashed_id>/manifest/``,
@@ -80,8 +80,8 @@ The Configuration
        :py:mod:`~smarter.apps.backoffice.prompt.views.detailviews.architecture_contract`.
    * - ``recordLocator``
      - ``llmclient-<hashed_id>``, with which the Console's Guardrails and Budgets tabs ask for their diagrams, at
-       ``/api/web/dashboard/diagrams/<record locator>/``, each time that they are shown. ``@smarter/common`` draws
-       them. See :doc:`Diagrams of a Resource </smarter-framework/developer-reference/smarter-dashboard/diagrams>`.
+       ``/api/web/console/diagrams/<record locator>/``, each time that they are shown. ``@smarter/common`` draws
+       them. See :doc:`Diagrams of a Resource </smarter-framework/developer-reference/smarter-console/diagrams>`.
    * - ``deploymentUrl``
      - ``/api/web/prompt/llm-clients/<hashed_id>/deployment/``,
        :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView`,

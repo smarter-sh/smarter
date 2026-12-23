@@ -429,7 +429,7 @@ class TestWebSocketConsumers(SmarterTestBase):
         Its consumer is tested in the dashboard app.
         """
         from smarter import consumers
-        from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.consumers import (
+        from smarter.apps.backoffice.console.views.terminal_emulator.api.consumers import (
             TerminalConsumer,
         )
 

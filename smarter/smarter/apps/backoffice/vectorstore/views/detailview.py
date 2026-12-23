@@ -2,8 +2,8 @@
 A Vectorstore's manifest page, ``/vectorstore/vectors/<hashed id>/``, which the single-page console serves (ADR-035).
 
 The console shows the resource's manifest in the manifest editor, from the dashboard's resource api,
-:mod:`smarter.apps.backoffice.dashboard.resource_detail`, which finds it by its record locator if the user may read it. The page
-keeps its view class and url name, which :func:`smarter.apps.backoffice.dashboard.console_pages.console_paths` reverses.
+:mod:`smarter.apps.backoffice.console.resource_detail`, which finds it by its record locator if the user may read it. The page
+keeps its view class and url name, which :func:`smarter.apps.backoffice.console.console_pages.console_paths` reverses.
 """
 
 from smarter.apps.core.platform.console.app import ConsoleAppView

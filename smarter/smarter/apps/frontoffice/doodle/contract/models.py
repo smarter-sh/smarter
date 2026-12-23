@@ -58,7 +58,7 @@ class DrawnDoodle(DoodleOfTheDay):
 
 
 class DrawnDoodlesResponse(DoodleApiModel):
-    """The response of ``POST /api/web/dashboard/doodles/``: the newest doodles that the artist drew."""
+    """The response of ``POST /api/web/console/doodles/``: the newest doodles that the artist drew."""
 
     doodles: list[DrawnDoodle] = Field(description="The newest first. Only approved doodles, up to today.")
 

@@ -302,7 +302,7 @@ class Budget(MetaDataModel):
         A superuser may read every one, and anyone else one that is attached to a resource whose budgets they may
         see, as :func:`is_visible` decides for their selected UserProfile.
 
-        A Budget has no owner, so :func:`smarter.apps.backoffice.dashboard.resource_detail.readable_instance` asks it.
+        A Budget has no owner, so :func:`smarter.apps.backoffice.console.resource_detail.readable_instance` asks it.
 
         :param user: The user.
         :returns: True if they may read it.

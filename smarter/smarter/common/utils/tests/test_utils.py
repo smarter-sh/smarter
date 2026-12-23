@@ -100,11 +100,9 @@ class TestUtils(SmarterTestBase):
         self.assertEqual(masked, "https://example.com/api/v1/llm-clients/abc/config/?session_key=****abcdef")
         self.assertNotIn(key, masked)
 
-        url = f"https://example.com/api/web/dashboard/logs/stream/?level=DEBUG&session_key={key}"
+        url = f"https://example.com/api/web/console/logs/stream/?level=DEBUG&session_key={key}"
         masked = mask_url_query(url)
-        self.assertEqual(
-            masked, "https://example.com/api/web/dashboard/logs/stream/?level=DEBUG&session_key=****abcdef"
-        )
+        self.assertEqual(masked, "https://example.com/api/web/console/logs/stream/?level=DEBUG&session_key=****abcdef")
 
     def test_mask_url_query_without_a_sensitive_parameter(self):
         """A url without a query, or without a sensitive parameter, is unchanged."""

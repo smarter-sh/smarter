@@ -43,16 +43,16 @@ unless they start with `docs/`.
 
 ## 5. Web console
 
-| Step                               | File                                                                                                                         |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Detail view (manifest editor page) | `apps/frontoffice/llmclient/views/detailview.py`                                                                             |
-| List page view                     | `apps/frontoffice/llmclient/views/listview/view.py` (`CustomDomainListView(ConsoleAppView)`)                                 |
-| List, clone, rename, delete api    | `apps/frontoffice/llmclient/views/listview/api.py`                                                                           |
-| URL names                          | `apps/frontoffice/llmclient/urls.py`: `LLMClientReverseNames.custom_domain_*`                                                |
-| React package                      | smarter-console's `packages/smarter-custom-domain-list/` (import-only: `src/index.ts`)                                       |
-| Console route                      | smarter-console's `packages/smarter-console/src/lib/lists.ts` (`LIST_PAGES`)                                                 |
-| Sidebar                            | `apps/backoffice/dashboard/context_processors.py` (`sidebar_context()`), `ConsoleSidebar` and the console's `lib/sidebar.ts` |
-| Dashboard count                    | `apps/backoffice/dashboard/views/views/api/my_resources.py`: `get_custom_domains()`                                          |
+| Step                               | File                                                                                                                       |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Detail view (manifest editor page) | `apps/frontoffice/llmclient/views/detailview.py`                                                                           |
+| List page view                     | `apps/frontoffice/llmclient/views/listview/view.py` (`CustomDomainListView(ConsoleAppView)`)                               |
+| List, clone, rename, delete api    | `apps/frontoffice/llmclient/views/listview/api.py`                                                                         |
+| URL names                          | `apps/frontoffice/llmclient/urls.py`: `LLMClientReverseNames.custom_domain_*`                                              |
+| React package                      | smarter-console's `packages/smarter-custom-domain-list/` (import-only: `src/index.ts`)                                     |
+| Console route                      | smarter-console's `packages/smarter-console/src/lib/lists.ts` (`LIST_PAGES`)                                               |
+| Sidebar                            | `apps/backoffice/console/context_processors.py` (`sidebar_context()`), `ConsoleSidebar` and the console's `lib/sidebar.ts` |
+| Dashboard count                    | `apps/backoffice/console/dashboard/views/my_resources.py`: `get_custom_domains()`                                          |
 
 ## 6. Docs pages (nothing to add)
 

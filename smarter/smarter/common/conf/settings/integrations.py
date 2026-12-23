@@ -395,7 +395,7 @@ class IntegrationSettings(BaseModel):
 
     A name, e.g. ``smarter``, with or without its ``#``, or a channel id, e.g. ``C0123456789``. Every
     few minutes, the worker reads the channel's newest messages with :attr:`subsystem_slack_bot_token`,
-    and caches them for the dashboard. See :mod:`smarter.apps.backoffice.dashboard.community.slack`. The bot must be
+    and caches them for the dashboard. See :mod:`smarter.apps.backoffice.console.dashboard.community.slack`. The bot must be
     a member of the channel, with the scopes ``channels:history``, and ``channels:read`` to find a
     channel by its name.
 

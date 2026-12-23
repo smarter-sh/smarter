@@ -14,7 +14,7 @@ from http import HTTPStatus
 from django.http import HttpRequest, JsonResponse
 from pydantic import ValidationError
 
-from smarter.apps.backoffice.dashboard.api.web.reports.views import (
+from smarter.apps.backoffice.console.api.web.reports.views import (
     bad_request,
     invalid_range,
     not_signed_in,

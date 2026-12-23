@@ -108,11 +108,11 @@ Props From the Session
 ~~~~~~~~~~~~~~~~~~~~~~
 
 ``GET /api/web/session/``
-(:class:`~smarter.apps.backoffice.api.web.session.views.ConsoleSessionView`) tells the console who is using
+(:class:`~smarter.apps.backoffice.console.session.views.ConsoleSessionView`) tells the console who is using
 it and how the platform is set up: the user, their profile and account, the cookie names and
 domain, the sidebar's links, the onboarding state, and the feature flags, such as
 ``reactDebugMode``, ``serverLogs`` or ``terminal``. Its contract is the Pydantic model
-:class:`~smarter.apps.backoffice.api.web.session.contract.ConsoleSession`, from which the console's
+:class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`, from which the console's
 TypeScript types (``src/contract.gen.ts``) are generated. ``SessionProvider`` loads it once, when
 the console starts, and pages read it with ``useConsoleSession()``.
 
@@ -136,7 +136,7 @@ needs no template and no context.
 
 **The route.** The console's router matches ``WORKBENCH_PATH``,
 ``/workbench/llm-clients/:id/prompt``, and loads ``src/routes/WorkbenchPage.tsx``. The page first
-asks the resource api, ``/api/web/dashboard/resource/llmclient-<hashed_id>/``, whether the user
+asks the resource api, ``/api/web/console/resource/llmclient-<hashed_id>/``, whether the user
 may read the LLMClient. On a 404, for an unknown LLMClient, another account's, or a staff-only
 one, it shows *Page not found*, by the same rule as the console's manifest pages.
 

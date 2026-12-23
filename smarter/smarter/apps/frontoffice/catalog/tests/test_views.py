@@ -4,7 +4,7 @@ Test the Catalog dashboard views: the React list page, its list, clone, delete a
 See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
 """
 
-from smarter.apps.backoffice.api.web.session.views import flags, sidebar
+from smarter.apps.backoffice.console.session.views import flags, sidebar
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.catalog.api.web.urls import CatalogApiWebReverseNames
 from smarter.apps.frontoffice.catalog.models import Catalog
