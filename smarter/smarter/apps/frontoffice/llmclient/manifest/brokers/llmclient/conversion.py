@@ -382,7 +382,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
                 "platform allows. Its operator lists them in SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS.",
                 thing=self.kind,
             )
-        actions_json = actions.model_dump(mode="json")
+        actions_json = actions.model_dump(mode="json", exclude_none=True)
         return actions_json
 
     def unknown_approvers(self, usernames: list[str]) -> list[str]:

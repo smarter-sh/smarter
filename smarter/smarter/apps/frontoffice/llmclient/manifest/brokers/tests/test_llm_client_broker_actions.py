@@ -69,7 +69,8 @@ class TestLLMClientBrokerActions(TestAccountMixin, TestLLMClientQueuedTasksMixin
         """The settings are stored as applied, and describe returns them."""
         actions = {"email": {"to": ["help@example.com"], "subjectPrefix": "[Stackademy]"}, "maxPerConversation": 5}
         llmclient, described = self.apply(actions)
-        self.assertEqual(described, actions)
+        # describe dumps the whole manifest model, so an action that isn't set up is there as None.
+        self.assertEqual(described, {**actions, "slack": None})
         self.assertEqual(llmclient.actions, actions)
         settings = required(llmclient.actions_settings(), "settings")
         self.assertEqual(settings.maxPerConversation, 5)
