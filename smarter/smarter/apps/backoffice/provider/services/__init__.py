@@ -1,19 +1,9 @@
-"""Provider Services."""
+"""
+The services that send a Provider's models their work: chat completions and embeddings.
 
-from smarter.apps.backoffice.provider.models import ProviderModel
+- :mod:`.text_completion`: chat completions, including the harness that runs every prompt;
+- :mod:`.embedding`: the embedding service of a Provider's model, and :func:`~.embedding.get_embedding_service`;
+- :mod:`.semantic`: the guardrails' embeddings of short texts.
 
-from .embedding import (
-    SmarterEmbeddingServiceInterface,
-    SmarterOpenAICompatibleEmbeddingService,
-)
-
-
-def get_embedding_service(provider_model: ProviderModel) -> SmarterEmbeddingServiceInterface:
-    """Factory function to get the appropriate embedding service based on the provider's configuration."""
-    return SmarterOpenAICompatibleEmbeddingService(provider_model)
-
-
-__all__ = [
-    "SmarterEmbeddingServiceInterface",
-    "SmarterOpenAICompatibleEmbeddingService",
-]
+Import from those modules; this package exports nothing of its own.
+"""

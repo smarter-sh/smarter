@@ -1,4 +1,12 @@
-"""Write the JSON Schema of the web console's Provider usage api contract."""
+"""
+The ``export_provider_usage_schema`` management command: write the JSON Schema of the Provider usage api.
+
+The web console's Provider usage report reads ``/api/web/provider/reports/usage/``, whose response is modeled in
+:mod:`smarter.apps.backoffice.provider.api.web.reports.usage_contract`. This command writes that model's JSON Schema
+to ``provider-usage.schema.json`` beside it, which is committed: smarter-console copies it and generates its
+TypeScript types from it, and a test fails when the committed file is out of date. Run it in the smarter-api
+container after changing the model.
+"""
 
 from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     SCHEMA_PATH,

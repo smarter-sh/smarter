@@ -1,4 +1,12 @@
-"""Smarter API Provider Manifest - enumerated datatypes."""
+"""
+The names of the fields of a Provider and its models, as code reads and writes them.
+
+:class:`SAMProviderSpecKeys` names the fields of a Provider manifest's spec and status, which the Provider broker
+(:mod:`smarter.apps.backoffice.provider.manifest.brokers.provider`) maps to and from the ``Provider`` model's fields.
+:class:`ProviderModelEnum` names the settings of a Provider's model, e.g. its api key, base url and ``supports_*``
+flags, which :mod:`smarter.apps.backoffice.provider.models` returns as a dictionary. Each name is the field's name in
+the model, so that code never spells one out.
+"""
 
 from smarter.common.enum import SmarterEnumAbstract
 
@@ -7,7 +15,7 @@ from smarter.common.enum import SmarterEnumAbstract
 # Enums for manifest keys in error handlers and other on-screen messages
 ###############################################################################
 class ProviderModelEnum(SmarterEnumAbstract):
-    """Smarter Provider Model enumeration."""
+    """The keys of a Provider model's settings: its Provider's api key, name, id and url, and its own capabilities."""
 
     API_KEY = "api_key"
     PROVIDER_NAME = "provider_name"
@@ -35,7 +43,7 @@ class ProviderModelEnum(SmarterEnumAbstract):
 
 
 class SAMProviderSpecKeys(SmarterEnumAbstract):
-    """Smarter API Provider Manifest Specification Keys enumeration."""
+    """The fields of a Provider manifest's spec and status, each the name of a ``Provider`` model field."""
 
     PROVIDER = "provider"
     CONFIG = "config"

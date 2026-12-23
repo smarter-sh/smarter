@@ -1,4 +1,20 @@
-"""Initialize 3rd party providers."""
+"""
+The ``initialize_providers`` management command: create or update the built-in Providers of every Smarter platform.
+
+``manage.py initialize_platform`` calls it on every deployment, so it is idempotent: it changes only what differs.
+For each built-in vendor (Anthropic, Cohere, Fireworks, Google AI, Meta AI, Mistral, OpenAI and Together AI) it:
+
+- reads the vendor's api key from its Secret, owned by the Smarter admin (:data:`~smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_API_KEY_SECRET_NAMES`);
+- creates or updates the Provider, owned by the Smarter admin, with its base url, logo, web pages and api key;
+- lists the vendor's models from its models endpoint, with the vendor's own authentication
+  (:func:`bearer_auth_headers`, :func:`anthropic_auth_headers` or :func:`googleai_auth_headers`), and creates or
+  updates a ProviderModel for each of its chat models, whose creation queues the model's verification.
+
+It also checks that the Smarter admin's Secrets of the Google service account, the Google Maps api key (which the
+weather Extension uses) and the OpenAI and Anthropic admin api keys (which read their billing) exist. A vendor whose key is missing or whose api
+fails is logged and skipped, so that the others are still initialized; the command fails at the end if any step
+failed, and lists the api keys that are missing and where to get them.
+"""
 
 from collections.abc import Callable
 from http import HTTPStatus
@@ -72,12 +88,10 @@ def googleai_auth_headers(api_key: str) -> dict[str, str]:
 
 class Command(SmarterCommand):
     """
-    Django manage.py initialize_providers.py command.
+    The ``manage.py initialize_providers`` command: create or update the built-in Providers and their models.
 
-    Used to create/update the principal
-    Providers that are preloaded on all platforms. Creates/updates the API key Secret,
-    the Provider, and the ProviderModels for each provider.
-    The following providers are initialized:
+    Each step reads the vendor's api key Secret, creates or updates its Provider, and its ProviderModels from the
+    vendor's models endpoint. The steps, in order:
 
     - Anthropic
     - Cohere
@@ -90,7 +104,7 @@ class Command(SmarterCommand):
     - OpenAI
     - TogetherIA
 
-    This is called indirectly by initialize_platform and runs during automated deployment.
+    ``manage.py initialize_platform`` calls it on every deployment.
     """
 
     user_profile: UserProfile

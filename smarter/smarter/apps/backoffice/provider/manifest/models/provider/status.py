@@ -1,4 +1,11 @@
-"""Smarter API Manifest - Account.status."""
+"""
+The ``status`` of a Provider manifest: what Smarter knows about the Provider, which its author can't set.
+
+The Provider broker fills :class:`SAMProviderStatus` in when it describes a Provider: whether it is active, verified,
+flagged, deprecated or suspended, who requested its ownership or accepted its terms of service and when, and when its
+contact and support emails were verified. A manifest that is applied may carry a status, which is ignored: every
+field is read-only.
+"""
 
 import os
 from datetime import datetime
@@ -15,7 +22,7 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMProviderStatus(AbstractSAMStatusBase):
-    """Smarter API Provider Manifest - Status class."""
+    """The read-only status of a Provider: its state and its verifications, as the broker describes it."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

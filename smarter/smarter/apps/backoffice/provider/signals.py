@@ -1,5 +1,15 @@
 # pylint: disable=W0613,C0115
-"""Signals for Provider app."""
+"""
+The Provider app's Django signals: a Provider's and a model's verification, a Provider's changes of state, and embeddings.
+
+- ``provider_verification_requested`` and ``model_verification_requested`` ask for a verification. The app's
+  receivers (:mod:`smarter.apps.backoffice.provider.receivers`) queue its Celery task. The ``_success`` and
+  ``_failure`` signals report its result;
+- ``provider_activated`` and the others of each pair, e.g. ``provider_suspended`` and ``provider_unsuspended``, are
+  sent by the ``Provider`` model when its state changes, and logged by the receivers;
+- ``embed_started``, ``embed_success`` and ``embed_failed`` describe an embedding of a vectorstore's texts by a
+  Provider. Their receivers log them.
+"""
 
 from django.dispatch import Signal
 

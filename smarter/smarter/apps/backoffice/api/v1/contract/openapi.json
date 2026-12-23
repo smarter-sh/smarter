@@ -23079,7 +23079,7 @@
         "type": "object"
       },
       "SAMProvider": {
-        "description": "Smarter API Manifest - Account.",
+        "description": "A Provider manifest: its metadata, its spec and its read-only status.",
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -23123,7 +23123,7 @@
         "type": "object"
       },
       "SAMProviderMetadata": {
-        "description": "Smarter API Provider Manifest - Metadata class.",
+        "description": "The ``metadata`` of a Provider manifest: the fields that every SAM kind's metadata has.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -23401,7 +23401,7 @@
         "type": "object"
       },
       "SAMProviderStatus": {
-        "description": "Smarter API Provider Manifest - Status class.",
+        "description": "The read-only status of a Provider: its state and its verifications, as the broker describes it.",
         "properties": {
           "can_activate": {
             "default": true,

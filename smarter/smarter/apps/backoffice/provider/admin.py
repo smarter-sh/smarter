@@ -1,5 +1,13 @@
 # pylint: disable=W0212
-"""Django admin configuration for the prompt app."""
+"""
+The Provider app's models in the Django admin: Providers and their models, with their verifications inline.
+
+:class:`ProviderAdmin` and :class:`ProviderModelAdmin` are registered on Smarter's restricted admin site, where a
+staff user sees the rows of the accounts that the admin site lets them see
+(:class:`~smarter.apps.core.account.admin_site.SmarterCustomerModelAdmin`). A Provider's verifications and its
+models' verifications are shown inline, read-only in their dates, so that an admin can see why a Provider or a model
+isn't verified. Providers are written through their manifests; the admin is for looking, and for repairs.
+"""
 
 from django.contrib import admin
 

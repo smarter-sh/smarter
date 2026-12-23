@@ -535,7 +535,7 @@ class TestProviderModelVerificationThroughAnotherApi(ProviderTestBase):
         with self.assertLogs(model_checks.__name__, "WARNING") as logs:
             self.assertFalse(model_checks.verify_model_text_input(provider_model=self.model))
         output = "\n".join(logs.output)
-        self.assertIn("404 ProviderCheckRejected", output)
+        self.assertIn("404 ProviderCheckRejectedError", output)
         self.assertNotIn("said the provider", output)
 
     def test_a_rejection_of_the_account_is_inconclusive(self):

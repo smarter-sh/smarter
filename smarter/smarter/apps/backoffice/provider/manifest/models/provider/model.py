@@ -1,4 +1,11 @@
-"""Smarter API Account Manifest."""
+"""
+The Pydantic model of a whole Provider manifest: its ``apiVersion``, ``kind``, ``metadata``, ``spec`` and ``status``.
+
+:class:`SAMProvider` validates a Provider manifest's YAML, as the cli api's apply receives it, and is what the
+Provider broker (:mod:`smarter.apps.backoffice.provider.manifest.brokers.provider`) reads it into and describes a
+Provider with. Its JSON Schema is the one that ``POST /api/v1/cli/json-schema/Provider/`` returns, and that the api
+contract publishes as ``sam/Provider.schema.json``.
+"""
 
 from typing import ClassVar, Optional
 
@@ -16,7 +23,7 @@ MODULE_IDENTIFIER = MANIFEST_KIND
 
 
 class SAMProvider(AbstractSAMBase):
-    """Smarter API Manifest - Account."""
+    """A Provider manifest: its metadata, its spec and its read-only status."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

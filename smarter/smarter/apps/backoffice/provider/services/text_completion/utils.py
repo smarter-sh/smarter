@@ -1,6 +1,22 @@
 # pylint: disable=duplicate-code
 # pylint: disable=E1101
-"""Utility functions for the OpenAI Lambda functions."""
+"""
+The harness's helpers for a prompt's request and response, and for the conversation that it sends the LLM.
+
+The harness (:mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness`) uses them at each end of a
+prompt:
+
+- :func:`get_request_body` decodes a prompt's request body, which may be JSON, a dictionary or base64, and checks it
+  with :mod:`.validators`; :func:`parse_request` returns its messages and the text of its latest user message;
+- :func:`get_content_for_role` returns the latest message of a role, e.g. the system prompt;
+- :func:`pair_tool_messages` pairs each tool call with its tool reply, as the LLM providers require, and
+  :func:`cap_message_history` drops the oldest turns of a conversation that is longer than the harness sends
+  (:func:`message_characters` measures a message);
+- :func:`http_response_factory` and :func:`exception_response_factory` build the prompt's response, or its error
+  response, in the shape that the prompt api returns.
+
+Its logger writes only while the ``PROMPT_LOGGING`` waffle switch is on.
+"""
 
 import base64
 import sys  # libraries for error management
@@ -37,7 +53,7 @@ from .validators import (
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """Return whether this module logs: while the PROMPT_LOGGING waffle switch is on."""
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 

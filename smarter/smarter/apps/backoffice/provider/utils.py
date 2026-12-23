@@ -1,5 +1,19 @@
 # pylint: disable=W0613
-"""Utility functions for Provider app."""
+"""
+The helpers of the Provider app's verification: reading and recording verifications, and testing web pages.
+
+The verification checks (:mod:`smarter.apps.backoffice.provider.verification`) use them:
+
+- :func:`get_provider_verification_for_type` and :func:`get_model_verification_for_type` return the row that
+  records one kind of check, creating it the first time;
+- :func:`set_provider_verification` and :func:`set_model_verification` record a check's result;
+- :func:`test_web_page` fetches a Provider's web page, e.g. its terms of service, and checks that it says what it
+  should, within :data:`WEB_PAGE_TIMEOUT` seconds and :data:`WEB_PAGE_MAX_REDIRECTS` redirects;
+- :func:`get_google_service_account_bearer_token` and :func:`get_google_maps_api_key` read the platform's Google
+  credentials from the Smarter admin's Secrets, which ``initialize_providers`` stores.
+
+Its logger writes only while the ``PROVIDER_LOGGING`` or ``PLUGIN_LOGGING`` waffle switch is on.
+"""
 
 import google.auth.transport.requests
 from google.auth.exceptions import GoogleAuthError
@@ -31,7 +45,7 @@ from .signals import (
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on."""
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )

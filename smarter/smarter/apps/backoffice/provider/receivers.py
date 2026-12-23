@@ -1,4 +1,19 @@
-"""Provider Signal receivers."""
+"""
+The Provider app's signal receivers: they queue verifications, log changes, and keep the Provider list's cache fresh.
+
+Django connects them when the app is ready
+(:class:`~smarter.lib.django.apps.SmarterAppConfig` imports this module):
+
+- ``provider_verification_requested`` and ``model_verification_requested`` queue the Celery task that verifies a
+  Provider or a model, through :mod:`smarter.apps.backoffice.provider.tasks.queue`;
+- a ProviderModel's ``post_save`` requests its verification when the model is created, or when one of its
+  ``supports_*`` fields is turned on;
+- the other receivers log what happened: a verification's result, a Provider's change of state (activated,
+  suspended, deprecated, flagged and their reverses), a save, an embedding's start, success or failure. They log only
+  while the ``RECEIVER_LOGGING`` waffle switch is on;
+- :func:`~smarter.lib.django.listview.connect_listview_cache` drops the web console's cached pages of the Provider
+  list when a Provider, a Proxy or a Secret, which the list shows, changes.
+"""
 
 # pylint: disable=W0613
 
@@ -39,7 +54,7 @@ from .signals import (
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """Return whether this module logs: while the RECEIVER_LOGGING waffle switch is on."""
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 

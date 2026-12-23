@@ -1,5 +1,15 @@
 # pylint: disable=C0115
-"""Serializer classes for the Provider app."""
+"""
+The Django REST Framework serializers of a Provider, its models and their verifications.
+
+:class:`ProviderSerializer` is a Provider's row as the web console's Provider list and the REST api show it, with its
+owner, its api key Secret's name (never its value), its manifest's url and whether it may be deleted
+(:class:`~smarter.lib.drf.serializers.MetaDataWithOwnershipModelSerializer`). :class:`ProviderModelSerializer`,
+:class:`ProviderVerificationSerializer` and :class:`ProviderModelVerificationSerializer` serialize a model and the
+verifications, each with its Provider or model nested. Every field reaches the client camel-cased. The REST api's
+published responses are the Pydantic models of :mod:`smarter.apps.backoffice.provider.contract.models`, which a test
+holds equal to these serializers' output.
+"""
 
 from rest_framework import serializers
 
@@ -28,7 +38,7 @@ from .models import (
 
 
 class ProviderSerializer(MetaDataWithOwnershipModelSerializer):
-    """PluginMeta model serializer."""
+    """A Provider's row: its fields, owner, api key Secret's name, terms of service acceptance and manifest url."""
 
     user_profile = UserProfileSerializer()
     api_key = SecretMiniSerializer(read_only=True)
@@ -106,7 +116,7 @@ class ProviderSerializer(MetaDataWithOwnershipModelSerializer):
 
 
 class ProviderModelSerializer(SmarterCamelCaseSerializer):
-    """ProviderModel model serializer."""
+    """A Provider's model: its fields and capabilities, with its Provider."""
 
     provider = ProviderSerializer(read_only=True)
 
@@ -155,7 +165,7 @@ class ProviderModelSerializer(SmarterCamelCaseSerializer):
 
 
 class ProviderVerificationSerializer(SmarterCamelCaseSerializer):
-    """ProviderVerification model serializer."""
+    """One verification of a Provider: its type, result and dates, with its Provider."""
 
     provider = ProviderSerializer(read_only=True)
 
@@ -192,7 +202,7 @@ class ProviderVerificationSerializer(SmarterCamelCaseSerializer):
 
 
 class ProviderModelVerificationSerializer(SmarterCamelCaseSerializer):
-    """ProviderModelVerification model serializer."""
+    """One verification of a Provider's model: its type, result and dates, with its model."""
 
     provider_model = ProviderModelSerializer(read_only=True)
 

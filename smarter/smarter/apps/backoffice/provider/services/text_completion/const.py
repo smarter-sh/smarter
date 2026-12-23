@@ -1,9 +1,19 @@
-"""Constants for the OpenAI provider."""
+"""
+Constants of OpenAI's api: the object types and endpoints that Smarter's validators accept, and OpenAI's models.
+
+:class:`OpenAIObjectTypes` and :class:`OpenAIEndPoint` are the values that
+:mod:`smarter.apps.backoffice.provider.services.text_completion.validators` accepts for an object type and an
+endpoint: chat completions only, since ``openai`` 1.0 serves the rest through its own clients.
+:data:`VALID_CHAT_COMPLETION_MODELS` lists OpenAI's chat models that aren't deprecated, which a plugin manifest's
+``spec.prompt.model`` is validated against, and which the model capability table
+(:mod:`smarter.lib.openai.model_capabilities`) describes. :data:`VALID_EMBEDDING_MODELS` lists its embedding models.
+Both lists are reviewed by hand against OpenAI's models and deprecations, as the comments above them say.
+"""
 
 
 # pylint: disable=too-few-public-methods
 class OpenAIObjectTypes:
-    """V1 API Object Types (replace OpeanAIEndPoint)."""
+    """The object types of OpenAI's api that Smarter accepts: the chat completion only."""
 
     ChatCompletion = "prompt.completion"
 
@@ -19,13 +29,7 @@ class OpenAIObjectTypes:
 
 # pylint: disable=too-few-public-methods
 class OpenAIEndPoint:
-    """
-    A class representing an endpoint for the OpenAI API.
-
-    Attributes:
-        api_key (str): The API key to use for authentication.
-        endpoint (str): The URL of the OpenAI API endpoint.
-    """
+    """The endpoints of OpenAI's api that Smarter accepts, relative to a Provider's base url: chat completions only."""
 
     ChatCompletion = "prompt/completions"
 

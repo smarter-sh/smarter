@@ -1,4 +1,13 @@
-"""OpenAI API request validators."""
+"""
+The checks of a prompt's request body before the harness reads it: its messages, temperature and token limit.
+
+:mod:`smarter.apps.backoffice.provider.services.text_completion.utils` calls them while it decodes a request
+(:func:`~smarter.apps.backoffice.provider.services.text_completion.utils.get_request_body`). Each raises
+:class:`~smarter.common.exceptions.SmarterValueError` with a message for the client, e.g. a temperature outside 0 to
+1, or a message without content that isn't an assistant's tool calls. :func:`validate_completion_request` and
+:func:`validate_embedding_request` check a whole legacy request, of the OpenAI Lambda functions that Smarter grew
+out of.
+"""
 
 from typing import Any, cast
 

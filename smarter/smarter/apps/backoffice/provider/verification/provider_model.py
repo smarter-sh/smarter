@@ -126,7 +126,7 @@ def describe_provider_error(error: Exception) -> str:
         ``"APIConnectionError"``.
     """
     class_name = type(error).__name__
-    if isinstance(error, ProviderCheckRejected):
+    if isinstance(error, ProviderCheckRejectedError):
         # the rejection's message is the provider's free text, so only its status is described.
         return f"{error.rejection.status_code} {class_name}"
     if not isinstance(error, APIStatusError):
@@ -144,7 +144,7 @@ def describe_provider_error(error: Exception) -> str:
     return description
 
 
-class ProviderCheckRejected(Exception):
+class ProviderCheckRejectedError(Exception):
     """
     A check's request that a Provider's api rejected or failed, for an api other than OpenAI's.
 
@@ -191,7 +191,7 @@ def raise_if_inconclusive(error: Exception) -> None:
     status_code: Optional[int] = None
     if isinstance(error, APIStatusError):
         status_code = error.status_code
-    if isinstance(error, ProviderCheckRejected):
+    if isinstance(error, ProviderCheckRejectedError):
         # another api's connection error or timeout is a 502 or a 504, which the rule below finds inconclusive.
         status_code = error.rejection.status_code
     if status_code is None:
@@ -223,7 +223,7 @@ def log_check_failure(check: Callable, provider_model: ProviderModel, error: Exc
     :param error: The exception that the check's call to the provider raised.
     """
     check_name = check.__name__ + "()"
-    if isinstance(error, (APIStatusError, ProviderCheckRejected)):
+    if isinstance(error, (APIStatusError, ProviderCheckRejectedError)):
         description = describe_provider_error(error)
         logger.warning(
             "provider model %s failed %s. The provider answered %s.", provider_model.name, check_name, description
@@ -310,7 +310,7 @@ def create_chat_completion(provider_model: ProviderModel, **kwargs):
     A Provider that speaks OpenAI's Chat Completions api, as most do, is called with the ``openai`` package, which
     the check pointed at it. A Provider that speaks another api, e.g. Anthropic's Messages, is called through its
     :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderApi`, which
-    translates the request and the answer (ADR-045). Its errors are raised as :class:`ProviderCheckRejected`.
+    translates the request and the answer (ADR-045). Its errors are raised as :class:`ProviderCheckRejectedError`.
 
     The api of another kind takes whole requests only, so the streaming check can't be run through it: that check
     is inconclusive, and leaves the model's verification as it was.
@@ -318,7 +318,7 @@ def create_chat_completion(provider_model: ProviderModel, **kwargs):
     :param provider_model: The model that is checked, whose name is the request's model.
     :param kwargs: The request's other parameters, e.g. ``messages``.
     :returns: The chat completion, or for OpenAI's api and ``stream=True``, its stream.
-    :raises ProviderCheckRejected: If another api rejects or fails the request.
+    :raises ProviderCheckRejectedError: If another api rejects or fails the request.
     :raises ProviderModelVerificationInconclusiveError: For a streaming check through another api.
     """
     provider = provider_model.provider
@@ -339,7 +339,7 @@ def create_chat_completion(provider_model: ProviderModel, **kwargs):
         rejection = provider_api.rejection_of(e)
         if rejection is None:
             raise
-        raise ProviderCheckRejected(rejection) from e
+        raise ProviderCheckRejectedError(rejection) from e
     charge_verification(provider_model, response)
     return response
 

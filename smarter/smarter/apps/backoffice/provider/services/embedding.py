@@ -1,4 +1,12 @@
-"""Embedding Service Interface."""
+"""
+The embedding service of a Provider's model: texts in, one vector per text out, through LangChain.
+
+:class:`SmarterEmbeddingServiceInterface` is what a service offers: :meth:`embed_documents`, with the api key of the
+model's Provider, read from its Secret when the service is built.
+:class:`SmarterOpenAICompatibleEmbeddingService` implements it with LangChain's ``OpenAIEmbeddings``, for any
+Provider with OpenAI's embeddings endpoint, and :func:`get_embedding_service` returns one for a model. A vectorstore embeds its documents through :mod:`smarter.apps.backoffice.vectorstore.embeddings`, and a
+guardrail its texts through :mod:`smarter.apps.backoffice.provider.services.semantic`.
+"""
 
 from abc import ABC, abstractmethod
 from typing import List, Optional, Type
@@ -15,10 +23,10 @@ from smarter.common.mixins import SmarterHelperMixin
 
 class SmarterEmbeddingServiceInterface(ABC, SmarterHelperMixin):
     """
-    Interface for embedding services.
+    The interface of an embedding service, built for one Provider model, with its Provider's api key.
 
-    Defines methods for generating embeddings
-    from text inputs, with optional metadata support.
+    :param provider_model: The model, whose Provider's api key Secret the service reads.
+    :raises SmarterValueError: If it isn't a ProviderModel, or its Provider's api key isn't a Secret.
     """
 
     #: The concrete Embeddings class of a subclass, which sets it. Embeddings itself is abstract.
@@ -59,7 +67,7 @@ class SmarterEmbeddingServiceInterface(ABC, SmarterHelperMixin):
 
 
 class SmarterOpenAICompatibleEmbeddingService(SmarterEmbeddingServiceInterface):
-    """Implementation of the SmarterEmbeddingServiceInterface using OpenAI's embedding API."""
+    """An embedding service of OpenAI's embeddings api, with LangChain's ``OpenAIEmbeddings``."""
 
     _embeddings: Optional[OpenAIEmbeddings] = None
 
@@ -84,3 +92,21 @@ class SmarterOpenAICompatibleEmbeddingService(SmarterEmbeddingServiceInterface):
         :returns: One embedding vector per text, in order.
         """
         return self.embeddings.embed_documents(texts)
+
+
+def get_embedding_service(provider_model: ProviderModel) -> SmarterEmbeddingServiceInterface:
+    """
+    Return the embedding service of a Provider's model.
+
+    :param provider_model: The model, whose Provider's api key the service uses.
+    :returns: An OpenAI-compatible embedding service, the only kind that Smarter has.
+    """
+    service = SmarterOpenAICompatibleEmbeddingService(provider_model)
+    return service
+
+
+__all__ = [
+    "SmarterEmbeddingServiceInterface",
+    "SmarterOpenAICompatibleEmbeddingService",
+    "get_embedding_service",
+]

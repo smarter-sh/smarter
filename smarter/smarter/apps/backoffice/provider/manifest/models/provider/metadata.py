@@ -1,4 +1,10 @@
-"""Smarter API Manifest - User.metadata."""
+"""
+The ``metadata`` of a Provider manifest: its name, description, version, tags and annotations.
+
+:class:`SAMProviderMetadata` adds nothing to the metadata that every SAM kind shares
+(:class:`~smarter.lib.manifest.models.AbstractSAMMetadataBase`). The manifest's ``metadata.name`` is the
+Provider's name, which LLMClients and Guardrails refer to it by, e.g. ``openai``.
+"""
 
 import os
 from typing import ClassVar
@@ -12,6 +18,6 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMProviderMetadata(AbstractSAMMetadataBase):
-    """Smarter API Provider Manifest - Metadata class."""
+    """The ``metadata`` of a Provider manifest: the fields that every SAM kind's metadata has."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

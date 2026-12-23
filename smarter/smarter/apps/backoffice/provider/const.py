@@ -1,4 +1,16 @@
-"""Constants for the provider app."""
+"""
+The Provider app's constants: its names, how long a verification lasts, and the built-in Providers' Secrets and hosts.
+
+- :data:`namespace` and :data:`presentation_app_name` name the app, in its urls and where people read it;
+- :data:`VERIFICATION_LIFETIME` and :data:`VERIFICATION_LEAD_TIME` say how long a Provider's or a model's successful
+  verification stays valid, and how long before it expires it is due again (see
+  :class:`~smarter.apps.backoffice.provider.models.ProviderVerification`);
+- :data:`BUILTIN_PROVIDER_API_KEY_SECRET_NAMES` and :data:`BUILTIN_PROVIDER_ADMIN_API_KEY_SECRET_NAMES` name the
+  Secrets that hold the built-in Providers' api keys, which ``initialize_providers`` gives them;
+- :data:`BUILTIN_PROVIDER_HOSTS` are the hosts that the app calls itself, rather than through the tool worker;
+- :data:`DEFAULT_EMBEDDING_PROVIDER` and :data:`DEFAULT_EMBEDDING_MODEL` embed texts unless a manifest says otherwise;
+- :data:`TASK_NAME_PREFIX` starts the Celery name of every task of the app.
+"""
 
 import os
 
@@ -11,7 +23,10 @@ presentation_app_name = gettext_noop("Provider")
 Translated where it is shown.
 """
 VERIFICATION_LIFETIME = 60 * 60 * 24 * 10  # 10 calendar days, expressed in seconds
+"""How long a successful verification stays valid, in seconds: 10 days."""
+
 VERIFICATION_LEAD_TIME = 60 * 60 * 36  # 36 hours in seconds
+"""How long before a verification expires it is due again, in seconds: 36 hours, so it never lapses."""
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 GOOGLE_SERVICE_ACCOUNT_SECRET_NAME = "google_service_account"
