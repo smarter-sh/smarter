@@ -118,7 +118,7 @@ class ProviderModelAdmin(SmarterCustomerModelAdmin):
         "created_at",
         "updated_at",
     )
-    list_display = ["provider", "name", "created_at", "is_active"]
+    list_display = ["provider", "name", "context_window", "created_at", "is_active"]
 
     def get_queryset(self, request):
         """

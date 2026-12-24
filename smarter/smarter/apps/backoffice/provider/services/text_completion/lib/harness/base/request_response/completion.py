@@ -151,7 +151,7 @@ class RequestResponseMixin(ResponsesMixin):
         thread = self.messages or []
         body: SmarterDictType = {
             _InternalKeys.MODEL_KEY: self.model,
-            _InternalKeys.MESSAGES_KEY: provider_messages(thread),
+            _InternalKeys.MESSAGES_KEY: provider_messages(thread, max_characters=self.history_character_limit()),
             _InternalKeys.TEMPERATURE_KEY: self.temperature,
             _InternalKeys.MAX_COMPLETION_TOKENS_KEY: self.max_completion_tokens,
         }

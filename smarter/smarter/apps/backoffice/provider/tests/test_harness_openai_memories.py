@@ -63,6 +63,7 @@ class TestHarnessMemories(SmarterTestBase):
         self.client.offered_functions = {}
         self.client.guardrail_pipeline = None
         self.client.model = "gpt-test"
+        self.client.max_completion_tokens = None
         self.client._prompt = None
         paused = patch.object(SmarterHarness, "personalization_paused", return_value=False)
         self.paused = paused.start()

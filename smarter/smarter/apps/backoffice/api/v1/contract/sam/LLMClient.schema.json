@@ -294,6 +294,18 @@
           "default": null,
           "description": "LLMClient.spec.configuration.authentication[object]. Optional. How the deployed LLMClient recognizes the users of the application that embeds its chat, so that each has chat sessions of their own. Without it, every chat session is anonymous."
         },
+        "compaction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigCompaction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.configuration.compaction[object]. Optional. How a long conversation is kept within what the LLM may read: the results of old tool calls are cleared, then the older turns are summarized, and the requests send the summary in their place, with the latest turns word for word. Without it, compaction is on, with its defaults and the platform's budget of tokens."
+        },
         "experiment": {
           "anyOf": [
             {
@@ -630,6 +642,86 @@
         }
       },
       "title": "SAMLLMClientSpecConfigAuthentication",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigCompaction": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.compaction.\n\nExample::\n\n    compaction:\n      maxContextTokens: 64000\n      threshold: 0.8\n      keepRecentTurns: 2\n      model: gpt-5-mini\n      instructions: Keep every course code and price that the student asked about.",
+      "properties": {
+        "clearToolResults": {
+          "default": true,
+          "description": "LLMClient.spec.config.compaction.clearToolResults[bool]. Optional. Clears the results of old tool calls before anything is summarized: the LLM reads that the result was cleared, and may call the tool again. False keeps them until their turns are summarized. True by default. Example: false.",
+          "title": "Cleartoolresults",
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "description": "LLMClient.spec.config.compaction.enabled[bool]. Optional. Compacts a long conversation before it passes the budget: the results of old tool calls are cleared, then the older turns are summarized. False cuts the oldest turns instead, without a summary. True by default. Example: false.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.compaction.instructions[str]. Optional. What the summaries must keep, in addition to what every summary keeps: the person's goals, the facts and numbers they gave, the decisions, and what is still open. Example: 'Keep every course code and price that the student asked about.'",
+          "title": "Instructions"
+        },
+        "keepRecentTurns": {
+          "default": 2,
+          "description": "LLMClient.spec.config.compaction.keepRecentTurns[int]. Optional. How many of the latest turns (a person's message, and everything that answers it) a compaction keeps word for word, with their tool results. Fewer are kept when they alone pass the budget. 2 by default, at most 20. Example: 3.",
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Keeprecentturns",
+          "type": "integer"
+        },
+        "maxContextTokens": {
+          "anyOf": [
+            {
+              "maximum": 10000000,
+              "minimum": 2000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.compaction.maxContextTokens[int]. Optional. The most tokens of the conversation that one request sends the LLM. More keeps more of a long chat word for word, and costs more per prompt. The model's context window, less its answer's tokens, is the most that it can be. The platform's SMARTER_LLM_MAX_CONTEXT_TOKENS by default. At least 2000. Example: 64000.",
+          "title": "Maxcontexttokens"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.compaction.model[str]. Optional. The model that writes the summaries, one of the LLMClient's Provider's models, e.g. a smaller and cheaper one. The LLMClient's own model by default. Example: 'gpt-5-mini'.",
+          "title": "Model"
+        },
+        "threshold": {
+          "default": 0.8,
+          "description": "LLMClient.spec.config.compaction.threshold[float]. Optional. The share of maxContextTokens at which the conversation is compacted. 0.8 by default, from 0.5 to 0.95. Example: 0.75.",
+          "maximum": 0.95,
+          "minimum": 0.5,
+          "title": "Threshold",
+          "type": "number"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigCompaction",
       "type": "object"
     },
     "SAMLLMClientSpecConfigExperiment": {

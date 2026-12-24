@@ -108,3 +108,53 @@ class TestUsage(TestCase):
         message = self.calling_message()
         counted = thread.with_usage(message, usage)
         self.assertEqual(thread.without_bookkeeping(counted), message)
+
+
+class TestContextSize(TestCase):
+    """Test the size of the request that wrote one of the LLM's messages, from which later requests learn the ratio."""
+
+    def test_the_size_is_kept(self):
+        size = thread.ContextSize(characters=3_000, prompt_tokens=1_000)
+        message = thread.with_context_size(assistant_message_of(reply_message("hello")), size)
+        self.assertEqual(thread.context_size_of(message), size)
+
+    def test_a_message_without_one(self):
+        self.assertIsNone(thread.context_size_of(user_message("hello")))
+
+    def test_a_malformed_size_is_none(self):
+        # deliberately invalid input: the counts aren't integers.
+        malformed = {
+            **assistant_message_of(reply_message("hello")),
+            OpenAIMessageKeys.SMARTER_CONTEXT_KEY: {"characters": "many"},
+        }
+        self.assertIsNone(thread.context_size_of(malformed))  # type: ignore[arg-type]
+        malformed = {
+            **assistant_message_of(reply_message("hello")),
+            OpenAIMessageKeys.SMARTER_CONTEXT_KEY: {"characters": 3, "prompt_tokens": None},
+        }
+        self.assertIsNone(thread.context_size_of(malformed))  # type: ignore[arg-type]
+
+    def test_the_llm_never_sees_it(self):
+        message = assistant_message_of(reply_message("hello"))
+        measured = thread.with_context_size(message, thread.ContextSize(characters=3, prompt_tokens=1))
+        self.assertEqual(thread.without_bookkeeping(measured), message)
+
+
+class TestCompactionRecord(TestCase):
+    """Test the record of a compaction, which its note keeps."""
+
+    def test_the_record_is_kept(self):
+        note = thread.with_compaction(thread.note_message("compacted"), {"version": 1})
+        self.assertEqual(thread.compaction_of(note), {"version": 1})
+
+    def test_a_note_without_one(self):
+        self.assertIsNone(thread.compaction_of(thread.note_message("hello")))
+
+    def test_only_a_note_has_one(self):
+        message = thread.with_compaction(user_message("hello"), {"version": 1})
+        self.assertIsNone(thread.compaction_of(message))
+
+    def test_the_llm_never_sees_it(self):
+        note = thread.note_message("compacted")
+        recorded = thread.with_compaction(note, {"version": 1})
+        self.assertEqual(thread.without_bookkeeping(recorded), note)

@@ -296,6 +296,16 @@ class TestAnthropicMessagesApi(SmarterTestBase):
         self.assertEqual(rejection.message, "max_tokens: too large")
         self.assertEqual(rejection.parameter, "max_tokens")
 
+    def test_a_request_longer_than_the_context_window(self):
+        message = "prompt is too long: 210000 tokens > 200000 maximum"
+        body = {"type": "error", "error": {"type": "invalid_request_error", "message": message}}
+        response = httpx2.Response(400, request=REQUEST)
+        error = anthropic.BadRequestError("Error code: 400", response=response, body=body)
+        rejection = self.api.rejection_of(error)
+        assert rejection is not None
+        self.assertTrue(rejection.exceeds_context_window)
+        self.assertEqual(rejection.context_window, 200_000)
+
     def test_a_rejection_without_a_body(self):
         response = httpx2.Response(404, request=REQUEST)
         error = anthropic.NotFoundError("model not found", response=response, body=None)

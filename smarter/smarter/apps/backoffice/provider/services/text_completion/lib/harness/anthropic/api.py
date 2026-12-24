@@ -55,6 +55,9 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.
     ProviderApi,
     ProviderRejection,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.context_overflow import (
+    context_overflow_of,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -537,10 +540,14 @@ class AnthropicMessagesApi(ProviderApi):
         """
         if isinstance(error, anthropic.APIStatusError):
             message = error_message_of(error)
+            status_code = int(error.status_code)
+            overflow = context_overflow_of(status_code, message)
             return ProviderRejection(
-                status_code=int(error.status_code),
+                status_code=status_code,
                 message=message,
                 parameter=rejected_parameter_of(message),
+                exceeds_context_window=overflow is not None,
+                context_window=overflow.context_window if overflow is not None else None,
             )
         if isinstance(error, anthropic.APITimeoutError):
             message = f"The LLM provider did not respond in time: {error}"

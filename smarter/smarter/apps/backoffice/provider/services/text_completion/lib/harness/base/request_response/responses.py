@@ -17,6 +17,9 @@ from openai.types.chat.chat_completion_message import ChatCompletionMessage
 from smarter.apps.backoffice.prompt.signals import (
     chat_response,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.mixin import (
+    CompactionMixin,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
     should_log,
 )
@@ -40,15 +43,11 @@ from smarter.lib import json, logging
 from smarter.lib.openai.messages import assistant_message_of
 from smarter.lib.typing import SmarterDictType
 
-from .requests import (
-    RequestsMixin,
-)
-
 base_logger = logging.getSmarterLogger(__name__)
 logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
-class ResponsesMixin(RequestsMixin):
+class ResponsesMixin(CompactionMixin):
     """Charge, record and add to the thread each response that the LLM returns."""
 
     def append_openai_response(self, response: ChatCompletion) -> None:
@@ -71,6 +70,8 @@ class ResponsesMixin(RequestsMixin):
                 f"{self.formatted_class_name}: response_message is not of the expected type ChatCompletionMessage. Received response of type {type(response_message)}. Response: {response.model_dump_json()}"
             )
         message: SmarterThreadMessage = assistant_message_of(response_message)
+        # the size of the request that wrote it, from which later requests learn how long a token is.
+        message = self.with_measured_context(message, response)
         # a tool that the person must allow runs in a later request, which charges it with these counts.
         if response_message.tool_calls and response.usage is not None:
             message = with_usage(message, response.usage)

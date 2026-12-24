@@ -24,6 +24,7 @@ from .approval import (
 from .authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
+from .compaction import SAMLLMClientSpecConfigCompaction
 from .experiment import (
     SAMLLMClientSpecConfigExperiment,
 )
@@ -149,6 +150,15 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             f"{class_identifier}.media[object]. Optional. Images, speech and transcription: lets the LLM create or "
             "edit an image and read a text aloud, and adds a microphone to the chat. The manifest chooses each one's "
             "provider, model and settings. Without it, the LLM makes no media, and the chat has no microphone."
+        ),
+    )
+    compaction: Optional[SAMLLMClientSpecConfigCompaction] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.compaction[object]. Optional. How a long conversation is kept within what the LLM "
+            "may read: the results of old tool calls are cleared, then the older turns are summarized, and the "
+            "requests send the summary in their place, with the latest turns word for word. Without it, compaction "
+            "is on, with its defaults and the platform's budget of tokens."
         ),
     )
 

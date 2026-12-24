@@ -12,6 +12,7 @@ from .base_classes import TestProviderQueuedTasksMixin
 PREFIX = f"{TASK_NAME_PREFIX}."
 
 QUEUED_TASKS = {
+    "save_learned_context_window": f"{PREFIX}save_learned_context_window",
     "verify_provider": f"{PREFIX}verify_provider",
     "verify_provider_model": f"{PREFIX}verify_provider_model",
 }
@@ -54,3 +55,11 @@ class TestProviderQueue(TestProviderQueuedTasksMixin, QueueConventionTests):
             queue.queue_verify_provider_model(MagicMock(pk=9))
         on_commit.assert_called_once()
         self.provider_tasks["verify_provider_model"].delay.assert_called_once_with(provider_model_id=9)
+
+    def test_save_learned_context_window(self):
+        with run_on_commit_now() as on_commit:
+            queue.queue_save_learned_context_window(7, "gpt-9", 128000)
+        on_commit.assert_called_once()
+        self.provider_tasks["save_learned_context_window"].delay.assert_called_once_with(
+            provider_id=7, model="gpt-9", context_window=128000
+        )

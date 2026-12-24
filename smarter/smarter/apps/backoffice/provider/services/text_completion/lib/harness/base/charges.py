@@ -16,6 +16,10 @@ Each charge is a database write, so :meth:`ProviderCharges._create_charge_by_typ
 (``queue_create_charge``), and the prompt never waits for it.
 """
 
+from typing import Optional
+
+from openai.types.completion_usage import CompletionUsage
+
 from smarter.apps.backoffice.provider.pricing import priced_provider_name
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.tasks.queue import queue_create_charge
@@ -29,7 +33,15 @@ from .state import (
 class ProviderCharges(ProviderState):
     """Charges the resources of a prompt, and its user, for the tokens of a response."""
 
-    def _create_charge_by_type(self, resource_locators: list[str], charge_type: str, charge_user: bool = True) -> None:
+    def _create_charge_by_type(
+        self,
+        resource_locators: list[str],
+        charge_type: str,
+        charge_user: bool = True,
+        *,
+        usage: Optional[CompletionUsage] = None,
+        model: Optional[str] = None,
+    ) -> None:
         """
         Charge each resource for the tokens of the last response: one charge per resource, queued for the worker.
 
@@ -40,11 +52,22 @@ class ProviderCharges(ProviderState):
             web console's workbench, the person who is prompting. A plugin's or a tool's charge, whose tokens are the
             completion's, goes to the tool's own resources only, so that a model call's tokens are counted once for
             the user and the account.
+        :param usage: The tokens to charge, for a model call that isn't the last response, e.g. the summary of a
+            compaction. None for the last response's: :attr:`prompt_tokens`, :attr:`completion_tokens` and
+            :attr:`total_tokens`.
+        :param model: The model that answered the call, which prices its tokens. None for the prompt's.
         :raises SmarterValueError: If there are no resources, no tokens, no prompt, or nobody to bill.
         """
         if not resource_locators:
             raise SmarterValueError(f"{self.formatted_class_name}: resource_locators must be provided")
-        if self.completion_tokens is None or self.prompt_tokens is None or self.total_tokens is None:
+        prompt_tokens = self.prompt_tokens
+        completion_tokens = self.completion_tokens
+        total_tokens = self.total_tokens
+        if usage is not None:
+            prompt_tokens = usage.prompt_tokens
+            completion_tokens = usage.completion_tokens
+            total_tokens = usage.total_tokens
+        if completion_tokens is None or prompt_tokens is None or total_tokens is None:
             raise SmarterValueError(
                 f"{self.formatted_class_name}: completion_tokens, prompt_tokens, and total_tokens must be set before creating a charge."
             )
@@ -62,15 +85,16 @@ class ProviderCharges(ProviderState):
                 charged.append(self.smarter_api_key.record_locator)
 
         priced_as = priced_provider_name(self.provider)
+        charged_model = model or self.model
         for resource_locator in charged:
             queue_create_charge(
                 resource_locator,
                 charge_type,
-                self.prompt_tokens,
-                self.completion_tokens,
-                self.total_tokens,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
                 provider=self.provider_name,
-                model=self.model,
+                model=charged_model,
                 priced_as=priced_as,
             )
 

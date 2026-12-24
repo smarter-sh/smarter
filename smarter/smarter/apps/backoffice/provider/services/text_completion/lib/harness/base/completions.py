@@ -16,7 +16,8 @@ So :class:`CompletionsMixin` sends every request through two layers:
    rejected). :meth:`CompletionsMixin.learn_from_rejection` adds the model to the right set, changes the request, and
    sends it again, at most :data:`~.const.MAX_REQUEST_ATTEMPTS` times. A request with tools that is rejected for its
    tools is sent again with reasoning effort ``none``, then without the tools, so that the LLM still answers
-   (:meth:`CompletionsMixin.create_first_completion`).
+   (:meth:`CompletionsMixin.create_first_completion`). A request that is longer than the model's context window is
+   sent again with the conversation compacted (:mod:`~.compaction`).
 
 Every request goes through the prompt's Provider's api, :attr:`~.settings.ProviderSettings.provider_api`, or a
 side-by-side variant's (ADR-045), so these rules are the same for every provider.
@@ -99,6 +100,8 @@ class CompletionsMixin(ModelWarningsMixin):
         - a rejected reasoning_effort value records the values that the model supports, from the
           vendor's message, in :data:`SUPPORTED_REASONING_EFFORTS`, so that it is left out. The
           request's own temperature is put back, since it may be accepted without the effort.
+        - a request of the prompt's own that is longer than the model's context window is sent again with the
+          conversation compacted: see :meth:`recover_from_context_overflow`.
 
         When the request is accepted, the smarter messages of sandbox mode warn about the
         LLMClient's settings that it left out. See :meth:`warn_about_llmclient_settings`.
@@ -117,6 +120,7 @@ class CompletionsMixin(ModelWarningsMixin):
             e.g. its tools, which :meth:`create_first_completion` handles.
         """
         requested_temperature = completions_kwargs.get(_InternalKeys.TEMPERATURE_KEY)
+        own_provider = provider_api is None
         if provider_api is None:
             provider_api = self.provider_api
         attempts = 0
@@ -128,18 +132,72 @@ class CompletionsMixin(ModelWarningsMixin):
             except Exception as e:  # pylint: disable=broad-exception-caught
                 # the provider's api describes its own errors; anything else is raised as it is.
                 rejection = provider_api.rejection_of(e)
-                if rejection is None or not rejection.is_bad_request:
+                if rejection is None or attempts >= MAX_REQUEST_ATTEMPTS:
                     raise
-                if attempts >= MAX_REQUEST_ATTEMPTS:
-                    raise
-                learned = self.learn_from_rejection(
-                    rejection, completions_kwargs, requested_temperature, none_is_for_tools
+                changed = self.change_rejected_request(
+                    rejection, completions_kwargs, requested_temperature, none_is_for_tools, own_provider
                 )
-                if not learned:
+                if not changed:
                     raise
                 continue
+            if own_provider:
+                self.measure_request(completions_kwargs, response)
             self.warn_about_llmclient_settings(completions_kwargs)
             return response
+
+    def change_rejected_request(
+        self,
+        rejection: ProviderRejection,
+        completions_kwargs: SmarterDictType,
+        requested_temperature: Optional[float],
+        none_is_for_tools: bool,
+        own_provider: bool,
+    ) -> bool:
+        """
+        Change a rejected request to what its rejection says the model accepts, to send it again.
+
+        A request that is longer than the model's context window is compacted, if it is the prompt's own
+        (:meth:`recover_from_context_overflow`). Any other 400 teaches what the model accepts
+        (:meth:`learn_from_rejection`).
+
+        :param rejection: The provider's rejection.
+        :param completions_kwargs: The rejected request, changed in place.
+        :param requested_temperature: The request's temperature before any was left out.
+        :param none_is_for_tools: Whether the request's reasoning_effort 'none' is there for its tools.
+        :param own_provider: Whether the request went to the prompt's own Provider, not a side-by-side variant's.
+        :returns: Whether the request may be sent again.
+        """
+        if rejection.exceeds_context_window:
+            if not own_provider:
+                return False
+            recovered = self.recover_from_context_overflow(rejection, completions_kwargs)
+            return recovered
+        if not rejection.is_bad_request:
+            return False
+        learned = self.learn_from_rejection(rejection, completions_kwargs, requested_temperature, none_is_for_tools)
+        return learned
+
+    def recover_from_context_overflow(self, rejection: ProviderRejection, completions_kwargs: SmarterDictType) -> bool:
+        """
+        Compact the conversation after the model rejected a request as too long, and put it in the request.
+
+        :class:`~.compaction.mixin.CompactionMixin` does it.
+
+        :param rejection: The provider's rejection.
+        :param completions_kwargs: The rejected request.
+        :returns: False: nothing is compacted here, and the rejection is raised.
+        """
+        return False
+
+    def measure_request(self, completions_kwargs: SmarterDictType, response: ChatCompletion) -> None:
+        """
+        Remember the size of a request that the prompt's Provider answered.
+
+        :class:`~.compaction.mixin.CompactionMixin` does it, so that the answer's message keeps it.
+
+        :param completions_kwargs: The request.
+        :param response: The provider's answer.
+        """
 
     def learn_from_rejection(
         self,
@@ -258,6 +316,9 @@ class CompletionsMixin(ModelWarningsMixin):
             # the provider's api describes its own errors; anything else is raised as it is.
             rejection = self.provider_api.rejection_of(e)
             if rejection is None or rejection.status_code not in REJECTIONS_OF_TOOLS:
+                raise
+            if rejection.exceeds_context_window:
+                # a request that is too long fails without its tools too.
                 raise
             if not sends_tools:
                 raise

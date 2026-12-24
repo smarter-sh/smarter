@@ -28,6 +28,7 @@
         "mode": "anonymous",
         "secret": null
       },
+      "compaction": null,
       "experiment": null,
       "feedback": {
         "buttons": true,

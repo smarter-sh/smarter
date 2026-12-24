@@ -59,6 +59,15 @@ class ProviderRejection:
     'none' fixes.
     """
 
+    exceeds_context_window: bool = False
+    """Whether the request was longer than the model's context window, which a compacted conversation fixes.
+
+    See :mod:`~.context_overflow` and :mod:`~.compaction`.
+    """
+
+    context_window: Optional[int] = None
+    """The model's context window, in tokens, when the provider's message names it, e.g. 200000; otherwise None."""
+
     @property
     def is_bad_request(self) -> bool:
         """Whether the provider rejected the request as invalid (400), which a changed request may fix."""

@@ -52,6 +52,19 @@ logger = logging.getSmarterLogger(__name__)
 
 HERE = Path(__file__).resolve().parent
 
+CONTEXT_WINDOW_KEYS = (
+    # Anthropic: {"id": "claude-sonnet-5-6", "max_input_tokens": 1000000, "max_tokens": 128000, ...}
+    "max_input_tokens",
+    # Google's Gemini api: {"name": "models/gemini-2.5-flash", "inputTokenLimit": 1048576, ...}
+    "inputTokenLimit",
+    # Mistral: {"id": "mistral-large-latest", "max_context_length": 131072, ...}
+    "max_context_length",
+    # Together AI, and others that copy it: {"id": "...", "context_length": 131072, ...}
+    "context_length",
+    "context_window",
+)
+"""The keys with which the vendors' model listings report a model's context window, in tokens."""
+
 ANTHROPIC_VERSION = "2023-06-01"
 """The Anthropic API version that the models api requires, in its anthropic-version header."""
 
@@ -377,7 +390,8 @@ class Command(SmarterCommand):
             if model_name is None:
                 continue
             is_default = model_name == default_model
-            if self._initialize_provider_model(provider, model_name, is_default, log_prefix):
+            context_window = self._context_window_of(model)
+            if self._initialize_provider_model(provider, model_name, is_default, log_prefix, context_window):
                 initialized += 1
         self.stdout.write(
             self.style.SUCCESS(
@@ -498,8 +512,33 @@ class Command(SmarterCommand):
             return None
         return model_name
 
+    @staticmethod
+    def _context_window_of(model: SmarterDictType) -> Optional[int]:
+        """
+        Return a listed model's context window, when its vendor reports it.
+
+        Each vendor names it differently, and some report none (OpenAI, Cohere). The first key of
+        :data:`CONTEXT_WINDOW_KEYS` that holds a positive integer is the window.
+
+        :param model: The model, as the models api listed it.
+        :returns: The window, in tokens, or None when the listing doesn't report it.
+        """
+        for key in CONTEXT_WINDOW_KEYS:
+            value = model.get(key)
+            # bool is a subclass of int in Python, and True is never a window.
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, int) and value > 0:
+                return value
+        return None
+
     def _initialize_provider_model(
-        self, provider: Provider, model_name: str, is_default: bool, log_prefix: str
+        self,
+        provider: Provider,
+        model_name: str,
+        is_default: bool,
+        log_prefix: str,
+        context_window: Optional[int] = None,
     ) -> bool:
         """
         Initialize a single provider model, and return whether it was saved.
@@ -508,12 +547,19 @@ class Command(SmarterCommand):
         :param model_name: The model's name.
         :param is_default: Whether the model is the provider's default model.
         :param log_prefix: The prefix of the command's output.
+        :param context_window: The model's context window, in tokens, when the listing reports it. None leaves the
+            model's window as it is, e.g. one that the harness learned from a rejection.
         :returns: True if the model was created, updated or already up to date; False if that failed.
         """
         try:
             # a new model starts active, and its verification, which saving it queues, decides
             # whether it stays so. An existing model keeps the is_active its last verification set.
-            defaults = {"description": f"{model_name} model for {provider.name}.", "is_default": is_default}
+            defaults: SmarterDictType = {
+                "description": f"{model_name} model for {provider.name}.",
+                "is_default": is_default,
+            }
+            if context_window is not None:
+                defaults["context_window"] = context_window
             # an unchanged model is not saved again: there are hundreds, and every deploy runs this.
             provider_model = ProviderModel.objects.filter(provider=provider, name=model_name).first()
             if provider_model is None:

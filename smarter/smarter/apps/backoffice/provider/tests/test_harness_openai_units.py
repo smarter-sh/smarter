@@ -123,6 +123,9 @@ class TestSmarterHarnessUnits(SmarterTestBase):
         self.client.offered_toolkits = {}
         self.client.offered_functions = {}
         self.client._prompt = None
+        # the model and its answer's tokens, from which the request's limit of tokens is computed.
+        self.client.model = "gpt-test"
+        self.client.max_completion_tokens = None
         patcher = patch.object(SmarterHarness, "append_message")
         self.append_message = patcher.start()
         self.addCleanup(patcher.stop)

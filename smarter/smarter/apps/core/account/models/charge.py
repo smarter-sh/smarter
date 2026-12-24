@@ -74,6 +74,8 @@ class ChargeTypes(SmarterEnumAbstract):
     - ``TOOL``: a tool charge.
     - ``COMPUTE``: an hour of infrastructure, e.g. the nodes of an LLMHostCompute. It has no tokens.
     - ``MEDIA``: an image, a recording or a transcription that a media model made for an LLMClient.
+    - ``COMPACTION``: the summary of a long conversation's older turns, which an LLMClient's requests send in their
+      place. See :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
     """
 
     PROMPT_COMPLETION = "completion"
@@ -81,6 +83,7 @@ class ChargeTypes(SmarterEnumAbstract):
     TOOL = "tool"
     COMPUTE = "compute"
     MEDIA = "media"
+    COMPACTION = "compaction"
 
 
 CHARGE_TYPES = [
@@ -89,6 +92,7 @@ CHARGE_TYPES = [
     (ChargeTypes.TOOL.value, "Tool"),
     (ChargeTypes.COMPUTE.value, "Compute"),
     (ChargeTypes.MEDIA.value, "Media"),
+    (ChargeTypes.COMPACTION.value, "Compaction"),
 ]
 
 

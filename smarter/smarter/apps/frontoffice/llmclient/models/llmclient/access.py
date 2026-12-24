@@ -4,6 +4,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Optional, cast
 
 from django.db import models
+from pydantic import ValidationError
 
 from smarter.apps.core.account.membership import is_platform_staff
 from smarter.apps.core.account.models import (
@@ -11,7 +12,8 @@ from smarter.apps.core.account.models import (
     User,
 )
 from smarter.apps.core.secret.models import Secret
-from smarter.lib import json
+from smarter.lib import json, logging
+from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 
 from .hosts import LLMClientHosts
 
@@ -22,11 +24,16 @@ if TYPE_CHECKING:
     from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.approval import (
         SAMLLMClientSpecConfigApproval,
     )
+    from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.compaction import (
+        SAMLLMClientSpecConfigCompaction,
+    )
     from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.media import (
         SAMLLMClientSpecConfigMedia,
     )
 
     from . import LLMClient
+
+logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
 
 class LLMClientAccess(LLMClientHosts):
@@ -106,6 +113,35 @@ class LLMClientAccess(LLMClientHosts):
         if not self.media:
             return None
         settings = SAMLLMClientSpecConfigMedia.model_validate(self.media)
+        return settings
+
+    #: How a long conversation is compacted: the manifest's ``spec.config.compaction`` as JSON, or null for the
+    #: defaults, with which compaction is on. Read it with :meth:`compaction_settings`. See
+    #: :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+    compaction = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
+
+    def compaction_settings(self) -> Optional["SAMLLMClientSpecConfigCompaction"]:
+        """
+        Return the LLMClient's compaction settings, as the manifest's model.
+
+        :returns: The settings, or None when the manifest has no ``spec.config.compaction``, and the defaults apply.
+        """
+        # imported here, so that loading the models doesn't load the manifest's package.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.compaction import (
+            SAMLLMClientSpecConfigCompaction,
+        )
+
+        if not self.compaction:
+            return None
+        try:
+            settings = SAMLLMClientSpecConfigCompaction.model_validate(self.compaction)
+        except ValidationError as e:
+            # a setting that an older release saved, and this one refuses, must never fail a prompt.
+            logger.error(
+                "LLMClient %s has %s invalid compaction settings: the defaults apply", self.pk, e.error_count()
+            )
+            return None
         return settings
 
     def actions_settings(self) -> Optional["SAMLLMClientSpecConfigActions"]:

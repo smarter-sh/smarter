@@ -725,6 +725,13 @@ class ProviderModel(TimestampedModel):
     temperature = models.FloatField(default=0.7, blank=False, null=False)
     top_p = models.FloatField(default=1.0, blank=False, null=False)
 
+    #: The most tokens that one request and its answer may hold together, or null when Smarter doesn't know it.
+    #: ``initialize_providers`` reads it from the vendor's model listing, when the vendor reports it, and the
+    #: harness writes it when the model rejects a request as longer than its window. See
+    #: :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+    #: Example: 200000
+    context_window = models.PositiveIntegerField(blank=True, null=True, default=None)
+
     # verifiable features - defaults to True
     supports_text_input = models.BooleanField(default=True, blank=False, null=False)
     supports_text_generation = models.BooleanField(default=True, blank=False, null=False)

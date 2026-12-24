@@ -2,6 +2,8 @@
 Celery tasks of the provider app, and how everything else queues them.
 
 - :mod:`~smarter.apps.backoffice.provider.tasks.verify`: verify a Provider and its models.
+- :mod:`~smarter.apps.backoffice.provider.tasks.context_windows`: keep the context window that a model's rejection
+  named.
 - :mod:`~smarter.apps.backoffice.provider.tasks.queue`: the ``queue_*`` functions, the one place that queues these tasks
   (ADR-030, rule 10, issue #1098).
 
@@ -11,6 +13,10 @@ Celery registers its tasks. Each task names itself ``smarter.apps.provider.tasks
 its own module.
 """
 
-from .queue import queue_verify_provider, queue_verify_provider_model
+from .queue import (
+    queue_save_learned_context_window,
+    queue_verify_provider,
+    queue_verify_provider_model,
+)
 
-__all__ = ["queue_verify_provider", "queue_verify_provider_model"]
+__all__ = ["queue_save_learned_context_window", "queue_verify_provider", "queue_verify_provider_model"]

@@ -87,6 +87,22 @@ class TestOpenAIChatCompletionsApi(SmarterTestBase):
         self.assertTrue(rejection.is_bad_request)
         self.assertFalse(rejection.rejects_tools_at_reasoning_effort)
 
+    def test_a_request_longer_than_the_context_window(self):
+        message = (
+            "This model's maximum context length is 128000 tokens. However, your messages resulted in 130512 tokens."
+        )
+        error = bad_request({"message": message, "code": "context_length_exceeded"})
+        rejection = self.api.rejection_of(error)
+        assert rejection is not None
+        self.assertTrue(rejection.exceeds_context_window)
+        self.assertEqual(rejection.context_window, 128_000)
+
+    def test_another_rejection_isnt_for_length(self):
+        rejection = self.api.rejection_of(bad_request({"message": "Unsupported value: 'temperature'."}))
+        assert rejection is not None
+        self.assertFalse(rejection.exceeds_context_window)
+        self.assertIsNone(rejection.context_window)
+
     def test_an_error_without_a_response(self):
         rejection = self.api.rejection_of(openai.APITimeoutError(request=REQUEST))
         assert rejection is not None

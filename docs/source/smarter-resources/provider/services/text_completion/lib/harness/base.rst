@@ -23,6 +23,8 @@ Base
    base/api
    base/introduction
    base/request_response
+   base/compaction
+   base/context_overflow
    base/toolkits
    base/tool_calls
    base/confirmations

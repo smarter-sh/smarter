@@ -17,7 +17,7 @@ shows the step's own options, or skips it. See
 """
 
 import json
-from typing import Optional, cast
+from typing import TYPE_CHECKING, Optional, cast
 
 from openai.types.chat import ChatCompletionMessageToolCall
 from openai.types.completion_usage import CompletionUsage
@@ -64,6 +64,12 @@ from smarter.lib import logging
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.openai.messages import assistant_message_of, system_message
 from smarter.lib.typing import SmarterDictType, required
+
+if TYPE_CHECKING:
+    # for the type checker alone: the compaction mixin imports the request mixins, which import this package.
+    from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.mixin import (
+        CompactionMixin,
+    )
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -190,6 +196,8 @@ class InterviewGenerationMixin(ConfirmationsMixin):
         # the harness that this mixin is part of also sends requests with CompletionsMixin, which comes later in its
         # method resolution order: see SmarterHarness. cast() says so to the type checker.
         harness = cast(CompletionsMixin, self)
+        # and so does CompactionMixin, whose limit sends the conversation as the prompt's own requests do.
+        history_characters = cast("CompactionMixin", self).history_character_limit()
         rounds = 0
         while True:
             rounds += 1
@@ -198,7 +206,7 @@ class InterviewGenerationMixin(ConfirmationsMixin):
             tool_choice: object = "required"
             if is_last:
                 tool_choice = named_fill
-            messages = provider_messages(required(self.messages, "messages"))
+            messages = provider_messages(required(self.messages, "messages"), max_characters=history_characters)
             messages.append(instructions)
             completions_kwargs: SmarterDictType = {
                 _InternalKeys.MODEL_KEY: self.model,

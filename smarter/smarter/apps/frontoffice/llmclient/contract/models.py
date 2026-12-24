@@ -446,6 +446,14 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             "provider, model and settings, the manifest's spec.config.media, or null for none."
         ),
     )
+    compaction: Optional[dict[str, JsonValue]] = Field(
+        default=None,
+        description=(
+            "LLMClient.compaction: how a long conversation is compacted, its budget of tokens, threshold, the turns "
+            "that it keeps and the model that writes its summaries, the manifest's spec.config.compaction, or null "
+            "for the defaults."
+        ),
+    )
     agents_max_per_conversation: Optional[int] = Field(
         None,
         description=(
@@ -605,6 +613,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             approval=llmclient.approval,
             actions=llmclient.actions,
             media=llmclient.media,
+            compaction=llmclient.compaction,
             agents_max_per_conversation=llmclient.agents_max_per_conversation,
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]

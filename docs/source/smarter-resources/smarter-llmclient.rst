@@ -193,6 +193,59 @@ Smarter knows these rules for every OpenAI model that it offers, and applies the
   that it doesn't know, from the provider's errors, and answers without the tools of a model that
   can't use them, rather than fail.
 
+Long Conversations
+------------------
+
+A model reads the whole conversation with every message, so a long chat grows more expensive with each
+turn, and eventually longer than the model can read at once. Cutting the oldest messages keeps it
+within reach, but the model then forgets what the person said first: their name, their goal, the course
+they chose. Smarter compacts the conversation instead, much as a coding agent does in a long session.
+
+Before each request, Smarter estimates its size in tokens. When it would pass a share of the
+LLMClient's budget, Smarter first clears the results of old tool calls, which are often the largest
+messages and the least needed later; the model can call the tool again. If that isn't enough, the LLM
+summarizes the older part of the conversation, and every later request sends the summary in its place,
+followed by the latest turns, word for word. The summary keeps the person's goals, the facts and
+decisions so far, what the tools returned, and what is still open, with every name, number and id
+exactly as written. A later compaction updates the summary, rather than summarizing a summary.
+
+A model that still rejects a request as too long names its context window, as most do. Smarter
+compacts the conversation to fit it, sends the request again, and remembers the window, for every
+later prompt of that model.
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      compaction:
+        maxContextTokens: 32000
+        threshold: 0.8
+        keepRecentTurns: 2
+        clearToolResults: true
+        model: gpt-5-nano
+        instructions: Keep every course code and price exactly.
+
+Every setting is optional, and an LLMClient without the block compacts with these defaults:
+
+- ``maxContextTokens``: the most tokens that a request sends, the budget. Without it, the platform's
+  ``SMARTER_LLM_MAX_CONTEXT_TOKENS`` applies, 32,000 unless an administrator changed it. A request never
+  sends more than the model's context window, less its answer.
+- ``threshold``: the share of the budget at which Smarter compacts, 0.8.
+- ``keepRecentTurns``: how many of the latest turns, each a person's message and everything that
+  answered it, are always sent word for word, 2.
+- ``clearToolResults``: whether old tool results are cleared before anything is summarized, true.
+- ``model``: the model, of the LLMClient's own Provider, that writes the summaries. A smaller model is
+  cheaper. Without it, or when it fails, e.g. because its provider retired it, the LLMClient's own
+  model writes them.
+- ``instructions``: what the summary must keep, beyond what it always keeps, such as the facts that
+  your tools depend on.
+- ``enabled``: false turns compaction off, and Smarter cuts the oldest turns instead.
+
+The chat shows a note where the conversation was compacted, and its history keeps every message, so a
+person, an instructor reviewing a class, or an auditor reading the journal sees the whole conversation,
+not the summary. The summary's tokens are charged to the LLMClient, as a ``compaction`` charge. See
+:doc:`ADR-051 </adr/051-compaction>` for the design.
+
 Searching Your Documents
 ------------------------
 

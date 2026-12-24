@@ -11,6 +11,7 @@ from django.db import transaction
 
 from smarter.apps.backoffice.provider.models import Provider, ProviderModel
 
+from .context_windows import save_learned_context_window
 from .verify import verify_provider, verify_provider_model
 
 
@@ -38,4 +39,20 @@ def queue_verify_provider_model(provider_model: ProviderModel) -> None:
     transaction.on_commit(lambda: verify_provider_model.delay(provider_model_id=provider_model_id))
 
 
-__all__ = ["queue_verify_provider", "queue_verify_provider_model"]
+def queue_save_learned_context_window(provider_id: int, model: str, context_window: int) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.provider.tasks.context_windows.save_learned_context_window`.
+
+    The harness calls it when a model rejects a request as longer than its context window, and the rejection names
+    the window, so that later prompts, in every process, compact the conversation before they send it.
+
+    :param provider_id: The Provider's id.
+    :param model: The model's name.
+    :param context_window: The window, in tokens.
+    """
+    transaction.on_commit(
+        lambda: save_learned_context_window.delay(provider_id=provider_id, model=model, context_window=context_window)
+    )
+
+
+__all__ = ["queue_save_learned_context_window", "queue_verify_provider", "queue_verify_provider_model"]

@@ -245,6 +245,37 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
         # the count is of the models that were saved, not of all that the api listed.
         self.assertIn("initialized 2 of the 6 provider models successfully", self.command.stdout.getvalue())
 
+    def test_context_windows_of_the_models_api(self):
+        """A model's context window is saved from whichever field its provider's models api names it with."""
+        response = MagicMock(status_code=200)
+        response.json.return_value = {
+            "data": [
+                {"id": "model-a", "context_window": 128_000},
+                {"id": "model-b", "max_input_tokens": 200_000},
+                {"id": "model-c", "inputTokenLimit": True},
+                {"id": "model-d"},
+            ]
+        }
+        with patch.object(initialize_providers.requests, "get", return_value=response):
+            self.initialize()
+        provider = Provider.objects.get(name=self.name)
+        self.addCleanup(provider.logo.delete, save=False)
+        windows = dict(ProviderModel.objects.filter(provider=provider).values_list("name", "context_window"))
+        self.assertEqual(windows, {"model-a": 128_000, "model-b": 200_000, "model-c": None, "model-d": None})
+
+    def test_a_learned_context_window_is_kept(self):
+        """A model whose api names no window keeps the one that Smarter learned."""
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"data": [{"id": "model-b"}]}
+        with patch.object(initialize_providers.requests, "get", return_value=response):
+            self.initialize()
+        provider = Provider.objects.get(name=self.name)
+        self.addCleanup(provider.logo.delete, save=False)
+        ProviderModel.objects.filter(provider=provider, name="model-b").update(context_window=64_000)
+        with patch.object(initialize_providers.requests, "get", return_value=response):
+            self.initialize()
+        self.assertEqual(ProviderModel.objects.get(provider=provider, name="model-b").context_window, 64_000)
+
     def test_initialize_generic_provider_without_api_key(self):
         """
         Test that a provider whose API key Secret doesn't exist, or is empty or a placeholder, is created without a key.

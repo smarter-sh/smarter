@@ -38,6 +38,9 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.ap
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
+from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.compaction import (
+    SAMLLMClientSpecConfigCompaction,
+)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.feedback import (
     SAMLLMClientSpecConfigFeedback,
 )
@@ -168,6 +171,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             "approval": self.approval_to_django_orm(),
             "actions": self.actions_to_django_orm(),
             "media": self.media_to_django_orm(),
+            "compaction": self.compaction_to_django_orm(),
             "agents_max_per_conversation": self.agents_max_per_conversation(),
         }
         logger.debug(
@@ -463,6 +467,49 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
                 thing=self.kind,
             )
 
+    def compaction_to_django_orm(self) -> Optional[SmarterDictType]:
+        """
+        Return the LLMClient's ``compaction`` field for the manifest's ``spec.config.compaction``.
+
+        A ``model`` that writes the summaries must be one that the LLMClient's own Provider lists, since the
+        summaries are sent through it.
+
+        :returns: The settings as JSON, or None when the manifest has no block, and the defaults apply.
+        :raises SAMLLMClientBrokerError: If the LLMClient's Provider doesn't list the model.
+        """
+        compaction: Optional[SAMLLMClientSpecConfigCompaction] = (
+            self.manifest.spec.config.compaction if self.manifest else None
+        )
+        if compaction is None:
+            return None
+        if compaction.model is not None:
+            provider_name = self.manifest.spec.config.prompt.provider if self.manifest else None
+            self.verify_compaction_model(provider_name, compaction.model)
+        compaction_json = compaction.model_dump(mode="json", exclude_none=True)
+        return compaction_json
+
+    def verify_compaction_model(self, provider_name: Optional[str], model: str) -> None:
+        """
+        Check that the LLMClient's Provider lists the model that writes its summaries.
+
+        :param provider_name: The name of the LLMClient's Provider, or None for the platform's default.
+        :param model: The model's name.
+        :raises SAMLLMClientBrokerError: If no active Provider of that name lists the model.
+        """
+        # imported here, because the provider app's models import the llmclient app's.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.provider.models import ProviderModel
+
+        if provider_name is None:
+            provider_name = smarter_settings.llm_default_provider
+        models = ProviderModel.objects.filter(provider__name=provider_name, provider__is_active=True, name=model)
+        if not models.exists():
+            raise SAMLLMClientBrokerError(
+                f"spec.config.compaction.model: Provider {provider_name} doesn't list the model {model}. The "
+                "summaries are written through the LLMClient's own Provider: name one of its models.",
+                thing=self.kind,
+            )
+
     def agents_max_per_conversation(self) -> Optional[int]:
         """
         Return the LLMClient's ``agents_max_per_conversation`` field for the manifest's ``spec.config.agents``.
@@ -639,6 +686,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             approval=self.llmclient.approval_settings() if self.llmclient.approval else None,
             actions=self.llmclient.actions_settings(),
             media=self.llmclient.media_settings(),
+            compaction=self.llmclient.compaction_settings(),
             agents=self.agents_to_manifest(self.llmclient),
         )
         spec = SAMLLMClientSpec(

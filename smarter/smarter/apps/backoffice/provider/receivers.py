@@ -37,6 +37,8 @@ from .signals import (
     embed_failed,
     embed_started,
     embed_success,
+    llm_context_compacted,
+    llm_context_compaction_failed,
     llm_request_retried,
     model_verification_failure,
     model_verification_requested,
@@ -500,6 +502,70 @@ def handle_llm_request_retried(sender, provider_name: Optional[str], model: str,
     :param kwargs: Other signal arguments, not used.
     """
     logger.info("Provider %s: model %s rejected %s, retrying: %s", provider_name, model, parameter, retry)
+
+
+@receiver(llm_context_compacted, dispatch_uid="llm_context_compacted")
+def handle_llm_context_compacted(
+    sender,
+    provider_name: Optional[str],
+    model: str,
+    prompt_id: Optional[int],
+    trigger: str,
+    tokens_before: int,
+    tokens_after: int,
+    summarized_messages: int,
+    cleared_results: int,
+    **kwargs,
+):
+    """
+    Log, at INFO, a conversation that the harness compacted: its counts, never its text.
+
+    :param sender: The signal's sender.
+    :param provider_name: The Provider's name.
+    :param model: The model of the request that was compacted.
+    :param prompt_id: The chat session's Prompt id.
+    :param trigger: Why, ``threshold`` or ``overflow``.
+    :param tokens_before: The request's estimated tokens before.
+    :param tokens_after: Its estimated tokens after.
+    :param summarized_messages: How many messages the summary covers.
+    :param cleared_results: How many tool results are cleared.
+    :param kwargs: Other signal arguments, not used.
+    """
+    logger.info(
+        "Provider %s: compacted prompt %s for model %s (%s): about %s tokens to %s, %s messages summarized, "
+        "%s tool results cleared",
+        provider_name,
+        prompt_id,
+        model,
+        trigger,
+        tokens_before,
+        tokens_after,
+        summarized_messages,
+        cleared_results,
+    )
+
+
+@receiver(llm_context_compaction_failed, dispatch_uid="llm_context_compaction_failed")
+def handle_llm_context_compaction_failed(
+    sender, provider_name: Optional[str], model: str, prompt_id: Optional[int], error: str, **kwargs
+):
+    """
+    Log, at WARNING, a conversation that the harness failed to summarize, whose oldest turns are cut instead.
+
+    :param sender: The signal's sender.
+    :param provider_name: The Provider's name.
+    :param model: The model that was to write the summary.
+    :param prompt_id: The chat session's Prompt id.
+    :param error: Why it failed.
+    :param kwargs: Other signal arguments, not used.
+    """
+    logger.warning(
+        "Provider %s: failed to summarize prompt %s with model %s, so its oldest turns are cut: %s",
+        provider_name,
+        prompt_id,
+        model,
+        error,
+    )
 
 
 @receiver(provider_billing_read, dispatch_uid="provider_billing_read")

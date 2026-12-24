@@ -12,13 +12,21 @@ Python SDK, and are re-exported here:
   :class:`~smarter_types.messages.SmarterErrorMessageParam`, built by :func:`note_message`.
 - the ``name`` of a tool message, the tool that Smarter Chat displays:
   :class:`~smarter_types.messages.SmarterToolMessageParam`.
-- three bookkeeping fields, which only this module reads or writes, and which
-  :func:`without_bookkeeping` removes: ``smarter_is_new``, on every message, which says whether the
-  message was added by the current prompt (:func:`is_new`, :func:`marked`),
-  ``smarter_message_id``, on each of the LLM's messages, which names it in a person's feedback
-  (:func:`message_id_of`, :func:`identified`), and ``smarter_usage``, on each of the LLM's messages
-  that calls tools, the token counts of the model call that wrote it, with which a call that waited
-  for the person is charged in the request that runs it (:func:`with_usage`, :func:`calling_message_usage`).
+- five bookkeeping fields, which only this module reads or writes, and which
+  :func:`without_bookkeeping` removes:
+
+  - ``smarter_is_new``, on every message, which says whether the message was added by the current prompt
+    (:func:`is_new`, :func:`marked`);
+  - ``smarter_message_id``, on each of the LLM's messages, which names it in a person's feedback
+    (:func:`message_id_of`, :func:`identified`);
+  - ``smarter_usage``, on each of the LLM's messages that calls tools, the token counts of the model call that wrote
+    it, with which a call that waited for the person is charged in the request that runs it (:func:`with_usage`,
+    :func:`calling_message_usage`);
+  - ``smarter_context``, on each of the LLM's messages, the size of the request that wrote it, in characters and in
+    the prompt tokens that the provider counted, from which the harness learns how many characters a token of the
+    conversation holds (:func:`with_context_size`, :func:`context_size_of`);
+  - ``smarter_compaction``, on the note that announces a compaction of a long conversation, the record of what the
+    requests send in place of its older messages (:func:`with_compaction`, :func:`compaction_of`).
 
 :func:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.messages.provider_messages`
 turns a thread into the messages that are sent to an LLM provider.
@@ -26,6 +34,7 @@ turns a thread into the messages that are sent to an LLM provider.
 
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Optional, Union, cast
 
 from openai.types.chat import (
@@ -430,18 +439,114 @@ def without_bookkeeping(message: SmarterThreadMessage) -> SmarterThreadMessage:
     fields.pop(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, None)
     fields.pop(OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY, None)
     fields.pop(OpenAIMessageKeys.SMARTER_USAGE_KEY, None)
+    fields.pop(OpenAIMessageKeys.SMARTER_CONTEXT_KEY, None)
+    fields.pop(OpenAIMessageKeys.SMARTER_COMPACTION_KEY, None)
     copy = cast(SmarterThreadMessage, fields)
     return copy
 
 
+@dataclass(frozen=True)
+class ContextSize:
+    """
+    The size of one request to the LLM, in characters and in tokens, as :func:`with_context_size` keeps it.
+
+    :param characters: The characters of the request's messages and tools, as
+        :func:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.budget.request_size`
+        counts them.
+    :param prompt_tokens: The prompt tokens that the provider counted for the request.
+    """
+
+    characters: int
+    prompt_tokens: int
+
+
+def with_context_size(message: SmarterThreadMessage, size: ContextSize) -> SmarterThreadMessage:
+    """
+    Return a copy of one of the LLM's messages with the size of the request that wrote it.
+
+    The field holds exactly two counts::
+
+        {"characters": 52810, "prompt_tokens": 12904}
+
+    :param message: The message.
+    :param size: The request's size.
+    :returns: The copy.
+    """
+    counts = {
+        "characters": size.characters,
+        "prompt_tokens": size.prompt_tokens,
+    }
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_CONTEXT_KEY] = counts
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def context_size_of(message: SmarterThreadMessage) -> Optional[ContextSize]:
+    """
+    Return the size of the request that wrote one of the LLM's messages, as :func:`with_context_size` kept it.
+
+    :param message: The message.
+    :returns: The size, or None for a message without one, e.g. a person's, or the LLM's in a thread older than the
+        field.
+    """
+    fields = cast(Mapping[str, object], message)
+    counts = fields.get(OpenAIMessageKeys.SMARTER_CONTEXT_KEY)
+    if not isinstance(counts, Mapping):
+        return None
+    characters = counts.get("characters")
+    prompt_tokens = counts.get("prompt_tokens")
+    if not isinstance(characters, int):
+        return None
+    if not isinstance(prompt_tokens, int):
+        return None
+    size = ContextSize(characters=characters, prompt_tokens=prompt_tokens)
+    return size
+
+
+def with_compaction(message: SmarterThreadMessage, record: Mapping[str, object]) -> SmarterThreadMessage:
+    """
+    Return a copy of a note with the record of the compaction that it announces.
+
+    :param message: The note.
+    :param record: The record, as JSON: a
+        :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.records.CompactionRecord`
+        dumped with ``mode="json"``.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_COMPACTION_KEY] = dict(record)
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def compaction_of(message: SmarterThreadMessage) -> Optional[Mapping[str, object]]:
+    """
+    Return the record of the compaction that a note announces, as :func:`with_compaction` kept it.
+
+    :param message: A message of the thread.
+    :returns: The record, as JSON, or None for a message that announces no compaction.
+    """
+    if role_of(message) != OpenAIMessageKeys.SMARTER_MESSAGE_KEY:
+        return None
+    fields = cast(Mapping[str, object], message)
+    record = fields.get(OpenAIMessageKeys.SMARTER_COMPACTION_KEY)
+    if not isinstance(record, Mapping):
+        return None
+    return record
+
+
 __all__ = [
+    "ContextSize",
     "SmarterErrorMessageParam",
     "SmarterNoteMessageParam",
     "SmarterThreadMessage",
     "SmarterToolMessageParam",
     "calling_message_id",
     "calling_message_usage",
+    "compaction_of",
     "content_of",
+    "context_size_of",
     "identified",
     "is_new",
     "marked",
@@ -455,6 +560,8 @@ __all__ = [
     "tool_results_since_user",
     "tool_rounds_since_user",
     "with_arguments",
+    "with_compaction",
+    "with_context_size",
     "with_tool_call",
     "with_tool_calls",
     "with_content",

@@ -93,6 +93,8 @@ class LLMRequestsMixin(LocalAnswersMixin):
         completions_kwargs = self.completion_kwargs(offer_tools=bool(self.tools))
         # only the first request is pruned: a tool round sends its settings as they are.
         completions_kwargs = self.prune_empty_values(completions_kwargs)
+        # its messages are the conversation's: a model that rejects it as too long gets it compacted.
+        self.compactable(completions_kwargs)
         logger.debug(
             "openai.chat.completions.create() completions_kwargs: %s",
             completions_kwargs,
@@ -182,7 +184,7 @@ class LLMRequestsMixin(LocalAnswersMixin):
             if has_tools and not offer_tools:
                 # the LLM still calls tools after the most rounds that offer them, so this request offers none.
                 llm_tool_rounds_exhausted.send(sender=self.run_tool_rounds, prompt=self.prompt, tool_rounds=tool_rounds)
-            completions_kwargs = self.completion_kwargs(offer_tools)
+            completions_kwargs = self.compactable(self.completion_kwargs(offer_tools))
             if offer_tools:
                 response = self.create_first_completion(completions_kwargs)
             else:

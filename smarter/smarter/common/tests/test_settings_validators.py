@@ -232,6 +232,25 @@ class TestSettingsValidators(SmarterTestBase):
             with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
                 call(validator, value, {})
 
+    def test_llm_max_context_tokens(self):
+        """Test that the context budget parses tokens, defaults to 32000, and rejects text and less than 2000."""
+        validator = Settings.parse_llm_max_context_tokens
+        self.assertEqual(call(validator, "64000", {}), 64000)
+        self.assertEqual(call(validator, "", {}), 32000)
+        self.assertEqual(call(validator, None, {}), 32000)
+        for value in ("long", "1999"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
+    def test_llm_default_context_window(self):
+        """Test that the default context window parses tokens, defaults to 128000, and rejects text and less than 2000."""
+        validator = Settings.parse_llm_default_context_window
+        self.assertEqual(call(validator, "200000", {}), 200000)
+        self.assertEqual(call(validator, None, {}), 128000)
+        for value in ("wide", "0"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
     def test_platform_journal_retention_months(self):
         """Test that the journal's retention parses months, defaults to 12, and rejects text and less than a month."""
         validator = Settings.parse_platform_journal_retention_months

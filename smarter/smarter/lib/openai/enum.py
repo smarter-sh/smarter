@@ -122,6 +122,18 @@ class OpenAIMessageKeys:
     """
     SMARTER_SOURCE_KEY: Final = SMARTER_SOURCE_KEY
     """What wrote a note, e.g. ``interview``, which Smarter Chat displays in a style of its own."""
+    SMARTER_CONTEXT_KEY: Final = "smarter_context"
+    """The size of the request that wrote an assistant message.
+
+    It holds the request's characters, and the prompt tokens that the provider counted for them, from which the
+    harness learns how many characters a token of the conversation holds.
+    """
+    SMARTER_COMPACTION_KEY: Final = "smarter_compaction"
+    """The record of a compaction, on the note that announces it.
+
+    It says what the requests send in place of the older messages of a long conversation. See
+    :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+    """
 
     all_openai_roles: Final = frozenset(get_args(ChatCompletionRole))
     """Every role of the OpenAI protocol, as the openai package defines them in ``ChatCompletionRole``."""

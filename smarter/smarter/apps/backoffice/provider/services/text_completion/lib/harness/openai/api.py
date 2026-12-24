@@ -26,6 +26,9 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.
     ProviderApi,
     ProviderRejection,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.context_overflow import (
+    context_overflow_of,
+)
 from smarter.lib.openai.model_quirks import (
     rejected_parameter,
     rejects_tools_at_reasoning_effort,
@@ -114,12 +117,17 @@ class OpenAIChatCompletionsApi(ProviderApi):
         status_code, message = provider_error_status_and_message(error)
         if not isinstance(error, openai.APIStatusError):
             return ProviderRejection(status_code=status_code, message=message)
+        # OpenAI's error code, e.g. context_length_exceeded, which the servers that copy its api often send too.
+        code = error.code if isinstance(error, openai.APIError) else None
+        overflow = context_overflow_of(status_code, message, code)
         rejection = ProviderRejection(
             status_code=status_code,
             message=message,
             parameter=rejected_parameter(error),
             supported_reasoning_efforts=supported_reasoning_efforts(error),
             rejects_tools_at_reasoning_effort=rejects_tools_at_reasoning_effort(error),
+            exceeds_context_window=overflow is not None,
+            context_window=overflow.context_window if overflow is not None else None,
         )
         return rejection
 

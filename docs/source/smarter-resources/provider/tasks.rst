@@ -15,6 +15,14 @@ Queueing the Tasks
     :undoc-members:
     :show-inheritance:
 
+Learned Context Windows
+-----------------------
+
+.. automodule:: smarter.apps.backoffice.provider.tasks.context_windows
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 Verification
 ------------
 

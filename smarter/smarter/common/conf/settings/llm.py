@@ -85,6 +85,80 @@ class LLMSettings(BaseModel):
         """
         return parse_int_setting("agent_max_depth", v, field_default(cls, "agent_max_depth"), minimum=0)
 
+    llm_max_context_tokens: int = Field(
+        32_000,
+        ge=2_000,
+        description=(
+            "The most tokens of a conversation that one request sends the LLM, unless an LLMClient's manifest sets "
+            "its own. A longer conversation is compacted."
+        ),
+        title="LLM Max Context Tokens",
+    )
+    """
+    The most tokens of a conversation that one request sends the LLM: ``SMARTER_LLM_MAX_CONTEXT_TOKENS``.
+
+    Every request sends the whole conversation again, so each prompt of a long chat costs more than the one before.
+    When a request would pass 80% of this budget (an LLMClient's ``spec.config.compaction.threshold``), the harness
+    compacts the conversation: it clears the results of old tool calls, then has the LLM summarize the older turns,
+    and sends the summary in their place (see
+    :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`). A model whose
+    context window is smaller gets its window instead. An LLMClient's ``spec.config.compaction.maxContextTokens``
+    replaces this budget, up to the model's window. The default, 32,000, sends about as much as the 100,000
+    characters to which Smarter once cut a conversation.
+
+    :type: int
+    :default: 32000
+    :raises SmarterConfigurationError: If the value is not an integer of at least 2000.
+    """
+
+    @before_field_validator("llm_max_context_tokens")
+    def parse_llm_max_context_tokens(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'llm_max_context_tokens' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the llm_max_context_tokens value to validate
+        Returns:
+            int: The validated llm_max_context_tokens.
+        """
+        return parse_int_setting(
+            "llm_max_context_tokens", v, field_default(cls, "llm_max_context_tokens"), minimum=2_000
+        )
+
+    llm_default_context_window: int = Field(
+        128_000,
+        ge=2_000,
+        description=(
+            "The context window, in tokens, of a model whose window Smarter doesn't know: one that its Provider's "
+            "model listing doesn't report, and that hasn't rejected a request for its length."
+        ),
+        title="LLM Default Context Window",
+    )
+    """
+    The context window of a model whose window Smarter doesn't know: ``SMARTER_LLM_DEFAULT_CONTEXT_WINDOW``.
+
+    A model's window is the most tokens that one request and its answer may hold together. Smarter reads it from the
+    Provider's model listing, when the vendor reports it (``ProviderModel.context_window``), and learns it from the
+    first request that the model rejects as too long. Until then, this is the window that the harness assumes. A
+    request that is too long anyway is compacted and sent again.
+
+    :type: int
+    :default: 128000
+    :raises SmarterConfigurationError: If the value is not an integer of at least 2000.
+    """
+
+    @before_field_validator("llm_default_context_window")
+    def parse_llm_default_context_window(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'llm_default_context_window' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the llm_default_context_window value to validate
+        Returns:
+            int: The validated llm_default_context_window.
+        """
+        return parse_int_setting(
+            "llm_default_context_window", v, field_default(cls, "llm_default_context_window"), minimum=2_000
+        )
+
     prompt_history_max_age: int = Field(
         90,
         ge=1,

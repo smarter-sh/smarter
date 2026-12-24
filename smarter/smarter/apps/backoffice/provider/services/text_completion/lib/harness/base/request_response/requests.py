@@ -3,10 +3,11 @@ Build each request that a prompt sends to the LLM.
 
 A prompt sends its first request with the conversation and the tools that the LLM may call
 (:meth:`RequestsMixin.prep_first_request`), and, after each round of tool calls, a second one with their
-results (:meth:`RequestsMixin.prep_second_request`). Each request's messages are the thread without Smarter's
-own messages (:func:`~.messages.provider_messages`), and its system prompt gets what Smarter knows about the visitor:
-their profile and the facts that the LLMClient remembers about them. In sandbox mode, each tool that a request offers
-is also shown to the prompt engineer as a note.
+results (:meth:`RequestsMixin.prep_second_request`). Before each, a long conversation is compacted
+(:meth:`RequestsMixin.compact_context_if_needed`, see :mod:`~.compaction`). Each request's messages are the thread
+without Smarter's own messages (:func:`~.messages.provider_messages`), and its system prompt gets what Smarter knows
+about the visitor: their profile and the facts that the LLMClient remembers about them. In sandbox mode, each tool
+that a request offers is also shown to the prompt engineer as a note.
 """
 
 from typing import Callable, Optional
@@ -16,7 +17,11 @@ from openai.types.chat import ChatCompletionMessageParam
 from smarter.apps.backoffice.prompt.signals import (
     chat_request,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.records import (
+    CompactionTrigger,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
+    MAX_HISTORY_CHARACTERS,
     OPENAI_TOOL_CHOICE,
     should_log,
 )
@@ -135,7 +140,27 @@ class RequestsMixin(ToolkitsMixin):
         facts = self.visitor_memories_summary()
         if facts is not None:
             messages = add_to_system_prompt(messages, facts)
-        return provider_messages(messages)
+        return provider_messages(messages, max_characters=self.history_character_limit())
+
+    def history_character_limit(self) -> int:
+        """
+        Return the most characters of the conversation that a request sends; its oldest turns are cut past them.
+
+        :class:`~.compaction.mixin.CompactionMixin` gives the prompt's own limit, from its model's window and its
+        LLMClient's budget.
+
+        :returns: :data:`~.const.MAX_HISTORY_CHARACTERS`.
+        """
+        return MAX_HISTORY_CHARACTERS
+
+    def compact_context_if_needed(self, trigger: CompactionTrigger = "threshold") -> bool:
+        """
+        Compact a long conversation before a request, which :class:`~.compaction.mixin.CompactionMixin` does.
+
+        :param trigger: Why: before a request, or after the model rejected one as too long.
+        :returns: False: nothing is compacted here.
+        """
+        return False
 
     def visitor_profile_summary(self) -> Optional[str]:
         """
@@ -227,6 +252,8 @@ class RequestsMixin(ToolkitsMixin):
         # ensure that all message history is marked as not new
         if isinstance(self.messages, list):
             self.messages = self.messages_set_is_new(self.messages, is_new=False)
+        # after the history is marked, so that the chat shows the compaction's note as this prompt's.
+        self.compact_context_if_needed()
         tool_choice = OPENAI_TOOL_CHOICE
         self.first_iteration[_InternalKeys.REQUEST_KEY] = {
             _InternalKeys.API_URL: self.base_url,
@@ -343,6 +370,8 @@ class RequestsMixin(ToolkitsMixin):
             raise SmarterValueError(
                 f"{self.formatted_class_name}: second_iteration must be a dictionary, got {type(self.second_iteration)}"
             )
+        # the tools' results may be long, e.g. a web page or a query's rows.
+        self.compact_context_if_needed()
         self.second_iteration[_InternalKeys.REQUEST_KEY] = {
             _InternalKeys.API_URL: self.base_url,
             _InternalKeys.API_KEY: self.mask_string(self.api_key),

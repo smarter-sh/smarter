@@ -61,3 +61,4 @@ See: `Michael Nygard’s ADRs <https://cognitect.com/blog/2011/11/15/documenting
    adr/048-agents
    adr/049-media
    adr/050-toolkits
+   adr/051-compaction

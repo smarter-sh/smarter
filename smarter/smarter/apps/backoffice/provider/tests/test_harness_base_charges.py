@@ -10,6 +10,8 @@ import secrets
 import uuid
 from typing import Optional
 
+from openai.types.completion_usage import CompletionUsage
+
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base import (
     SmarterHarnessBase,
@@ -105,6 +107,16 @@ class TestProviderCharges(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.charges(self.prompt)._create_charge_by_type(locators, "plugin", charge_user=False)
         self.assertEqual(self.charged(), locators)
         self.assertEqual(locators, ["pluginmeta:test", "apiconnection:test"])
+
+    def test_another_model_calls_tokens(self):
+        """A summary's charge is of its own tokens and model, not of the prompt's last response."""
+        usage = CompletionUsage(prompt_tokens=40, completion_tokens=2, total_tokens=42)
+        provider = self.charges(self.prompt)
+        provider._create_charge_by_type(["llmclient:test"], "compaction", usage=usage, model="gpt-small")
+        kwargs = self.account_tasks["create_charge"].delay.call_args.kwargs
+        self.assertEqual(kwargs["total_tokens"], 42)
+        self.assertEqual(kwargs["prompt_tokens"], 40)
+        self.assertEqual(kwargs["model"], "gpt-small")
 
     def test_errors(self):
         """A charge needs resources, tokens and a prompt, and queues nothing without them."""

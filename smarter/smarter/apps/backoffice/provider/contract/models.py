@@ -164,6 +164,11 @@ class ProviderApiModel(AccountApiModel):
     is_flagged: bool
     is_suspended: bool
     max_completion_tokens: int = Field(..., ge=0)
+    context_window: Optional[int] = Field(
+        None,
+        ge=1,
+        description="The most tokens that one request and its answer may hold together, or null when unknown.",
+    )
     temperature: float
     top_p: float
     supports_text_input: bool
