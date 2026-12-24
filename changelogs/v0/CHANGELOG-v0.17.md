@@ -110,10 +110,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Bug Fixes
 
 - color list view toolbar icons, gray out disabled toolbar buttons, and bump React package versions ([ba5d342](https://github.com/smarter-sh/smarter/commit/ba5d342acf1f1b4eb666a89b3ffb9035c7e6d301))
-- fix 13 account and llmclient bugs found while raising the unit test coverage of smarter.apps.account to 91% ([e92adae](https://github.com/smarter-sh/smarter/commit/e92adae594a3942f1e8544c347cf8c284776f8da))
+- fix 13 account and llmclient bugs found while raising the unit test coverage of smarter.apps.core.account to 91% ([e92adae](https://github.com/smarter-sh/smarter/commit/e92adae594a3942f1e8544c347cf8c284776f8da))
 - fix 23 bugs found while raising the unit test coverage of smarter.common and smarter.lib to 90% ([da46f38](https://github.com/smarter-sh/smarter/commit/da46f38a96c62ae7e491e95115ed7a41fc95302f))
 - fix 5 connection and plugin bugs, and add unit tests that raise the coverage of smarter.apps from 85% to 89.8% ([6240434](https://github.com/smarter-sh/smarter/commit/6240434a1651c51b6fb2d3d3df996c3cb01549e5))
-- fix 9 api and cli bugs found while raising the unit test coverage of smarter.apps.api to 93% ([d118c6b](https://github.com/smarter-sh/smarter/commit/d118c6bd6f8c3da42a05669a214faadbfc8c3bf7))
+- fix 9 api and cli bugs found while raising the unit test coverage of smarter.apps.backoffice.api to 93% ([d118c6b](https://github.com/smarter-sh/smarter/commit/d118c6bd6f8c3da42a05669a214faadbfc8c3bf7))
 - **plugin:** fix plugin updates through the api and boolean function parameters, remove the unused plugin api urls, and raise the plugin app's test coverage ([f34214e](https://github.com/smarter-sh/smarter/commit/f34214eab7b18b1548556fc14ae81021aad0765f))
 
 ## [0.17.1](https://github.com/smarter-sh/smarter/compare/v0.17.0...v0.17.1) (2026-10-04)
@@ -131,10 +131,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Bug Fixes
 
 - color list view toolbar icons, gray out disabled toolbar buttons, and bump React package versions ([ba5d342](https://github.com/smarter-sh/smarter/commit/ba5d342acf1f1b4eb666a89b3ffb9035c7e6d301))
-- fix 13 account and llmclient bugs found while raising the unit test coverage of smarter.apps.account to 91% ([e92adae](https://github.com/smarter-sh/smarter/commit/e92adae594a3942f1e8544c347cf8c284776f8da))
+- fix 13 account and llmclient bugs found while raising the unit test coverage of smarter.apps.core.account to 91% ([e92adae](https://github.com/smarter-sh/smarter/commit/e92adae594a3942f1e8544c347cf8c284776f8da))
 - fix 23 bugs found while raising the unit test coverage of smarter.common and smarter.lib to 90% ([da46f38](https://github.com/smarter-sh/smarter/commit/da46f38a96c62ae7e491e95115ed7a41fc95302f))
 - fix 5 connection and plugin bugs, and add unit tests that raise the coverage of smarter.apps from 85% to 89.8% ([6240434](https://github.com/smarter-sh/smarter/commit/6240434a1651c51b6fb2d3d3df996c3cb01549e5))
-- fix 9 api and cli bugs found while raising the unit test coverage of smarter.apps.api to 93% ([d118c6b](https://github.com/smarter-sh/smarter/commit/d118c6bd6f8c3da42a05669a214faadbfc8c3bf7))
+- fix 9 api and cli bugs found while raising the unit test coverage of smarter.apps.backoffice.api to 93% ([d118c6b](https://github.com/smarter-sh/smarter/commit/d118c6bd6f8c3da42a05669a214faadbfc8c3bf7))
 - **plugin:** fix plugin updates through the api and boolean function parameters, remove the unused plugin api urls, and raise the plugin app's test coverage ([f34214e](https://github.com/smarter-sh/smarter/commit/f34214eab7b18b1548556fc14ae81021aad0765f))
 
 ## [0.17.0-alpha.6](https://github.com/smarter-sh/smarter/compare/v0.17.0-alpha.5...v0.17.0-alpha.6) (2026-10-04)
@@ -153,13 +153,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Bug Fixes
 
-- fix 9 api and cli bugs found while raising the unit test coverage of smarter.apps.api to 93% ([d118c6b](https://github.com/smarter-sh/smarter/commit/d118c6bd6f8c3da42a05669a214faadbfc8c3bf7))
+- fix 9 api and cli bugs found while raising the unit test coverage of smarter.apps.backoffice.api to 93% ([d118c6b](https://github.com/smarter-sh/smarter/commit/d118c6bd6f8c3da42a05669a214faadbfc8c3bf7))
 
 ## [0.17.0-alpha.3](https://github.com/smarter-sh/smarter/compare/v0.17.0-alpha.2...v0.17.0-alpha.3) (2026-10-03)
 
 ### Bug Fixes
 
-- fix 13 account and llmclient bugs found while raising the unit test coverage of smarter.apps.account to 91% ([e92adae](https://github.com/smarter-sh/smarter/commit/e92adae594a3942f1e8544c347cf8c284776f8da))
+- fix 13 account and llmclient bugs found while raising the unit test coverage of smarter.apps.core.account to 91% ([e92adae](https://github.com/smarter-sh/smarter/commit/e92adae594a3942f1e8544c347cf8c284776f8da))
 
 ## [0.17.0-alpha.2](https://github.com/smarter-sh/smarter/compare/v0.17.0-alpha.1...v0.17.0-alpha.2) (2026-10-03)
 

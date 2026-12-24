@@ -1,7 +1,7 @@
 Pod Logs
 ========
 
-.. automodule:: smarter.apps.mcpserver.services.logs
+.. automodule:: smarter.apps.backoffice.mcpserver.services.logs
     :members:
     :undoc-members:
     :show-inheritance:

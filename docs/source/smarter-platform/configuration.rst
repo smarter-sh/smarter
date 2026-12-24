@@ -159,12 +159,16 @@ students see only the resources that it teaches. Every flag defaults to true.
 
    * - Environment variable
      - Resource kinds
+   * - ``SMARTER_APP_CATALOG_ENABLE``
+     - Catalog
    * - ``SMARTER_APP_CONNECTION_ENABLE``
      - ApiConnection, SqlConnection
    * - ``SMARTER_APP_CUSTOMDOMAIN_ENABLE``
      - CustomDomain
    * - ``SMARTER_APP_GUARDRAIL_ENABLE``
      - Guardrail
+   * - ``SMARTER_APP_INTERVIEW_ENABLE``
+     - Interview
    * - ``SMARTER_APP_LLMCLIENT_ENABLE``
      - LLMClient
    * - ``SMARTER_APP_LLMHOST_ENABLE``
@@ -203,7 +207,7 @@ Resources that refer to each other need their types on together: an LLMClient's 
 about each such reference to a type that is off (``smarter.W003``), from the models' relations, and
 ``manage.py check --database default`` about a type that is off and still has rows in the database
 (``smarter.W004``), which nothing can read or delete through Smarter until it is on again. See
-:mod:`smarter.lib.manifest.sam_apps` and :mod:`smarter.lib.manifest.checks`.
+:mod:`smarter.apps.core.platform.sam.apps` and :mod:`smarter.apps.core.platform.sam.checks`.
 
 4. Asynchronous Task Queue Configuration
 ----------------------------------------

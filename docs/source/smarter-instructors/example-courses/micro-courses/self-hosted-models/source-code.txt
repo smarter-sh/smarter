@@ -27,11 +27,11 @@ Models and Compute
      - Pydantic models for every section of an LLMHost: ``model`` (source, repository, pinned
        revision, quantization, capabilities), ``engine``, ``compute``, ``resources``, ``storage``,
        ``network``, ``scaling`` and ``healthCheck``.
-     - `llmhost/manifest/models/llmhost/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/manifest/models/llmhost/spec.py>`__
+     - `llmhost/manifest/models/llmhost/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/manifest/models/llmhost/spec.py>`__
    * - Finding a model
      - Discovery from the built-in catalog, the LLMHosts that the Smarter admin applied from
        example-manifests, or the Hugging Face Hub, which sizes the pods and drafts a manifest.
-     - `llmhost/services/discovery.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/discovery.py>`__
+     - `llmhost/services/discovery.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/discovery.py>`__
 
 Serving
 ~~~~~~~
@@ -46,24 +46,24 @@ Serving
    * - Seven inference engines
      - vLLM, Hugging Face TGI, SGLang, llama.cpp, Ollama, Hugging Face TEI for embeddings, and a
        custom engine, each turning the manifest into the right command, arguments and port.
-     - `llmhost/services/engines.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/engines.py>`__
+     - `llmhost/services/engines.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/engines.py>`__
    * - Kubernetes resources
      - A volume for the weights, a Secret, a Deployment of the inference server, a Service and an
        optional Ingress, rendered by a pure function so that they can be previewed and tested.
-     - `llmhost/services/renderer.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/renderer.py>`__
+     - `llmhost/services/renderer.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/renderer.py>`__
    * - Nodes on demand
      - An EKS managed node group per compute profile, created at zero nodes, scaled up when a
        model needs a node, and scaled down by terminating a chosen idle node.
-     - `llmhost/services/nodegroups.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/nodegroups.py>`__
+     - `llmhost/services/nodegroups.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/nodegroups.py>`__
    * - The lifecycle
      - ``provisioning`` while a node joins, then ``pending``, ``downloading`` the weights,
        ``deploying``, and ``active``, or ``degraded``, ``inactive`` or ``error``.
-     - `llmhost/manifest/enum.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/manifest/enum.py>`__
+     - `llmhost/manifest/enum.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/manifest/enum.py>`__
        (``SAMLLMHostStatusEnum``)
    * - Health, status and cost
      - Kubernetes' view of the pods mapped to a status, health probes of the engine's endpoint,
        and a report of status, GPUs and cost.
-     - `llmhost/services/observability.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/observability.py>`__
+     - `llmhost/services/observability.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/observability.py>`__
 
 Using and Paying for a Model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -79,7 +79,7 @@ Using and Paying for a Model
      - A self-hosted endpoint, with its API key Secret, is registered as a Provider, and any
        LLMClient can then use it in place of a commercial model.
        :doc:`/smarter-resources/smarter-provider`.
-     - `apps/provider/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider>`__,
+     - `apps/backoffice/provider/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider>`__,
        `llmclient-simple.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-simple.yaml>`__
    * - Hourly charges
      - Celery Beat charges each compute profile's ready nodes every hour, at its price.

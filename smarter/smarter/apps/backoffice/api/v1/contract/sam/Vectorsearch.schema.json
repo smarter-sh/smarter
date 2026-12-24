@@ -1,0 +1,345 @@
+{
+  "$defs": {
+    "SAMDependency": {
+      "description": "A resource that depends on the resource that a manifest describes.",
+      "properties": {
+        "kind": {
+          "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "name[String]: The name of the resource that depends on this resource. Read only.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "title": "SAMDependency",
+      "type": "object"
+    },
+    "SAMVectorsearchMetadata": {
+      "description": "Smarter API Vectorsearch Manifest - Metadata class.",
+      "properties": {
+        "annotations": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system. A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.",
+          "examples": [
+            {
+              "acme.com/crm-account-id": "A-10042",
+              "smarter.sh/llmclient/use-case": "customer support"
+            }
+          ],
+          "title": "Annotations"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+          "title": "Description"
+        },
+        "name": {
+          "description": "The camelCase name of the manifest resource",
+          "title": "Name",
+          "type": "string"
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+          "title": "Tags"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The semantic version of the manifest. Example: 0.1.0",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "version"
+      ],
+      "title": "SAMVectorsearchMetadata",
+      "type": "object"
+    },
+    "SAMVectorsearchSpec": {
+      "description": "Smarter API Vectorsearch Manifest Vectorsearch.spec.",
+      "properties": {
+        "config": {
+          "$ref": "#/$defs/SAMVectorsearchSpecConfig",
+          "description": "Vectorsearch.spec.config[object]. The configuration for the Vectorsearch."
+        },
+        "sharing": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "shared"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+          "title": "Sharing"
+        }
+      },
+      "required": [
+        "config"
+      ],
+      "title": "SAMVectorsearchSpec",
+      "type": "object"
+    },
+    "SAMVectorsearchSpecConfig": {
+      "description": "Smarter API Vectorsearch Manifest Vectorsearch.spec.config.",
+      "properties": {
+        "auth_secret_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional name of the Secret used to authenticate against the Vectorstore, if required.",
+          "title": "Auth Secret Name"
+        },
+        "fetch_k": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number of candidate documents to fetch before MMR re-ranking. Only valid when search_type='mmr'.",
+          "title": "Fetch K"
+        },
+        "is_enabled": {
+          "default": true,
+          "description": "Whether this Vectorsearch is active and eligible to be queried.",
+          "title": "Is Enabled",
+          "type": "boolean"
+        },
+        "k": {
+          "default": 4,
+          "description": "Number of top results to return from the search.",
+          "exclusiveMinimum": 0,
+          "title": "K",
+          "type": "integer"
+        },
+        "lambda_mult": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Diversity vs. relevance trade-off for MMR (0.0=max diversity, 1.0=max relevance). Only valid when search_type='mmr'.",
+          "title": "Lambda Mult"
+        },
+        "metadata_filter": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional metadata filter applied to the Vectorstore query, e.g. {'source': 'faq'}.",
+          "title": "Metadata Filter"
+        },
+        "score_threshold": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum relevance score a result must meet to be included. Only valid when search_type='similarity_score_threshold'.",
+          "title": "Score Threshold"
+        },
+        "search_type": {
+          "$ref": "#/$defs/VectorsearchSearchType",
+          "default": "similarity",
+          "description": "The retrieval strategy to use when querying the Vectorstore."
+        },
+        "vectorstore_name": {
+          "description": "The name of the locally-hosted Vectorstore this search queries against.",
+          "title": "Vectorstore Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "vectorstore_name"
+      ],
+      "title": "SAMVectorsearchSpecConfig",
+      "type": "object"
+    },
+    "SAMVectorsearchStatus": {
+      "description": "Smarter API Vectorsearch Manifest - Status class.",
+      "properties": {
+        "accountNumber": {
+          "description": "Vectorsearch.status.account_number: The account owner of this Vectorsearch. Read only.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "created": {
+          "description": "The date in which this resource was created. Read only.",
+          "format": "date-time",
+          "title": "Created",
+          "type": "string"
+        },
+        "dependencies": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SAMDependency"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+          "title": "Dependencies"
+        },
+        "modified": {
+          "description": "The date in which this resource was most recently changed. Read only.",
+          "format": "date-time",
+          "title": "Modified",
+          "type": "string"
+        },
+        "recordLocator": {
+          "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+          "title": "Recordlocator",
+          "type": "string"
+        },
+        "username": {
+          "description": "Vectorsearch.status.username: The Smarter user who created this Vectorsearch. Read only.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recordLocator",
+        "created",
+        "modified",
+        "accountNumber",
+        "username"
+      ],
+      "title": "SAMVectorsearchStatus",
+      "type": "object"
+    },
+    "VectorsearchSearchType": {
+      "description": "Supported retrieval strategies for a Vectorsearch query.",
+      "enum": [
+        "similarity",
+        "similarity_score_threshold",
+        "mmr"
+      ],
+      "title": "VectorsearchSearchType",
+      "type": "string"
+    }
+  },
+  "description": "Smarter API Manifest - Vectorsearch.",
+  "properties": {
+    "apiVersion": {
+      "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "description": "kind[String]: Required. The kind of resource described by the manifest.",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/SAMVectorsearchMetadata",
+      "description": "Vectorsearch.metadata[obj]: Required, the Vectorsearch metadata."
+    },
+    "spec": {
+      "$ref": "#/$defs/SAMVectorsearchSpec",
+      "description": "Vectorsearch.spec[obj]: Required, the Vectorsearch specification."
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SAMVectorsearchStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Vectorsearch.status[obj]: Optional, Read-only. Stateful status information about the Vectorsearch."
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "SAMVectorsearch",
+  "type": "object"
+}

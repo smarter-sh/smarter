@@ -1,7 +1,7 @@
 Vectorstore Execution
 =====================
 
-.. automodule:: smarter.apps.vectorstore.execution
+.. automodule:: smarter.apps.backoffice.vectorstore.execution
     :members:
     :undoc-members:
     :show-inheritance:

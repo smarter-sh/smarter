@@ -1,27 +1,27 @@
 Skill Plugin Model
 ========================
 
-.. automodule:: smarter.apps.llmtool.manifest.models.skill_plugin.const
+.. automodule:: smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.const
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmtool.manifest.models.skill_plugin.document
+.. automodule:: smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.document
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmtool.manifest.models.skill_plugin.source
+.. automodule:: smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.source
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmtool.manifest.models.skill_plugin.spec
+.. automodule:: smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.spec
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.llmtool.manifest.models.skill_plugin.model
+.. automodule:: smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.model
     :members:
     :undoc-members:
     :show-inheritance:

@@ -15,7 +15,7 @@ The policy is in the Sphinx docs. Read them once, then follow this skill's idiom
 
 Every message starts with a formatted (colored) dot-notated path to the code
 that logged it, which reads like a stack trace:
-`smarter.apps.llmtool.models.plugin_data_api.PluginDataApi.execute_request() API request failed: ...`.
+`smarter.apps.backoffice.llmtool.models.plugin_data_api.PluginDataApi.execute_request() API request failed: ...`.
 `WaffleSwitchedLoggerWrapper` writes it: each of its logging methods reads the
 caller's frame (`smarter.lib.logging.utils.caller_name()`) and puts the name in
 front of the message. So a call site writes only its own text:

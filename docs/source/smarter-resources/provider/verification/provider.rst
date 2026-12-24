@@ -1,7 +1,7 @@
 Provider
 ========
 
-.. automodule:: smarter.apps.provider.verification.provider
+.. automodule:: smarter.apps.backoffice.provider.verification.provider
     :members:
     :undoc-members:
     :show-inheritance:

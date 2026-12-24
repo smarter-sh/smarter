@@ -1,7 +1,7 @@
 LLMClientMCPClients Model
 =============================
 
-.. autoclass:: smarter.apps.llmclient.models.LLMClientMCPClients
+.. autoclass:: smarter.apps.frontoffice.llmclient.models.LLMClientMCPClients
    :members:
    :undoc-members:
    :show-inheritance:

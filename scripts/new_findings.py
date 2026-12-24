@@ -1,15 +1,13 @@
 """Compare a linter's findings in the working tree with those at a base commit.
 
-Smarter has a backlog of pyright errors and of functions that are too complex, so a hook that
-checked whole files would fail on findings that nobody's change made. The ratchet hooks run their
-tool twice, on the changed files as they are in the working tree and as they were at a base commit
+Smarter has a backlog of pyright errors, so a hook that checked whole files would fail on findings
+that nobody's change made. The ratchet hook runs its tool twice, on the changed files as they are in the working tree and as they were at a base commit
 (default HEAD), and fail only on what the change adds. This module holds the git side that they
-share: which files changed, which of them the base has, and exporting the base's files into a
-temporary folder with ``git archive``. Each hook matches its own findings without their lines,
-because a change moves lines:
-
-- ``pyright_new_errors.py``: an error by its file, rule and message.
-- ``complexity_new_violations.py``: a function by its file and qualified name.
+share: which files changed, where each of them was at the base, and exporting the base's files into
+a temporary folder with ``git archive``. A file that a change moved is compared with the file it was
+moved from, so that moving code to another folder doesn't make its old findings look new. The hook
+matches its findings without their lines, because a change moves lines: ``pyright_new_errors.py``
+matches an error by its file, rule and message.
 
 It uses only the standard library.
 """
@@ -58,25 +56,59 @@ def changed_files(base: str, source_root: str = "") -> list[str]:
     return files
 
 
-def files_at_base(base: str, files: list[str]) -> list[str]:
+def renamed_files(base: str) -> dict[str, str]:
     """
-    The files that exist at the base.
+    The files that the change moved, as git's rename detection finds them.
 
-    A new file has nothing to compare with.
+    ``git diff -M --name-status --diff-filter=R <base>`` prints one line per moved file, its fields
+    separated by tabs: ``R<similarity>``, the path at the base, and the path in the working tree,
+    e.g. ``R097  smarter/smarter/lib/drf/models.py  smarter/smarter/apps/core/drf/models.py``. Git sees a
+    move only once the new file is tracked, so a move is found when its files are staged, as they
+    are when pre-commit runs.
 
-    :param base: The commit to look in.
-    :param files: The paths to look for, relative to the repository's root.
-    :returns: Those that the base has, in the same order.
+    ``-l0`` lifts git's rename limit, ``diff.renameLimit``. Above it, git skips the inexact pairings, so
+    a moved file whose imports the move also changed would be reported as new, with every finding in it.
+    A reorganization of the apps moved about 3,000 such files at once.
+
+    :param base: The commit to compare with.
+    :returns: The path at the base of each moved file, by its path in the working tree.
     """
     git = git_executable()
-    existing = []
+    diff = subprocess.run(  # nosec B603: fixed arguments
+        [git, "diff", "-M", "-l0", "--name-status", "--diff-filter=R", base], capture_output=True, text=True, check=True
+    )
+    renamed = {}
+    for line in diff.stdout.splitlines():
+        fields = line.split("\t")
+        if len(fields) != 3:
+            continue
+        old_path = fields[1]
+        new_path = fields[2]
+        renamed[new_path] = old_path
+    return renamed
+
+
+def base_paths(base: str, files: list[str]) -> dict[str, str]:
+    """
+    Where each file was at the base: at the same path, or, for a file that the change moved, where it was moved from.
+
+    A new file has nothing to compare with, and is left out.
+
+    :param base: The commit to look in.
+    :param files: The paths in the working tree, relative to the repository's root.
+    :returns: The path at the base of each file that the base has, by its path in the working tree.
+    """
+    git = git_executable()
+    renamed = renamed_files(base)
+    found = {}
     for path in files:
+        path_at_base = renamed.get(path, path)
         result = subprocess.run(  # nosec B603: fixed arguments
-            [git, "cat-file", "-e", f"{base}:{path}"], capture_output=True, check=False
+            [git, "cat-file", "-e", f"{base}:{path_at_base}"], capture_output=True, check=False
         )
         if result.returncode == 0:
-            existing.append(path)
-    return existing
+            found[path] = path_at_base
+    return found
 
 
 def export_base(base: str, paths: list[str], destination: Path) -> None:

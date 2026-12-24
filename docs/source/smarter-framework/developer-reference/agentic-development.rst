@@ -105,7 +105,7 @@ the most positive impact.
   several rounds of guessing. A great deal of effort has gone into what Smarter
   logs, and exactly what information is included in each log message.
   For example, each log entry begins with the dotted path of the code that wrote it,
-  such as ``smarter.apps.account.models.account.Account.get_cached_object()``.
+  such as ``smarter.apps.core.account.models.account.Account.get_cached_object()``.
   Moreover, logging is controlled by :doc:`waffle switches </adr/022-feature-flags>`
   and curated for development, so that an agent has the information it needs
   in order to accurately follow a thread of execution. See :doc:`lib/logging`.

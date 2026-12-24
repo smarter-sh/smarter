@@ -6,9 +6,9 @@ study. Smarter assumes that a model will eventually try to do something it shoul
 with deterministic controls rather than instructions: `guardrails
 <https://github.com/smarter-sh/example-manifests/tree/main/smarter/guardrails>`__
 on both the prompt and the reply, a single `hardened function
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/safe_http.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__
 for every outbound request to a user-supplied URL, credentials kept in encrypted `Secrets
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/models.py>`__ that the
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__ that the
 model never sees, and parameterized queries and tool allow lists for least privilege. Every defense
 is in code that students can read and test. There are six 30-minute recorded lectures and a
 90-minute live session each week. Week 1 covers attacks on AI applications and their defenses, and
@@ -95,7 +95,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 5 (30 min)
      - **SSRF and outbound requests.** Metadata addresses, DNS rebinding, and
-       ``smarter/smarter/apps/llmtool/plugin/safe_http.py``. Pre-reading for Assignment 2:
+       ``smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py``. Pre-reading for Assignment 2:
        "URLs a model chooses" in `the guardrails case study
        <https://smarter.sh/case-studies/guardrails>`__.
    * - 2

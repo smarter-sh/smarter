@@ -19,8 +19,9 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
 
-from smarter.common.helpers.processes import is_first_worker
 from smarter.lib import logging
+
+from .processes import is_first_worker
 
 logger = logging.getSmarterLogger(__name__)
 

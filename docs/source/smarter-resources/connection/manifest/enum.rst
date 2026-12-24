@@ -1,7 +1,7 @@
 Enumeration Classes
 ========================
 
-.. automodule:: smarter.apps.connection.manifest.enum
+.. automodule:: smarter.apps.backoffice.connection.manifest.enum
     :members:
     :undoc-members:
     :show-inheritance:

@@ -1,7 +1,7 @@
 Receivers
 =========
 
-.. automodule:: smarter.apps.secret.receivers
+.. automodule:: smarter.apps.core.secret.receivers
     :members:
     :undoc-members:
     :show-inheritance:

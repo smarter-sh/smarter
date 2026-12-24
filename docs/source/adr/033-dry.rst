@@ -15,9 +15,9 @@ old everywhere else.
 
 Most of the codebase already avoids this with shared base classes and helpers, for example:
 
-- :class:`smarter.lib.manifest.broker.abstract_broker_class.AbstractBroker` for every kind's broker
+- :class:`smarter.apps.core.manifest.broker.abstract_broker_class.AbstractBroker` for every kind's broker
   (:doc:`ADR-024 <024-broker-model>`);
-- ``MetaDataWithOwnershipModel`` in ``smarter.apps.account.models`` for every resource that has an
+- ``MetaDataWithOwnershipModel`` in ``smarter.apps.core.account.models`` for every resource that has an
   owner;
 - ``SmarterTestBase`` and ``ResourceViewsTestMixin`` in ``smarter.lib.unittest`` for test setup
   (:doc:`ADR-013 <013-testing>`);

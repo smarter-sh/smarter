@@ -24,30 +24,30 @@ Beyond the twelve factors, students find:
 
 - **Classic patterns.** Django's Model-View-Template, its version of Model-View-Controller, in
   every resource family: a `model
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/models.py>`__,
-  `URL patterns <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/urls.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__,
+  `URL patterns <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/urls.py>`__,
   views and `templates <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/templates>`__,
   with MVC split between Django and a React app on the web console's pages. Underneath runs a
   descendant of the LAMP stack: Linux, MariaDB and Python, with uvicorn in Apache's place.
 - **Ports and adapters.** All DNS, certificate, Kubernetes and email work goes through one
   `infrastructure facade
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/services/__init__.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/services/__init__.py>`__,
   with an AWS provider in production and an `in-memory provider
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
   in tests.
 - **Extensibility.** A :doc:`broker model </smarter-framework/smarter-broker-model>` with a
   `registry of resource kinds
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/cli/brokers.py>`__,
-  a `PluginBase <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/base.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/sam/registry.py>`__,
+  a `PluginBase <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__
   class for new plugin types, :doc:`Extensions </smarter-framework/extensibility>`: Python
   packages of tools that an administrator installs at run time, each version loaded beside the
   last by a `loader
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/loader.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/loader.py>`__,
   and :doc:`new LLM providers added by manifest </smarter-platform/system-administration/llm-providers-and-extensions/adding-an-llm-provider>`, not
   code.
 - **Explicit data models.** Django models for what is stored, Pydantic models for what crosses a
   boundary, and an `ownership base class
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/metadata_with_ownership.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
   that makes every resource belong to an account.
 - **Infrastructure as code.** Terraform and Terragrunt in
   `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__, a Helm chart
@@ -59,7 +59,7 @@ Beyond the twelve factors, students find:
   encrypted at rest, `network policies
   <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__
   between pods, outbound plugin calls that `refuse private addresses
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/safe_http.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__,
   and the model itself treated as untrusted, with :doc:`guardrails
   </smarter-resources/smarter-guardrail>` on its input and output.
 
@@ -86,7 +86,7 @@ architecture evolves, including when coding agents write much of the code.
 - `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__ and
   `helm/charts/smarter/templates/ <https://github.com/smarter-sh/smarter/tree/main/helm/charts/smarter/templates>`__,
   the same containers locally and on Kubernetes.
-- `smarter/smarter/apps/infrastructure/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/infrastructure>`__,
+- `smarter/smarter/apps/core/infrastructure/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/infrastructure>`__,
   the ports-and-adapters service layer.
 
 Each course plan lists every file that it uses, factor by factor and principle by principle, under

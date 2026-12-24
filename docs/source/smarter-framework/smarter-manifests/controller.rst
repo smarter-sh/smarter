@@ -1,7 +1,7 @@
 SAM AbstractController Class
 ==============================
 
-.. autoclass:: smarter.lib.manifest.controller.AbstractController
+.. autoclass:: smarter.apps.core.manifest.controller.AbstractController
    :members:
    :undoc-members:
    :show-inheritance:

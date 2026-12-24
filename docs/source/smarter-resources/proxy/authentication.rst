@@ -1,7 +1,7 @@
 Authentication
 ==============
 
-.. automodule:: smarter.apps.proxy.authentication
+.. automodule:: smarter.apps.backoffice.proxy.authentication
     :members:
     :undoc-members:
     :show-inheritance:

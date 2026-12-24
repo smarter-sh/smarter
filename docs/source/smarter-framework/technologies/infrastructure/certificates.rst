@@ -1,7 +1,7 @@
 Certificate Service
 ===================
 
-.. automodule:: smarter.apps.infrastructure.services.certificates
+.. automodule:: smarter.apps.core.infrastructure.services.certificates
     :members:
     :undoc-members:
     :show-inheritance:

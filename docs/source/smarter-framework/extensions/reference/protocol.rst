@@ -1,7 +1,7 @@
 Tool Protocol
 =============
 
-.. automodule:: smarter.apps.llmtool.extension.protocol
+.. automodule:: smarter.apps.backoffice.llmtool.extension.protocol
     :members:
     :undoc-members:
     :show-inheritance:

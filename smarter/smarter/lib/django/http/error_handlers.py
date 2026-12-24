@@ -7,7 +7,7 @@ Under ASGI, Django renders the response to an exception raised by a view or a mi
 loop's default executor, outside the request cycle. With ``DEBUG`` off, the page renders a
 template whose context processors query the database, so it opens a connection in that thread,
 which nothing closes. Chat prompts run in the same executor
-(:func:`smarter.apps.prompt.progress.prompt_event_stream`), so the first prompt to land in the
+(:func:`smarter.apps.backoffice.prompt.progress.stream.prompt_event_stream`), so the first prompt to land in the
 thread hours later reused the idle connection, which MariaDB had closed after its
 ``wait_timeout``, and failed with ``(2006, "MySQL server has gone away")``. Bots requesting
 ``/favicon.ico``, ``/robots.txt`` or ``/.env`` left one such connection in every app process.

@@ -57,7 +57,7 @@ console's session, ``GET /api/web/session/``, under ``onboarding``, so that a
 hint needs no request of its own before it shows. ``onboardingContext()``, in the
 console's ``src/lib/welcome.ts``, turns it into the package's
 ``OnboardingContext``, with the url of the onboarding seen api,
-``POST /api/web/dashboard/onboarding/seen/``, and the console passes it as a prop
+``POST /api/web/console/onboarding/seen/``, and the console passes it as a prop
 to the welcome dialog, the resource lists and the workbench. The rings and notes use the welcome dialog's
 orange accent and its warm gradient, with a Keen icon badge, an arrow that
 points at the element, and, in a tour, a progress bar. They follow the light
@@ -71,7 +71,7 @@ the page's React app while ``shouldShow()`` is true.
 API
 ---
 
-.. automodule:: smarter.apps.dashboard.views.views.api.onboarding
+.. automodule:: smarter.apps.backoffice.console.dashboard.views.onboarding
    :members:
    :show-inheritance:
    :no-index:
@@ -79,6 +79,6 @@ API
 Model
 -----
 
-.. autoclass:: smarter.apps.dashboard.models.OnboardingHint
+.. autoclass:: smarter.apps.backoffice.console.models.OnboardingHint
    :members:
    :no-index:

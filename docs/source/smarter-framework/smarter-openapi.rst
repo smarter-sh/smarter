@@ -36,9 +36,9 @@ Where to Find It
    * - ``https://<your platform>/api/v1/openapi.json``
      - The document itself, to generate clients from. Its first server is the platform's own
        ``/api/v1``. ``/docs/openapi.json``, its earlier address, redirects here.
-   * - `openapi.json <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/contract/openapi.json>`__
+   * - `openapi.json <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/api/v1/contract/openapi.json>`__
      - The committed document, in the platform's repository, at any commit or release tag.
-   * - `sam/<Kind>.schema.json <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/api/v1/contract/sam>`__
+   * - `sam/<Kind>.schema.json <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/api/v1/contract/sam>`__
      - The JSON Schema of each SAM kind, which the cli api also returns at
        ``/api/v1/cli/json-schema/<Kind>/``, and the kind's example manifest,
        ``sam/<Kind>.example.json``.
@@ -107,7 +107,7 @@ or from a running platform. For example, the TypeScript types of the whole api:
 
 .. code-block:: console
 
-   npx openapi-typescript smarter/smarter/apps/api/v1/contract/openapi.json -o smarter.d.ts
+   npx openapi-typescript smarter/smarter/apps/backoffice/api/v1/contract/openapi.json -o smarter.d.ts
    npx openapi-typescript https://platform.example.com/api/v1/openapi.json -o smarter.d.ts
 
 The Python SDK copies the contract from a checkout of the platform, at a commit or a release tag
@@ -132,7 +132,7 @@ schemas directly, or use a generator that supports 3.1.
 Changing the Contract
 ---------------------
 
-The contract is code, in :mod:`smarter.apps.api.v1.contract`. If you work on the platform, and you
+The contract is code, in :mod:`smarter.apps.backoffice.api.v1.contract`. If you work on the platform, and you
 change a SAM model, a response, or a route that the document covers, run ``make api-contract`` and
 commit the regenerated files. :doc:`The API Contract <smarter-api/api-contract>` explains what
 generates each file, and the tests that keep it current.

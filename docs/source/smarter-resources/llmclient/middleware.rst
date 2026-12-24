@@ -1,4 +1,4 @@
 Middleware
 ===================================
 
-See :py:class:`smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware`
+See :py:class:`smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`

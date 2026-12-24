@@ -7,7 +7,6 @@ from typing import Any, Optional, Union, overload
 from pydantic import AliasChoices, BaseModel, SecretStr
 from pydantic.fields import FieldInfo
 
-from smarter.common.conf.const import DEFAULT_MISSING_VALUE
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.utils.utils import (
     ENVIRONMENT_VARIABLE_PREFIX,
@@ -15,6 +14,8 @@ from smarter.common.utils.utils import (
 )
 from smarter.lib import json, logging
 from smarter.lib.typing import SmarterDictType
+
+from .const import DEFAULT_MISSING_VALUE
 
 logger = logging.getSmarterLogger(__name__)
 VERBOSE_CONSOLE_OUTPUT = bool_environment_variable("SMARTER_PLATFORM_SETTINGS_OUTPUT", False)

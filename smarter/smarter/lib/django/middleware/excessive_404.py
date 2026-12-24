@@ -54,7 +54,7 @@ The middleware uses the following default limits:
 These values may be overridden at the class level if needed.
 
 Caching
-=======
+========
 
 Throttle counters are stored using the application's configured cache
 backend.
@@ -67,7 +67,7 @@ Each client is tracked independently using cache keys in the format:
    rejected_host_throttle:<client_ip>
 
 The second counts the requests for a host that Smarter doesn't serve, which
-:class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware`
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`
 rejects before this middleware runs: see
 :meth:`SmarterBlockExcessive404Middleware.throttle_rejected_request`. The two
 are separate, so that a scanner of unknown hosts never blocks the ordinary
@@ -101,7 +101,7 @@ Middleware activation is controlled using Django Waffle:
 When disabled, the middleware becomes a transparent pass-through.
 
 Logging
-=======
+========
 
 The middleware emits structured logs for:
 
@@ -117,7 +117,7 @@ A client's IP address is personal data: the messages name the request's path
 and the client's count of 404s, never its address.
 
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/
@@ -166,11 +166,10 @@ from smarter.common.utils import is_authenticated_request
 from smarter.lib import logging
 from smarter.lib.cache.exceptions import CACHE_EXCEPTIONS
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -229,7 +228,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         :param request: The incoming request.
         :returns: The response, or a ``403`` when the client has exceeded the throttle limit.
         """
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
             return await super().__acall__(request)
 
         response = await super().__acall__(request)
@@ -268,7 +267,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         :returns: The response, or a 403 response when the client has exceeded the throttle limit.
         """
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
             return response
 
         return self._process_response(request, response)
@@ -310,7 +309,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         """
         Count a request for a host that Smarter doesn't serve, and answer it with a ``403`` after ``THROTTLE_LIMIT``.
 
-        :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` comes before this middleware,
+        :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` comes before this middleware,
         and rejects such a request with a 400, whatever its path. A real user almost never sends one, so every one
         counts (issue #1311), in a counter of its own: only the client's requests for hosts that Smarter doesn't
         serve are blocked, never the ordinary requests of the users who share its address (issue #1280).
@@ -318,7 +317,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         :param request: The request that the caller rejected.
         :returns: The ``403`` if the client has exceeded the throttle limit, otherwise None.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
             return None
 
         if self.deserves_amnesty(request.path):

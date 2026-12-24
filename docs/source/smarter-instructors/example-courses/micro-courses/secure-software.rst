@@ -13,10 +13,10 @@ students can read, test and try to break:
   `guardrails <https://github.com/smarter-sh/example-manifests/tree/main/smarter/guardrails>`__
   catch prompt injection by keyword and by LLM judge, jailbreaks and code injection on the way in,
   and leaked secrets, personal data and script injection on the way out, with deterministic
-  `detectors <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/services/strategies/detectors.py>`__
+  `detectors <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/strategies/detectors.py>`__
   for credit cards, social security numbers, AWS keys, private keys and JWTs.
 - **One hardened function for outbound requests.**
-  `safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/safe_http.py>`__
+  `safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__
   allows only https on port 443 to hosts whose every address is public, re-validates every
   redirect, bounds the response, and states in its own docstring the DNS rebinding window that
   remains. MCP connections get the same checks, and no stdio transport.
@@ -29,9 +29,9 @@ students can read, test and try to break:
 - **A software supply chain for third-party code.** :doc:`Extensions
   </smarter-framework/extensibility>` run unsandboxed, with the platform's own access, so the
   `registry client
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/registry.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/registry.py>`__
   verifies an Ed25519-signed index and every archive's sha256, the `archive
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/archive.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/archive.py>`__
   is checked for zip bombs and path traversal before anything is imported, and administrators see
   each publisher's trust badge before they install.
 - **Classic defenses too.** Hashed API keys, querysets filtered by owner, CSRF protection, CORS
@@ -59,10 +59,10 @@ scanning and code review; and responsible disclosure and incident response.
 
 **Look at.**
 
-- `guardrail/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail>`__,
+- `guardrail/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail>`__,
   its built-in guardrails, strategies and pipeline.
-- `llmtool/plugin/safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/safe_http.py>`__
-  and `mcpclient/connection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/mcpclient/connection.py>`__.
+- `llmtool/plugin/safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__
+  and `mcpclient/connection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/connection.py>`__.
 - `lib/django/middleware/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/middleware>`__
   and `.pre-commit-config.yaml <https://github.com/smarter-sh/smarter/blob/main/.pre-commit-config.yaml>`__.
 

@@ -4,8 +4,8 @@
 from django.test import RequestFactory
 
 # our stuff
-from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.urls import AccountReverseNames
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.account.urls import AccountReverseNames
 from smarter.lib.django.token_generators import ExpiringTokenGenerator
 
 

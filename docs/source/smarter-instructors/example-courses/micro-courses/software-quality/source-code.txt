@@ -15,23 +15,23 @@ Tests
    * - The Python suite
      - More than five thousand unit tests in about 460 modules, one test module per source
        module, with test data as YAML. :doc:`ADR 013 </adr/013-testing>`.
-     - `guardrail/tests/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail/tests>`__,
-       `guardrail/tests/data/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/guardrail/tests/data>`__
+     - `guardrail/tests/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail/tests>`__,
+       `guardrail/tests/data/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail/tests/data>`__
    * - Base classes
      - ``SmarterTestBase``, which has no transaction rollback, so fixtures are built once in
        ``setUpClass`` and every test deletes what it creates, and mixins that test any resource's
        broker, API and views the same way.
      - `lib/unittest/base_classes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/base_classes.py>`__,
-       `lib/unittest/resource_views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/resource_views.py>`__,
+       `tests/resource_views.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/tests/resource_views.py>`__,
        `lib/unittest/broker_branches.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/broker_branches.py>`__
    * - Test doubles
      - An in-memory cloud provider that replaces Route53, Certificate Manager, Kubernetes and
        email in tests, behind the same interface as the real one.
-     - `infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__
+     - `infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
    * - Tests that are skipped on purpose
      - A custom test runner skips tests tagged ``infrastructure``, which deploy to a real cluster
        and wait up to 40 minutes for a certificate, unless they are asked for.
-     - `lib/unittest/runner.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/runner.py>`__
+     - `tests/runner.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/tests/runner.py>`__
    * - The front end suite
      - About 150 Vitest and Testing Library test files, with every Storybook story rendered as a
        test, and MSW mocks of the API.

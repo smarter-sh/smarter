@@ -11,6 +11,6 @@ Secrets are used to securely persist data such as API keys, passwords, and token
 Technical References
 --------------------
 
-- Django ORM Model: :py:class:`smarter.apps.secret.models.Secret`
+- Django ORM Model: :py:class:`smarter.apps.core.secret.models.Secret`
 - :doc:`SAM Broker <../manifest/brokers/secret>`
 - :doc:`SAM Pydantic Class Reference <../manifest/models/secret>`

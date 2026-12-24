@@ -24,7 +24,7 @@ To run the test suite locally, from the project root:
 .. code-block:: console
 
   make docker-test                                                    # the whole suite
-  make docker-test LABELS=smarter.apps.account.tests.test_activation  # one module, in one shard
+  make docker-test LABELS=smarter.apps.core.account.tests.test_activation  # one module, in one shard
 
 It builds the ``smarter`` image from your working tree, then runs the tests in shards, each in a
 Docker stack of its own (see `Running the Suite in Shards`_). A serial ``manage.py test`` in the
@@ -35,7 +35,7 @@ Running the Suite in Shards
 ---------------------------
 
 CI splits the suite into eight shards, each on a runner of its own: every runner sets
-``SMARTER_TEST_SHARD=<n>/8``, and :mod:`smarter.lib.unittest.runner` keeps that shard's share of
+``SMARTER_TEST_SHARD=<n>/8``, and :mod:`smarter.tests.runner` keeps that shard's share of
 the TestCases. To run one shard locally, pass the same variable:
 
 .. code-block:: console
@@ -51,7 +51,7 @@ tests. ``make docker-test`` gives each shard a stack of its own, as CI gives eac
 
   make docker-test              # as many shards as Docker has room for
   make docker-test SHARDS=4     # exactly four
-  make docker-test LABELS=smarter.apps.secret   # part of the suite, in one shard
+  make docker-test LABELS=smarter.apps.core.secret   # part of the suite, in one shard
 
 It dumps the local database once, starts one Compose project per shard from
 ``docker-compose.shard.yml`` (MariaDB in memory, Redis, the api and the two workers, without
@@ -81,12 +81,12 @@ certificate that a local cluster never issues, and they need live credentials. T
   SMARTER_TEST_INFRASTRUCTURE=true python manage.py test   # everything
 
 Tag a test, or a whole TestCase, that uses real infrastructure, with
-:mod:`smarter.lib.unittest.runner`'s ``INFRASTRUCTURE`` tag:
+:mod:`smarter.tests.runner`'s ``INFRASTRUCTURE`` tag:
 
 .. code-block:: python
 
   from django.test import tag
-  from smarter.lib.unittest.runner import INFRASTRUCTURE
+  from smarter.tests.runner import INFRASTRUCTURE
 
   @tag(INFRASTRUCTURE)
   class TestDeploy(TestAccountMixin):
@@ -107,7 +107,7 @@ to that model, so these rules are tested at two levels:
 - :mod:`smarter.lib.openai.model_capabilities` records what each model in
   ``VALID_CHAT_COMPLETION_MODELS`` accepts. The platform uses it to reject an LLMClient manifest
   whose settings its model can never honor, and to change each request to what its model accepts.
-  ``smarter/apps/provider/tests/vendor_profiles.py`` simulates the vendor from it, with the vendor's
+  ``smarter/apps/backoffice/provider/tests/vendor_profiles.py`` simulates the vendor from it, with the vendor's
   own error messages, and ``test_vendor_quirks.py`` sends every kind of request that Smarter sends, to
   every model, at every kind of reasoning effort, through the chat provider's own code, against the
   simulator. It runs with the rest of the suite, and fails when a model isn't in the table.
@@ -179,7 +179,7 @@ cleaning up after itself, deleting any test users it creates, regardless of whet
 
 .. code-block:: python
 
-  from smarter.apps.account.tests.mixins import TestAccountMixin
+  from smarter.apps.core.account.tests.mixins import TestAccountMixin
 
 
 Code Quality

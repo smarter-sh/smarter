@@ -8,15 +8,16 @@ database, and without an LLM.
 Testing a Tool
 --------------
 
-:mod:`smarter.apps.llmtool.extension.testing` has two helpers:
+:mod:`smarter.apps.backoffice.llmtool.extension.testing` has two helpers:
 
-- :func:`~smarter.apps.llmtool.extension.testing.tool_context` returns a tool call's context, with
+- :func:`~smarter.apps.backoffice.llmtool.extension.testing.tool_context` returns a tool call's context, with
   the settings you give it, and, if your tool uses them, a ``caller``
-  (an :class:`~smarter.apps.llmtool.extension.protocol.ExtensionCaller`) and ``switches``, e.g.
-  ``tool_context("weather", switches={"verbose": True})``.
-- :func:`~smarter.apps.llmtool.extension.testing.call_tool` calls a tool as the platform does: it
+  (an :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionCaller`) and ``switches``, e.g.
+  ``tool_context("weather", switches={"verbose": True})``. To test a tool that knows the chat's
+  signed-in user, pass ``caller=ExtensionCaller(end_user_id="student-1815")``.
+- :func:`~smarter.apps.backoffice.llmtool.extension.testing.call_tool` calls a tool as the platform does: it
   validates the arguments, and returns an
-  :class:`~smarter.apps.llmtool.extension.protocol.ExtensionToolError`, or invalid arguments, as
+  :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionToolError`, or invalid arguments, as
   ``{"error": ...}``. Unlike the platform, it lets any other exception propagate, so that your test
   sees it.
 
@@ -32,7 +33,7 @@ Mock the third-party services, so that the tests are fast and need no API keys:
 
     from pydantic import SecretStr
 
-    from smarter.apps.llmtool.extension.testing import call_tool, tool_context
+    from smarter.apps.backoffice.llmtool.extension.testing import call_tool, tool_context
     from weather.models import Conditions
     from weather.services import Place, Weather
     from weather.tools import GetWeather
@@ -71,11 +72,11 @@ Mock the third-party services, so that the tests are fast and need no API keys:
             self.assertEqual(GetWeather.parameters()["required"], ["location"])
 
 ``test_definition`` checks the tool against the :doc:`Smarter Extension Protocol <protocol>`.
-:meth:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool.problems` runs the same checks
+:meth:`~smarter.apps.backoffice.llmtool.extension.protocol.SmarterExtensionTool.problems` runs the same checks
 that the platform runs when it loads the Extension, and returns a description of each problem: an
 invalid name, a missing ``arguments_model``, an unimplemented ``call()``, or no description. An empty
 list means the platform will load the tool. Checking
-:meth:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool.parameters`, the JSON Schema
+:meth:`~smarter.apps.backoffice.llmtool.extension.protocol.SmarterExtensionTool.parameters`, the JSON Schema
 that the LLM is offered, catches an arguments model that makes the wrong fields required.
 
 Running the Tests

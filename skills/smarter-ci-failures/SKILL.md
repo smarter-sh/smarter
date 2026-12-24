@@ -87,7 +87,7 @@ Compare the run's commit with the working tree: `git log --oneline -5` and `git 
 Run the failed test's module by its dotted name (see `smarter-python-testing`), in the background:
 
 ```console
-make docker-test LABELS=smarter.lib.drf.tests.test_listview_api
+make docker-test LABELS=smarter.apps.core.drf.tests.test_listview_api
 ```
 
 Then verify with the whole suite (`make docker-test`), and run the pre-commit hooks on the files you

@@ -156,7 +156,7 @@ class TestRbac(unittest.TestCase):
         Every write is the infrastructure worker's, but the init Job's ingress retarget; Secrets are its alone.
 
         Cluster-wide, it writes only cert-manager ClusterIssuers: one per custom domain, which a namespaced Role can't
-        grant (smarter.apps.customdomain.cluster_issuer).
+        grant (smarter.apps.core.customdomain.cluster_issuer).
         """
         for name, role in self.roles.items():
             if name == f"{APP_NAME}-alloy":

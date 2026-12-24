@@ -6,7 +6,7 @@ default_language_version:
 default_install_hook_types: [pre-commit, commit-msg]
 repos:
   - repo: https://github.com/DanielNoord/pydocstringformatter
-    rev: v1.0.0
+    rev: v1.0.1
     hooks:
       - id: pydocstringformatter
   - repo: https://github.com/asottile/pyupgrade
@@ -30,24 +30,25 @@ repos:
     rev: 26.12.0
     hooks:
       - id: black
-  # flake8 checks pyflakes and pycodestyle (.flake8). Complexity (C901) has a backlog, so the
-  # complexity-new-violations hook fails only on the functions that a change makes too complex,
-  # compared with HEAD: see scripts/complexity_new_violations.py. Its flake8 is the same release.
+  # flake8 checks pyflakes, pycodestyle and mccabe's complexity, with a limit of 10 (.flake8).
   - repo: https://github.com/PyCQA/flake8
     rev: 7.5.0
     hooks:
       - id: flake8
+  # Rewrites an import of the file's own package, by full path, as a single-dot import, and a module that is
+  # imported twice, as a module and for its names, as one import: see scripts/import_style.py. It runs before
+  # isort, which then sorts what it rewrote.
   - repo: local
     hooks:
-      - id: complexity-new-violations
-        name: flake8 complexity (new violations only)
-        entry: python -I scripts/complexity_new_violations.py
-        language: python
-        additional_dependencies: ["flake8==7.5.0"]
+      - id: import-style
+        name: import style
+        entry: python3 -I scripts/import_style.py --fix
+        language: system
         types: [python]
-        require_serial: true
+        files: ^smarter/smarter/
+        exclude: /migrations/
   - repo: https://github.com/PyCQA/isort
-    rev: 10.0.0b3
+    rev: 10.0.0b4
     hooks:
       - id: isort
         args: ["--settings-path=pyproject.toml"]
@@ -102,7 +103,7 @@ repos:
       - id: check-xml
         exclude: "smarter/smarter/static/|smarter/smarter/templates/"
       - id: check-yaml
-        exclude: ^helm/charts/smarter/values\.yaml$|^smarter/smarter/apps/api/v1/cli/tests/data/api-connection\.yaml$|^helm/charts/[^/]+/templates/.*\.yaml$|^docs/source/example-manifests/
+        exclude: ^helm/charts/smarter/values\.yaml$|^smarter/smarter/apps/backoffice/api/v1/cli/tests/data/api-connection\.yaml$|^helm/charts/[^/]+/templates/.*\.yaml$|^docs/source/example-manifests/
       - id: destroyed-symlinks
       - id: detect-aws-credentials
         args: ["--allow-missing-credentials"]

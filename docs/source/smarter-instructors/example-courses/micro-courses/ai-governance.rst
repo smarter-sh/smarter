@@ -14,7 +14,7 @@ and apply without writing any code:
   detectors, semantic similarity, a moderation model or an LLM judge), its action (log, flag,
   redact, transform, block, or escalate to a person) and its mode: enforce, or monitor, which
   records what it would have done. The `pipeline
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/services/pipeline.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/pipeline.py>`__
   that runs them is software, not an instruction that a model may ignore.
 - **Budgets that stop spending.** A :doc:`Budget </smarter-resources/smarter-budget>` limits
   dollars or tokens per hour, day, week or month, for an account, a user, an application, a
@@ -23,11 +23,11 @@ and apply without writing any code:
   include a monthly allowance for each student and a daily limit on one provider.
 - **Access that follows ownership.** Every resource belongs to an
   :doc:`account and a user </smarter-platform/system-administration/accounts-and-access/account-management>`, and every query is
-  `filtered by owner <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/metadata_with_ownership.py>`__.
+  `filtered by owner <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__.
   Provider keys and passwords are encrypted :doc:`Secrets </smarter-resources/smarter-secret>`,
   never shown to users or models.
 - **An audit trail that traces each answer.** Every guardrail intervention is a
-  `guardrail event <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/models/guardrail.py>`__
+  `guardrail event <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/models/guardrail.py>`__
   with its severity, confidence, rationale and review status; every prompt, tool call and plugin
   selection is recorded with the person and account that asked; and the
   :doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` records every change to a resource.

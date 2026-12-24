@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Call a public tool of the platform's MCPServer (smarter.apps.mcpserver), at its public endpoint, and
+# Call a public tool of the platform's MCPServer (smarter.apps.backoffice.mcpserver), at its public endpoint, and
 # print its text. The public endpoint needs no authentication, and these tools are read-only.
 #
 # usage:

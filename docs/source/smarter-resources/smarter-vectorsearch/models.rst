@@ -1,7 +1,7 @@
 Django ORM
 ================
 
-.. automodule:: smarter.apps.vectorsearch.models
+.. automodule:: smarter.apps.backoffice.vectorsearch.models
     :members:
     :undoc-members:
     :show-inheritance:

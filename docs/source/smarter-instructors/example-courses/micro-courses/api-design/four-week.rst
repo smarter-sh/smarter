@@ -3,7 +3,7 @@ API Design and Integration: Four-Week Online Course
 
 A four-week online course on designing and consuming REST APIs, taught on Smarter's API from both
 sides. Smarter's API has sixteen commands under `/api/v1/cli/
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/cli/urls.py>`__ that
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/api/v1/cli/urls.py>`__ that
 apply, describe and delete every resource from a YAML manifest, resource-style endpoints for the web
 console, API keys of which only a hash is stored, one error format for every failure, and a typed
 OpenAPI contract generated from the code. Its clients are real and public: the Go `smarter-cli

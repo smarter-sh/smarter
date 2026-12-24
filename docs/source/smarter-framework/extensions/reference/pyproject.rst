@@ -1,7 +1,7 @@
 pyproject.toml
 ==============
 
-.. automodule:: smarter.apps.llmtool.extension.manifest
+.. automodule:: smarter.apps.backoffice.llmtool.extension.manifest
     :members:
     :undoc-members:
     :show-inheritance:

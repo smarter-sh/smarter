@@ -5,7 +5,7 @@ Usage, from the repository's root::
 
     python3 -I scripts/pyright_new_errors.py                  # the Python files changed since HEAD
     python3 -I scripts/pyright_new_errors.py --base alpha     # ... since another commit
-    python3 -I scripts/pyright_new_errors.py smarter/smarter/apps/llmclient/views.py ...
+    python3 -I scripts/pyright_new_errors.py smarter/smarter/apps/frontoffice/llmclient/views.py ...
 
 Pyright is the engine of Pylance, the type checker of VS Code. Smarter has a backlog of pyright
 errors, so a check of whole files would fail on errors that nobody's change made. This script runs
@@ -13,8 +13,7 @@ pyright twice on the same files: as they are in the working tree, and as they we
 which ``git archive`` exports into a temporary folder. Both runs use the working tree's
 ``pyproject.toml``, so that they have the same rules. An error is matched by its file, rule and
 message, not its line, because a change moves lines. Whatever is left in the working tree's run
-is new, and is printed with its line. The git side, which it shares with
-``complexity_new_violations.py``, is in ``new_findings.py``.
+is new, and is printed with its line. The git side is in ``new_findings.py``.
 
 It needs Node.js (pyright runs with ``npx``), and the virtual environment that has the platform's
 packages (``--python``, default ``venv/bin/python``), so that pyright can resolve the imports.
@@ -118,6 +117,25 @@ def format_report(added: Counter, lines: dict[DiagnosticKey, list[int]], fixed: 
     return report
 
 
+def at_current_paths(counts: Counter, paths_at_base: dict[str, str]) -> Counter:
+    """
+    Give the base's errors the paths of their files in the working tree, so that a moved file's are matched.
+
+    :param counts: How many times each error occurs at the base, keyed by the base's paths.
+    :param paths_at_base: The path at the base of each file, by its path in the working tree.
+    :returns: The same counts, each keyed by its file's path in the working tree.
+    """
+    current_path_of = {}
+    for current_path, path_at_base in paths_at_base.items():
+        current_path_of[os.path.normpath(path_at_base)] = os.path.normpath(current_path)
+    moved: Counter = Counter()
+    for key, count in counts.items():
+        path, rule, message = key
+        current_path = current_path_of.get(os.path.normpath(path), path)
+        moved[(current_path, rule, message)] += count
+    return moved
+
+
 def run_pyright(files: list[str], cwd: Path, python: Path) -> dict:
     """
     Run pyright on files, and parse its JSON output.
@@ -185,7 +203,8 @@ def compare(files: list[str], base: str, root: Path, python: Path) -> tuple[str,
     """
     with tempfile.TemporaryDirectory() as temporary_folder:
         base_root = Path(temporary_folder)
-        base_files = new_findings.files_at_base(base, files)
+        paths_at_base = new_findings.base_paths(base, files)
+        base_files = list(paths_at_base.values())
         if base_files:
             # The whole of smarter/ is exported, not only the files, so that pyright resolves their
             # imports of unchanged modules exactly as it does in the working tree.
@@ -197,6 +216,7 @@ def compare(files: list[str], base: str, root: Path, python: Path) -> tuple[str,
             base_output = run_pyright(base_files, base_root, python)
         current, lines = count_errors(current_output, root)
         base_counts, _ = count_errors(base_output, base_root)
+        base_counts = at_current_paths(base_counts, paths_at_base)
     added = new_errors(current, base_counts)
     fixed = sum((base_counts - current).values())
     report = format_report(added, lines, fixed)

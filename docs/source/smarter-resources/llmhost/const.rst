@@ -1,7 +1,7 @@
 Const
-=======
+========
 
-.. automodule:: smarter.apps.llmhost.const
+.. automodule:: smarter.apps.backoffice.llmhost.const
     :members:
     :undoc-members:
     :show-inheritance:

@@ -1,7 +1,7 @@
 In-Memory Provider
 ==================
 
-.. automodule:: smarter.apps.infrastructure.providers.memory
+.. automodule:: smarter.apps.core.infrastructure.providers.memory
     :members:
     :undoc-members:
     :show-inheritance:

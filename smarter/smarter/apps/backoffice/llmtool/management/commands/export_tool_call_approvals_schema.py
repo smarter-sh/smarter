@@ -1,0 +1,28 @@
+"""Write the JSON Schema of the web console's Approvals page api contract."""
+
+from smarter.apps.backoffice.llmtool.approvals.contract import (
+    SCHEMA_PATH,
+    contract_schema_json,
+)
+from smarter.lib.django.management.base import SmarterCommand
+
+
+class Command(SmarterCommand):
+    """Django manage.py export_tool_call_approvals_schema command."""
+
+    help = (
+        "Write the JSON Schema of the web console's Approvals page api, from which the console generates its "
+        "TypeScript types, to smarter/apps/backoffice/llmtool/approvals/tool-call-approvals.schema.json."
+    )
+
+    def handle(self, *args, **options):
+        """
+        Write the Approvals page api's JSON Schema to ``SCHEMA_PATH``, and print its path.
+
+        :param args: Unused.
+        :param options: The parsed command line options.
+        """
+        self.handle_begin()
+        SCHEMA_PATH.write_text(contract_schema_json(), encoding="utf-8")
+        self.stdout.write(str(SCHEMA_PATH))
+        self.handle_completed_success()

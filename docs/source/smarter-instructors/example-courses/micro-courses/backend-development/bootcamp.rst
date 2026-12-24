@@ -6,7 +6,7 @@ and Pydantic, taught on Smarter's code base. Smarter is a large Django project, 
 in `smarter/smarter/apps/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps>`__
 that share one deliberately rigid layout, more than five thousand unit tests, and patterns that
 tutorial projects never reach: a `broker layer
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/broker/abstract_broker_class.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class.py>`__
 that turns YAML manifests into database rows, Pydantic models for every manifest and contract, a
 Pydantic `Settings
 <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf/settings>`__ class,
@@ -134,7 +134,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - 45
      - **Lecture 6: Beyond the request.** Management commands, Celery tasks and the beat
        scheduler, caching with ``@cache_results``, and signals. Reading
-       ``smarter/smarter/apps/account/management/commands/``. "Waiting without blocking, and
+       ``smarter/smarter/apps/core/account/management/commands/``. "Waiting without blocking, and
        without racing" in the deploy case study is a Celery task that reschedules itself instead
        of sleeping, and survives a deploy and an undeploy that run at once.
    * - 11
@@ -268,7 +268,7 @@ journal entry when it triggers), and is covered by tests and documentation.
 
 - A pull request with the code, migration, tests and an update to the Guardrail page in
   ``docs/source/``.
-- Passing tests for the app (``python manage.py test smarter.apps.guardrail``) and passing
+- Passing tests for the app (``python manage.py test smarter.apps.backoffice.guardrail``) and passing
   pre-commit hooks, shown in the pull request.
 - A short design note in the pull request description.
 
@@ -311,7 +311,7 @@ tested.
 
 Students write a ``manage.py`` command that a platform operator would use, for example a report of
 each account's resource counts by kind, or a command that lists API keys unused for a number of
-days. It follows the existing commands in ``smarter/smarter/apps/account/management/commands/``.
+days. It follows the existing commands in ``smarter/smarter/apps/core/account/management/commands/``.
 
 **What students turn in:**
 

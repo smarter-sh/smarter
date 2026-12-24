@@ -1,7 +1,7 @@
 Smarter Chat
 =================
 
-.. automodule:: smarter.apps.prompt.api.v1.views.smarter
+.. automodule:: smarter.apps.backoffice.prompt.api.v1.views.smarter
 
     :members:
     :undoc-members:

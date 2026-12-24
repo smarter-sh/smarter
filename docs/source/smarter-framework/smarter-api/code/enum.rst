@@ -1,7 +1,7 @@
 Enumerations
 ============
 
-.. automodule:: smarter.apps.api.v1.manifests.enum
+.. automodule:: smarter.apps.core.platform.sam.kinds
    :members:
    :undoc-members:
    :show-inheritance:

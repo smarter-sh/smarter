@@ -1,7 +1,7 @@
 Archive
-=======
+========
 
-.. automodule:: smarter.apps.llmtool.extension.archive
+.. automodule:: smarter.apps.backoffice.llmtool.extension.archive
     :members:
     :undoc-members:
     :show-inheritance:

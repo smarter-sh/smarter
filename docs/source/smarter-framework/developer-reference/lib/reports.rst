@@ -1,12 +1,12 @@
 Usage Reports Library
 =====================
 
-The building blocks that every resource's usage reports share: the reports of
+The building blocks that every resource's usage reports share, and that depend on no app: the reports of
 :doc:`Providers </smarter-resources/provider/reports>` and of :doc:`Proxies </smarter-resources/proxy/reports>`
-group their records into the same days, weeks, months and years, in UTC, default to the same ranges, show each user
-the same share of the records, filter and page their journal entries the same way, and build their JSON from the same
-base model. Every other resource's reports are built by the common report engine, below. A resource's reports are mounted under
-``/api/web/<app>/reports/``. The charges that they read, and their siblings, are
+group their records into the same days, weeks, months and years, in UTC, default to the same ranges, and build their
+JSON from the same base model. A resource's reports are mounted under ``/api/web/<app>/reports/``. Who may see which
+records, the journal entries of a report, the charges that the reports read, and the common report engine, which
+builds every other resource's reports, read the accounts, so they are the account app's:
 :doc:`/smarter-resources/account/reports`.
 
 .. automodule:: smarter.lib.reports
@@ -18,22 +18,6 @@ Periods
 -------
 
 .. automodule:: smarter.lib.reports.periods
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-Scope
------
-
-.. automodule:: smarter.lib.reports.scope
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-Entries
--------
-
-.. automodule:: smarter.lib.reports.entries
     :members:
     :undoc-members:
     :show-inheritance:
@@ -54,40 +38,11 @@ Constants
     :undoc-members:
     :show-inheritance:
 
-The common report engine
-------------------------
+The common report engine's contract
+-----------------------------------
 
-The usage reports of LLMClients, Smarter API keys, Custom Domains, LLM tools, Extensions and MCP Clients:
-:doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`. Each of those apps declares its
-kind of resource, a :class:`~smarter.lib.reports.engine.usage.ResourceReportKind`, in its own ``reports`` package,
-and subclasses the engine's three views with it in its ``api/web/reports`` package; the engine builds the reports.
-To report on a new kind of resource, copy one of those two packages, e.g. ``smarter.apps.mcpclient.reports`` and
-``smarter.apps.mcpclient.api.web.reports``, and mount its urls under the app's ``reports/`` path.
-
-.. automodule:: smarter.lib.reports.engine
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-.. automodule:: smarter.lib.reports.engine.usage
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-.. automodule:: smarter.lib.reports.engine.resources
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-.. automodule:: smarter.lib.reports.engine.views
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
-The engine's contract
-~~~~~~~~~~~~~~~~~~~~~
-
-The reports' Pydantic models, whose JSON Schema, ``resource-usage.schema.json``, the web console generates its
+The common report engine (see :doc:`/smarter-resources/account/reports`) builds its reports' JSON from these
+Pydantic models, whose JSON Schema, ``resource-usage.schema.json``, the web console generates its
 TypeScript types from. ``make resource-usage-contract`` writes it, with the ``export_resource_usage_schema``
 management command, and a test fails while the committed file is out of date.
 
@@ -96,7 +51,7 @@ management command, and a test fails while the committed file is out of date.
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.management.commands.export_resource_usage_schema
+.. automodule:: smarter.apps.core.account.management.commands.export_resource_usage_schema
     :members:
     :undoc-members:
     :show-inheritance:

@@ -112,7 +112,7 @@ Examples of protected resources include:
   Boot's ``actuator``
 
 Probes of a host that Smarter doesn't serve, which
-:class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
 middleware runs, count toward the same throttle: see
 :meth:`SmarterBlockSensitiveFilesMiddleware.throttle_rejected_request`.
 
@@ -127,7 +127,7 @@ Certain paths may bypass inspection through:
 Amnesty checks are applied before sensitive-file detection.
 
 Caching
-=======
+========
 
 The glob patterns are compiled once, into one regular expression, and each
 process remembers the result for the most recent paths in memory. Nothing is
@@ -188,7 +188,7 @@ Middleware activation is controlled using Django Waffle:
 When disabled, the middleware behaves as a transparent pass-through.
 
 Logging
-=======
+========
 
 The middleware emits structured logs for:
 
@@ -202,8 +202,13 @@ The middleware emits structured logs for:
 The logs name the request's path, never the client's IP address, which is
 personal data.
 
+A scanner writes the path, and the normalization decodes it, so it may hold a
+newline or Unicode's line separator. The logs write it through
+:func:`loggable_path`, which escapes every character that can't be printed, so
+that a probe can neither split its log entry nor forge another (issue #1327).
+
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/
@@ -267,14 +272,13 @@ from smarter.common.mixins import SmarterHelperMixin, SmarterMiddlewareMixin
 from smarter.lib import logging
 from smarter.lib.cache.exceptions import CACHE_EXCEPTIONS
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 GetResponseCallable = Callable[[HttpRequest], HttpResponse]
 AsyncGetResponseCallable = Callable[[HttpRequest], Awaitable[HttpResponse]]
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -492,7 +496,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         if self.deserves_amnesty(request.path):
             return super().__call__(request)
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
             return super().__call__(request)
 
         response = self._inspect_request(request)
@@ -513,7 +517,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         if self.deserves_amnesty(request.path):
             return await super().__acall__(request)
 
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
             return await super().__acall__(request)
 
         response = await sync_to_async(self._inspect_request)(request)
@@ -558,12 +562,15 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         if not self.is_sensitive_request(normalized_path):
             return None
 
+        # a scanner wrote the path: escape its newlines before logging it (issue #1327).
+        logged_path = loggable_path(normalized_path)
+
         client_ip = self.get_client_ip(request)
 
         if not client_ip:
             logger.warning(
                 "could not determine client IP for request: %s",
-                normalized_path,
+                logged_path,
             )
             return None
 
@@ -573,7 +580,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
         logger.warning(
             "blocked sensitive request: %s",
-            normalized_path,
+            logged_path,
         )
 
         self.increment_throttle(client_ip)
@@ -585,7 +592,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         """
         Count a probe that an earlier middleware rejected, and answer it with a ``429`` if its client is throttled.
 
-        :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` comes before
+        :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` comes before
         this middleware, and rejects, with a 400, a request for a host that Smarter doesn't serve.
         Most scanners probe a deployed LLMClient's host, which they find in the certificate
         transparency logs, for files that don't belong to it (``/.env``, ``/wp-login.php``). Before
@@ -597,7 +604,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         :param request: The request that the caller rejected.
         :returns: A ``429`` if the path is sensitive and the client is throttled, otherwise None.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
             return None
 
         normalized_path = self.normalize_path(request.path)
@@ -629,10 +636,13 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
             for a client that is held.
         :returns: The ``429`` response.
         """
+        # a scanner wrote the path: escape its newlines before logging it (issue #1327).
+        logged_path = loggable_path(normalized_path)
+
         # the client's IP address is personal data: log the path, never the address.
         logger.warning(
             "throttled request: %s",
-            normalized_path,
+            logged_path,
         )
 
         throttled = HttpResponse(
@@ -885,3 +895,30 @@ def is_sensitive_path(path: str) -> bool:
             return True
 
     return False
+
+
+def loggable_path(path: str) -> str:
+    r"""
+    Return a path with every character that can't be printed escaped, for a log message.
+
+    A scanner writes a probe's path, and :meth:`SmarterBlockSensitiveFilesMiddleware.normalize_path`
+    decodes it: ``%0A`` becomes a newline, and ``%E2%80%A8`` Unicode's line separator. Logged as it
+    is, such a path splits its log entry in two, or forges a second one (issue #1327). Each such
+    character is written as its Python escape instead, e.g. ``\n`` or ``\u2028``. Every other
+    character, non-ASCII ones included, is kept. The normalization turns backslashes into slashes,
+    so an escape in the log is never one that the scanner wrote.
+
+    :param path: The normalized request path.
+    :returns: The path, on one line, safe to log.
+    """
+    characters = []
+    for character in path:
+        if character.isprintable():
+            characters.append(character)
+            continue
+        # the unicode_escape codec writes a character as a Python string literal would: a newline
+        # becomes the two characters backslash and n, and U+2028 the six characters \u2028.
+        escaped = character.encode("unicode_escape").decode("ascii")
+        characters.append(escaped)
+    loggable = "".join(characters)
+    return loggable

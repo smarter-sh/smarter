@@ -1,9 +1,9 @@
 Journal API Views
 =================
 
-.. automodule:: smarter.lib.journal.api.v1.views
+.. automodule:: smarter.apps.core.journal.api.v1.views
    :members:
    :show-inheritance:
 
-.. automodule:: smarter.lib.journal.api.v1.urls
+.. automodule:: smarter.apps.core.journal.api.v1.urls
    :members:

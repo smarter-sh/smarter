@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ==================
 
-.. automodule:: smarter.apps.provider.tasks
+.. automodule:: smarter.apps.backoffice.provider.tasks
     :members:
     :undoc-members:
     :show-inheritance:
@@ -10,7 +10,15 @@ Asynchronous Tasks
 Queueing the Tasks
 ------------------
 
-.. automodule:: smarter.apps.provider.tasks.queue
+.. automodule:: smarter.apps.backoffice.provider.tasks.queue
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+Learned Context Windows
+-----------------------
+
+.. automodule:: smarter.apps.backoffice.provider.tasks.context_windows
     :members:
     :undoc-members:
     :show-inheritance:
@@ -18,7 +26,7 @@ Queueing the Tasks
 Verification
 ------------
 
-.. automodule:: smarter.apps.provider.tasks.verify
+.. automodule:: smarter.apps.backoffice.provider.tasks.verify
     :members:
     :undoc-members:
     :show-inheritance:

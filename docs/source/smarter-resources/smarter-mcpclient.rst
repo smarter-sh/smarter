@@ -124,7 +124,9 @@ The Manifest
         pinTools: true               # offer only approved tool definitions
         requireConfirmation: []      # glob patterns of tools that run only after the user allows each call
         confirmDestructive: true     # also ask before tools that aren't marked read-only
+        requireApproval: []          # glob patterns of tools that run only after an approver allows each call
         cacheTtl: 3600               # seconds, 0 disables caching
+        sendUserId: false            # tell the server who the chat's signed-in user is
         isActive: true
         priority: 100                # lower runs first
 
@@ -206,7 +208,8 @@ Security
   network or a cloud metadata service. The one exception is local development, where an
   MCPClient may connect to a loopback host, e.g. ``http://localhost:9357``, on any port.
 - ``headers`` may not set credential or transport headers, such as ``Authorization``,
-  ``Cookie``, ``Host`` or ``Mcp-Session-Id``.
+  ``Cookie``, ``Host`` or ``Mcp-Session-Id``, or the ``X-Smarter-User-ID`` header, which Smarter
+  itself sends (see below).
 - ``allowedTools`` limits the tools that the LLM may call. For servers with tools that write
   or delete data, prefer an allowlist of read-only tools, and a credential with read-only
   permissions.
@@ -215,6 +218,23 @@ Security
 - A tool that writes runs only after the user allows the call (see below).
 
 .. _mcpclient-pinned-tools:
+
+The Signed-in User
+~~~~~~~~~~~~~~~~~~
+
+An LLMClient can :doc:`recognize your application's users <smarter-llmclient>`. With
+``sendUserId: true``, the MCP server learns which of them is chatting, so that its tools can return
+that user's own data. Each tool call and resource read carries the user's id in the
+``X-Smarter-User-ID`` header. Spaces, percent signs and any character outside of ASCII are
+percent-encoded.
+
+The server's tools are then offered to the LLM only in authenticated sessions, and their results are
+cached separately for each user. Requests for the server's catalog, which every user shares, don't
+carry the id.
+
+Turn it on only for a server that you trust with your users' ids. The server should also require the
+MCPClient's ``credentials``, and trust the header only from a caller that has them, because anyone
+can write a header.
 
 Pinned Tool Definitions
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -306,6 +326,13 @@ Whoever can send the session's next prompt may answer, and the request that carr
 is journaled with the prompt. A prompt that paused is never cached. A client of the
 :doc:`chat API </smarter-framework/smarter-chat/api-contract>` reads the call that waits from the
 result's ``confirmation``, and answers it in the next prompt's.
+
+Some calls need more than the user's word. ``requireApproval`` lists glob patterns of tool names
+whose every call waits for an approver of the LLMClient's account instead, e.g. ``refund_*``,
+whatever the server says about the tool, and before any confirmation by the user. The user can
+cancel such a request, but never allow it. The LLMClient says who approves and how long a request
+waits, and can require approval for tools of any kind: see
+:ref:`Approving Tool Calls <llmclient-approval>`.
 
 Example Manifests
 -----------------

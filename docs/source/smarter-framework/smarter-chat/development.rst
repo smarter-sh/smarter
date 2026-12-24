@@ -145,8 +145,9 @@ Source layout
    * - Path
      - Responsibility
    * - ``src/components/SmarterChat/``
-     - The chat: state, the api calls' orchestration, the header, the thread and the message box.
-       ``HeaderButton.tsx`` is a button of the header, for a page's ``headerActions``, and
+     - The chat. ``Component.tsx`` puts its parts together, and has the message box. Its state and the api calls'
+       orchestration are in hooks, one for each concern (see `State`_). ``ChatHeader.tsx`` is the header, and
+       ``ChatThread.tsx`` the thread. ``HeaderButton.tsx`` is a button of the header, for a page's ``headerActions``, and
        ``icons.tsx`` has the toolbar's svg icons.
    * - ``src/components/AppTitle/``
      - The title, with its valid and deployed icons.
@@ -203,9 +204,8 @@ What happens when the user sends a message
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 1. ``sendMessage()`` adds the user's message to the thread, and shows the typing indicator.
-2. ``chatMessages2RequestMessages()`` turns the thread into api messages: only the roles the LLM
-   accepts (``system``, ``assistant``, ``user``, ``tool``), each with its original fields, such as
-   an assistant's ``tool_calls``. Smarter's own messages are never sent back.
+2. ``runPrompt()`` sends only the thread's last ``user`` message: the platform keeps the session's
+   thread, and uses only the latest user message of what a client sends.
 3. ``fetchPrompt()`` POSTs ``{session_key, messages}`` to ``config.llmclient.url_llmclient``. With
    ``streamProgress``, it asks for Server-Sent Events, and passes each ``progress`` event to
    ``onProgress``, which adds it to the ``progress`` state, displayed as a step in the thread.
@@ -221,7 +221,31 @@ See :doc:`The Chat API Contract <api-contract>` for the requests and responses t
 State
 ~~~~~
 
-``SmarterChat`` holds all of the chat's state, with plain ``useState``; there is no store.
+The chat's state is in the hooks of ``src/components/SmarterChat/``, with plain ``useState``; there is no store.
+``Component.tsx`` calls them, and passes each one those that it needs.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Hook
+     - Responsibility
+   * - ``useConfiguration``
+     - Fetches the configuration, and holds what every request needs: the cookies, the context, the session and its user.
+   * - ``useThread``
+     - The messages, the mode, and the question or tool call that waits for the person.
+   * - ``useFeedback``
+     - The person's likes and dislikes.
+   * - ``useChatSession``
+     - Starts, restores and leaves a session.
+   * - ``usePrompt``
+     - Sends prompts and answers, with ``runPrompt()``, and follows their progress.
+   * - ``useProviderRequest``
+     - Downloads the conversation as the LLM provider's request.
+   * - ``useChatElement``
+     - Handles the clicks on the messages' buttons, broken images and diagrams, because messages are html strings.
+
+Their main state:
 
 .. list-table::
    :header-rows: 1
@@ -362,12 +386,12 @@ Using a new field of the configuration
 The api's types are not written by hand. They are generated from the contract's JSON Schema, which
 the backend generates from its Pydantic models (see :doc:`The Chat API Contract <api-contract>`):
 
-1. Declare the field in the backend's model, in :mod:`smarter.apps.prompt.contract.models` (for
+1. Declare the field in the backend's model, in :mod:`smarter.apps.backoffice.prompt.contract.models` (for
    example ``PromptChatApiLLMClient`` for ``llmclient.*``), optional unless every supported Smarter
    release sends it. If the public configuration must include it, add it to
    ``PUBLIC_LLMCLIENT_FIELDS`` too.
 2. Run ``make chat-contract``, from the Smarter repository's root. It regenerates the backend's
-   schema, ``smarter/smarter/apps/prompt/contract/chat-contract.schema.json``. Commit it together
+   schema, ``smarter/smarter/apps/backoffice/prompt/contract/chat-contract.schema.json``. Commit it together
    with the model.
 3. In smarter-console, ``make contracts`` copies the schema into the package's
    ``contract/chat-contract.schema.json``, and regenerates ``src/contract.gen.ts``. smarter-sh/automation's
@@ -383,7 +407,7 @@ Handling a new kind of progress event
 Nothing is required: the chat displays any ``progress`` event's ``message``. To treat a type
 specially, switch on ``event.type`` in ``SmarterChat``'s ``onProgress``, and add an example to
 ``progressEvents`` in ``src/mocks/fixtures.ts``. The types are listed in
-:py:class:`~smarter.apps.prompt.progress.PromptProgressEvents`.
+:py:class:`~smarter.apps.backoffice.prompt.progress.events.PromptProgressEvents`.
 
 Adding a Console tab
 ~~~~~~~~~~~~~~~~~~~~

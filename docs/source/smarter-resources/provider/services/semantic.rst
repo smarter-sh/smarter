@@ -1,7 +1,7 @@
 Semantic Similarity
 ===================
 
-.. automodule:: smarter.apps.provider.services.semantic
+.. automodule:: smarter.apps.backoffice.provider.services.semantic
     :members:
     :undoc-members:
     :show-inheritance:

@@ -14,7 +14,6 @@ manage.py Commands
    commands/delete_retired_examples
    commands/get_accounts
    commands/initialize_account
-   commands/initialize_llm_prices
    commands/initialize_platform
    commands/initialize_proxy_report_lists
    commands/load_from_github

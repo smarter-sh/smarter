@@ -1,7 +1,7 @@
 List View
 =========
 
-.. automodule:: smarter.apps.customdomain.views.listview.view
+.. automodule:: smarter.apps.core.customdomain.views.listview.view
     :members:
     :undoc-members:
     :show-inheritance:

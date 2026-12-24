@@ -15,23 +15,23 @@ to be right:
 
 - **The feature works without the AI.** A calendar of reviewed artwork chooses each region's
   doodle a week ahead, and the LLMs only improve on it: `planner.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/doodle/planner.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/planner.py>`__.
 - **The AI parts are configuration.** The editor, the artist and their judge are SAM resources
   in YAML, with their own models, prompts and Guardrails, which the platform's code prompts
-  through the chat api like any client: `prompting.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/prompting.py>`__.
+  through the chat api like any client: `prompting/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/llmclient/prompting>`__.
 - **A menu, not a blank page.** The editor chooses from a JSON list of candidates, and code checks
   every choice again: `editor.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/doodle/editor.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/editor.py>`__.
 - **A second model as judge.** An ``llm_judge`` Guardrail checks the tone that word lists can't,
   and fails closed: `upbeat-occasion-input.yaml
   <https://github.com/smarter-sh/example-manifests/blob/main/smarter/guardrails/upbeat-occasion-input.yaml>`__.
 - **Generated output is untrusted.** The artist's SVG is cleaned against an allowlist before
   anyone sees it: `sanitize.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/doodle/sanitize.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/sanitize.py>`__.
 - **A person has the last word.** New drawings wait for a superuser's approval in the admin, every
   prompt is kept, each part has a switch, and the page says when an AI chose its doodle:
-  `admin.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/doodle/admin.py>`__.
+  `admin.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/admin.py>`__.
 
 .. image:: https://cdn.smarter.sh/docs/smarter-instructors/example-courses/micro-courses/ai-features/signin-panel.png
    :alt: The Doodle on the production sign-in page: an LLMClient chat window joined to icons for a Plugin, a Guardrail, a database and a Secret, with fireworks and confetti, the caption Happy Independence Day!, and the note Drawn by a Smarter AI application. Learn how
@@ -47,14 +47,14 @@ and testing a feature whose models are patched out.
 
 **Look at.**
 
-- `apps/doodle/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/doodle>`__,
+- `apps/frontoffice/doodle/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/doodle>`__,
   the whole feature.
 - `llmclient-smarter-doodle-editor.yaml
   <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-smarter-doodle-editor.yaml>`__,
   the editor's manifest, and its `artist
   <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-smarter-doodle-artist.yaml>`__.
-- `prompting.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/prompting.py>`__,
+- `prompting/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/llmclient/prompting>`__,
   how the platform's own code prompts an LLMClient.
 - `smarter-doodle <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-doodle>`__,
   the React app on the sign-in page.

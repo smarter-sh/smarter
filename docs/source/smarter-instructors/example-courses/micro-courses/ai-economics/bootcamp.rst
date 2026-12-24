@@ -5,10 +5,10 @@ An eight-hour classroom bootcamp on what AI applications really cost, and what t
 Students measure the cost of real requests in Smarter, compare models on cost and quality, build a
 business case, and design a budget policy that Smarter enforces. No programming is needed. Smarter
 records every model call as a `charge
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/charge.py>`__,
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/charge.py>`__,
 with its tokens and its cost in USD, against the user, the application and the account that made it,
 priced from a table of `prices per million tokens
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/llm_prices.py>`__.
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/llm_prices.py>`__.
 Self-hosted GPU nodes are charged by the hour from the `price of each compute profile
 <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llmhost-computes>`__, and
 `Budget manifests

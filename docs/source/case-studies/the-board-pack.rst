@@ -156,7 +156,7 @@ account, gives each the instructions for its section of the page, and makes Atla
 
 .. code-block:: yaml
 
-   # departments/executive/orchestrators/stackademy-quarterly-board-pack.yaml (abridged)
+   # src/backoffice/executive/orchestrators/stackademy-quarterly-board-pack.yaml (abridged)
    kind: Orchestrator
    metadata:
      name: stackademy_quarterly_board_pack
@@ -274,7 +274,7 @@ Sources
 
 - :doc:`ADR-037: Orchestration Runtime </adr/037-orchestration-runtime>`
 - :doc:`/smarter-resources/smarter-orchestrator`
-- ``smarter/smarter/apps/orchestrator/runtime.py``, ``tasks/__init__.py`` and ``api/v1/views/``
+- ``smarter/smarter/apps/backoffice/orchestrator/runtime.py``, ``tasks/__init__.py`` and ``api/v1/views/``
 - Smarter commits ``d14495711``, ``61c4a01da`` and ``b22c6cbb3``; smarter-console 1.1.12
-- The Stackademy repository, ``departments/executive/`` and ``scripts/generate_backoffice.py`` (``BOARD_VIEWS``):
+- The Stackademy repository, ``src/backoffice/executive/`` and ``scripts/generate_backoffice.py`` (``BOARD_VIEWS``):
   https://github.com/smarter-sh/stackademy; commits ``639fd76`` and ``48489dc``

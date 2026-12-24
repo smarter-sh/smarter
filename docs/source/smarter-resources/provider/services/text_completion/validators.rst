@@ -2,7 +2,7 @@ Validators
 ================
 
 
-.. automodule:: smarter.apps.provider.services.text_completion.validators
+.. automodule:: smarter.apps.backoffice.provider.services.text_completion.validators
     :members:
     :undoc-members:
     :show-inheritance:

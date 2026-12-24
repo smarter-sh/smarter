@@ -1,7 +1,7 @@
 Django ORM
 ==========
 
-.. automodule:: smarter.apps.proxy.models
+.. automodule:: smarter.apps.backoffice.proxy.models
 
 .. toctree::
    :maxdepth: 1

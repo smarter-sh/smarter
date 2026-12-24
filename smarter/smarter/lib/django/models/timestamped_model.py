@@ -19,7 +19,6 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.json import to_jsonable
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
@@ -37,7 +36,7 @@ def should_log_verbose(level: int) -> bool:
     return smarter_settings.verbose_logging
 
 
-verbose_logger = WaffleSwitchedLoggerWrapper(logger, should_log_verbose)
+verbose_logger = logging.WaffleSwitchedLoggerWrapper(logger, should_log_verbose)
 
 
 class TimestampedModel(models.Model, SmarterHelperMixin):

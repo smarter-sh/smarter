@@ -11,6 +11,7 @@ point for a human review, not a verdict: read the lines it points at before you 
 
 import argparse
 import collections
+import dataclasses
 import re
 import sys
 
@@ -45,84 +46,151 @@ def template(msg: str) -> str:
     return msg[:160]
 
 
+@dataclasses.dataclass
+class Findings:
+    """What a scan found in a log, counted as it reads each line."""
+
+    levels: collections.Counter = dataclasses.field(default_factory=collections.Counter)
+    warnings: collections.Counter = dataclasses.field(default_factory=collections.Counter)
+    failures: list = dataclasses.field(default_factory=list)
+    unprefixed: collections.Counter = dataclasses.field(default_factory=collections.Counter)
+    noise: collections.Counter = dataclasses.field(default_factory=collections.Counter)
+    secrets: collections.defaultdict = dataclasses.field(default_factory=lambda: collections.defaultdict(set))
+    emails: collections.Counter = dataclasses.field(default_factory=collections.Counter)
+    pywarnings: collections.Counter = dataclasses.field(default_factory=collections.Counter)
+    payload_lines: int = 0
+
+
+def scan_message(findings: Findings, level: str, msg: str) -> None:
+    """
+    Count a log entry's level, its message's start, and its message when it is a warning or has no origin prefix.
+
+    :param findings: The scan's findings so far.
+    :param level: The entry's level, e.g. INFO.
+    :param msg: The entry's message.
+    """
+    findings.levels[level] += 1
+    findings.noise[template(msg).split(" ")[0]] += 1
+    if level in ("WARNING", "ERROR", "CRITICAL"):
+        findings.warnings[(level, template(msg))] += 1
+    if not PREFIX.match(msg):
+        findings.unprefixed[template(msg)] += 1
+
+
+def scan_text(findings: Findings, number: int, line: str, is_entry: bool) -> None:
+    """
+    Look for failures, secrets, email addresses, LLM payloads and Python warnings anywhere in a line.
+
+    :param findings: The scan's findings so far.
+    :param number: The line's number, from 1.
+    :param line: The line, without color codes.
+    :param is_entry: True if the line starts a log entry, whose header a Python warning never has.
+    """
+    if FAILURE.search(line) and not NOT_FAILURE.search(line):
+        findings.failures.append((number, line.strip()[:220]))
+    for name, pattern in SECRETS.items():
+        for found in pattern.finditer(line):
+            findings.secrets[name].add(found.group(0)[:80])
+    for found in EMAIL.findall(line):
+        findings.emails[found] += 1
+    if LLM_PAYLOAD.search(line):
+        findings.payload_lines += 1
+    warn = PYWARN.search(line)
+    if warn and not is_entry:
+        findings.pywarnings[f"{warn.group(1)}: {warn.group(2)[:140]}"] += 1
+
+
+def scan(path: str) -> Findings:
+    """
+    Read a log file and count what it contains.
+
+    :param path: The log file.
+    :returns: The findings.
+    """
+    findings = Findings()
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for number, raw in enumerate(handle, 1):
+            line = ANSI.sub("", raw.rstrip("\n"))
+            match = HEADER.match(line)
+            if match:
+                scan_message(findings, match.group("level"), match.group("msg"))
+            scan_text(findings, number, line, match is not None)
+    return findings
+
+
+def section(title: str) -> None:
+    """Print a section's heading."""
+    print(f"\n== {title} ==")
+
+
+def report_problems(findings: Findings, top: int) -> None:
+    """
+    Print the levels, the failures, the warnings and the Python warnings.
+
+    :param findings: The scan's findings.
+    :param top: How many entries the longer sections list.
+    """
+    section("log levels")
+    for level, count in findings.levels.most_common():
+        print(f"{count:7d}  {level}")
+
+    section("failure-looking lines (read each one)")
+    for number, line in findings.failures[: top * 3]:
+        print(f"{number:7d}: {line}")
+
+    section("warnings and errors, by template (is each one a real problem?)")
+    for (level, msg), count in findings.warnings.most_common():
+        print(f"{count:5d}  {level:8s} {msg}")
+
+    section("python warnings printed to stderr")
+    for msg, count in findings.pywarnings.most_common():
+        print(f"{count:5d}  {msg}")
+
+
+def report_leaks(findings: Findings, top: int) -> None:
+    """
+    Print the possible secrets, the email addresses and the number of LLM payload lines.
+
+    :param findings: The scan's findings.
+    :param top: How many email addresses to list.
+    """
+    section("possible secrets and infrastructure identifiers")
+    for name, values in findings.secrets.items():
+        print(f"  {name}: {sorted(values)[:5]}")
+
+    section("email addresses (PII?)")
+    for address, count in findings.emails.most_common(top):
+        print(f"{count:5d}  {address}")
+    print(f"\n  lines that look like LLM prompt or response payloads: {findings.payload_lines}")
+
+
+def report_style(findings: Findings, top: int) -> None:
+    """
+    Print the messages without an origin prefix, and the noisiest message starts.
+
+    :param findings: The scan's findings.
+    :param top: How many entries each section lists.
+    """
+    section("messages without an origin prefix (style defects)")
+    for msg, count in findings.unprefixed.most_common(top):
+        print(f"{count:5d}  {msg}")
+
+    section("noisiest message starts (candidates for DEBUG)")
+    total = sum(findings.noise.values()) or 1
+    for start, count in findings.noise.most_common(top):
+        print(f"{count:7d}  {100 * count / total:5.1f}%  {start[:120]}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path")
     parser.add_argument("--top", type=int, default=15)
     args = parser.parse_args()
 
-    levels = collections.Counter()
-    warnings = collections.Counter()
-    failures = []
-    unprefixed = collections.Counter()
-    noise = collections.Counter()
-    secrets = collections.defaultdict(set)
-    emails = collections.Counter()
-    pywarnings = collections.Counter()
-    payload_lines = 0
-
-    with open(args.path, encoding="utf-8", errors="replace") as handle:
-        for number, raw in enumerate(handle, 1):
-            line = ANSI.sub("", raw.rstrip("\n"))
-            match = HEADER.match(line)
-            msg = match.group("msg") if match else line
-            if match:
-                level = match.group("level")
-                levels[level] += 1
-                noise[template(msg).split(" ")[0]] += 1
-                if level in ("WARNING", "ERROR", "CRITICAL"):
-                    warnings[(level, template(msg))] += 1
-                if not PREFIX.match(msg):
-                    unprefixed[template(msg)] += 1
-            if FAILURE.search(line) and not NOT_FAILURE.search(line):
-                failures.append((number, line.strip()[:220]))
-            for name, pattern in SECRETS.items():
-                for found in pattern.finditer(line):
-                    secrets[name].add(found.group(0)[:80])
-            for found in EMAIL.findall(line):
-                emails[found] += 1
-            if LLM_PAYLOAD.search(line):
-                payload_lines += 1
-            warn = PYWARN.search(line)
-            if warn and not match:
-                pywarnings[f"{warn.group(1)}: {warn.group(2)[:140]}"] += 1
-
-    def section(title: str) -> None:
-        print(f"\n== {title} ==")
-
-    section("log levels")
-    for level, count in levels.most_common():
-        print(f"{count:7d}  {level}")
-
-    section("failure-looking lines (read each one)")
-    for number, line in failures[: args.top * 3]:
-        print(f"{number:7d}: {line}")
-
-    section("warnings and errors, by template (is each one a real problem?)")
-    for (level, msg), count in warnings.most_common():
-        print(f"{count:5d}  {level:8s} {msg}")
-
-    section("python warnings printed to stderr")
-    for msg, count in pywarnings.most_common():
-        print(f"{count:5d}  {msg}")
-
-    section("possible secrets and infrastructure identifiers")
-    for name, values in secrets.items():
-        print(f"  {name}: {sorted(values)[:5]}")
-
-    section("email addresses (PII?)")
-    for address, count in emails.most_common(args.top):
-        print(f"{count:5d}  {address}")
-    print(f"\n  lines that look like LLM prompt or response payloads: {payload_lines}")
-
-    section("messages without an origin prefix (style defects)")
-    for msg, count in unprefixed.most_common(args.top):
-        print(f"{count:5d}  {msg}")
-
-    section("noisiest message starts (candidates for DEBUG)")
-    total = sum(noise.values()) or 1
-    for start, count in noise.most_common(args.top):
-        print(f"{count:7d}  {100 * count / total:5.1f}%  {start[:120]}")
+    findings = scan(args.path)
+    report_problems(findings, args.top)
+    report_leaks(findings, args.top)
+    report_style(findings, args.top)
     return 0
 
 

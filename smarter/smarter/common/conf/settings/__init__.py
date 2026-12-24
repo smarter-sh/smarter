@@ -39,21 +39,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from smarter.common.conf.credentials import forbidden_credentials, may_hold
 from smarter.common.conf.env import given_variables, unquoted
-from smarter.common.conf.settings.aws import AwsSettings
-from smarter.common.conf.settings.branding import BrandingSettings
-from smarter.common.conf.settings.cache import CacheSettings
-from smarter.common.conf.settings.database import DatabaseSettings
-from smarter.common.conf.settings.domains import DomainSettings
-from smarter.common.conf.settings.email import EmailSettings
-from smarter.common.conf.settings.features import FeatureSettings
-from smarter.common.conf.settings.integrations import IntegrationSettings
-from smarter.common.conf.settings.llm import LLMSettings
-from smarter.common.conf.settings.platform import (
-    PlatformSettings,
-)
-from smarter.common.conf.settings.project import ProjectSettings
-from smarter.common.conf.settings.security import SecuritySettings
-from smarter.common.conf.settings.tasks import TaskSettings
 from smarter.common.conf.util import field_default
 from smarter.common.const import SmarterKubernetesPodKinds, SmarterPodCapabilities
 from smarter.common.exceptions import SmarterConfigurationError
@@ -62,6 +47,22 @@ from smarter.common.helpers.processes import is_first_worker
 from smarter.common.utils import get_diagnostics, recursive_sort_dict
 from smarter.lib import logging
 from smarter.lib.typing import SmarterDictType
+
+from .aws import AwsSettings
+from .branding import BrandingSettings
+from .cache import CacheSettings
+from .database import DatabaseSettings
+from .domains import DomainSettings
+from .email import EmailSettings
+from .features import FeatureSettings
+from .integrations import IntegrationSettings
+from .llm import LLMSettings
+from .platform import (
+    PlatformSettings,
+)
+from .project import ProjectSettings
+from .security import SecuritySettings
+from .tasks import TaskSettings
 
 logger = logging.getSmarterLogger(__name__)
 

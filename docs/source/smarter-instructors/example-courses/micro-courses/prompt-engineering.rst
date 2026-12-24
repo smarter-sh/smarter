@@ -7,7 +7,7 @@ behavior, by editing a short YAML manifest and with no code: the system prompt, 
 model, the temperature and the token limit, the knowledge and tools the model may use, the
 guardrails around it, and how its chat looks. Every one of those settings is defined, with a
 description, in a `Pydantic model
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/manifest/models/llmclient/spec.py>`__,
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/manifest/models/llmclient/spec/__init__.py>`__,
 so a misspelled key is an error that says why, not a silent no-op.
 
 Students see the result straight away in the prompt engineering

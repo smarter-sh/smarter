@@ -20,16 +20,16 @@ URL Patterns
 PromptConfigView Class Reference
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. automodule:: smarter.apps.prompt.views.detailviews.prompt_config_view
+.. automodule:: smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view
     :members:
     :undoc-members:
     :show-inheritance:
     :no-index:
 
-PromptProviderRequestView Class Reference
+PromptFeedbackView Class Reference
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. automodule:: smarter.apps.prompt.views.detailviews.prompt_provider_request_view
+.. automodule:: smarter.apps.backoffice.prompt.views.detailviews.prompt_feedback_view
     :members:
     :undoc-members:
     :show-inheritance:
@@ -37,7 +37,7 @@ PromptProviderRequestView Class Reference
 
 DefaultLLMClientApiView Class Reference
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-.. automodule:: smarter.apps.llmclient.api.v1.views.default
+.. automodule:: smarter.apps.frontoffice.llmclient.api.v1.views.default
     :members:
     :undoc-members:
     :show-inheritance:

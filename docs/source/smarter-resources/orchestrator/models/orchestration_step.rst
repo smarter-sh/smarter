@@ -1,7 +1,7 @@
 OrchestrationStep
 ===================
 
-.. automodule:: smarter.apps.orchestrator.models.orchestration_step
+.. automodule:: smarter.apps.backoffice.orchestrator.models.orchestration_step
     :members:
     :undoc-members:
     :show-inheritance:

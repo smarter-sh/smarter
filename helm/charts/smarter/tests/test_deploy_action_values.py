@@ -80,7 +80,7 @@ class TestDeployActionValues(unittest.TestCase):
         """The parser finds the env block, including the keys that once failed a deploy."""
         self.assertGreater(len(self.values), 50)
         self.assertIn("SMARTER_PLATFORM_STATIC_FILES_ON_CDN", self.values)
-        self.assertIn("SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE", self.values)
+        self.assertIn("SMARTER_APP_CONSOLE_TERMINAL_ENABLE", self.values)
 
     def test_every_value_has_a_known_type(self):
         """Each value is a form that json_types understands, so no key escapes the type check."""

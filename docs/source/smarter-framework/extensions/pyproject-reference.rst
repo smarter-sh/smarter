@@ -5,7 +5,7 @@ An Extension describes itself in the ``pyproject.toml`` at the root of its archi
 :doc:`SAM manifest <../smarter-manifests>`: it is a standard
 `Python project file <https://packaging.python.org/en/latest/specifications/pyproject-toml/>`__:
 Smarter reads its ``[project]`` table, and its own ``[tool.smarter]`` table. It is
-validated by :class:`~smarter.apps.llmtool.extension.manifest.ExtensionManifest` when the
+validated by :class:`~smarter.apps.backoffice.llmtool.extension.manifest.ExtensionManifest` when the
 Extension is validated, packaged, published and installed.
 
 ``[project]``

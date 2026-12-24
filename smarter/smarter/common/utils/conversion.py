@@ -54,6 +54,48 @@ def _convert_snake_to_camel(name: str) -> str:
     return components[0] + "".join(x.title() for x in components[1:])
 
 
+def _camel_case_list(data: list[Any], convert_values: bool, is_recursive: bool) -> list[Any]:
+    """
+    Convert the items of a list to camelCase, for :func:`to_camel_case`.
+
+    :param data: The list to convert.
+    :param convert_values: If True, string items are converted to camelCase.
+    :param is_recursive: If True, nested dictionaries and lists are converted too.
+    :returns: A new list with the converted items, in the same order.
+    """
+    converted_items = []
+    for item in data:
+        converted_item = item
+        if isinstance(item, (dict, list)) and is_recursive:
+            converted_item = to_camel_case(item, convert_values=convert_values, is_recursive=is_recursive)
+        elif isinstance(item, str) and convert_values:
+            converted_item = _convert_snake_to_camel(item)
+        converted_items.append(converted_item)
+    return converted_items
+
+
+def _camel_case_dict(data: SmarterDictType, convert_values: bool, is_recursive: bool) -> SmarterDictType:
+    """
+    Convert the keys of a dictionary, and optionally its string values, to camelCase, for :func:`to_camel_case`.
+
+    :param data: The dictionary to convert.
+    :param convert_values: If True, string values are converted to camelCase.
+    :param is_recursive: If True, nested dictionaries and lists are converted too.
+    :returns: A new dictionary with the converted keys and values.
+    """
+    retval = {}
+    for key, value in data.items():
+        key = _convert_snake_to_camel(key) if isinstance(key, str) else key
+        if isinstance(value, dict) and is_recursive:
+            value = to_camel_case(data=value, convert_values=convert_values, is_recursive=is_recursive)
+        elif isinstance(value, list) and is_recursive:
+            value = to_camel_case(data=value, convert_values=convert_values, is_recursive=is_recursive)
+        elif convert_values and isinstance(value, str):
+            value = _convert_snake_to_camel(value)
+        retval[key] = value
+    return retval
+
+
 # pylint: disable=W0613
 @overload
 def to_camel_case(data: str, convert_values: bool = False, is_recursive: bool = True) -> str: ...
@@ -121,27 +163,9 @@ def to_camel_case(
     if isinstance(data, str):
         return _convert_snake_to_camel(data)
     elif isinstance(data, list):
-        converted_items = []
-        for item in data:
-            converted_item = item
-            if isinstance(item, (dict, list)) and is_recursive:
-                converted_item = to_camel_case(item, convert_values=convert_values, is_recursive=is_recursive)
-            elif isinstance(item, str) and convert_values:
-                converted_item = _convert_snake_to_camel(item)
-            converted_items.append(converted_item)
-        return converted_items
+        return _camel_case_list(data, convert_values=convert_values, is_recursive=is_recursive)
     elif isinstance(data, dict):
-        retval = {}
-        for key, value in data.items():
-            key = _convert_snake_to_camel(key) if isinstance(key, str) else key
-            if isinstance(value, dict) and is_recursive:
-                value = to_camel_case(data=value, convert_values=convert_values, is_recursive=is_recursive)
-            elif isinstance(value, list) and is_recursive:
-                value = to_camel_case(data=value, convert_values=convert_values, is_recursive=is_recursive)
-            elif convert_values and isinstance(value, str):
-                value = _convert_snake_to_camel(value)
-            retval[key] = value
-        return retval
+        return _camel_case_dict(data, convert_values=convert_values, is_recursive=is_recursive)
     else:
         return data  # Return the original data if it's not a string, dict, or list, without raising an error.
 
@@ -154,6 +178,48 @@ def _convert_camel_to_snake(name: str):
     name = re.sub(ACRONYM_PATTERN, r"\1_\2", name)
     name = re.sub(CAMEL_PATTERN, r"\1_\2", name).lower()
     return re.sub(r"_+", "_", name)
+
+
+def _snake_case_list(data: list[Any], convert_values: bool, is_recursive: bool) -> list[Any]:
+    """
+    Convert the items of a list to snake_case, for :func:`to_snake_case`.
+
+    :param data: The list to convert.
+    :param convert_values: If True, string items are converted to snake_case.
+    :param is_recursive: If True, nested dictionaries and lists are converted too.
+    :returns: A new list with the converted items, in the same order.
+    """
+    converted_items = []
+    for item in data:
+        converted_item = item
+        if isinstance(item, (dict, list)) and is_recursive:
+            converted_item = to_snake_case(item, convert_values=convert_values, is_recursive=is_recursive)
+        elif isinstance(item, str) and convert_values:
+            converted_item = _convert_camel_to_snake(item)
+        converted_items.append(converted_item)
+    return converted_items
+
+
+def _snake_case_dict(data: SmarterDictType, convert_values: bool, is_recursive: bool) -> SmarterDictType:
+    """
+    Convert the keys of a dictionary, and optionally its string values, to snake_case, for :func:`to_snake_case`.
+
+    :param data: The dictionary to convert.
+    :param convert_values: If True, string values are converted to snake_case.
+    :param is_recursive: If True, nested dictionaries and lists are converted too.
+    :returns: A new dictionary with the converted keys and values.
+    """
+    retval = {}
+    for key, value in data.items():
+        key = _convert_camel_to_snake(key) if isinstance(key, str) else key
+        if isinstance(value, dict) and is_recursive:
+            value = to_snake_case(data=value, convert_values=convert_values, is_recursive=is_recursive)
+        elif isinstance(value, list) and is_recursive:
+            value = to_snake_case(data=value, convert_values=convert_values, is_recursive=is_recursive)
+        elif convert_values and isinstance(value, str):
+            value = _convert_camel_to_snake(value)
+        retval[key] = value
+    return retval
 
 
 @overload
@@ -227,27 +293,9 @@ def to_snake_case(
     if isinstance(data, str):
         return _convert_camel_to_snake(data)
     elif isinstance(data, list):
-        converted_items = []
-        for item in data:
-            converted_item = item
-            if isinstance(item, (dict, list)) and is_recursive:
-                converted_item = to_snake_case(item, convert_values=convert_values, is_recursive=is_recursive)
-            elif isinstance(item, str) and convert_values:
-                converted_item = _convert_camel_to_snake(item)
-            converted_items.append(converted_item)
-        return converted_items
+        return _snake_case_list(data, convert_values=convert_values, is_recursive=is_recursive)
     elif isinstance(data, dict):
-        retval = {}
-        for key, value in data.items():
-            key = _convert_camel_to_snake(key) if isinstance(key, str) else key
-            if isinstance(value, dict) and is_recursive:
-                value = to_snake_case(data=value, convert_values=convert_values, is_recursive=is_recursive)
-            elif isinstance(value, list) and is_recursive:
-                value = to_snake_case(data=value, convert_values=convert_values, is_recursive=is_recursive)
-            elif convert_values and isinstance(value, str):
-                value = _convert_camel_to_snake(value)
-            retval[key] = value
-        return retval
+        return _snake_case_dict(data, convert_values=convert_values, is_recursive=is_recursive)
     else:
         return data  # Return the original data if it's not a string, dict, or list, without raising an error.
 

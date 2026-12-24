@@ -1,7 +1,7 @@
 Run
 ===
 
-.. automodule:: smarter.apps.vectorsearch.run
+.. automodule:: smarter.apps.backoffice.vectorsearch.run
     :members:
     :undoc-members:
     :show-inheritance:

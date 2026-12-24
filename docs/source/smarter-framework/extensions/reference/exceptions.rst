@@ -1,7 +1,7 @@
 Exceptions
 ==========
 
-.. automodule:: smarter.apps.llmtool.extension.exceptions
+.. automodule:: smarter.apps.backoffice.llmtool.extension.exceptions
     :members:
     :undoc-members:
     :show-inheritance:

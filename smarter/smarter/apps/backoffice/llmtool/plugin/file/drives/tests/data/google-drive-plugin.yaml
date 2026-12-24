@@ -1,0 +1,30 @@
+# A FileLibraryPlugin of a Google Drive folder, for unit testing. Every request to the drive is
+# answered by the tests' fake http client, so no drive is reached. The Secrets
+# that it names are created by the tests, with made-up values.
+apiVersion: smarter.sh/v1
+kind: FileLibraryPlugin
+metadata:
+  name: test_file_library_drive
+  pluginClass: filelibrary
+  description: The slides of a course, in a Google Drive folder, for unit testing.
+  version: 0.1.0
+  tags:
+    - filelibrary
+    - test
+spec:
+  selector:
+    directive: always
+  prompt:
+    provider: openai
+    systemRole: You are an assistant for unit testing the FileLibraryPlugin's cloud drives.
+    model: gpt-6-luna
+    temperature: 1.0
+    maxTokens: 256
+  fileLibraryData:
+    source:
+      googleDrive:
+        folderId: 1AbCdEfGhIjKlMnOpQrStUvWxYz
+        serviceAccountKey: test_file_library_service_account_key
+    selection: newest
+    limit: 5
+    cacheTtl: 600

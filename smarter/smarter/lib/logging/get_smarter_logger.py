@@ -40,49 +40,94 @@ def getSmarterLogger(
        is enabled for.
     """
 
-    def eval_any_switches() -> bool:
-        """Evaluate if any of the specified Waffle switches are active."""
-        if not isinstance(any_switches, list):
-            return False
-        if len(any_switches) == 0:
-            return False
-        any_active = any(switch_is_active(switch) for switch in any_switches)
-        return any_active
-
-    def eval_all_switches() -> bool:
-        """Evaluate if all specified Waffle switches are active."""
-        if not isinstance(all_switches, list):
-            return False
-        if len(all_switches) == 0:
-            return False
-        all_active = all(switch_is_active(switch) for switch in all_switches)
-        return all_active
-
     def eval_switches(level: int) -> bool:
         """Evaluate the combined conditions of any_switches, all_switches, and the optional condition_func."""
-        any_switches_result = eval_any_switches()
-        if any_switches_result:
-            return any_switches_result
-        all_switches_result = eval_all_switches()
-        if all_switches_result:
-            return all_switches_result
-        if condition_func is None:
-            return False
-        condition_result = condition_func(level)
-        return condition_result
-
-    def switches_are_provided() -> bool:
-        """Determine if any switch conditions or a condition function have been provided."""
-        if isinstance(any_switches, list) and len(any_switches) > 0:
-            return True
-        if isinstance(all_switches, list) and len(all_switches) > 0:
-            return True
-        return condition_func is not None
+        result = _evaluate_switches(level, any_switches, all_switches, condition_func)
+        return result
 
     logger = getLogger(name)
 
-    if switches_are_provided():
+    if _switches_are_provided(any_switches, all_switches, condition_func):
         return WaffleSwitchedLoggerWrapper(logger, eval_switches)
     # no condition: the wrapper logs at every level the logger is enabled for, and still starts each
     # message with its caller's name.
     return WaffleSwitchedLoggerWrapper(logger)
+
+
+def _any_switch_is_active(any_switches: Optional[list[str]]) -> bool:
+    """
+    Evaluate if any of the specified Waffle switches are active, for :func:`getSmarterLogger`.
+
+    :param any_switches: The Waffle switch names, or None.
+    :returns: True if ``any_switches`` is a non-empty list with at least one active switch.
+    """
+    if not isinstance(any_switches, list):
+        return False
+    if len(any_switches) == 0:
+        return False
+    any_active = any(switch_is_active(switch) for switch in any_switches)
+    return any_active
+
+
+def _all_switches_are_active(all_switches: Optional[list[str]]) -> bool:
+    """
+    Evaluate if all specified Waffle switches are active, for :func:`getSmarterLogger`.
+
+    :param all_switches: The Waffle switch names, or None.
+    :returns: True if ``all_switches`` is a non-empty list whose switches are all active.
+    """
+    if not isinstance(all_switches, list):
+        return False
+    if len(all_switches) == 0:
+        return False
+    all_active = all(switch_is_active(switch) for switch in all_switches)
+    return all_active
+
+
+def _evaluate_switches(
+    level: int,
+    any_switches: Optional[list[str]],
+    all_switches: Optional[list[str]],
+    condition_func: Optional[Callable[[int], bool]],
+) -> bool:
+    """
+    Evaluate the combined conditions of any_switches, all_switches, and the optional condition_func.
+
+    The conditions are checked in that order, and the first one that is met decides.
+
+    :param level: The log level of the message.
+    :param any_switches: Waffle switch names, any of which enables logging, or None.
+    :param all_switches: Waffle switch names, all of which enable logging together, or None.
+    :param condition_func: A callable, called with ``level``, that enables logging, or None.
+    :returns: True if logging is enabled for this message.
+    """
+    any_switches_result = _any_switch_is_active(any_switches)
+    if any_switches_result:
+        return any_switches_result
+    all_switches_result = _all_switches_are_active(all_switches)
+    if all_switches_result:
+        return all_switches_result
+    if condition_func is None:
+        return False
+    condition_result = condition_func(level)
+    return condition_result
+
+
+def _switches_are_provided(
+    any_switches: Optional[list[str]],
+    all_switches: Optional[list[str]],
+    condition_func: Optional[Callable[[int], bool]],
+) -> bool:
+    """
+    Determine if any switch conditions or a condition function have been provided, for :func:`getSmarterLogger`.
+
+    :param any_switches: Waffle switch names, or None.
+    :param all_switches: Waffle switch names, or None.
+    :param condition_func: A callable that controls logging, or None.
+    :returns: True if either list of switches is non-empty, or ``condition_func`` is set.
+    """
+    if isinstance(any_switches, list) and len(any_switches) > 0:
+        return True
+    if isinstance(all_switches, list) and len(all_switches) > 0:
+        return True
+    return condition_func is not None

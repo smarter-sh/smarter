@@ -6,8 +6,8 @@ platform administrator installs at run time, and that every LLMClient on the pla
 use. Students learn from the official `weather Extension
 <https://github.com/smarter-sh/smarter-extension-weather>`__, which implements the ``get_weather``
 tool of OpenAI's function calling guide for real, from the open source framework that runs it,
-`apps/llmtool/extension/
-<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__, and
+`apps/backoffice/llmtool/extension/
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__, and
 from the signed `extensions-registry <https://github.com/smarter-sh/extensions-registry>`__ that
 publishes it. There are twelve 30-minute recorded lectures and a 90-minute live session each
 week. Week 1 covers tools and the framework, week 2 writing tools, week 3 settings, the lifecycle
@@ -82,8 +82,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 1
      - Lecture 1
      - **How LLMs call tools.** Tool definitions, tool calls and results, and the loop that runs
-       them in the ``openai_compatible_harness`` package: ``handle_extensions()`` in
-       ``toolkits.py`` and ``process_tool_call()`` in ``tool_calls.py``. :doc:`/smarter-resources/llmtool/how-tools-work`.
+       them: ``load_toolkit()`` in ``llmtool/extension/toolkit_loader.py``, and
+       ``process_tool_call()`` in the harness's ``tool_calls.py``. :doc:`/smarter-resources/llmtool/how-tools-work`.
    * - 1
      - Lecture 2
      - **Plugins, Extensions and MCP.** Configuration or code, account or platform, selected by
@@ -461,11 +461,11 @@ Recommended Texts
   a new Extension from the official `template
   <https://github.com/smarter-sh/smarter-extension-cookiecutter>`__, for the capstone.
 - **In the repository:** `protocol.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/protocol.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/protocol.py>`__,
   `toolkit.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/toolkit.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit.py>`__,
   `loader.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/loader.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/loader.py>`__,
   and the `weather Extension <https://github.com/smarter-sh/smarter-extension-weather>`__.
 
 Further Study

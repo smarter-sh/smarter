@@ -221,6 +221,36 @@ class TestSettingsValidators(SmarterTestBase):
             with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
                 call(validator, value, {})
 
+    def test_agent_max_depth(self):
+        """Test that the agents' depth parses a count, defaults to 2, accepts 0, and rejects text and less than 0."""
+        validator = Settings.parse_agent_max_depth
+        self.assertEqual(call(validator, "3", {}), 3)
+        self.assertEqual(call(validator, 0, {}), 0)
+        self.assertEqual(call(validator, "", {}), 2)
+        self.assertEqual(call(validator, None, {}), 2)
+        for value in ("deep", "-1"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
+    def test_llm_max_context_tokens(self):
+        """Test that the context budget parses tokens, defaults to 32000, and rejects text and less than 2000."""
+        validator = Settings.parse_llm_max_context_tokens
+        self.assertEqual(call(validator, "64000", {}), 64000)
+        self.assertEqual(call(validator, "", {}), 32000)
+        self.assertEqual(call(validator, None, {}), 32000)
+        for value in ("long", "1999"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
+    def test_llm_default_context_window(self):
+        """Test that the default context window parses tokens, defaults to 128000, and rejects text and less than 2000."""
+        validator = Settings.parse_llm_default_context_window
+        self.assertEqual(call(validator, "200000", {}), 200000)
+        self.assertEqual(call(validator, None, {}), 128000)
+        for value in ("wide", "0"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
     def test_platform_journal_retention_months(self):
         """Test that the journal's retention parses months, defaults to 12, and rejects text and less than a month."""
         validator = Settings.parse_platform_journal_retention_months
@@ -304,6 +334,14 @@ class TestSettingsMethods(SmarterTestBase):
         ):
             self.assertFalse(settings.ready())
         self.assertEqual(mock_print.call_count, 2)
+
+    def test_slack_action_channels(self):
+        """Test that the channels are read from a comma-separated list, without their # and in lower case."""
+        settings = Settings(subsystem_slack_action_channels="#Registrar, front-desk,")
+        self.assertEqual(settings.subsystem_slack_action_channels, ["registrar", "front-desk"])
+        self.assertEqual(Settings(subsystem_slack_action_channels="").subsystem_slack_action_channels, [])
+        with self.assertRaises(SmarterConfigurationError):
+            Settings.validate_subsystem_slack_action_channels([7])  # type: ignore[call-arg, list-item]
 
     def test_email_is_configured(self):
         """Test that ses needs a From address and a region, and smtp what smtp_is_configured says."""

@@ -12,7 +12,7 @@ Usage: proxy-diagrams.py [output folder]   (default: the folder above, from the 
 
 Each illustration is one function, named after its file. They have the look of the illustrations of the blog post
 "Getting Started With the Smarter Proxy" (blog.smarter.sh, 2026-12-09): white, navy ink, and one color per team or
-step. They describe smarter.apps.proxy (its view's steps, allowedPaths, budgets, guardrails and journal): keep them
+step. They describe smarter.apps.backoffice.proxy (its view's steps, allowedPaths, budgets, guardrails and journal): keep them
 true when it changes. Edit a function, run the script, and render the result to check it:
 rsvg-convert -w 1680 <svg> -o <scratchpad>/<name>.png.
 """

@@ -1,12 +1,12 @@
 Storage Service
 ===============
 
-.. automodule:: smarter.apps.infrastructure.services.storage
+.. automodule:: smarter.apps.core.infrastructure.services.storage
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.infrastructure.providers.aws.storage
+.. automodule:: smarter.apps.core.infrastructure.providers.aws.storage
     :members:
     :undoc-members:
     :show-inheritance:

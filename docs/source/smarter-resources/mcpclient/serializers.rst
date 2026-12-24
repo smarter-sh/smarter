@@ -1,7 +1,7 @@
 DRF Serializers
 ================
 
-.. automodule:: smarter.apps.mcpclient.serializers
+.. automodule:: smarter.apps.backoffice.mcpclient.serializers
     :members:
     :undoc-members:
     :show-inheritance:

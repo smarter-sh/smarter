@@ -1,7 +1,7 @@
 Model Calls
 ===========
 
-.. automodule:: smarter.apps.account.model_calls
+.. automodule:: smarter.apps.core.account.billing.model_calls
     :members:
     :undoc-members:
     :show-inheritance:

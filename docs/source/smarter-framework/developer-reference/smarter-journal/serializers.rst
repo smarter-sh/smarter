@@ -1,6 +1,6 @@
 Journal Serializers
 ===================
 
-.. automodule:: smarter.lib.journal.serializers
+.. automodule:: smarter.apps.core.journal.serializers
    :members:
    :show-inheritance:

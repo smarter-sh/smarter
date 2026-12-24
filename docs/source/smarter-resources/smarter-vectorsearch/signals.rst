@@ -1,7 +1,7 @@
 Signals
-=======
+========
 
-.. automodule:: smarter.apps.vectorsearch.signals
+.. automodule:: smarter.apps.backoffice.vectorsearch.signals
     :members:
     :undoc-members:
     :show-inheritance:

@@ -1,7 +1,7 @@
 Registry
 ========
 
-.. automodule:: smarter.apps.llmtool.extension.registry
+.. automodule:: smarter.apps.backoffice.llmtool.extension.registry
     :members:
     :undoc-members:
     :show-inheritance:

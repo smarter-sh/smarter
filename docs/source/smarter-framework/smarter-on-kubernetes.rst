@@ -255,7 +255,7 @@ Ingresses, and reads Certificates and Secrets. The permissions that this require
 :doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
 
 Kubernetes, DNS and certificate calls all go through one facade,
-``smarter.apps.infrastructure.services.infrastructure``, so the cloud is a configuration choice
+``smarter.apps.core.infrastructure.services.infrastructure``, so the cloud is a configuration choice
 (``SMARTER_PLATFORM_CLOUD_PROVIDER``), and tests replace it with an in-memory provider.
 
 
@@ -271,7 +271,7 @@ deployment depends on. Before the first LLMClient is deployed, the cluster needs
   HTTP to HTTPS, and ``ratelimit`` and ``inflightreq``, which limit the requests one client address
   may send and keep open. Every LLMClient and LLM Host Ingress names all three, as
   ``<namespace>-<name>@kubernetescrd``
-  (:data:`~smarter.apps.infrastructure.services.kubernetes.TRAEFIK_ROUTER_MIDDLEWARES`), and Traefik
+  (:data:`~smarter.apps.core.infrastructure.services.kubernetes.TRAEFIK_ROUTER_MIDDLEWARES`), and Traefik
   drops a router whose middleware doesn't exist, so the host answers 404 until they do.
 - **cert-manager**, with a **ClusterIssuer named after the environment's API domain**, e.g.
   ``api.platform.example.com`` in production or ``alpha.api.platform.example.com`` in alpha. Every

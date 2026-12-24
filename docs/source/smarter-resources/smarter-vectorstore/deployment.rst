@@ -1,7 +1,7 @@
 Vectorstore Deployment
 =======================
 
-.. automodule:: smarter.apps.vectorstore.deployment
+.. automodule:: smarter.apps.backoffice.vectorstore.deployment
     :members:
     :undoc-members:
     :show-inheritance:

@@ -1,7 +1,7 @@
 Signals
-=======
+========
 
-.. automodule:: smarter.apps.account.signals
+.. automodule:: smarter.apps.core.account.signals
     :members:
     :undoc-members:
     :show-inheritance:

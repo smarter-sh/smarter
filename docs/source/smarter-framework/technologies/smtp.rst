@@ -5,9 +5,9 @@ The Smarter framework sends email with the email service of the
 :doc:`infrastructure services <infrastructure>`, in one of two ways, which
 ``SMARTER_SUBSYSTEM_EMAIL_BACKEND`` chooses:
 
-- ``smtp``, the default: :class:`~smarter.apps.infrastructure.services.email.SMTPEmailService`, with
+- ``smtp``, the default: :class:`~smarter.apps.core.infrastructure.services.email.SMTPEmailService`, with
   any SMTP server, so email does not depend on the cloud provider. Local development uses it.
-- ``ses``: :class:`~smarter.apps.infrastructure.providers.aws.email.SESEmailService`, with AWS Simple
+- ``ses``: :class:`~smarter.apps.core.infrastructure.providers.aws.email.SESEmailService`, with AWS Simple
   Email Service's HTTPS api and the pod's own IAM role. No password is held, and no port but 443 is
   needed, so the :doc:`egress proxy <../smarter-on-kubernetes/egress-proxy>` carries it like any other
   AWS call (:doc:`ADR-038 </adr/038-tool-isolation-and-egress>`, decision 2). The Helm chart sets it.
@@ -52,7 +52,7 @@ Basic Usage
 
 .. code-block:: python
 
-  from smarter.apps.infrastructure.services import infrastructure
+  from smarter.apps.core.infrastructure.services import infrastructure
 
   infrastructure.email.send_email(
       subject="Welcome!",
@@ -70,27 +70,27 @@ pass ``bcc_admin=False``, so that only their recipient receives them.
 Delivery failures are logged, and sent as the ``email_failed`` signal, rather than raised, so
 that email never breaks the request that sends it. In the unit tests, nothing is sent, so that
 tests never email real people. Tests can replace the service with
-:class:`~smarter.apps.infrastructure.services.email.InMemoryEmailService`, whose ``outbox``
+:class:`~smarter.apps.core.infrastructure.services.email.InMemoryEmailService`, whose ``outbox``
 holds what was sent.
 
 Technical Reference
 -------------------
 
-.. autoclass:: smarter.apps.infrastructure.services.email.EmailService
+.. autoclass:: smarter.apps.core.infrastructure.services.email.EmailService
     :members:
     :undoc-members:
     :show-inheritance:
     :exclude-members: __init__
     :no-index:
 
-.. autoclass:: smarter.apps.infrastructure.services.email.SMTPEmailService
+.. autoclass:: smarter.apps.core.infrastructure.services.email.SMTPEmailService
     :members:
     :undoc-members:
     :show-inheritance:
     :exclude-members: __init__
     :no-index:
 
-.. autoclass:: smarter.apps.infrastructure.providers.aws.email.SESEmailService
+.. autoclass:: smarter.apps.core.infrastructure.providers.aws.email.SESEmailService
     :members:
     :undoc-members:
     :show-inheritance:

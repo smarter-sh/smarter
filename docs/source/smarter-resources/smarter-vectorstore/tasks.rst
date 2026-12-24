@@ -1,7 +1,7 @@
 Vectorstore Asynchronous Tasks
 ================================
 
-.. automodule:: smarter.apps.vectorstore.tasks
+.. automodule:: smarter.apps.backoffice.vectorstore.tasks
     :members:
     :undoc-members:
     :show-inheritance:
@@ -9,7 +9,7 @@ Vectorstore Asynchronous Tasks
 Queueing the Tasks
 ------------------
 
-.. automodule:: smarter.apps.vectorstore.tasks.queue
+.. automodule:: smarter.apps.backoffice.vectorstore.tasks.queue
     :members:
     :undoc-members:
     :show-inheritance:
@@ -17,7 +17,7 @@ Queueing the Tasks
 Vectorstores
 ------------
 
-.. automodule:: smarter.apps.vectorstore.tasks.vectorstore
+.. automodule:: smarter.apps.backoffice.vectorstore.tasks.vectorstore
     :members:
     :undoc-members:
     :show-inheritance:
@@ -25,7 +25,7 @@ Vectorstores
 Documents
 ---------
 
-.. automodule:: smarter.apps.vectorstore.tasks.documents
+.. automodule:: smarter.apps.backoffice.vectorstore.tasks.documents
     :members:
     :undoc-members:
     :show-inheritance:
