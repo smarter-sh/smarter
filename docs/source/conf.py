@@ -357,7 +357,9 @@ html_title = project
 html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]
 html_theme_options = {
-    "collapse_navigation": False,
+    # each page's sidebar opens only the section that the page is in. With False, Sphinx builds the
+    # whole site's sidebar again for every page, which took most of the time of a full build.
+    "collapse_navigation": True,
     "navigation_depth": 4,
 }
 html_static_path = ["_static"]
