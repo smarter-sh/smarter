@@ -40,6 +40,7 @@ from smarter.apps.frontoffice.llmclient.models import (
     LLMClientExtensions,
     LLMClientMCPClients,
 )
+from smarter.common.conf import smarter_settings
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -429,6 +430,9 @@ class TestProviderPromptCache(SmarterTestBase):
         sql_plugin = MagicMock(plugin_data=MagicMock(spec=[]))
         # a FileLibraryPlugin, whose links name the chat session, and whose files are recorded in it.
         file_library_plugin = MagicMock(answer_is_cacheable=False, plugin_data=MagicMock(spec=[]))
+        # a plugin's function name starts with the platform's prefix, <platform name>_plugin, which comes from the
+        # root domain: smarter_plugin on smarter.sh, example_plugin on CI's example.com.
+        plugin_function = f"{smarter_settings.function_calling_identifier_prefix}_1"
         cases: list[tuple[str, JsonValue, Optional[MagicMock], bool]] = [
             ("mcp1_read", "result", None, True),
             ("mcp1_write", "result", None, False),
@@ -438,12 +442,12 @@ class TestProviderPromptCache(SmarterTestBase):
             ("ext_cached", {"forecast": "sunny"}, None, True),
             ("ext_cached", {"error": "no such city"}, None, False),
             ("ext_uncached", {"forecast": "sunny"}, None, False),
-            ("smarter_plugin_1", "rows", get_plugin, True),
-            ("smarter_plugin_1", "rows", sql_plugin, True),
-            ("smarter_plugin_1", "rows", post_plugin, False),
-            ("smarter_plugin_1", "[files]", file_library_plugin, False),
-            ("smarter_plugin_1", "", get_plugin, False),
-            ("smarter_plugin_1", '{"error": "budget_exceeded"}', get_plugin, False),
+            (plugin_function, "rows", get_plugin, True),
+            (plugin_function, "rows", sql_plugin, True),
+            (plugin_function, "rows", post_plugin, False),
+            (plugin_function, "[files]", file_library_plugin, False),
+            (plugin_function, "", get_plugin, False),
+            (plugin_function, '{"error": "budget_exceeded"}', get_plugin, False),
             ("unknown", "result", None, False),
         ]
         for function_name, response, plugin, expected in cases:
