@@ -70,8 +70,7 @@ def task_name_prefix_of(app_package: str) -> str:
     Return the start of the Celery names of an app's tasks: its const module's ``TASK_NAME_PREFIX``.
 
     Each app names its tasks with it, so that a task keeps its name when it, or its app, moves: e.g.
-    ``smarter.apps.llmtool.tasks`` for ``smarter.apps.backoffice.llmtool``, or ``smarter.apps.account.tasks`` for the
-    tasks that ``smarter.apps.frontoffice.platform_admin`` took over from the account app.
+    ``smarter.apps.llmtool.tasks`` for ``smarter.apps.backoffice.llmtool``.
 
     :param app_package: The app's dotted name, e.g. ``smarter.apps.backoffice.llmtool``.
     :returns: The prefix, without a trailing dot.

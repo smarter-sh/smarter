@@ -258,7 +258,10 @@ class ProviderUsageReport(UsageReportModel):
 # Model costs: every Provider's models
 ###############################################################################
 ModelPriceSource = Literal["catalog", "llm", "human"]
-"""Who set a model's price: the price catalog, the Smarter LLM Price Checker, or a person."""
+"""Who set a model's price: a person (``human``).
+
+``catalog`` and ``llm`` name the retired price catalog and LLM Price Checker.
+"""
 
 
 class ModelCostsQuery(UsageReportModel):

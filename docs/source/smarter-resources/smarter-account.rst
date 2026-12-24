@@ -36,10 +36,8 @@ Technical Reference
    account/commands
    account/const
    account/hierarchy
-   account/llm_price_catalog
    account/listview
    account/listview-actions
-   account/llm_price_checker
    account/middleware
    account/model_calls
    account/models

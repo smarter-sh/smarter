@@ -1,10 +1,10 @@
 """
 Which prices price a Provider's tokens.
 
-:class:`~smarter.apps.core.account.models.LLMPrices` keys its prices on a Provider's name. The built-in Providers
-(``openai``, ``anthropic``, ...) have prices, from the price catalog and the Smarter LLM Price Checker. A Provider that
-an account creates with a name of its own, e.g. ``anthropic_messages_check``, has none until an operator adds them, so
-its tokens would cost nothing, and a budget that measures cost would never stop it. :func:`priced_provider_name` gives
+:class:`~smarter.apps.core.account.models.LLMPrices` keys its prices on a Provider's name. An operator prices the
+built-in Providers' models (``openai``, ``anthropic``, ...). A Provider that an account creates with a name of its
+own, e.g. ``anthropic_messages_check``, has none until an operator adds them, so its tokens would cost nothing, and a
+budget that measures cost would never stop it. :func:`priced_provider_name` gives
 such a Provider the prices of the Provider whose API host it sends its requests to.
 """
 

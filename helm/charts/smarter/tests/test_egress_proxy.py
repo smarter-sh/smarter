@@ -46,10 +46,6 @@ STATUS_FEEDS_PATH = (
     / "status"
     / "feeds.py"
 )
-LLM_PRICES_PATH = (
-    CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "core" / "account" / "data" / "llm_prices.yaml"
-)
-
 PROXY_NAME = f"{APP_NAME}-egress-proxy"
 PROXY_URL = f"http://{PROXY_NAME}.{NAMESPACE}.svc.cluster.local:4750"
 
@@ -141,18 +137,6 @@ def status_page_hosts() -> list[str]:
             break
         return https_hosts(node.value)
     raise AssertionError(f"STATUS_PAGES is not in {STATUS_FEEDS_PATH}")
-
-
-def llm_price_source_hosts() -> list[str]:
-    """Return the hosts of the price catalog's source pages, read from llm_prices.yaml without importing Django."""
-    text = LLM_PRICES_PATH.read_text(encoding="utf-8")
-    urls = re.findall(r"^\s+source:\s*(https://\S+)", text, re.MULTILINE)
-    hosts = set()
-    for url in urls:
-        host = urlparse(url).hostname
-        if host:
-            hosts.add(host)
-    return sorted(hosts)
 
 
 class TestEgressProxyDisabled(unittest.TestCase):
@@ -280,21 +264,6 @@ class TestEgressProxy(unittest.TestCase):
         """
         acl = config_file(self.configmap, "acl.yaml")
         hosts = status_page_hosts()
-        self.assertNotEqual(hosts, [])
-        for host in hosts:
-            with self.subTest(host=host):
-                self.assertIn(f'- "{host}"', acl)
-
-    def test_lists_the_price_checkers_pages(self):
-        """
-        Every pricing page that the LLM Price Checker reads is allowed (#1284).
-
-        They are the source pages of smarter/smarter/apps/core/account/data/llm_prices.yaml, which the
-        weekly check_llm_prices task fetches. The test reads them from the file: these tests run
-        without Django.
-        """
-        acl = config_file(self.configmap, "acl.yaml")
-        hosts = llm_price_source_hosts()
         self.assertNotEqual(hosts, [])
         for host in hosts:
             with self.subTest(host=host):

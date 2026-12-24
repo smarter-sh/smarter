@@ -142,9 +142,8 @@ def registered_task_functions(task_name_prefix: str, tasks_package: Optional[str
     """
     Return the function name of every task that Celery registered under a prefix.
 
-    A task keeps its name when it moves to another app, e.g. ``smarter.apps.account.tasks.check_llm_prices``, which
-    platform_admin took over from the account app, so two apps' tasks may share a prefix. ``tasks_package`` keeps only
-    the tasks defined in one app's tasks package.
+    A task keeps its name when it moves to another app, so two apps' tasks may share a prefix. ``tasks_package``
+    keeps only the tasks defined in one app's tasks package.
 
     :param task_name_prefix: The start of the tasks' Celery names, e.g. ``smarter.apps.llmclient.tasks.``.
     :param tasks_package: The dotted name of the package whose tasks to keep, e.g.

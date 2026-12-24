@@ -253,7 +253,7 @@ Phase 0, inventory
      fetches the cli's ``VERSION`` file), the account manager's subscription api
      (``api.am.<root domain>``), SES's SMTP endpoint, and AWS's STS and S3. In-cluster: MariaDB,
      Redis, Loki, the Kubernetes api, the LLMHosts and the self-hosted vectorstores.
-   - ``smarter-worker``: the LLM providers (prompts, embeddings, the LLM price checker), Pinecone,
+   - ``smarter-worker``: the LLM providers (prompts, embeddings), Pinecone,
      GitHub and the blog (indexing), the extension registry (``smarter-sh.github.io``), SES and S3.
    - ``smarter-worker-infrastructure``: Route53, ACM, EKS, the Kubernetes api, and public DNS
      (``resolve_domain()``).
@@ -287,7 +287,7 @@ Phase 0, inventory
      LLMHost's endpoint is in the cluster, which the tool worker can't reach; the platform created it.
      A response through the tool worker comes back whole, so a Proxy's stream arrives as one chunk.
    - **A provider's website, terms and docs urls** (``provider.verification``): the worker, now through
-     the runner (#1085). An LLM price's ``source_url`` (``llm_price_checker``): still the worker.
+     the runner (#1085).
    - ``PluginDataApi.execute_request()`` still calls ``requests.get()`` itself, outside the runner.
      Nothing calls it, or the ``test()`` and ``sanitized_return_data()`` that wrap it, so they can be
      deleted. ``smarter.apps.backoffice.api.utils.apply_manifest()``, which posts a manifest to the platform's

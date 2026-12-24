@@ -75,8 +75,8 @@ def get_cached_split_price(charge_type: str, provider: str, model: str) -> Optio
     """
     Return the provider's own prices, in USD per million input and output tokens, or None.
 
-    A price that the catalog or the Smarter LLM Price Checker set has both. A person's price may
-    have neither, and is then priced as one blended price by :func:`get_cached_price`. Cached, and
+    A price that an operator sets may have both, or neither, and is then priced as one blended price by
+    :func:`get_cached_price`. Cached, and
     invalidated, as :func:`get_cached_price` is.
 
     :param charge_type: The charge type.
@@ -133,15 +133,22 @@ class LLMPriceSource(models.TextChoices):
     """
     Who set an :class:`LLMPrices` row's price.
 
-    The Smarter LLM Price Checker, :mod:`smarter.apps.frontoffice.platform_admin.pricing.checker`, keeps the prices
-    of the catalog and its own up to date, and never changes a person's.
+    Only an operator sets prices, e.g. in the Django admin: a model without a price costs nothing until one does.
+    ``CATALOG`` and ``LLM`` name the price catalog and the Smarter LLM Price Checker, which set prices until they were
+    removed. Migration ``0026_delete_catalog_and_checker_prices`` deleted every row that they had set.
     """
 
     CATALOG = "catalog", "Price catalog"
-    """``manage.py initialize_llm_prices`` created it, from the price catalog ``data/llm_prices.yaml``."""
+    """The retired price catalog set it.
+
+    No row has this source.
+    """
 
     LLM = "llm", "Smarter LLM Price Checker"
-    """The Smarter LLM Price Checker read it on its source's page."""
+    """The retired Smarter LLM Price Checker set it.
+
+    No row has this source.
+    """
 
     HUMAN = "human", "A person"
     """A person set it, e.g. in the Django admin.
@@ -160,8 +167,8 @@ class LLMPrices(TimestampedModel):
     :param provider: String. The LLM provider (e.g., OpenAI, Meta AI).
     :param model: String. The model name.
     :param price: Decimal. The price in USD per million tokens, markup included. :meth:`cost_of` uses it to price charges, which budgets that measure cost compare to their limits.
-    :param source: String. Who set the price, an :class:`LLMPriceSource`. A row created any other way than by the catalog or the Smarter LLM Price Checker is a person's.
-    :param source_url: String. The provider's page that publishes the model's price, which the Smarter LLM Price Checker reads every week.
+    :param source: String. Who set the price, an :class:`LLMPriceSource`: a person.
+    :param source_url: String. The provider's page that publishes the model's price, for the person who checks it.
     :param input_price: Decimal, optional. The provider's price per million input tokens.
     :param output_price: Decimal, optional. The provider's price per million output tokens.
     :param checked_at: Datetime, optional. When the price was last checked against its source.
@@ -193,13 +200,13 @@ class LLMPrices(TimestampedModel):
         max_length=20,
         choices=LLMPriceSource.choices,
         default=LLMPriceSource.HUMAN,
-        help_text="Who set the price. The Smarter LLM Price Checker never changes a price that a person set.",
+        help_text="Who set the price.",
     )
     source_url = models.URLField(
         max_length=2048,
         blank=True,
         default="",
-        help_text="The provider's page that publishes the model's price. The Smarter LLM Price Checker reads it.",
+        help_text="The provider's page that publishes the model's price.",
     )
     input_price = models.DecimalField(
         max_digits=10,

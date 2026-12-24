@@ -106,11 +106,10 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
       LLMPrices.cost_of(ChargeTypes.PROMPT_COMPLETION.value, "openai", "gpt-6-luna", total_tokens=200_000)
       # Decimal('0.12')
 
-  When the price has the provider's own input and output prices, as the catalog's and the price
-  checker's do, and the call's prompt and completion tokens are known, each kind of token is priced
-  at its own price, as the provider bills them: prompt tokens at the input price, completion tokens
-  at the output price. Otherwise every token is priced at the blended ``price``, as in the example
-  above.
+  When the price has the provider's own input and output prices, and the call's prompt and
+  completion tokens are known, each kind of token is priced at its own price, as the provider bills
+  them: prompt tokens at the input price, completion tokens at the output price. Otherwise every
+  token is priced at the blended ``price``, as in the example above.
 
   The provider is matched without regard to case. A provider answers a request for e.g.
   ``gpt-4o-mini`` with the name of the dated release that served it, ``gpt-4o-mini-2024-07-18``,
@@ -119,33 +118,12 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
   have no price costs nothing, so budgets that measure cost do not see it until a price is added.
   Prices are not applied retroactively.
 
-  A new platform starts with the prices of the built-in providers' default models, e.g. OpenAI's
-  gpt-6-luna and Anthropic's claude-sonnet-4-6, from the price catalog
-  ``smarter/apps/core/account/data/llm_prices.yaml``, which ``manage.py initialize_llm_prices`` loads,
-  and ``initialize_platform`` runs. The catalog records each model's input and output price, as its
-  provider publishes it, with the page that published it, and stores one blended price, of three
-  input tokens to one output token: ``(3 × input + output) / 4``, for calls whose tokens are not split. Each model is priced for
-  completion, plugin and tool charges alike. The catalog only starts a platform's prices, and
-  never changes one that exists: the prices live in the database.
-
-  Every week, the **Smarter LLM Price Checker** keeps them up to date. It is a staff-only LLMClient
-  of the Smarter account, ``smarter_llm_price_checker``, from the example manifests, which Celery
-  Beat prompts through :doc:`llm_price_checker </smarter-resources/account/llm_price_checker>`.
-  The platform fetches each price's ``source_url``, the provider's pricing page, and gives the
-  page to the LLMClient, which answers with each model's standard input and output price. The
-  platform checks each answer again before it applies it. Both prices must be dollar amounts that
-  are written on the page, and the new blended price may differ from the current one by at most a
-  factor of three. A price that fails a check is logged and kept, and checked again the next week.
-  Each price records who set it (``source``: the catalog, the checker, or a person), its input and
-  output prices, and when it was last checked. The waffle switch ``enable_llm_price_checker``
-  turns the checker off.
-
-  Set your own prices, and those of other models, in the Django admin's LLM prices, without
-  markup or with yours. A price that you change there becomes yours, and the checker never
-  changes it. To hand a price back to the checker, choose its source, *Smarter LLM Price Checker*,
-  and give it the provider's pricing page. On Kubernetes, with the egress proxy enforcing its
-  allowlist, the Helm chart's ``egressProxy.allowedDomains`` lists the catalog's pricing pages; add
-  the host of any other page you give the checker, or it can't fetch it.
+  You set every price yourself, in the Django admin's LLM prices, without markup or with yours. A
+  new platform starts with none, because a provider's prices change without notice, and a price
+  that is out of date would charge your accounts the wrong amount. Until you price a model, its
+  calls cost nothing. Each price records who set it (``source``), its input and output prices, and
+  the provider's pricing page that you took it from (``source_url``), so that whoever checks it
+  next knows where to look.
 
 - **LLMHost compute** is charged hourly, by Celery Beat, at the compute's ``price_per_hour`` for
   each of its ready nodes. A compute without a price is not charged.

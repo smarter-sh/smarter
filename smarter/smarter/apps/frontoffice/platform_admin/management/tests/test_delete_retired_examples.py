@@ -54,6 +54,7 @@ class TestDeleteRetiredExamples(CommandTestBase, TestMCPClientQueuedTasksMixin):
         keys = [(example.model, example.name) for example in RETIRED_EXAMPLES]
         self.assertEqual(len(keys), len(set(keys)))
         self.assertIn((MCPClient, "smarter_project_github_chat"), keys)
+        self.assertIn((LLMClient, "smarter_llm_price_checker"), keys)
         for example in RETIRED_EXAMPLES:
             self.assertTrue(example.name)
             self.assertTrue(example.reason)

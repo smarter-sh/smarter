@@ -510,9 +510,8 @@ class LLMPricesAdmin(SmarterSuperUserOnlyModelAdmin):
     """
     LLMPrices model admin, for superusers: the platform's prices are the same for every account.
 
-    A price that a person changes here becomes theirs (:attr:`LLMPriceSource.HUMAN`), and the Smarter
-    LLM Price Checker never changes it again. To hand a price back to the checker, choose its source
-    and give it the provider's pricing page.
+    Only an operator sets the prices, here: a model without a price costs nothing. A price that a person
+    changes here becomes theirs (:attr:`LLMPriceSource.HUMAN`).
     """
 
     model = LLMPrices

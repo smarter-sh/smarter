@@ -18,8 +18,8 @@ The apps are in three groups:
   (`connection`, `vectorstore`, `vectorsearch`), models (`provider`, `proxy`, `llmhost`), prompts, guardrails,
   orchestrators and visitor records; and the api and the dashboard, which serve and show all of it.
 - `frontoffice/`: the LLMClients that people use, and what they do with them: catalogs, interviews, doodles; and
-  `platform_admin`, which sets up the whole platform (`initialize_platform`, `load_from_github`, the Apply page, the
-  LLM Price Checker), and so may import every other app.
+  `platform_admin`, which sets up the whole platform (`initialize_platform`, `load_from_github`, the Apply page), and so
+  may import every other app.
 
 An app's label is its own name, e.g. `llmclient`, whatever its group, so moving an app between groups changes none of
 its tables or migrations.

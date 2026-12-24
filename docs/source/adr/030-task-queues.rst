@@ -157,7 +157,7 @@ budget for one that waits. It applies to every queue.
 
 **Long operational tasks.** Rule 1 keeps deployments away from the operational queue, but some
 operational tasks are slow for reasons of their own: ``index_repositories`` (GitHub and the blog, every
-hour), ``check_llm_prices``, ``refresh_mcpclients``, ``load_vectorstore_document``, ``apply_repository``
+hour), ``refresh_mcpclients``, ``load_vectorstore_document``, ``apply_repository``
 and ``execute_orchestration_run``. Five of them at once occupy every ``smarter-worker`` process, and prompt
 history waits behind them, which is the problem this ADR set out to solve. Nothing has shown it yet.
 If it happens, the fix is a third queue for batch work, by the same rules.

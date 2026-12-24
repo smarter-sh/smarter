@@ -37,11 +37,3 @@ Data Exports
     :members:
     :undoc-members:
     :show-inheritance:
-
-LLM Prices
-----------
-
-.. automodule:: smarter.apps.frontoffice.platform_admin.tasks.llm_prices
-    :members:
-    :undoc-members:
-    :show-inheritance:

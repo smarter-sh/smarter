@@ -24,6 +24,7 @@ from smarter.apps.core.account.models import (
     User,
     UserProfile,
 )
+from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.management.base import SmarterCommand
@@ -58,6 +59,14 @@ RETIRED_EXAMPLES: tuple[RetiredExample, ...] = (
         reason=(
             "the office_hours LLMClient moved to the Stackademy repository, where it looks up its instructors' "
             "office hours in Stackademy's database with the stackademy_office_hours SqlPlugin."
+        ),
+    ),
+    RetiredExample(
+        model=LLMClient,
+        name="smarter_llm_price_checker",
+        reason=(
+            "the Smarter LLM Price Checker, which read the providers' pricing pages every week, was removed: "
+            "only an operator sets LLM prices."
         ),
     ),
 )
