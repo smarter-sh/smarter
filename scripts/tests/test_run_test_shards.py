@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -60,6 +61,16 @@ class TestNames(unittest.TestCase):
         self.assertEqual(command[:4], ["docker", "exec", "-e", "SMARTER_TEST_SHARD=3/8"])
         self.assertEqual(command[4], "smarter-shard-3-smarter-api-1")
         self.assertIn("python manage.py test smarter.apps.core.account smarter.apps.core.secret --noinput", command[-1])
+
+    def test_test_command_passes_the_vendor_switch(self):
+        """SMARTER_TEST_VENDOR, set where the shards are started, reaches each shard's api, and only then."""
+        with patch.dict(os.environ, {"SMARTER_TEST_VENDOR": "true"}):
+            command = run_test_shards.test_command(1, 2, ["smarter"])
+        self.assertEqual(command[4:6], ["-e", "SMARTER_TEST_VENDOR=true"])
+        with patch.dict(os.environ, clear=False) as environment:
+            environment.pop("SMARTER_TEST_VENDOR", None)
+            command = run_test_shards.test_command(1, 2, ["smarter"])
+        self.assertNotIn("SMARTER_TEST_VENDOR=true", command)
 
 
 class TestParseLog(unittest.TestCase):
