@@ -89,5 +89,5 @@
 <rect x="50" y="918" width="4" height="34" rx="2" fill="#F59E0B"/>
 <text x="78" y="929" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15.5" text-anchor="start"><tspan dx="0" font-weight="700" fill="#F59E0B">Stanley:</tspan><tspan dx="8" font-weight="400" fill="#FFFFFF">“Yes, four. Start with CS210 Artificial Intelligence, $700, after CS107 Algorithms.</tspan></text>
 <text x="78" y="953" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#FFFFFF" text-anchor="start">CS316, CS319 and CS405 follow CS301 Machine Learning, from $800 to $1,000.” (illustrative wording)</text>
-<text x="50" y="988" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: plugins/sql/stackademy-sql.yaml in smarter-sh/stackademy; the rows are its query's, for AI.</text>
+<text x="50" y="988" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: data/manifests/website/plugins/sql/stackademy-sql.yaml in smarter-sh/stackademy; the rows are its query's, for AI.</text>
 </svg>

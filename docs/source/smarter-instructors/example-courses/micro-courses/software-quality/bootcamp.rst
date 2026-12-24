@@ -8,7 +8,7 @@ semantic releases, and GitHub Actions. The process is all in the repository: mor
 Python unit tests and about 150 React test files, `SmarterTestBase
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/base_classes.py>`__
 and shared test mixins, an in-memory cloud provider for test doubles, a `test runner
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/runner.py>`__ that
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/tests/runner.py>`__ that
 skips tests needing real infrastructure, `pre-commit hooks
 <https://github.com/smarter-sh/smarter/blob/main/.pre-commit-config.yaml>`__ as the lint standard,
 Codecov flags for each suite, commitlint, semantic-release, and a `test workflow

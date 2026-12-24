@@ -33,15 +33,15 @@ Students can read a complete, real production configuration without having to pa
   critically as application code.
 
 Smarter's own infrastructure `service layer
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/services/__init__.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/services/__init__.py>`__
 then shows how an application manages cloud resources at run time. Deploying an LLMClient creates
 its DNS record, certificate and Kubernetes `ingress
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/k8s/ingress.yaml.tpl>`__,
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/k8s/ingress.yaml.tpl>`__,
 and serving a self-hosted model creates an EKS `node group
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/nodegroups.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/nodegroups.py>`__
 of GPU nodes. All of it goes through one facade, with Route53 and Certificate Manager in
 production and an `in-memory provider
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
 in tests, so the same code runs in both.
 
 **What the course covers.** Why infrastructure as code, declarative configuration, and the
@@ -58,7 +58,7 @@ pricing a plan; and infrastructure managed by the application itself.
   repository, starting with
   `aws/terragrunt.hcl <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terragrunt.hcl>`__
   and `aws/terraform/ <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/terraform>`__.
-- `smarter/smarter/apps/infrastructure/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/infrastructure>`__,
+- `smarter/smarter/apps/core/infrastructure/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/infrastructure>`__,
   the application's service layer.
 
 Each course plan lists every file that it uses, in both repositories, under *Smarter in the Source

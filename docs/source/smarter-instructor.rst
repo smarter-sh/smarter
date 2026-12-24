@@ -225,9 +225,10 @@ fresh installation. Before you plan a lesson, open the :doc:`web console <smarte
 and try a few of the built-in LLMClients in the workbench: ``simple``, ``calculator``,
 ``weather``, ``research_analyst``, ``data_analyst`` and ``customer_support`` show a progression
 from a bare model to a completely styled, governed application with plugins, MCP servers and guardrails. Their
-manifests, in the ``smarter/llm-clients/`` folder of the :doc:`example manifests repository
-<smarter-framework/smarter-manifests/example-manifests>`, make good starting points for your own
-examples. The course advisors ``stackademy_sql`` and ``stackademy_api`` come from the
+manifests make good starting points for your own examples. Most are in the ``smarter/llm-clients/`` folder of the
+:doc:`example manifests repository <smarter-framework/smarter-manifests/example-manifests>`. ``data_analyst``, the
+course advisors ``stackademy_sql`` and ``stackademy_api``, and the classroom's ``prompt_coach``, ``study_tutor``,
+``learning_path_advisor`` and ``office_hours`` come from the
 :doc:`Stackademy example project <smarter-framework/smarter-manifests/stackademy>`, a GitHub
 repository of its own, which shows students how to manage a project of many AI resources with git
 and GitHub. The `Stackademy case study <https://smarter.sh/case-studies/stackademy>`__ on smarter.sh

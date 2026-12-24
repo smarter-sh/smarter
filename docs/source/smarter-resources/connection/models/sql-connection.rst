@@ -1,7 +1,7 @@
 SqlConnection Model
 ======================
 
-.. autoclass:: smarter.apps.connection.models.SqlConnection
+.. autoclass:: smarter.apps.backoffice.connection.models.SqlConnection
     :members:
     :undoc-members:
     :inherited-members:

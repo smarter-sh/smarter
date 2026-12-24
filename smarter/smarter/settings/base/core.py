@@ -7,7 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from smarter.__version__ import __version__ as smarter_version
-from smarter.apps.customdomain.allowed_hosts import SmarterAllowedHosts
+from smarter.apps.core.customdomain.allowed_hosts import SmarterAllowedHosts
 from smarter.common.conf import const, smarter_settings
 from smarter.common.conf.env import is_missing_value
 from smarter.lib import logging
@@ -25,10 +25,10 @@ ALLOWED_HOSTS = SmarterAllowedHosts(smarter_settings.allowed_hosts)
 A list of strings representing the host/domain names that this Django site can serve.
 
 ``smarter_settings.allowed_hosts``, plus every host under a verified custom domain, e.g. a Proxy's
-``openai.llm.example.com``. See :class:`smarter.apps.customdomain.allowed_hosts.SmarterAllowedHosts`.
+``openai.llm.example.com``. See :class:`smarter.apps.core.customdomain.allowed_hosts.SmarterAllowedHosts`.
 
 Smarter implements its own middleware to validate host names.
-See smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware.
+See smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware.
 
 See:
 
@@ -127,7 +127,7 @@ which defines the URL patterns for the Smarter web platform console.
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#root-urlconf
 """
 
-TEST_RUNNER = "smarter.lib.unittest.runner.SmarterTestRunner"
+TEST_RUNNER = "smarter.tests.runner.SmarterTestRunner"
 """Skips the tests tagged infrastructure, which use real Kubernetes and AWS, unless they are asked for."""
 
 

@@ -1,7 +1,7 @@
 Kubernetes Service
 ==================
 
-.. automodule:: smarter.apps.infrastructure.services.kubernetes
+.. automodule:: smarter.apps.core.infrastructure.services.kubernetes
     :members:
     :undoc-members:
     :show-inheritance:

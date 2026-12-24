@@ -60,7 +60,7 @@ The example manifests live in two GitHub repositories, and `manage.py load_from_
 both:
 
 - **[smarter-sh/example-manifests](https://github.com/smarter-sh/example-manifests)**
-  (`EXAMPLE_MANIFESTS_REPOSITORY_URL` in `apps/llmclient/const.py`): the community-supported
+  (`EXAMPLE_MANIFESTS_REPOSITORY_URL` in `apps/frontoffice/llmclient/const.py`): the community-supported
   collection of every kind's examples, one folder per kind (`llm-clients/`, `plugins/static/`,
   `plugins/skill/`, `plugins/websearch/`, `plugins/image-search/`, `guardrails/`,
   `mcp-clients/`, `proxies/`, `llmhosts/`, `llmhost-computes/`, `vectorstores/`,
@@ -77,16 +77,16 @@ Every platform picks the change up the next time `initialize_platform` runs. A l
 each repository usually sits next to this one (see `smarter-project-repositories`).
 
 `load_from_github` and the other initialization commands (`initialize_platform`,
-`initialize_account`) are in the account app (`apps/account/management/commands/`), where all of
+`initialize_account`) are in the account app (`apps/core/account/management/commands/`), where all of
 the platform's initialization commands belong: put a new one there too, not in the app of a kind
 that it happens to create. The command itself holds only its arguments and `handle()`: finding,
-ordering and applying the manifests is `RepositoryLoader` in `apps/account/repositories/loader.py`,
+ordering and applying the manifests is `RepositoryLoader` in `apps/backoffice/api/repositories/loader.py`,
 which the web console's Apply page (`repositories/apply.py`) subclasses too. Change the behavior
 there, not in the command. What `load_from_github` does:
 
 - It clones the repository's default branch, skips hidden files and non-manifests, fills in
   `*.yaml.tpl` templates, and applies the manifests in `SAMKinds.apply_order()`
-  (`apps/api/v1/manifests/enum.py`), the order of kind dependencies, not in folder order. Give a
+  (`apps/core/platform/sam/kinds.py`), the order of kind dependencies, not in folder order. Give a
   new SAM kind its place there, with a line in its docstring that says which kinds its manifests
   name: a test in `test_enum.py` fails until you do.
 - Each manifest is applied in its own transaction. One that fails is reported and doesn't stop
@@ -104,11 +104,11 @@ there, not in the command. What `load_from_github` does:
 - A repository's top-level `scripts/` folder holds no manifests: `--run_scripts`, which only
   `initialize_platform` passes, runs the scripts that its `scripts/scripts.yaml` lists, `pre`
   (before the manifests) or `post` (after), with a fixed environment
-  (`apps/account/repositories/scripts.py`). Keep that scheme generic: never teach `load_from_github`
+  (`apps/backoffice/api/repositories/scripts.py`). Keep that scheme generic: never teach `load_from_github`
   about one repository's script, folder or file names.
 - A repository's `owners.yaml`, at its root, maps folders to the user (and account) that applies,
   and so owns, their manifests, so that an organization's departments each own their resources
-  (`apps/account/repositories/owners.py`, ADR-036). Account and User manifests are always applied by
+  (`apps/backoffice/api/repositories/owners.py`, ADR-036). Account and User manifests are always applied by
   the loader. Owned folders are applied only when the repository is loaded into the Smarter account,
   as `initialize_platform` does; `initialize_account`, which loads into a new account, skips them.
 
@@ -128,7 +128,7 @@ Who loads what:
 - `initialize_account` gives each account its own copy of the example plugins and LLMClients:
   `load_from_github --include_kind <each plugin kind> --include_kind LLMClient --deploy`
   (`EXAMPLE_KINDS_PER_ACCOUNT`), and loads Stackademy with `--exclude_kind Budget`.
-- The LLMHost discovery's built-in catalog (`apps/llmhost/services/discovery.py`) lists the
+- The LLMHost discovery's built-in catalog (`apps/backoffice/llmhost/services/discovery.py`) lists the
   LLMHosts that the Smarter admin owns, i.e. those applied from `llmhosts/`, rather than reading
   files.
 
@@ -137,7 +137,7 @@ Stackademy LLMClients.
 
 ## initialize_platform
 
-`smarter/smarter/apps/account/management/commands/initialize_platform.py` sets
+`smarter/smarter/apps/frontoffice/platform_admin/management/commands/initialize_platform.py` sets
 up a new platform: the admin user and account, then each built-in data command
 in order. Add a new step as its own `try`/`except` block, so one failing
 component doesn't stop the others:
@@ -209,5 +209,5 @@ command queues in the command's module. Assert:
 - that failures are reported but don't stop it, and
 - that a fatal failure raises `SystemExit`.
 
-Reference: `smarter/smarter/apps/account/management/tests/test_load_from_github.py`, which
+Reference: `smarter/smarter/apps/frontoffice/platform_admin/management/tests/test_load_from_github.py`, which
 patches `Command.clone_repo()` to copy a local temporary folder, so tests never reach GitHub.

@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ==================
 
-.. automodule:: smarter.apps.llmhost.tasks
+.. automodule:: smarter.apps.backoffice.llmhost.tasks
     :no-index:
 
 .. toctree::

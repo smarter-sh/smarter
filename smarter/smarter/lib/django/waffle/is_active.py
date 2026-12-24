@@ -193,6 +193,28 @@ def switches_can_be_read(switch_name: str) -> bool:
     return True
 
 
+def _read_switch_state(switch_name: str) -> bool:
+    """
+    Read a switch's state through waffle, for :func:`switch_is_active`.
+
+    Creates the switch with its Smarter default when it is missing (see :func:`create_missing_switch`).
+    When the cache can't be read, reads the switch from the database instead (see :func:`switch_from_database`).
+
+    :param switch_name: The name of a switch in :class:`SmarterWaffleSwitches`.
+    :returns: Whether the switch is active.
+    """
+    try:
+        switch = get_waffle_switch_model().get(switch_name)
+        if not switch.pk:
+            switch = create_missing_switch(switch_name)
+        is_active = switch.is_active()
+    except CACHE_EXCEPTIONS as e:
+        # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
+        logger.warning("the cache failed, reading switch %s from the database: %s", switch_name, e)
+        is_active = switch_from_database(switch_name)
+    return is_active
+
+
 def switch_is_active(switch_name: str) -> bool:
     """
     Check if a Waffle switch is active, with caching and database readiness checks.
@@ -232,15 +254,7 @@ def switch_is_active(switch_name: str) -> bool:
         logger.error("switch_name '%s' is not a valid SmarterWaffleSwitches attribute", switch_name)
         return False
     try:
-        try:
-            switch = get_waffle_switch_model().get(switch_name)
-            if not switch.pk:
-                switch = create_missing_switch(switch_name)
-            is_active = switch.is_active()
-        except CACHE_EXCEPTIONS as e:
-            # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
-            logger.warning("the cache failed, reading switch %s from the database: %s", switch_name, e)
-            is_active = switch_from_database(switch_name)
+        is_active = _read_switch_state(switch_name)
         _switch_cache[switch_name] = (is_active, time.monotonic() + SWITCH_CACHE_SECONDS)
         return is_active
     except DB_CONNECTION_EXCEPTIONS as e:

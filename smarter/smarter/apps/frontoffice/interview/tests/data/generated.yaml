@@ -1,0 +1,31 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: course_picker
+  description: Offers courses that the LLM looks up.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: survey
+  steps:
+    - name: pick_course
+      type: pair
+      prompt: Which course suits you better?
+      generate:
+        instructions: Look up two introductory courses, and offer them with their length and price.
+      next:
+        - when: neither
+          goTo: end
+    - name: topics
+      type: multipleChoice
+      prompt: What would you like to learn next?
+      options: [Python, Databases]
+      maxPicks: 2
+      generate:
+        instructions: Offer the topics of the courses that follow the course that the person chose.
+    - name: closing
+      type: content
+      prompt: Thank you.
+      generate:
+        instructions: Thank the person, and name the course that they chose.

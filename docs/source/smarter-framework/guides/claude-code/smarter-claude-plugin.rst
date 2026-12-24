@@ -410,16 +410,16 @@ Create the following files
 
 .. code-block:: text
 
-   smarter/apps/prompt/providers/claude/__init__.py
-   smarter/apps/prompt/providers/claude/const.py
-   smarter/apps/prompt/providers/claude/classes.py
+   smarter/apps/backoffice/prompt/providers/claude/__init__.py
+   smarter/apps/backoffice/prompt/providers/claude/const.py
+   smarter/apps/backoffice/prompt/providers/claude/classes.py
 
 Constants (``const.py``)
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 .. code-block:: python
 
-   # smarter/apps/prompt/providers/claude/const.py
+   # smarter/apps/backoffice/prompt/providers/claude/const.py
 
    BASE_URL = "https://api.anthropic.com/v1/"
    PROVIDER_NAME = "claude"
@@ -432,10 +432,10 @@ Subclass ``OpenAICompatibleChatProvider`` exactly as shown below:
 
 .. code-block:: python
 
-   # smarter/apps/prompt/providers/claude/classes.py
+   # smarter/apps/backoffice/prompt/providers/claude/classes.py
 
-   from smarter.apps.provider.services.text_completion.base import OpenAICompatibleChatProvider
-   from smarter.apps.provider.services.text_completion.claude.const import (
+   from smarter.apps.backoffice.provider.services.text_completion.base import OpenAICompatibleChatProvider
+   from smarter.apps.backoffice.provider.services.text_completion.claude.const import (
        BASE_URL,
        DEFAULT_MODEL,
        PROVIDER_NAME,
@@ -462,14 +462,14 @@ Subclass ``OpenAICompatibleChatProvider`` exactly as shown below:
 Step 2: Register the Provider in ``ChatProviders``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Edit ``smarter/apps/prompt/providers/providers.py``:
+Edit ``smarter/apps/backoffice/prompt/providers/providers.py``:
 
 1. Import the new provider class and constant:
 
    .. code-block:: python
 
-      from smarter.apps.provider.services.text_completion.claude.classes import ClaudeChatProvider
-      from smarter.apps.provider.services.text_completion.claude.const import PROVIDER_NAME as CLAUDE_PROVIDER_NAME
+      from smarter.apps.backoffice.provider.services.text_completion.claude.classes import ClaudeChatProvider
+      from smarter.apps.backoffice.provider.services.text_completion.claude.const import PROVIDER_NAME as CLAUDE_PROVIDER_NAME
 
 2. Add a ``_claude`` instance attribute and a ``claude`` property:
 
@@ -514,7 +514,7 @@ Edit ``smarter/apps/prompt/providers/providers.py``:
 Step 3: Add Seed Provider Registration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Edit ``smarter/apps/provider/management/commands/initialize_providers.py``.
+Edit ``smarter/apps/backoffice/provider/management/commands/initialize_providers.py``.
 
 Constants
 ^^^^^^^^^^^^^^^^^^^^
@@ -573,7 +573,7 @@ to pass validation automatically.
 
 Additionally confirm:
 
-- ``smarter/apps/llmclient/models.py`` — ``validate_provider()`` permits ``"claude"``
+- ``smarter/apps/frontoffice/llmclient/models.py`` — ``validate_provider()`` permits ``"claude"``
   (no manual changes required if ``all`` is updated correctly).
 - Any manifest docs or examples that enumerate provider names include ``"claude"``.
 
@@ -581,12 +581,12 @@ Additionally confirm:
 Step 5: Add Tests
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Create ``smarter/apps/prompt/tests/test_claude_provider.py``:
+Create ``smarter/apps/backoffice/prompt/tests/test_claude_provider.py``:
 
 .. code-block:: python
 
    import pytest
-   from smarter.apps.provider.services.text_completion.providers import chat_providers
+   from smarter.apps.backoffice.provider.services.text_completion.providers import chat_providers
 
 
    def test_claude_provider_exists():
@@ -614,12 +614,12 @@ Create ``smarter/apps/prompt/tests/test_claude_provider.py``:
        with pytest.raises(Exception):
            chat_providers.claude.chat(messages=[])
 
-Optionally, add provider initialization tests in ``smarter/apps/provider/tests/``:
+Optionally, add provider initialization tests in ``smarter/apps/backoffice/provider/tests/``:
 
 .. code-block:: python
 
    def test_initialize_anthropic_creates_provider():
-       from smarter.apps.provider.models import Provider
+       from smarter.apps.backoffice.provider.models import Provider
        # Run initializer and verify DB record
        assert Provider.objects.filter(name="Anthropic").exists()
 
@@ -642,7 +642,7 @@ folder, and ``manage.py initialize_platform`` creates the Secret from it:
 
 On Kubernetes, the Helm chart's ``bootstrapSecrets.anthropic_api_key`` does the same.
 Add the Secret's name to ``BUILTIN_PROVIDER_API_KEY_SECRET_NAMES`` in
-``smarter/apps/provider/const.py``, and to section 3 of ``.env.example``.
+``smarter/apps/backoffice/provider/const.py``, and to section 3 of ``.env.example``.
 
 Documentation
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -659,9 +659,9 @@ If Smarter uses provider manifests for platform management, add Anthropic / Clau
 
 .. code-block:: text
 
-   smarter/apps/provider/manifest/
+   smarter/apps/backoffice/provider/manifest/
    # or
-   smarter/apps/provider/README.md
+   smarter/apps/backoffice/provider/README.md
 
 Naming Conventions
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -694,21 +694,21 @@ Summary of Files to Change
 
    * - File
      - Action
-   * - ``smarter/apps/prompt/providers/claude/__init__.py``
+   * - ``smarter/apps/backoffice/prompt/providers/claude/__init__.py``
      - Create (empty)
-   * - ``smarter/apps/prompt/providers/claude/const.py``
+   * - ``smarter/apps/backoffice/prompt/providers/claude/const.py``
      - Create
-   * - ``smarter/apps/prompt/providers/claude/classes.py``
+   * - ``smarter/apps/backoffice/prompt/providers/claude/classes.py``
      - Create
-   * - ``smarter/apps/prompt/providers/providers.py``
+   * - ``smarter/apps/backoffice/prompt/providers/providers.py``
      - Edit
-   * - ``smarter/apps/provider/management/commands/initialize_providers.py``
+   * - ``smarter/apps/backoffice/provider/management/commands/initialize_providers.py``
      - Edit
    * - ``.env.example``
      - Edit
-   * - ``smarter/apps/prompt/tests/test_claude_provider.py``
+   * - ``smarter/apps/backoffice/prompt/tests/test_claude_provider.py``
      - Create
-   * - ``smarter/apps/provider/tests/`` (optional)
+   * - ``smarter/apps/backoffice/provider/tests/`` (optional)
      - Create / Edit
 
 Verification
@@ -733,8 +733,8 @@ Run the test suite
 
 .. code-block:: bash
 
-   pytest smarter/apps/prompt/tests
-   pytest smarter/apps/provider/tests
+   pytest smarter/apps/backoffice/prompt/tests
+   pytest smarter/apps/backoffice/provider/tests
 
 
 Proof of Concept: Claude Code on Smarter

@@ -1,7 +1,7 @@
 Signal Receivers
 ================
 
-.. automodule:: smarter.apps.mcpclient.receivers
+.. automodule:: smarter.apps.backoffice.mcpclient.receivers
     :members:
     :undoc-members:
     :show-inheritance:

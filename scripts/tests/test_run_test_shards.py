@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -25,12 +26,12 @@ OK (skipped=26)
 FAILING_LOG = """\
 \x1b[1;31m[2026-11-08] ERROR something logged\x1b[0m
 ======================================================================
-FAIL: test_detail (smarter.apps.prompt.tests.test_views.TestWorkbench.test_detail)
+FAIL: test_detail (smarter.apps.backoffice.prompt.tests.test_views.TestWorkbench.test_detail)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
 AssertionError: 404 != 200
 ======================================================================
-ERROR: test_list (smarter.apps.secret.tests.test_views.TestSecretViews.test_list)
+ERROR: test_list (smarter.apps.core.secret.tests.test_views.TestSecretViews.test_list)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
 RuntimeError: boom
@@ -56,10 +57,20 @@ class TestNames(unittest.TestCase):
         self.assertTrue(run_test_shards.COMPOSE_FILE.is_file())
 
     def test_test_command_runs_one_shard_in_its_api(self):
-        command = run_test_shards.test_command(3, 8, ["smarter.apps.account", "smarter.apps.secret"])
+        command = run_test_shards.test_command(3, 8, ["smarter.apps.core.account", "smarter.apps.core.secret"])
         self.assertEqual(command[:4], ["docker", "exec", "-e", "SMARTER_TEST_SHARD=3/8"])
         self.assertEqual(command[4], "smarter-shard-3-smarter-api-1")
-        self.assertIn("python manage.py test smarter.apps.account smarter.apps.secret --noinput", command[-1])
+        self.assertIn("python manage.py test smarter.apps.core.account smarter.apps.core.secret --noinput", command[-1])
+
+    def test_test_command_passes_the_vendor_switch(self):
+        """SMARTER_TEST_VENDOR, set where the shards are started, reaches each shard's api, and only then."""
+        with patch.dict(os.environ, {"SMARTER_TEST_VENDOR": "true"}):
+            command = run_test_shards.test_command(1, 2, ["smarter"])
+        self.assertEqual(command[4:6], ["-e", "SMARTER_TEST_VENDOR=true"])
+        with patch.dict(os.environ, clear=False) as environment:
+            environment.pop("SMARTER_TEST_VENDOR", None)
+            command = run_test_shards.test_command(1, 2, ["smarter"])
+        self.assertNotIn("SMARTER_TEST_VENDOR=true", command)
 
 
 class TestParseLog(unittest.TestCase):
@@ -80,8 +91,8 @@ class TestParseLog(unittest.TestCase):
         self.assertEqual(
             result.failures,
             [
-                "FAIL: test_detail (smarter.apps.prompt.tests.test_views.TestWorkbench.test_detail)",
-                "ERROR: test_list (smarter.apps.secret.tests.test_views.TestSecretViews.test_list)",
+                "FAIL: test_detail (smarter.apps.backoffice.prompt.tests.test_views.TestWorkbench.test_detail)",
+                "ERROR: test_list (smarter.apps.core.secret.tests.test_views.TestSecretViews.test_list)",
             ],
         )
 
@@ -148,7 +159,7 @@ class TestDockerResources(unittest.TestCase):
 
     def test_part_of_the_suite_runs_in_one_shard(self):
         with patch.object(run_test_shards, "docker_resources") as resources:
-            shards = run_test_shards.choose_shards(None, ["smarter.apps.account.tests.test_activation"])
+            shards = run_test_shards.choose_shards(None, ["smarter.apps.core.account.tests.test_activation"])
         self.assertEqual(shards, 1)
         resources.assert_not_called()
 

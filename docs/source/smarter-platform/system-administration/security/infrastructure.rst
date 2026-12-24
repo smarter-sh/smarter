@@ -178,7 +178,10 @@ node groups.
     and certificates; LLMHost node groups, which it may create only with the environment's tag and change
     only by the environment's name prefix; and read access to the cluster's status, for the inventory.
   - ``smarter-api``, the app: read access to the cluster's status, and the environment's bucket (profile
-    images, Provider logos, static files). It can't change DNS, certificates or node groups.
+    images, Provider logos, static files). It can't change DNS, certificates or node groups. It may also
+    assume the roles that operators create in their own AWS accounts for
+    :doc:`FileLibraryPlugins </smarter-resources/llmtool/plugin/file-library>`, only with an external id
+    that Smarter generated (below).
   - ``smarter-worker``: the data exports bucket, whose downloads it signs. Nothing else.
   - ``smarter-job-init``: Route53, for the platform's own DNS records, read access to the cluster's status,
     and the environment's bucket (static files, Provider logos).
@@ -189,6 +192,24 @@ node groups.
   ``job-logs/`` in the environment's bucket.
 - The cluster's own components (the VPC CNI, the EBS CSI driver, cert-manager, the cluster autoscaler)
   each have their own IRSA role too.
+
+A FileLibraryPlugin reads an operator's S3 bucket through an IAM role in the operator's account, which
+trusts the platform's account (the plugin's status shows it as ``platformAccountId``) with the external
+id that Smarter generated for that plugin. The tool call runs in the app, so the ``smarter-api`` role
+needs permission to assume such roles. This statement allows it only with an external id that starts
+with ``smarter-``, so the role can't be used to borrow roles that were set up for anything else:
+
+.. code-block:: json
+
+   {
+     "Sid": "AssumeFileLibraryRoles",
+     "Effect": "Allow",
+     "Action": "sts:AssumeRole",
+     "Resource": "arn:aws:iam::*:role/*",
+     "Condition": { "StringLike": { "sts:ExternalId": "smarter-*" } }
+   }
+
+Without it, every FileLibraryPlugin finds no files, and the app logs ``AccessDenied`` for ``AssumeRole``.
 
 Two IAM users with access keys remain, each with one narrow job: the environment's **deploy user**,
 whose key the GitHub Actions Deploy workflow uses to run ``helm`` in that
@@ -239,7 +260,7 @@ Pods and Containers
 - **The bastion pod** is the one place for a shell with the platform's environment, reached with
   ``kubectl exec``, which needs the cluster's IAM credentials.
 - **The web console's Terminal**, a shell inside the app's container for superusers, is off by
-  default. Leave ``SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE`` unset in production unless
+  default. Leave ``SMARTER_APP_CONSOLE_TERMINAL_ENABLE`` unset in production unless
   you need it: the shell runs with the server's credentials.
 
 

@@ -12,7 +12,7 @@ example budgets
 <https://github.com/smarter-sh/example-manifests/tree/main/smarter/budgets>`__,
 such as a monthly allowance for each student; and per-account ownership of every resource. Every
 intervention is recorded as a `guardrail event
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/models/guardrail.py>`__,
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/models/guardrail.py>`__,
 and every prompt, tool call and change to a resource is kept, so students can audit what happened,
 not what was intended. See :doc:`../course-formats` for the standard bootcamp day, the grading scale
 and the course policies, and :doc:`../ai-governance` for an overview of the subject.

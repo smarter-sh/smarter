@@ -1,8 +1,9 @@
 """
-Parse a manifest's text, YAML or JSON, into the dict that its Pydantic model validates.
+Parse a manifest's text, YAML or JSON, into the dict that its Pydantic model validates, and write a dict back as YAML.
 
 A manifest arrives as text: a file, a request body, or a string that an extension or a
-management command passes on. This module turns that text into a dict, and nothing more.
+management command passes on. This module turns that text into a dict, and a dict back into
+the YAML that ``smarter describe`` prints, and nothing more.
 Whether the dict is a valid manifest, i.e. whether it has an ``apiVersion``, a ``kind``,
 ``metadata`` and a ``spec`` of the right types, is decided by the kind's Pydantic model.
 
@@ -69,3 +70,20 @@ def read_manifest_file(file_path: str) -> SmarterDictType:
         text = file.read()
     data = parse_manifest(text)
     return data
+
+
+def manifest_to_yaml(data: SmarterDictType) -> str:
+    """
+    Return a manifest as YAML, in the order of its fields, as ``smarter describe`` prints it.
+
+    .. code-block:: python
+
+        manifest_to_yaml({"apiVersion": "smarter.sh/v1", "kind": "Secret"})
+        # 'apiVersion: smarter.sh/v1\\nkind: Secret\\n'
+
+    :param data: The manifest, or any part of one.
+    :returns: The YAML, in block style, with non-ASCII characters written as they are.
+    """
+    # sort_keys=False keeps the fields in the dict's order: apiVersion, kind, metadata, spec, status.
+    text = yaml.safe_dump(data, default_flow_style=False, sort_keys=False, allow_unicode=True)
+    return text

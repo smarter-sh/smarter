@@ -1,0 +1,367 @@
+{
+  "$defs": {
+    "ExperimentReport": {
+      "additionalProperties": false,
+      "description": "What an LLMClient's A/B test adds up to, over a range of days.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End"
+        },
+        "experiment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The experiment's name, or null for an LLMClient that never ran one.",
+          "title": "Experiment"
+        },
+        "experiments": {
+          "description": "Every experiment of the LLMClient that has sessions or pairs, and its current one, by name.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Experiments",
+          "type": "array"
+        },
+        "llmclientId": {
+          "title": "Llmclientid",
+          "type": "integer"
+        },
+        "minimum": {
+          "description": "The fewest votes per variant (split), or answered pairs, ties included (side by side), before a verdict.",
+          "title": "Minimum",
+          "type": "integer"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "split",
+                "sideBySide"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode"
+        },
+        "promotion": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The YAML of the manifest's spec.config.prompt settings that would make the winner the LLMClient's own. Smarter never applies it.",
+          "title": "Promotion"
+        },
+        "running": {
+          "default": false,
+          "description": "Whether it is the LLMClient's current experiment.",
+          "title": "Running",
+          "type": "boolean"
+        },
+        "significanceLevel": {
+          "description": "The p-value below which a difference is significant.",
+          "title": "Significancelevel",
+          "type": "number"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start"
+        },
+        "variants": {
+          "description": "The control first, then each variant.",
+          "items": {
+            "$ref": "#/$defs/ExperimentVariantRow"
+          },
+          "title": "Variants",
+          "type": "array"
+        },
+        "winner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The variant that did significantly better than the control, the best of them if several did, or null.",
+          "title": "Winner"
+        }
+      },
+      "required": [
+        "llmclientId",
+        "experiment",
+        "mode",
+        "running",
+        "experiments",
+        "start",
+        "end",
+        "variants",
+        "winner",
+        "promotion",
+        "significanceLevel",
+        "minimum"
+      ],
+      "title": "ExperimentReport",
+      "type": "object"
+    },
+    "ExperimentReportQuery": {
+      "additionalProperties": false,
+      "description": "The query string of the report and the CSV: the experiment, and the range of days.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last day, or none for today.",
+          "title": "End"
+        },
+        "experiment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The experiment's name, or none for the LLMClient's current one.",
+          "title": "Experiment"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first day of the sessions or pairs, or none for the first.",
+          "title": "Start"
+        }
+      },
+      "title": "ExperimentReportQuery",
+      "type": "object"
+    },
+    "ExperimentVariantRow": {
+      "additionalProperties": false,
+      "description": "One variant's figures, or the control's, and how they compare with the control's.",
+      "properties": {
+        "both": {
+          "default": 0,
+          "description": "The pairs whose pick was both answers.",
+          "title": "Both",
+          "type": "integer"
+        },
+        "changes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "The prompt settings that the variant changes, as the manifest names them. Empty for the control, and for an experiment that the LLMClient no longer runs.",
+          "title": "Changes",
+          "type": "object"
+        },
+        "controlPreferred": {
+          "default": 0,
+          "description": "The pairs whose pick was the control's answer alone.",
+          "title": "Controlpreferred",
+          "type": "integer"
+        },
+        "dislikes": {
+          "default": 0,
+          "description": "Their dislikes.",
+          "title": "Dislikes",
+          "type": "integer"
+        },
+        "likeRate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "likes / (likes + dislikes + neutrals), or null without votes.",
+          "title": "Likerate"
+        },
+        "likes": {
+          "default": 0,
+          "description": "The likes of the answers in those sessions.",
+          "title": "Likes",
+          "type": "integer"
+        },
+        "neither": {
+          "default": 0,
+          "description": "The pairs whose pick was neither.",
+          "title": "Neither",
+          "type": "integer"
+        },
+        "neutrals": {
+          "default": 0,
+          "description": "Their votes of no opinion either way.",
+          "title": "Neutrals",
+          "type": "integer"
+        },
+        "noOpinion": {
+          "default": 0,
+          "description": "The pairs that the person had no opinion about.",
+          "title": "Noopinion",
+          "type": "integer"
+        },
+        "pValue": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How likely a difference from the control at least this large is by chance. Null for the control.",
+          "title": "Pvalue"
+        },
+        "pairs": {
+          "default": 0,
+          "description": "A side-by-side test's pairs that showed the variant's answer.",
+          "title": "Pairs",
+          "type": "integer"
+        },
+        "preferred": {
+          "default": 0,
+          "description": "The pairs whose pick was the variant's answer alone.",
+          "title": "Preferred",
+          "type": "integer"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(likes - dislikes) / (likes + dislikes + neutrals), from -1 to 1, or null without votes. A vote of no opinion counts 0.",
+          "title": "Score"
+        },
+        "sessions": {
+          "default": 0,
+          "description": "A split test's sessions that the variant answered.",
+          "title": "Sessions",
+          "type": "integer"
+        },
+        "variant": {
+          "description": "'a', the control, or the variant's name.",
+          "title": "Variant",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "control",
+            "better",
+            "worse",
+            "no_difference",
+            "too_few"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "waiting": {
+          "default": 0,
+          "description": "The pairs that wait for a pick.",
+          "title": "Waiting",
+          "type": "integer"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A split test's share of new sessions, in percent.",
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "variant",
+        "weight",
+        "changes",
+        "sessions",
+        "likes",
+        "dislikes",
+        "neutrals",
+        "likeRate",
+        "score",
+        "pairs",
+        "preferred",
+        "controlPreferred",
+        "both",
+        "neither",
+        "noOpinion",
+        "waiting",
+        "pValue",
+        "verdict"
+      ],
+      "title": "ExperimentVariantRow",
+      "type": "object"
+    },
+    "JsonValue": {}
+  },
+  "$id": "https://smarter.sh/schemas/experiment-report.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The request and response of an LLMClient's A/B test report. Generated from smarter.apps.frontoffice.llmclient.api.web.experiments.contract; do not edit.",
+  "title": "Smarter A/B test report api contract"
+}

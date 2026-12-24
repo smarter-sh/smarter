@@ -1,7 +1,7 @@
 Caching
-=======
+========
 
-.. automodule:: smarter.apps.vectorstore.caching
+.. automodule:: smarter.apps.backoffice.vectorstore.caching
     :members:
     :undoc-members:
     :show-inheritance:

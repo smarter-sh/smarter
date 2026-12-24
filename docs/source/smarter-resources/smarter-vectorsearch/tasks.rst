@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ==================
 
-.. automodule:: smarter.apps.vectorsearch.tasks
+.. automodule:: smarter.apps.backoffice.vectorsearch.tasks
     :members:
     :undoc-members:
     :show-inheritance:

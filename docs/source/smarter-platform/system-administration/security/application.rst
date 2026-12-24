@@ -39,7 +39,7 @@ The REST API and deployed LLMClients
   limit gets HTTP 429 with a ``Retry-After`` header. The limits are
   ``SMARTER_APP_API_THROTTLE_RATE_USER`` (default ``600/minute``) and
   ``SMARTER_APP_API_THROTTLE_RATE_ANON`` (default ``120/minute``); ``none`` disables one. See
-  `throttling.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/throttling.py>`__.
+  `throttling.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/throttling.py>`__.
 - **JSON only.** API errors are always JSON, never Django's HTML error pages, and Pydantic
   ``SecretStr`` keeps secrets out of API responses.
 
@@ -58,7 +58,7 @@ are:
    ]
 
 A deployment can replace them with ``DJANGO_AUTHENTICATION_BACKENDS``, e.g. with the multitenant
-backends in ``smarter.lib.social_core.backends.multitenant`` (see :doc:`../../overrides`). Passwords must
+backends in ``smarter.apps.core.account.auth.multitenant`` (see :doc:`../../overrides`). Passwords must
 pass Django's four validators: similarity to the user's attributes, minimum length, common
 passwords, and all-numeric. See :doc:`../accounts-and-access/user-management`.
 
@@ -75,7 +75,7 @@ than Django's. The full chain is ``MIDDLEWARE`` in
   that Smarter doesn't serve (the platform's own hosts, or a deployed LLMClient's domain) before
   anything queries the database. A client that sends 25 such requests gets a 403 for its next ones for
   10 minutes; its requests to the hosts that Smarter does serve are answered as usual. See
-  `security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/middleware/security.py>`__.
+  `security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/middleware/security.py>`__.
 - **Edge origin.** When a web application firewall, CloudFront with AWS WAF, fronts the platform and
   API hosts, ``SmarterEdgeOriginMiddleware`` refuses, with a 403, a request from the internet for
   either host that lacks the edge's secret header, so that nobody can skip the firewall by sending
@@ -110,7 +110,7 @@ than Django's. The full chain is ``MIDDLEWARE`` in
   each request, so a deployed LLMClient's own domains are trusted, then hands the check to Django's
   CSRF middleware. It exempts a deployed LLMClient's chat API and requests from inside the cluster's
   network. See
-  `csrf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/csrf.py>`__.
+  `csrf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/middleware/csrf.py>`__.
 - **JSON errors.** ``SmarterJsonErrorMiddleware`` returns API errors as JSON. See
   `json.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/json.py>`__.
 
@@ -145,7 +145,7 @@ AI-specific protections
   the cloud's instance metadata. An ApiConnection's api may also use plain HTTP and its own port, but
   only at a public address. In the local environment, a developer's MCP clients and API connections
   may also reach ``localhost``. See
-  `safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/safe_http.py>`__.
+  `safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__.
 - **Signed extensions.** The extension registry's index is signed, and Smarter verifies its signature
   with ``SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_PUBLIC_KEY`` on every read. See :doc:`../llm-providers-and-extensions/extensions`.
 - **Cost accounting.** The cost of every request to an external service, LLM providers included, is

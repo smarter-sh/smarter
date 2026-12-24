@@ -28,7 +28,7 @@ if smarter_settings.developer_mode:
     # dev only:
     # Bootstrap theme source files and static assets.
     django_apps_dir = BASE_DIR / "apps"
-    keen_source = [Path(p) for p in glob.glob(os.path.join(django_apps_dir, "*", "keen_demo1"))]
+    keen_source = [Path(p) for p in glob.glob(os.path.join(django_apps_dir, "*", "*", "keen_demo1"))]
     STATICFILES_DIRS.extend(keen_source)
     # Uncompressed static files in development, unless they are on the CDN.
     if not smarter_settings.platform_static_files_on_cdn:
@@ -57,7 +57,9 @@ CSRF_COOKIE_SAMESITE = "lax"
 # prevent browser caching in dev.
 for template in TEMPLATES:
     if "OPTIONS" in template and "context_processors" in template["OPTIONS"]:
-        template["OPTIONS"]["context_processors"].append("smarter.apps.dashboard.context_processors.cache_buster")
+        template["OPTIONS"]["context_processors"].append(
+            "smarter.apps.backoffice.console.context_processors.cache_buster"
+        )
 
 # Disable Django template caching in development environment.
 TEMPLATES[0]["OPTIONS"]["debug"] = True

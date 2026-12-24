@@ -29,7 +29,7 @@ Usage
   - :doc:`Example Prompt Response <./example-response>`
   - :doc:`Django Hosts <../../smarter-framework/developer-reference/lib/django/hosts>`
   - :doc:`The Chat API Contract <../../smarter-framework/smarter-chat/api-contract>`
-  - class reference :py:class:`smarter.apps.prompt.views.PromptWorkbenchView`
+  - class reference :py:class:`smarter.apps.backoffice.prompt.views.PromptWorkbenchView`
 
 
 Example JSON Object

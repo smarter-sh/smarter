@@ -9,7 +9,7 @@
 # exit status: 0 if the contract is current, 1 if it is stale, 2 if it could not be generated.
 set -uo pipefail
 
-CONTRACT="smarter/smarter/apps/api/v1/contract"
+CONTRACT="smarter/smarter/apps/backoffice/api/v1/contract"
 REMOTE="/tmp/api-contract-check"
 LOCAL="$(mktemp -d)"
 trap 'rm -rf "$LOCAL"' EXIT

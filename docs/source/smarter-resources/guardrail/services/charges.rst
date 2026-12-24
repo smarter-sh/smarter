@@ -1,7 +1,7 @@
 Charges
-=======
+========
 
-.. automodule:: smarter.apps.guardrail.services.charges
+.. automodule:: smarter.apps.backoffice.guardrail.services.charges
     :members:
     :undoc-members:
     :show-inheritance:

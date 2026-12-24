@@ -1,12 +1,12 @@
 Views
 =====
 
-.. automodule:: smarter.apps.infrastructure.views.listview
+.. automodule:: smarter.apps.core.infrastructure.views.listview
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.infrastructure.urls
+.. automodule:: smarter.apps.core.infrastructure.urls
     :members:
     :undoc-members:
     :show-inheritance:

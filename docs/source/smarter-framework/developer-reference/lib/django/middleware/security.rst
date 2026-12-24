@@ -1,7 +1,7 @@
 Security Middleware
 ===========================
 
-.. autoclass:: smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware
+.. autoclass:: smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware
     :members:
     :show-inheritance:
     :exclude-members: __init__

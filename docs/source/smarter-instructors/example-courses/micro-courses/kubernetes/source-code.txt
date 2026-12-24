@@ -95,22 +95,22 @@ Python paths are under ``smarter/smarter/``.
    * - The Kubernetes service
      - One interface for applying and deleting manifests, implemented with ``kubectl`` and the
        cloud's kubeconfig, and replaced by a fake in tests.
-     - `infrastructure/services/kubernetes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/services/kubernetes.py>`__
+     - `infrastructure/services/kubernetes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/services/kubernetes.py>`__
    * - An ingress per LLMClient
      - Deploying an LLMClient renders an Ingress from a template, with its own host name and
        certificate, in a Celery task. :doc:`/smarter-framework/smarter-on-kubernetes/llmclient-deploy`.
-     - `llmclient/k8s/ingress.yaml.tpl <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/k8s/ingress.yaml.tpl>`__,
-       `llmclient/tasks/deploy_default_api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/tasks/deploy_default_api.py>`__
+     - `llmclient/k8s/ingress.yaml.tpl <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/k8s/ingress.yaml.tpl>`__,
+       `llmclient/tasks/deploy_default_api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/tasks/deploy_default_api.py>`__
    * - Workloads for self-hosted models
      - An LLMHost becomes a PersistentVolumeClaim for the model, a Secret, a Deployment of the
        inference server, a Service and an optional Ingress, rendered by a pure function so that
        the plan can be previewed and tested. :doc:`/smarter-resources/smarter-llmhost`.
-     - `llmhost/services/renderer.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/renderer.py>`__
+     - `llmhost/services/renderer.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/renderer.py>`__
    * - Nodes on demand
      - EKS managed node groups of GPU or CPU nodes, created at zero nodes, scaled up for a model,
        and scaled down by terminating a chosen idle node.
-     - `llmhost/services/nodegroups.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/nodegroups.py>`__
+     - `llmhost/services/nodegroups.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/nodegroups.py>`__
    * - Self-hosted vector databases
      - A Qdrant Vectorstore can run on the platform's own cluster, created, watched and destroyed
        by Smarter.
-     - `vectorstore/kubernetes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/vectorstore/kubernetes.py>`__
+     - `vectorstore/kubernetes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/vectorstore/kubernetes.py>`__

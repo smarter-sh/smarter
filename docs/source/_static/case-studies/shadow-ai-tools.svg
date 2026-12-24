@@ -51,5 +51,5 @@
 <rect x="50" y="708" width="4" height="34" rx="2" fill="#3DD68C"/>
 <text x="78" y="719" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15" font-weight="400" fill="#C9CAD3" text-anchor="start">The same pattern rebuilt the others: the live courses table instead of every course design (Stanley); HR's requisitions</text>
 <text x="78" y="741" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15" font-weight="400" fill="#C9CAD3" text-anchor="start">instead of every salary; one student's records instead of 320; a read-only GitHub MCPClient instead of course folders.</text>
-<text x="50" y="778" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: departments/accounting/plugins/ and scripts/backoffice.sql in smarter-sh/stackademy.</text>
+<text x="50" y="778" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: data/manifests/departments/accounting/plugins/ and scripts/backoffice.sql in smarter-sh/stackademy.</text>
 </svg>

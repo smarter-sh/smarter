@@ -12,6 +12,8 @@ LLMTool Plugin Reference
    plugin/api
    plugin/utils
    plugin/request
+   plugin/toolkit
    plugin/skill
    plugin/websearch
    plugin/image-search
+   plugin/file-library

@@ -1,7 +1,7 @@
 PromptPluginUsage
 ======================
 
-.. automodule:: smarter.apps.prompt.models.prompt_plugin_usage
+.. automodule:: smarter.apps.backoffice.prompt.models.prompt_plugin_usage
     :members:
     :undoc-members:
     :show-inheritance:

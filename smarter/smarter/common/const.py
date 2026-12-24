@@ -20,6 +20,13 @@ SMARTER_ADMIN_ACCOUNT_NAME = "smarter_admin_account"
 SMARTER_API_SUBDOMAIN = "api"
 
 
+SMARTER_CHAT_SESSION_KEY_NAME = "session_key"
+"""
+The name of a chat's session key: a Prompt's field, the chat api's parameter, and the browser cookie.
+
+The web console and Smarter Chat have the same name in their own constants, which must stay in sync.
+"""
+
 # This is a custom attribute that can be added to the request
 # to indicate that the request is an internal API request. This
 # is used to bypass DRF authentication and permission checks in the API views.
@@ -231,8 +238,18 @@ class SmarterPodCapabilities:
     """
     Read the newest messages of the platform's Slack channel, for the dashboard's Latest Runtime Activity widget: the worker.
 
-    Celery Beat sends :func:`smarter.apps.dashboard.tasks.community.refresh_slack_activity` to the worker, which
+    Celery Beat sends :func:`smarter.apps.backoffice.console.tasks.community.refresh_slack_activity` to the worker, which
     caches them. The app reads that cache, and never holds the Slack bot token.
+    """
+
+    slack_actions = [
+        SmarterKubernetesPodKinds.WORKER,
+    ]
+    """
+    Post the messages that an LLMClient's LLM writes to a Slack channel: the worker.
+
+    The LLM's ``smarter_action_post_to_slack`` tool queues the message, and the worker posts it. See
+    :mod:`smarter.apps.backoffice.llmtool.actions`.
     """
 
     database_admin = [

@@ -1,5 +1,5 @@
 Startup Checks
 ==============
 
-.. automodule:: smarter.apps.infrastructure.startup
+.. automodule:: smarter.apps.core.infrastructure.startup
     :members:

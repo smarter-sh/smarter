@@ -1,12 +1,12 @@
 Signals
 ========
 
-.. automodule:: smarter.apps.proxy.signals
+.. automodule:: smarter.apps.backoffice.proxy.signals
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.proxy.receivers
+.. automodule:: smarter.apps.backoffice.proxy.receivers
     :members:
     :undoc-members:
     :show-inheritance:

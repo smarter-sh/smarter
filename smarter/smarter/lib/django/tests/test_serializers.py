@@ -1,57 +1,50 @@
-"""Test the Serializers class."""
+"""Test :mod:`smarter.lib.django.serializers`."""
 
+from django.contrib.auth.models import Permission, User
+from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from smarter.apps.account.models import Account, UserProfile
-from smarter.apps.account.serializers import UserMiniSerializer, UserSerializer
-from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.lib.django.serializers import related_rows
+from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
-class TestUserSerializers(TestAccountMixin):
-    """Test the UserSerializer and UserMiniSerializer classes."""
+class TestRelatedRows(SmarterTestBase):
+    """
+    Test related_rows(), which reads a relation from the prefetch cache when a list api prefetched it.
 
-    def test_user_serializer_fields(self):
-        serializer = UserSerializer(instance=self.admin_user)
-        data = serializer.data
-        self.assertIsInstance(data, dict)
+    The relation is Django's own: the permissions of the User model's content type, ``permission_set``, each of
+    which has a ``content_type`` to join. Django creates these rows, so the tests create none.
+    """
 
-        serializer = UserSerializer(instance=self.non_admin_user)
-        data = serializer.data
-        self.assertIsInstance(data, dict)
+    user_content_type: ContentType
 
-    def test_user_mini_serializer_fields(self):
-        serializer = UserMiniSerializer(instance=self.admin_user)
-        data = serializer.data
-        self.assertIsInstance(data, dict)
-
-        serializer = UserMiniSerializer(instance=self.non_admin_user)
-        data = serializer.data
-        self.assertIsInstance(data, dict)
-
-
-class TestRelatedRows(TestAccountMixin):
-    """Test related_rows(), which reads a relation from the prefetch cache when a list api prefetched it."""
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.user_content_type = ContentType.objects.get_for_model(User)
 
     def test_prefetched(self):
         """The prefetched rows are returned without a query."""
-        account = Account.objects.prefetch_related("user_profiles").get(pk=self.account.pk)
+        content_type = ContentType.objects.prefetch_related("permission_set").get(pk=self.user_content_type.pk)
         with CaptureQueriesContext(connection) as queries:
-            rows = related_rows(account, "user_profiles", UserProfile, "user")
+            rows = related_rows(content_type, "permission_set", Permission, "content_type")
         self.assertEqual(len(queries.captured_queries), 0)
-        self.assertIn(self.user_profile.pk, [row.pk for row in rows])
+        codenames = [row.codename for row in rows]
+        self.assertIn("add_user", codenames)
 
     def test_queried(self):
         """Without a prefetch, the relation is queried once, joined to its select_related relations."""
-        account = Account.objects.get(pk=self.account.pk)
+        content_type = ContentType.objects.get(pk=self.user_content_type.pk)
         with CaptureQueriesContext(connection) as queries:
-            rows = related_rows(account, "user_profiles", UserProfile, "user")
-            usernames = [row.user.username for row in rows]
+            rows = related_rows(content_type, "permission_set", Permission, "content_type")
+            models = [row.content_type.model for row in rows]
         self.assertEqual(len(queries.captured_queries), 1)
-        self.assertIn(self.admin_user.username, usernames)
+        self.assertIn("user", models)
 
     def test_queried_without_select_related(self):
         """A relation may be queried without joining anything."""
-        account = Account.objects.get(pk=self.account.pk)
-        self.assertIn(self.user_profile.pk, [row.pk for row in related_rows(account, "user_profiles", UserProfile)])
+        content_type = ContentType.objects.get(pk=self.user_content_type.pk)
+        rows = related_rows(content_type, "permission_set", Permission)
+        codenames = [row.codename for row in rows]
+        self.assertIn("change_user", codenames)

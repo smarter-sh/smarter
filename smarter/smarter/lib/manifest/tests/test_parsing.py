@@ -5,7 +5,11 @@ import tempfile
 
 from smarter.lib import json
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.parsing import parse_manifest, read_manifest_file
+from smarter.lib.manifest.parsing import (
+    manifest_to_yaml,
+    parse_manifest,
+    read_manifest_file,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 YAML_MANIFEST = """
@@ -94,3 +98,28 @@ class TestReadManifestFile(SmarterTestBase):
         """A file that does not exist raises FileNotFoundError."""
         with self.assertRaises(FileNotFoundError):
             read_manifest_file("/nonexistent/manifest.yaml")
+
+
+class TestManifestToYaml(SmarterTestBase):
+    """Test :func:`manifest_to_yaml`."""
+
+    def test_fields_keep_their_order(self):
+        """The fields are written in the dict's order, apiVersion first, as smarter describe prints them."""
+        text = manifest_to_yaml(EXPECTED)
+        first_keys = [line.split(":")[0] for line in text.splitlines() if not line.startswith(" ")]
+        self.assertEqual(first_keys, ["apiVersion", "kind", "metadata", "spec"])
+
+    def test_block_style(self):
+        """Nested objects are written as indented blocks, not inline braces."""
+        text = manifest_to_yaml(EXPECTED)
+        self.assertIn("spec:\n  config:\n    provider: openai\n", text)
+        self.assertNotIn("{", text)
+
+    def test_unicode_is_written_as_is(self):
+        """A character outside ASCII is written as itself, not as an escape."""
+        text = manifest_to_yaml({"description": "Météo 🌧"})
+        self.assertEqual(text, "description: Météo 🌧\n")
+
+    def test_round_trip(self):
+        """Parse_manifest() reads the YAML back into the same manifest."""
+        self.assertEqual(parse_manifest(manifest_to_yaml(EXPECTED)), EXPECTED)

@@ -19,12 +19,12 @@ PROJECT_DIRECTORY = Path(__file__).resolve().parent.parent.parent
 """The directory that holds the ``smarter`` package, from which a new process can import it."""
 
 LAZY_PACKAGES = {
-    "fpdf": "only the Proxies' month-end report renders a PDF (smarter.apps.proxy.reports.month_end_pdf).",
+    "fpdf": "only the Proxies' month-end report renders a PDF (smarter.apps.backoffice.proxy.reports.month_end_pdf).",
     "google.genai": "only the version api reported its version, which it now reads from the package's metadata.",
     "numpy": "qdrant_client imports it, and Smarter's own use of it is inside a function.",
     "pandas": "only the version api reported its version, which it now reads from the package's metadata.",
-    "paramiko": "only an SqlConnection's SSH tunnel uses it (smarter.apps.connection.ssh).",
-    "qdrant_client": "only a Qdrant vectorstore's operations use it (smarter.apps.vectorstore.execution).",
+    "paramiko": "only an SqlConnection's SSH tunnel uses it (smarter.apps.backoffice.connection.ssh).",
+    "qdrant_client": "only a Qdrant vectorstore's operations use it (smarter.apps.backoffice.vectorstore.execution).",
 }
 """The packages that a new process must not import, by name, and why each is left to the code that uses it."""
 

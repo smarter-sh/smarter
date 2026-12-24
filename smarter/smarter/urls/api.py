@@ -3,7 +3,7 @@
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from smarter.apps.api import urls
+from smarter.apps.backoffice.api import urls
 from smarter.lib.django.http import error_handlers
 
 urlpatterns = [

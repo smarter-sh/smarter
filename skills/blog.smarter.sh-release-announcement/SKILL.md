@@ -49,7 +49,7 @@ rules, its limits and its upgrade steps, and that is what the post is made of.
    ```
 
 4. For each new resource kind, find its built-in or example manifests, usually
-   in `smarter/smarter/apps/<app>/data/`, and use one of them, trimmed, in the
+   in `smarter/smarter/apps/<group>/<app>/data/`, and use one of them, trimmed, in the
    post. Don't write a manifest from memory: field names change, and a wrong
    one in a post is a support ticket.
 5. Find each feature's docs page under `docs/source/smarter-resources/` and

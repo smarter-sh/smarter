@@ -18,7 +18,7 @@ from smarter.lib.reports.engine.contract import (
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-COMMAND_MODULE = "smarter.apps.account.management.commands.export_resource_usage_schema"
+COMMAND_MODULE = "smarter.apps.core.account.management.commands.export_resource_usage_schema"
 
 
 class TestResourceUsageContract(SmarterTestBase):

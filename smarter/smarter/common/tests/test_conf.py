@@ -15,7 +15,7 @@ from smarter.common.conf.settings.llm import LLMSettings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.runner import INFRASTRUCTURE
+from smarter.tests.runner import INFRASTRUCTURE
 
 logger = logging.getSmarterLogger(__name__)
 

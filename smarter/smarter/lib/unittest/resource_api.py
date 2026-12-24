@@ -25,8 +25,9 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from smarter.lib import json
-from smarter.lib.unittest import ReverseNamesClass
-from smarter.lib.unittest.error_responses import assert_reports_errors, raising
+
+from . import ReverseNamesClass
+from .error_responses import assert_reports_errors, raising
 
 
 class ResourceApiTestMixin:

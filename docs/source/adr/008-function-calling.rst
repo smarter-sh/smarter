@@ -14,7 +14,7 @@ mission is no-code abstractions, through manifests, the CLI and the broker model
 written as code.
 
 Smarter first gave LLMs tools in two ways: Plugins, SAM manifests that configure one of the
-``smarter.apps.llmtool`` app's built-in tool patterns, and three Python functions
+``smarter.apps.backoffice.llmtool`` app's built-in tool patterns, and three Python functions
 (``get_current_weather``, ``calculator`` and ``date_calculator``) hardcoded into the chat provider.
 Adding a Python tool meant changing Smarter itself: a new choice in an enum, new branches in the
 chat provider, and a release.
@@ -27,13 +27,13 @@ LLM through the same tool call loop in the OpenAI-compatible chat provider:
 1. **Plugins are configuration.** A prompt engineer configures one of Smarter's built-in tool
    patterns (static data, SQL, REST APIs, skills, web search, image search) in a SAM manifest,
    owned by an account and listed in ``spec.plugins``. A Plugin is offered when a prompt matches
-   its selector. ``smarter.apps.llmtool.plugin``.
+   its selector. ``smarter.apps.backoffice.llmtool.plugin``.
 2. **Extensions are code.** A Python developer writes a package whose tools are classes with a
    Pydantic arguments model, which is their JSON Schema, and publishes it to the signed Smarter
    Extension registry. A platform superuser installs it at run time, without a redeploy, and
-   LLMClients list it in ``spec.extensions``. ``smarter.apps.llmtool.extension``.
+   LLMClients list it in ``spec.extensions``. ``smarter.apps.backoffice.llmtool.extension``.
 3. **MCP servers** offer the tools of services that already speak the Model Context Protocol,
-   through MCPClients listed in ``spec.mcpClients``. ``smarter.apps.mcpclient``.
+   through MCPClients listed in ``spec.mcpClients``. ``smarter.apps.backoffice.mcpclient``.
 
 Smarter has no built-in functions. Its own Python tools are official Extensions, in their own
 repositories.

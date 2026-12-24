@@ -35,6 +35,24 @@ function currentBranch() {
 
 const commitsReleaseFiles = !PRERELEASE_BRANCHES.includes(currentBranch());
 
+/**
+ * Keeps only the first paragraph of each release note, e.g. of a BREAKING CHANGE footer.
+ *
+ * The commit parser makes a note of everything from its keyword to the end of the
+ * commit message. In a squash merge, whose body holds every squashed commit's
+ * message, one footer took in 330 KB, and the release failed: git commit got the
+ * notes as one argument, over Linux's limit of 128 KiB, and a GitHub release body
+ * holds at most 125,000 characters. A note's first paragraph is the note itself.
+ */
+function firstParagraphOfEachNote(context) {
+  for (const group of context.noteGroups || []) {
+    for (const note of group.notes) {
+      note.text = note.text.split(/\n\s*\n/)[0].trim();
+    }
+  }
+  return context;
+}
+
 const changelog = [
   "@semantic-release/changelog",
   {
@@ -74,6 +92,8 @@ module.exports = {
       {
         preset: "conventionalcommits",
         releaseRules: [
+          // Smarter stays on version 1: a commit marked as a breaking change makes a minor release.
+          { breaking: true, release: "minor" },
           { type: "docs", release: false },
           { type: "test", release: false },
           { type: "style", release: false },
@@ -95,6 +115,9 @@ module.exports = {
             { type: "refactor", section: "Refactoring", hidden: false },
             { type: "perf", section: "Performance", hidden: false },
           ],
+        },
+        writerOpts: {
+          finalizeContext: firstParagraphOfEachNote,
         },
       },
     ],

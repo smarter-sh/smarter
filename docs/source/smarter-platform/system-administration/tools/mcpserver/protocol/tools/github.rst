@@ -1,7 +1,7 @@
 GitHub Tools
 ============
 
-.. automodule:: smarter.apps.mcpserver.protocol.tools.github
+.. automodule:: smarter.apps.backoffice.mcpserver.protocol.tools.github
     :members:
     :undoc-members:
     :show-inheritance:

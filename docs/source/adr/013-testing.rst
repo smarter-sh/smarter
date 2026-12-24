@@ -11,7 +11,7 @@ Consistent and maintainable unit testing is essential for code quality and relia
 
 Decision
 --------
-All unit tests should subclass `SmarterTestBase` from `smarter.lib.unittest.base_classes`. Where applicable, tests should also leverage `TestAccountMixin` from `smarter.apps.account.tests.mixins` to provide account-related test utilities.
+All unit tests should subclass `SmarterTestBase` from `smarter.lib.unittest.base_classes`. Where applicable, tests should also leverage `TestAccountMixin` from `smarter.apps.core.account.tests.mixins` to provide account-related test utilities.
 
 Alternatives Considered
 -----------------------

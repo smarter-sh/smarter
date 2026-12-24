@@ -7,7 +7,7 @@ every task that anything queues. :class:`QueuedTasksPatcher` patches ``delay`` a
 on the task objects, so that a call is caught wherever it comes from, and records each call on a stand-in per task.
 
 Each app's test mixin is a thin wrapper, e.g.
-:class:`smarter.apps.llmclient.tests.base_classes.TestLLMClientQueuedTasksMixin`: it starts the patcher in
+:class:`smarter.apps.frontoffice.llmclient.tests.base_classes.TestLLMClientQueuedTasksMixin`: it starts the patcher in
 ``setUpClass``, stops it in ``tearDownClass``, and names its own attribute, so that two apps' mixins can share a test
 class.
 """
@@ -37,7 +37,7 @@ def queued_tasks_of(queue_module: ModuleType) -> dict[str, Task]:
     """
     Return every Celery task that an app's queue module holds, by its function's name.
 
-    :param queue_module: The app's ``tasks/queue.py``, e.g. :mod:`smarter.apps.llmclient.tasks.queue`.
+    :param queue_module: The app's ``tasks/queue.py``, e.g. :mod:`smarter.apps.frontoffice.llmclient.tasks.queue`.
     :returns: The tasks, e.g. ``{"deploy_default_api": deploy_default_api, ...}``.
     """
     tasks = {}
@@ -103,6 +103,29 @@ class QueuedTasksPatcher:
         for stand_in in self.stand_ins.values():
             stand_in.reset_mock()
 
+    def run(self, *names: str) -> int:
+        """
+        Run the queued calls of some tasks now, in the test's process, as a worker would, then forget them.
+
+        A test that checks what a queued task saves calls this after the code under test has queued it, e.g. after
+        a prompt that asked a question: ``self._prompt_tasks_patcher.run("save_content_choice")``. The calls run in
+        the order of the names, and each task's in the order in which they were queued.
+
+        :param names: The tasks, by their functions' names.
+        :returns: How many calls ran.
+        """
+        tasks = queued_tasks_of(self.queue_module)
+        count = 0
+        for name in names:
+            task = tasks[name]
+            stand_in = self.stand_ins[name]
+            for call in stand_in.delay.call_args_list:
+                # Task.run is the task's own function, without Celery.
+                task.run(*call.args, **call.kwargs)
+                count += 1
+            stand_in.reset_mock()
+        return count
+
 
 QUEUE_METHODS = ("delay", "apply_async")
 """The methods of a Celery task that queue it."""
@@ -115,21 +138,32 @@ The functions that queue the task they are given as their first argument.
 """
 
 
-def registered_task_functions(task_name_prefix: str) -> list[str]:
+def registered_task_functions(task_name_prefix: str, tasks_package: Optional[str] = None) -> list[str]:
     """
     Return the function name of every task that Celery registered under a prefix.
 
+    A task keeps its name when it moves to another app, so two apps' tasks may share a prefix. ``tasks_package``
+    keeps only the tasks defined in one app's tasks package.
+
     :param task_name_prefix: The start of the tasks' Celery names, e.g. ``smarter.apps.llmclient.tasks.``.
+    :param tasks_package: The dotted name of the package whose tasks to keep, e.g.
+        ``smarter.apps.frontoffice.llmclient.tasks``, or None for every task under the prefix.
     :returns: The names, sorted, e.g. ``["deploy_default_api", ...]``.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.workers.celery import app
 
     names = []
-    for registered_name in app.tasks:
-        if registered_name.startswith(task_name_prefix):
-            function_name = registered_name.rsplit(".", 1)[-1]
-            names.append(function_name)
+    for registered_name, task in app.tasks.items():
+        if not registered_name.startswith(task_name_prefix):
+            continue
+        if tasks_package is not None:
+            # a task's run is the function that the @app.task decorator wrapped, so its __module__ is where it is defined.
+            module_name = getattr(task.run, "__module__", "") or ""
+            if module_name != tasks_package and not module_name.startswith(tasks_package + "."):
+                continue
+        function_name = registered_name.rsplit(".", 1)[-1]
+        names.append(function_name)
     return sorted(names)
 
 
@@ -175,7 +209,7 @@ def calls_that_queue(
     :param allowed: The modules that may queue, e.g. the queue modules.
     :param root: The directory that the returned paths are relative to.
     :param task_names: Only the calls that queue one of these tasks, by its function's name. All of them if None.
-    :returns: ``path:line task`` of each call, e.g. ``apps/llmclient/receivers.py:71 deploy_default_api``.
+    :returns: ``path:line task`` of each call, e.g. ``apps/frontoffice/llmclient/receivers.py:71 deploy_default_api``.
     """
     found = []
     for path in sorted(directory.rglob("*.py")):
@@ -243,7 +277,7 @@ class QueueConventionTests(_ConventionTestsBase):
 
     def test_every_queued_task_has_a_queue_function(self):
         """Each of the app's registered tasks is held by queue.py, except those that nothing queues."""
-        registered = set(registered_task_functions(self.task_name_prefix))
+        registered = set(registered_task_functions(self.task_name_prefix, self.tasks_package.__name__))
         self.assertEqual(registered - set(self.not_queued), set(self.queued_task_names))
 
     def test_nothing_in_the_app_queues_outside_queue_py(self):
@@ -254,7 +288,7 @@ class QueueConventionTests(_ConventionTestsBase):
 
     def test_no_other_app_queues_its_tasks(self):
         """No module of another app calls .delay() or .apply_async() on one of the app's tasks."""
-        task_names = registered_task_functions(self.task_name_prefix)
+        task_names = registered_task_functions(self.task_name_prefix, self.tasks_package.__name__)
         self.assertGreaterEqual(len(task_names), 1)
         queue_path = Path(self.queue_module.__file__ or "").resolve()
         offenders = calls_that_queue(self.smarter_package(), {queue_path}, self.smarter_package(), task_names)
@@ -262,7 +296,7 @@ class QueueConventionTests(_ConventionTestsBase):
 
     def test_the_package_exports_no_task(self):
         """The tasks package exports the queue functions, never a task, so that nothing is tempted to call .delay()."""
-        task_names = set(registered_task_functions(self.task_name_prefix))
+        task_names = set(registered_task_functions(self.task_name_prefix, self.tasks_package.__name__))
         exported = set(self.tasks_package.__all__)
         self.assertEqual(exported & task_names, set())
         for name in self.queue_module.__all__:

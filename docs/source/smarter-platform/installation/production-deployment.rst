@@ -294,6 +294,19 @@ your values file holds only the settings below.
         - The Slack channel, e.g. ``smarter``, whose newest messages the dashboard's Latest Runtime Activity
           shows. The worker reads it with the bot token, which then needs the scopes
           ``channels:history`` and ``channels:read``. Unset, the widget is hidden.
+      * - ``env.SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``
+        - The Slack channels, comma-separated, e.g. ``registrar,front-desk``, to which an LLMClient's
+          ``actions.slack`` may post. The bot must be a member of each, and needs the scope ``chat:write``.
+          Unset, no LLMClient posts to Slack.
+      * - ``env.SMARTER_AGENT_MAX_DEPTH``
+        - How many LLMClients one chat's question may pass through, each asking the next with its
+          ``agents``. Unset, 2: the chat's LLMClient may ask another, which may ask a third. 0 turns it off.
+      * - ``env.SMARTER_LLM_MAX_CONTEXT_TOKENS``
+        - The most tokens of a conversation that one request sends the LLM. A longer conversation is
+          compacted: old tool results are cleared, and older turns are summarized. Unset, 32000. An
+          LLMClient's ``compaction.maxContextTokens`` replaces it.
+      * - ``env.SMARTER_LLM_DEFAULT_CONTEXT_WINDOW``
+        - The context window, in tokens, of a model whose window Smarter doesn't know yet. Unset, 128000.
       * - ``env.SMARTER_SUBSYSTEM_SQL_BACKUP_PASSWORD``
         - A read-only database account for the nightly backup. Unset, the backup uses the root account.
       * - ``env.SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``

@@ -92,4 +92,4 @@ the Smarter API Manifest (SAM) specification to bring similar benefits to the AI
      plugins:
        - stackademy_sql
 
-From `llm-clients/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/llm-clients/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `src/frontoffice/llm-clients/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.

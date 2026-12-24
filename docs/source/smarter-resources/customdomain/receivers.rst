@@ -1,7 +1,7 @@
 Signal Receivers
 ================
 
-.. automodule:: smarter.apps.customdomain.receivers
+.. automodule:: smarter.apps.core.customdomain.receivers
     :members:
     :undoc-members:
     :show-inheritance:

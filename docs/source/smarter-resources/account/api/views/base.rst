@@ -2,7 +2,7 @@ Base View
 ================
 
 
-.. automodule:: smarter.apps.account.api.v1.views.base
+.. automodule:: smarter.apps.core.account.api.v1.views.base
     :members:
     :undoc-members:
     :show-inheritance:

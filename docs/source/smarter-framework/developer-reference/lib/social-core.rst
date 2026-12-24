@@ -6,4 +6,3 @@ Smarter Social Core Library
    :caption: Technical References
 
    social-core/linkedin
-   social-core/multitenant

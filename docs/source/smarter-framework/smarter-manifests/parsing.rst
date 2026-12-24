@@ -12,7 +12,7 @@ Pydantic model, which reports every problem at once.
 
 .. code-block:: python
 
-    from smarter.apps.guardrail.manifest.models.guardrail.model import SAMGuardrail
+    from smarter.apps.backoffice.guardrail.manifest.models.guardrail.model import SAMGuardrail
     from smarter.lib.manifest.parsing import read_manifest_file
 
     data = read_manifest_file("path/to/guardrail.yaml")

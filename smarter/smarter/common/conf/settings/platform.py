@@ -34,7 +34,7 @@ class PlatformSettings(BaseModel):
 
     The Helm chart runs Loki in the platform's namespace, and sets this to its Service, e.g.
     ``http://smarter-loki:3100``. The MCPServer's staff-only log tools query it, through
-    :data:`smarter.apps.infrastructure.services.infrastructure` ``.logs``. While it is empty, e.g. in
+    :data:`smarter.apps.core.infrastructure.services.infrastructure` ``.logs``. While it is empty, e.g. in
     local development, the log tools say that there is no log store.
     :type: str
     :default: ``""``
@@ -236,8 +236,8 @@ class PlatformSettings(BaseModel):
     """
     How many months the SAM journal keeps an entry, and the token charges of its request.
 
-    Celery Beat runs :func:`smarter.lib.journal.tasks.retention.prune_journal_entries` every day. It deletes the
-    journal entries that are older than this, and the :class:`~smarter.apps.account.models.Charge` rows of their
+    Celery Beat runs :func:`smarter.apps.core.journal.tasks.retention.prune_journal_entries` every day. It deletes the
+    journal entries that are older than this, and the :class:`~smarter.apps.core.account.models.Charge` rows of their
     requests, which the usage reports of Providers and Proxies join to the journal. A charge without a journal entry,
     e.g. while the journal is off, is aggregated and deleted every hour, as it always was. Read from
     ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``.

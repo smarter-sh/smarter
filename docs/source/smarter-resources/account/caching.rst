@@ -1,7 +1,7 @@
 Caching
-=======
+========
 
-.. automodule:: smarter.apps.account.caching
+.. automodule:: smarter.apps.core.account.caching
     :members:
     :undoc-members:
     :show-inheritance:

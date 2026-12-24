@@ -8,24 +8,22 @@ from smarter.lib.manifest.enum import SmarterEnumAbstract as ManifestSmarterEnum
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 ENUM_MODULES = [
-    "smarter.apps.connection.manifest.enum",
-    "smarter.apps.llmclient.manifest.enum",
-    "smarter.apps.llmtool.manifest.models.common.plugin.enum",
-    "smarter.apps.proxy.manifest.enum",
-    "smarter.apps.proxy.manifest.models.enum",
-    "smarter.apps.secret.manifest.enum",
-    "smarter.apps.vectorstore.manifest.enum",
+    "smarter.apps.backoffice.connection.manifest.enum",
+    "smarter.apps.frontoffice.llmclient.manifest.enum",
+    "smarter.apps.backoffice.llmtool.manifest.models.common.plugin.enum",
+    "smarter.apps.backoffice.proxy.manifest.enum",
+    "smarter.apps.backoffice.proxy.manifest.models.enum",
+    "smarter.apps.core.secret.manifest.enum",
+    "smarter.apps.backoffice.vectorstore.manifest.enum",
 ]
 
 PLAIN_MODULES = [
-    "smarter.apps.connection.api.v1.views",
-    "smarter.apps.connection.tasks",
-    "smarter.apps.guardrail.exceptions",
-    "smarter.apps.customdomain.urls",
-    "smarter.apps.llmhost.enum",
-    "smarter.apps.account.manifest.models.user_profile",
-    "smarter.apps.secret.manifest.models.user_profile",
-    "smarter.apps.provider.tests.utils",
+    "smarter.apps.backoffice.connection.api.v1.views",
+    "smarter.apps.backoffice.connection.tasks",
+    "smarter.apps.backoffice.guardrail.exceptions",
+    "smarter.apps.core.customdomain.urls",
+    "smarter.apps.backoffice.llmhost.enum",
+    "smarter.apps.backoffice.provider.tests.utils",
 ]
 
 
@@ -52,7 +50,7 @@ class TestModuleImports(SmarterTestBase):
                         self.assertIsInstance(member.value, str)
 
     def test_connection_enum_values(self):
-        from smarter.apps.connection.manifest.enum import (
+        from smarter.apps.backoffice.connection.manifest.enum import (
             SAMApiConnectionSpecConnectionKeys,
             SAMSqlConnectionSpecConnectionKeys,
         )
@@ -67,14 +65,16 @@ class TestModuleImports(SmarterTestBase):
 
     def test_llmhost_enum_reexports(self):
         """Smarter.apps.llmhost.enum re-exports the manifest enums."""
-        from smarter.apps.llmhost import enum
-        from smarter.apps.llmhost.manifest import enum as manifest_enum
+        from smarter.apps.backoffice.llmhost import enum
+        from smarter.apps.backoffice.llmhost.manifest import enum as manifest_enum
 
         for name in enum.__all__:
             self.assertIs(getattr(enum, name), getattr(manifest_enum, name))
 
     def test_guardrail_exception(self):
-        from smarter.apps.guardrail.exceptions import SmarterGuardrailException
+        from smarter.apps.backoffice.guardrail.exceptions import (
+            SmarterGuardrailException,
+        )
         from smarter.common.exceptions import SmarterException
 
         self.assertTrue(issubclass(SmarterGuardrailException, SmarterException))

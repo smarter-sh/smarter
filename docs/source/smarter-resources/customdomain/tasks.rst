@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ==================
 
-.. automodule:: smarter.apps.customdomain.tasks.queue
+.. automodule:: smarter.apps.core.customdomain.tasks.queue
     :members:
     :undoc-members:
     :show-inheritance:

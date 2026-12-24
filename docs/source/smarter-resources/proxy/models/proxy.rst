@@ -1,7 +1,7 @@
 Proxy Model
 ===========
 
-.. automodule:: smarter.apps.proxy.models.proxy
+.. automodule:: smarter.apps.backoffice.proxy.models.proxy
    :members:
    :undoc-members:
    :show-inheritance:

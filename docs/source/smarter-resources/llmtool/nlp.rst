@@ -2,7 +2,7 @@ Natural Language Processing (NLP)
 ==================================
 
 A plugin whose selector directive is ``search_terms`` is selected for a prompt that refers to
-one of its search terms. :py:func:`smarter.apps.llmtool.nlp.does_refer_to` decides, trying
+one of its search terms. :py:func:`smarter.apps.backoffice.llmtool.nlp.does_refer_to` decides, trying
 three kinds of matching in turn, and stopping at the first that succeeds:
 
 1. **Exact**: the prompt contains every word of the search term, in any order, ignoring case,
@@ -50,7 +50,7 @@ Observability
 -------------
 
 Each successful match sends the
-:py:data:`~smarter.apps.llmtool.signals.search_term_matched` signal, with the prompt, the search
+:py:data:`~smarter.apps.backoffice.llmtool.signals.search_term_matched` signal, with the prompt, the search
 term, the kind of matching that succeeded (``exact``, ``fuzzy`` or ``thesaurus``), and, for a
 thesaurus match, the synonym that matched. The plugin app's receiver logs it, so that you can
 see why each plugin was selected.
@@ -58,7 +58,7 @@ see why each plugin was selected.
 Technical Reference
 -------------------
 
-.. automodule:: smarter.apps.llmtool.nlp
+.. automodule:: smarter.apps.backoffice.llmtool.nlp
     :members:
     :undoc-members:
     :show-inheritance:

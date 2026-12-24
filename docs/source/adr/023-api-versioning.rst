@@ -12,8 +12,8 @@ Smarter has several public interfaces, and integrators depend on each of them:
 
 - the REST api, served under ``/api/v1/`` and described by ``openapi.json``,
 - the manifests (SAM, :doc:`ADR-005 <005-manifests>`), whose ``apiVersion`` is ``smarter.sh/v1``,
-  and whose JSON Schemas are committed in ``smarter.apps.api.v1.contract``,
-- the Smarter Chat api contract (:mod:`smarter.apps.prompt.contract`), which the Smarter Chat npm
+  and whose JSON Schemas are committed in ``smarter.apps.backoffice.api.v1.contract``,
+- the Smarter Chat api contract (:mod:`smarter.apps.backoffice.prompt.contract`), which the Smarter Chat npm
   package and other clients read.
 
 The earlier decision tied every one of these to the repository's semantic version

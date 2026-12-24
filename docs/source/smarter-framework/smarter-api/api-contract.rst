@@ -82,15 +82,15 @@ tested against the platform's real responses:
        id, and ``POST /api/v1/vectorsearches/{id}/vectorsearch/``, which runs a Vectorsearch.
 
 The few routes that the document leaves out are listed in
-:data:`~smarter.apps.api.v1.contract.openapi.routes.UNDOCUMENTED_ROUTES`, each with the reason: web console
+:data:`~smarter.apps.backoffice.api.v1.contract.openapi.routes.UNDOCUMENTED_ROUTES`, each with the reason: web console
 actions, whose clients use manifests instead, passthroughs to LLM providers' own apis, and routes
 that aren't implemented yet. The families that it leaves out, the views that the platform's unit
 tests call, and the endpoints of the :doc:`MCPServer </smarter-platform/system-administration/tools/mcpserver>`,
 whose protocol the Model Context Protocol specification defines, are listed in
-:data:`~smarter.apps.api.v1.contract.openapi.routes.UNDOCUMENTED_URLCONFS`.
+:data:`~smarter.apps.backoffice.api.v1.contract.openapi.routes.UNDOCUMENTED_URLCONFS`.
 
 Every Smarter platform serves its document, at ``/api/v1/openapi.json``
-(:mod:`smarter.apps.api.v1.contract.views`; ``/docs/openapi.json``, its earlier address, redirects
+(:mod:`smarter.apps.backoffice.api.v1.contract.views`; ``/docs/openapi.json``, its earlier address, redirects
 there). The web console renders it with
 `Scalar <https://github.com/scalar/scalar>`__, which the console ships, on its public page
 ``/docs/openapi/``, which its sidebar links to as *OpenAPI Contract*. The page calls
@@ -102,7 +102,7 @@ reading it on. Authorize with an api key, as ``Token <api key>``.
 Where the Contract Lives
 ------------------------
 
-The contract is code, in :mod:`smarter.apps.api.v1.contract`:
+The contract is code, in :mod:`smarter.apps.backoffice.api.v1.contract`:
 
 .. list-table::
    :header-rows: 1
@@ -110,7 +110,7 @@ The contract is code, in :mod:`smarter.apps.api.v1.contract`:
 
    * - Module or file
      - Role
-   * - :mod:`~smarter.apps.api.v1.contract.sam`
+   * - :mod:`~smarter.apps.backoffice.api.v1.contract.sam`
      - The JSON Schema of each SAM kind, from the Pydantic model that the kind's broker validates
        manifests with, and the kind's example manifest, rendered by the cli's example-manifest view.
    * - ``sam/<Kind>.schema.json``
@@ -120,22 +120,22 @@ The contract is code, in :mod:`smarter.apps.api.v1.contract`:
      - The committed example manifests, one per kind: the ``data`` of the cli's
        ``example-manifest/<Kind>/`` response, without its read-only ``status``, whose timestamps
        change on every request.
-   * - :mod:`~smarter.apps.api.v1.contract.models`
+   * - :mod:`~smarter.apps.backoffice.api.v1.contract.models`
      - Pydantic models of the cli responses whose data is not a manifest (apply, validate, get,
        status, version, whoami, resources, prompt), and of the OpenAPI document itself. The views
        build their responses from them.
-   * - :mod:`~smarter.apps.api.v1.contract.openapi`
+   * - :mod:`~smarter.apps.backoffice.api.v1.contract.openapi`
      - Assembles the OpenAPI document from the SAM models, the
-       :mod:`journal contract <smarter.lib.journal.contract.models>`, the
+       :mod:`journal contract <smarter.apps.core.journal.contract.models>`, the
        :doc:`chat contract <../smarter-chat/api-contract>` and the models above. A package:
-       :mod:`~smarter.apps.api.v1.contract.openapi.builders` builds operations and parameters,
-       :mod:`~smarter.apps.api.v1.contract.openapi.schemas` the components,
-       :mod:`~smarter.apps.api.v1.contract.openapi.cli` and
-       :mod:`~smarter.apps.api.v1.contract.openapi.chat` the cli and chat apis,
-       :mod:`~smarter.apps.api.v1.contract.openapi.families` one module per family of REST routes,
-       :mod:`~smarter.apps.api.v1.contract.openapi.routes` the routes it covers and leaves out, and
-       :mod:`~smarter.apps.api.v1.contract.openapi.document` the document. Each family is an
-       :class:`~smarter.apps.api.v1.contract.openapi.builders.ApiFamily`, named after its Django
+       :mod:`~smarter.apps.backoffice.api.v1.contract.openapi.builders` builds operations and parameters,
+       :mod:`~smarter.apps.backoffice.api.v1.contract.openapi.schemas` the components,
+       :mod:`~smarter.apps.backoffice.api.v1.contract.openapi.cli` and
+       :mod:`~smarter.apps.backoffice.api.v1.contract.openapi.chat` the cli and chat apis,
+       :mod:`~smarter.apps.backoffice.api.v1.contract.openapi.families` one module per family of REST routes,
+       :mod:`~smarter.apps.backoffice.api.v1.contract.openapi.routes` the routes it covers and leaves out, and
+       :mod:`~smarter.apps.backoffice.api.v1.contract.openapi.document` the document. Each family is an
+       :class:`~smarter.apps.backoffice.api.v1.contract.openapi.builders.ApiFamily`, named after its Django
        app, from which its tag, its paths, its operation ids and the words that its descriptions
        use for its resource are derived.
    * - ``openapi.json``
@@ -155,10 +155,10 @@ The tests make the contract hard to break by accident. They fail when:
   prompt/config, prompt, and an error), and of the chat api (a configuration, a prompt as JSON, every
   event of a streamed prompt, and an error). The prompt tests make real, billable LLM requests,
 - a route of a covered family, a urlconf in
-  :data:`~smarter.apps.api.v1.contract.openapi.routes.DOCUMENTED_URLCONFS`, is neither in the document
-  nor listed, with a reason, in :data:`~smarter.apps.api.v1.contract.openapi.routes.UNDOCUMENTED_ROUTES`,
+  :data:`~smarter.apps.backoffice.api.v1.contract.openapi.routes.DOCUMENTED_URLCONFS`, is neither in the document
+  nor listed, with a reason, in :data:`~smarter.apps.backoffice.api.v1.contract.openapi.routes.UNDOCUMENTED_ROUTES`,
 - a family of routes that ``/api/v1`` mounts is neither covered nor listed, with a reason, in
-  :data:`~smarter.apps.api.v1.contract.openapi.routes.UNDOCUMENTED_URLCONFS`.
+  :data:`~smarter.apps.backoffice.api.v1.contract.openapi.routes.UNDOCUMENTED_URLCONFS`.
 
 
 What the Document Describes
@@ -240,10 +240,10 @@ document publishes only their reads, the ``GET`` requests. Clients write through
 manifests, which the brokers validate, as the SDKs do.
 
 Their responses are built from each app's contract models, e.g.
-:mod:`smarter.apps.llmclient.contract.models`, which are models of the rows, built from them by
+:mod:`smarter.apps.frontoffice.llmclient.contract.models`, which are models of the rows, built from them by
 ``from_model()``. Shared parts live with the app that owns them: a resource's owner in
-:mod:`smarter.apps.account.contract.models`, and a plugin's metadata in
-:mod:`smarter.apps.llmtool.contract.models`. The models describe the JSON that the views returned
+:mod:`smarter.apps.core.account.contract.models`, and a plugin's metadata in
+:mod:`smarter.apps.backoffice.llmtool.contract.models`. The models describe the JSON that the views returned
 before they were modeled, which clients already read, with two corrections:
 
 - ``canDelete`` is computed for the requesting user, for every family. The

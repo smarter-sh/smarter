@@ -1,7 +1,7 @@
 """
-Test the SAM resource apps' url tables in :mod:`smarter.urls.console`, :mod:`smarter.apps.api.v1.urls` and.
+Test the SAM resource apps' url tables in :mod:`smarter.urls.console`, :mod:`smarter.apps.backoffice.api.v1.urls` and.
 
-:mod:`smarter.apps.api.web.urls`.
+:mod:`smarter.apps.backoffice.api.web.urls`.
 
 Each SAM app's urls are mounted only if its ``smarter_settings.enable_<app>`` flag is true. The urlconfs are
 built once, at import, with the default settings, in which every flag is true. The helper that reads the
@@ -12,11 +12,11 @@ from typing import Optional, Union
 
 from django.urls import get_resolver
 
-from smarter.apps.api.v1.urls import SAM_APP_API_URLS
-from smarter.apps.api.web.urls import SAM_APP_WEB_API_URLS
+from smarter.apps.backoffice.api.v1.urls import SAM_APP_API_URLS
+from smarter.apps.backoffice.api.web.urls import SAM_APP_WEB_API_URLS
+from smarter.apps.core.platform.sam.apps import SAM_APPS, SamAppUrls, app_setting
 from smarter.common.conf.settings import Settings
 from smarter.common.exceptions import SmarterConfigurationError
-from smarter.lib.manifest.sam_apps import SAM_APPS, SamAppUrls
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.urls.console import SAM_APP_CONSOLE_URLS
 
@@ -30,7 +30,9 @@ NOT_IN_TABLE: dict[str, list[str]] = {
     # an LLMClient's pages are its deployed host and the workbench, not a console app.
     "console": ["app_llmclient_enable"],
     # a Custom Domain is managed with the cli api and the console, with no REST api of its own.
-    "api_v1": ["app_customdomain_enable"],
+    # an Interview and a Catalog are managed with the cli api and their console lists, with no REST api of their own
+    # yet.
+    "api_v1": ["app_catalog_enable", "app_customdomain_enable", "app_interview_enable"],
     "api_web": ["app_llmclient_enable"],
 }
 """The SAM apps that have no urls in a table, by table."""
@@ -41,7 +43,7 @@ class TestSamAppUrlTables(SmarterTestBase):
 
     def test_every_app_is_in_every_table(self):
         """Test that every SAM app but those in NOT_IN_TABLE has urls in each table, and that each names only SAM apps."""
-        app_settings = [sam_app.setting for sam_app in SAM_APPS]
+        app_settings = [app_setting(sam_app) for sam_app in SAM_APPS]
         for table_name, table in TABLES.items():
             table_settings = [app_urls.setting for app_urls in table]
             exempt = NOT_IN_TABLE[table_name]

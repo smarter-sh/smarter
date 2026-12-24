@@ -145,6 +145,9 @@ The element's attributes, the script tag's ``data-`` attributes, and the propert
    * - ``stream-progress``
      - ``true``
      - Display a running prompt's progress.
+   * - ``profile-consent``
+     - ``false``
+     - Whether the visitor agreed to a profile. See `Profiles`_.
    * - ``debug``
      - ``false``
      - Log to the browser console.
@@ -170,7 +173,7 @@ many times the script runs:
 
 Page scripts can open and close the launcher, e.g. from a "Chat with us" button, with
 ``SmarterChat.open()``, ``SmarterChat.close()`` and ``SmarterChat.toggle()``, add a chat with
-``SmarterChat.mount(options)``, and listen for the element's ``smarter-chat-toggle`` event, whose
+``SmarterChat.mount(options)``, load it again with ``SmarterChat.restart()``, and listen for the element's ``smarter-chat-toggle`` event, whose
 ``event.detail.open`` says whether it opened. The site's css can style the launcher's parts:
 ``smarter-chat::part(launcher)``, ``::part(panel)`` and ``::part(chat)``. ``SmarterChat.version`` is
 the version of the script that the page loaded.
@@ -188,6 +191,133 @@ the LLMClient's host in ``connect-src``. The chat's own css is a constructable s
 ``style-src`` doesn't restrict, but KaTeX's font rules (added to the page's head) and Mermaid
 diagrams' styles are ``<style>`` elements, which need ``'unsafe-inline'`` in ``style-src``; without
 it, math falls back to the browser's fonts, and diagrams lose their colors.
+
+
+Signed-in Users
+---------------
+
+If your application signs its users in, the chat can know them too. Each user then finds their own
+conversation on every device, and nobody else can open it. It takes three steps.
+
+**1. Tell the LLMClient how to verify your users.** Set
+:doc:`spec.config.authentication <../../smarter-resources/smarter-llmclient>` in its manifest, with a
+:doc:`Secret <../../smarter-resources/smarter-secret>` of at least 32 characters, such as the output of
+``openssl rand -hex 32``, that only Smarter and your backend know:
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      authentication:
+        mode: optional
+        secret: stackademy_chat_signing_secret
+
+**2. Give the page a token.** Add an endpoint to your backend that returns a JSON Web Token for the user who
+is signed in to your application. Sign it with the same secret and the ``HS256`` algorithm. ``sub`` is the
+user's id, up to 255 characters, which must never change, and ``exp`` is when the token expires, at most an
+hour from now. This is Django, with `PyJWT <https://pyjwt.readthedocs.io/>`__:
+
+.. code-block:: python
+
+  import time
+
+  import jwt
+  from django.conf import settings
+  from django.contrib.auth.decorators import login_required
+  from django.http import JsonResponse
+
+
+  @login_required
+  def chat_token(request):
+      claims = {
+          "sub": str(request.user.pk),
+          "exp": int(time.time()) + 300,
+      }
+      token = jwt.encode(claims, settings.CHAT_SIGNING_SECRET, algorithm="HS256")
+      return JsonResponse({"token": token})
+
+.. warning::
+
+  Sign tokens on your server only. Anyone who has the secret can chat as any of your users, so it must never
+  reach a web page.
+
+**3. Pass the token to the chat.** ``getUserToken`` returns the token, or ``null`` if nobody is signed in:
+
+.. code-block:: tsx
+
+  async function getUserToken() {
+    const response = await fetch("/chat-token/");
+    if (!response.ok) return null;
+    const { token } = await response.json();
+    return token;
+  }
+
+  <SmarterChat
+    key={user?.id ?? "anonymous"}
+    apiUrl="https://stackademy.3141-5926-5359.api.example.com/"
+    getUserToken={getUserToken}
+  />
+
+The ``key`` makes React load the chat again when the user changes, so that it shows the right conversation at
+once. With the embed script, ``getUserToken`` is a property of ``window.SmarterChatConfig``, or of a
+``<smarter-chat>`` element, and ``SmarterChat.restart()`` loads the chat again:
+
+.. code-block:: html
+
+  <script>
+    window.SmarterChatConfig = {
+      chatbot: "https://stackademy.3141-5926-5359.api.example.com/",
+      getUserToken: async () => {
+        const response = await fetch("/chat-token/");
+        return response.ok ? (await response.json()).token : null;
+      },
+    };
+  </script>
+
+Call ``SmarterChat.restart()`` after a user signs in or out without a page load.
+
+The chat calls ``getUserToken`` before each request. If your backend is slow, keep the token until it is about
+to expire. When Smarter refuses a token, the chat calls the function once more, with ``{ refresh: true }``, and
+tries again with the new one.
+
+If your users already sign in with an OpenID Connect provider, such as Auth0, Okta, Entra ID or Keycloak, you
+can skip the endpoint. Set ``issuer`` and ``audience`` in the manifest instead of ``secret``, and return the
+provider's ID token from ``getUserToken``. Smarter accepts the provider's public key signatures (RS, PS, ES and
+EdDSA).
+
+
+Profiles
+--------
+
+An LLMClient with :doc:`visitor profiles <../../smarter-resources/smarter-llmclient>` learns what each visitor
+likes from their likes and dislikes, and one with memory keeps the facts that they tell it, but only once your page
+says that the visitor agreed. One consent covers both. Ask them in whatever
+way suits your site, such as your privacy settings or a line in your cookie banner, and pass the answer as
+``profileConsent``:
+
+.. code-block:: tsx
+
+  <SmarterChat
+    apiUrl="https://stackademy.3141-5926-5359.api.example.com/"
+    profileConsent={visitorAgreed}
+  />
+
+The chat then keeps a random id in a cookie named ``smarter_visitor``, for your whole site, sends it with each
+request, and shows a **Forget me** button in its header, which deletes the visitor's profile and remembered facts
+at once and replaces the id. Without ``profileConsent`` the chat sends no id and offers nothing to forget, and Smarter profiles
+nobody, signed in or not. Signing in is not consent; a signed-in user who agrees has one profile, which follows
+them to every device where they agree.
+
+With the embed script, set ``profile-consent`` on the ``<smarter-chat>`` element, or ``profileConsent`` in
+``window.SmarterChatConfig``. A page that asks after the chat has loaded sets the attribute then, and the chat
+starts sending the id with its next request:
+
+.. code-block:: javascript
+
+  document.querySelector("smarter-chat").setAttribute("profile-consent", "true");
+
+Setting it to ``false`` stops the id, and leaves the profile to the LLMClient's retention period. To delete it at
+once, the visitor uses **Forget me**.
 
 
 Installation
@@ -250,6 +380,13 @@ Only ``apiUrl`` is required. The defaults suit a page that embeds one public LLM
      - ``null``
      - A Smarter api key, sent as ``Authorization: Token <apiKey>``, for LLMClients that require
        authentication.
+   * - ``getUserToken``
+     - ``null``
+     - A function that returns your signed-in user's token, or ``null`` if nobody is signed in. See
+       `Signed-in Users`_.
+   * - ``profileConsent``
+     - ``false``
+     - Whether the visitor agreed to let the LLMClient learn what they like. See `Profiles`_.
    * - ``streamProgress``
      - ``true``
      - Display a running prompt's progress, streamed as Server-Sent Events. A platform that doesn't
@@ -493,6 +630,13 @@ Open the browser's developer tools, and look at the console and the network tab.
        answers preflight requests itself. Deploy it again.
    * - "Forbidden. Please provide a valid API key.", or an http 401 or 403
      - The LLMClient has an api key, and ``apiKey`` is missing, wrong, expired or revoked.
+   * - "Please sign in to chat."
+     - The LLMClient's ``authentication.mode`` is ``required``, and ``getUserToken`` is missing, or
+       returned ``null``. See `Signed-in Users`_.
+   * - "Your sign-in is not valid", or "could not be verified"
+     - The token was signed with another secret or algorithm, lacks ``sub`` or ``exp``, is valid for more
+       than an hour, or names another audience. "Could not be verified" means that the LLMClient's Secret
+       is missing, or that Smarter can't read the identity provider's keys. Smarter's log says which.
    * - "Unexpected response from the Smarter api (http ...)", with another status
      - The response wasn't JSON, for example a proxy's html error page, or a server error. The
        message includes the start of the response.

@@ -193,7 +193,7 @@ request that someone reviews, and the platform applies it as written.
 
 .. code-block:: yaml
 
-   # org/accounts/01-stackademy-it.yaml
+   # src/core/accounts/01-stackademy-it.yaml
    apiVersion: smarter.sh/v1
    kind: Account
    metadata:
@@ -353,8 +353,8 @@ Lessons for practitioners
 Sources
 -------
 
-- The Stackademy repository, https://github.com/smarter-sh/stackademy: ``org/accounts/``, ``org/users/``,
-  ``owners.yaml``, ``departments/``, ``budgets/``, ``plugins/api/``
+- The Stackademy repository, https://github.com/smarter-sh/stackademy: ``src/core/accounts/``, ``src/core/users/``,
+  ``owners.yaml``, ``src/backoffice/``, ``src/core/budgets/``, ``src/frontoffice/plugins/api/``
 - :doc:`Accounts </smarter-resources/account/resources/account>` and
   :doc:`Users </smarter-resources/account/resources/user>`
 - :doc:`/smarter-resources/smarter-llmclient`, :doc:`/smarter-resources/smarter-llmtool`,

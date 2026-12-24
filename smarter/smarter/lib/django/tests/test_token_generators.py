@@ -3,10 +3,10 @@
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
+from django.contrib.auth.models import User
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from smarter.apps.account.models import User
 from smarter.lib.django.token_generators import (
     ExpiringTokenGenerator,
     SmarterTokenError,

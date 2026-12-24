@@ -1,7 +1,7 @@
 Queuing Changes
 ===============
 
-.. automodule:: smarter.apps.llmhost.tasks.queue
+.. automodule:: smarter.apps.backoffice.llmhost.tasks.queue
     :members:
     :undoc-members:
     :show-inheritance:

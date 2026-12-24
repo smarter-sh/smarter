@@ -547,7 +547,7 @@ runs:
             "DOCKERHUB_PAT": ${{ inputs.dockerhub-pat && format('"{0}"', inputs.dockerhub-pat) || 'null' }},
             "DOCKERHUB_USERNAME": ${{ inputs.dockerhub-username && format('"{0}"', inputs.dockerhub-username) || 'null' }},
             "SMARTER_ENVIRONMENT": ${{ inputs.environment && format('"{0}"', inputs.environment) || 'null' }},
-            "SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE": ${{ inputs.smarter-enable-web-console-terminal && (inputs.smarter-enable-web-console-terminal == 'true' && 'true' || 'false') || 'null' }},
+            "SMARTER_APP_CONSOLE_TERMINAL_ENABLE": ${{ inputs.smarter-enable-web-console-terminal && (inputs.smarter-enable-web-console-terminal == 'true' && 'true' || 'false') || 'null' }},
             "SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_PUBLIC_KEY": ${{ inputs.extension-registry-public-key && format('"{0}"', inputs.extension-registry-public-key) || 'null' }},
             "SMARTER_DOCKER_IMAGE": ${{ env.SMARTER_DOCKER_IMAGE && format('"{0}"', env.SMARTER_DOCKER_IMAGE) || 'null' }},
             "SMARTER_PLATFORM_ADMIN_PASSWORD": ${{ env.SMARTER_ADMIN_PASSWORD && format('"{0}"', env.SMARTER_ADMIN_PASSWORD) || 'null' }},

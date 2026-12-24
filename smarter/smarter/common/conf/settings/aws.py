@@ -542,7 +542,7 @@ class AwsSettings(BaseModel):
     The cloud provider of the platform's infrastructure services.
 
     The platform reaches DNS, TLS certificates, and its Kubernetes cluster's credentials only
-    through :mod:`smarter.apps.infrastructure.services`, which uses this provider. ``aws`` is the
+    through :mod:`smarter.apps.core.infrastructure.services`, which uses this provider. ``aws`` is the
     only cloud that is implemented. ``memory`` keeps everything in memory, for local development
     without a cloud account.
 

@@ -32,7 +32,7 @@ The JSON endpoints that the web console's React apps call are the **web console 
 
 1. **One prefix.** Each Django app mounts its console endpoints at ``/api/web/<app label>/``, e.g.
    ``/api/web/guardrail/listview/``, from its own ``api/web/urls.py``, beside its ``api/v1/urls.py``.
-   ``smarter.apps.api.web.urls`` includes them all. Everything the backend serves to a program is
+   ``smarter.apps.backoffice.api.web.urls`` includes them all. Everything the backend serves to a program is
    then under ``/api/``, and everything else is a console page.
 2. **Internal and unversioned.** The prefix is ``/api/web/``, not ``/api/v1/web/``, so that the
    console's endpoints are outside the public api's compatibility promise. A change to one needs no
@@ -80,7 +80,7 @@ Consequences
   - Two apis now cover some of the same resources. Rule 5 limits the overlap, but it has to be
     watched.
   - A list page's api and its page are in different urlconfs, so the console's list registry
-    (:func:`smarter.lib.django.listview.listview_registry`) pairs them by their view classes' names.
+    (:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry`) pairs them by their view classes' names.
 
 Related ADRs
 ------------

@@ -7,12 +7,12 @@ It defines how to connect, authenticate, and communicate with these services.
 Technical References
 --------------------
 
-- Class Reference: :py:class:`smarter.apps.llmtool.plugin.api.ApiPlugin`
-- Django ORM Model: :py:class:`smarter.apps.llmtool.models.PluginDataApi`
+- Class Reference: :py:class:`smarter.apps.backoffice.llmtool.plugin.api.ApiPlugin`
+- Django ORM Model: :py:class:`smarter.apps.backoffice.llmtool.models.PluginDataApi`
 - :doc:`SAM Broker <../sam/brokers/api-plugin>`
 - :doc:`SAM Pydantic Class Reference <../sam/models/api-plugin>`
 
-.. automodule:: smarter.apps.llmtool.plugin.api
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.api
    :members:
    :undoc-members:
    :inherited-members:

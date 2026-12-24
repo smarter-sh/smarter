@@ -225,7 +225,7 @@ Writing an SDK for Another Language
 Start from the contract, not from the platform's code:
 
 1. Copy ``openapi.json`` and ``sam/*.json`` from
-   `smarter/apps/api/v1/contract <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/api/v1/contract>`__,
+   `smarter/apps/backoffice/api/v1/contract <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/api/v1/contract>`__,
    at a release tag, with a command that can refresh them.
 2. Generate the SAM models from the SAM JSON Schemas, and the API's types from ``openapi.json``.
    Prefer a generator that reads OpenAPI 3.1; see

@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ==================
 
-.. automodule:: smarter.apps.prompt.tasks
+.. automodule:: smarter.apps.backoffice.prompt.tasks
     :members:
     :undoc-members:
     :show-inheritance:
@@ -10,7 +10,7 @@ Asynchronous Tasks
 Queueing the Tasks
 ------------------
 
-.. automodule:: smarter.apps.prompt.tasks.queue
+.. automodule:: smarter.apps.backoffice.prompt.tasks.queue
     :members:
     :undoc-members:
     :show-inheritance:
@@ -18,7 +18,15 @@ Queueing the Tasks
 History
 -------
 
-.. automodule:: smarter.apps.prompt.tasks.history
+.. automodule:: smarter.apps.backoffice.prompt.tasks.history
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+Questions and Answers
+---------------------
+
+.. automodule:: smarter.apps.backoffice.prompt.tasks.content_choices
     :members:
     :undoc-members:
     :show-inheritance:

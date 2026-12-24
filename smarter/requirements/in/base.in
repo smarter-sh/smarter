@@ -20,6 +20,7 @@ cryptography                            # Fernet encryption of Secret values
 defusedxml                              # safe XML parsing, for the sign-in page's Doodle artwork
 channels                                # web socket support for Django ASGI
 dnspython                               # DNS toolkit for Python
+pyjwt[crypto]                           # verifies the tokens of the users of applications that embed an LLMClient's chat
 pymysql                                 # for Django mysql compatibility
 pynacl                                  # Ed25519 signature checks of the Smarter Extension registry
 redis                                   # Redis client, used directly by the log stream and waffle switches
@@ -53,7 +54,7 @@ social-auth-app-django                  # Social authentication for Django
 # Smarter PyPi Packages
 # ------------
 cache-results                           # @cache_results and lazy_cache (configured by smarter.lib.cache.hooks)
-smarter-types>=0.6.0                    # SAMKinds, the journal enumerations and the chat message types, shared with the smarter-api SDK
+smarter-types>=0.11.0                   # SAMKinds, the journal enumerations and the chat message types, shared with the smarter-api SDK
 
 # Manifest support, and for working with data
 # ------------
@@ -70,6 +71,7 @@ langchain_openai                        #
 langchain-text-splitters                #
 langchain-core                          # -----------------------------
 openai                                  # OpenAI API
+anthropic                               # Anthropic API, for the Providers that speak its Messages api (ADR-045)
 mcp                                     # Model Context Protocol SDK, for the MCPClient resource
 pinecone                                # Pinecone vector database support
 qdrant-client                           # Qdrant vector database support: self-hosted, and Qdrant Cloud

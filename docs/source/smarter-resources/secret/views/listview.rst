@@ -2,7 +2,7 @@ Secret Views
 =====================
 
 
-.. automodule:: smarter.apps.secret.views.listview.view
+.. automodule:: smarter.apps.core.secret.views.listview.view
     :members:
     :undoc-members:
     :show-inheritance:

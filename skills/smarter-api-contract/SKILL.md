@@ -1,11 +1,11 @@
 ---
 name: smarter-api-contract
-description: Use when maintaining the Smarter api contract in smarter.apps.api.v1.contract - the committed SAM JSON Schemas and example manifests (sam/<Kind>.schema.json, sam/<Kind>.example.json) and the OpenAPI document of the Smarter api (openapi.json), which covers the cli api, the chat api and every family of REST routes under /api/v1, and which each platform serves at /api/v1/openapi.json and renders at /docs/openapi/ - e.g. after changing a SAM model, a broker's example manifest, the journal or chat contract, or a covered route or its response, when a test says the contract is out of date or a route is undocumented, or when adding a kind, a cli command, or a new family of routes. Covers what generates each file, make api-contract, reviewing the diff for breaking changes, the rules for examples, documenting a route or a whole family, streaming responses, the openapi package's modules and its ApiFamily, the design decisions in it, and the downstream SDKs.
+description: Use when maintaining the Smarter api contract in smarter.apps.backoffice.api.v1.contract - the committed SAM JSON Schemas and example manifests (sam/<Kind>.schema.json, sam/<Kind>.example.json) and the OpenAPI document of the Smarter api (openapi.json), which covers the cli api, the chat api and every family of REST routes under /api/v1, and which each platform serves at /api/v1/openapi.json and renders at /docs/openapi/ - e.g. after changing a SAM model, a broker's example manifest, the journal or chat contract, or a covered route or its response, when a test says the contract is out of date or a route is undocumented, or when adding a kind, a cli command, or a new family of routes. Covers what generates each file, make api-contract, reviewing the diff for breaking changes, the rules for examples, documenting a route or a whole family, streaming responses, the openapi package's modules and its ApiFamily, the design decisions in it, and the downstream SDKs.
 ---
 
 # The Smarter API Contract
 
-`smarter/smarter/apps/api/v1/contract/` publishes the api as files that clients
+`smarter/smarter/apps/backoffice/api/v1/contract/` publishes the api as files that clients
 in any language generate code from. It is **generated, never edited by hand**,
 from the platform's own Pydantic models, and committed, so that it is versioned
 with the code and a breaking change shows up in a pull request's diff.
@@ -27,14 +27,14 @@ The docs page is `docs/source/smarter-framework/smarter-api/api-contract.rst`.
 Anything that reaches these files changes the contract:
 
 - a SAM model: a field, its type, default, description, constraint, or a
-  nested model (`smarter/apps/*/manifest/models/**`, `smarter/lib/manifest/**`),
+  nested model (`smarter/apps/*/*/manifest/models/**`, `smarter/apps/core/manifest/**`, `smarter/lib/manifest/**`),
 - a broker's `example_manifest()`,
-- a new, renamed or removed kind (`Brokers._brokers`),
-- the journal contract (`smarter/lib/journal/contract/models.py`) or the chat
+- a new, renamed or removed kind (an `AppConfig.sam_brokers`),
+- the journal contract (`smarter/apps/core/journal/contract/models.py`) or the chat
   contract models the document uses (`PromptChatApiConfigResponse`,
   `PromptChatApiCompletionV1`, `PromptChatApiMessage`, ...),
 - a route of a covered family (a urlconf in `DOCUMENTED_URLCONFS`, e.g.
-  `smarter/apps/api/v1/cli/urls.py`), or the shape of its view's response,
+  `smarter/apps/backoffice/api/v1/cli/urls.py`), or the shape of its view's response,
 - `contract/models.py` or the `contract/openapi/` package themselves.
 
 A field description counts too: it's in the schema, and in the SDKs' docstrings.
@@ -59,14 +59,14 @@ temporary folder and diffs, without writing to the repository: use it to answer
 Then run the contract tests:
 
 ```console
-make docker-test LABELS=smarter.apps.api.v1.contract
+make docker-test LABELS=smarter.apps.backoffice.api.v1.contract
 ```
 
 They make one real, billable LLM request (the prompt test), which is fine.
 
 ## Review the diff before committing
 
-Read `git diff smarter/smarter/apps/api/v1/contract/` as a client would. Classify
+Read `git diff smarter/smarter/apps/backoffice/api/v1/contract/` as a client would. Classify
 each change:
 
 | Backward compatible                    | Breaking for clients                                           |
@@ -77,8 +77,8 @@ each change:
 | A changed description                  | A changed response shape, e.g. `data` from object to list      |
 
 Say which it is in the commit body, and name the files. A breaking change also
-needs a note for the SDKs' users (see "Downstream"). Before 1.0.0, never mark it
-with a `!` or a `BREAKING CHANGE:` footer: on 0.x that cuts 1.0.0 (see
+needs a note for the SDKs' users (see "Downstream"). Never mark it
+with a `!` or a `BREAKING CHANGE:` footer: Smarter stays on version 1 (see
 `smarter-git-commits`). The body says what breaks and how to upgrade.
 
 Unexpected churn means something is wrong, not that the file needs committing:
@@ -108,7 +108,7 @@ Unexpected churn means something is wrong, not that the file needs committing:
 ## Adding a kind
 
 Nothing in the contract package needs editing. Register the broker in
-`Brokers._brokers` (see `smarter-sam-resource`), give it an `example_manifest()`,
+its app's `AppConfig.sam_brokers` (see `smarter-sam-resource`), give it an `example_manifest()`,
 run `make api-contract`, and commit the two new `sam/` files and `openapi.json`.
 `test_every_kind_has_a_model` and `test_every_kind_is_a_manifest` check the rest.
 
@@ -116,7 +116,7 @@ run `make api-contract`, and commit the two new `sam/` files and `openapi.json`.
 
 `contract/openapi/` builds the document, one module per concern. Its
 `__init__.py` re-exports the public names (`openapi_document()`, the route
-tables, ...), so importers use `smarter.apps.api.v1.contract.openapi`.
+tables, ...), so importers use `smarter.apps.backoffice.api.v1.contract.openapi`.
 
 | Module        | What it holds                                                                                                                                |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -149,14 +149,14 @@ family's `<family>_paths()` writes `family.a`, `family.plural` or
 `test_every_route_is_documented` holds it to them:
 
 - `DOCUMENTED_URLCONFS` maps each family's path, relative to `/api/v1`, to its
-  urlconf, e.g. `"/llm-clients/": "smarter.apps.llmclient.api.v1.urls"`. It is
+  urlconf, e.g. `"/llm-clients/": "smarter.apps.frontoffice.llmclient.api.v1.urls"`. It is
   built from `FAMILIES` (each `ApiFamily`'s `prefix` and `urlconf`), the cli's
   and the connections'.
 - Every `path()` route of those urlconfs must be in the document, or in
   `UNDOCUMENTED_ROUTES` with a reason. The test also fails when an entry of
   `UNDOCUMENTED_ROUTES` names no route, or a route that is now documented, so
   the list stays honest. `NOT_YET_MODELED` marks the backlog.
-- Every family that `smarter.apps.api.v1.urls` mounts must be in
+- Every family that `smarter.apps.backoffice.api.v1.urls` mounts must be in
   `DOCUMENTED_URLCONFS`, or in `UNDOCUMENTED_URLCONFS` with a reason
   (`test_every_family_is_covered`). Only `/tests/` is left out. A new app's
   `api/v1/urls.py` therefore fails the tests until it is covered: start with
@@ -203,7 +203,7 @@ Every family is covered now, so this is for a new app's routes. The chat api
 2. **Find the models.** Use the existing contract models when there are some
    (the chat contract, the journal contract). For a REST view that returns a DRF
    serializer's output, write a Pydantic model of the row, as ADR-031 says,
-   in the app's own `contract/models.py` (`smarter.apps.llmclient.contract` is
+   in the app's own `contract/models.py` (`smarter.apps.frontoffice.llmclient.contract` is
    the reference): `extra="forbid"`, camelCase aliases (base it on
    `AccountApiModel`), built by a `from_model(row)` classmethod, with a test
    that its `Literal`s match the model's choices. Reuse the shared models:
@@ -214,7 +214,7 @@ Every family is covered now, so this is for a new app's routes. The chat api
    `test_*_is_the_serializers_output`). Any difference is either a bug in the
    model or a bug that the serializer had: say which in the commit. Then
    **build the view's response from the model**. A list view mixes in
-   `smarter.lib.drf.views.contract.ContractListMixin` and sets `contract_model`
+   `smarter.apps.core.platform.api.contract.ContractListMixin` and sets `contract_model`
    (or overrides `item()`, e.g. to pass the request's user for `canDelete`).
    Raise DRF's exceptions (`NotFound`, `ParseError`), never return
    `HttpResponseNotFound` or `JsonResponse({"error": ...})`, so every error is
@@ -233,12 +233,12 @@ Every family is covered now, so this is for a new app's routes. The chat api
    Keep a response's existing key style, even if it isn't camelCase (a
    Guardrail's events and the prompt history are snake_case): clients already
    read it. A paged list (the journal's) is `{"objects": [...], "pagination":
-...}`, whose `pagination` is `smarter.lib.django.pagination.ListViewPagination`:
+...}`, whose `pagination` is `smarter.apps.core.platform.pagination.ListViewPagination`:
    document its query parameters with `query()`.
 5. **Remove the routes from `UNDOCUMENTED_ROUTES`** as they're documented.
 6. **Test real responses** of each operation against the document, including
    a 404 and a 403 (see `test_llmclient_reads()`). `OpenApiResponseMixin`, in
-   `smarter.apps.api.v1.contract.tests.mixins`, has `assertValidResponse()` and
+   `smarter.apps.backoffice.api.v1.contract.tests.mixins`, has `assertValidResponse()` and
    `assertValid()`. When the family's fakes live with its app, e.g. the
    vectorstores' in-memory Qdrant and fake Kubernetes, put the test in the
    app's `contract/tests/test_openapi.py` on the app's test base class, with the
@@ -327,7 +327,7 @@ SMARTER_REF=<ref>`, into `test/data/` and `testdata/`), regenerate their SAM
   therefore reaches the SDKs within a week, even if nobody runs `make contracts`.
 - A **TypeScript** client: `npx openapi-typescript .../contract/openapi.json -o smarter.d.ts`.
 - **Every platform serves the committed `openapi.json`** at `/api/v1/openapi.json`
-  (`smarter.apps.api.v1.contract.views`; `/docs/openapi.json` redirects there), with its own `/api/v1` added as the first
+  (`smarter.apps.backoffice.api.v1.contract.views`; `/docs/openapi.json` redirects there), with its own `/api/v1` added as the first
   server. The console's OpenAPI page, `/docs/openapi/` (the sidebar's _OpenAPI
   Contract_ link), renders it with Scalar, vendored in the console's
   smarter-console's `packages/smarter-console/public/scalar/` (its README says how to
@@ -340,5 +340,5 @@ dependency to the platform:
 
 ```console
 python3 -m venv /tmp/oav && /tmp/oav/bin/pip -q install openapi-spec-validator
-/tmp/oav/bin/openapi-spec-validator smarter/smarter/apps/api/v1/contract/openapi.json
+/tmp/oav/bin/openapi-spec-validator smarter/smarter/apps/backoffice/api/v1/contract/openapi.json
 ```

@@ -8,8 +8,6 @@ from pydantic import Field, SecretStr, model_validator
 from smarter.common.conf.const import THE_EMPTY_SET
 from smarter.common.conf.credentials import HeldBy
 from smarter.common.conf.env import is_missing_value
-from smarter.common.conf.settings.platform import PlatformSettings
-from smarter.common.conf.settings.security import is_tool_worker
 from smarter.common.conf.util import (
     before_field_validator,
     field_default,
@@ -24,6 +22,9 @@ from smarter.common.const import (
     SmarterPodCapabilities,
 )
 from smarter.common.exceptions import SmarterConfigurationError
+
+from .platform import PlatformSettings
+from .security import is_tool_worker
 
 
 class DatabaseSettings(PlatformSettings):

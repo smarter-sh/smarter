@@ -10,10 +10,8 @@ resource from one that is not ready.
 
 from typing import ClassVar, Optional, Union
 
-from smarter.lib.journal.enum import (
-    SmarterJournalCliCommands,
-    SmarterJournalThings,
-)
+from smarter_types import SmarterJournalCliCommands, SmarterJournalThings
+
 from smarter.lib.manifest.exceptions import SAMException
 
 

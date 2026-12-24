@@ -12,7 +12,7 @@ Getting Started with Claude Code on the Smarter Platform
 .. _goal:
 
 1. Goal
-=======
+========
 
 We will use **Claude Code** with the **Smarter platform** to establish
 a fully functional, enterprise-governed AI coding assistant that routes all

@@ -13,7 +13,7 @@ What an Extension Can Use
 An Extension runs in the platform's own Python environment, so it can import:
 
 - the Python standard library;
-- the Extension framework, ``smarter.apps.llmtool.extension``;
+- the Extension framework, ``smarter.apps.backoffice.llmtool.extension``;
 - every library that the platform already installs, such as Pydantic, requests, NumPy,
   Pint, ``googlemaps`` and ``openmeteo_requests``.
 
@@ -210,7 +210,9 @@ result's shape stable and documented.
 5. The Tool
 -----------
 
-A tool subclasses :class:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool`:
+A tool subclasses :class:`~smarter.apps.backoffice.llmtool.extension.protocol.SmarterExtensionTool`. Import it, and
+the rest of the Extension api, from ``smarter.apps.backoffice.llmtool.extension``. Extensions written before Smarter's
+apps were grouped import from ``smarter.apps.llmtool.extension``, which still works, and gives the same classes:
 
 .. code-block:: python
     :caption: weather/tools.py
@@ -218,7 +220,7 @@ A tool subclasses :class:`~smarter.apps.llmtool.extension.protocol.SmarterExtens
     """The weather extension's tools."""
 
     from pydantic import JsonValue
-    from smarter.apps.llmtool.extension import ExtensionContext, ExtensionToolError, SmarterExtensionTool
+    from smarter.apps.backoffice.llmtool.extension import ExtensionContext, ExtensionToolError, SmarterExtensionTool
 
     from .models import WeatherArguments, WeatherResult
     from .services import UNITS, ForecastError, GeocodingError, geocode, weather
@@ -255,12 +257,13 @@ A tool subclasses :class:`~smarter.apps.llmtool.extension.protocol.SmarterExtens
 - The **class docstring** is the tool's description for the LLM. Say what it does and when to use
   it, in a sentence or two.
 - ``call()`` receives the validated arguments, as an instance of ``arguments_model``, and an
-  :class:`~smarter.apps.llmtool.extension.protocol.ExtensionContext`. It returns any JSON value.
+  :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionContext`. It returns any JSON value.
 - ``context.settings`` has one attribute per setting in ``pyproject.toml``. A secret setting is a
   :class:`pydantic.SecretStr`: call ``get_secret_value()`` only where you use it, and never log it.
 - ``context.caller`` says who called the tool, as an
-  :class:`~smarter.apps.llmtool.extension.protocol.ExtensionCaller`: ``account_number``, ``user_id``
-  and ``llmclient_name``. They are plain identifiers, not the platform's database objects: an
+  :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionCaller`: ``account_number``, ``user_id``,
+  ``llmclient_name``, and ``end_user_id``, the chat's signed-in user, with which ``get_weather``
+  could look up the user's home town. They are plain identifiers, not the platform's database objects: an
   Extension is a third party's code, and gets no access to the platform's data, or to a user's
   personal details.
 - ``context.switch_is_active(name)`` says whether one of the Extension's own switches is on, as it was
@@ -274,7 +277,7 @@ platform before the tool runs, so that a tool can run apart from the platform's 
 Errors
 ~~~~~~
 
-Raise :class:`~smarter.apps.llmtool.extension.protocol.ExtensionToolError` when the tool can't do
+Raise :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionToolError` when the tool can't do
 what was asked. Its message is returned to the LLM as ``{"error": "..."}``, so write it for the
 LLM, which can then ask the user for a better location, or apologize. Any other exception is
 logged with its traceback, and the LLM is told its type and its message, so catch one whose message

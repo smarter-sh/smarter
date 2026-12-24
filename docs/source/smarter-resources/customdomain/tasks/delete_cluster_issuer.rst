@@ -1,10 +1,10 @@
 Delete Cluster Issuer
 ==============================
 
-.. automodule:: smarter.apps.customdomain.tasks.delete_cluster_issuer
+.. automodule:: smarter.apps.core.customdomain.tasks.delete_cluster_issuer
    :members:
    :undoc-members:
    :show-inheritance:
 
-.. autofunction:: smarter.apps.customdomain.tasks.delete_cluster_issuer.delete_cluster_issuer
+.. autofunction:: smarter.apps.core.customdomain.tasks.delete_cluster_issuer.delete_cluster_issuer
    :noindex:

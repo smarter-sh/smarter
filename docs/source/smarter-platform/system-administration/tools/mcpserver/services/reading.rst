@@ -1,7 +1,7 @@
 Reading
-=======
+========
 
-.. automodule:: smarter.apps.mcpserver.services.reading
+.. automodule:: smarter.apps.backoffice.mcpserver.services.reading
     :members:
     :undoc-members:
     :show-inheritance:

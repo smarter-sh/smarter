@@ -1,0 +1,15 @@
+"""
+Celery tasks of the orchestrator app, and how everything else queues them.
+
+- :mod:`~smarter.apps.backoffice.orchestrator.tasks.execute`: execute an Orchestrator's run.
+- :mod:`~smarter.apps.backoffice.orchestrator.tasks.queue`: the ``queue_*`` functions, the one place that queues these tasks
+  (ADR-030, rule 10, issue #1098).
+
+The package exports the ``queue_*`` functions, never a task. Importing ``queue`` imports the task module, so that
+Celery registers its task, which names itself ``smarter.apps.orchestrator.tasks.<function>``
+(:data:`~smarter.apps.backoffice.orchestrator.const.TASK_NAME_PREFIX`), the name it had when it was defined in this module.
+"""
+
+from .queue import queue_execute_orchestration_run
+
+__all__ = ["queue_execute_orchestration_run"]

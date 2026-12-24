@@ -1,7 +1,7 @@
 Vectorstore Serializers
 ========================
 
-.. automodule:: smarter.apps.vectorstore.serializers
+.. automodule:: smarter.apps.backoffice.vectorstore.serializers
     :members:
     :undoc-members:
     :show-inheritance:

@@ -36,7 +36,12 @@ from openai.types.chat import (
     ChatCompletionToolMessageParam,
     ChatCompletionUserMessageParam,
 )
-from smarter_types.messages import SMARTER_ERROR_ROLE, SMARTER_NOTE_ROLE, SMARTER_ROLES
+from smarter_types.messages import (
+    SMARTER_ERROR_ROLE,
+    SMARTER_NOTE_ROLE,
+    SMARTER_ROLES,
+    SMARTER_SOURCE_KEY,
+)
 
 from smarter.common.enum import SmarterEnumAbstract
 
@@ -105,9 +110,30 @@ class OpenAIMessageKeys:
     SMARTER_ERROR_KEY: Final = SMARTER_ERROR_ROLE
     """A failed prompt's error, which Smarter Chat displays."""
 
-    # Smarter's own key, which is never sent to an LLM, nor to a client.
+    # Smarter's own keys, which are never sent to an LLM.
     SMARTER_IS_NEW_KEY: Final = "smarter_is_new"
     """Whether the current prompt added the message to the thread."""
+    SMARTER_MESSAGE_ID_KEY: Final = "smarter_message_id"
+    """The id of an assistant message, which a person's like or dislike of it names."""
+    SMARTER_USAGE_KEY: Final = "smarter_usage"
+    """The token counts of the model call that wrote an assistant message that calls tools, with which a tool call.
+
+    that waited for the person, and ran in a later request, is charged.
+    """
+    SMARTER_SOURCE_KEY: Final = SMARTER_SOURCE_KEY
+    """What wrote a note, e.g. ``interview``, which Smarter Chat displays in a style of its own."""
+    SMARTER_CONTEXT_KEY: Final = "smarter_context"
+    """The size of the request that wrote an assistant message.
+
+    It holds the request's characters, and the prompt tokens that the provider counted for them, from which the
+    harness learns how many characters a token of the conversation holds.
+    """
+    SMARTER_COMPACTION_KEY: Final = "smarter_compaction"
+    """The record of a compaction, on the note that announces it.
+
+    It says what the requests send in place of the older messages of a long conversation. See
+    :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+    """
 
     all_openai_roles: Final = frozenset(get_args(ChatCompletionRole))
     """Every role of the OpenAI protocol, as the openai package defines them in ``ChatCompletionRole``."""

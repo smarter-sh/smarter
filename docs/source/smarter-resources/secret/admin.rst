@@ -1,7 +1,7 @@
 Django Admin
 ==============
 
-.. automodule:: smarter.apps.secret.admin
+.. automodule:: smarter.apps.core.secret.admin
     :members:
     :undoc-members:
     :show-inheritance:

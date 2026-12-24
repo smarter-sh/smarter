@@ -3,7 +3,7 @@ Smarter API
 
 The Smarter API provides support for :doc:`AI text prompts <../smarter-resources/smarter-prompt>`,
 the :doc:`command-line interface (CLI) <../smarter-platform/system-administration/tools/cli>`, as well as
-limited support for anciallary UI features. The API is built on :doc:`Django REST Framework <developer-reference/lib/drf>` and
+limited support for anciallary UI features. The API is built on :doc:`Django REST Framework <developer-reference/smarter-drf>` and
 includes a rich set of enterprise features for enhanced security, audit capability,
 and performance optimization.
 
@@ -35,12 +35,12 @@ The Smarter Framework supports multiple hosting naming schemes for the Smarter A
 
 See :doc:`developer-reference/lib/django/hosts` for more details.
 
-.. automodule:: smarter.apps.api.v1.urls
+.. automodule:: smarter.apps.backoffice.api.v1.urls
    :members:
    :undoc-members:
    :show-inheritance:
 
-.. literalinclude:: ../../../smarter/smarter/apps/api/v1/urls.py
+.. literalinclude:: ../../../smarter/smarter/apps/backoffice/api/v1/urls.py
    :language: python
    :linenos:
    :start-at: from django.urls import include, path

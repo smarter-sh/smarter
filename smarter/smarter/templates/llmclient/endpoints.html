@@ -4,14 +4,14 @@
 The page that a browser sees at a deployed LLMClient's endpoints: the @smarter/llmclient-deployment React
 app, in its public mode, which the workbench's "Deployment" tab shows too, in its workbench mode. Its data,
 an LLMClientDeploymentPage without the owner or the api keys, is in a json_script.
-See smarter.apps.llmclient.views.endpoints.LLMClientEndpointsView.
+See smarter.apps.frontoffice.llmclient.views.endpoints.LLMClientEndpointsView.
 {% endcomment %}
 
 {% block head_extra %}
   {{ block.super }}
   <!--
   Vite assets for the LLMClient deployment app
-  see: smarter.apps.llmclient.templatetags.react_llmclient_deployment.
+  see: smarter.apps.frontoffice.llmclient.templatetags.react_llmclient_deployment.
   reads the React manifest.json file to determine the correct hashed filenames to include.
   -->
   {% llmclient_deployment_react_assets as assets %}

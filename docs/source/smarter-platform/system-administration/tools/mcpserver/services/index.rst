@@ -1,4 +1,4 @@
 Services
 ========
 
-.. automodule:: smarter.apps.mcpserver.services
+.. automodule:: smarter.apps.backoffice.mcpserver.services

@@ -1,7 +1,7 @@
 Enumerations Classes
 ======================
 
-.. automodule:: smarter.apps.llmclient.manifest.enum
+.. automodule:: smarter.apps.frontoffice.llmclient.manifest.enum
     :members:
     :undoc-members:
     :show-inheritance:

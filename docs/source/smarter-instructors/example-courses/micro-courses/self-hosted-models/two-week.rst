@@ -8,11 +8,11 @@ they need. Smarter ships with `twenty-four ready-to-apply model manifests
 `seven compute profiles
 <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llmhost-computes>`__
 priced per hour, supports seven `inference engines
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/engines.py>`__,
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/engines.py>`__,
 renders each model's Kubernetes resources with a `pure function
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/renderer.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/renderer.py>`__
 that can be previewed, and creates and removes EKS `node groups
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/nodegroups.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/nodegroups.py>`__
 of GPU nodes as models need them. A self-hosted model is registered as a Provider and used by an
 LLMClient exactly like a commercial one, and its hours are charged like any other cost, so the
 comparison is fair. There are six 30-minute recorded lectures and a 90-minute live session each

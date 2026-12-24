@@ -1,7 +1,7 @@
 OAuth
 =====
 
-.. automodule:: smarter.apps.mcpclient.oauth
+.. automodule:: smarter.apps.backoffice.mcpclient.oauth
     :members:
     :undoc-members:
     :show-inheritance:

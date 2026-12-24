@@ -38,9 +38,9 @@ worth keeping:
 
 ```console
 docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py migrate <app> zero"
-# delete smarter/smarter/apps/<app>/migrations/0*.py on the host and in the container
+# delete smarter/smarter/apps/<group>/<app>/migrations/0*.py on the host and in the container
 docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py makemigrations <app>"
-docker cp smarter-api:/home/smarter_user/smarter/smarter/apps/<app>/migrations/0001_initial.py smarter/smarter/apps/<app>/migrations/
+docker cp smarter-api:/home/smarter_user/smarter/smarter/apps/<group>/<app>/migrations/0001_initial.py smarter/smarter/apps/<group>/<app>/migrations/
 docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py migrate"
 ```
 
@@ -73,9 +73,9 @@ does.
 ## Choice changes need migrations too
 
 Changing the `choices` of a model field, for example adding a kind to
-`SmarterJournalThings` in `smarter/smarter/lib/journal/enum.py`, changes the
+`SmarterJournalThings` in `smarter/smarter/apps/core/journal/enum.py`, changes the
 field's state. It needs an `AlterField` migration
-(`lib/journal/migrations/0007_alter_samjournal_thing_custom_domain.py`).
+(`apps/core/journal/migrations/0007_alter_samjournal_thing_custom_domain.py`).
 
 ## Verify
 

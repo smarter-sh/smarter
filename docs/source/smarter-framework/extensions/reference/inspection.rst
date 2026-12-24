@@ -1,7 +1,7 @@
 Inspection
 ==========
 
-.. automodule:: smarter.apps.llmtool.extension.inspection
+.. automodule:: smarter.apps.backoffice.llmtool.extension.inspection
     :members:
     :undoc-members:
     :show-inheritance:

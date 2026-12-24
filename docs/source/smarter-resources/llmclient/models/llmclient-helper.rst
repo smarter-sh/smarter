@@ -1,7 +1,7 @@
 LLMClientHelper Model
 =============================
 
-.. autoclass:: smarter.apps.llmclient.models.LLMClientHelper
+.. autoclass:: smarter.apps.frontoffice.llmclient.models.LLMClientHelper
     :members:
     :undoc-members:
     :show-inheritance:

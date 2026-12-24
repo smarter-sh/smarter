@@ -4,14 +4,14 @@ Full Stack Development: Two-Week Online Course
 A two-week online course on full stack development with Django and React, taught on Smarter's web
 console, where Django hosts each React app and React calls back into Django. Every list page in the
 console is built the same way: a `Django view
-<https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/views/listview/view.py>`__
+<https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/views/listview/view.py>`__
 and `template
 <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/templates/react/guardrail-list.html>`__
 render a root element with the session's details as data attributes, a template tag reads Vite's
 build manifest, and the React app calls back into `session-authenticated views
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/views/listview/api.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/views/listview/api.py>`__
 to list, clone, rename and delete. The chat goes further, with a `Pydantic contract
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/contract/models.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/models.py>`__
 that is exported as a JSON Schema and turned into TypeScript types, so both sides of the stack share
 one definition. There are six 30-minute recorded lectures and a 90-minute live session each week.
 Week 1 covers how Django hosts React, and week 2 covers the API, contracts and testing. See

@@ -10,6 +10,9 @@ Developer Technical Reference
    developer-reference/react-integration
    developer-reference/web-console-api
    developer-reference/translations
+   developer-reference/smarter-platform
+   developer-reference/smarter-annotation
+   developer-reference/smarter-drf
    developer-reference/smarter-journal
    developer-reference/smarter-enum
    developer-reference/smarter-types
@@ -17,5 +20,5 @@ Developer Technical Reference
    developer-reference/smarter-settings
    developer-reference/smarter-utils
    developer-reference/smarter-devops
-   developer-reference/smarter-dashboard
+   developer-reference/smarter-console
    developer-reference/lib

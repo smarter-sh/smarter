@@ -27,7 +27,7 @@ The following sequence describes how a console page reaches the browser:
 
 1. A user requests a console url, e.g. ``/workbench/llm-clients/<hashed_id>/prompt/``.
 2. Django routes the request to the page's view, a subclass of
-   :class:`~smarter.apps.dashboard.views.console_app.ConsoleAppView`.
+   :class:`~smarter.apps.core.platform.console.app.ConsoleAppView`.
 3. The view answers with the console's built ``index.html``, whatever the page.
 4. The browser downloads the console's scripts and styles, whose hashed names Vite wrote into
    ``index.html``.
@@ -48,9 +48,9 @@ Django Serves the Console
 
 Each console page keeps a Django url pattern and its url name, so that emails, settings,
 templates and ``reverse()`` calls that name a page keep working. The page's view is
-:class:`~smarter.apps.dashboard.views.console_app.ConsoleAppView`, or a one-line subclass of it
+:class:`~smarter.apps.core.platform.console.app.ConsoleAppView`, or a one-line subclass of it
 that exists only to keep its name, such as
-:class:`~smarter.apps.prompt.views.detailviews.prompt_workbench_view.PromptWorkbenchView` or a
+:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view.PromptWorkbenchView` or a
 resource's ``<Kind>ListView``. ``ConsoleAppView`` answers ``GET`` and ``HEAD`` with the console's
 ``index.html``, read from ``STATIC_ROOT/react/@smarter/console/`` on each request, and:
 
@@ -108,11 +108,11 @@ Props From the Session
 ~~~~~~~~~~~~~~~~~~~~~~
 
 ``GET /api/web/session/``
-(:class:`~smarter.apps.api.web.session.views.ConsoleSessionView`) tells the console who is using
+(:class:`~smarter.apps.backoffice.console.session.views.ConsoleSessionView`) tells the console who is using
 it and how the platform is set up: the user, their profile and account, the cookie names and
 domain, the sidebar's links, the onboarding state, and the feature flags, such as
 ``reactDebugMode``, ``serverLogs`` or ``terminal``. Its contract is the Pydantic model
-:class:`~smarter.apps.api.web.session.contract.ConsoleSession`, from which the console's
+:class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`, from which the console's
 TypeScript types (``src/contract.gen.ts``) are generated. ``SessionProvider`` loads it once, when
 the console starts, and pages read it with ``useConsoleSession()``.
 
@@ -130,13 +130,13 @@ application, with streaming chat responses, live server logs, a manifest editor 
 state, and every layer of the integration shows in it.
 
 **Django.** A url pattern routes ``/workbench/llm-clients/<hashed_id>/prompt/`` to
-:class:`~smarter.apps.prompt.views.detailviews.prompt_workbench_view.PromptWorkbenchView`, a
+:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view.PromptWorkbenchView`, a
 ``ConsoleAppView``. It answers with the console's ``index.html``, like every other page, and it
 needs no template and no context.
 
 **The route.** The console's router matches ``WORKBENCH_PATH``,
 ``/workbench/llm-clients/:id/prompt``, and loads ``src/routes/WorkbenchPage.tsx``. The page first
-asks the resource api, ``/api/web/dashboard/resource/llmclient-<hashed_id>/``, whether the user
+asks the resource api, ``/api/web/console/resource/llmclient-<hashed_id>/``, whether the user
 may read the LLMClient. On a 404, for an unknown LLMClient, another account's, or a staff-only
 one, it shows *Page not found*, by the same rule as the console's manifest pages.
 
@@ -185,13 +185,13 @@ same content in its Deployment tab, by importing the package's component.
 An Example: The Deployed LLMClient's Page
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-:class:`~smarter.apps.llmclient.views.endpoints.LLMClientEndpointsView` finds the LLMClient that
+:class:`~smarter.apps.frontoffice.llmclient.views.endpoints.LLMClientEndpointsView` finds the LLMClient that
 serves the request's host, and builds the page's data with
-:func:`~smarter.apps.llmclient.views.endpoints.deployment_page`, a Pydantic model,
-:class:`~smarter.apps.llmclient.views.deployment_contract.LLMClientDeploymentPage`, whose public
+:func:`~smarter.apps.frontoffice.llmclient.views.endpoints.deployment_page`, a Pydantic model,
+:class:`~smarter.apps.frontoffice.llmclient.views.deployment_contract.LLMClientDeploymentPage`, whose public
 copy names no owner and has no api keys. It renders the template
 ``smarter/templates/llmclient/endpoints.html``, which loads
-:mod:`smarter.apps.llmclient.templatetags.react_llmclient_deployment`. The tag module does two
+:mod:`smarter.apps.frontoffice.llmclient.templatetags.react_llmclient_deployment`. The tag module does two
 things:
 
 * ``llmclient_deployment_react_assets`` returns the app's JavaScript and CSS files, from its
