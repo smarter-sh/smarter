@@ -17,7 +17,8 @@ So :class:`CompletionsMixin` sends every request through two layers:
    sends it again, at most :data:`~.const.MAX_REQUEST_ATTEMPTS` times. A request with tools that is rejected for its
    tools is sent again with reasoning effort ``none``, then without the tools, so that the LLM still answers
    (:meth:`CompletionsMixin.create_first_completion`). A request that is longer than the model's context window is
-   sent again with the conversation compacted (:mod:`~.compaction`).
+   sent again with the conversation compacted
+   (:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`).
 
 Every request goes through the prompt's Provider's api, :attr:`~.settings.ProviderSettings.provider_api`, or a
 side-by-side variant's (ADR-045), so these rules are the same for every provider.

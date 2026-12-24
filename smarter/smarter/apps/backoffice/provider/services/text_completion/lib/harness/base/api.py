@@ -62,7 +62,8 @@ class ProviderRejection:
     exceeds_context_window: bool = False
     """Whether the request was longer than the model's context window, which a compacted conversation fixes.
 
-    See :mod:`~.context_overflow` and :mod:`~.compaction`.
+    See :mod:`~.context_overflow` and
+    :mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
     """
 
     context_window: Optional[int] = None

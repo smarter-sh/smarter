@@ -1,9 +1,10 @@
 """
 Handle each response that the LLM returns to a prompt's request.
 
-Each response is charged (:mod:`~.charges`), added to the thread, and recorded for the journal and the
-``chat_response`` signal (:meth:`ResponsesMixin.handle_response`). A provider's error is added to the thread as
-a Smarter error, which the chat displays.
+Each response is charged (:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.charges`),
+added to the thread, and recorded for the journal and the ``chat_response`` signal
+(:meth:`ResponsesMixin.handle_response`). A provider's error is added to the thread as a Smarter error, which the chat
+displays.
 """
 
 import ast

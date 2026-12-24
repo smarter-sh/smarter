@@ -1,12 +1,14 @@
 """
 Compact a prompt's conversation before a request would pass its limit, and after a model rejects one as too long.
 
-:class:`CompactionMixin` carries out the :mod:`.planner`'s plans for every request that a prompt sends to its own
-Provider: the first (:meth:`~.requests.RequestsMixin.prep_first_request`) and each tool round's
-(:meth:`~.requests.RequestsMixin.prep_second_request`). When a plan summarizes, the LLM writes the summary, through
-the prompt's Provider, with the LLMClient's ``compaction.model`` or its own; the summary is charged to the LLMClient
-as a ``compaction`` charge, journaled without its text, and a note with the compaction's record is added to the
-thread, which every later request reads (:mod:`.view`).
+:class:`CompactionMixin` carries out the
+:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.planner`'s plans for every
+request that a prompt sends to its own Provider: the first (:meth:`~.requests.RequestsMixin.prep_first_request`) and
+each tool round's (:meth:`~.requests.RequestsMixin.prep_second_request`). When a plan summarizes, the LLM writes the
+summary, through the prompt's Provider, with the LLMClient's ``compaction.model`` or its own; the summary is charged to
+the LLMClient as a ``compaction`` charge, journaled without its text, and a note with the compaction's record is added
+to the thread, which every later request reads
+(:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.view`).
 
 A summary that fails, e.g. because the provider rejects its request, is never the prompt's failure: the request is
 sent anyway, cut to its limit by its oldest turns, as Smarter did before it compacted, and
