@@ -93,8 +93,8 @@ class TestCartToolkit(TestAccountMixin):
         """The toolkit offers a tool for each of its functions, and knows its own functions from others."""
         names = [tool["function"]["name"] for tool in self.toolkit.tools]
         self.assertEqual(names, list(TOOLS))
-        self.assertTrue(self.toolkit.is_cart_function(CHECKOUT))
-        self.assertFalse(self.toolkit.is_cart_function("get_weather"))
+        self.assertTrue(self.toolkit.owns(CHECKOUT))
+        self.assertFalse(self.toolkit.owns("get_weather"))
         self.assertEqual(self.toolkit.call("get_weather"), {"error": "get_weather is not a cart tool."})
 
     def test_add_line_tool_names_the_request_fields(self):

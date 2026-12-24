@@ -12,6 +12,7 @@ from pydantic import JsonValue, SecretStr
 from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
+from smarter.apps.backoffice.llmtool.toolkit_loaders import EXTENSIONS, MCP
 from smarter.apps.backoffice.mcpclient.toolkit import MCPToolkit
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
@@ -297,8 +298,8 @@ class TestProviderPromptCache(SmarterTestBase):
         self.client.model = "gpt-test"
         self.client.temperature = 0.5
         self.client.max_completion_tokens = 256
-        self.client.mcp_toolkit = None
-        self.client.extension_toolkit = None
+        self.client.offered_toolkits = {}
+        self.client.offered_functions = {}
         self.client._messages = [
             system_message("You are a test."),
             assistant_message("Welcome!"),
@@ -398,18 +399,18 @@ class TestProviderPromptCache(SmarterTestBase):
 
     def test_tool_call_is_cacheable(self):
         """Cacheable MCP tools, extension tools with cache_ttl and GET plugins keep the answer cacheable."""
-        self.client.mcp_toolkit = toolkit_stand_in(MCPToolkit)
-        self.client.mcp_toolkit.is_mcp_function.side_effect = lambda name: name.startswith("mcp")
-        self.client.mcp_toolkit.functions = {
+        mcp_toolkit = toolkit_stand_in(MCPToolkit)
+        self.client.offered_toolkits[MCP] = mcp_toolkit
+        mcp_toolkit.functions = {
             "mcp1_read": MagicMock(read_only=True, cacheable=True, mcpclient=MagicMock(cache_ttl=3600)),
             "mcp1_write": MagicMock(read_only=False, cacheable=False, mcpclient=MagicMock(cache_ttl=3600)),
             "mcp2_read": MagicMock(read_only=True, cacheable=True, mcpclient=MagicMock(cache_ttl=0)),
             # a read-only staff-only tool of the platform's MCPServer, which answers for the user who is chatting.
             "mcp3_read": MagicMock(read_only=True, cacheable=False, mcpclient=MagicMock(cache_ttl=3600)),
         }
-        self.client.extension_toolkit = toolkit_stand_in(ExtensionToolkit)
-        self.client.extension_toolkit.is_extension_function.side_effect = lambda name: name.startswith("ext")
-        self.client.extension_toolkit.functions = {
+        extension_toolkit = toolkit_stand_in(ExtensionToolkit)
+        self.client.offered_toolkits[EXTENSIONS] = extension_toolkit
+        extension_toolkit.functions = {
             "ext_cached": MagicMock(tool=MagicMock(cache_ttl=60)),
             "ext_uncached": MagicMock(tool=MagicMock(cache_ttl=0)),
         }

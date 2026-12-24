@@ -106,7 +106,7 @@ class ExtensionToolkit(AccountMixin):
         toolkit = ExtensionToolkit(LLMClientExtensions.extensions_for(llmclient), account=account).load()
         tools.extend(toolkit.tools)
         ...
-        if toolkit.is_extension_function(tool_call.function.name):
+        if toolkit.owns(tool_call.function.name):
             result = toolkit.call(tool_call.function.name, arguments)
     """
 
@@ -197,10 +197,6 @@ class ExtensionToolkit(AccountMixin):
                 )
         return self
 
-    def is_extension_function(self, function_name: str) -> bool:
-        """Return whether a function name is one of this toolkit's tools."""
-        return function_name in self.functions
-
     def extension_for(self, function_name: str) -> Optional["Extension"]:
         """Return the extension of one of this toolkit's tools."""
         function = self.functions.get(function_name)
@@ -218,7 +214,7 @@ class ExtensionToolkit(AccountMixin):
         :param function_name: The function that the LLM called.
         :returns: True for one of the Extensions' tools.
         """
-        return self.is_extension_function(function_name)
+        return function_name in self.functions
 
     def display_name(self, function_name: str) -> str:
         """

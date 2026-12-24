@@ -172,7 +172,7 @@ class PreparePromptMixin(BeginPromptMixin):
         self.request_meta_data = self.request_meta_data_factory()
 
     def prepare_tools(self) -> None:
-        """Offer the LLM the tools of the LLMClient's plugins, MCP servers, extensions, Vectorsearches and questions."""
+        """Offer the LLM the tools of the LLMClient's resources, its questions, and the tools that Smarter answers itself."""
         self.offer_resource_tools(self.input_text or "")
 
         # an order Interview's cart step offers the cart's tools while it waits.
@@ -181,17 +181,8 @@ class PreparePromptMixin(BeginPromptMixin):
         # add the tools with which the LLM asks the user to pick from options
         self.handle_content_choices()
 
-        # add the tools with which the LLM remembers facts about the visitor
-        self.handle_memories()
-
-        # add the tools with which the LLM acts outside the chat, e.g. sends an email
-        self.handle_actions()
-
-        # add the tools with which the LLM draws an image, changes one, or reads a text aloud
-        self.handle_media()
-
-        # add the tools with which the LLM asks other LLMClients a question
-        self.handle_agents()
+        # add the tools that Smarter answers itself: memory, actions (e.g. an email), media, and other LLMClients.
+        self.offer_built_in_tools()
 
         self.prep_first_request()
 

@@ -468,7 +468,8 @@ class TestHandlePluginSelected(SmarterTestBase):
         client.max_completion_tokens = 1000
         client.messages = [user_message("hi")]
         client.tools = None
-        client.available_functions = {}
+        client.offered_toolkits = {}
+        client.offered_functions = {}
         plugin = MagicMock()
         plugin.plugin_prompt = MagicMock(spec=PluginPrompt, model="plugin-model", temperature=1.0)
         plugin.plugin_prompt.max_completion_tokens = 4096

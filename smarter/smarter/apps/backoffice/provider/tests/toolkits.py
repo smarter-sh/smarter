@@ -11,7 +11,7 @@ def toolkit_stand_in(toolkit_class: type) -> MagicMock:
     """
     Return a stand-in for a toolkit, whose protocol methods are the real class's, run on the stand-in.
 
-    A test sets the attributes and methods that the real methods read, e.g. ``is_mcp_function`` and ``functions`` of
+    A test sets the attributes and methods that the real methods read, e.g. ``functions`` and ``mcpclient_for`` of
     an MCPToolkit, and the harness then asks the stand-in exactly what it asks a real toolkit.
 
     :param toolkit_class: The toolkit's class, e.g. MCPToolkit.

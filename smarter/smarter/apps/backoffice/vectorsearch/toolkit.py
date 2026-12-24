@@ -116,15 +116,6 @@ class VectorsearchToolkit:
             tools.append(tool)
         return tools
 
-    def is_vectorsearch_function(self, function_name: str) -> bool:
-        """
-        Return whether a function name is one of this toolkit's tools.
-
-        :param function_name: The function name that the LLM called.
-        :returns: True if it is one of this toolkit's Vectorsearches.
-        """
-        return function_name in self.functions
-
     def vectorsearch_for(self, function_name: str) -> Optional[Vectorsearch]:
         """
         Return the Vectorsearch of a function name.
@@ -141,7 +132,7 @@ class VectorsearchToolkit:
         :param function_name: The function that the LLM called.
         :returns: True for one of the Vectorsearches' tools.
         """
-        return self.is_vectorsearch_function(function_name)
+        return function_name in self.functions
 
     def display_name(self, function_name: str) -> str:
         """

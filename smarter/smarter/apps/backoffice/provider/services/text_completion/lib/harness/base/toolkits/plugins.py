@@ -51,7 +51,7 @@ class PluginToolsMixin(ToolkitRegistryMixin):
         if self.tools is None:
             self.tools = []
         self.tools.append(plugin.custom_tool)
-        self.available_functions[plugin.function_calling_identifier] = plugin.tool_call_fetch_plugin_response
+        self.offer_function(plugin.function_calling_identifier, self.plugin_toolkit())
         if plugin.plugin_meta is None:
             raise SmarterValueError(f"{self.formatted_class_name}: plugin_meta is required, but was not set.")
         self.append_message_plugin_selected(plugin=plugin.plugin_meta.name)

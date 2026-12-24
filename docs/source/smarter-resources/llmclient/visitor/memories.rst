@@ -21,6 +21,11 @@ Memory
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: smarter.apps.backoffice.visitor.memories.toolkit_loader
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 .. automodule:: smarter.apps.backoffice.visitor.memories.storage
     :members:
     :undoc-members:

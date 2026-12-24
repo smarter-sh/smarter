@@ -195,7 +195,7 @@ class MCPToolkit:
         toolkit = MCPToolkit(LLMClientMCPClients.mcpclients_for(llmclient)).load()
         tools.extend(toolkit.tools)
         ...
-        if toolkit.is_mcp_function(tool_call.function.name):
+        if toolkit.owns(tool_call.function.name):
             content = toolkit.call(tool_call.function.name, arguments)
     """
 
@@ -391,10 +391,6 @@ class MCPToolkit:
         ]
         return "\n\n".join(sections)
 
-    def is_mcp_function(self, function_name: str) -> bool:
-        """Return whether a function name is one of this toolkit's tools."""
-        return function_name in self.functions
-
     def mcpclient_for(self, function_name: str) -> Optional[MCPClient]:
         """Return the MCPClient of one of this toolkit's tools."""
         function = self.functions.get(function_name)
@@ -407,7 +403,7 @@ class MCPToolkit:
         :param function_name: The function that the LLM called.
         :returns: True for one of the MCP servers' tools, or their resource reads.
         """
-        return self.is_mcp_function(function_name)
+        return function_name in self.functions
 
     def display_name(self, function_name: str) -> str:
         """

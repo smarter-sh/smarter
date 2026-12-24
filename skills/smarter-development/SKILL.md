@@ -415,7 +415,11 @@ and only inside functions.
   it called is cacheable, as the `cacheable()` method of the tool's toolkit
   decides (the `Toolkit` protocol in `apps/backoffice/llmtool/toolkit.py`, asked
   through the base harness's `ToolCallDispatcher`). A new kind of tool is a new
-  toolkit that implements the protocol, added to the harness's `toolkits()`.
+  toolkit that implements the protocol, and a `load_toolkit(host)` in a
+  `toolkit_loader.py` of its own app, listed in `apps/backoffice/llmtool/toolkit_loaders.py`
+  ([ADR-050](../../docs/source/adr/050-toolkits.rst)). Never touch the harness for one:
+  it keeps the prompt's toolkits by name, imports no toolkit's app
+  (`test_harness_imports`), and refuses a function that two toolkits offer.
 - A test that calls the same tool twice with the same arguments gets the cached
   result the second time: give each test its own arguments, or invalidate.
 

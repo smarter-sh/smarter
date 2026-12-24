@@ -24,6 +24,10 @@ class WeatherToolkit:
         self.prefix = prefix
         self.resource = budget_resource
 
+    @property
+    def tools(self) -> list[SmarterDictType]:
+        return [{"type": "function", "function": {"name": f"{self.prefix}forecast"}}]
+
     def owns(self, function_name: str) -> bool:
         return function_name.startswith(self.prefix)
 

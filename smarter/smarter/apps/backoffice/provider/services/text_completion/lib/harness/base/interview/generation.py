@@ -244,7 +244,7 @@ class InterviewGenerationMixin(ConfirmationsMixin):
             if function_name == FILL_STEP:
                 fill_call = tool_call
                 continue
-            is_refused = self.is_question(function_name) or function_name not in self.available_functions
+            is_refused = self.is_question(function_name) or not self.is_offered(function_name)
             if is_refused:
                 self.append_message(tool_result_message(REFUSED_TOOL_TEXT, tool_call.id, function_name))
                 continue

@@ -5,3 +5,8 @@ Prompt Toolkit
     :members:
     :undoc-members:
     :show-inheritance:
+
+.. automodule:: smarter.apps.backoffice.mcpclient.toolkit_loader
+    :members:
+    :undoc-members:
+    :show-inheritance:

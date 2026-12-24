@@ -140,6 +140,18 @@ def function_tool(name: str, description: str, model: type[BaseModel]) -> Smarte
     return tool
 
 
+def function_name_of(tool: SmarterDictType) -> str:
+    """
+    Return the name of a function tool's function, which the LLM calls it by.
+
+    :param tool: A function tool, as the OpenAI api expects it: ``{"type": "function", "function": {"name": ...}}``.
+    :returns: The function's name.
+    """
+    function = tool["function"]
+    name = str(function["name"])
+    return name
+
+
 def arguments_of(arguments: Union[SmarterDictType, str, None]) -> SmarterDictType:
     """
     Return a tool call's arguments as a dict.
@@ -179,6 +191,7 @@ def validation_errors(error: ValidationError) -> list[str]:
 
 __all__ = [
     "arguments_of",
+    "function_name_of",
     "function_tool",
     "inline_reference",
     "inline_refs",

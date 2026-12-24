@@ -32,6 +32,7 @@ from openai.types.chat.chat_completion import ChatCompletion, Choice
 from openai.types.completion_usage import CompletionUsage
 
 from smarter.apps.backoffice.llmtool.agents.chain import is_asked_by_agent
+from smarter.apps.backoffice.llmtool.toolkit_loaders import CART
 from smarter.apps.backoffice.prompt.content_choices import content_choices_shown
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiContentChoiceAnswer,
@@ -223,6 +224,13 @@ class InterviewsMixin(InterviewModesMixin):
     interview_progress: Optional[PromptChatApiInterviewProgress] = None
     """How far the person is through the run, for the prompt's response."""
 
+    cart_toolkit: Optional[CartToolkit] = None
+    """The cart of an order Interview's cart step, while it waits for the person to check out.
+
+    :meth:`start_cart_turn` sets it, and :meth:`handle_cart` offers its tools, as the toolkit named
+    :data:`~smarter.apps.backoffice.llmtool.toolkit_loaders.CART`.
+    """
+
     def interview_of_prompt(self) -> Optional[Interview]:
         """
         Return the Interview of the prompt's LLMClient.
@@ -250,6 +258,7 @@ class InterviewsMixin(InterviewModesMixin):
         self.interview_usage = None
         self.resource_tools_offered = False
         self.cart_toolkit = None
+        self.withdraw_toolkit(CART)
         interview = self.interview_of_prompt()
         if interview is None:
             return False
@@ -456,6 +465,20 @@ class InterviewsMixin(InterviewModesMixin):
             error = self.checkout_error(run)
         return error
 
+    def handle_cart(self) -> None:
+        """
+        Offer the LLM the cart's tools, while an order Interview's cart step waits.
+
+        The tools look items up in the order's Catalog, change the person's cart, and check it out: see
+        :mod:`smarter.apps.frontoffice.interview.llm.cart`. Smarter answers them itself, so they cost nothing but the
+        LLM's tokens.
+        """
+        toolkit = self.cart_toolkit
+        if toolkit is None:
+            return
+        self.offer_toolkit(CART, toolkit)
+        self.append_note(f"Smarter added the cart tools of Catalog {toolkit.catalog.name}.")
+
     def start_cart_turn(self, run: InterviewSession, step: SAMInterviewSpecStep) -> None:
         """
         Let the LLM answer a message to an order's cart step, with the cart's tools.
@@ -515,6 +538,7 @@ class InterviewsMixin(InterviewModesMixin):
         :raises InterviewTurn: With the step that follows the cart, or the order's confirmation.
         """
         self.cart_toolkit = None
+        self.withdraw_toolkit(CART)
         row = run.waiting_question()
         if row is None:
             logger.warning("prompt %s: the run checked out a cart step that doesn't wait.", prompt_id(self.prompt))

@@ -21,7 +21,16 @@ from openai.types.completion_usage import CompletionUsage
 
 from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.backoffice.llmtool.plugin import toolkit as plugin_toolkit
-from smarter.apps.backoffice.mcpclient.toolkit import MCPToolkit
+from smarter.apps.backoffice.llmtool.toolkit_loaders import (
+    EXTENSIONS,
+    MCP,
+    toolkit_loader,
+)
+from smarter.apps.backoffice.mcpclient import toolkit_loader as mcp_loader
+from smarter.apps.backoffice.mcpclient.toolkit import (
+    MCP_INSTRUCTIONS_PREFIX,
+    MCPToolkit,
+)
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.services.text_completion.lib import (
     harness as module,
@@ -38,9 +47,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base 
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response import (
     requests,
     responses,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits import (
-    mcp,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle import (
     failures as client,
@@ -107,10 +113,9 @@ class TestSmarterHarnessUnits(SmarterTestBase):
         self.client._provider = None
         self.client._provider_name = None
         self.client._messages = [system_message("You are a test.")]
-        self.client.mcp_toolkit = None
         self.client.tools = None
-        # the handler sets available_functions to None until it has functions, though it is annotated as a dict.
-        self.client.available_functions = None  # type: ignore[assignment]
+        self.client.offered_toolkits = {}
+        self.client.offered_functions = {}
         self.client._prompt = None
         patcher = patch.object(SmarterHarness, "append_message")
         self.append_message = patcher.start()
@@ -305,9 +310,10 @@ class TestSmarterHarnessUnits(SmarterTestBase):
 
     def test_budget_refusal_for_an_mcp_tool(self):
         """An MCP tool's server is checked against its budget."""
-        self.client.mcp_toolkit = toolkit_stand_in(MCPToolkit)
-        self.client.mcp_toolkit.is_mcp_function.return_value = True
-        self.client.mcp_toolkit.mcpclient_for.return_value = MagicMock(record_locator="mcpclient:test")
+        toolkit = toolkit_stand_in(MCPToolkit)
+        toolkit.functions = {"mcp_tool": MagicMock()}
+        toolkit.mcpclient_for.return_value = MagicMock(record_locator="mcpclient:test")
+        self.client.offered_toolkits[MCP] = toolkit
         with patch.object(tools, "charge_authorization") as authorize:
             self.assertIsNone(self.client.tool_budget_refusal("mcp_tool"))
         authorize.assert_called_once()
@@ -426,21 +432,21 @@ class TestSmarterHarnessUnits(SmarterTestBase):
 
     def test_tool_display_name_of_an_extension_tool(self):
         """An extension function is displayed as its tool's own name."""
-        self.client.extension_toolkit = toolkit_stand_in(ExtensionToolkit)
-        self.client.extension_toolkit.is_extension_function.return_value = True
-        self.client.extension_toolkit.tool_name_for.return_value = "get_weather"
-        self.addCleanup(setattr, self.client, "extension_toolkit", None)
+        toolkit = toolkit_stand_in(ExtensionToolkit)
+        toolkit.functions = {"ext_weather_get_weather": MagicMock()}
+        toolkit.tool_name_for.return_value = "get_weather"
+        self.client.offered_toolkits[EXTENSIONS] = toolkit
         self.assertEqual(self.client.tool_display_name("ext_weather_get_weather"), "get_weather")
 
     def test_tool_display_name_of_an_mcp_tool(self):
         """An MCP function is displayed as its MCP tool's name."""
-        self.client.mcp_toolkit = toolkit_stand_in(MCPToolkit)
-        self.client.mcp_toolkit.is_mcp_function.return_value = True
-        self.client.mcp_toolkit.functions = {"mcp1_search_code": MagicMock(tool_name="search_code")}
+        toolkit = toolkit_stand_in(MCPToolkit)
+        toolkit.functions = {"mcp1_search_code": MagicMock(tool_name="search_code")}
+        self.client.offered_toolkits[MCP] = toolkit
         self.assertEqual(self.client.tool_display_name("mcp1_search_code"), "search_code")
 
     # -------------------------------------------------------------------------
-    # handle_mcp_clients
+    # the MCP toolkit's loader, through the harness
     # -------------------------------------------------------------------------
     def mcp_toolkit(self) -> MagicMock:
         connected = MagicMock()
@@ -454,20 +460,20 @@ class TestSmarterHarnessUnits(SmarterTestBase):
         toolkit.errors = {"down_server": "connection refused"}
         return toolkit
 
-    def handle_mcp_clients(self, toolkit: MagicMock, with_mcpclients: bool = True):
+    def offer_mcp_tools(self, toolkit: MagicMock, with_mcpclients: bool = True):
         self.client._prompt = MagicMock(spec=Prompt)
         mcpclients = [MagicMock()] if with_mcpclients else []
         with patch(
             "smarter.apps.frontoffice.llmclient.models.LLMClientMCPClients.mcpclients_for", return_value=mcpclients
         ):
-            with patch.object(mcp, "MCPToolkit", return_value=toolkit):
-                self.client.handle_mcp_clients()
+            with patch.object(mcp_loader, "MCPToolkit", return_value=toolkit):
+                self.client.offer_toolkits([toolkit_loader(MCP)])
 
     def test_mcp_tools_and_instructions_are_added(self):
         """The MCP tools are offered, their instructions extend the system prompt, and the servers are reported."""
-        self.handle_mcp_clients(self.mcp_toolkit())
+        self.offer_mcp_tools(self.mcp_toolkit())
         self.assertEqual(self.client.tools, [{"type": "function", "function": {"name": "mcp_weather"}}])
-        self.assertIn("mcp_weather", self.client.available_functions)
+        self.assertTrue(self.client.is_offered("mcp_weather"))
         messages = self.client.messages
         assert messages is not None
         self.assertEqual(content_text(content_of(messages[0])), "You are a test.\n\nUse the weather server.")
@@ -478,9 +484,9 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def test_mcp_instructions_are_added_once(self):
         """The persisted system message, which earlier prompts extended, gets the instructions once."""
         toolkit = self.mcp_toolkit()
-        toolkit.system_prompt.return_value = f'{mcp.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: Use it.'
+        toolkit.system_prompt.return_value = f'{MCP_INSTRUCTIONS_PREFIX}weather" MCP server: Use it.'
         for _ in range(3):
-            self.handle_mcp_clients(toolkit)
+            self.offer_mcp_tools(toolkit)
         messages = self.client.messages
         assert messages is not None
         self.assertEqual(
@@ -490,12 +496,12 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def test_mcp_instructions_replace_a_system_prompt_of_only_instructions(self):
         """A system message that holds only earlier instructions is replaced by the current ones."""
         toolkit = self.mcp_toolkit()
-        toolkit.system_prompt.return_value = f'{mcp.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: new.'
+        toolkit.system_prompt.return_value = f'{MCP_INSTRUCTIONS_PREFIX}weather" MCP server: new.'
         self.client._messages = [
-            system_message(f'{mcp.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: old.'),
+            system_message(f'{MCP_INSTRUCTIONS_PREFIX}weather" MCP server: old.'),
             user_message("hi"),
         ]
-        self.handle_mcp_clients(toolkit)
+        self.offer_mcp_tools(toolkit)
         messages = self.client.messages
         assert messages is not None
         self.assertEqual(content_text(content_of(messages[0])), toolkit.system_prompt.return_value)
@@ -517,7 +523,7 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def test_mcp_instructions_without_a_system_prompt(self):
         """Without a system message, the instructions become one."""
         self.client._messages = [user_message("hi")]
-        self.handle_mcp_clients(self.mcp_toolkit())
+        self.offer_mcp_tools(self.mcp_toolkit())
         messages = self.client.messages
         assert messages is not None
         self.assertEqual(messages[0], system_message("Use the weather server."))
@@ -534,31 +540,31 @@ class TestSmarterHarnessUnits(SmarterTestBase):
                 "smarter.apps.frontoffice.llmclient.models.LLMClientMCPClients.mcpclients_for",
                 return_value=[MagicMock()],
             ),
-            patch.object(mcp, "MCPToolkit", return_value=toolkit) as toolkit_class,
+            patch.object(mcp_loader, "MCPToolkit", return_value=toolkit) as toolkit_class,
             patch.object(self.client, "charged_guardrail_calls", return_value=nullcontext()) as charged,
         ):
-            self.client.handle_mcp_clients()
+            self.client.offer_toolkits([toolkit_loader(MCP)])
         self.assertIs(toolkit_class.call_args.kwargs["guardrails"], pipeline)
         charged.assert_called_once_with("llmclient-test")
         toolkit.load.assert_called_once_with()
-        self.assertIs(self.client.mcp_toolkit, toolkit)
+        self.assertIs(self.client.toolkit_named(MCP), toolkit)
 
     def test_blocked_mcp_definitions_are_reported(self):
         """The user is told which tools a definition Guardrail left out."""
         toolkit = self.mcp_toolkit()
         toolkit.withheld = {}
         toolkit.blocked = {"weather_server": ["forecast", "instructions"]}
-        self.handle_mcp_clients(toolkit)
+        self.offer_mcp_tools(toolkit)
         expected = "A guardrail blocked what the weather_server MCP server says about forecast, instructions"
         self.assertTrue(any(expected in content for content in self.appended()))
 
     def test_no_mcp_clients(self):
         """Without MCP clients, or without a prompt, there's no toolkit."""
-        self.handle_mcp_clients(self.mcp_toolkit(), with_mcpclients=False)
-        self.assertIsNone(self.client.mcp_toolkit)
+        self.offer_mcp_tools(self.mcp_toolkit(), with_mcpclients=False)
+        self.assertIsNone(self.client.toolkit_named(MCP))
         self.client._prompt = None
-        self.client.handle_mcp_clients()
-        self.assertIsNone(self.client.mcp_toolkit)
+        self.client.offer_toolkits([toolkit_loader(MCP)])
+        self.assertIsNone(self.client.toolkit_named(MCP))
 
     # -------------------------------------------------------------------------
     # guard clauses
@@ -574,7 +580,6 @@ class TestSmarterHarnessUnits(SmarterTestBase):
         """A tool call must be a function tool call, of an available function."""
         with self.assertRaises(SmarterValueError):
             self.client.process_tool_call({"not": "a tool call"})  # type: ignore[arg-type]
-        self.client.available_functions = {}
         tool_call = ChatCompletionMessageToolCall(
             id="call_1", type="function", function=Function(name="no_such_function", arguments="{}")
         )
@@ -851,7 +856,8 @@ class TestSmarterHarnessUnits(SmarterTestBase):
 
     def process(self, name: str, function=None, refusal=None, **properties):
         """Process a tool call of ``name``, with the client's tool-call bookkeeping replaced."""
-        self.client.available_functions = {name: function or MagicMock()}
+        # the call's function was offered in this prompt; the toolkits decide who answers it.
+        self.client.offered_functions = {name: function or MagicMock()}
         self.client.serialized_tool_calls = []
         patchers = [
             patch.object(SmarterHarness, "append_message_tool_called"),
@@ -870,15 +876,13 @@ class TestSmarterHarnessUnits(SmarterTestBase):
     def extension_toolkit(self, result) -> MagicMock:
         """Give the client an extension toolkit whose one tool, ext_calculator_calculator, returns ``result``."""
         toolkit = toolkit_stand_in(ExtensionToolkit)
-        toolkit.is_extension_function.side_effect = lambda name: name == "ext_calculator_calculator"
         toolkit.call.return_value = result
         toolkit.extension_for.return_value = MagicMock(
             pk=3, slug="calculator", installed_version=MagicMock(version="1.0.0")
         )
         toolkit.tool_name_for.return_value = "calculator"
         toolkit.functions = {"ext_calculator_calculator": MagicMock(tool=MagicMock(cache_ttl=0))}
-        self.client.extension_toolkit = toolkit
-        self.addCleanup(setattr, self.client, "extension_toolkit", None)
+        self.client.offered_toolkits[EXTENSIONS] = toolkit
         return toolkit
 
     def test_extension_tool_call_with_a_json_response(self):

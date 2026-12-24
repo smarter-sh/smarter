@@ -44,8 +44,8 @@ class TestMemoryToolkit(TestVisitorQueuedTasksMixin):
     def test_the_tools(self):
         toolkit = MemoryToolkit(memories(), screen_fact=accept)
         self.assertEqual(self.function_names(toolkit), [REMEMBER, FORGET])
-        self.assertTrue(toolkit.is_memory_function(REMEMBER))
-        self.assertFalse(toolkit.is_memory_function("smarter_cart_checkout"))
+        self.assertTrue(toolkit.owns(REMEMBER))
+        self.assertFalse(toolkit.owns("smarter_cart_checkout"))
         parameters = toolkit.tools[0]["function"]["parameters"]
         self.assertEqual(parameters["required"], ["fact"])
         self.assertEqual(parameters["properties"]["fact"]["maxLength"], 300)

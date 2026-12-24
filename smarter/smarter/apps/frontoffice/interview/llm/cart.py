@@ -177,15 +177,6 @@ class CartToolkit:
             tools.append(function_tool(name, description, model))
         return tools
 
-    def is_cart_function(self, function_name: str) -> bool:
-        """
-        Return whether a function name is one of the cart's tools.
-
-        :param function_name: The function that the LLM called.
-        :returns: True for a cart tool.
-        """
-        return function_name in TOOLS
-
     def owns(self, function_name: str) -> bool:
         """
         Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
@@ -193,7 +184,7 @@ class CartToolkit:
         :param function_name: The function that the LLM called.
         :returns: True for one of the cart's tools.
         """
-        return self.is_cart_function(function_name)
+        return function_name in TOOLS
 
     def display_name(self, function_name: str) -> str:
         """

@@ -311,9 +311,9 @@ class InterviewFieldsMixin(InterviewGenerationMixin):
         for plugin in self.plugins or []:
             # a plugin is offered when its search terms match, which an Interview's words may not do.
             is_named_plugin = str(plugin.name) == tool
-            if is_named_plugin and plugin.function_calling_identifier not in self.available_functions:
+            if is_named_plugin and not self.is_offered(plugin.function_calling_identifier):
                 self.handle_plugin_selected(plugin=plugin)
-        for function_name in self.available_functions:
+        for function_name in self.offered_functions:
             if function_name == tool or self.tool_display_name(function_name) == tool:
                 return function_name
         return None

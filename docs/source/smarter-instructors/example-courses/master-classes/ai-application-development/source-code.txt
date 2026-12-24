@@ -139,8 +139,10 @@ Making the LLM Do Things
        fixed SQL injection through a tool's arguments.
        :doc:`ADR 008 </adr/008-function-calling>`.
      - `apps/backoffice/llmtool/extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit.py>`__,
-       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/harness/openai>`__
-       (``process_tool_call()``, ``handle_extensions()``),
+       `apps/backoffice/llmtool/extension/toolkit_loader.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit_loader.py>`__
+       (``load_toolkit()``),
+       `harness/base/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/harness/base>`__
+       (``process_tool_call()``),
        `apps/backoffice/provider/services/text_completion/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/utils.py>`__
        (``pair_tool_messages()``),
        `apps/backoffice/llmtool/plugin/database/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/database/>`__,

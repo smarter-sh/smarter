@@ -1,7 +1,7 @@
 """
 Test that an LLMClient's MCPClients' tools and instructions are injected into its prompts.
 
-This tests :meth:`SmarterHarness.handle_mcp_clients` and the MCP branch of
+This tests the MCP toolkit's loader, through the harness, and the MCP branch of
 :meth:`SmarterHarness.process_tool_call`, without calling an LLM.
 
 .. note::
@@ -22,6 +22,7 @@ from pydantic import SecretStr
 
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
+from smarter.apps.backoffice.llmtool.toolkit_loaders import MCP, toolkit_loader
 from smarter.apps.backoffice.mcpclient.connection import MCPServerConnection
 from smarter.apps.backoffice.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.backoffice.prompt.models import Prompt, PromptMessage
@@ -126,12 +127,12 @@ class TestMCPClientPromptIntegration(MCPClientTestBase, TestPromptQueuedTasksMix
         """Test that the MCPClient's tools are added to the request, and its instructions to the system prompt."""
         provider = self.provider()
         with mock_mcp_server():
-            provider.handle_mcp_clients()
+            provider.offer_toolkits([toolkit_loader(MCP)])
         function_names = [tool["function"]["name"] for tool in required(provider.tools, "provider.tools")]
         self.assertIn(f"mcp{self.mcpclient.id}_echo", function_names)
         self.assertIn(f"mcp{self.mcpclient.id}_add_numbers", function_names)
         self.assertNotIn(f"mcp{self.mcpclient.id}_secret_admin_tool", function_names)
-        self.assertIn(f"mcp{self.mcpclient.id}_echo", provider.available_functions)
+        self.assertIn(f"mcp{self.mcpclient.id}_echo", provider.offered_functions)
         messages = required(provider.messages, "provider.messages")
         system = content_text(content_of(messages[0]))
         self.assertTrue(system.startswith(SYSTEM_ROLE))
@@ -147,8 +148,8 @@ class TestMCPClientPromptIntegration(MCPClientTestBase, TestPromptQueuedTasksMix
         """Test that an LLMClient without MCPClients is unchanged."""
         LLMClientMCPClients.objects.filter(llmclient=self.llmclient).delete()
         provider = self.provider()
-        provider.handle_mcp_clients()
-        self.assertIsNone(provider.mcp_toolkit)
+        provider.offer_toolkits([toolkit_loader(MCP)])
+        self.assertIsNone(provider.toolkit_named(MCP))
         self.assertIsNone(provider.tools)
         self.assertEqual(content_text(content_of(required(provider.messages, "provider.messages")[0])), SYSTEM_ROLE)
 
@@ -189,7 +190,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase, TestPromptQueuedTasksMix
         with mock.patch.object(
             MCPServerConnection, "discover", side_effect=SmarterMCPClientConnectionError("server is down")
         ):
-            provider.handle_mcp_clients()
+            provider.offer_toolkits([toolkit_loader(MCP)])
         self.assertFalse(provider.tools)
         errors = [
             content_text(content_of(message))
@@ -202,7 +203,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase, TestPromptQueuedTasksMix
         """Test that the LLM's call of an MCP tool runs on the MCP server, and its result is appended as a tool message."""
         provider = self.provider()
         with mock_mcp_server():
-            provider.handle_mcp_clients()
+            provider.offer_toolkits([toolkit_loader(MCP)])
             provider.serialized_tool_calls = []
             tool_call = ChatCompletionMessageToolCall(
                 id="call_1",
@@ -248,7 +249,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase, TestPromptQueuedTasksMix
         provider = self.provider()
         provider.handle_input_guardrails()
         with mock_mcp_server():
-            provider.handle_mcp_clients()
+            provider.offer_toolkits([toolkit_loader(MCP)])
             provider.serialized_tool_calls = []
             tool_call = ChatCompletionMessageToolCall(
                 id="call_1",
@@ -295,7 +296,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase, TestPromptQueuedTasksMix
         provider = self.provider()
         provider.handle_input_guardrails()
         with mock_mcp_server():
-            provider.handle_mcp_clients()
+            provider.offer_toolkits([toolkit_loader(MCP)])
         return provider
 
     def test_definition_guardrail_blocks_a_tool(self):

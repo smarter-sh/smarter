@@ -4,12 +4,11 @@ from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 from smarter.apps.backoffice.guardrail.services import PipelineDisposition
+from smarter.apps.backoffice.llmtool.actions import toolkit_loader as action_tools
 from smarter.apps.backoffice.llmtool.actions.toolkit import SEND_EMAIL, ActionToolkit
+from smarter.apps.backoffice.llmtool.toolkit_loaders import ACTIONS, toolkit_loader
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits import (
-    actions as action_tools,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     tool_result_message,
@@ -37,9 +36,8 @@ class TestHarnessActions(SmarterTestBase):
         self.client._provider_name = None
         self.client._messages = [system_message("You are a test."), user_message("Please have someone call me.")]
         self.client.tools = None
-        # the handler sets available_functions to None until it has functions, though it is annotated as a dict.
-        self.client.available_functions = None  # type: ignore[assignment]
-        self.client.action_toolkit = None
+        self.client.offered_toolkits = {}
+        self.client.offered_functions = {}
         self.client.guardrail_pipeline = None
         self.client.model = "gpt-test"
         self.prompt = MagicMock(pk=11)
@@ -48,12 +46,11 @@ class TestHarnessActions(SmarterTestBase):
         self.client._prompt = self.prompt
 
     def test_the_action_tools_are_offered(self):
-        self.client.handle_actions()
-        toolkit = self.client.action_toolkit
-        self.assertIsInstance(toolkit, ActionToolkit)
-        assert toolkit is not None
+        self.client.offer_toolkits([toolkit_loader(ACTIONS)])
+        toolkit = self.client.toolkit_named(ACTIONS)
+        assert isinstance(toolkit, ActionToolkit)
         self.assertEqual([tool["function"]["name"] for tool in self.client.tools or []], [SEND_EMAIL])
-        self.assertEqual(set(self.client.available_functions), {SEND_EMAIL})
+        self.assertEqual(set(self.client.offered_functions), {SEND_EMAIL})
         self.assertEqual((toolkit.llmclient_id, toolkit.prompt_id, toolkit.taken), (4, 11, 0))
         self.assertIs(self.client.tool_dispatcher().toolkit_for(SEND_EMAIL), toolkit)
 
@@ -61,26 +58,27 @@ class TestHarnessActions(SmarterTestBase):
         messages = self.client._messages
         assert messages is not None
         messages.append(tool_result_message('{"status": "queued"}', tool_call_id="call_1", name=SEND_EMAIL))
-        self.client.handle_actions()
-        assert self.client.action_toolkit is not None
-        self.assertEqual(self.client.action_toolkit.taken, 1)
+        self.client.offer_toolkits([toolkit_loader(ACTIONS)])
+        toolkit = self.client.toolkit_named(ACTIONS)
+        assert isinstance(toolkit, ActionToolkit)
+        self.assertEqual(toolkit.taken, 1)
 
     def test_no_action_tools(self):
         """No prompt, no settings, no channel, or a model that can't call tools: no action tools."""
         self.client._prompt = None
-        self.client.handle_actions()
-        self.assertIsNone(self.client.action_toolkit)
+        self.client.offer_toolkits([toolkit_loader(ACTIONS)])
+        self.assertIsNone(self.client.toolkit_named(ACTIONS))
         self.client._prompt = self.prompt
         self.prompt.llmclient.actions_settings.return_value = None
-        self.client.handle_actions()
-        self.assertIsNone(self.client.action_toolkit)
+        self.client.offer_toolkits([toolkit_loader(ACTIONS)])
+        self.assertIsNone(self.client.toolkit_named(ACTIONS))
         self.prompt.llmclient.actions_settings.return_value = SAMLLMClientSpecConfigActions()
-        self.client.handle_actions()
-        self.assertIsNone(self.client.action_toolkit)
+        self.client.offer_toolkits([toolkit_loader(ACTIONS)])
+        self.assertIsNone(self.client.toolkit_named(ACTIONS))
         self.prompt.llmclient.actions_settings.return_value = EMAIL_SETTINGS
         with patch.object(action_tools, "TOOLS_UNSUPPORTED_MODELS", {"gpt-test"}):
-            self.client.handle_actions()
-        self.assertIsNone(self.client.action_toolkit)
+            self.client.offer_toolkits([toolkit_loader(ACTIONS)])
+        self.assertIsNone(self.client.toolkit_named(ACTIONS))
         self.assertIsNone(self.client.tools)
 
 

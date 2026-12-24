@@ -19,6 +19,10 @@ from typing import Callable, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, ToolWait
+from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    tool_results_since_user,
+)
 from smarter.apps.backoffice.visitor.models.visitor_memory import MAXIMUM_MEMORY_LENGTH
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -139,20 +143,34 @@ class MemoryToolkit:
             tools.append(function_tool(name, description, model))
         return tools
 
-    def is_memory_function(self, function_name: str) -> bool:
-        """
-        Return whether a function name is one of the memory tools.
-
-        :param function_name: The function that the LLM called.
-        :returns: True for a memory tool.
-        """
-        return function_name in TOOLS
-
     def withdraw_remember(self) -> None:
         """Stop saving facts for the rest of the prompt, because a tool's result entered it."""
         if not self.remember_withdrawn:
             logger.debug("visitor %s: remember withdrawn after a tool's result", self.memories.visitor_id)
         self.remember_withdrawn = True
+
+    def withdraw_after_tool_results(self, messages: list[SmarterThreadMessage]) -> list[str]:
+        """
+        Withdraw :data:`REMEMBER` once another tool's result entered the prompt since the person's last message.
+
+        A tool's result may carry text that is written to steer the LLM, and a fact that it planted would come back in
+        every later chat session, so facts are saved only from the person's own messages. A call of the tool after
+        this is refused. See :class:`~smarter.apps.backoffice.llmtool.toolkit.WithdrawsTools`.
+
+        :param messages: The prompt's thread.
+        :returns: ``[REMEMBER]`` when it is withdrawn now, or an empty list.
+        """
+        if self.remember_withdrawn:
+            return []
+        results = tool_results_since_user(messages)
+        others = []
+        for name in results:
+            if not self.owns(name):
+                others.append(name)
+        if not others:
+            return []
+        self.withdraw_remember()
+        return [REMEMBER]
 
     def owns(self, function_name: str) -> bool:
         """
@@ -161,7 +179,7 @@ class MemoryToolkit:
         :param function_name: The function that the LLM called.
         :returns: True for the memory tools that this prompt offers.
         """
-        return self.is_memory_function(function_name)
+        return function_name in TOOLS
 
     def display_name(self, function_name: str) -> str:
         """

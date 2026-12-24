@@ -95,7 +95,7 @@ def fills(arguments: object) -> ChatCompletion:
 def offer_lookup(provider: SmarterHarness, input_text: str) -> None:
     """A stand-in for offer_resource_tools, which offers the LLMClient's one tool."""
     provider.tools = [LOOKUP_TOOL]
-    provider.available_functions[LOOKUP] = mock.Mock()
+    provider.offered_functions[LOOKUP] = mock.Mock()
 
 
 def run_lookup(provider: SmarterHarness, tool_call: ChatCompletionMessageToolCall) -> None:

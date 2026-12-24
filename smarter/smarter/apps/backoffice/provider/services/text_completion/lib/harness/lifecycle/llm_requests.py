@@ -169,8 +169,8 @@ class LLMRequestsMixin(LocalAnswersMixin):
             if not answered:
                 # a call waits for the user, so the prompt pauses.
                 return
-            # once a tool's result is in the thread, the LLM can no longer save a fact.
-            self.withdraw_remember_after_tool_results()
+            # once a tool's result is in the thread, some tools are withdrawn, e.g. the one that saves a fact.
+            self.withdraw_tools_after_results()
             # a checkout ends an order's cart step, and raises InterviewTurn with the step that follows it.
             self.after_cart_calls()
 

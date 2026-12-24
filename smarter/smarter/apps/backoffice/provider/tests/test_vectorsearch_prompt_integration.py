@@ -1,7 +1,7 @@
 """
 Test that an LLMClient's Vectorsearches are offered to the LLM as search tools, and answer its calls.
 
-This tests :meth:`SmarterHarness.handle_vectorsearches` and the Vectorsearch branch of
+This tests the Vectorsearches' toolkit loader, through the harness, and the Vectorsearch branch of
 :meth:`SmarterHarness.process_tool_call`, with a mocked LLM that searches a Vectorsearch, whose
 vectorstore is in-memory Qdrant with fake embeddings.
 """
@@ -15,6 +15,10 @@ from openai.types.chat.chat_completion_message_tool_call import (
 )
 from pydantic import SecretStr
 
+from smarter.apps.backoffice.llmtool.toolkit_loaders import (
+    VECTORSEARCHES,
+    toolkit_loader,
+)
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
@@ -148,9 +152,9 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase, TestPromptQueuedTas
         """An LLMClient without Vectorsearches has no Vectorsearch toolkit, and offers no search tool."""
         provider = self.chat_provider()
         provider.prompt = self.prompt
-        provider.handle_vectorsearches()
-        self.assertIsNone(provider.vectorsearch_toolkit)
+        provider.offer_toolkits([toolkit_loader(VECTORSEARCHES)])
+        self.assertIsNone(provider.toolkit_named(VECTORSEARCHES))
         self.assertIsNone(provider.tool_dispatcher().toolkit_for("smarter_vectorsearch_0"))
         provider._prompt = None  # pylint: disable=protected-access
-        provider.handle_vectorsearches()
-        self.assertIsNone(provider.vectorsearch_toolkit)
+        provider.offer_toolkits([toolkit_loader(VECTORSEARCHES)])
+        self.assertIsNone(provider.toolkit_named(VECTORSEARCHES))

@@ -17,6 +17,7 @@ from openai.types.chat.chat_completion import ChatCompletion
 from pydantic import SecretStr
 
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
+from smarter.apps.backoffice.llmtool.toolkit import Toolkit
 from smarter.apps.backoffice.prompt.signals import llm_provider_initialized
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
@@ -71,7 +72,8 @@ class ProviderState(PromptRunState):
         "second_response",
         "serialized_tool_calls",
         "tools",
-        "available_functions",
+        "offered_toolkits",
+        "offered_functions",
     )
 
     _default_model: Optional[str]
@@ -111,7 +113,8 @@ class ProviderState(PromptRunState):
 
     # built-in tools that we make available to all providers
     tools: Optional[list[SmarterDictType]]
-    available_functions: SmarterDictType
+    offered_toolkits: dict[str, Toolkit]
+    offered_functions: dict[str, Toolkit]
 
     def __init__(
         self,
@@ -208,10 +211,11 @@ class ProviderState(PromptRunState):
         self._default_max_completion_tokens = default_max_tokens
         self._valid_chat_completion_models = valid_chat_completion_models
 
-        # the tools offered to the LLM, and the callables of their functions, by function name. They
-        # are added per prompt, by the llmclient's plugins, MCPClients and extensions.
+        # the tools offered to the LLM, the prompt's toolkits by name, and the toolkit that offered each function, by
+        # its name. They are added per prompt: see toolkits.registry (ADR-050).
         self.tools = None
-        self.available_functions = {}
+        self.offered_toolkits = {}
+        self.offered_functions = {}
 
         llm_provider_initialized.send(sender=self)
 

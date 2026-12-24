@@ -82,8 +82,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 1
      - Lecture 1
      - **How LLMs call tools.** Tool definitions, tool calls and results, and the loop that runs
-       them in the ``harness.openai`` package: ``handle_extensions()`` in
-       ``toolkits.py`` and ``process_tool_call()`` in ``tool_calls.py``. :doc:`/smarter-resources/llmtool/how-tools-work`.
+       them: ``load_toolkit()`` in ``llmtool/extension/toolkit_loader.py``, and
+       ``process_tool_call()`` in the harness's ``tool_calls.py``. :doc:`/smarter-resources/llmtool/how-tools-work`.
    * - 1
      - Lecture 2
      - **Plugins, Extensions and MCP.** Configuration or code, account or platform, selected by

@@ -13,6 +13,7 @@ from unittest import mock
 from openai.types.chat import ChatCompletionMessageToolCall
 
 from smarter.apps.backoffice.llmtool.plugin.base.common import SmarterPluginError
+from smarter.apps.backoffice.llmtool.toolkit_loaders import CART
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiInterviewProgress,
 )
@@ -317,14 +318,15 @@ class TestInterviewModes(InterviewModesTestBase):
         self.send("Hello")
         provider, _ = self.send("What pizzas do you have?")
         provider.tools = None
-        provider.available_functions = {}
+        provider.offered_toolkits = {}
+        provider.offered_functions = {}
         provider.handle_cart()
         tools: list[SmarterDictType] = required(provider.tools, "tools")
         names = []
         for tool in tools:
             names.append(tool["function"]["name"])
         self.assertEqual(names, list(TOOLS))
-        self.assertEqual(sorted(provider.available_functions), sorted(TOOLS))
+        self.assertEqual(sorted(provider.offered_functions), sorted(TOOLS))
         dispatcher = provider.tool_dispatcher()
         self.assertIs(dispatcher.toolkit_for(CHECKOUT), provider.cart_toolkit)
         self.assertIsNone(dispatcher.toolkit_for("get_weather"))
@@ -334,6 +336,7 @@ class TestInterviewModes(InterviewModesTestBase):
         self.assertEqual(result.resource_locators, [catalog.record_locator])
         # without a cart step that waits, the harness offers no cart tools, and has nothing to do after a round.
         provider.cart_toolkit = None
+        provider.withdraw_toolkit(CART)
         provider.tools = None
         provider.handle_cart()
         self.assertIsNone(provider.tools)
@@ -515,7 +518,7 @@ class TestInterviewModes(InterviewModesTestBase):
         provider = self.provider()
         provider.resource_tools_offered = True
         provider.plugins = []
-        provider.available_functions = {SUBMIT_FUNCTION: mock.Mock(), "get_weather": mock.Mock()}
+        provider.offered_functions = {SUBMIT_FUNCTION: mock.Mock(), "get_weather": mock.Mock()}
         with mock.patch.object(
             SmarterHarness,
             "tool_display_name",

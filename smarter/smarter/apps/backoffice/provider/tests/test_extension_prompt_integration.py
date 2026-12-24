@@ -1,7 +1,7 @@
 """
 Test that an LLMClient's extensions offer their tools to the LLM, and run the LLM's tool calls.
 
-This tests :meth:`SmarterHarness.handle_extensions` and the extension branch of
+This tests the Extensions' toolkit loader, through the harness, and the extension branch of
 :meth:`SmarterHarness.process_tool_call`, with a mocked LLM that calls the echo
 fixture extension's tool.
 """
@@ -19,6 +19,7 @@ from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
 from smarter.apps.backoffice.llmtool.extension.tests.mixins import ExtensionTestMixin
+from smarter.apps.backoffice.llmtool.toolkit_loaders import EXTENSIONS, toolkit_loader
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
@@ -253,8 +254,8 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         """An LLMClient without extensions has no extension toolkit."""
         provider = self.provider()
         provider.prompt = self.prompt
-        provider.handle_extensions()
-        self.assertIsNone(provider.extension_toolkit)
+        provider.offer_toolkits([toolkit_loader(EXTENSIONS)])
+        self.assertIsNone(provider.toolkit_named(EXTENSIONS))
         provider._prompt = None  # pylint: disable=protected-access
-        provider.handle_extensions()
-        self.assertIsNone(provider.extension_toolkit)
+        provider.offer_toolkits([toolkit_loader(EXTENSIONS)])
+        self.assertIsNone(provider.toolkit_named(EXTENSIONS))

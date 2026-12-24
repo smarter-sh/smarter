@@ -17,6 +17,11 @@ Toolkit
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: smarter.apps.backoffice.llmtool.agents.toolkit_loader
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 Chain
 -----
 

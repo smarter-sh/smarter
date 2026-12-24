@@ -57,8 +57,8 @@ class TestVectorsearchToolkit(VectorstoreTestBase):
         self.assertEqual(function["description"], "Searches the Smarter handbook.")
         self.assertEqual(function["parameters"]["required"], ["query"])
         self.assertEqual(list(function["parameters"]["properties"]), ["query"])
-        self.assertTrue(self.toolkit.is_vectorsearch_function(self.function_name))
-        self.assertFalse(self.toolkit.is_vectorsearch_function("smarter_plugin_1"))
+        self.assertTrue(self.toolkit.owns(self.function_name))
+        self.assertFalse(self.toolkit.owns("smarter_plugin_1"))
         self.assertEqual(self.toolkit.vectorsearch_for(self.function_name), self.vectorsearch)
         self.assertIsNone(self.toolkit.vectorsearch_for("smarter_plugin_1"))
 

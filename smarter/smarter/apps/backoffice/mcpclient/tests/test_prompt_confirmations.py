@@ -20,6 +20,7 @@ from pydantic import SecretStr
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.backoffice.guardrail.services import GuardrailPipeline
 from smarter.apps.backoffice.llmtool.plugin.tests.base_classes import capture_signal
+from smarter.apps.backoffice.llmtool.toolkit_loaders import MCP, toolkit_loader
 from smarter.apps.backoffice.prompt.contract.builders import prompt_result_v2
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiToolDecision
 from smarter.apps.backoffice.prompt.models import Prompt
@@ -118,7 +119,7 @@ class TestPromptConfirmations(MCPClientTestBase, TestPromptQueuedTasksMixin):
         provider.prompt = self.prompt
         provider.messages = messages
         with mock_mcp_server():
-            provider.handle_mcp_clients()
+            provider.offer_toolkits([toolkit_loader(MCP)])
         provider.serialized_tool_calls = []
         return provider
 
@@ -392,5 +393,5 @@ class TestPromptConfirmations(MCPClientTestBase, TestPromptQueuedTasksMixin):
         self.assertTrue(provider.waits_for_user(f"mcp{self.mcpclient.id}_add_numbers"))
         self.assertFalse(provider.waits_for_user(f"mcp{self.mcpclient.id}_echo"))
         self.assertFalse(provider.waits_for_user("smarter_plugin_0000000001"))
-        provider.mcp_toolkit = None
+        provider.withdraw_toolkit(MCP)
         self.assertFalse(provider.waits_for_user(f"mcp{self.mcpclient.id}_add_numbers"))

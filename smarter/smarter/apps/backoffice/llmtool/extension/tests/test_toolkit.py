@@ -56,8 +56,8 @@ class TestExtensionToolkit(ExtensionTestMixin):
         echo = next(tool for tool in self.toolkit.tools if tool["function"]["name"] == "ext_echo_echo")
         self.assertEqual(echo["function"]["description"], "Echo the text that it is sent, after a greeting.")
         self.assertEqual(echo["function"]["parameters"]["required"], ["text"])
-        self.assertTrue(self.toolkit.is_extension_function("ext_echo_echo"))
-        self.assertFalse(self.toolkit.is_extension_function("get_weather"))
+        self.assertTrue(self.toolkit.owns("ext_echo_echo"))
+        self.assertFalse(self.toolkit.owns("get_weather"))
         self.assertEqual(self.toolkit.extension_for("ext_echo_echo"), self.extension)
         self.assertIsNone(self.toolkit.extension_for("nope"))
         self.assertEqual(self.toolkit.tool_name_for("ext_echo_echo"), "echo")
@@ -176,10 +176,10 @@ class TestExtensionToolkit(ExtensionTestMixin):
             anonymous = ExtensionToolkit([self.extension], account=self.account).load()
             with end_user_context(ADA):
                 authenticated = ExtensionToolkit([self.extension], account=self.account).load()
-        self.assertFalse(anonymous.is_extension_function("ext_echo_echo"))
-        self.assertTrue(anonymous.is_extension_function("ext_echo_fail"))
+        self.assertFalse(anonymous.owns("ext_echo_echo"))
+        self.assertTrue(anonymous.owns("ext_echo_fail"))
         self.assertEqual(anonymous.signed_in_only, ["echo"])
-        self.assertTrue(authenticated.is_extension_function("ext_echo_echo"))
+        self.assertTrue(authenticated.owns("ext_echo_echo"))
         self.assertEqual(authenticated.signed_in_only, [])
 
     def test_the_users_id_is_not_logged(self):

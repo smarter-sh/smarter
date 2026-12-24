@@ -89,7 +89,7 @@ class TestMCPToolkit(MCPClientTestBase):
         """Test that a read_resource tool is added when the MCPClient allows resources."""
         toolkit = self.load()
         name = f"mcp{self.mcpclient.id}_read_resource"
-        self.assertTrue(toolkit.is_mcp_function(name))
+        self.assertTrue(toolkit.owns(name))
         tool = next(tool for tool in toolkit.tools if tool["function"]["name"] == name)
         self.assertIn("docs://test/*", tool["function"]["description"])
         self.assertEqual(tool["function"]["parameters"]["required"], ["uri"])

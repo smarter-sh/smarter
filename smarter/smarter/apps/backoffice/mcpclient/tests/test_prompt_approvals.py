@@ -34,6 +34,7 @@ from smarter.apps.backoffice.llmtool.tests.base_classes import (
     TestLLMToolQueuedTasksMixin,
 )
 from smarter.apps.backoffice.llmtool.toolkit import ToolWait
+from smarter.apps.backoffice.llmtool.toolkit_loaders import MCP, toolkit_loader
 from smarter.apps.backoffice.mcpclient.caching import invalidate_cached_catalog
 from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiToolDecision
@@ -143,7 +144,7 @@ class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin, TestPr
         provider.prompt = self.prompt
         provider.messages = messages
         with mock_mcp_server():
-            provider.handle_mcp_clients()
+            provider.offer_toolkits([toolkit_loader(MCP)])
         provider.serialized_tool_calls = []
         return provider
 

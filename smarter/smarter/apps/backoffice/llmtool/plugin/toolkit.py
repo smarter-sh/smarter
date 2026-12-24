@@ -43,6 +43,15 @@ class PluginToolkit(AccountMixin):
             result = toolkit.answer("smarter_plugin_0000000016", {"city": "Vancouver"})
     """
 
+    @property
+    def tools(self) -> list[SmarterDictType]:
+        """
+        Return no tools: the harness offers each plugin's tool itself, once the plugin's selector picks it.
+
+        :returns: An empty list.
+        """
+        return []
+
     def plugin_meta_for(self, function_name: str) -> Optional[PluginMeta]:
         """
         Return the PluginMeta of a plugin's function.

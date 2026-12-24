@@ -1,24 +1,29 @@
-"""Offer the LLM the tools of all of the LLMClient's resources, and say which a session without a signed-in user lacks."""
+"""Offer the LLM the tools of the LLMClient's resources and Smarter's built-in tools, and say which a session without a signed-in user lacks."""
 
 from smarter.apps.backoffice.llmtool.end_user import current_end_user
+from smarter.apps.backoffice.llmtool.toolkit import SignedInOnlyTools
+from smarter.apps.backoffice.llmtool.toolkit_loaders import (
+    BUILT_IN_TOOLKIT_LOADERS,
+    RESOURCE_TOOLKIT_LOADERS,
+)
 from smarter.lib.typing import required
 
-from .agents import (
-    AgentToolsMixin,
+from .plugins import (
+    PluginToolsMixin,
 )
 
 
-class ToolkitsMixin(AgentToolsMixin):
+class ToolkitsMixin(PluginToolsMixin):
     """
-    Add the tools of the LLMClient's plugins, MCP servers, extensions and Vectorsearches to a prompt's request.
+    Add the tools of the LLMClient's plugins, MCP servers, Extensions and Vectorsearches, and Smarter's own, to a prompt's request.
 
-    Each kind of tool is loaded into its toolkit, whose tools are offered to the LLM, and whose
-    functions answer the LLM's tool calls. See :class:`~.tool_calls.ToolCallsMixin`.
+    Each kind of tool is loaded into its toolkit, whose tools are offered to the LLM, and which answers the LLM's
+    calls of them. See :class:`~.tool_calls.ToolCallsMixin`.
     """
 
     def offer_resource_tools(self, input_text: str) -> None:
         """
-        Offer the LLM the tools of the LLMClient's resources: its plugins, MCP servers, extensions and Vectorsearches.
+        Offer the LLM the tools of the LLMClient's resources: its plugins, MCP servers, Extensions and Vectorsearches.
 
         :param input_text: The text that the plugins are selected by, e.g. the user's message.
         """
@@ -32,14 +37,17 @@ class ToolkitsMixin(AgentToolsMixin):
                 if plugin.selected(user=user_profile.user, input_text=input_text, messages=self.messages):
                     self.handle_plugin_selected(plugin=plugin)
 
-        # add the tools and instructions of the llmclient's MCP servers
-        self.handle_mcp_clients()
+        # the tools of the llmclient's MCP servers, Extensions and Vectorsearches.
+        self.offer_toolkits(RESOURCE_TOOLKIT_LOADERS)
 
-        # add the tools of the llmclient's extensions
-        self.handle_extensions()
+    def offer_built_in_tools(self) -> None:
+        """
+        Offer the LLM the tools that Smarter answers itself, when the prompt has them: memory, actions, media and agents.
 
-        # add a search tool for each of the llmclient's vectorsearches
-        self.handle_vectorsearches()
+        A tool that a result already in the thread rules out, e.g. the one that saves a fact, is withdrawn at once.
+        """
+        self.offer_toolkits(BUILT_IN_TOOLKIT_LOADERS)
+        self.withdraw_tools_after_results()
 
     def report_signed_in_only_tools(self) -> None:
         """
@@ -50,10 +58,9 @@ class ToolkitsMixin(AgentToolsMixin):
         if current_end_user() is not None:
             return
         left_out = [str(plugin.name) for plugin in self.plugins or [] if plugin.uses_end_user]
-        if self.mcp_toolkit is not None:
-            left_out.extend(self.mcp_toolkit.signed_in_only)
-        if self.extension_toolkit is not None:
-            left_out.extend(self.extension_toolkit.signed_in_only)
+        for toolkit in self.offered_toolkits.values():
+            if isinstance(toolkit, SignedInOnlyTools):
+                left_out.extend(toolkit.signed_in_only)
         if not left_out:
             return
         names = ", ".join(left_out)

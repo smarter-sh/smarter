@@ -11,21 +11,20 @@ from openai.types.chat.chat_completion_message_tool_call import (
     Function,
 )
 
+from smarter.apps.backoffice.llmtool.agents import toolkit_loader as agent_tools
 from smarter.apps.backoffice.llmtool.agents.chain import agent_chain_context
 from smarter.apps.backoffice.llmtool.agents.toolkit import (
     AgentToolkit,
     function_name_for,
 )
 from smarter.apps.backoffice.llmtool.toolkit import ToolWait
+from smarter.apps.backoffice.llmtool.toolkit_loaders import AGENTS, toolkit_loader
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.confirmations import (
     ASKED_BY_AGENT_TEXT,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits import (
-    agents as agent_tools,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     tool_result_message,
@@ -58,9 +57,8 @@ class TestHarnessAgents(SmarterTestBase):
         self.client._provider_name = None
         self.client._messages = [system_message("You are a test."), user_message("Are there seats in AI 101?")]
         self.client.tools = None
-        # the handler sets available_functions to None until it has functions, though it is annotated as a dict.
-        self.client.available_functions = None  # type: ignore[assignment]
-        self.client.agent_toolkit = None
+        self.client.offered_toolkits = {}
+        self.client.offered_functions = {}
         self.client.model = "gpt-test"
         self.prompt = MagicMock(pk=11)
         self.prompt.llmclient.pk = 4
@@ -72,12 +70,11 @@ class TestHarnessAgents(SmarterTestBase):
         self.addCleanup(patcher.stop)
 
     def test_the_agent_tools_are_offered(self):
-        self.client.handle_agents()
-        toolkit = self.client.agent_toolkit
-        self.assertIsInstance(toolkit, AgentToolkit)
-        assert toolkit is not None
+        self.client.offer_toolkits([toolkit_loader(AGENTS)])
+        toolkit = self.client.toolkit_named(AGENTS)
+        assert isinstance(toolkit, AgentToolkit)
         self.assertEqual([tool["function"]["name"] for tool in self.client.tools or []], [self.name])
-        self.assertEqual(set(self.client.available_functions), {self.name})
+        self.assertEqual(set(self.client.offered_functions), {self.name})
         self.assertEqual((toolkit.max_per_conversation, toolkit.asked), (3, 0))
         self.assertIs(self.client.tool_dispatcher().toolkit_for(self.name), toolkit)
 
@@ -85,30 +82,31 @@ class TestHarnessAgents(SmarterTestBase):
         messages = self.client._messages
         assert messages is not None
         messages.append(tool_result_message('{"status": "answered"}', tool_call_id="call_1", name=self.name))
-        self.client.handle_agents()
-        assert self.client.agent_toolkit is not None
-        self.assertEqual(self.client.agent_toolkit.asked, 1)
+        self.client.offer_toolkits([toolkit_loader(AGENTS)])
+        toolkit = self.client.toolkit_named(AGENTS)
+        assert isinstance(toolkit, AgentToolkit)
+        self.assertEqual(toolkit.asked, 1)
 
     def test_no_agent_tools(self):
         """No prompt, no agents, no links, a model that can't call tools, or only agents in the chain: no tools."""
         self.client._prompt = None
-        self.client.handle_agents()
-        self.assertIsNone(self.client.agent_toolkit)
+        self.client.offer_toolkits([toolkit_loader(AGENTS)])
+        self.assertIsNone(self.client.toolkit_named(AGENTS))
         self.client._prompt = self.prompt
         self.prompt.llmclient.agents_max_per_conversation = None
-        self.client.handle_agents()
-        self.assertIsNone(self.client.agent_toolkit)
+        self.client.offer_toolkits([toolkit_loader(AGENTS)])
+        self.assertIsNone(self.client.toolkit_named(AGENTS))
         self.prompt.llmclient.agents_max_per_conversation = 3
         self.links.return_value = []
-        self.client.handle_agents()
-        self.assertIsNone(self.client.agent_toolkit)
+        self.client.offer_toolkits([toolkit_loader(AGENTS)])
+        self.assertIsNone(self.client.toolkit_named(AGENTS))
         self.links.return_value = [fake_link(7, "registrar")]
         with patch.object(agent_tools, "TOOLS_UNSUPPORTED_MODELS", {"gpt-test"}):
-            self.client.handle_agents()
-        self.assertIsNone(self.client.agent_toolkit)
+            self.client.offer_toolkits([toolkit_loader(AGENTS)])
+        self.assertIsNone(self.client.toolkit_named(AGENTS))
         with agent_chain_context(7), agent_chain_context(4):
-            self.client.handle_agents()
-        self.assertIsNone(self.client.agent_toolkit)
+            self.client.offer_toolkits([toolkit_loader(AGENTS)])
+        self.assertIsNone(self.client.toolkit_named(AGENTS))
         self.assertIsNone(self.client.tools)
 
 
@@ -182,6 +180,9 @@ class TestAskedByAgentSkipsTheInterview(SmarterTestBase):
         prompt = MagicMock(spec=Prompt)
         prompt.llmclient.interview = self.interview
         self.client.prompt = prompt
+        self.client.tools = None
+        self.client.offered_toolkits = {}
+        self.client.offered_functions = {}
 
     def test_a_chat_has_its_interview(self):
         with agent_chain_context(1):

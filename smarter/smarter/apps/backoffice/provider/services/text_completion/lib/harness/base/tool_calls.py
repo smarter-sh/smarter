@@ -6,18 +6,14 @@ When the LLM wants a tool, its response carries a tool call instead of an answer
 message before it sends the conversation back, or the provider refuses it. This module answers one call at a time,
 in :meth:`ToolCallsMixin.process_tool_call`, which does these steps in order:
 
-1. **Check that the function was offered** in this prompt (``available_functions``). A name that wasn't is a bug, and
-   raises.
+1. **Check that the function was offered** in this prompt, by one of its toolkits
+   (:meth:`~.toolkits.registry.ToolkitRegistryMixin.is_offered`). A name that wasn't is a bug, and raises.
 2. **Check the budgets.** A budget that forbids charges to the call's plugin or MCP server answers the call with a
    refusal that the LLM can explain to the person (:meth:`~ToolCallsMixin.tool_budget_refusal`).
 3. **Run the call** with the toolkit that owns the function (:meth:`~ToolCallsMixin.answer_tool_call`), which
    the base harness's :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.tools.ToolCallDispatcher`
-   finds:
-
-   - an **Extension**'s tool, through the extension toolkit (names start with ``ext_``);
-   - an **MCP server**'s tool, through the MCP toolkit;
-   - a tool that **Smarter answers itself**: a Vectorsearch's search, an order's cart, or memory's;
-   - a **plugin**'s tool, e.g. a SqlPlugin or an ApiPlugin, whose name ends with the plugin's id.
+   finds: a plugin's, an MCP server's, an Extension's or a Vectorsearch's, or one that Smarter answers itself, e.g.
+   an order's cart, memory, an action, media or another LLMClient (see :mod:`smarter.apps.backoffice.llmtool.toolkit`).
 
 4. **Decide whether the prompt's answer can still be cached.** A tool whose result may change, or that writes,
    makes it uncacheable (:meth:`~.caching.PromptCacheMixin.tool_call_is_cacheable`).
@@ -233,9 +229,10 @@ class ToolCallsMixin(PromptCacheMixin):
             raise SmarterValueError(f"{self.formatted_class_name}: tool_call is required")
         serialized_tool_call: SmarterDictType = {}
         function_name = tool_call.function.name
-        if function_name not in self.available_functions:
+        if not self.is_offered(function_name):
             raise SmarterConfigurationError(
-                f"{self.formatted_class_name}: function '{function_name}' not found in available functions: {self.available_functions}"
+                f"{self.formatted_class_name}: function '{function_name}' was not offered in this prompt. "
+                f"Offered: {sorted(self.offered_functions)}"
             )
 
         function_args = json.loads(tool_call.function.arguments)
