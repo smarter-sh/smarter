@@ -90,6 +90,8 @@ class PlannedCharges:
     usage: JournalUsage
     resource_locators: list[str]
     already_aggregated: bool
+    priced_as: str = ""
+    """The provider name whose prices price the usage, if not ``provider_name``'s."""
 
 
 @dataclass
@@ -248,6 +250,21 @@ def is_workbench_entry(entry: SAMJournal, request: SmarterDictType) -> bool:
     return retval
 
 
+def priced_name_of(provider) -> str:
+    """
+    The provider name whose prices price a Provider's backfilled charges.
+
+    :param provider: The Provider.
+    :returns: Its own name, or that of the priced Provider whose API host it calls
+        (:func:`smarter.apps.backoffice.provider.pricing.priced_provider_name`).
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.backoffice.provider.pricing import priced_provider_name
+
+    retval = priced_provider_name(provider) or ""
+    return retval
+
+
 def provider_for(provider_name: str, user_profile: UserProfile):
     """
     The Provider that served a prompt: the one of this name that the user may read, as the prompt's handler chose it.
@@ -318,6 +335,7 @@ def plan_llmclient_entry(entry: SAMJournal, usage: JournalUsage) -> tuple[Option
         journal_key=entry.key,
         created_at=entry.created_at,  # type: ignore[arg-type]
         provider_name=provider.name,
+        priced_as=priced_name_of(provider),
         usage=usage,
         resource_locators=locators,
         already_aggregated=True,
@@ -353,6 +371,7 @@ def plan_passthrough_entry(entry: SAMJournal, usage: JournalUsage) -> tuple[Opti
         journal_key=entry.key,
         created_at=entry.created_at,  # type: ignore[arg-type]
         provider_name=provider.name,
+        priced_as=priced_name_of(provider),
         usage=usage,
         resource_locators=locators,
         already_aggregated=False,
@@ -455,7 +474,7 @@ def charges_of_plan(plan: PlannedCharges, count_in_totals: bool, now: datetime) 
     """
     cost = LLMPrices.cost_of(
         charge_type=ChargeTypes.PROMPT_COMPLETION.value,
-        provider=plan.provider_name,
+        provider=plan.priced_as or plan.provider_name,
         model=plan.usage.model,
         total_tokens=plan.usage.total_tokens,
         prompt_tokens=plan.usage.prompt_tokens,

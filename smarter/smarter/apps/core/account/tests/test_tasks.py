@@ -64,6 +64,21 @@ class TestAccountTasks(SmarterTestBase):
         )
         self.assertEqual(Charge.objects.get(resource_locator=self.resource_locator).total_cost, Decimal("0.5"))
 
+    def test_create_charge_prices_the_tokens_as_priced_as(self):
+        """A charge with priced_as is priced with that provider name's prices, not its own provider's."""
+        with patch(f"{BILLING}.LLMPrices.cost_of", return_value=Decimal("0.5")) as cost_of:
+            create_charge(
+                resource_locator=self.resource_locator,
+                charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                provider="my_anthropic",
+                priced_as="anthropic",
+                model="claude-haiku-5-5",
+            )
+        self.assertEqual(cost_of.call_args.kwargs["provider"], "anthropic")
+
     def test_create_charge_stores_the_model_and_journal_key(self):
         """The charge keeps the LLM it called and its request's journal key, which the usage reports join by."""
         journal_key = new_journal_key()

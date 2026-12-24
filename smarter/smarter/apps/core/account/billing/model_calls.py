@@ -126,6 +126,7 @@ def charge_model_call(
     model: Optional[str] = None,
     journal_key: Optional[str] = None,
     charge_type: ChargeTypes = ChargeTypes.PROMPT_COMPLETION,
+    priced_as: Optional[str] = None,
 ) -> None:
     """
     Charge one LLM provider call's tokens to each of the resources that pay for it.
@@ -140,6 +141,7 @@ def charge_model_call(
     :param model: The model, to price the tokens.
     :param journal_key: The key of the call's journal entry, or None while the journal is off.
     :param charge_type: What the call made: a completion, or e.g. an image (:attr:`ChargeTypes.MEDIA`).
+    :param priced_as: The provider name whose prices price the tokens, if not ``provider``'s.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.account.tasks.queue import queue_create_charge
@@ -156,6 +158,7 @@ def charge_model_call(
                 provider=provider,
                 model=model,
                 journal_key=journal_key,
+                priced_as=priced_as,
             )
         except Exception as e:
             logger.error("failed to charge %s: %s", resource_locator, e)

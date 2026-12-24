@@ -273,6 +273,8 @@ class TestProviderModelVerification(ProviderTestBase):
             15,
             provider=self.provider.name,
             model=self.model.name,
+            # the test's Provider has no prices, and no priced Provider shares its API host.
+            priced_as=self.provider.name,
         )
         self.assertEqual(self.openai.chat.completions.create.call_args.kwargs["model"], self.model.name)
 

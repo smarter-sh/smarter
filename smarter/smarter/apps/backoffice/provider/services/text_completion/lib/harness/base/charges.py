@@ -16,6 +16,7 @@ Each charge is a database write, so :meth:`ProviderCharges._create_charge_by_typ
 (``queue_create_charge``), and the prompt never waits for it.
 """
 
+from smarter.apps.backoffice.provider.pricing import priced_provider_name
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.tasks.queue import queue_create_charge
 from smarter.common.exceptions import SmarterValueError
@@ -60,6 +61,7 @@ class ProviderCharges(ProviderState):
             if self.smarter_api_key is not None:
                 charged.append(self.smarter_api_key.record_locator)
 
+        priced_as = priced_provider_name(self.provider)
         for resource_locator in charged:
             queue_create_charge(
                 resource_locator,
@@ -69,6 +71,7 @@ class ProviderCharges(ProviderState):
                 self.total_tokens,
                 provider=self.provider_name,
                 model=self.model,
+                priced_as=priced_as,
             )
 
 

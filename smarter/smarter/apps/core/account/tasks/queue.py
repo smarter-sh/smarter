@@ -47,6 +47,7 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
     provider: Optional[str] = None,
     model: Optional[str] = None,
     journal_key: Optional[str] = None,
+    priced_as: Optional[str] = None,
 ) -> None:
     """
     Queue :func:`~smarter.apps.core.account.tasks.billing.create_charge`, which records a charge against a resource.
@@ -60,10 +61,11 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
     :param prompt_tokens: The prompt's tokens.
     :param completion_tokens: The completion's tokens.
     :param total_tokens: All of the tokens.
-    :param provider: The LLM provider's name, to price the tokens with ``LLMPrices``.
+    :param provider: The LLM provider's name, to price the tokens with ``LLMPrices`` unless ``priced_as`` is given.
     :param model: The LLM's name, to price the tokens with ``LLMPrices``, which the charge keeps.
     :param journal_key: The key of the journal entry of the request that made the charge. By default, the current
         :func:`~smarter.apps.core.journal.context.journal_context`'s, or None outside one or while the journal is off.
+    :param priced_as: The provider name whose ``LLMPrices`` price the tokens, if not ``provider``'s.
     """
     if journal_key is None:
         journal_key = current_journal_key()
@@ -76,6 +78,7 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
         "provider": provider,
         "model": model,
         "journal_key": journal_key,
+        "priced_as": priced_as,
     }
     transaction.on_commit(lambda: create_charge.delay(**kwargs))
 

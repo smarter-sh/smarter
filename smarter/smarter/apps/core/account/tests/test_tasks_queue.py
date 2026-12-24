@@ -79,6 +79,7 @@ class TestAccountQueue(TestAccountMixin, TestAccountQueuedTasksMixin, QueueConve
                     "provider": "openai",
                     "model": "gpt-4o",
                     "journal_key": None,
+                    "priced_as": None,
                 }
             ],
         )

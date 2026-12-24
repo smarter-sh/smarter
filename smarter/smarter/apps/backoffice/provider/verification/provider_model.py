@@ -28,6 +28,7 @@ from smarter.apps.backoffice.provider.models import (
     ProviderModel,
     ProviderModelVerificationTypes,
 )
+from smarter.apps.backoffice.provider.pricing import priced_provider_name
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
     OPENAI_CHAT_COMPLETIONS,
     ProviderRejection,
@@ -300,6 +301,7 @@ def charge_verification(provider_model: ProviderModel, response) -> None:
         total_tokens,  # type: ignore[arg-type]
         provider=provider.name,
         model=provider_model.name,
+        priced_as=priced_provider_name(provider),
     )
 
 

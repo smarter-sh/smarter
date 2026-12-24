@@ -51,6 +51,7 @@ from django.http.response import HttpResponseBase
 
 from smarter.apps.backoffice.guardrail.services.charges import charge_guardrail_usage
 from smarter.apps.backoffice.provider.egress import ProviderTransport
+from smarter.apps.backoffice.provider.pricing import priced_provider_name
 from smarter.apps.core.account.billing.model_calls import charge_model_call
 from smarter.apps.core.account.hierarchy.sharing import resolve_by_name
 from smarter.apps.core.account.models import UserProfile
@@ -367,8 +368,10 @@ def record_charges(
         is off.
     """
     provider = None
+    priced_as = None
     if proxy.provider_id:  # type: ignore[attr-defined]
         provider = proxy.provider.name
+        priced_as = priced_provider_name(proxy.provider)
     charge_model_call(
         budget_resource_locators(proxy, user_profile, api_key),
         usage.prompt_tokens,
@@ -377,6 +380,7 @@ def record_charges(
         provider=provider,
         model=usage.model,
         journal_key=journal_key,
+        priced_as=priced_as,
     )
 
 

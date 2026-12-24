@@ -36,6 +36,7 @@ from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     ProviderUsageTotals,
 )
 from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.pricing import priced_provider_name
 from smarter.apps.core.account.models import (
     AggregatedCharges,
     Charge,
@@ -175,7 +176,8 @@ def model_rows(charges: QuerySet[Charge], totals: ProviderUsageTotals) -> list[M
         if provider is not None:
             provider_id = provider.pk
             provider_name = provider.name
-            is_priced = LLMPrices.is_priced(ChargeTypes.PROMPT_COMPLETION.value, provider.name, row["model"])
+            priced_as = priced_provider_name(provider)
+            is_priced = LLMPrices.is_priced(ChargeTypes.PROMPT_COMPLETION.value, priced_as, row["model"])
         row_totals = totals_of(row)
         entry = ModelCostRow(
             provider_id=provider_id,

@@ -42,7 +42,10 @@ def create_charge(*args, **kwargs):
     :param completion_tokens: Integer, optional. Number of completion tokens used.
     :param total_tokens: Integer, optional. Total number of tokens used.
     :param total_cost: Decimal or str, optional. The cost in USD, if the caller knows it, e.g. of compute.
-    :param provider: String, optional. The LLM provider's name, to price the tokens with LLMPrices.
+    :param provider: String, optional. The LLM provider's name, to price the tokens with LLMPrices unless
+        ``priced_as`` is given.
+    :param priced_as: String, optional. The provider name whose LLMPrices price the tokens, e.g. a vendor's for a
+        Provider without prices of its own (:func:`smarter.apps.backoffice.provider.pricing.priced_provider_name`).
     :param model: String, optional. The LLM's name, to price the tokens with LLMPrices. The charge keeps it.
     :param journal_key: String, optional. The key of the journal entry of the request that made the charge.
 
@@ -60,7 +63,7 @@ def create_charge(*args, **kwargs):
     if total_cost is None:
         total_cost = LLMPrices.cost_of(
             charge_type=charge_type,
-            provider=kwargs.get("provider"),
+            provider=kwargs.get("priced_as") or kwargs.get("provider"),
             model=kwargs.get("model"),
             total_tokens=total_tokens or 0,
             prompt_tokens=prompt_tokens,
