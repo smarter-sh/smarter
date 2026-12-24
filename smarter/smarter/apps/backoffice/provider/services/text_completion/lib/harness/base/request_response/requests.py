@@ -74,9 +74,10 @@ class RequestsMixin(ToolkitsMixin):
 
     harness: Callable[..., SmarterChatCompletionResponseType]
     """
-    The prompt's entry point, :meth:`~.client.SmarterHarness.harness`, which this mixin's signals name as their sender.
+    The prompt's entry point, which this mixin's signals name as their sender.
 
-    The class that uses this mixin defines it.
+    The class that uses this mixin defines it, as
+    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.SmarterHarness.harness`.
     """
 
     @property
