@@ -186,6 +186,51 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin, TestApi
             with self.assertRaisesRegex(SmarterValueError, "longer than"):
                 loader.clone_repo(CLONE)
 
+    def test_clone_repo_allows_only_https(self):
+        """Git may use only its https transport: every other is refused for this command (#1333)."""
+        loader = RepositoryApplyLoader(URL, self.user_profile)
+        result = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        with patch.object(repository_apply.subprocess, "run", return_value=result) as run:
+            loader.clone_repo(CLONE)
+        command = run.call_args.args[0]
+        clone_index = command.index("clone")
+        settings = command[1:clone_index]
+        self.assertEqual(settings, ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always"])
+
+    def test_the_loader_refuses_urls_that_are_not_http(self):
+        """A url of another of git's transports is refused when the loader is made, before any clone (#1333)."""
+        for url in (
+            "file:///home/smarter_user/smarter",
+            "ext::sh -c touch% /tmp/pwned",
+            "ssh://git@github.com/smarter-sh/stackademy",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(SmarterValueError):
+                    RepositoryApplyLoader(url, self.user_profile)
+
+    def test_clone_repo_checks_the_url_again(self):
+        """A stored url that isn't a GitHub repository's is refused before git runs, whatever stored it (#1333)."""
+        for url in (
+            "https://github.com.evil.example/owner/repo",
+            "https://gitlab.com/smarter-sh/stackademy",
+            "http://github.com/smarter-sh/stackademy",
+            "https://github.com/smarter-sh/stackademy/tree/main",
+        ):
+            with self.subTest(url=url):
+                loader = RepositoryApplyLoader(url, self.user_profile)
+                with patch.object(repository_apply.subprocess, "run") as run:
+                    with self.assertRaises(RepositoryApplyRefusedError):
+                        loader.clone_repo(CLONE)
+                run.assert_not_called()
+
+    def test_clone_repo_clones_the_normalized_url(self):
+        """The url that git clones is the normalized one, e.g. without a trailing .git."""
+        loader = RepositoryApplyLoader(f"{URL}.git", self.user_profile)
+        result = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        with patch.object(repository_apply.subprocess, "run", return_value=result) as run:
+            loader.clone_repo(CLONE)
+        self.assertEqual(run.call_args.args[0][-3:], ["--", URL, CLONE])
+
     def test_a_users_error_is_logged_at_info(self):
         """A manifest that a user's batch apply fails by their own error is INFO: the Apply page shows it (#1196)."""
         loader = RepositoryApplyLoader(URL, self.user_profile)

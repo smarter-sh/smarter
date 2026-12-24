@@ -187,16 +187,26 @@ class RepositoryApplyLoader(RepositoryLoader):
         """
         Clone the repository's default branch, without its history, within :data:`CLONE_TIMEOUT_SECONDS`.
 
-        git never asks for credentials: a private or missing repository fails at once.
+        git never asks for credentials: a private or missing repository fails at once. The url is checked
+        again here, whatever stored it, and git may use only its https transport, so that a url such as
+        ``file:///...`` or ``ext::...`` can never make git read the server's files or run a command.
 
         :param local_path: The folder to clone into.
         :raises SmarterValueError: If git fails, or takes too long.
+        :raises RepositoryApplyRefusedError: If the url isn't that of a repository on GitHub.
         """
+        url = normalize_repository_url(self.url)
         env = dict(os.environ)
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["GIT_ASKPASS"] = "/bin/false"
         command = [
             "git",
+            # -c sets one of git's settings for this command only. protocol.allow=never refuses every
+            # transport, then protocol.https.allow=always permits https alone.
+            "-c",
+            "protocol.allow=never",
+            "-c",
+            "protocol.https.allow=always",
             "clone",
             "--depth",
             "1",
@@ -204,7 +214,7 @@ class RepositoryApplyLoader(RepositoryLoader):
             "--no-tags",
             "--quiet",
             "--",
-            self.url,
+            url,
             local_path,
         ]
         try:
@@ -216,7 +226,7 @@ class RepositoryApplyLoader(RepositoryLoader):
                 _("Cloning the repository took longer than %(seconds)s seconds.") % {"seconds": CLONE_TIMEOUT_SECONDS}
             ) from e
         if result.returncode != 0:
-            logger.info("could not clone %s: %s", self.url, result.stderr.strip())
+            logger.info("could not clone %s: %s", url, result.stderr.strip())
             raise SmarterValueError(
                 _("The repository could not be cloned. Check that it exists, and that it is public.")
             )
