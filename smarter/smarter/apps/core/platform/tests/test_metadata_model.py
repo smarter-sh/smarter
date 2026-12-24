@@ -39,9 +39,11 @@ class TestMetaDataModel(TestAccountMixin):
         # Account overrides __str__(), so MetaDataModel's own representations are called directly.
         self.assertEqual(MetaDataModel.__str__(self.account), f"{self.account.pk} {self.account.name}")
         self.assertIn(f"pk={self.account.pk} name={self.account.name}", MetaDataModel.__repr__(self.account))
+        # repr() is written to logs too, so the company name is masked.
         self.assertEqual(
             repr(self.account),
             f"<Account pk={self.account.pk} account_number={self.account.account_number} "
-            f"company_name={self.account.company_name}>",
+            f"company_name={self.account.masked_company_name()}>",
         )
+        self.assertNotIn(self.account.company_name, repr(self.account))
         self.assertIsNone(Account(name="").rfc1034_compliant_name)

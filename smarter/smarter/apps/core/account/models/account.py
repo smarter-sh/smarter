@@ -611,11 +611,31 @@ class Account(MetaDataModel):
         verbose_name = "Account"
         verbose_name_plural = "Accounts"
 
+    def masked_company_name(self) -> str:
+        """
+        The company name, masked for logs, e.g. ``****Corp``: all but its last four characters.
+
+        A company name is often a person's name, so it is masked with
+        :meth:`~smarter.common.mixins.helper_mixin.SmarterHelperMixin.mask_string`, as
+        :meth:`UserProfile.__str__ <smarter.apps.core.account.models.UserProfile.__str__>` masks it.
+
+        :returns: The masked company name, or an empty string when there is none.
+        """
+        company_name = self.company_name or ""
+        return self.mask_string(company_name)
+
     def __str__(self) -> str:
-        return str(self.account_number) + " - " + str(self.company_name)
+        """
+        The account's string form, e.g. ``3141-5926-5359 - ****Corp``.
+
+        It is written to logs, so the company name is masked (:meth:`masked_company_name`). The account
+        number identifies the account; the admin's columns show the company name itself.
+        """
+        return str(self.account_number) + " - " + self.masked_company_name()
 
     def __repr__(self) -> str:
-        return f"<{self.__class__.__name__} pk={self.pk} account_number={self.account_number} company_name={self.company_name}>"
+        """The account's developer form, with its pk and account number, and its company name masked."""
+        return f"<{self.__class__.__name__} pk={self.pk} account_number={self.account_number} company_name={self.masked_company_name()}>"
 
 
 __all__ = [

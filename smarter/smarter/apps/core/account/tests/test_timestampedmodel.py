@@ -179,7 +179,25 @@ class TestTimestampedModel(TestAccountMixin):
 
         representation = str(self.account)
         self.assertIsInstance(representation, str)
-        self.assertIn("Account", representation)
+        self.assertIn(self.account.account_number, representation)
+        self.assertIn("Account", repr(self.account))
+
+    def test_str_repr_mask_the_company_name(self):
+        """A company name, often a person's name, is masked in both forms, which logs hold."""
+        company_name = self.account.company_name
+        self.addCleanup(setattr, self.account, "company_name", company_name)
+        self.account.company_name = "Ada Q. Lovelace"
+        for representation in (str(self.account), repr(self.account)):
+            self.assertNotIn("Ada Q.", representation)
+            self.assertIn("****lace", representation)
+        self.assertEqual(str(self.account), f"{self.account.account_number} - ****lace")
+
+    def test_str_without_a_company_name(self):
+        """An account without a company name has an empty masked name."""
+        company_name = self.account.company_name
+        self.addCleanup(setattr, self.account, "company_name", company_name)
+        self.account.company_name = ""
+        self.assertEqual(self.account.masked_company_name(), "")
 
     def test_is_billable_resource(self):
         """Test that the base model isn't a billable resource."""
