@@ -144,7 +144,7 @@ and a Secret, which holds the password. The connection names the Secret; the pas
 
 .. code-block:: yaml
 
-   # data/manifests/departments/hr/connections/stackademy-hr-db.yaml
+   # src/backoffice/hr/connections/stackademy-hr-db.yaml
    apiVersion: smarter.sh/v1
    kind: SqlConnection
    metadata:
@@ -170,7 +170,7 @@ a limit on the rows it returns. The model chooses a tool and fills in its parame
 
 .. code-block:: yaml
 
-   # data/manifests/departments/hr/plugins/stackademy-hr-headcount.yaml (abridged)
+   # src/backoffice/hr/plugins/stackademy-hr-headcount.yaml (abridged)
    kind: SqlPlugin
    metadata:
      name: stackademy_hr_headcount
@@ -210,7 +210,7 @@ whom to ask.
 
 .. code-block:: yaml
 
-   # data/manifests/org/budgets/stackademy-hr-ai.yaml (abridged)
+   # src/core/budgets/stackademy-hr-ai.yaml (abridged)
    kind: Budget
    metadata:
      name: stackademy_hr_ai
@@ -235,7 +235,7 @@ Implementation
 --------------
 
 The grants are data, not configuration. The generator holds one table of department users and their tables,
-``GRANTS``, and writes from it both the SQL above and ``scripts/backoffice-grants.txt``, a plain list of each user
+``GRANTS``, and writes from it both the SQL above and ``data/backoffice-grants.txt``, a plain list of each user
 and its tables. The script that loads the database, ``scripts/create-course-database.sh``, then checks the result
 against that list, user by user, with ``SHOW GRANTS``, and fails if any user may read a table it isn't listed for,
 or can't read one it is:
@@ -300,7 +300,7 @@ Sources
 -------
 
 - The Stackademy repository: ``scripts/generate_backoffice.py`` (``GRANTS``, ``BOARD_VIEWS``),
-  ``scripts/backoffice-grants.txt``, ``scripts/create-course-database.sh``, ``data/manifests/departments/``, ``data/manifests/org/budgets/``:
+  ``data/backoffice-grants.txt``, ``scripts/create-course-database.sh``, ``src/backoffice/``, ``src/core/budgets/``:
   https://github.com/smarter-sh/stackademy
 - Stackademy commits ``cc6099e``, ``de78c18`` and ``4ac6392``
 - :doc:`ADR-036: Account Hierarchy and Resource Sharing </adr/036-account-hierarchy>`

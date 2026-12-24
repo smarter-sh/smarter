@@ -230,7 +230,7 @@ Flux and Argo CD do to the Kubernetes objects that they apply from git:
 Annotation                         Value
 =================================  ===================================================================
 ``smarter.sh/source-repository``   The repository, e.g. ``https://github.com/smarter-sh/stackademy``
-``smarter.sh/source-path``         The manifest's file in it, e.g. ``data/manifests/website/llm-clients/stackademy.yaml``
+``smarter.sh/source-path``         The manifest's file in it, e.g. ``src/frontoffice/llm-clients/stackademy.yaml``
 ``smarter.sh/source-commit``       The commit that was applied
 =================================  ===================================================================
 

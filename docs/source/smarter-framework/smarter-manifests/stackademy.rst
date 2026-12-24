@@ -33,9 +33,11 @@ use. Its learning objectives, labs and discussion questions are ready to use in 
 The Repository
 --------------
 
-The manifests are in ``data/manifests/``, in one folder for each part of the academy that they belong to.
-Inside each, a folder holds the manifests of one kind, such as ``secrets/``, ``connections/``, ``plugins/`` and
-``llm-clients/``. The platform applies them in the order of their kinds' dependencies, wherever they are.
+The manifests are in ``src/``, in three folders, by who they serve: ``core/``, the organization,
+``backoffice/``, its departments, and ``frontoffice/``, its student website. Inside each, a folder holds the
+manifests of one kind, such as ``secrets/``, ``connections/``, ``plugins/`` and ``llm-clients/``. The platform
+applies them in the order of their kinds' dependencies, wherever they are. The rest of the repository holds what
+the manifests need, and the repository's design is explained in its ``docs/Design.md``.
 
 .. list-table::
    :header-rows: 1
@@ -43,14 +45,17 @@ Inside each, a folder holds the manifests of one kind, such as ``secrets/``, ``c
 
    * - Folder
      - Resources
-   * - ``data/manifests/org/``
+   * - ``src/core/``
      - The organization: its :doc:`Accounts </smarter-resources/smarter-account>`, one for each department,
        the employees who may sign in, the :doc:`Budgets </smarter-resources/smarter-budget>` of each
        department and of the student website, and the demonstration users' password.
-   * - ``data/manifests/departments/``
-     - Each department's assistant, its SQL plugins and its own read-only connection to the back office, in
-       the department's account. ``owners.yaml``, at the repository's root, says who owns each folder.
-   * - ``data/manifests/website/``
+   * - ``src/backoffice/``
+     - One folder for each department, with its assistant, its SQL plugins and its own read-only connection to
+       the back office, in the department's account. ``owners.yaml``, at the repository's root, says who owns
+       each folder. ``analytics/`` holds ``data_analyst``, which answers business questions with SQL that its
+       :doc:`SkillPlugin </smarter-resources/smarter-llmtool>` ``sql_analyst`` teaches it to write against
+       Stackademy's database.
+   * - ``src/frontoffice/``
      - The student website, in the platform's own account. The course advisors ``stackademy_sql`` and
        ``stackademy_api`` query the course catalogue, by SQL and through a REST api, and
        ``stackademy_python_check`` starts with a graded Python quiz. ``stackademy_enrollment`` sells the
@@ -58,21 +63,25 @@ Inside each, a folder holds the manifests of one kind, such as ``secrets/``, ``c
        promo code validator, a quote with sales tax and a submit tool. The classroom's ``prompt_coach``,
        ``study_tutor``, ``learning_path_advisor`` and ``office_hours``, and the workshop's application and
        poll, are here too.
-   * - ``data/manifests/analytics/``
-     - ``data_analyst``, which answers business questions with SQL that its
-       :doc:`SkillPlugin </smarter-resources/smarter-llmtool>` ``sql_analyst`` teaches it to write against
-       Stackademy's database.
-   * - ``data/manifests/tutorials/``
+   * - ``docs/tutorials/``
      - The finished files of each part of a tutorial, e.g. ``first-ai-application/part-1/`` to
        ``part-8/`` for `Your First AI Application <https://blog.smarter.sh/category/tutorials/>`__,
        and the files that a part needs, such as Part 6's student handbook. The repository's
        ``.smarterignore`` keeps a platform from applying them: the tutorial's readers build these
        resources themselves.
+   * - ``data/``
+     - The course database's SQL: ``stackademy.sql``, the course catalogue, and ``backoffice.sql``, the back
+       office that ``scripts/generate_backoffice.py`` generates, and each database user's grants.
+   * - ``media/``
+     - The files that resources hand out: a syllabus of each course, and cheat sheets, as PDFs, which the
+       :doc:`FileLibraryPlugin </smarter-resources/llmtool/plugin/file-library>` ``stackademy_course_files``
+       serves.
    * - ``scripts/``
      - Not manifests: the scripts that a platform runs when it loads the repository, listed in
-       ``scripts.yaml``. ``create-course-database.sh`` creates the ``stackademy`` database from
-       ``stackademy.sql``, the course catalogue, and ``backoffice.sql``, the back office that
-       ``generate_backoffice.py`` generates, with a read-only user for each department and for the website.
+       ``scripts.yaml``. ``create-course-database.sh`` creates the ``stackademy`` database from ``data/``,
+       with a read-only user for each department and for the website.
+   * - ``skills/``
+     - Agent Skills for working on the repository with an AI coding agent, such as Claude Code.
 
 Its pre-commit hooks check every manifest against the JSON Schema of its kind, which the Smarter
 platform publishes, before each commit, and a GitHub Actions workflow runs them on every pull request.
@@ -110,14 +119,18 @@ A repository's ``.smarterignore``, at its root, lists the files that are never a
 gitignore's patterns and rules: a pattern without a slash matches at any depth, a leading slash
 anchors it to the repository's root, a trailing slash matches a folder and everything in it,
 ``**`` matches any number of folders, ``!`` includes again what an earlier pattern excluded, and
-``#`` starts a comment. Stackademy's lists its scripts folder, and its tutorials, whose manifests are
-what their readers build, step by step, and a platform that already had them would spoil it.
+``#`` starts a comment. Stackademy's lists every folder but ``src/``, which holds no other manifests than
+its tutorials', in ``docs/tutorials/``: those are what their readers build, step by step, and a platform
+that already had them would spoil it.
 
 .. code-block:: text
 
    # .smarterignore
    /scripts/
-   /tutorials/
+   /data/
+   /media/
+   /docs/
+   /skills/
 
 A repository may also hold scripts, for what a manifest can't describe, such as the course
 database. They are in its top-level ``scripts/`` folder, which its ``.smarterignore`` lists, and its

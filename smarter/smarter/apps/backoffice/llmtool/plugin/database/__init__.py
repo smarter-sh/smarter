@@ -13,10 +13,10 @@ A PLugin that uses a remote SQL database server to retrieve its return data.
 The Stackademy example project's SQL Plugin is built from these four resources. Their manifests are in
 the `smarter-sh/stackademy <https://github.com/smarter-sh/stackademy>`__ repository:
 
-- `data/manifests/website/secrets/stackademy-catalog-db-password.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/secrets/stackademy-catalog-db-password.yaml>`__
-- `data/manifests/website/connections/sql/stackademy-catalog-db.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/connections/sql/stackademy-catalog-db.yaml>`__
-- `data/manifests/website/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/sql/stackademy-sql.yaml>`__
-- `data/manifests/website/llm-clients/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/llm-clients/stackademy-sql.yaml>`__
+- `src/frontoffice/secrets/stackademy-catalog-db-password.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/secrets/stackademy-catalog-db-password.yaml>`__
+- `src/frontoffice/connections/sql/stackademy-catalog-db.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/connections/sql/stackademy-catalog-db.yaml>`__
+- `src/frontoffice/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/plugins/sql/stackademy-sql.yaml>`__
+- `src/frontoffice/llm-clients/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-sql.yaml>`__
 
 :class:`SqlPlugin` combines the classes of this package, each of which holds one part of the plugin:
 
