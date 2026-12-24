@@ -60,6 +60,12 @@ class TestInitializePlatform(CommandTestBase):
         first_load = names.index("load_from_github")
         for dependency in ("initialize_providers", "install_official_extensions", "initialize_vectorstore_providers"):
             self.assertLess(names.index(dependency), first_load)
+        # the server that holds the databases of users' apps.
+        self.assertIn("initialize_app_storage", names)
+        # App Builder's LLMClient names a provider and an LLM, and belongs to the platform's admin.
+        app_builder = names.index("initialize_app_builder")
+        self.assertLess(names.index("initialize_providers"), app_builder)
+        self.assertEqual(call.call_args_list[app_builder].kwargs, {"username": "admin"})
         # the bootstrap Secrets exist before the commands that look their keys up (issue #1099).
         for user in ("initialize_providers", "initialize_llmtool_api_keys", "initialize_vectorstore_providers"):
             self.assertLess(names.index("initialize_bootstrap_secrets"), names.index(user))

@@ -82,6 +82,7 @@ PUBLIC_LLMCLIENT_FIELDS = (
     "app_info_url",
     "app_file_attachment",
     "app_microphone",
+    "app_attachments",
     "total_tools",
     "styles",
     "feedback",

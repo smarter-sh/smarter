@@ -105,6 +105,7 @@ from smarter.apps.core.drf.urls import AuthTokenReverseNames
 from smarter.apps.core.infrastructure.urls import InfrastructureReverseNames
 from smarter.apps.core.platform.sam.apps import app_is_enabled, get_sam_app
 from smarter.apps.core.secret.urls import SecretReverseNames
+from smarter.apps.frontoffice.appbuilder.urls import AppBuilderReverseNames
 from smarter.apps.frontoffice.catalog.urls import CatalogReverseNames
 from smarter.apps.frontoffice.interview.urls import InterviewReverseNames
 from smarter.apps.frontoffice.llmclient.models import LLMClient
@@ -234,6 +235,10 @@ def sidebar_context() -> SmarterDictType:
         if not app_is_enabled(sam_app, smarter_settings):
             continue
         context["sidebar"][link_name] = console_reverse(*url_name)
+    if smarter_settings.app_appbuilder_enable:
+        context["sidebar"]["app_builder"] = console_reverse(
+            AppBuilderReverseNames.namespace, AppBuilderReverseNames.projects
+        )
     if smarter_settings.app_console_manifest_dropzone_enable:
         context["sidebar"]["manifest_drop_zone"] = console_reverse(
             DashboardReverseNames.namespace,

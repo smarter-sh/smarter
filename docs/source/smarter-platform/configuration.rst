@@ -202,6 +202,9 @@ A resource type that is off is off everywhere:
 
 Accounts, users, budgets, API keys and prompts have no flag: the platform doesn't work without them.
 
+:doc:`App Builder </smarter-framework/smarter-app-builder>` isn't a resource type, but it has a flag as well,
+``SMARTER_APP_APPBUILDER_ENABLE``, beside the settings that choose its LLM.
+
 Resources that refer to each other need their types on together: an LLMClient's plugins need
 ``SMARTER_APP_LLMTOOL_ENABLE``, a Proxy's provider ``SMARTER_APP_PROVIDER_ENABLE``. ``manage.py check`` warns
 about each such reference to a type that is off (``smarter.W003``), from the models' relations, and
@@ -393,6 +396,22 @@ administrator's from ``mysql-root``, which only the init Job, the backup Job and
 
 The password is a ``SecretStr``: ``smarter_settings`` masks it in every dump, log and error, and the tool workers
 don't receive it at all.
+
+The apps that people build may have databases and files of their own
+(:doc:`ADR-054 </adr/054-app-storage>`). Their databases are on the same server, unless you name another one, whose
+administrator must have the same username and password. The limits are in megabytes, for each app: the default, and the
+most that a manifest may ask for.
+
+.. code-block:: ini
+
+   SMARTER_APP_STORAGE_DATABASE_HOST: app-databases.example.com
+   SMARTER_APP_STORAGE_DATABASE_PORT: "3306"
+   SMARTER_APP_STORAGE_DATABASE_DEFAULT_MB: "1024"
+   SMARTER_APP_STORAGE_DATABASE_MAX_MB: "10240"
+   SMARTER_APP_STORAGE_FILES_DEFAULT_MB: "5120"
+   SMARTER_APP_STORAGE_FILES_MAX_MB: "51200"
+
+After changing the server, run ``manage.py initialize_app_storage``, as ``initialize_platform`` does on every deployment.
 
 12.   Email/Notification Configuration
 ---------------------------------------

@@ -71,7 +71,7 @@ class TestAccountContactCommands(CommandTestBase):
             self.run_command(
                 "add_account_contact", account_number=self.account.account_number, email=email, language="fr"
             )
-            send.assert_called_once_with(language="fr", password_emailed=None)
+            send.assert_called_once_with(language="fr", password_emailed=None, api_key_emailed=False)
             self.run_command(
                 "add_account_contact", account_number=self.account.account_number, email=email, language="fr"
             )

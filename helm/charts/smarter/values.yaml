@@ -225,6 +225,9 @@ env:
   # tasks use too.
   SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE: "infrastructure_celery_task_queue"
 
+  # appbuilder: Smarter App Builder, the assistant with which people build an app in a conversation.
+  SMARTER_APP_APPBUILDER_ENABLE: true
+
   # catalog: what a business sells, for order Interviews.
   SMARTER_APP_CATALOG_ENABLE: true
 

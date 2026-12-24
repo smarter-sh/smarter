@@ -1,0 +1,188 @@
+Smarter App Builder
+===================
+
+Overview
+--------
+
+**Smarter App Builder** is an assistant in the web console that designs an AI application with you. You say what you
+need in your own words, as you would to a consultant, and it asks about the things that decide whether the app will
+work: who will use it, what they will ask, which information it needs and where that is kept, and what it must never
+do. It explains each choice with its advantages and drawbacks, recommends one, and leaves the decision to you.
+
+It is written for people who know their own field very well and have never needed to know Smarter's. A veterinarian
+can design an assistant that answers pet owners after hours, and a registrar one that explains the admission rules,
+without having read a page about :doc:`manifests </smarter-framework/smarter-manifests>`. App Builder has read them: it
+searches this documentation and the manifests' JSON Schemas while it works, so what it proposes is what Smarter can do.
+
+Designing an App
+----------------
+
+Open **App Builder**, at the top of the web console's sidebar. It opens the app that you worked on last, and the first
+time a short tour explains how it works, which the **Tour** button brings back. The page is arranged like a code editor,
+because an app is a folder of files:
+
+- **The conversation**, on the right, is where the work happens. Each of App Builder's steps is listed with what went
+  into it and what came out. The microphone writes down what you say, for you to correct before you send it. The plus
+  attaches files, and so do pasting and dropping them on the conversation: a price list, a contract, a screenshot of the
+  tool that you use today, a spreadsheet, a database script or some code. App Builder works out what each one tells it
+  about your app, so an example often explains more than a description.
+- **The files**, on the left, are everything that the app consists of. You never have to open them, but nothing is hidden.
+- **The file that you are reading** is in the middle. ``Design.md``, the app's design document, opens there as soon as
+  App Builder has written it. It says in plain language what the app is for, who uses it, how it works, what information
+  it uses, its limits, and the questions that are still open, and App Builder changes it as you decide things.
+
+The icons at the left edge switch between the files, your **requirements and decisions**, each with its reason, and, once
+the app needs any, its **passwords and keys**. When you change your mind about a decision, the old one is withdrawn.
+Below them are App Builder's own notes: ideas that aren't settled, questions to come back to, options that it rejected and
+why, and what it learned from your files. It reads them before each answer, so it doesn't work the same thing out twice, nor ask
+you again. They are private to you, and aren't part of the app's repository. Drag
+the gaps between the windows to resize them.
+
+When the design is agreed, App Builder writes the app's manifests, and Smarter checks each one as it is saved. With your
+permission it then applies them to the platform, and gives you the link of the assistant to try. **Apply**, the green
+button at the top of the page, does the same whenever you want it: it lists what will be created or changed, applies it once you
+agree, and says what became of each part. The number on it says how many parts wait to be applied.
+
+App Builder names the app once it knows what the app is for, and you can rename it at any time.
+
+Git and GitHub
+~~~~~~~~~~~~~~
+
+An app is a git repository. Git remembers every version of its files, and GitHub keeps a copy online, where colleagues can
+work on it with you. Creating a repository on GitHub and setting it up is part of making an app, and you do it yourself:
+the git icon at the left edge of the page opens a guide of four steps. If you have made no other app in the last 90 days,
+the guide opens by itself, and App Builder explains git in the conversation too. Otherwise it leaves the subject alone
+until you ask.
+
+A Folder on Your Computer
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An app is safe on the platform without any copy of it. Connect a folder when you want its files on your own computer too, to
+open them in your own programs, keep them in git, or have App Builder run the app's checks. **Connect a folder**, the blue
+button at the top of the page, opens a guide for macOS and Windows that assumes no experience with a terminal. It takes you
+through six steps, each with a command to copy and what you see when it worked:
+
+1. Open a terminal: Terminal on a Mac, PowerShell on Windows.
+2. Install Homebrew or Chocolatey, the program that installs the others, unless you have it.
+3. Install the :doc:`smarter cli </smarter-framework/smarter-cli>`, and git with it.
+4. Create an :doc:`API key </smarter-platform/system-administration/accounts-and-access/api-keys>` in the guide itself, and save it
+   with the command that appears with it.
+5. Check it, with ``smarter whoami``.
+6. Connect the folder:
+
+   .. code-block:: console
+
+      smarter app connect vaccine-assistant --project rMTAwx
+
+The first five are needed once on each computer. The last command creates the folder with the app's files and a git repository, and
+runs until you press Ctrl-C or close its window. Until then the two stay the same: what App Builder writes appears in the folder,
+and what you change there reaches App Builder. If a file changed on both sides while the folder wasn't connected, both versions are
+kept, and App Builder asks you which one to use.
+
+Then **Commit**, **Push** and **Pull** work, with the name and the GitHub account that git has on your computer. The bar at the
+bottom shows the branch, and how much is left to commit, push and pull.
+
+Your computer decides what App Builder may do there. The rules are in the folder's ``.claude/settings.local.json``, the file that
+Claude Code reads too, and only you change them:
+
+- A command that a rule **allows** runs at once, such as ``git status``.
+- A command that a rule **denies** never runs, even if you agree to it in the conversation.
+- App Builder asks you about every other command, and shows it to you first. **Always allow** adds a rule for exactly that command.
+
+.. rubric:: What the cli connects to, and what it sends
+
+A web page can't open the files on your computer, because the browser keeps it away from them. The smarter cli is App Builder's
+helper on your side of that wall, as the AWS CLI is for Amazon Web Services: a program that lets your own computer work with your
+account. It is also how power users work with Smarter, because what you manage in the web console you can manage with it too.
+
+It calls one address, your Smarter platform's, over HTTPS. It always makes the call itself, so it opens no port, and nothing can connect
+to it from outside. While the folder is connected, it sends the folder's text files, git's state there, the names of the folder and the
+computer, and the results of the commands that you allow. Smarter keeps the files with the app, and what App Builder reads of
+them goes to its LLM's provider, as the conversation does. Files that git ignores aren't sent. It works only while its window is open,
+which lists each file that it changes and each command that it runs. Its `source code <https://github.com/smarter-sh/smarter-cli>`__ is open.
+
+Whatever the rules say, App Builder doesn't touch files outside the folder, git's own files, ``.env`` or the rules. A command that you
+agree to has the same rights on your computer as you do, so read it before you allow it.
+
+Coming Back to an App
+~~~~~~~~~~~~~~~~~~~~~
+
+An app's conversation never ends. Come back next month, say what should change, and App Builder reads the design, the
+requirements, the decisions and its notes before it answers, and can search everything that was said before.
+
+**All apps** lists your apps, with how far each one is and when you last worked on it. You can also ask for one in the
+conversation, without its name: "the fruit farm one, from last month" is enough for App Builder to offer the apps that
+you may mean.
+
+**Forget** deletes the app's conversation for good, with App Builder's notes, and starts a new one. The app's files, design, requirements and decisions
+stay. **Delete** removes the app with everything in it. Neither one undoes what was applied to the platform.
+
+.. note::
+
+   Never write a password or an API key in the conversation. App Builder's LLMClient has
+   :doc:`guardrails </smarter-resources/smarter-guardrail>` that redact the ones they recognize, but the right place for
+   one is a :doc:`Secret </smarter-resources/smarter-secret>`.
+
+Who Can See an App
+------------------
+
+An app and its conversation are private: they are shown to you, and to nobody else who uses the web console, the
+administrators of your account included. The platform's operator, who runs its database and its
+:doc:`journal </smarter-platform/system-administration/costs-and-auditing>`, can read what the platform stores, as with any other service.
+Forgetting a conversation, or deleting its app, removes it from the web console for good. The journal's
+entries of its prompts stay for as long as the operator keeps the journal.
+
+Each message is a prompt to an LLM, and like every other prompt in the web console it is charged to the signed-in user,
+under the same :doc:`budgets </smarter-resources/smarter-budget>`.
+
+Settings
+--------
+
+The platform's operator turns App Builder on or off, and chooses its LLM. A more capable model asks better questions and
+writes better designs, and costs the people who use it more. The title of the conversation shows which one answers: the Provider,
+its owner in parentheses, and the model. Click it to change them. Somebody who may change App Builder's LLMClient, i.e. its owner, a staff
+user of the owner's account or a superuser, is walked through it. Everybody else, such as a student, is told whom to ask:
+``SMARTER_PLATFORM_BRANDING_PRIMARY_CONTACT``, ``SMARTER_PLATFORM_BRANDING_SUPPORT_EMAIL`` and ``SMARTER_PLATFORM_BRANDING_CONTACT_URL``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Environment variable
+     - Default
+     - Meaning
+   * - ``SMARTER_APP_APPBUILDER_ENABLE``
+     - ``true``
+     - Whether the web console has App Builder.
+   * - ``SMARTER_APP_APPBUILDER_PROVIDER``
+     - ``openai``
+     - The name of the :doc:`Provider </smarter-resources/smarter-provider>` of its LLM.
+   * - ``SMARTER_APP_APPBUILDER_MODEL``
+     - ``gpt-6-luna``
+     - The provider's model.
+   * - ``SMARTER_APP_APPBUILDER_PROJECT_MAX_AGE``
+     - ``0``
+     - Days to keep an app that nobody works on. ``0`` keeps every app.
+
+App Builder is itself a Smarter application: an :doc:`LLMClient </smarter-resources/smarter-llmclient>` named
+``smarter_app_builder``, an :doc:`MCPClient </smarter-resources/smarter-mcpclient>` for the documentation, and three
+Guardrails. ``manage.py initialize_platform`` applies their manifests. After you change the provider or the model,
+apply them again:
+
+.. code-block:: console
+
+   python manage.py initialize_app_builder
+
+See :doc:`ADR-052: App Builder </adr/052-app-builder>` for the reasons behind its design.
+
+Technical Reference
+-------------------
+
+.. toctree::
+   :maxdepth: 1
+
+   smarter-app-builder/models
+   smarter-app-builder/assistant
+   smarter-app-builder/api
+   smarter-app-builder/folder
+   smarter-app-builder/tasks
+   smarter-app-builder/management

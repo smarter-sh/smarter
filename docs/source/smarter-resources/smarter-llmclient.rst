@@ -727,7 +727,7 @@ Images, Speech and the Microphone
 Some answers are better shown than written: a course's cover, a diagram of a lab, or a visitor's own photo with the
 background changed. Others are better heard, by a visitor who is driving, or who reads with difficulty. And some
 visitors would rather talk than type. ``media`` gives an LLMClient all three, with the Provider and the model that its
-manifest chooses.
+manifest chooses. It also lets a person attach files to a message, for the LLM to look at or read.
 
 .. code-block:: yaml
 
@@ -743,6 +743,8 @@ manifest chooses.
           voice: alloy
         transcription:
           model: gpt-transcribe
+        attachments:
+          maxPerConversation: 50
         maxPerConversation: 3
 
 With ``images``, the LLM is offered two tools. ``smarter_media_create_image`` draws an image from the LLM's
@@ -757,14 +759,28 @@ With ``transcription``, the chat shows a microphone beside the message box. The 
 down what they said, in the box, where they read it, correct it, and send it as any other message. A recording lasts
 at most two minutes.
 
-Each kind of media takes the LLMClient's own Provider, or the one in its ``provider`` field, which must speak OpenAI's
+With ``attachments``, a person picks, pastes or drops up to ten files on the chat, and sends them with a message or on
+their own. The LLM sees a picture itself, whatever format it was saved in, which takes a model that reads images: with
+any other, the chat says so. Of a PDF, a Word, Excel, PowerPoint or OpenDocument file, an email, or any file of text,
+such as CSV, SQL, JSON or Python, it reads the text. A scanned PDF has no text, so the LLM sees its first ten pages as
+pictures. With ``transcription`` as well, it reads what is said in a recording. A file can be 50 MB, and a recording
+25 MB.
+
+Each file starts uploading as soon as it is chosen, and a worker prepares it while the person writes: it shrinks a large
+picture, and deletes the original. Every request to the LLM sends its pictures again, and is charged for them again, so
+the LLM is shown those of the person's last three messages, and opens an older one with a tool when it needs it.
+``attachments.maxPerConversation`` caps the files of one conversation, 50 by default and at most 200. Guardrails check the text of a document, but can't read the
+words in a picture.
+
+Each kind of media except ``attachments`` takes the LLMClient's own Provider, or the one in its ``provider`` field, which must speak OpenAI's
 api, and the model must be one that the Provider lists: applying the manifest fails otherwise. What the LLM asks for
 passes the LLMClient's output :doc:`Guardrails <smarter-guardrail>` first, as the reply that it becomes, so an image
 can't be drawn from a description that the LLMClient would not have said. Each call is
 :doc:`journaled </smarter-platform/system-administration/costs-and-auditing/smarter-journal>`, and charged as
 ``media`` to the LLMClient, its Provider, and whoever pays for the prompt, once their budgets allow it.
 ``maxPerConversation`` caps the images and recordings of one conversation, three by default and at most 20, since each
-one costs far more than a reply. Transcriptions aren't counted, since the person, not the LLM, asks for them.
+one costs far more than a reply. Transcriptions and attachments aren't counted, since they are
+the person's, not the LLM's.
 
 The files are kept privately in the platform's storage. Each has a link of its own, with a long random token in it,
 which the chat shows, and which leads anybody who has it to the file through a fresh, short-lived link. Deleting the

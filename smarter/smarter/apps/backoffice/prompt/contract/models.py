@@ -216,6 +216,28 @@ class PromptChatApiToolCall(PromptChatApiModel):
     function: PromptChatApiFunctionCall
 
 
+class PromptChatApiAttachment(PromptChatApiModel):
+    """A file that the person attached to a message, as Smarter Chat shows it."""
+
+    token: str = Field(..., description="The file's token, by which the chat names it.")
+    name: Optional[str] = Field(default=None, description="The file's name, e.g. budget.xlsx.")
+    kind: Optional[Literal["image", "document"]] = Field(
+        default=None,
+        description="Whether the LLM sees the file as an image, or reads its text. Null until it is ready.",
+    )
+    status: Literal["processing", "ready", "failed"] = Field(
+        default="ready", description="Whether Smarter has prepared the file for the LLM."
+    )
+    error: Optional[str] = Field(default=None, description="Why the file can't be read, in words for the person.")
+    url: Optional[str] = Field(default=None, description="The link that shows the image, or downloads the document.")
+    size: Optional[int] = Field(default=None, description="The file's size, in bytes.")
+    width: Optional[int] = Field(default=None, description="An image's width, in pixels.")
+    height: Optional[int] = Field(default=None, description="An image's height, in pixels.")
+    number: Optional[int] = Field(
+        default=None, description="The file's number in the conversation, once it is sent, counting from 1."
+    )
+
+
 class PromptChatApiMessage(PromptChatApiModel):
     """
     A message, in the format of the OpenAI chat completion api.
@@ -238,12 +260,23 @@ class PromptChatApiMessage(PromptChatApiModel):
         default=None,
         description="The id that Smarter gave the LLM's message, which the feedback api takes. Other messages have none.",
     )
+    smarter_sent_at: Optional[str] = Field(
+        default=None,
+        description=(
+            "When the message was added to the conversation, in ISO 8601, which Smarter Chat displays. Messages that "
+            "were saved before Smarter kept it have none."
+        ),
+    )
     smarter_source: Optional[str] = Field(
         default=None,
         description=(
             "What wrote a smarter note, which Smarter Chat displays in a style of its own: interview, for the notes "
             "of the LLMClient's Interview. The platform's own notes have none."
         ),
+    )
+    smarter_attachments: Optional[list[PromptChatApiAttachment]] = Field(
+        default=None,
+        description="The files that the person attached to the message. The content is then only what they wrote.",
     )
 
 
@@ -364,6 +397,11 @@ class PromptChatApiLLMClientBase(PromptChatApiModel):
         default=None,
         description="Whether the chat shows a microphone, whose recordings the transcription api turns into text: "
         "the LLMClient's spec.config.media.transcription.",
+    )
+    app_attachments: Optional[bool] = Field(
+        default=None,
+        description="Whether the person can attach files, which the attachment api prepares for the LLM: the "
+        "LLMClient's spec.config.media.attachments.",
     )
     total_tools: Optional[int] = Field(
         default=None, description="The number of the LLMClient's extensions, plugins and MCPClients."
@@ -515,6 +553,11 @@ class PromptChatApiToolDecision(PromptChatApiModel):
     toolCallId: str = Field(..., description="The id of the tool call that waits: the confirmation's toolCallId.")
     decision: PromptChatApiToolDecisionValue = Field(
         ..., description="allow runs the call. deny tells the LLM that the user declined it."
+    )
+    always: bool = Field(
+        default=False,
+        description="With allow, whether the user agrees to this call for good. Only for a confirmation whose "
+        "canAlwaysAllow is true.",
     )
 
 
@@ -720,6 +763,11 @@ class PromptChatApiPromptRequest(PromptChatApiModel):
             "skips the question."
         ),
     )
+    smarter_attachments: Optional[list[str]] = Field(
+        default=None,
+        description="The tokens of the files that the last of the messages is sent with, once the attachment api says "
+        "that they are ready.",
+    )
 
 
 class PromptChatApiLLMClientRequest(PromptChatApiOrmModel):
@@ -911,6 +959,11 @@ class PromptChatApiToolConfirmation(PromptChatApiModel):
     expiresAt: Optional[datetime] = Field(
         default=None,
         description="When a request for an approver expires, which denies it. Null while it waits for the user.",
+    )
+    canAlwaysAllow: bool = Field(
+        default=False,
+        description="Whether the user may allow the call for good, with the decision's always, e.g. a command that App "
+        "Builder runs on their computer.",
     )
 
 
@@ -1508,6 +1561,36 @@ class PromptChatApiTranscriptionResponse(PromptChatApiEnvelope):
     data: PromptChatApiSmarterTranscript
 
 
+class PromptChatApiAttachmentRequest(PromptChatApiModel):
+    """
+    The attachment api's request body, once a file is uploaded: which files are ready, or which one to delete.
+
+    The upload itself is a form (``multipart/form-data``), whose ``file`` is the file.
+    """
+
+    session_key: Optional[str] = Field(
+        default=None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+    smarter_attachments: list[str] = Field(
+        default_factory=list, max_length=50, description="The tokens of the files that the chat asks about."
+    )
+    smarter_remove_attachment: Optional[str] = Field(
+        default=None, description="The token of a file to delete, which the person removed before they sent it."
+    )
+
+
+class PromptChatApiSmarterAttachments(PromptChatApiModel):
+    """The attachment api's data."""
+
+    smarter_attachments: list[PromptChatApiAttachment]
+
+
+class PromptChatApiAttachmentResponse(PromptChatApiEnvelope):
+    """The attachment api's response: the uploaded file, or the files that the chat asked about."""
+
+    data: PromptChatApiSmarterAttachments
+
+
 class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
     """
     The feedback api's response.
@@ -1560,6 +1643,8 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     PromptChatApiFeedbackResponse,
     PromptChatApiTranscriptionRequest,
     PromptChatApiTranscriptionResponse,
+    PromptChatApiAttachmentRequest,
+    PromptChatApiAttachmentResponse,
 )
 """The models whose JSON Schema is exported.
 
@@ -1570,6 +1655,10 @@ __all__ = [
     "CONTRACT_MODELS",
     "LEGACY_KEY_RENAMES",
     "legacy_key_names",
+    "PromptChatApiAttachment",
+    "PromptChatApiAttachmentRequest",
+    "PromptChatApiAttachmentResponse",
+    "PromptChatApiSmarterAttachments",
     "PromptChatApiEnvelope",
     "PromptChatApiChatbotV1",
     "PromptChatApiConfig",

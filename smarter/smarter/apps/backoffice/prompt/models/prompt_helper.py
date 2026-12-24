@@ -34,15 +34,15 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 # --------------------------------------------------------------------------------
 class PromptSerializer(serializers.ModelSerializer):
     """
-    Serializer for the Prompt model, with all of its fields but ``visitor``.
+    Serializer for the Prompt model, with all of its fields but ``visitor`` and ``is_permanent``.
 
     The prompt history and the journal name chat sessions, never the visitors whom they profile: see
-    :mod:`smarter.apps.backoffice.visitor.visitors`.
+    :mod:`smarter.apps.backoffice.visitor.visitors`. ``is_permanent`` only concerns the history's purge.
     """
 
     class Meta:
         model = Prompt
-        exclude = ["visitor"]
+        exclude = ["visitor", "is_permanent"]
 
 
 class PromptToolCallSerializer(serializers.ModelSerializer):

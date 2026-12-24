@@ -141,6 +141,208 @@
       "title": "PromptChatApiAnthropicRequest",
       "type": "object"
     },
+    "PromptChatApiAttachment": {
+      "additionalProperties": true,
+      "description": "A file that the person attached to a message, as Smarter Chat shows it.",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the file can't be read, in words for the person.",
+          "title": "Error"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An image's height, in pixels.",
+          "title": "Height"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "image",
+                "document"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the LLM sees the file as an image, or reads its text. Null until it is ready.",
+          "title": "Kind"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The file's name, e.g. budget.xlsx.",
+          "title": "Name"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The file's number in the conversation, once it is sent, counting from 1.",
+          "title": "Number"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The file's size, in bytes.",
+          "title": "Size"
+        },
+        "status": {
+          "default": "ready",
+          "description": "Whether Smarter has prepared the file for the LLM.",
+          "enum": [
+            "processing",
+            "ready",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "token": {
+          "description": "The file's token, by which the chat names it.",
+          "title": "Token",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The link that shows the image, or downloads the document.",
+          "title": "Url"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An image's width, in pixels.",
+          "title": "Width"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "title": "PromptChatApiAttachment",
+      "type": "object"
+    },
+    "PromptChatApiAttachmentRequest": {
+      "additionalProperties": true,
+      "description": "The attachment api's request body, once a file is uploaded: which files are ready, or which one to delete.\n\nThe upload itself is a form (``multipart/form-data``), whose ``file`` is the file.",
+      "properties": {
+        "session_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The chat session's key, unless the session_key query parameter has it.",
+          "title": "Session Key"
+        },
+        "smarter_attachments": {
+          "description": "The tokens of the files that the chat asks about.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Smarter Attachments",
+          "type": "array"
+        },
+        "smarter_remove_attachment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The token of a file to delete, which the person removed before they sent it.",
+          "title": "Smarter Remove Attachment"
+        }
+      },
+      "title": "PromptChatApiAttachmentRequest",
+      "type": "object"
+    },
+    "PromptChatApiAttachmentResponse": {
+      "additionalProperties": true,
+      "description": "The attachment api's response: the uploaded file, or the files that the chat asked about.",
+      "properties": {
+        "api": {
+          "description": "The api version, e.g. \"smarter.sh/v1\".",
+          "title": "Api",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PromptChatApiSmarterAttachments"
+        },
+        "metadata": {
+          "$ref": "#/$defs/PromptChatApiJournalMetadata",
+          "description": "The journal's command and thing."
+        }
+      },
+      "required": [
+        "api",
+        "data"
+      ],
+      "title": "PromptChatApiAttachmentResponse",
+      "type": "object"
+    },
     "PromptChatApiAudioPart": {
       "additionalProperties": true,
       "description": "A message's audio part.",
@@ -275,6 +477,19 @@
           ],
           "default": null,
           "title": "App Assistant"
+        },
+        "app_attachments": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the person can attach files, which the attachment api prepares for the LLM: the LLMClient's spec.config.media.attachments.",
+          "title": "App Attachments"
         },
         "app_example_prompts": {
           "anyOf": [
@@ -1934,6 +2149,19 @@
           "default": null,
           "title": "App Assistant"
         },
+        "app_attachments": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the person can attach files, which the attachment api prepares for the LLM: the LLMClient's spec.config.media.attachments.",
+          "title": "App Attachments"
+        },
         "app_example_prompts": {
           "anyOf": [
             {
@@ -2742,6 +2970,22 @@
           "title": "Role",
           "type": "string"
         },
+        "smarter_attachments": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PromptChatApiAttachment"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The files that the person attached to the message. The content is then only what they wrote.",
+          "title": "Smarter Attachments"
+        },
         "smarter_message_id": {
           "anyOf": [
             {
@@ -2754,6 +2998,19 @@
           "default": null,
           "description": "The id that Smarter gave the LLM's message, which the feedback api takes. Other messages have none.",
           "title": "Smarter Message Id"
+        },
+        "smarter_sent_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the message was added to the conversation, in ISO 8601, which Smarter Chat displays. Messages that were saved before Smarter kept it have none.",
+          "title": "Smarter Sent At"
         },
         "smarter_source": {
           "anyOf": [
@@ -3322,6 +3579,22 @@
           "default": null,
           "title": "Session Key"
         },
+        "smarter_attachments": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tokens of the files that the last of the messages is sent with, once the attachment api says that they are ready.",
+          "title": "Smarter Attachments"
+        },
         "smarter_content_choice_answer": {
           "anyOf": [
             {
@@ -3829,6 +4102,24 @@
       "title": "PromptChatApiRefusalPart",
       "type": "object"
     },
+    "PromptChatApiSmarterAttachments": {
+      "additionalProperties": true,
+      "description": "The attachment api's data.",
+      "properties": {
+        "smarter_attachments": {
+          "items": {
+            "$ref": "#/$defs/PromptChatApiAttachment"
+          },
+          "title": "Smarter Attachments",
+          "type": "array"
+        }
+      },
+      "required": [
+        "smarter_attachments"
+      ],
+      "title": "PromptChatApiSmarterAttachments",
+      "type": "object"
+    },
     "PromptChatApiSmarterCompletionV1": {
       "additionalProperties": true,
       "deprecated": true,
@@ -4317,6 +4608,12 @@
           "default": null,
           "description": "The arguments that the LLM called it with."
         },
+        "canAlwaysAllow": {
+          "default": false,
+          "description": "Whether the user may allow the call for good, with the decision's always, e.g. a command that App Builder runs on their computer.",
+          "title": "Canalwaysallow",
+          "type": "boolean"
+        },
         "expiresAt": {
           "anyOf": [
             {
@@ -4369,6 +4666,12 @@
       "additionalProperties": true,
       "description": "The user's answer to the tool call that a prompt paused for, sent with the session's next prompt.\n\nThe call is :attr:`PromptChatApiPromptResult.confirmation`'s. Whoever can send the session's\nnext prompt may answer it.",
       "properties": {
+        "always": {
+          "default": false,
+          "description": "With allow, whether the user agrees to this call for good. Only for a confirmation whose canAlwaysAllow is true.",
+          "title": "Always",
+          "type": "boolean"
+        },
         "decision": {
           "description": "allow runs the call. deny tells the LLM that the user declined it.",
           "enum": [

@@ -320,6 +320,7 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
         secrets=links.get("secrets"),
         interviews=links.get("interviews"),
         catalogs=links.get("catalogs"),
+        app_builder=links.get("app_builder"),
         example_manifests=links["example_manifests"],
         openapi=links["openapi"],
         json_schemas=links["json_schemas"],

@@ -1,0 +1,794 @@
+{
+  "$defs": {
+    "AppApplyItem": {
+      "additionalProperties": false,
+      "description": "What became of applying one manifest.",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "description": "Why it was skipped or failed, or empty.",
+          "title": "Message",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "skipped",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "url": {
+          "description": "Where the person tries an LLMClient, in the workbench, or empty.",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "name",
+        "status",
+        "message",
+        "url"
+      ],
+      "title": "AppApplyItem",
+      "type": "object"
+    },
+    "AppApplyRequest": {
+      "additionalProperties": false,
+      "description": "The body of a request to apply some of the app's manifests.",
+      "properties": {
+        "manifests": {
+          "description": "The paths of the manifests that the person agreed to apply, in any order.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Manifests",
+          "type": "array"
+        }
+      },
+      "required": [
+        "manifests"
+      ],
+      "title": "AppApplyRequest",
+      "type": "object"
+    },
+    "AppApplyResult": {
+      "additionalProperties": false,
+      "description": "The answer to a request to apply manifests.",
+      "properties": {
+        "results": {
+          "description": "In the order in which they were applied.",
+          "items": {
+            "$ref": "#/$defs/AppApplyItem"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "title": "AppApplyResult",
+      "type": "object"
+    },
+    "AppChat": {
+      "additionalProperties": false,
+      "description": "What the page's Smarter Chat needs to continue the project's conversation.",
+      "properties": {
+        "apiUrl": {
+          "description": "The path of the chat api of App Builder's LLMClient.",
+          "title": "Apiurl",
+          "type": "string"
+        },
+        "llm": {
+          "$ref": "#/$defs/AppLlm"
+        },
+        "sessionKey": {
+          "description": "The key of the project's own chat session.",
+          "title": "Sessionkey",
+          "type": "string"
+        }
+      },
+      "required": [
+        "apiUrl",
+        "sessionKey",
+        "llm"
+      ],
+      "title": "AppChat",
+      "type": "object"
+    },
+    "AppFileContent": {
+      "additionalProperties": false,
+      "description": "One of the app's files, with its text.",
+      "properties": {
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "title": "AppFileContent",
+      "type": "object"
+    },
+    "AppFileItem": {
+      "additionalProperties": false,
+      "description": "A file of the app's repository, as the page's file tree lists it.",
+      "properties": {
+        "path": {
+          "description": "Its path in the app's repository, e.g. docs/Design.md.",
+          "title": "Path",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "enum": [
+                "new",
+                "modified",
+                "applied",
+                "deleted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How a manifest compares with the platform: see AppManifestItem. Null for any other file.",
+          "title": "State"
+        }
+      },
+      "required": [
+        "path",
+        "state"
+      ],
+      "title": "AppFileItem",
+      "type": "object"
+    },
+    "AppFileRequest": {
+      "additionalProperties": false,
+      "description": "The body of a request to read one of the app's files.",
+      "properties": {
+        "path": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "AppFileRequest",
+      "type": "object"
+    },
+    "AppFolder": {
+      "additionalProperties": false,
+      "description": "The person's folder, on their own computer.",
+      "properties": {
+        "ahead": {
+          "description": "How many commits aren't pushed.",
+          "title": "Ahead",
+          "type": "integer"
+        },
+        "behind": {
+          "description": "How many commits of the remote repository's aren't pulled.",
+          "title": "Behind",
+          "type": "integer"
+        },
+        "branch": {
+          "title": "Branch",
+          "type": "string"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/AppGitChange"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "checkCommand": {
+          "description": "The command that says whose API key was saved.",
+          "title": "Checkcommand",
+          "type": "string"
+        },
+        "computer": {
+          "title": "Computer",
+          "type": "string"
+        },
+        "configureCommand": {
+          "description": "The command that saves an API key on the computer, with YOUR_API_KEY for the key.",
+          "title": "Configurecommand",
+          "type": "string"
+        },
+        "conflicts": {
+          "description": "The files that changed both there and here.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Conflicts",
+          "type": "array"
+        },
+        "connectCommand": {
+          "description": "The command that connects a folder.",
+          "title": "Connectcommand",
+          "type": "string"
+        },
+        "hasCommits": {
+          "title": "Hascommits",
+          "type": "boolean"
+        },
+        "hasRemote": {
+          "title": "Hasremote",
+          "type": "boolean"
+        },
+        "isConnected": {
+          "description": "Whether smarter app connect runs there now.",
+          "title": "Isconnected",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The folder's name, or that of the last one, or empty if there never was one.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "isConnected",
+        "name",
+        "computer",
+        "connectCommand",
+        "configureCommand",
+        "checkCommand",
+        "branch",
+        "hasRemote",
+        "hasCommits",
+        "ahead",
+        "behind",
+        "changes",
+        "conflicts"
+      ],
+      "title": "AppFolder",
+      "type": "object"
+    },
+    "AppGitChange": {
+      "additionalProperties": false,
+      "description": "A file of the folder that differs from the last commit.",
+      "properties": {
+        "code": {
+          "description": "git's own letters for it, e.g. M, A, D or ??.",
+          "title": "Code",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "code"
+      ],
+      "title": "AppGitChange",
+      "type": "object"
+    },
+    "AppGitRequest": {
+      "additionalProperties": false,
+      "description": "The body of a request to run git in the person's folder.",
+      "properties": {
+        "command": {
+          "enum": [
+            "commit",
+            "push",
+            "pull"
+          ],
+          "title": "Command",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "description": "What the commit is about.",
+          "maxLength": 1000,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "message"
+      ],
+      "title": "AppGitRequest",
+      "type": "object"
+    },
+    "AppGitResult": {
+      "additionalProperties": false,
+      "description": "What became of it.",
+      "properties": {
+        "message": {
+          "description": "Why it didn't succeed, or empty.",
+          "title": "Message",
+          "type": "string"
+        },
+        "output": {
+          "description": "What git printed.",
+          "title": "Output",
+          "type": "string"
+        },
+        "succeeded": {
+          "title": "Succeeded",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "succeeded",
+        "message",
+        "output"
+      ],
+      "title": "AppGitResult",
+      "type": "object"
+    },
+    "AppLlm": {
+      "additionalProperties": false,
+      "description": "Which LLM answers in App Builder's chat, and who may choose another: it is the same one for everybody.",
+      "properties": {
+        "contactEmail": {
+          "title": "Contactemail",
+          "type": "string"
+        },
+        "contactName": {
+          "description": "The platform's technical point of contact.",
+          "title": "Contactname",
+          "type": "string"
+        },
+        "contactUrl": {
+          "description": "The platform's contact page, or empty.",
+          "title": "Contacturl",
+          "type": "string"
+        },
+        "manifestUrl": {
+          "description": "The page on which the person may change it, or empty for a person who may not.",
+          "title": "Manifesturl",
+          "type": "string"
+        },
+        "model": {
+          "description": "The Provider's model.",
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "description": "The Provider's name, e.g. openai.",
+          "title": "Provider",
+          "type": "string"
+        },
+        "providerOwner": {
+          "description": "The username of the Provider's owner, or empty if the person has no active Provider of this name.",
+          "title": "Providerowner",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "providerOwner",
+        "model",
+        "manifestUrl",
+        "contactName",
+        "contactEmail",
+        "contactUrl"
+      ],
+      "title": "AppLlm",
+      "type": "object"
+    },
+    "AppManifestItem": {
+      "additionalProperties": false,
+      "description": "A manifest of the app, compared with the platform.",
+      "properties": {
+        "content": {
+          "description": "The manifest, as YAML, or empty for one that was deleted.",
+          "title": "Content",
+          "type": "string"
+        },
+        "error": {
+          "description": "Why the last attempt to apply it failed, or empty.",
+          "title": "Error",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "The resource's name.",
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "description": "Its path in the app's repository.",
+          "title": "Path",
+          "type": "string"
+        },
+        "state": {
+          "description": "new: never applied. modified: changed since it was applied. applied: as it was applied. deleted: gone from the app, while its resource is still on the platform.",
+          "enum": [
+            "new",
+            "modified",
+            "applied",
+            "deleted"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "name",
+        "content",
+        "state",
+        "error"
+      ],
+      "title": "AppManifestItem",
+      "type": "object"
+    },
+    "AppProjectDeleted": {
+      "additionalProperties": false,
+      "description": "The answer to a request to delete a project.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AppProjectDeleted",
+      "type": "object"
+    },
+    "AppProjectDetail": {
+      "additionalProperties": false,
+      "description": "A project, with its conversation and everything that App Builder wrote.",
+      "properties": {
+        "chat": {
+          "$ref": "#/$defs/AppChat"
+        },
+        "design": {
+          "description": "The design document, as markdown, or empty until App Builder writes it.",
+          "title": "Design",
+          "type": "string"
+        },
+        "designPath": {
+          "description": "The design document's path in the app's repository.",
+          "title": "Designpath",
+          "type": "string"
+        },
+        "explainsGit": {
+          "description": "Whether the page explains git and GitHub: the person hasn't made another app lately.",
+          "title": "Explainsgit",
+          "type": "boolean"
+        },
+        "files": {
+          "description": "Every file of the app's repository, by path.",
+          "items": {
+            "$ref": "#/$defs/AppFileItem"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "folder": {
+          "$ref": "#/$defs/AppFolder"
+        },
+        "manifests": {
+          "description": "The app's manifests, by path.",
+          "items": {
+            "$ref": "#/$defs/AppManifestItem"
+          },
+          "title": "Manifests",
+          "type": "array"
+        },
+        "project": {
+          "$ref": "#/$defs/AppProjectItem"
+        },
+        "records": {
+          "description": "The active requirements, decisions and notes, oldest first.",
+          "items": {
+            "$ref": "#/$defs/AppRecordItem"
+          },
+          "title": "Records",
+          "type": "array"
+        },
+        "secrets": {
+          "description": "The Secrets that the app needs, oldest first.",
+          "items": {
+            "$ref": "#/$defs/AppSecretItem"
+          },
+          "title": "Secrets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "project",
+        "chat",
+        "designPath",
+        "design",
+        "records",
+        "files",
+        "manifests",
+        "secrets",
+        "folder",
+        "explainsGit"
+      ],
+      "title": "AppProjectDetail",
+      "type": "object"
+    },
+    "AppProjectItem": {
+      "additionalProperties": false,
+      "description": "A project, as the page lists it.",
+      "properties": {
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "description": {
+          "description": "What the app does, or empty until App Builder has learned it.",
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "description": "The project's hashed id, by which the api and the page's url name it.",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "updatedAt": {
+          "description": "When App Builder last changed something in the project.",
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "workedOnAt": {
+          "description": "When the person last worked on it: the conversation's last message, or a later change.",
+          "format": "date-time",
+          "title": "Workedonat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "createdAt",
+        "updatedAt",
+        "workedOnAt"
+      ],
+      "title": "AppProjectItem",
+      "type": "object"
+    },
+    "AppProjectNameRequest": {
+      "additionalProperties": false,
+      "description": "The body of a request to create or rename a project.",
+      "properties": {
+        "name": {
+          "default": "",
+          "description": "The app's name.",
+          "maxLength": 100,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "AppProjectNameRequest",
+      "type": "object"
+    },
+    "AppProjectPage": {
+      "additionalProperties": false,
+      "description": "The signed-in user's projects, the one that they worked on last first.",
+      "properties": {
+        "objects": {
+          "items": {
+            "$ref": "#/$defs/AppProjectRow"
+          },
+          "title": "Objects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "objects"
+      ],
+      "title": "AppProjectPage",
+      "type": "object"
+    },
+    "AppProjectRow": {
+      "additionalProperties": false,
+      "description": "A project, as a row of the list of the user's apps.",
+      "properties": {
+        "appliedManifests": {
+          "description": "How many of them are on the platform as they are now.",
+          "title": "Appliedmanifests",
+          "type": "integer"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "description": {
+          "description": "What the app does, or empty until App Builder has learned it.",
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "description": "The project's hashed id, by which the api and the page's url name it.",
+          "title": "Id",
+          "type": "string"
+        },
+        "manifests": {
+          "description": "How many manifests the app has.",
+          "title": "Manifests",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "description": "designing: no manifests yet. new: none was ever applied. modified: something changed since the app was applied. applied: the platform has the app as it is now.",
+          "enum": [
+            "designing",
+            "new",
+            "modified",
+            "applied"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "updatedAt": {
+          "description": "When App Builder last changed something in the project.",
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "workedOnAt": {
+          "description": "When the person last worked on it: the conversation's last message, or a later change.",
+          "format": "date-time",
+          "title": "Workedonat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "createdAt",
+        "updatedAt",
+        "workedOnAt",
+        "manifests",
+        "appliedManifests",
+        "status"
+      ],
+      "title": "AppProjectRow",
+      "type": "object"
+    },
+    "AppRecordItem": {
+      "additionalProperties": false,
+      "description": "An active requirement of the app, decision about it, or note of App Builder's.",
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "requirement",
+            "decision",
+            "note"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why, or empty.",
+          "title": "Reason",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "text",
+        "reason"
+      ],
+      "title": "AppRecordItem",
+      "type": "object"
+    },
+    "AppSecretItem": {
+      "additionalProperties": false,
+      "description": "A Secret that the app needs.\n\nIts value is never sent to the page.",
+      "properties": {
+        "description": {
+          "description": "What it is for, and where the person finds it.",
+          "title": "Description",
+          "type": "string"
+        },
+        "isSaved": {
+          "description": "Whether the person has a Secret of this name.",
+          "title": "Issaved",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "isSaved"
+      ],
+      "title": "AppSecretItem",
+      "type": "object"
+    },
+    "AppSecretRequest": {
+      "additionalProperties": false,
+      "description": "The body of a request to save a Secret's value.",
+      "properties": {
+        "name": {
+          "maxLength": 50,
+          "title": "Name",
+          "type": "string"
+        },
+        "secret": {
+          "description": "The value, which is saved encrypted.",
+          "format": "password",
+          "maxLength": 10000,
+          "minLength": 1,
+          "title": "Secret",
+          "type": "string",
+          "writeOnly": true
+        }
+      },
+      "required": [
+        "name",
+        "secret"
+      ],
+      "title": "AppSecretRequest",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/app-builder.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of the web console's App Builder page. Generated from smarter.apps.frontoffice.appbuilder.api.web.contract; do not edit.",
+  "title": "Smarter App Builder api contract"
+}

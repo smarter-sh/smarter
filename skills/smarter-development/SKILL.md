@@ -55,7 +55,7 @@ The apps are in three groups, each a folder of `smarter/smarter/apps/`:
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `core`        | What every other app depends on, and the platform's own resources                                                       | account, annotation, customdomain, docs, drf, infrastructure, journal, platform, secret                                                                  |
 | `backoffice`  | The machinery behind an LLMClient (its tools, data, models, prompts, hosting), and the api and dashboard over all of it | api, connection, dashboard, guardrail, llmhost, llmtool, mcpclient, mcpserver, orchestrator, prompt, provider, proxy, vectorsearch, vectorstore, visitor |
-| `frontoffice` | The LLMClients that people use, and what they do with them; and `platform_admin`, which sets up the whole platform      | catalog, doodle, interview, llmclient, platform_admin                                                                                                    |
+| `frontoffice` | The LLMClients that people use, and what they do with them; and `platform_admin`, which sets up the whole platform      | appbuilder, catalog, doodle, interview, llmclient, platform_admin                                                                                        |
 
 A new app goes in the group it belongs to. Its label stays its own name (`llmclient`), so moving an app between groups
 changes no table or migration, and its Celery tasks keep the names they were given (see `TASK_NAME_PREFIX`).
@@ -140,6 +140,10 @@ command or click that fixes it.
 ## Pattern-first workflow
 
 Smarter is large and highly consistent. Almost every change has a precedent.
+
+Before you design anything, look for the SAM kind that already does it, in the catalogue of kinds by purpose:
+`../smarter-cookiecutter/{{cookiecutter.repository_name}}/skills/smarter-app-kinds/SKILL.md`. Every credential is a SAM
+Secret, never a table or a setting of its own.
 
 1. Identify what kind of change it is (new SAM resource, list page, Celery task,
    management command, doc page, test module, ...).

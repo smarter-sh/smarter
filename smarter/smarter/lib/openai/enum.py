@@ -115,6 +115,8 @@ class OpenAIMessageKeys:
     """Whether the current prompt added the message to the thread."""
     SMARTER_MESSAGE_ID_KEY: Final = "smarter_message_id"
     """The id of an assistant message, which a person's like or dislike of it names."""
+    SMARTER_SENT_AT_KEY: Final = "smarter_sent_at"
+    """When the message was added to the thread, in ISO 8601, which Smarter Chat displays."""
     SMARTER_USAGE_KEY: Final = "smarter_usage"
     """The token counts of the model call that wrote an assistant message that calls tools, with which a tool call.
 
@@ -133,6 +135,12 @@ class OpenAIMessageKeys:
 
     It says what the requests send in place of the older messages of a long conversation. See
     :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+    """
+
+    SMARTER_ATTACHMENTS_KEY: Final = "smarter_attachments"
+    """The files that a person attached to their message, which Smarter Chat displays.
+
+    The message's content holds what the LLM reads of them. See :mod:`smarter.apps.backoffice.llmtool.attachments`.
     """
 
     all_openai_roles: Final = frozenset(get_args(ChatCompletionRole))

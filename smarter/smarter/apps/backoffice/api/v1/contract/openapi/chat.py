@@ -19,6 +19,8 @@ from smarter.apps.backoffice.prompt.contract.const import (
     CONTENT_CHOICES_CAPABILITY,
 )
 from smarter.apps.backoffice.prompt.contract.models import (
+    PromptChatApiAttachmentRequest,
+    PromptChatApiAttachmentResponse,
     PromptChatApiConfigRequest,
     PromptChatApiConfigResponse,
     PromptChatApiErrorResponse,
@@ -235,11 +237,44 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
             ),
         },
     )
+    attachments = OpenApiOperation(
+        operationId=family.operation_id("attachments"),
+        summary="Attach a file to the next message",
+        description="Upload a file, which a worker prepares for the LLM: it shrinks an image, extracts a document's "
+        "text, and transcribes a recording. The file is a form's file field, at most 50 MB, or 25 MB for a recording. Then ask, with a JSON "
+        "body, which files are ready, and send them with the prompt api's smarter_attachments. The session must be "
+        f"one of the chat's. A {family.resource} without spec.config.media.attachments answers with a 403.",
+        tags=[TAG_CHAT],
+        parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, END_USER_TOKEN_PARAMETER],
+        requestBody=OpenApiRequestBody(
+            required=True,
+            content={
+                "multipart/form-data": OpenApiMediaType(
+                    schema_={
+                        "type": "object",
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                        "required": ["file"],
+                    }
+                ),
+                "application/json": OpenApiMediaType(schema_=ref(PromptChatApiAttachmentRequest.__name__)),
+            },
+        ),
+        responses={
+            "200": json_response(
+                "The uploaded file, or the files that were asked about.", PromptChatApiAttachmentResponse.__name__
+            ),
+            "default": json_response(
+                "An error, e.g. 400 for a file that is too large, or 404 for a chat session that is somebody else's.",
+                PromptChatApiErrorResponse.__name__,
+            ),
+        },
+    )
     return {
         family.path("{id}/config/"): OpenApiPathItem(post=config),
         family.path("{id}/prompt/"): OpenApiPathItem(post=prompt),
         family.path("{id}/feedback/"): OpenApiPathItem(post=feedback),
         family.path("{id}/transcription/"): OpenApiPathItem(post=transcription),
+        family.path("{id}/attachments/"): OpenApiPathItem(post=attachments),
     }
 
 

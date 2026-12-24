@@ -54,6 +54,7 @@ its OpenAPI contract, the CLI, the SDKs, Smarter Chat, and the website integrati
    smarter-framework/apis-and-sdks
    smarter-framework/smarter-sdks
    smarter-framework/smarter-chat
+   smarter-framework/smarter-app-builder
    smarter-framework/smarter-integrations
 
 

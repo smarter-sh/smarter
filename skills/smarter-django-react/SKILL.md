@@ -176,6 +176,7 @@ their TypeScript, and smarter-sh/automation's weekly API Contract Sync proposes 
 | A deployed LLMClient's page | `llmclient/views/llmclient-deployment.schema.json`            | `make llmclient-deployment-contract`   |
 | The Architecture tab        | `prompt/views/detailviews/llmclient-architecture.schema.json` | `make llmclient-architecture-contract` |
 | The diagrams of a resource  | `dashboard/diagrams/resource-diagrams.schema.json`            | `make resource-diagrams-contract`      |
+| App Builder's page          | `appbuilder/api/web/app-builder.schema.json`                  | `make app-builder-contract`            |
 
 Add a field as optional unless every console release in use sends or reads it: the console that a
 deployment runs is the pinned release, not the newest.

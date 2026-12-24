@@ -46,7 +46,7 @@ class WeatherToolkit:
     def resource_name(self, function_name: str) -> Optional[str]:
         return self.resource
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         if function_name.endswith("_alert"):
             return ToolWait.APPROVER
         return ToolWait.NONE

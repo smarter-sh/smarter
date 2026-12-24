@@ -1,5 +1,8 @@
 """
-The link to an image or a recording that the LLM made: ``/chat-media/<token>.<extension>``.
+The link to a file of a chat session: ``/chat-media/<token>.<extension>``.
+
+The file is an image or a recording that the LLM made, or a file that the person attached
+(:mod:`smarter.apps.backoffice.llmtool.attachments`).
 
 A media tool (:mod:`smarter.apps.backoffice.llmtool.media`) saves each file privately in the platform's storage, and
 gives the LLM this link to it, which the LLM writes into its reply. Opening the link redirects the browser to a url
@@ -51,11 +54,12 @@ class PromptMediaView(View):
         :raises Http404: If the link names no file.
         """
         media = PromptMedia.objects.filter(token=token, extension=extension).first()
-        if media is None:
+        if media is None or not media.object_key:
             raise Http404("This file is no longer available.")
         try:
-            # without a file name, the browser shows the image or plays the recording, rather than saving it.
-            url = infrastructure.storage.presigned_url(media.object_key, URL_SECONDS)
+            # with a file name, the browser saves the file. Without one, it shows the image or plays the recording.
+            filename = media.name if media.kind == PromptMedia.Kinds.DOCUMENT else None
+            url = infrastructure.storage.presigned_url(media.object_key, URL_SECONDS, filename)
         except (StorageServiceError, InfrastructureNotReadyError) as e:
             logger.warning("could not open media file %s: %s", media.pk, e)
             return HttpResponse(UNAVAILABLE, status=502, content_type="text/plain")

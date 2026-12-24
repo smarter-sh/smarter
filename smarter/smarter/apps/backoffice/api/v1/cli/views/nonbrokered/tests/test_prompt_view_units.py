@@ -56,7 +56,7 @@ class TestPromptViewUnits(SmarterTestBase):
 
     def test_confirmation(self):
         """An answer to a tool call that waits is passed on to the chat api, and needs no prompt."""
-        decision = {"toolCallId": "call_1", "decision": "deny"}
+        decision = {"toolCallId": "call_1", "decision": "deny", "always": False}
         view = self.view(data={"confirmation": decision})
         self.assertEqual(view.prompt, "")
         body = view.chat_request_body_factory()

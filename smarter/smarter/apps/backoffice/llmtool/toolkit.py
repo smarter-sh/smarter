@@ -118,11 +118,12 @@ class Toolkit(Protocol):
         """
         ...
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a call of one of this toolkit's functions before it runs.
 
         :param function_name: The function's name, as the LLM called it.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: Nobody, the person in the chat, or an approver.
         """
         ...
@@ -175,6 +176,32 @@ class WithdrawsTools(Protocol):
 
         :param messages: The prompt's thread.
         :returns: The function names that were withdrawn now, whose tools are no longer offered.
+        """
+        ...
+
+
+@runtime_checkable
+class RemembersConsent(Protocol):
+    """
+    What a toolkit adds to :class:`Toolkit`, if the person may agree for good to calls that wait for them.
+
+    The toolkit keeps the agreement itself, e.g. App Builder in the rules on the person's own computer.
+    """
+
+    def can_always_allow(self, function_name: str) -> bool:
+        """
+        Return whether the person may agree to calls of a function for good.
+
+        :param function_name: The function's name, as the LLM called it.
+        :returns: True if the chat offers it.
+        """
+        ...
+
+    def allow_always(self, function_name: str) -> None:
+        """
+        Remember that the person agreed for good to the call that is answered next.
+
+        :param function_name: The function's name, as the LLM called it.
         """
         ...
 
@@ -245,4 +272,12 @@ class ToolkitHost(Protocol):
         ...
 
 
-__all__ = ["SignedInOnlyTools", "ToolCallAnswer", "ToolWait", "Toolkit", "ToolkitHost", "WithdrawsTools"]
+__all__ = [
+    "RemembersConsent",
+    "SignedInOnlyTools",
+    "ToolCallAnswer",
+    "ToolWait",
+    "Toolkit",
+    "ToolkitHost",
+    "WithdrawsTools",
+]

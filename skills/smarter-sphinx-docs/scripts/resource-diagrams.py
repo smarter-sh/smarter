@@ -287,7 +287,7 @@ ABILITIES = [
     ("Build and manage", "their own resources", ["Yes", "Yes", "Yes", "Yes"]),
     ("Use resources", "that are shared with them", ["Yes", "Yes", "Yes", "Yes"]),
     ("Manage other people’s", "resources", [NO, "Their account", "Their accounts", "Everywhere"]),
-    ("Create API keys", "for the Smarter API", [NO, "Their account", "Their accounts", "Everywhere"]),
+    ("Create API keys", "for the Smarter API", ["Their own", "Their account", "Their accounts", "Everywhere"]),
     ("Add and change users", "in the web console", [NO, NO, "Their accounts", "Anyone"]),
     ("Change accounts", "and add new ones", [NO, NO, "Under their own", "Any account"]),
     ("Open Django admin", "", [NO, NO, "Yes", "Yes"]),

@@ -113,7 +113,7 @@ class TestReceivers(TestCase):
     def test_tool_calls_from_the_tool_call_loop(self):
         requested = self.received(lambda: llm_tool_requested.send(sender=process_tool_call, tool_call=TOOL_CALL))
         responded = self.received(
-            lambda: llm_tool_responded.send(sender=process_tool_call, tool_call=TOOL_CALL, tool_response={})
+            lambda: llm_tool_responded.send(sender=process_tool_call, tool_call=TOOL_CALL, tool_response="It is sunny.")
         )
         self.assertEqual(
             requested,
@@ -128,6 +128,7 @@ class TestReceivers(TestCase):
             ],
         )
         self.assertEqual(responded[0]["message"], "Tool get_current_weather responded")
+        self.assertEqual(responded[0]["result"], "It is sunny.")
 
     def test_tool_calls_are_described_by_their_tool_name(self):
         """A plugin's symbolic function name is replaced by the tool name that the provider sends."""
@@ -159,6 +160,12 @@ class TestReceivers(TestCase):
         tool_call = {"function": {"name": "f", "arguments": {"text": "x" * 1000}}}
         received = self.received(lambda: llm_tool_requested.send(sender=process_tool_call, tool_call=tool_call))
         self.assertEqual(len(received[0]["arguments"]), progress_receivers.MAX_ARGUMENTS_LENGTH + 3)
+
+    def test_long_tool_results_are_truncated(self):
+        received = self.received(
+            lambda: llm_tool_responded.send(sender=process_tool_call, tool_call=TOOL_CALL, tool_response="x" * 5000)
+        )
+        self.assertEqual(len(received[0]["result"]), progress_receivers.MAX_RESULT_LENGTH + 3)
 
     def test_a_malformed_tool_call_has_no_name(self):
         received = self.received(lambda: llm_tool_requested.send(sender=process_tool_call, tool_call=None))

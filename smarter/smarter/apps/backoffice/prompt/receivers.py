@@ -119,8 +119,16 @@ def handle_prompt_media_deleted(sender, instance: PromptMedia, **kwargs):
     """
     # imported here, because the queue imports the tasks, which import the models that import this module's app.
     # pylint: disable=import-outside-toplevel
+    from smarter.apps.backoffice.llmtool.attachments.view import stored_data_url
+
     from .tasks.queue import queue_delete_prompt_media_object
 
+    if not instance.object_key:
+        # an attached file that could not be read has no object.
+        return
+    if instance.is_attachment and instance.kind == PromptMedia.Kinds.IMAGE:
+        # the copy in Redis, which the LLM's requests are sent.
+        stored_data_url.invalidate(instance.pk)
     queue_delete_prompt_media_object(instance.object_key)
 
 

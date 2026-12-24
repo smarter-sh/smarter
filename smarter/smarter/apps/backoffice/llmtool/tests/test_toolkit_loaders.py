@@ -8,6 +8,7 @@ from django.utils.module_loading import import_string
 
 from smarter.apps.backoffice.llmtool.actions.toolkit import ActionToolkit
 from smarter.apps.backoffice.llmtool.agents.toolkit import AgentToolkit
+from smarter.apps.backoffice.llmtool.attachments.toolkit import AttachmentToolkit
 from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.backoffice.llmtool.media.toolkit import MediaToolkit
 from smarter.apps.backoffice.llmtool.plugin.toolkit import PluginToolkit
@@ -22,12 +23,15 @@ from smarter.apps.backoffice.llmtool.toolkit_loaders import (
 from smarter.apps.backoffice.mcpclient.toolkit import MCPToolkit
 from smarter.apps.backoffice.vectorsearch.toolkit import VectorsearchToolkit
 from smarter.apps.backoffice.visitor.memories.toolkit import MemoryToolkit
+from smarter.apps.frontoffice.appbuilder.assistant.toolkit import AppBuilderToolkit
 from smarter.apps.frontoffice.interview.llm.cart import CartToolkit
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 TOOLKIT_CLASSES: tuple[type[Toolkit], ...] = (
     ActionToolkit,
     AgentToolkit,
+    AttachmentToolkit,
+    AppBuilderToolkit,
     CartToolkit,
     ExtensionToolkit,
     MCPToolkit,

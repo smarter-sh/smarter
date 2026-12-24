@@ -61,6 +61,8 @@ from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.apps.core.platform.sam.apps import SamAppUrls, sam_app_urlpatterns
 from smarter.apps.core.secret.api.web import urls as secret_web_urls
 from smarter.apps.core.secret.const import namespace as secret_namespace
+from smarter.apps.frontoffice.appbuilder.api.web import urls as appbuilder_web_urls
+from smarter.apps.frontoffice.appbuilder.const import namespace as appbuilder_namespace
 from smarter.apps.frontoffice.catalog.api.web import urls as catalog_web_urls
 from smarter.apps.frontoffice.catalog.const import namespace as catalog_namespace
 from smarter.apps.frontoffice.interview.api.web import urls as interview_web_urls
@@ -154,3 +156,7 @@ Each app's endpoints are mounted only if its ``smarter_settings.enable_<app>`` f
 """
 
 urlpatterns += sam_app_urlpatterns(smarter_settings, SAM_APP_WEB_API_URLS, "web console API")
+
+# App Builder has no SAM kind, so its flag isn't one of the SAM apps'.
+if smarter_settings.app_appbuilder_enable:
+    urlpatterns += [path(f"{appbuilder_namespace}/", include(appbuilder_web_urls, namespace=appbuilder_namespace))]

@@ -621,16 +621,24 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         """
         Refuse an api key of a user whose key this broker's user may not manage.
 
-        :attr:`administers_account` lets this broker's user manage api keys in their account. A superuser may
-        manage anyone's. Anyone else, e.g. a department's account admin, only those of the account's own users,
-        and never of a user whose role is higher than theirs: a superuser's, or a staff user's unless they are staff.
+        Every user manages their own api keys, and a superuser anyone's. An account's administrator
+        (:attr:`administers_account`) manages those of the account's own users, but never of a user whose role is higher than theirs: a superuser's, or a staff user's unless they are staff.
 
         :param api_key_user: The user of the api key, from the manifest's ``spec.config.username``.
         :param command: The cli command, for the error.
-        :raises SAMSmarterAuthTokenBrokerError: If the key's user is outside the account, or holds a higher role.
+        :raises SAMSmarterAuthTokenBrokerError: If the key is another user's, and this broker's user doesn't administer
+            the account, or the key's user is outside it, or holds a higher role.
         """
         if self.user is None or self.user.is_superuser:
             return
+        if api_key_user == self.user:
+            return
+        if not self.administers_account:
+            raise SAMSmarterAuthTokenBrokerError(
+                message="Only account admins can manage other users' API keys.",
+                thing=self.kind,
+                command=command,
+            )
         account = self.user_profile.account if self.user_profile else None
         if not UserProfile.objects.filter(user=api_key_user, account=account).exists():
             raise SAMSmarterAuthTokenBrokerError(
@@ -648,6 +656,19 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 thing=self.kind,
                 command=command,
             )
+
+    def api_key_profile(self, api_key_user: User) -> Optional[UserProfile]:
+        """
+        Return the profile that a new api key acts as: its user's own, in this broker's account.
+
+        :param api_key_user: The user of the api key.
+        :returns: The profile. A superuser may have a key in an account that they don't belong to, which acts as this
+            broker's profile.
+        """
+        if self.user_profile is None:
+            return None
+        own_profile = UserProfile.objects.filter(user=api_key_user, account=self.user_profile.account).first()
+        return own_profile or self.user_profile
 
     def save_with_tags(self, smarter_auth_token: SmarterAuthToken, tags: list[str]) -> None:
         """
@@ -695,7 +716,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
             # The manifest's metadata always has a name, and its spec.config an isActive, so data has both.
             token, _ = SmarterAuthToken.objects.create(
                 user=api_key_user,
-                user_profile=self.user_profile,
+                user_profile=self.api_key_profile(api_key_user),
                 name=data["name"],
                 description=data.get("description"),
                 version=data.get("version"),
@@ -727,8 +748,8 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         :param args: Positional arguments, unused.
         :param kwargs: Keyword arguments from the cli api url.
         :returns: The journaled response, with the command result.
-        :raises SAMSmarterAuthTokenBrokerError: If the requesting user doesn't administer the account, or may not
-            manage keys for the manifest's user (see :meth:`check_api_key_user`).
+        :raises SAMSmarterAuthTokenBrokerError: If the requesting user may not manage keys for the manifest's user
+            (see :meth:`check_api_key_user`).
         :raises SAMBrokerNotReadyError: If the broker has no manifest.
         :raises SAMBrokerError: If the token can't be built or saved.
         """
@@ -749,13 +770,6 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         if not isinstance(self.user, User):
             raise SAMSmarterAuthTokenBrokerError(
                 f"Invalid user type: {type(self.user)}. User must be an instance of User.",
-                thing=self.kind,
-                command=command,
-            )
-
-        if not self.administers_account:
-            raise SAMSmarterAuthTokenBrokerError(
-                message="Only account admins can apply auth token manifests.",
                 thing=self.kind,
                 command=command,
             )
@@ -904,12 +918,8 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 command=command,
             )
 
-        if not self.administers_account:
-            raise SAMSmarterAuthTokenBrokerError(
-                message="Only account admins can delete auth tokens.",
-                thing=self.kind,
-                command=command,
-            )
+        if self.smarter_auth_token:
+            self.check_api_key_user(self.smarter_auth_token.user, command)
 
         self.verify_no_dependencies(command)
         if self.smarter_auth_token:

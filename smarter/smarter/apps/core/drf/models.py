@@ -21,7 +21,6 @@ from smarter.apps.core.account.models import (
     MetaDataWithOwnershipModelManager,
     User,
     UserProfile,
-    user_administers_account,
 )
 from smarter.common.exceptions import (
     SmarterBusinessRuleViolationError,
@@ -74,7 +73,7 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
 
         Only the token's digest is stored; the token itself is returned once, here.
 
-        :param user: The user who owns the key; must be staff.
+        :param user: The user who owns the key.
         :param expiry: How long the key is valid, as a timedelta, or None for no expiry.
         :param prefix: An optional prefix for the token string.
         :param name: The key's name.
@@ -83,7 +82,7 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
         :param tags: The names of the key's tags.
         :param kwargs: More model fields.
         :returns: A tuple of the saved key and the plain token.
-        :raises SmarterBusinessRuleViolationError: If the user is not staff.
+        :raises SmarterBusinessRuleViolationError: If the key's profile is another user's.
         :raises SmarterValueError: If ``name`` is None.
         """
         if name is None:
@@ -174,29 +173,32 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):  # type: ignore[d
 
         .. code-block:: python
 
-            # Creating an API key for a staff user
-            user = User.objects.get(username="admin")
-            token, key = SmarterAuthToken.objects.create(
-                user=user,
+            # Creating an API key
+            user_profile = UserProfile.objects.get(user__username="alice")
+            api_key, token = SmarterAuthToken.objects.create(
+                user=user_profile.user,
+                user_profile=user_profile,
                 name="Production Key",
                 description="Key for production API access"
             )
 
             # Activating or deactivating the key
-            token.activate()
-            token.deactivate()
+            api_key.activate()
+            api_key.deactivate()
 
             # Toggling active status
-            token.toggle_active()
+            api_key.toggle_active()
 
             # Tracking usage
-            token.accessed()
+            api_key.accessed()
 
     .. note::
 
-        - API keys can only be created for an account's administrators: a superuser, a staff user, or a user
-          whose profile in the key's account has ``is_account_admin``. Attempting to create a key for anyone else
-          will raise a ``SmarterBusinessRuleViolationError``.
+        - Any user may have API keys. A key gives its owner's own permissions, and nothing more. It acts in the
+          account of its ``user_profile``, which must be its owner's: any other raises a
+          ``SmarterBusinessRuleViolationError``.
+        - A student, i.e. a user of an account with ``has_students``, has at most one active key there: creating
+          or activating one deletes the others (:meth:`replace_student_keys`).
         - The ``identifier`` property returns a masked version of the key digest for display purposes.
         - Names are stored in snake_case, as every SAM manifest name is, so that ``get`` and
           ``describe`` report the same name. ``save()`` converts any other name.
@@ -420,16 +422,14 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):  # type: ignore[d
 
         :param args: Passed to Django's ``save()``.
         :param kwargs: Passed to Django's ``save()``.
-        :raises SmarterBusinessRuleViolationError: If the key's owner doesn't administer their account.
+        :raises SmarterBusinessRuleViolationError: If the key's profile is missing, or another user's.
         :raises ValueError: If one of :attr:`allowed_networks` isn't a CIDR range or an address.
         """
         self.allowed_networks = normalized_networks(self.allowed_networks or [])
-        # the owner's profile is the account that the key acts in.
-        owner_profile = None
-        if self.user_profile_id:  # type: ignore[attr-defined]
-            owner_profile = self.user_profile
-        if not user_administers_account(self.user, owner_profile):
-            raise SmarterBusinessRuleViolationError("API Keys can only be created for account administrators.")
+        self.check_owner_profile()
+        # a new key, or one that is activated again, whoever does it: the console, a manifest or the Django admin.
+        was_active = SmarterAuthToken.objects.filter(pk=self.pk, is_active=True).exists()
+        becomes_active = self.is_active and not was_active
         # knox's AuthToken, which defines created, has no type information.
         if self.created is None:  # type: ignore[has-type]
             self.created = timezone.now()
@@ -442,7 +442,42 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):  # type: ignore[d
                 snake_case_name,
             )
             self.name = snake_case_name
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            if becomes_active:
+                self.replace_student_keys()
+
+    def check_owner_profile(self) -> None:
+        """
+        Check that the key's profile, which is the account that it acts in, is its owner's.
+
+        A superuser, who may act in every account, may have a key in an account that they don't belong to.
+
+        :raises SmarterBusinessRuleViolationError: If the profile is missing, or another user's.
+        """
+        if self.user.is_superuser:
+            return
+        if self.user_profile_id is None:  # type: ignore[attr-defined]
+            raise SmarterBusinessRuleViolationError("An API key needs its owner's profile, for the account it acts in.")
+        if self.user_profile.user_id != self.user_id:  # type: ignore[attr-defined]
+            raise SmarterBusinessRuleViolationError(
+                "An API key acts in one of its owner's accounts, not another user's."
+            )
+
+    def replace_student_keys(self) -> None:
+        """
+        Delete the owner's other keys in the account, if the account is a course's.
+
+        :meth:`save` calls it when this key becomes active. A student has at most one active key: a new one replaces the old. Their keys in other accounts are kept.
+        """
+        if not self.user_profile.account.has_students:
+            return
+        others = SmarterAuthToken.objects.filter(user_profile_id=self.user_profile_id)  # type: ignore[attr-defined]
+        # each key is deleted by itself, which sends the signals that detach its budgets and clear its caches.
+        for other in others.exclude(pk=self.pk):
+            key_id = other.key_id
+            other.delete()
+            logger.info("deleted API key %s, which the student's key %s replaces", key_id, self.key_id)
 
     def activate(self):
         """Activate the API key, and save it."""

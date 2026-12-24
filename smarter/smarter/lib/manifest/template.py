@@ -25,6 +25,7 @@ def manifest_template_values() -> dict[str, str]:
       ``smarter_settings.environment_url``.
     - ``environment_platform_domain``: ``smarter_settings.environment_platform_domain``,
       e.g. ``alpha.platform.example.com``, or ``localhost:9357`` in local development.
+    - ``app_appbuilder_provider`` and ``app_appbuilder_model``: the LLM that the operator chose for App Builder.
 
     :returns: The values, by placeholder name.
     """
@@ -34,6 +35,8 @@ def manifest_template_values() -> dict[str, str]:
     values = {
         "environment_platform_scheme": scheme,
         "environment_platform_domain": str(smarter_settings.environment_platform_domain),
+        "app_appbuilder_provider": smarter_settings.app_appbuilder_provider,
+        "app_appbuilder_model": smarter_settings.app_appbuilder_model,
     }
     return values
 

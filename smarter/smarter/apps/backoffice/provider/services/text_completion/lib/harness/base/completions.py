@@ -57,6 +57,7 @@ from .api import (
     ProviderApi,
     ProviderRejection,
 )
+from .attachments import AttachmentsMixin
 from .const import (
     MAX_REQUEST_ATTEMPTS,
     should_log,
@@ -72,7 +73,7 @@ base_logger = logging.getSmarterLogger(__name__)
 logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
-class CompletionsMixin(ModelWarningsMixin):
+class CompletionsMixin(ModelWarningsMixin, AttachmentsMixin):
     """
     Send each request of a prompt to v1/chat/completions, changed to what its model accepts.
 
@@ -103,6 +104,8 @@ class CompletionsMixin(ModelWarningsMixin):
           request's own temperature is put back, since it may be accepted without the effort.
         - a request of the prompt's own that is longer than the model's context window is sent again with the
           conversation compacted: see :meth:`recover_from_context_overflow`.
+        - a request whose images the model can't read is sent again without them: see
+          :meth:`~.attachments.AttachmentsMixin.retry_without_images`.
 
         When the request is accepted, the smarter messages of sandbox mode warn about the
         LLMClient's settings that it left out. See :meth:`warn_about_llmclient_settings`.
@@ -129,7 +132,7 @@ class CompletionsMixin(ModelWarningsMixin):
             attempts += 1
             apply_model_quirks(completions_kwargs, self.model)
             try:
-                response = provider_api.complete(completions_kwargs)
+                response = provider_api.complete(self.with_attached_images(completions_kwargs))
             except Exception as e:  # pylint: disable=broad-exception-caught
                 # the provider's api describes its own errors; anything else is raised as it is.
                 rejection = provider_api.rejection_of(e)
@@ -173,6 +176,8 @@ class CompletionsMixin(ModelWarningsMixin):
                 return False
             recovered = self.recover_from_context_overflow(rejection, completions_kwargs)
             return recovered
+        if self.retry_without_images(rejection, completions_kwargs):
+            return True
         if not rejection.is_bad_request:
             return False
         learned = self.learn_from_rejection(rejection, completions_kwargs, requested_temperature, none_is_for_tools)

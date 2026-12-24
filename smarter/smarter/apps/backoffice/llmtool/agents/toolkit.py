@@ -263,11 +263,12 @@ class AgentToolkit:
             return None
         return link.agent.name
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a question before it is asked: nobody, unless the LLMClient's approval settings name it.
 
         :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
         """
         return ToolWait.NONE

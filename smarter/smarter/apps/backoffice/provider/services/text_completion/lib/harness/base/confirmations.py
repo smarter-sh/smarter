@@ -73,6 +73,7 @@ from smarter.apps.backoffice.provider.services.text_completion.utils import (
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.typing import SmarterDictType
 
 from .approvals import ApprovalsMixin
 from .const import (
@@ -103,6 +104,22 @@ def declined_text(tool_name: str) -> str:
     """
     text = f"The user declined this call of {tool_name}, so it did not run. Don't call it again unless the user asks."
     return text
+
+
+def arguments_of_call(tool_call: ChatCompletionMessageToolCall) -> Optional[SmarterDictType]:
+    """
+    Return a tool call's arguments, by which its toolkit may say who must agree to it.
+
+    :param tool_call: The call.
+    :returns: The arguments, or None if they aren't a JSON object.
+    """
+    try:
+        arguments = json.loads(tool_call.function.arguments or "{}")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(arguments, dict):
+        return None
+    return arguments
 
 
 class ConfirmationsMixin(ApprovalsMixin):
@@ -165,7 +182,7 @@ class ConfirmationsMixin(ApprovalsMixin):
                     # a guardrail blocked it, and the LLM was told so.
                     continue
                 tool_call = screened
-                waits_for = self.tool_waits_for(tool_call.function.name)
+                waits_for = self.tool_waits_for(tool_call.function.name, arguments_of_call(tool_call))
                 if waits_for != ToolWait.NONE and is_asked_by_agent():
                     # another LLMClient asked this one: nobody is in its chat to agree, and its asker can't wait.
                     self.decline_tool_call(tool_call.id, tool_call.function.name, "deny", text=ASKED_BY_AGENT_TEXT)
@@ -253,6 +270,7 @@ class ConfirmationsMixin(ApprovalsMixin):
             server=resource_name,
             tool=tool_name,
             arguments=arguments,
+            canAlwaysAllow=dispatcher.can_always_allow(function_name),
         )
         # an answer that waits for the user is never cached.
         self.prompt_cacheable = False
@@ -339,6 +357,8 @@ class ConfirmationsMixin(ApprovalsMixin):
                 tool=tool_name,
                 decision=decision.decision,
             )
+            if decision.always:
+                self.tool_dispatcher().allow_always(waiting.function.name)
             self.process_tool_call(waiting)
         elif approval_decision is not None:
             tool_name = self.tool_display_name(waiting.function.name)

@@ -84,6 +84,7 @@ class AccountBrokerCommands(AccountBrokerDependencies):
                 parent=None,
                 shareScope=None,
                 useSharedResources=True,
+                hasStudents=False,
                 phoneNumber="555-123-4567",
                 address1="123 Example St.",
                 address2="Suite 100",

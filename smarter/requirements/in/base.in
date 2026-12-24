@@ -59,6 +59,7 @@ smarter-types>=0.11.0                   # SAMKinds, the journal enumerations and
 # Manifest support, and for working with data
 # ------------
 pathspec                                # gitignore-style patterns: a repository's .smarterignore, for load_from_github
+cookiecutter                            # generates the repository of an App Builder project from smarter-cookiecutter
 pydantic                                # best data validation library ever!
 pydantic-settings                       # settings management
 email-validator                         # Pydantic email validator for EmailStr
@@ -76,7 +77,13 @@ mcp                                     # Model Context Protocol SDK, for the MC
 pinecone                                # Pinecone vector database support
 qdrant-client                           # Qdrant vector database support: self-hosted, and Qdrant Cloud
 langchain-qdrant                        # LangChain QdrantVectorStore
-pypdf                                   # PDF text extraction, for vectorstore documents
+pypdf                                   # PDF text extraction, for vectorstore documents and chat attachments
+python-docx                             # Word text extraction, for chat attachments
+openpyxl                                # Excel text extraction, for chat attachments
+xlrd                                    # old Excel (.xls) text extraction, for chat attachments
+python-pptx                             # PowerPoint text extraction, for chat attachments
+striprtf                                # RTF text extraction, for chat attachments
+pillow-heif                             # iPhone photos (HEIC), which Pillow doesn't open by itself, for chat attachments
 fpdf2                                   # PDF generation, for the Proxies' month-end usage reports
 numpy                                   # vectors for the Pinecone vectorstore backend, and the weather extension
 google-genai                            # Google Generative AI API

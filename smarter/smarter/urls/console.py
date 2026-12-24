@@ -41,6 +41,7 @@ from smarter.apps.backoffice.orchestrator.const import (
 from smarter.apps.backoffice.prompt import urls as prompt_urls
 from smarter.apps.backoffice.prompt.const import namespace as prompt_workbench_namespace
 from smarter.apps.backoffice.prompt.views.detailviews import (
+    PromptAttachmentView,
     PromptConfigView,
     PromptFeedbackView,
     PromptTranscriptionView,
@@ -89,6 +90,8 @@ from smarter.apps.core.platform.sam.apps import (
 )
 from smarter.apps.core.secret import urls as secret_urls
 from smarter.apps.core.secret.const import namespace as secret_namespace
+from smarter.apps.frontoffice.appbuilder import urls as appbuilder_urls
+from smarter.apps.frontoffice.appbuilder.const import namespace as appbuilder_namespace
 from smarter.apps.frontoffice.catalog import urls as catalog_urls
 from smarter.apps.frontoffice.catalog.const import namespace as catalog_namespace
 from smarter.apps.frontoffice.interview import urls as interview_urls
@@ -329,6 +332,10 @@ Each app's pages are mounted only if its ``smarter_settings.enable_<app>`` flag 
 
 urlpatterns += sam_app_urlpatterns(smarter_settings, SAM_APP_CONSOLE_URLS, "web console app")
 
+# App Builder has no SAM kind, so its flag isn't one of the SAM apps'.
+if smarter_settings.app_appbuilder_enable:
+    urlpatterns += [path("app-builder/", include(appbuilder_urls, namespace=appbuilder_namespace))]
+
 # LLMClients on their verified custom domains, which smarter.hosts doesn't match, are served by this
 # urlconf. Deployed LLMClients' default hosts are served by smarter.urls.llmclients.
 if app_is_enabled(get_sam_app("app_llmclient_enable"), smarter_settings):
@@ -340,6 +347,11 @@ if app_is_enabled(get_sam_app("app_llmclient_enable"), smarter_settings):
             "transcription/",
             browser_friendly(PromptTranscriptionView.as_view()),
             name=f"{name_prefix}_transcription",
+        ),
+        path(
+            "attachments/",
+            browser_friendly(PromptAttachmentView.as_view()),
+            name=f"{name_prefix}_attachments",
         ),
     ]
 

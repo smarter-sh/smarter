@@ -3,6 +3,7 @@
 from django.urls import path
 
 from smarter.apps.backoffice.prompt.views.detailviews import (
+    PromptAttachmentView,
     PromptConfigView,
     PromptFeedbackView,
     PromptTranscriptionView,
@@ -68,6 +69,7 @@ class LLMClientApiV1ReverseViews:
     chat_config_view_by_hashed_id = to_snake_case(PromptConfigView.__name__) + BY_HASHED_ID
     feedback_view_by_hashed_id = to_snake_case(PromptFeedbackView.__name__) + BY_HASHED_ID
     transcription_view_by_hashed_id = to_snake_case(PromptTranscriptionView.__name__) + BY_HASHED_ID
+    attachment_view_by_hashed_id = to_snake_case(PromptAttachmentView.__name__) + BY_HASHED_ID
     default_llmclient_api_view_by_hashed_id = to_snake_case(DefaultLLMClientApiView.__name__) + BY_HASHED_ID
 
     # legacy reverse() references by llmclient_id
@@ -75,6 +77,7 @@ class LLMClientApiV1ReverseViews:
     chat_config_view_by_id = to_snake_case(PromptConfigView.__name__)
     feedback_view_by_id = to_snake_case(PromptFeedbackView.__name__) + BY_ID
     transcription_view_by_id = to_snake_case(PromptTranscriptionView.__name__) + BY_ID
+    attachment_view_by_id = to_snake_case(PromptAttachmentView.__name__) + BY_ID
     default_llmclient_api_view_by_id = to_snake_case(DefaultLLMClientApiView.__name__)
 
     # currently no reverse() references to these named views.
@@ -118,6 +121,11 @@ urlpatterns = [
         "<int:llmclient_id>/transcription/",
         PromptTranscriptionView.as_view(),
         name=LLMClientApiV1ReverseViews.transcription_view_by_id,
+    ),
+    path(
+        "<int:llmclient_id>/attachments/",
+        PromptAttachmentView.as_view(),
+        name=LLMClientApiV1ReverseViews.attachment_view_by_id,
     ),
     # --------------------------------------------------------------------------
     # paths by llmclient_id that are not currently referenced by reverse()
@@ -187,6 +195,11 @@ urlpatterns = [
         "<str:hashed_id>/transcription/",
         PromptTranscriptionView.as_view(),
         name=LLMClientApiV1ReverseViews.transcription_view_by_hashed_id,
+    ),
+    path(
+        "<str:hashed_id>/attachments/",
+        PromptAttachmentView.as_view(),
+        name=LLMClientApiV1ReverseViews.attachment_view_by_hashed_id,
     ),
     # mcdaniel: this is a patch to keep the react component working with the new hashed_id urls.
     path("<str:hashed_id>/prompt/config/", PromptConfigView.as_view()),

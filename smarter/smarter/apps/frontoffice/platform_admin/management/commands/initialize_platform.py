@@ -134,7 +134,7 @@ class Command(SmarterCommand):
         # ---------------------------------------------------------------------
         fatal: list[str] = []
         self._upload_static_files_to_cdn(fatal)
-        self._initialize_components(fatal)
+        self._initialize_components(username, fatal)
         self._load_examples(username, deploy, fatal)
         self._verify_infrastructure()
 
@@ -216,14 +216,15 @@ class Command(SmarterCommand):
             fatal.append("collectstatic")
 
     # pylint: disable=broad-except
-    def _initialize_components(self, fatal: list[str]) -> None:
+    def _initialize_components(self, username: str, fatal: list[str]) -> None:
         """
         Initialize the platform's components, from its Waffle switches to its vector store providers.
 
         In order: the Waffle switches, the doodles, the Smarter project's index, the bootstrap Secrets,
         the Providers and their prices, the llmtool api keys, the Proxy report lists, the official
-        extensions and the vector store providers.
+        extensions, App Builder and the vector store providers.
 
+        :param username: The Smarter admin, who owns App Builder's resources.
         :param fatal: The names of the steps whose failure fails the command.
             ``install_official_extensions`` is appended to it if it fails.
         """
@@ -261,6 +262,13 @@ class Command(SmarterCommand):
             # fatal: the example LLMClients that use a missing official extension are skipped.
             logger.error("Failed to install the official extensions: %s", e)
             fatal.append("install_official_extensions")
+
+        # the database server's stored procedures with which Smarter manages the databases of users' apps.
+        self.call_command_or_log("initialize the storage of users' apps", "initialize_app_storage")
+
+        # Smarter App Builder's LLMClient, MCPClient and Guardrails, whose manifests are in this repository. After
+        # initialize_providers: its LLMClient uses the Provider that smarter_settings.app_appbuilder_provider names.
+        self.call_command_or_log("initialize App Builder", "initialize_app_builder", username=username)
 
         # the managed vector databases' ApiConnections: Pinecone, Qdrant Cloud.
         self.call_command_or_log("initialize vectorstore providers", "initialize_vectorstore_providers")

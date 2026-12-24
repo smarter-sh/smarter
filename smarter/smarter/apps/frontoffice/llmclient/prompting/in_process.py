@@ -30,13 +30,14 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__)
 
 
-def new_session(llmclient: LLMClient, url: str, user_agent: str) -> Prompt:
+def new_session(llmclient: LLMClient, url: str, user_agent: str, is_permanent: bool = False) -> Prompt:
     """
     Create a ``Prompt`` session of an LLMClient, owned by the LLMClient's owner.
 
     :param llmclient: The LLMClient.
     :param url: Where the session comes from, e.g. the api url of an Orchestrator's run.
     :param user_agent: Which feature of the platform opened it, e.g. ``smarter-orchestrator``.
+    :param is_permanent: Whether the prompt history's purge leaves the session alone, because the caller deletes it.
     :returns: The session.
     :rtype: Prompt
     """
@@ -48,6 +49,7 @@ def new_session(llmclient: LLMClient, url: str, user_agent: str) -> Prompt:
         ip_address=PLATFORM_IP_ADDRESS,
         user_agent=user_agent,
         url=url,
+        is_permanent=is_permanent,
     )
     return prompt
 

@@ -207,6 +207,10 @@ anyio==4.16.0 \
     #   pinecone
     #   sse-starlette
     #   starlette
+arrow==1.4.0 \
+    --hash=sha256:749f0769958ebdc79c173ff0b0670d59051a535fa26e8eba02953dc19eb43205 \
+    --hash=sha256:ed0cc050e98001b8779e84d461b0098c4ac597e88704a655582b21d116e526d7
+    # via cookiecutter
 asgiref==3.13.0 \
     --hash=sha256:034cc8cbf72d00553b4be256703ac545120b4e50af13b49dec99da899aeeecb4 \
     --hash=sha256:f9596a2434512686473d50f96ff6207fbba49ae1a785dfac614df4aeb085674d
@@ -372,6 +376,10 @@ billiard==4.3.2 \
     --hash=sha256:37735a7b4117aafa73532b3b493db4c02fb85c0e69d5f3447f113fd30ff27872 \
     --hash=sha256:9eb83c99b1cf7acb1fed86c1dfd477157000a1a2c0108005c1e5837b55d2acba
     # via celery
+binaryornot==0.6.0 \
+    --hash=sha256:900adfd5e1b821255ba7e63139b0396b14c88b9286e74e03b6f51e0200331337 \
+    --hash=sha256:cc8d57cfa71d74ff8c28a7726734d53a851d02fad9e3a5581fb807f989f702f0
+    # via cookiecutter
 black==26.10.1 \
     --hash=sha256:03c0ddd93bb392e71209903a691767eb366fe1a76deb9509ccbaae9e1f14bb52 \
     --hash=sha256:0ce08b367307b0fd91c9dd1d4084e62b05b3055475f951f0f34a46b6e2393b64 \
@@ -744,6 +752,7 @@ click==8.5.0 \
     #   click-didyoumean
     #   click-plugins
     #   click-repl
+    #   cookiecutter
     #   nltk
     #   pip-tools
     #   uvicorn
@@ -771,6 +780,10 @@ colorama==0.4.6 \
     --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
     --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
     # via tox
+cookiecutter==2.7.1 \
+    --hash=sha256:ca7bb7bc8c6ff441fbf53921b5537668000e38d56e28d763a1b73975c66c6138 \
+    --hash=sha256:cee50defc1eaa7ad0071ee9b9893b746c1b3201b66bf4d3686d0f127c8ed6cf9
+    # via -r smarter/requirements/in/base.in
 coverage==7.17.2 \
     --hash=sha256:01303d9e68b6e6bdc5459b54e3bd0e3539c94c25b50ac7362b7cbcacbc815fbc \
     --hash=sha256:0439f77deb5c023003533ae8909a9aa1e174c847d655327035b1e542c7c8a54e \
@@ -1083,6 +1096,10 @@ email-validator==2.3.0 \
     --hash=sha256:80f13f623413e6b197ae73bb10bf4eb0908faf509ad8362c5edeb0be7fd450b4 \
     --hash=sha256:9fc05c37f2f6cf439ff414f8fc46d917929974a82244c20eb10231ba60c54426
     # via -r smarter/requirements/in/base.in
+et-xmlfile==2.0.0 \
+    --hash=sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa \
+    --hash=sha256:dab3f4764309081ce75662649be815c4c9081e88f0837825f90fd28317d4da54
+    # via openpyxl
 filelock==4.3.3 \
     --hash=sha256:91d2427a74e2a5e78a1c94fc348dc8803b5f3f64dc5d6e6bab10bad29278650f \
     --hash=sha256:a03c1dac54ffe24bd0e8478b37aa19d8f89186a9ccc90e2acac88ad809deb3b3
@@ -1647,7 +1664,9 @@ jh2==5.0.15 \
 jinja2==3.1.6 \
     --hash=sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d \
     --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
-    # via sphinx
+    # via
+    #   cookiecutter
+    #   sphinx
 jiter==0.18.0 \
     --hash=sha256:029da1f29852beac2f9001f20209b73b29b4d7bdc748c7f8028895769e2cc0d8 \
     --hash=sha256:0390fa550fcafbf69fb97ccb287bd71192f90410a1c7dd600ca4000aa9aabcf2 \
@@ -2264,6 +2283,8 @@ lxml==6.1.3 \
     --hash=sha256:ff88a92cafde90888511242d1c54afcc1a8adbb6dc0a88fa7f87e29e92400d4a
     # via
     #   -r smarter/requirements/in/base.in
+    #   python-docx
+    #   python-pptx
     #   unittest-xml-reporting
 mariadb==1.1.14 \
     --hash=sha256:0f5fc74023f2e479be159542633f8b5865fee18a36e5a6d4e262387b39a692ee \
@@ -2878,6 +2899,10 @@ openmeteo-sdk==1.30.0 \
     --hash=sha256:59df0e8ded1dff6d1a024de41a685c411f435c47270b774fffd23c023e990fd1 \
     --hash=sha256:9b643ce593a557eddc880f8526da9c3700ef96f4388e6f43b5e2cadb6d92cff4
     # via openmeteo-requests
+openpyxl==3.1.5 \
+    --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2 \
+    --hash=sha256:cf0e3cf56142039133628b5acffe8ef0c12bc902d2aadd3e0fe5878dc08d1050
+    # via -r smarter/requirements/in/base.in
 opentelemetry-api==1.45.2 \
     --hash=sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34 \
     --hash=sha256:d7b0008e21e5fd61cbe7a7f34ca3b6905a78ab677d9bc395e299359c75cda6b4
@@ -3112,6 +3137,77 @@ pillow==13.0.0 \
     # via
     #   -r smarter/requirements/in/base.in
     #   fpdf2
+    #   pillow-heif
+    #   python-pptx
+pillow-heif==1.9.0 \
+    --hash=sha256:000b51375fa39771de6627d8c397419e513efba63df89f10bc17673696c7c66a \
+    --hash=sha256:00246de68fc788b4468f8ac2f8b76a789ec3a68215923429b1630105645178f8 \
+    --hash=sha256:03f94e299269012a0d5c68270a61829f8b71d86ddcb6c353e6e272d01fc92439 \
+    --hash=sha256:0a3764d9bedd15392c23eb9d3832ace9c95aa17f1e1dffd8ba69ee19a3937883 \
+    --hash=sha256:0b8325f97fefcf78af7557e3a127382e8f68d931562e5aa005a8037804fb81f0 \
+    --hash=sha256:0e109a50a74ed80066413c432d6ab9ebcfd998cf7919ea28e158685875dcf19c \
+    --hash=sha256:18e5829e39af77e92b7365ee9ba3bdd28f3cb28e9ec88bb606730ec477573c1e \
+    --hash=sha256:1a932911e5ed7742b40fba05aa3295c7335df3bff3e0a6ba01425efb2cb700a8 \
+    --hash=sha256:1caba2d6530d604ba11f4b2f39940048ee2bfc0f0375330790d13c2e289024ae \
+    --hash=sha256:1df183254966a899fea37a95eee3568596e0047dd2d26207afbea40244cccff3 \
+    --hash=sha256:1ffd5b00570bdd686b9a120b0859b97504065eb2a364f71c292d1a5a6b9705a1 \
+    --hash=sha256:200145e0b4c88e4a56ed941302d90d24575bdcbd591cd9c71d5ee0ee5c5adbd9 \
+    --hash=sha256:248e6b492e9e31489739d0d63a4ff4fa4361c1346ff9db4034db12e8f6085052 \
+    --hash=sha256:264e8b432d039b82af181d8455ac17862b48becac67094c9909b969521e6019c \
+    --hash=sha256:270240b3552de1e57d385dba13e7204a0f07dc0ba635a5d1b8d0c01aefa6d972 \
+    --hash=sha256:2a193b6dcdeda29004cf2d1febb896023dc95c22c840a0fda025a28b46109621 \
+    --hash=sha256:2bc06a78360c91555e81b2d1ba990e04c6bb87c35f7dd7b6db39657d35c09845 \
+    --hash=sha256:2c40cc8c5d54c71198ee93d3b789c2cea7b432ed219418c17aa37c040d84e762 \
+    --hash=sha256:3216196615dc88f1badeaae073e0072b0825df2e89aac25575e2b3a6ab0bdff3 \
+    --hash=sha256:35261801da03db744220cbd0999cc7b39de6d526b77b1ec573963cbfdecd3dc0 \
+    --hash=sha256:36e77054710ae2dd61dcf53371eee4afd4cf2a18382e3393ce528d4ef1d76f1a \
+    --hash=sha256:3b6b128085bd9a660957ace9e3990d13a3454628a84414d5929941ff9ba9147f \
+    --hash=sha256:416980fbe79dac37ac1c3a7d19e638fde2b36c348748408f2515f3142ba0e945 \
+    --hash=sha256:4282dfc74e4152a7d77dc87c6df76f5211dfe68c0ae460412c7ed096513c0825 \
+    --hash=sha256:47b62e614b248714ad17df719140c41bc24d1c2610702eaee257b869bd3eaa74 \
+    --hash=sha256:52c21a31a59cc901d914e2d3aa1505da5a6924b870e42dd5ea7a42ff5b09416f \
+    --hash=sha256:5630c79025d103b079bf19645b600af9946249adb418ba3dd6ad1f17c9fff6ed \
+    --hash=sha256:581aad19218e36fe01f5242a32be33462d14a4ebd672e94e3f9c6ed302f46923 \
+    --hash=sha256:6562dacaa4c6054de0f5c7b253f1c18c9526b30987baf550bb0c24dfca49e6b6 \
+    --hash=sha256:6a50273262dd7ccce79f7325a5be41bc27506358e972736c8d129755b897436e \
+    --hash=sha256:716b3ae7c097b449c4867ee1c47cfc057f1f91802939a9131fe254f67a04278d \
+    --hash=sha256:77af8c21abb27d559dfd425f3e535ce38faab20ddc520189b7e796bc878c7cc6 \
+    --hash=sha256:7f44978641c37aace820e7f58023335098133051c7a13ec6dbc5118b29724f59 \
+    --hash=sha256:82ac7e36788841a933b63ce5621d6cb20631b3e6d82df8a7f934f5271f3a1610 \
+    --hash=sha256:85c50dd72a00582d7cf0f879ca17778a94d3f792a7f7b2e009707585d812b9e6 \
+    --hash=sha256:8800395233d23d23819d4b4464ae548ff24cc5860b3b1aababb9af690e3b4d24 \
+    --hash=sha256:89a244adb378cc4c267f704694f84905c2f018c3501c89d99f266211aedbff86 \
+    --hash=sha256:8a13d15106c9dbbd66a65966edee2ee0de3950c18dc3ea42912442cda803ea4c \
+    --hash=sha256:8c5144c7e7b652cb88bdf34c1181fa2435fe623bc37522a19b326065d00fb6c4 \
+    --hash=sha256:8ce185f19bdad574a10ca6265edf785284ced5f8a42266d995869e0ab68fd3fb \
+    --hash=sha256:8d96c884a433fdd80ab83a8c5dbe1f32a0c1e2b658cc70211d60d15a5c12d054 \
+    --hash=sha256:8ee97601fd24c38e2b8b654c5be3add7161e16be9a53316d945be7b02c0a2217 \
+    --hash=sha256:8f0c2675f8267a4d128a88d1ff9c337427912b78e5f30e0b46d0ef23685a7633 \
+    --hash=sha256:953de30caa85482ed0d76cc94f9ccb41a4b0c0dddffb0426540462613b054060 \
+    --hash=sha256:9e1de7be9adcdde967796e0147839d49bf6fd7c600dd077c25092cb257f3c72a \
+    --hash=sha256:a134cb700154327f0681f47c671f7c3e4e9579b6212c52cdaed83242e2780ff7 \
+    --hash=sha256:a5386db4c006163f8b8b1196de9ff0ee7665745cd2c4e195ae23b5b003513f5d \
+    --hash=sha256:a56360a33f36db2b5e7cc56acbb24ebcbf145b8992596d58a1dff7b3ab3a5555 \
+    --hash=sha256:af12d3ac1f22c57878ad1f12283f4319b9d961a444fd896bdf23be2fa4bbb33a \
+    --hash=sha256:b360eb849f4bd5237d3e2b434c447077d182bc1f9ecad93e1e9564f06642840c \
+    --hash=sha256:b7bcc54579f900fe3a15059a96f10e60cac48d7cbad56f93a30012d4b75bbee1 \
+    --hash=sha256:bc0a3161136ac578e98e5b09d09634209b5e66a7790360676c8c314616a4c084 \
+    --hash=sha256:bf855453f9f0bf4144377660dde6b44a54a3999e54ad332926e62249be8a2199 \
+    --hash=sha256:c14b42f276a68cff40fc1471c872db15e9014ea95a0b0fa7f27f554b5f5f5fa7 \
+    --hash=sha256:c17b50666065c8295b8a4f3c360da1cb269891b7c955b14a22ea6f820133e282 \
+    --hash=sha256:c9c652c73b08ff080947029a2a74dd031f2800a414e6a2b6c835c644181f87fc \
+    --hash=sha256:d662256ccc7648909d6240b7b399c9f3e64cb44bc717045cbd39114577299e36 \
+    --hash=sha256:d6e670320f14b75f879c21f0aea6fe8c40992662c4b5390b791a6e2799914b1a \
+    --hash=sha256:d8564b2248a4a0f277391915acffd5f051a0087546f4e1e7471d9d80f760d335 \
+    --hash=sha256:df146685b629b651261ba9f6c459a4bbe03c2211f5176b78e31e499831a52a51 \
+    --hash=sha256:dfb1f6b5068a2966d5a148e82e57e94657716d462fdb1b4bdba6ac98ae90912e \
+    --hash=sha256:e162d1f11e4e6a84880cd44b39e1d600b824c945a2e48cf06b6bb38ee60b79c1 \
+    --hash=sha256:eb01bd5ed8dd2e793ac20ca7a9e0cca58e99060855f7653e682391e68e0abe5d \
+    --hash=sha256:eb67d269fe2fff45a248f887c72966a01cad93ed85c9be452b79b9bd388aeda1 \
+    --hash=sha256:f2ce1549f7cf99852882c80b484279997ee5a231197ca94f9147051618e1b4a6 \
+    --hash=sha256:f5b0600477dcac2acf7126e5ebf577b6a18dc27a9adb903d710afbe82952be60 \
+    --hash=sha256:f66f56973d61ef5f247a1d03a2c14fdd6263c52d254eec6cbe4817ae6492ce7d
+    # via -r smarter/requirements/in/base.in
 pinecone==10.3.0 \
     --hash=sha256:2739dd946442266a42f2deb48219d2eb5d73335a0bb1cb379e86316d5982ee83 \
     --hash=sha256:46887083d9c42f2208c8e0c61ee1a4f212788d5d452b9f67aa60e2e0b32be60d \
@@ -3621,6 +3717,7 @@ python-dateutil==2.9.0.post0 \
     --hash=sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427
     # via
     #   -r smarter/requirements/in/base.in
+    #   arrow
     #   botocore
     #   celery
     #   celery-redbeat
@@ -3631,6 +3728,10 @@ python-discovery==1.9.4 \
     # via
     #   tox
     #   virtualenv
+python-docx==1.2.0 \
+    --hash=sha256:3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7 \
+    --hash=sha256:7bc9d7b7d8a69c9c02ca09216118c86552704edc23bac179283f2e38f86220ce
+    # via -r smarter/requirements/in/base.in
 python-dotenv==1.2.4 \
     --hash=sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc \
     --hash=sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0
@@ -3645,6 +3746,14 @@ python-multipart==0.0.33 \
     --hash=sha256:8f16c07b36add9da6b2ee87d3efcaf0a45a6de9c3d0a5dd94e9ccf7675a7bc45 \
     --hash=sha256:b8112424a6abd162ec08d390565dd113ad699f2fe6fef3c987b8bbcbfe9e390d
     # via mcp
+python-pptx==1.0.2 \
+    --hash=sha256:160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba \
+    --hash=sha256:479a8af0eaf0f0d76b6f00b0887732874ad2e3188230315290cd1f9dd9cc7095
+    # via -r smarter/requirements/in/base.in
+python-slugify==9.2.1 \
+    --hash=sha256:6fc4952279d6f757f4d1a3f4818a2a712d17aeaa38e5123a44bda56df81fe37c \
+    --hash=sha256:e8632a79ae1acda22ce0fc0d57e996dcd996fcb8fab6e4bfdf94c60ad7bfa0d8
+    # via cookiecutter
 python3-openid==3.2.0 \
     --hash=sha256:33fbf6928f401e0b790151ed2b5290b02545e8775f982485205a066f874aaeaf \
     --hash=sha256:6626f771e0417486701e0b4daff762e7212e820ca5b29fcc0d05f6f8736dfa6b
@@ -3770,6 +3879,7 @@ pyyaml==6.0.3 \
     # via
     #   -r smarter/requirements/in/base.in
     #   bandit
+    #   cookiecutter
     #   langchain-core
     #   pre-commit
 qdrant-client==1.20.0 \
@@ -4170,6 +4280,7 @@ requests==2.34.2 \
     --hash=sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed
     # via
     #   -r smarter/requirements/in/base.in
+    #   cookiecutter
     #   google-auth
     #   google-genai
     #   googlemaps
@@ -4198,7 +4309,9 @@ requests-toolbelt==1.0.0 \
 rich==15.0.0 \
     --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb \
     --hash=sha256:edd07a4824c6b40189fb7ac9bc4c52536e9780fbbfbddf6f1e2502c31b068c36
-    # via bandit
+    # via
+    #   bandit
+    #   cookiecutter
 roman-numerals==4.1.0 \
     --hash=sha256:1af8b147eb1405d5839e78aeb93131690495fe9da5c91856cb33ad55a7f1e5b2 \
     --hash=sha256:647ba99caddc2cc1e55a51e4360689115551bf4476d90e8162cf8c345fe233c7
@@ -4474,6 +4587,10 @@ stevedore==5.9.1 \
     --hash=sha256:5c8ff3a9f336cc1a06ac0f597bc79d11a2f950bfd32e290ca56b5a301fafafbf \
     --hash=sha256:e97a2667923efda926e8713fde6a73616df68210a3cbc6f02b48967b676fd8bf
     # via bandit
+striprtf==0.0.35 \
+    --hash=sha256:2c8e207f47c9de355374d604167b17c99a06eb4d238e07cfba772f8669db60e4 \
+    --hash=sha256:a21e8c4f73a791c3f23561df96701488c691ab1749a92487cc9e5fee6ea08455
+    # via -r smarter/requirements/in/base.in
 tenacity==9.1.4 \
     --hash=sha256:6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55 \
     --hash=sha256:adb31d4c263f2bd041081ab33b498309a57c77f9acf2db65aadf0898179cf93a
@@ -4481,6 +4598,10 @@ tenacity==9.1.4 \
     #   celery-redbeat
     #   google-genai
     #   langchain-core
+text-unidecode==1.3 \
+    --hash=sha256:1311f10e8b895935241623731c2ba64f4c455287888b18189350b67134a822e8 \
+    --hash=sha256:bad6603bb14d279193107714b288be206cac565dfa49aa5b105294dd5c4aab93
+    # via python-slugify
 tiktoken==0.14.0 \
     --hash=sha256:087538c080e5ff421abd3a0785ed63c5111d06af98e6cd0d374dbe5969147ca3 \
     --hash=sha256:10f31e63e40313f2e518d87f7086cfa44e45f64cc14d8ae14103b41220c30a14 \
@@ -4638,6 +4759,8 @@ typing-extensions==4.16.0 \
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
+    #   python-docx
+    #   python-pptx
     #   smarter-types
     #   sphinx-autodoc-typehints
     #   typeguard
@@ -4653,7 +4776,9 @@ typing-inspection==0.4.5 \
 tzdata==2026.6 \
     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
     --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
-    # via -r smarter/requirements/in/base.in
+    # via
+    #   -r smarter/requirements/in/base.in
+    #   arrow
 tzlocal==5.4.5 \
     --hash=sha256:ba976898bad27945178c9ca25c222c19e322b30c10342b9f40b46714f70d2d5f \
     --hash=sha256:ecab534f6d65d9deb4c4ea52c121ab6dd5958e9b878e71dcb102578269752454
@@ -4999,6 +5124,16 @@ whitenoise==6.12.0 \
     --hash=sha256:f723ebb76a112e98816ff80fcea0a6c9b8ecde835f8ddda25df7a30a3c2db6ad \
     --hash=sha256:fc5e8c572e33ebf24795b47b6a7da8da3c00cff2349f5b04c02f28d0cc5a3cc2
     # via -r smarter/requirements/in/base.in
+xlrd==2.0.2 \
+    --hash=sha256:08b5e25de58f21ce71dc7db3b3b8106c1fa776f3024c54e45b45b374e89234c9 \
+    --hash=sha256:ea762c3d29f4cca48d82df517b6d89fbce4db3107f9d78713e48cd321d5c9aa9
+    # via -r smarter/requirements/in/base.in
+xlsxwriter==3.3.5 \
+    --hash=sha256:428f41ab403564b0c4572112aa1f6ff92bbe2a4a75eb2f18e4e631b8d3645808 \
+    --hash=sha256:655bd84020f3edbff5b5b6bd188d0b9865064c999aafccdae63e44d3f9dadf7e
+    # via
+    #   -r smarter/requirements/in/constraints.in
+    #   python-pptx
 xxhash==4.0.2 \
     --hash=sha256:00329536c281e13725283421dcdf4633f5710123e06a608b910d6a6f3bc891cf \
     --hash=sha256:03b1e97d14fd1b185c75808f72dfc7d9ea5866df3f8661566f2a23d0d07dcf7e \

@@ -3,7 +3,7 @@
 
 from typing import Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo
 
 from smarter.common.conf.const import THE_EMPTY_SET
 from smarter.common.conf.util import (
@@ -194,6 +194,125 @@ class LLMSettings(BaseModel):
             int: The validated prompt_history_max_age.
         """
         return parse_int_setting("prompt_history_max_age", v, field_default(cls, "prompt_history_max_age"), minimum=1)
+
+    app_appbuilder_project_max_age: int = Field(
+        0,
+        ge=0,
+        description="Days to keep an idle App Builder project before it is deleted, or 0 to keep every project.",
+        title="App Builder Project Max Age",
+    )
+    """
+    Days to keep an idle App Builder project before it is deleted, or 0 to keep every project.
+
+    A project (an :class:`~smarter.apps.frontoffice.appbuilder.models.AppProject`) holds its whole conversation,
+    which :attr:`prompt_history_max_age` doesn't apply to, and its design. Celery Beat runs
+    :func:`~smarter.apps.frontoffice.appbuilder.tasks.projects.purge_app_projects` once a day, which deletes the
+    projects that nobody has worked on for longer than this.
+
+    Set it with ``SMARTER_APP_APPBUILDER_PROJECT_MAX_AGE``.
+
+    :type: int
+    :default: 0
+    :raises SmarterConfigurationError: If the value is not zero or a positive integer.
+    """
+
+    @before_field_validator("app_appbuilder_project_max_age")
+    def parse_app_appbuilder_project_max_age(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'app_appbuilder_project_max_age' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the app_appbuilder_project_max_age value to validate
+        Returns:
+            int: The validated app_appbuilder_project_max_age.
+        """
+        return parse_int_setting(
+            "app_appbuilder_project_max_age", v, field_default(cls, "app_appbuilder_project_max_age"), minimum=0
+        )
+
+    app_appbuilder_provider: str = Field(
+        "openai",
+        description="The LLM provider of Smarter App Builder.",
+        examples=["openai", "anthropic"],
+        title="App Builder LLM Provider",
+    )
+    """
+    The LLM provider of Smarter App Builder, the name of one of the platform's Providers.
+
+    ``manage.py initialize_app_builder`` writes it, with :attr:`app_appbuilder_model`, into App Builder's LLMClient.
+    Set it with ``SMARTER_APP_APPBUILDER_PROVIDER``.
+
+    :type: str
+    :default: ``"openai"``
+    """
+
+    app_appbuilder_model: str = Field(
+        "gpt-6-luna",
+        description="The LLM model of Smarter App Builder, one of its provider's.",
+        examples=["gpt-6-luna"],
+        title="App Builder LLM Model",
+    )
+    """
+    The LLM model of Smarter App Builder, one of :attr:`app_appbuilder_provider`'s.
+
+    App Builder interviews people and writes their app's design and manifests, so a more capable model gives better
+    apps, and costs the people who use it more. Set it with ``SMARTER_APP_APPBUILDER_MODEL``.
+
+    :type: str
+    :default: ``"gpt-6-luna"``
+    """
+
+    app_appbuilder_template: str = Field(
+        "https://github.com/smarter-sh/smarter-cookiecutter",
+        description="The Cookiecutter template of the App Builder projects' repositories, as a git url.",
+        examples=["https://github.com/smarter-sh/smarter-cookiecutter"],
+        title="App Builder Repository Template",
+    )
+    """
+    The Cookiecutter template of the App Builder projects' repositories, as a git url.
+
+    A worker runs the template's hooks, which are Python code, so name only a repository that you control or trust. App
+    Builder works from the ``CLAUDE.md`` and the skills that it generates. Set it with ``SMARTER_APP_APPBUILDER_TEMPLATE``.
+
+    :type: str
+    :default: ``"https://github.com/smarter-sh/smarter-cookiecutter"``
+    """
+
+    app_appbuilder_template_version: str = Field(
+        "v1.0.0",
+        description="The release of the template of the App Builder projects' repositories, as a git tag or commit.",
+        examples=["v1.0.0"],
+        title="App Builder Repository Template Version",
+    )
+    """
+    The release of :attr:`app_appbuilder_template`, as a git tag or the SHA of a commit.
+
+    Set it with ``SMARTER_APP_APPBUILDER_TEMPLATE_VERSION``.
+
+    :type: str
+    :default: ``"v1.0.0"``
+    """
+
+    @before_field_validator(
+        "app_appbuilder_provider",
+        "app_appbuilder_model",
+        "app_appbuilder_template",
+        "app_appbuilder_template_version",
+    )
+    def validate_app_appbuilder_llm(cls, v: Optional[str], info: ValidationInfo) -> str:
+        """Validates App Builder's provider, model and repository template: the default if the value is empty.
+
+        Args:
+            v (Optional[str]): The setting's value.
+            info (ValidationInfo): The field that is validated.
+        Returns:
+            str: The validated value.
+        """
+        name = str(info.field_name)
+        if v in THE_EMPTY_SET:
+            return str(field_default(cls, name))
+        if not isinstance(v, str) or not v.strip():
+            raise SmarterConfigurationError(f"{name} of type {type(v)} is not a non-empty str: {v}")
+        return v.strip()
 
     app_llmtool_plugin_max_data_results: int = Field(
         50,

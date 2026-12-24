@@ -32,7 +32,7 @@ class TestManifestMedia(SmarterTestBase):
     def test_needs_something_to_make(self):
         with self.assertRaises(ValidationError) as context:
             SAMLLMClientSpecConfigMedia.model_validate({"maxPerConversation": 2})
-        self.assertIn("at least one of images, speech and transcription", str(context.exception))
+        self.assertIn("at least one of images, speech, transcription and attachments", str(context.exception))
 
     def test_refused_settings(self):
         for media in (
