@@ -34,7 +34,7 @@ required to interact with the SQL Database,
        timeout: 30
        useSsl: false
 
-From `data/manifests/website/connections/sql/stackademy-catalog-db.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/connections/sql/stackademy-catalog-db.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `src/frontoffice/connections/sql/stackademy-catalog-db.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/connections/sql/stackademy-catalog-db.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Through an SSH tunnel
 ---------------------

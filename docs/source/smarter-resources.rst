@@ -41,7 +41,7 @@ understood and applied by non-developers using the web console.
      config:
        value: stackademy_catalog
 
-From `data/manifests/website/secrets/stackademy-catalog-db-password.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/secrets/stackademy-catalog-db-password.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `src/frontoffice/secrets/stackademy-catalog-db-password.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/secrets/stackademy-catalog-db-password.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Smarter manifest files can be processed by the :doc:`Smarter CLI <smarter-framework/smarter-cli>` as well as by
 drag-and-drop on the web console, both of which interact seamlessly and securely

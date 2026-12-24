@@ -416,7 +416,7 @@ which every Smarter platform loads from GitHub. In it, Stackademy's images are o
 than Stackademy's:
 
 .. code-block:: yaml
-   :caption: data/manifests/website/llm-clients/stackademy-sql.yaml
+   :caption: src/frontoffice/llm-clients/stackademy-sql.yaml
 
    apiVersion: smarter.sh/v1
    kind: LLMClient
@@ -491,7 +491,7 @@ than Stackademy's:
      plugins:
        - stackademy_sql
 
-From `data/manifests/website/llm-clients/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/llm-clients/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `src/frontoffice/llm-clients/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 
 More Examples

@@ -13,10 +13,10 @@ A Plugin that uses a remote REST API server to retrieve its return data.
 The Stackademy example project's API Plugin is built from these four resources. Their manifests are in
 the `smarter-sh/stackademy <https://github.com/smarter-sh/stackademy>`__ repository:
 
-- `data/manifests/website/secrets/stackademy-catalog-api-key.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/secrets/stackademy-catalog-api-key.yaml>`__
-- `data/manifests/website/connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/connections/api/stackademy-catalog-api.yaml.tpl>`__
-- `data/manifests/website/plugins/api/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/api/stackademy-api.yaml>`__
-- `data/manifests/website/llm-clients/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/llm-clients/stackademy-api.yaml>`__
+- `src/frontoffice/secrets/stackademy-catalog-api-key.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/secrets/stackademy-catalog-api-key.yaml>`__
+- `src/frontoffice/connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/connections/api/stackademy-catalog-api.yaml.tpl>`__
+- `src/frontoffice/plugins/api/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/plugins/api/stackademy-api.yaml>`__
+- `src/frontoffice/llm-clients/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-api.yaml>`__
 
 :class:`ApiPlugin` combines the classes of this package, each of which holds one part of the plugin:
 

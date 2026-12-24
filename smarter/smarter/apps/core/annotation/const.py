@@ -37,7 +37,7 @@ The repository that a resource was applied from, e.g. ``https://github.com/smart
 """
 
 SOURCE_PATH_ANNOTATION = "smarter.sh/source-path"
-"""The manifest's file, relative to the root of :data:`SOURCE_REPOSITORY_ANNOTATION`, e.g. ``data/manifests/website/llm-clients/stackademy.yaml``."""
+"""The manifest's file, relative to the root of :data:`SOURCE_REPOSITORY_ANNOTATION`, e.g. ``src/frontoffice/llm-clients/stackademy.yaml``."""
 
 SOURCE_COMMIT_ANNOTATION = "smarter.sh/source-commit"
 """The commit of :data:`SOURCE_REPOSITORY_ANNOTATION` that the manifest was applied from."""

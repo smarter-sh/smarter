@@ -30,8 +30,8 @@ Applications to Take Apart
    * - ``data_analyst``
      - A SkillPlugin that teaches the model Stackademy's database schema and house rules, so that it
        writes SQL for a person to review, with DeepWiki through MCP for SQL documentation.
-     - `stackademy-data-analyst.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/analytics/llm-clients/stackademy-data-analyst.yaml>`__,
-       `stackademy-sql-analyst.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/analytics/plugins/skill/stackademy-sql-analyst.yaml>`__
+     - `stackademy-data-analyst.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/backoffice/analytics/llm-clients/stackademy-data-analyst.yaml>`__,
+       `stackademy-sql-analyst.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/backoffice/analytics/plugins/skill/stackademy-sql-analyst.yaml>`__
    * - Stackademy
      - A fictional online code academy's course catalog, served two ways: by a SQL Plugin over a
        database, and by an API Plugin over a REST API, each with its own LLMClient. Its manifests are
@@ -67,13 +67,13 @@ Knowledge and Data
      - A SQL Plugin runs a fixed query written by a person. The model can only supply its
        parameters, with types, descriptions and allowed values, so it never writes SQL that
        runs. :doc:`/smarter-resources/llmtool/plugin/sql`.
-     - `stackademy/data/manifests/website/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/sql/stackademy-sql.yaml>`__,
+     - `stackademy/src/frontoffice/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/plugins/sql/stackademy-sql.yaml>`__,
        `llmtool/plugin/database/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/database/>`__
    * - Connections and credentials
      - A Connection names the database or API, and its password is the name of a Secret, so
        neither the model nor the plugin's author ever sees it.
        :doc:`/smarter-resources/smarter-connection`.
-     - `stackademy/data/manifests/website/connections/ <https://github.com/smarter-sh/stackademy/tree/main/data/manifests/website/connections>`__
+     - `stackademy/src/frontoffice/connections/ <https://github.com/smarter-sh/stackademy/tree/main/src/frontoffice/connections>`__
 
 Action and Orchestration
 ~~~~~~~~~~~~~~~~~~~~~~~~

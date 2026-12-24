@@ -277,7 +277,7 @@ runs. The subject is one of six that the catalogue's descriptions use:
 
 .. code-block:: yaml
 
-   # data/manifests/website/plugins/sql/stackademy-sql.yaml (abridged)
+   # src/frontoffice/plugins/sql/stackademy-sql.yaml (abridged)
    apiVersion: smarter.sh/v1
    kind: SqlPlugin
    metadata:
@@ -348,7 +348,7 @@ ask most:
 
 .. code-block:: yaml
 
-   # data/manifests/website/llm-clients/stackademy-sql.yaml (abridged)
+   # src/frontoffice/llm-clients/stackademy-sql.yaml (abridged)
    apiVersion: smarter.sh/v1
    kind: LLMClient
    metadata:
@@ -399,7 +399,7 @@ warned; at the limit, Stanley stops, and says so:
 
 .. code-block:: yaml
 
-   # data/manifests/org/budgets/stackademy-project.yaml (abridged)
+   # src/core/budgets/stackademy-project.yaml (abridged)
    apiVersion: smarter.sh/v1
    kind: Budget
    metadata:
@@ -532,10 +532,10 @@ Lessons for practitioners
 Sources
 -------
 
-- The Stackademy repository, https://github.com/smarter-sh/stackademy: ``data/manifests/website/llm-clients/stackademy-sql.yaml``,
-  ``data/manifests/website/plugins/sql/stackademy-sql.yaml``, ``data/manifests/website/connections/sql/stackademy-catalog-db.yaml``,
-  ``data/manifests/website/secrets/stackademy-catalog-db-password.yaml``, ``data/manifests/org/budgets/stackademy-project.yaml``, ``scripts/stackademy.sql``,
-  ``scripts/backoffice-grants.txt``, and its README
+- The Stackademy repository, https://github.com/smarter-sh/stackademy: ``src/frontoffice/llm-clients/stackademy-sql.yaml``,
+  ``src/frontoffice/plugins/sql/stackademy-sql.yaml``, ``src/frontoffice/connections/sql/stackademy-catalog-db.yaml``,
+  ``src/frontoffice/secrets/stackademy-catalog-db-password.yaml``, ``src/core/budgets/stackademy-project.yaml``, ``data/stackademy.sql``,
+  ``data/backoffice-grants.txt``, and its README
 - Stackademy commits ``837ce4b``, ``6129664``, ``4ae399e`` and ``3f0f9bc``
 - :doc:`/smarter-resources/smarter-llmclient`, :doc:`/smarter-resources/smarter-llmtool` and
   :doc:`/smarter-resources/llmtool/how-tools-work`
