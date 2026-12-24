@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 19:37+0000\n"
+"POT-Creation-Date: 2026-12-24 02:49+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: Latin American Spanish\n"
@@ -571,6 +571,10 @@ msgstr "Activa tu cuenta."
 msgid "Invalid link. The user does not exist."
 msgstr "Enlace no válido. El usuario no existe."
 
+#: smarter/apps/core/account/auth/multitenant.py
+msgid "Your subscription is not active. Please check your payment status."
+msgstr "Tu suscripción no está activa. Revisa el estado de tu pago."
+
 #: smarter/apps/core/account/auth/password_reset.py
 msgid "Reset your password"
 msgstr "Restablece tu contraseña"
@@ -578,6 +582,15 @@ msgstr "Restablece tu contraseña"
 #: smarter/apps/core/account/const.py
 msgid "Account"
 msgstr "Cuenta"
+
+#: smarter/apps/core/account/data_export/export.py
+#: smarter/templates/account/email/data-export.html
+msgid "Your Smarter data is ready to download"
+msgstr "Tus datos de Smarter están listos para descargar"
+
+#: smarter/apps/core/account/data_export/export.py
+msgid "The email with your download link could not be sent."
+msgstr "No se pudo enviar el correo con tu enlace de descarga."
 
 #: smarter/apps/core/account/management/commands/create_user.py
 msgid "Your Smarter user account has been created"
@@ -625,15 +638,6 @@ msgstr ""
 "Puedes descargar tus datos %(count)s veces al día. Vuelve a intentarlo "
 "mañana."
 
-#: smarter/apps/core/account/utils/data_export.py
-#: smarter/templates/account/email/data-export.html
-msgid "Your Smarter data is ready to download"
-msgstr "Tus datos de Smarter están listos para descargar"
-
-#: smarter/apps/core/account/utils/data_export.py
-msgid "The email with your download link could not be sent."
-msgstr "No se pudo enviar el correo con tu enlace de descarga."
-
 #: smarter/apps/core/account/views/unsubscribe.py
 msgid ""
 "This unsubscribe link is not valid. Copy the whole link from the email, and "
@@ -658,6 +662,10 @@ msgstr "Documentación"
 msgid "API Keys"
 msgstr "Claves de API"
 
+#: smarter/apps/core/identity/const.py
+msgid "Identity"
+msgstr "Identidad"
+
 #: smarter/apps/core/infrastructure/const.py
 msgid "Infrastructure"
 msgstr "Infraestructura"
@@ -665,6 +673,10 @@ msgstr "Infraestructura"
 #: smarter/apps/core/journal/const.py
 msgid "Journal"
 msgstr "Diario"
+
+#: smarter/apps/core/manifest/const.py
+msgid "Manifest"
+msgstr "Manifiesto"
 
 #: smarter/apps/core/platform/const.py
 msgid "Platform"
@@ -693,10 +705,6 @@ msgstr "LLMClient"
 #: smarter/apps/frontoffice/platform_admin/const.py
 msgid "Platform Admin"
 msgstr "Administración de la plataforma"
-
-#: smarter/apps/core/account/auth/multitenant.py
-msgid "Your subscription is not active. Please check your payment status."
-msgstr "Tu suscripción no está activa. Revisa el estado de tu pago."
 
 #: smarter/lib/tests/test_json.py
 msgid "Name"
@@ -1568,9 +1576,6 @@ msgstr "Cerrar"
 
 #~ msgid "Schemas"
 #~ msgstr "Esquemas"
-
-#~ msgid "Manifests"
-#~ msgstr "Manifiestos"
 
 #~ msgid "Stay <br> Connected"
 #~ msgstr "Mantente <br> conectado"

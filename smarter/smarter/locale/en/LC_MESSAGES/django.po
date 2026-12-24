@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 19:37+0000\n"
+"POT-Creation-Date: 2026-12-24 02:49+0000\n"
 "PO-Revision-Date: 2026-10-16 19:22+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: English\n"
@@ -528,12 +528,25 @@ msgstr ""
 msgid "Invalid link. The user does not exist."
 msgstr ""
 
+#: smarter/apps/core/account/auth/multitenant.py
+msgid "Your subscription is not active. Please check your payment status."
+msgstr ""
+
 #: smarter/apps/core/account/auth/password_reset.py
 msgid "Reset your password"
 msgstr ""
 
 #: smarter/apps/core/account/const.py
 msgid "Account"
+msgstr ""
+
+#: smarter/apps/core/account/data_export/export.py
+#: smarter/templates/account/email/data-export.html
+msgid "Your Smarter data is ready to download"
+msgstr ""
+
+#: smarter/apps/core/account/data_export/export.py
+msgid "The email with your download link could not be sent."
 msgstr ""
 
 #: smarter/apps/core/account/management/commands/create_user.py
@@ -571,15 +584,6 @@ msgid ""
 "You can download your data %(count)s times a day. Please try again tomorrow."
 msgstr ""
 
-#: smarter/apps/core/account/utils/data_export.py
-#: smarter/templates/account/email/data-export.html
-msgid "Your Smarter data is ready to download"
-msgstr ""
-
-#: smarter/apps/core/account/utils/data_export.py
-msgid "The email with your download link could not be sent."
-msgstr ""
-
 #: smarter/apps/core/account/views/unsubscribe.py
 msgid ""
 "This unsubscribe link is not valid. Copy the whole link from the email, and "
@@ -602,12 +606,20 @@ msgstr ""
 msgid "API Keys"
 msgstr ""
 
+#: smarter/apps/core/identity/const.py
+msgid "Identity"
+msgstr ""
+
 #: smarter/apps/core/infrastructure/const.py
 msgid "Infrastructure"
 msgstr ""
 
 #: smarter/apps/core/journal/const.py
 msgid "Journal"
+msgstr ""
+
+#: smarter/apps/core/manifest/const.py
+msgid "Manifest"
 msgstr ""
 
 #: smarter/apps/core/platform/const.py
@@ -636,10 +648,6 @@ msgstr ""
 
 #: smarter/apps/frontoffice/platform_admin/const.py
 msgid "Platform Admin"
-msgstr ""
-
-#: smarter/apps/core/account/auth/multitenant.py
-msgid "Your subscription is not active. Please check your payment status."
 msgstr ""
 
 #: smarter/lib/tests/test_json.py
