@@ -9,8 +9,8 @@ from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
 from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.apps.core.account.models import User
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.frontoffice.llmclient.lookup import find_llmclient
@@ -56,7 +56,7 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
     those of the accounts that share with it, and last the Smarter account's, and returns the first of that name.
     So a guardrail of the owner's own named ``pii_redaction`` hides the built-in one, as a local variable named
     ``len`` hides the built-in function. The four resolvers of shared kinds call
-    :func:`~smarter.apps.core.account.utils.hierarchy.resolve_by_name_or_none`, which does the search. An
+    :func:`~smarter.apps.core.account.hierarchy.sharing.resolve_by_name_or_none`, which does the search. An
     extension is the exception: it has no owner, and is found by its slug among the extensions installed on the
     platform, then checked against the owner's account.
 

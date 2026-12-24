@@ -37,13 +37,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from smarter.apps.backoffice.llmtool.plugin import safe_http
 from smarter.apps.backoffice.llmtool.plugin.web.fetch.markdown import html_to_markdown
 from smarter.apps.backoffice.llmtool.plugin.web.fetch.page import truncate
+from smarter.apps.core.account.billing.prices import blend
 from smarter.apps.core.account.const import (
     LLM_PRICE_CHECKER_LLMCLIENT,
     LLM_PRICE_CHECKER_MAX_CHANGE,
     LLM_PRICE_CHECKER_MAX_PAGE_CHARACTERS,
 )
 from smarter.apps.core.account.models import LLMPrices, LLMPriceSource
-from smarter.apps.core.account.pricing.catalog import blend
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.prompting import (
     SmarterLLMClientPromptError,
@@ -165,7 +165,7 @@ def blended(input_price: Decimal, output_price: Decimal) -> Decimal:
 
     :param input_price: USD per million input tokens.
     :param output_price: USD per million output tokens.
-    :returns: USD per million tokens, :func:`~smarter.apps.core.account.pricing.catalog.blend`, rounded
+    :returns: USD per million tokens, :func:`~smarter.apps.core.account.billing.prices.blend`, rounded
         to the six decimal places that :attr:`LLMPrices.price` stores.
     :rtype: Decimal
     """

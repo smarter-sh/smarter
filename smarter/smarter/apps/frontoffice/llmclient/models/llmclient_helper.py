@@ -7,9 +7,9 @@ from urllib.parse import ParseResult
 from django.http import HttpRequest
 
 from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.core.account.membership import account_number_from_url
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.apps.core.account.models import Account
-from smarter.apps.core.account.request import SmarterRequestMixin
-from smarter.apps.core.account.utils import account_number_from_url
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError

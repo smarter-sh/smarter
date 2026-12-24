@@ -16,7 +16,7 @@ HERE = os.path.abspath(os.path.dirname(__file__))
 CUSTOM_DOMAIN_LISTVIEW_CACHE_KIND = "CustomDomain"
 """The Custom Domain list's name in the list view cache.
 
-See :mod:`smarter.apps.core.account.listview`.
+See :mod:`smarter.apps.core.account.api.web.listview`.
 """
 
 CUSTOM_DOMAIN_LISTVIEW_CACHE_MODELS = (

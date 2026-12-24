@@ -58,7 +58,7 @@ class SmarterWaffleSwitches:
     """Enables logging throughout the smarter.app.account namespace."""
 
     ACCOUNT_MIXIN_LOGGING = "log_account_mixin"
-    """Enables logging within the smarter.apps.core.account.mixins.AccountMixin class."""
+    """Enables logging within the smarter.apps.core.account.mixins.account.AccountMixin class."""
 
     API_LOGGING = "log_api"
     """Enables logging throughout the smarter.api namespace."""
@@ -280,7 +280,7 @@ class SmarterWaffleSwitches:
         ),
         ACCOUNT_MIXIN_LOGGING: SmarterWaffleSwitch(
             name=ACCOUNT_MIXIN_LOGGING,
-            comment="Enables logging within the smarter.apps.core.account.mixins.AccountMixin class.",
+            comment="Enables logging within the smarter.apps.core.account.mixins.account.AccountMixin class.",
             default=False,
         ),
         API_LOGGING: SmarterWaffleSwitch(

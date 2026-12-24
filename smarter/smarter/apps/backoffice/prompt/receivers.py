@@ -10,7 +10,7 @@ from openai.types.chat.chat_completion import ChatCompletion
 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.signals import plugin_deleting
-from smarter.apps.core.account.request import SmarterRequestType
+from smarter.apps.core.account.mixins.request import SmarterRequestType
 from smarter.common.conf import smarter_settings
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.utils import mask_url_query, request_to_json

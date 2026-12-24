@@ -18,7 +18,7 @@ from smarter.apps.backoffice.llmtool.models import (
     ExtensionResource,
     ExtensionVersion,
 )
-from smarter.apps.core.account.admin_site import SmarterSuperUserOnlyModelAdmin
+from smarter.apps.core.account.admin.site import SmarterSuperUserOnlyModelAdmin
 
 from .views import detail_url, list_url
 

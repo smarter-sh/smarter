@@ -12,7 +12,7 @@ from django.http import HttpRequest, QueryDict
 from django.test import Client, RequestFactory
 
 from smarter.apps.core.account.caching import get_cached_smarter_admin_user_profile
-from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.exceptions import SmarterValueError
@@ -289,7 +289,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
     # test_url(url, "/api/v1/cli/prompt/example/")
 
     ###########################################################################
-    # GitHub Copilot Coverage Tests for uncovered lines in smarter/apps/core/account/request.py
+    # GitHub Copilot Coverage Tests for uncovered lines in smarter/apps/core/account/mixins/request.py
     ###########################################################################
     def test_qualified_request_no_path(self):
         """Qualified_request returns False if no path."""
@@ -403,7 +403,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             del mixin.__dict__["cache_key"]
         except KeyError:
             pass
-        with self.assertLogs("smarter.apps.core.account.request", level="WARNING"):
+        with self.assertLogs("smarter.apps.core.account.mixins.request", level="WARNING"):
             result = mixin.cache_key
         self.assertIsNone(result)
 
@@ -480,7 +480,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             del mixin.__dict__["smarter_request_llmclient_name"]
         except KeyError:
             pass
-        with self.assertLogs("smarter.apps.core.account.request", level="DEBUG"):
+        with self.assertLogs("smarter.apps.core.account.mixins.request", level="DEBUG"):
             _ = mixin.smarter_request_llmclient_name
 
     @patch.object(SmarterRequestMixin, "is_llmclient_named_url", new=property(lambda self: False))
@@ -977,7 +977,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         mixin = SmarterRequestMixin(request)
         mixin._smarter_request.META = None  # type: ignore
         mixin._params = None
-        with self.assertLogs("smarter.apps.core.account.request", level="WARNING"):
+        with self.assertLogs("smarter.apps.core.account.mixins.request", level="WARNING"):
             result = mixin.params
             self.assertEqual(result, QueryDict(""))
         self.assertEqual(mixin.params, QueryDict(""))
@@ -1336,7 +1336,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             patch.object(SmarterRequestMixin, "srm_ready", new_callable=PropertyMock, return_value=False),
             patch.object(SmarterRequestMixin, "am_ready", new_callable=PropertyMock, return_value=False),
         ):
-            with self.assertNoLogs("smarter.apps.core.account.request", level="WARNING"):
+            with self.assertNoLogs("smarter.apps.core.account.mixins.request", level="WARNING"):
                 srm._srm_log_ready_status()
 
     def test_log_ready_status_not_ready_with_account_is_warning(self):
@@ -1346,7 +1346,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             patch.object(SmarterRequestMixin, "srm_ready", new_callable=PropertyMock, return_value=False),
             patch.object(SmarterRequestMixin, "am_ready", new_callable=PropertyMock, return_value=True),
         ):
-            with self.assertLogs("smarter.apps.core.account.request", level="WARNING") as captured:
+            with self.assertLogs("smarter.apps.core.account.mixins.request", level="WARNING") as captured:
                 srm._srm_log_ready_status()
         self.assertIn("SmarterRequestMixin._srm_log_ready_status()", captured.output[0])
         self.assertIn(" is ", captured.output[0])
@@ -1355,5 +1355,5 @@ class TestSmarterRequestMixin(TestAccountMixin):
         """A ready request is logged at DEBUG."""
         srm = SmarterRequestMixin(self.wsgi_request_factory().get("/"))
         with patch.object(SmarterRequestMixin, "srm_ready", new_callable=PropertyMock, return_value=True):
-            with self.assertNoLogs("smarter.apps.core.account.request", level="WARNING"):
+            with self.assertNoLogs("smarter.apps.core.account.mixins.request", level="WARNING"):
                 srm._srm_log_ready_status()

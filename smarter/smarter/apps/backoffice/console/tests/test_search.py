@@ -21,7 +21,7 @@ from smarter.apps.backoffice.console.views.api.urls import (
 )
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
-from smarter.apps.core.account.listview import listview_registry
+from smarter.apps.core.account.api.web.listview import listview_registry
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin

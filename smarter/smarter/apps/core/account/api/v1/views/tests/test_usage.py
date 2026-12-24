@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from smarter.apps.backoffice.api.v1.contract.tests.mixins import OpenApiResponseMixin
 from smarter.apps.backoffice.api.v1.tests.base_class import ApiV1TestBase
-from smarter.apps.core.account.pricing.token_usage import (
+from smarter.apps.core.account.billing.token_usage import (
     TokenUsageWindow,
     token_usage_series,
 )

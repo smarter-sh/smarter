@@ -135,7 +135,7 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
             - their own Account, OR
             - an Account that shares its resources with theirs: one whose ``share_scope`` is their Account or
               one of its ancestors. The Smarter account shares with every account.
-              See :mod:`smarter.apps.core.account.utils.hierarchy`.
+              See :mod:`smarter.apps.core.account.hierarchy.sharing`.
 
         - Last, the model may hide some of these from the user, with its
           :meth:`MetaDataWithOwnershipModel.restrict_readable`, e.g. an LLMClient that only the
@@ -150,7 +150,7 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
             If the user has multiple UserProfiles, the result is the union of all resources they can read for each profile.
         """
         # pylint: disable=C0415
-        from smarter.apps.core.account.utils.hierarchy import readable_account_ids
+        from smarter.apps.core.account.hierarchy.sharing import readable_account_ids
 
         if not isinstance(user, User):
             logger.debug(

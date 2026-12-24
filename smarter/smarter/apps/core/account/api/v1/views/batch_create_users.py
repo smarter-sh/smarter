@@ -11,7 +11,7 @@ from pydantic import BaseModel, EmailStr
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework.request import Request
 
-from smarter.apps.core.account.utils.new_users import run_create_user
+from smarter.apps.core.account.membership.new_users import run_create_user
 from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
@@ -174,7 +174,7 @@ class BatchCreateUsersView(AccountViewBase):
 
             - :class:`smarter.apps.core.account.api.v1.views.base.AccountViewBase`
             - :class:`pydantic.BaseModel`
-            - :func:`smarter.apps.core.account.utils.new_users.run_create_user`
+            - :func:`smarter.apps.core.account.membership.new_users.run_create_user`
             - :class:`django.http.JsonResponse`
             - :class:`django.http.HttpResponseBadRequest`
             - :class:`rest_framework.request.Request`

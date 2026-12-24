@@ -20,8 +20,8 @@ from smarter.apps.backoffice.connection.serializers import (
     ConnectionSerializer,
     SqlConnectionSerializer,
 )
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,

@@ -38,13 +38,13 @@ from smarter.apps.core.account.caching import (
     get_cached_admin_user_for_account,
     smarter_cached_objects,
 )
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.apps.core.account.models import (
     Account,
     MetaDataWithOwnershipModel,
     User,
     UserProfile,
 )
-from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.core.account.signals import cache_invalidate
 from smarter.apps.core.annotation.const import ANNOTATION_SELECTOR_PARAM
 from smarter.apps.core.annotation.selectors import QuerySetType, filter_by_annotations
@@ -351,7 +351,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param file_path: The path of a manifest file, read when no manifest is passed.
         :param url: Accepted, for compatibility, but not used.
         :param kwargs: ``user``, ``account`` and ``user_profile``, and the rest, which are passed on to
-            :class:`~smarter.apps.core.account.request.SmarterRequestMixin`.
+            :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`.
         :raises SmarterValueError: If the kind, name or manifest is invalid.
         :raises SAMBrokerError: If the manifest's kind is not the broker's kind.
         """

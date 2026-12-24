@@ -25,7 +25,7 @@ from smarter.apps.core.account.models import (
     User,
     UserProfile,
 )
-from smarter.apps.core.account.shortcuts import get_visible_or_404
+from smarter.apps.core.account.views.shortcuts import get_visible_or_404
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.tests.base_classes import TestJournalQueuedTasksMixin
 from smarter.apps.core.secret.models import Secret

@@ -37,18 +37,8 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from pydantic import ValidationError
 
-from smarter.apps.core.account.console.profile_selection import (
-    SELECTED_USER_PROFILE_SESSION_KEY,
-)
-from smarter.apps.core.account.models import (
-    Account,
-    AccountContact,
-    User,
-    UserProfile,
-    get_resolved_user,
-)
-from smarter.apps.core.account.utils.hierarchy import ancestor_ids
-from smarter.apps.core.account.utils.new_accounts import (
+from smarter.apps.core.account.hierarchy.sharing import ancestor_ids
+from smarter.apps.core.account.membership.new_accounts import (
     ACCOUNT_DETAIL_FIELDS,
     SHARE_WITH_SELF,
     AccountConflictError,
@@ -57,6 +47,16 @@ from smarter.apps.core.account.utils.new_accounts import (
     check_account_details,
     check_account_is_new,
     run_create_account,
+)
+from smarter.apps.core.account.models import (
+    Account,
+    AccountContact,
+    User,
+    UserProfile,
+    get_resolved_user,
+)
+from smarter.apps.core.account.session.profile_selection import (
+    SELECTED_USER_PROFILE_SESSION_KEY,
 )
 from smarter.apps.core.account.validators import (
     ACCOUNT_DEFAULT_COUNTRY,

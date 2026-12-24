@@ -1,5 +1,5 @@
 """
-Test the defensive and fallback branches of :class:`smarter.apps.core.account.request.SmarterRequestMixin`.
+Test the defensive and fallback branches of :class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin`.
 
 test_request_url_probes.py reads every property for a table of well-formed urls.
 These tests cover what a well-formed url never reaches: a url that names a
@@ -19,7 +19,10 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest, RawPostDataException
 from django.test import RequestFactory
 
-from smarter.apps.core.account.request import SmarterRequestMixin, cached_property_names
+from smarter.apps.core.account.mixins.request import (
+    SmarterRequestMixin,
+    cached_property_names,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.exceptions import SmarterValueError
@@ -28,7 +31,7 @@ from smarter.lib.typing import required
 from .mixins import TestAccountMixin
 
 SESSION_KEY = "9913baee675fb6618519c478bd4805c4ff9eeaab710e4f127ba67bb1eb442126"
-MODULE = "smarter.apps.core.account.request"
+MODULE = "smarter.apps.core.account.mixins.request"
 
 
 def uncached(name: str) -> Callable[[SmarterRequestMixin], object]:

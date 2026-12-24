@@ -10,7 +10,7 @@ Who may do it follows the page's own rules (:mod:`smarter.apps.core.account.api.
 any account, and a staff user, for those whom they may change, and the accounts that they belong to themselves.
 
 A user is added by ``manage.py create_user``, as on the Add New User page, so they are sent the account's welcome email.
-Removing one deletes what they own in the account (:mod:`smarter.apps.core.account.utils.leave_account`), so a request that
+Removing one deletes what they own in the account (:mod:`smarter.apps.core.account.membership.leave_account`), so a request that
 doesn't say so is refused if there is anything. Nobody is removed from their only account: the next time that they signed
 in, they would be given the platform's default one.
 
@@ -27,18 +27,18 @@ from django.db.models import ProtectedError
 from django.utils.translation import gettext as _
 from pydantic import ValidationError
 
+from smarter.apps.core.account.membership.leave_account import (
+    leave_account,
+    owned_in_account,
+    resources_in_the_way,
+)
+from smarter.apps.core.account.membership.new_users import run_create_user
 from smarter.apps.core.account.models import (
     Account,
     User,
     UserProfile,
     get_resolved_user,
 )
-from smarter.apps.core.account.utils.leave_account import (
-    leave_account,
-    owned_in_account,
-    resources_in_the_way,
-)
-from smarter.apps.core.account.utils.new_users import run_create_user
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches

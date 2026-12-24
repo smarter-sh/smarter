@@ -15,8 +15,8 @@ from smarter.apps.backoffice.llmtool.plugin.image import ImageSearchPlugin
 from smarter.apps.backoffice.llmtool.plugin.skill import SkillPlugin
 from smarter.apps.backoffice.llmtool.plugin.static import StaticPlugin
 from smarter.apps.backoffice.llmtool.plugin.web.websearch import WebsearchPlugin
+from smarter.apps.core.account.membership import valid_resource_owners_for_user
 from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.account.utils import valid_resource_owners_for_user
 from smarter.apps.core.manifest.controller import AbstractController
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib import json, logging

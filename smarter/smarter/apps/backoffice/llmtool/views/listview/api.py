@@ -16,8 +16,8 @@ from smarter.apps.backoffice.llmtool.manifest.controller import PluginController
 from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.base import SmarterPluginError
 from smarter.apps.backoffice.llmtool.serializers import PluginSerializer
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,

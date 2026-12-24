@@ -20,7 +20,7 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginSelectorHistory,
 )
 from smarter.apps.backoffice.llmtool.plugin.skill import SkillPlugin
-from smarter.apps.core.account.admin_site import smarter_restricted_admin_site
+from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.lib import logging
 
 from .base_classes import STATIC_PLUGIN_NAME, PluginAppTestBase, get_test_data

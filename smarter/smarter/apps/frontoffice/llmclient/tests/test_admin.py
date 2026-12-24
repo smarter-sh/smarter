@@ -4,7 +4,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 
 from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
-from smarter.apps.core.account.admin_site import smarter_restricted_admin_site
+from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.tests.factories import admin_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin

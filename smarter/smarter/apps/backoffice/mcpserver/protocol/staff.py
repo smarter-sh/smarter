@@ -7,7 +7,7 @@ The MCPServer's staff-only endpoint, ``/api/v1/mcp/smarter-operations/``: this p
 agents, e.g. Claude Code answering help desk questions, or an LLMClient whose ``smarter_operations``
 MCPClient connects to it. The tools read the platform's pod logs, its health and its users'
 accounts, which are not public, so :class:`~smarter.apps.backoffice.mcpserver.protocol.views.StaffEndpointView`
-serves it only to the platform's staff (:func:`~smarter.apps.core.account.utils.is_platform_staff`): a
+serves it only to the platform's staff (:func:`~smarter.apps.core.account.membership.is_platform_staff`): a
 request whose ``Authorization: Token`` header carries a staff user's api key, e.g. from Claude Code,
 or one that this platform signed for the staff user who is chatting with an LLMClient, e.g.
 ``smarter_sysadmin`` (see :mod:`~smarter.apps.backoffice.mcpserver.services.acting_user`). Every tool call is

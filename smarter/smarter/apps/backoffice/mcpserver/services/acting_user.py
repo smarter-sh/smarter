@@ -21,7 +21,7 @@ signed header, :data:`ACTING_USER_HEADER`:
    header with :func:`verify_acting_user`. A request without an acting user, e.g. the catalog
    refresh that runs in the background, may list the tools, but not call one. A tool call
    requires an acting user who is one of the platform's staff,
-   :func:`~smarter.apps.core.account.utils.is_platform_staff`.
+   :func:`~smarter.apps.core.account.membership.is_platform_staff`.
 4. Both endpoints' views count a signed request against the acting user's rate limit, or the
    platform's for nobody in particular, instead of the platform's egress address: see
    :mod:`~smarter.apps.backoffice.mcpserver.protocol.ratelimit`. The public endpoint serves its tools to

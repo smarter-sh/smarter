@@ -19,7 +19,7 @@ from django.templatetags.static import static
 from django.utils import translation
 
 # our stuff
-from smarter.apps.core.account.console.profile_selection import selected_user_profile_id
+from smarter.apps.core.account.session.profile_selection import selected_user_profile_id
 from smarter.apps.core.account.signals import new_user_created
 from smarter.apps.core.platform.models import MetaDataModel
 from smarter.common.conf import smarter_settings
@@ -672,8 +672,8 @@ class UserProfile(MetaDataModel):
 
         A user with more than one UserProfile can choose which one the console acts as, with the user
         menu's **Change Profile** item, which stores its id in the session. For the length of a request,
-        the id is in :data:`~smarter.apps.core.account.console.profile_selection.selected_user_profile_id`. See
-        :mod:`smarter.apps.core.account.console.profile_selection`.
+        the id is in :data:`~smarter.apps.core.account.session.profile_selection.selected_user_profile_id`. See
+        :mod:`smarter.apps.core.account.session.profile_selection`.
 
         :param user_id: The primary key of the user whose profile is being resolved.
         :type user_id: Optional[int]

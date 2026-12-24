@@ -7,8 +7,8 @@ and the Interview list page's React app calls them.
 
 from django.db import models
 
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
@@ -30,7 +30,7 @@ class InterviewListApiView(SmarterListApiView):
     """
     Return one page of the Interviews that the authenticated user owns, that are shared with them, or both.
 
-    See :class:`~smarter.apps.core.account.listview.SmarterListApiView`.
+    See :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView`.
     """
 
     model = Interview

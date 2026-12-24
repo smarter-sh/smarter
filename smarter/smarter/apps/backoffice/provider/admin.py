@@ -4,14 +4,14 @@ The Provider app's models in the Django admin: Providers and their models, with 
 
 :class:`ProviderAdmin` and :class:`ProviderModelAdmin` are registered on Smarter's restricted admin site, where a
 staff user sees the rows of the accounts that the admin site lets them see
-(:class:`~smarter.apps.core.account.admin_site.SmarterCustomerModelAdmin`). A Provider's verifications and its
+(:class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin`). A Provider's verifications and its
 models' verifications are shown inline, read-only in their dates, so that an admin can see why a Provider or a model
 isn't verified. Providers are written through their manifests; the admin is for looking, and for repairs.
 """
 
 from django.contrib import admin
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
     smarter_admin_user,
     smarter_restricted_admin_site,
@@ -86,7 +86,7 @@ class ProviderAdmin(SmarterCustomerModelAdmin):
     Provider admin.
 
     This is a primary Smarter resource, that descends directly from
-    MetaDataWithOwnershipModel. :class:`~smarter.apps.core.account.admin_site.SmarterCustomerModelAdmin`
+    MetaDataWithOwnershipModel. :class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin`
     shows staff the Providers of their own account.
     """
 

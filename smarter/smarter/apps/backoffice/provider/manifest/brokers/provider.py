@@ -34,8 +34,8 @@ from smarter.apps.backoffice.provider.manifest.models.provider.status import (
 )
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.serializers import ProviderSerializer
+from smarter.apps.core.account.membership import valid_resource_owners_for_user
 from smarter.apps.core.account.models import User, UserProfile
-from smarter.apps.core.account.utils import valid_resource_owners_for_user
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.core.manifest.broker import (

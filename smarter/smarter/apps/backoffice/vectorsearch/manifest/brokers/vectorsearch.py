@@ -33,7 +33,7 @@ from smarter.apps.backoffice.vectorsearch.models import (
 )
 from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
 from smarter.apps.core.account.caching import smarter_cached_objects
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.core.manifest.broker import (
@@ -256,7 +256,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         Resolve a manifest `vectorstoreName` reference to a VectorstoreMeta, the nearest.
 
         The user's own, else their account's, else that of the nearest account that shares with theirs, ending with
-        the platform's, which a superuser applies. See :func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`.
+        the platform's, which a superuser applies. See :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
 
         :param vectorstore_name: The name of the VectorstoreMeta to resolve.
         :type vectorstore_name: str

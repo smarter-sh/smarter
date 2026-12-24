@@ -3,7 +3,7 @@ Signed-in Views
 
 These are the base classes of the views that know who is asking: the web console's signed-in pages,
 and the apis that a deployed LLMClient serves. Each mixes in
-:class:`~smarter.apps.core.account.request.SmarterRequestMixin`, which resolves the request's user,
+:class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, which resolves the request's user,
 user profile and account, and builds on the framework's
 :class:`~smarter.lib.django.views.SmarterWebHtmlView` or :class:`~smarter.lib.django.views.SmarterView`
 (see :doc:`/smarter-framework/developer-reference/lib/django/view-helpers`).

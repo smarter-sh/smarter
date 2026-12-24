@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.test import Client, RequestFactory
 from django.utils import timezone
 
-from smarter.apps.core.account.admin_site import smarter_restricted_admin_site
+from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.doodle.admin import (
     DoodleAdmin,

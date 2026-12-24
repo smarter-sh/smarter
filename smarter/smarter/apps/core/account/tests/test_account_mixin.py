@@ -328,7 +328,7 @@ class TestAccountMixinErrors(SmarterTestBase):
             with self.subTest(error=error):
                 instance = AccountMixin()
                 instance._user = MagicMock()
-                with patch("smarter.apps.core.account.mixins.get_cached_account_for_user", side_effect=error):
+                with patch("smarter.apps.core.account.mixins.account.get_cached_account_for_user", side_effect=error):
                     self.assertIsNone(instance.account)
 
     def test_user_profile_getter_errors(self):

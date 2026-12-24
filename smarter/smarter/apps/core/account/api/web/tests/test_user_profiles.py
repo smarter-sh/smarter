@@ -2,7 +2,7 @@
 Test the user menu's Change Profile item: :mod:`smarter.apps.core.account.api.web.user_profiles`.
 
 Also tests how the chosen profile applies to a request, through
-:mod:`smarter.apps.core.account.console.profile_selection`: UserProfile.get_selected_object(),
+:mod:`smarter.apps.core.account.session.profile_selection`: UserProfile.get_selected_object(),
 UserProfile.get_cached_object(user=...), get_cached_account_for_user() and
 get_cached_avatar_url().
 """
@@ -19,11 +19,11 @@ from smarter.apps.core.account.caching import (
     get_cached_account_for_user,
     get_cached_avatar_url,
 )
-from smarter.apps.core.account.console.profile_selection import (
+from smarter.apps.core.account.models import Account, UserProfile
+from smarter.apps.core.account.session.profile_selection import (
     SELECTED_USER_PROFILE_SESSION_KEY,
     selected_user_profile_id,
 )
-from smarter.apps.core.account.models import Account, UserProfile
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType, required

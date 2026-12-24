@@ -22,7 +22,7 @@ from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterSuperUserOnlyModelAdmin,
     smarter_restricted_admin_site,
 )

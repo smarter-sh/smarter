@@ -18,6 +18,10 @@ from smarter.apps.backoffice.api.v1.contract.openapi.builders import (
     rest_read,
     with_article,
 )
+from smarter.apps.core.account.billing.token_usage import (
+    TokenUsageSeries,
+    TokenUsageWindow,
+)
 from smarter.apps.core.account.const import namespace
 from smarter.apps.core.account.contract.models import (
     AccountApiAccountDetail,
@@ -25,11 +29,7 @@ from smarter.apps.core.account.contract.models import (
     AccountApiProfile,
     AccountApiUserDetail,
 )
-from smarter.apps.core.account.pricing.token_usage import (
-    TokenUsageSeries,
-    TokenUsageWindow,
-)
-from smarter.apps.core.account.utils.data_export import (
+from smarter.apps.core.account.data_export.contract import (
     DataExportOverviewResponse,
     DataExportStatusResponse,
 )

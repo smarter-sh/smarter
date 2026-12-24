@@ -15,14 +15,14 @@ from django.utils.crypto import get_random_string
 
 from smarter.apps.core.account.api.web import new_accounts
 from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames
-from smarter.apps.core.account.console.profile_selection import (
+from smarter.apps.core.account.const import MAX_NEW_ACCOUNTS
+from smarter.apps.core.account.hierarchy.sharing import readable_account_ids
+from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
+from smarter.apps.core.account.session.profile_selection import (
     SELECTED_USER_PROFILE_SESSION_KEY,
 )
-from smarter.apps.core.account.const import MAX_NEW_ACCOUNTS
-from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.account.urls import AccountReverseNames
-from smarter.apps.core.account.utils.hierarchy import readable_account_ids
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType

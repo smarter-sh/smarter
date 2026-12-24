@@ -6,8 +6,8 @@ from typing import Optional
 from django.forms.models import model_to_dict
 
 from smarter.apps.backoffice.llmtool.signals import broker_ready
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.manifest.models import client_manifest_validation
 from smarter.apps.core.secret.models import Secret

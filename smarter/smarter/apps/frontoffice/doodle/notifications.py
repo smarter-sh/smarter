@@ -12,7 +12,7 @@ import html
 
 from django.urls import reverse
 
-from smarter.apps.core.account.admin_site import smarter_restricted_admin_site
+from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging

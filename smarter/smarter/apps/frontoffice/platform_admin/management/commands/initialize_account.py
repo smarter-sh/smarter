@@ -32,8 +32,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from smarter.apps.core.account.caching import get_cached_smarter_admin_user_profile
+from smarter.apps.core.account.membership import set_account_admin
 from smarter.apps.core.account.models import Account, User, UserProfile
-from smarter.apps.core.account.utils import set_account_admin
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.frontoffice.llmclient.const import (
     EXAMPLE_MANIFESTS_REPOSITORY_URL,

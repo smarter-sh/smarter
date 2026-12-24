@@ -56,7 +56,7 @@ The Request
        the request. A diagnostic middleware checks what every class in the chain returns.
      - `settings/base/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/apps.py>`__
        (``MIDDLEWARE``),
-       `apps/core/account/request/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/request>`__,
+       `apps/core/account/mixins/request/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/mixins/request>`__,
        `common/utils/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/utils/request.py>`__,
        `lib/django/middleware/debug.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/debug.py>`__
    * - 5. Writing middleware
@@ -101,7 +101,7 @@ Data
        shared with them, and what they may change.
      - `apps/core/account/models/user_profile.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/user_profile.py>`__,
        `apps/core/account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__,
-       `apps/core/account/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/mixins.py>`__,
+       `apps/core/account/mixins/account.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/mixins/account.py>`__,
        `common/enum.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/enum.py>`__
        (``SmarterResourceOwnershipFilterEnum``)
    * - 9. Signals and receivers

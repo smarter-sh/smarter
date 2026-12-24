@@ -3,7 +3,7 @@ A user's data export: the manifest of every resource that they own, zipped and e
 
 The user menu's Download My Data starts one, and the web console shows its progress, step by step, from
 this row, which the Celery task :func:`smarter.apps.core.account.tasks.data_exports.create_data_export` updates as it works.
-See :mod:`smarter.apps.core.account.utils.data_export`.
+See :mod:`smarter.apps.core.account.data_export.export`.
 """
 
 from datetime import datetime, timedelta

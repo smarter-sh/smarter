@@ -21,7 +21,7 @@ from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAdminAPIView,
     SmarterAdminListAPIView,
 )
-from smarter.apps.core.account.shortcuts import get_visible_or_404
+from smarter.apps.core.account.views.shortcuts import get_visible_or_404
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.serializers import CustomDomainSerializer
 from smarter.apps.core.drf.models import SmarterAuthToken

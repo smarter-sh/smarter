@@ -29,7 +29,7 @@ class PluginToolkit(AccountMixin):
     """
     Answer the LLM's calls of plugins' functions, for one prompt.
 
-    The toolkit is an :class:`~smarter.apps.core.account.mixins.AccountMixin`: give it the LLMClient owner's
+    The toolkit is an :class:`~smarter.apps.core.account.mixins.account.AccountMixin`: give it the LLMClient owner's
     ``user_profile``, for whom a plugin is loaded, and AccountMixin sets its ``account`` and ``user`` from it, so the
     three always agree, and refuses to change any of them once they are set.
 

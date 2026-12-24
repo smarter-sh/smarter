@@ -10,8 +10,8 @@ from smarter.apps.backoffice.guardrail.caching import (
 )
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.serializers import GuardrailSerializer
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,

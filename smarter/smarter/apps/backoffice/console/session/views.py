@@ -201,7 +201,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
 
 def selected_user_profile(user: User) -> Optional[UserProfile]:
     """
-    The profile that the console acts as, chosen by :class:`smarter.apps.core.account.console.middleware.SmarterUserProfileSelectionMiddleware`.
+    The profile that the console acts as, chosen by :class:`smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware`.
 
     :param user: The signed-in user.
     :returns: The profile, or None for a user who has none.

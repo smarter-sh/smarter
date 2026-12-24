@@ -18,7 +18,7 @@ indexing tasks, and are not edited by hand.
     be documented.
 """
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterSuperUserOnlyModelAdmin,
     smarter_restricted_admin_site,
 )
@@ -32,7 +32,7 @@ class OperationsToolCallAdmin(SmarterSuperUserOnlyModelAdmin):
 
     The server writes a row on every tool call, so the admin is read-only: every field is
     read-only, and rows cannot be added or changed. Only superusers see it, through
-    :class:`~smarter.apps.core.account.admin_site.SmarterSuperUserOnlyModelAdmin`, and a superuser may
+    :class:`~smarter.apps.core.account.admin.site.SmarterSuperUserOnlyModelAdmin`, and a superuser may
     delete rows, e.g. when they are no longer needed.
     """
 

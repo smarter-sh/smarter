@@ -2,7 +2,7 @@
 
 from django.test import RequestFactory
 
-from smarter.apps.core.account.admin_site import smarter_restricted_admin_site
+from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.annotation.admin import AnnotationAdmin
 from smarter.apps.core.annotation.models import Annotation

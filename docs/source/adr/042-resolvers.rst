@@ -101,7 +101,7 @@ Decision
         - the journal's access to ``account.UserProfile`` and ``account.Charge``
       * - The broker of a SAM kind
         - The SAM registry, ``registry.get_broker(kind)``
-        - ``smarter.apps.core.account.utils.leave_account``, which asks each broker what still depends on a departing
+        - ``smarter.apps.core.account.membership.leave_account``, which asks each broker what still depends on a departing
           user's resources
       * - Any other function
         - A platform service, called through its accessor
@@ -135,7 +135,7 @@ itself. Consider the Secret that a ``User`` manifest names:
    ``provide()`` when Django started.
 
 Brokers are traced in the same manner. ``registry.get_broker(kind)``, in
-``smarter/apps/core/account/utils/leave_account.py``, consults ``_broker_paths`` in
+``smarter/apps/core/account/membership/leave_account.py``, consults ``_broker_paths`` in
 ``smarter/apps/core/platform/sam/registry.py``, which the apps' ``sam_brokers`` populated; a search of the apps'
 ``apps.py`` files for the kind, such as ``SAMKinds.GUARDRAIL.value``, yields the broker's dotted path.
 

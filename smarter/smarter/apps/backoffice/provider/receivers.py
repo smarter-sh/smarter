@@ -483,5 +483,5 @@ def handle_embed_failed(sender, backend, provider, user_profile, **kwargs):
     )
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("Provider", "provider.Provider", "proxy.Proxy", "secret.Secret")

@@ -10,7 +10,7 @@ from rest_framework.serializers import ModelSerializer
 
 from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.account.caching import smarter_cached_objects
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.core.manifest.broker import (
@@ -168,7 +168,7 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         Return the Catalog that ``spec.order.catalog`` names, the nearest that this broker's user may use.
 
         Their own, else their account's, else that of the nearest account that shares with theirs. See
-        :func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`.
+        :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
 
         :param name: The Catalog's name, or None.
         :returns: The Catalog, or None without a name.

@@ -20,7 +20,7 @@ reaching the LLMClient's prompt through a visitor's profile.
 The LLM is the platform's default model (``smarter_settings.llm_default_model``) of its default provider, as the
 LLMClient's owner may read it. Each analysis is journaled under the chat session whose vote asked for it, and charged
 to the LLMClient, the Provider, its owner and their account, as a Guardrail's LLM judge is
-(:mod:`smarter.apps.core.account.model_calls`).
+(:mod:`smarter.apps.core.account.billing.model_calls`).
 
 The package's modules, in the order that a vote's content passes through them:
 

@@ -38,14 +38,9 @@ from django.utils.translation import gettext as _
 from pydantic import ValidationError
 from pydantic.alias_generators import to_camel
 
-from smarter.apps.core.account.models import (
-    Account,
-    User,
-    UserProfile,
-    get_resolved_user,
-)
-from smarter.apps.core.account.utils.hierarchy import ancestor_ids, descendant_ids
-from smarter.apps.core.account.utils.new_accounts import (
+from smarter.apps.core.account.hierarchy.shared_in_use import SharedInUse, shared_in_use
+from smarter.apps.core.account.hierarchy.sharing import ancestor_ids, descendant_ids
+from smarter.apps.core.account.membership.new_accounts import (
     ACCOUNT_DETAIL_FIELDS,
     SHARE_WITH_SELF,
     AccountConflictError,
@@ -54,7 +49,12 @@ from smarter.apps.core.account.utils.new_accounts import (
     check_account_details,
     check_company_name_is_free,
 )
-from smarter.apps.core.account.utils.shared_in_use import SharedInUse, shared_in_use
+from smarter.apps.core.account.models import (
+    Account,
+    User,
+    UserProfile,
+    get_resolved_user,
+)
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json, logging

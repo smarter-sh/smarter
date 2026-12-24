@@ -174,7 +174,7 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         Return the user and api key that ``token`` was already authenticated as for this request.
 
         Several layers authenticate the same request's token: the token middleware, the CSRF
-        middleware's request classification, :class:`~smarter.apps.core.account.mixins.AccountMixin` and
+        middleware's request classification, :class:`~smarter.apps.core.account.mixins.account.AccountMixin` and
         DRF's own authentication classes. The first success is kept on the Django request, so that
         the others don't repeat the database lookups and writes. It lives only as long as the request.
 

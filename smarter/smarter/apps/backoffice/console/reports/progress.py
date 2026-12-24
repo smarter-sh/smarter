@@ -44,6 +44,7 @@ from smarter.apps.core.account.api.web.reports.contract import (
     StudentProgressQuery,
     StudentProgressReport,
 )
+from smarter.apps.core.account.hierarchy.sharing import descendant_ids
 from smarter.apps.core.account.models import (
     Account,
     UserProfile,
@@ -68,7 +69,6 @@ from smarter.apps.core.account.reports.users import (
     visible_accounts,
     visible_profiles,
 )
-from smarter.apps.core.account.utils.hierarchy import descendant_ids
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.apps.frontoffice.llmclient.models import LLMClient

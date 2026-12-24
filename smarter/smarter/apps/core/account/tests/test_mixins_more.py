@@ -97,7 +97,7 @@ class TestAccountMixinMore(TestAccountMixin):
 class TestAccountMixinLookupErrors(TestAccountMixin):
     """Test how AccountMixin's lazy lookups of the account, user and user profile handle errors."""
 
-    MODULE = "smarter.apps.core.account.mixins"
+    MODULE = "smarter.apps.core.account.mixins.account"
 
     def mixin_with_user(self) -> AccountMixin:
         mixin = AccountMixin()

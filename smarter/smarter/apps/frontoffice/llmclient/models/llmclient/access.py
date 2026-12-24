@@ -5,11 +5,11 @@ from typing import TYPE_CHECKING, Optional, cast
 
 from django.db import models
 
+from smarter.apps.core.account.membership import is_platform_staff
 from smarter.apps.core.account.models import (
     SmarterQuerySetWithPermissions,
     User,
 )
-from smarter.apps.core.account.utils import is_platform_staff
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json
 
@@ -49,7 +49,7 @@ class LLMClientAccess(LLMClientHosts):
 
     #: Whether only the platform's own staff may see and use the LLMClient, e.g. ``smarter_sysadmin``,
     #: whose MCPClient reads the platform's logs and its users' accounts. See
-    #: :func:`~smarter.apps.core.account.utils.is_platform_staff` and :meth:`restrict_readable`.
+    #: :func:`~smarter.apps.core.account.membership.is_platform_staff` and :meth:`restrict_readable`.
     #: Example: True
     staff_only = models.BooleanField(default=False)
 
@@ -156,7 +156,7 @@ class LLMClientAccess(LLMClientHosts):
         of anyone else, even a superuser of another account.
 
         **Side effects:** one database query, by
-        :func:`~smarter.apps.core.account.utils.is_platform_staff`.
+        :func:`~smarter.apps.core.account.membership.is_platform_staff`.
 
         :param queryset: The LLMClients that the user's account and the Smarter account let them read.
         :param user: The user.

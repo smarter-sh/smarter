@@ -49,11 +49,11 @@ session, and reloads the page, so that everything on it belongs to the chosen
 account.
 
 The choice is stored in the Django session, under
-:data:`~smarter.apps.core.account.console.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`.
+:data:`~smarter.apps.core.account.session.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`.
 For each request,
-:class:`~smarter.apps.core.account.console.middleware.SmarterUserProfileSelectionMiddleware`
+:class:`~smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware`
 copies it into the context variable
-:data:`~smarter.apps.core.account.console.profile_selection.selected_user_profile_id`, and the
+:data:`~smarter.apps.core.account.session.profile_selection.selected_user_profile_id`, and the
 functions that resolve a profile or an account from the user alone,
 ``UserProfile.get_cached_object(user=...)``,
 :func:`~smarter.apps.core.account.caching.get_cached_account_for_user` and
@@ -71,11 +71,11 @@ API
    :show-inheritance:
    :no-index:
 
-.. automodule:: smarter.apps.core.account.console.profile_selection
+.. automodule:: smarter.apps.core.account.session.profile_selection
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.core.account.console.middleware
+.. automodule:: smarter.apps.core.account.middleware.console
    :members:
    :show-inheritance:
    :no-index:

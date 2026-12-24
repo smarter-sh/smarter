@@ -7,7 +7,7 @@ from django.db import transaction
 from django.http import HttpRequest
 
 from smarter.apps.core.account.caching import smarter_cached_objects
-from smarter.apps.core.account.utils import is_platform_staff
+from smarter.apps.core.account.membership import is_platform_staff
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.metadata import (

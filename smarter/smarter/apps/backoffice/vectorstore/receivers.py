@@ -107,7 +107,7 @@ def document_load_failed_receiver(sender, document, error, **kwargs):
     logger.warning("%s failed to load: %s", document, error)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache(
     "Vectorstore",
     "vectorstore.VectorstoreMeta",

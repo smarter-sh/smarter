@@ -3,7 +3,7 @@ The rules of an account's codes: its country, language, time zone and currency.
 
 The Account manifest's ``spec.config``
 (:class:`~smarter.apps.core.identity.manifest.models.account.spec.SAMAccountSpecConfig`) and the Add New Account
-page (:mod:`smarter.apps.core.account.utils.new_accounts`) check the same codes, and start from the same defaults.
+page (:mod:`smarter.apps.core.account.membership.new_accounts`) check the same codes, and start from the same defaults.
 """
 
 import zoneinfo

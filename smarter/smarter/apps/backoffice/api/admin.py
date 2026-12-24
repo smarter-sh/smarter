@@ -7,7 +7,7 @@ The API app's model admins, on the Smarter admin site.
 
 from django.contrib import admin
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterSuperUserOnlyModelAdmin,
     smarter_restricted_admin_site,
 )

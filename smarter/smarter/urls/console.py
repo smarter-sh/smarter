@@ -56,12 +56,12 @@ from smarter.apps.backoffice.vectorsearch.const import (
 from smarter.apps.backoffice.vectorstore import urls as vectorstore_urls
 from smarter.apps.backoffice.vectorstore.const import namespace as vectorstore_namespace
 from smarter.apps.core.account import urls as account_urls
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     smarter_auto_model_admin,
     smarter_restricted_admin_site,
 )
-from smarter.apps.core.account.console.language import set_language
 from smarter.apps.core.account.const import namespace as account_namespace
+from smarter.apps.core.account.session.language import set_language
 from smarter.apps.core.account.urls import AccountReverseNames
 from smarter.apps.core.account.views.budget import urls as budget_urls
 from smarter.apps.core.account.views.budget.const import namespace as budget_namespace

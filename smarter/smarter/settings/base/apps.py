@@ -127,12 +127,12 @@ MIDDLEWARE = [
     #
     # replaces django.middleware.locale.LocaleMiddleware. It activates the
     # web console's language for each request, from the language cookie
-    # (set by smarter.apps.core.account.console.language.set_language), or else, for a
+    # (set by smarter.apps.core.account.session.language.set_language), or else, for a
     # signed-in user, the language they last chose, or else the browser's
     # Accept-Language header. It must come after AuthenticationMiddleware,
     # whose request.user it reads, and before CommonMiddleware.
     # -------------------------------
-    "smarter.apps.core.account.console.middleware.SmarterLocaleMiddleware",
+    "smarter.apps.core.account.middleware.console.SmarterLocaleMiddleware",
     #
     # replaces rest_framework.authentication.TokenAuthentication
     # for api-key token authentication. Adds waffle-switched enable,
@@ -143,9 +143,9 @@ MIDDLEWARE = [
     #
     # applies the UserProfile that a user with more than one chose in the
     # user menu, for the length of each request. It must come after
-    # SessionMiddleware. See smarter.apps.core.account.console.profile_selection.
+    # SessionMiddleware. See smarter.apps.core.account.session.profile_selection.
     # -------------------------------
-    "smarter.apps.core.account.console.middleware.SmarterUserProfileSelectionMiddleware",
+    "smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware",
     #
     #
     "waffle.middleware.WaffleMiddleware",
@@ -232,7 +232,7 @@ TEMPLATES: list[SmarterDictType] = [
                 "django.template.context_processors.csp",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "smarter.apps.core.account.console.context_processors.base",
+                "smarter.apps.core.account.context_processors.base",
                 "smarter.apps.core.platform.context_processors.branding",
                 "smarter.apps.backoffice.console.context_processors.static_version",
                 "smarter.apps.backoffice.console.context_processors.base",

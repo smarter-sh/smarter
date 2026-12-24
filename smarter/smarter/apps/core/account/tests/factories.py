@@ -87,7 +87,7 @@ def platform_staff_profile_factory(user: User) -> UserProfile:
     """
     Give a user a profile in the Smarter account, which makes a staff user one of the platform's staff.
 
-    See :func:`smarter.apps.core.account.utils.is_platform_staff`. The test deletes the profile when it is
+    See :func:`smarter.apps.core.account.membership.is_platform_staff`. The test deletes the profile when it is
     done, e.g. in ``tearDownClass``. Deleting the user deletes it too.
 
     The profile is not ``is_test``: :func:`factory_account_teardown` deletes every ``is_test``

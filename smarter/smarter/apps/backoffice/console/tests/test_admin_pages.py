@@ -9,7 +9,7 @@ from http import HTTPStatus
 from django.test import Client
 from django.urls import NoReverseMatch, reverse
 
-from smarter.apps.core.account.admin_site import smarter_restricted_admin_site
+from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 
 

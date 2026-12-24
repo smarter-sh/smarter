@@ -1,7 +1,7 @@
 """
 Test the diagram of what an account's sharing results in: :mod:`smarter.apps.core.account.api.web.sharing_map`, and the tree.
 
-that it is computed from, :mod:`smarter.apps.core.account.utils.account_tree`.
+that it is computed from, :mod:`smarter.apps.core.account.hierarchy.tree`.
 
 No email is sent: the account contact's welcome email is patched.
 """
@@ -15,10 +15,10 @@ from django.urls import reverse
 
 from smarter.apps.core.account.api.web import sharing_map
 from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames
+from smarter.apps.core.account.hierarchy.sharing import readable_account_ids
+from smarter.apps.core.account.hierarchy.tree import AccountNode, AccountTree
 from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.apps.core.account.utils.account_tree import AccountNode, AccountTree
-from smarter.apps.core.account.utils.hierarchy import readable_account_ids
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType

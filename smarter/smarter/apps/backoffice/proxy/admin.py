@@ -1,6 +1,6 @@
 """Admin configuration for the proxy app."""
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
     SmarterSuperUserOnlyModelAdmin,
     smarter_restricted_admin_site,

@@ -45,8 +45,8 @@ Example Endpoints
 
 from django.db.models import Q
 
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
@@ -101,7 +101,7 @@ class PromptListApiView(SmarterListApiView):
     List API view of the LLMClients, for the Smarter workbench web console.
 
     It returns a page of the LLMClients that the authenticated user owns, that are shared with
-    them, or both, cached per user. See :class:`~smarter.apps.core.account.listview.SmarterListApiView`.
+    them, or both, cached per user. See :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView`.
 
     Example URL Paths:
         /api/web/prompt/listview/

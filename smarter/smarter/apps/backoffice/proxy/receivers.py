@@ -239,7 +239,7 @@ def forget_proxy_hosts_of_domain(sender, custom_domain_id: int, **kwargs):
         invalidate_cached_proxy_by_host(proxy.custom_host_name)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache(
     "Proxy",
     "proxy.Proxy",

@@ -127,5 +127,5 @@ def orchestrator_deleted(sender, instance: Orchestrator, **kwargs):
     logger.info("%s", instance)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("Orchestrator", "orchestrator.Orchestrator", "orchestrator.OrchestratorHarness")

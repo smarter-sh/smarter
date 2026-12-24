@@ -1,5 +1,5 @@
 """
-Test :class:`smarter.apps.core.account.request.SmarterRequestMixin` with a table of url shapes.
+Test :class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin` with a table of url shapes.
 
 SmarterRequestMixin classifies a request by its url: the dashboard, the api,
 the workbench, and the LLMClient's named, sandbox, cli and config urls. Every
@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from django.test import RequestFactory
 
-from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import json
 

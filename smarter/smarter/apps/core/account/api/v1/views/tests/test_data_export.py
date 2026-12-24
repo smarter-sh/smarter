@@ -6,9 +6,9 @@ from rest_framework.test import APIClient
 
 from smarter.apps.backoffice.api.v1.contract.tests.mixins import OpenApiResponseMixin
 from smarter.apps.backoffice.api.v1.tests.base_class import ApiV1TestBase
+from smarter.apps.core.account.data_export.export import DATA_EXPORTS_PER_DAY
 from smarter.apps.core.account.models import DataExport, DataExportStatus
 from smarter.apps.core.account.tests.base_classes import TestAccountQueuedTasksMixin
-from smarter.apps.core.account.utils.data_export import DATA_EXPORTS_PER_DAY
 
 URL = "/api/v1/accounts/data-exports/"
 

@@ -8,7 +8,7 @@ Smarter account's, which every account uses, and which stay shared.
 
 from django.db import migrations, models
 
-from smarter.apps.core.account.sharing_migration import share_smarter_resources
+from smarter.apps.core.account.migrations.utils.sharing import share_smarter_resources
 
 
 class Migration(migrations.Migration):

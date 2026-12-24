@@ -3,7 +3,7 @@ The base classes of the views that know who is asking: the web console's signed-
 
 deployed LLMClient serves.
 
-They mix in :class:`~smarter.apps.core.account.request.SmarterRequestMixin`, which resolves the request's user, user
+They mix in :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, which resolves the request's user, user
 profile and account, so they belong to the account app. The views that don't need to know who is asking, e.g.
 :class:`~smarter.lib.django.views.SmarterWebHtmlView`, are framework code, in :mod:`smarter.lib.django.views`.
 """
@@ -19,7 +19,7 @@ from django.utils.cache import patch_vary_headers
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_control, cache_page, never_cache
 
-from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django import waffle
@@ -270,7 +270,7 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
       per user if authenticated, otherwise per IP address. A throttled request receives
       :meth:`throttled_response`, before the subclass's handler runs.
 
-    It initializes :class:`~smarter.apps.core.account.request.SmarterRequestMixin` with the request, as
+    It initializes :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin` with the request, as
     :class:`SmarterAuthenticatedWebView` does, so the request's account, user and user profile are set
     for an authenticated request, and empty for an anonymous one.
     """

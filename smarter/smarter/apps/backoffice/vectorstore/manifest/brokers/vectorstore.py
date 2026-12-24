@@ -77,7 +77,7 @@ from smarter.apps.backoffice.vectorstore.sources import (
 )
 from smarter.apps.backoffice.vectorstore.tasks import queue
 from smarter.apps.core.account.caching import smarter_cached_objects
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.core.manifest.broker import (
@@ -223,7 +223,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         Spec.embeddings.provider, the nearest: the user's own Provider, else their account's, else that of the nearest.
 
         account that shares with theirs, ending with the built-in ones. See
-        :func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`.
+        :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
         """
         assert self.user_profile is not None
         provider: Optional[Provider] = resolve_by_name_or_none(
@@ -241,7 +241,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         """
         Spec.connection, the nearest: the user's own ApiConnection, else their account's, else that of the nearest.
 
-        account that shares with theirs. See :func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`.
+        account that shares with theirs. See :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
         """
         if not name:
             return None

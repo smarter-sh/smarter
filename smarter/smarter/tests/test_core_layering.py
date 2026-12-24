@@ -17,7 +17,7 @@ When a lower app needs something that a higher one does, the higher app provides
 name with :meth:`django.apps.apps.get_model`.
 
 The admin site is the one exception. Its rules are the account's, so it lives in
-:mod:`smarter.apps.core.account.admin_site`, and every app registers its models on it, the lower apps included:
+:mod:`smarter.apps.core.account.admin.site`, and every app registers its models on it, the lower apps included:
 their ``admin.py`` may import that module. Django imports every ``admin.py`` once all the apps are loaded.
 
 These tests parse the code, so an import inside ``if TYPE_CHECKING:``, which only type checkers read, doesn't count.
@@ -38,7 +38,7 @@ LOWER_APPS = ("annotation", "docs", "infrastructure", "journal", "platform")
 ACCOUNT_APP = "smarter.apps.core.account"
 """The account app's dotted name."""
 
-ADMIN_SITE_MODULE = "smarter.apps.core.account.admin_site"
+ADMIN_SITE_MODULE = "smarter.apps.core.account.admin.site"
 """The admin site's module, which a lower app's ``admin.py`` may import."""
 
 MANIFEST_APP = "smarter.apps.core.manifest"

@@ -21,8 +21,8 @@ from rest_framework.views import APIView
 
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.backoffice.api.v1.manifests.version import SMARTER_API_VERSION
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.apps.core.account.models import Account, User, UserProfile
-from smarter.apps.core.account.request import SmarterRequestMixin
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonErrorResponse
 from smarter.apps.core.manifest.broker import AbstractBroker

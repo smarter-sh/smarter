@@ -1,7 +1,7 @@
 # pylint: disable=C0114,C0115
 """Connection admin."""
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
     smarter_restricted_admin_site,
 )

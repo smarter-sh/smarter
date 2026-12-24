@@ -12,7 +12,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.common import Parameter
 from smarter.apps.backoffice.llmtool.models import PluginDataApi, PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase, SmarterPluginError
 from smarter.apps.backoffice.llmtool.serializers import PluginApiSerializer
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.common.utils import to_snake_case
 from smarter.lib import json, logging

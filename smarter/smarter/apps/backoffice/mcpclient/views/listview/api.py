@@ -10,8 +10,8 @@ from smarter.apps.backoffice.mcpclient.caching import (
 )
 from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.backoffice.mcpclient.serializers import MCPClientSerializer
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,

@@ -1,7 +1,7 @@
 """
 The base classes of the api's authenticated views: an API key or a session, and the request's account.
 
-Each mixes in :class:`~smarter.apps.core.account.request.SmarterRequestMixin`, which resolves the request's user,
+Each mixes in :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, which resolves the request's user,
 user profile and account, and sends the api's request signals. The permissions and the public views' base
 classes are in :mod:`smarter.apps.core.platform.api.helpers`.
 """
@@ -17,7 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.apps.core.platform.api.helpers import SmarterAuthenticatedPermissionClass
 from smarter.apps.core.platform.api.token_authentication import (
     SmarterTokenAuthentication,

@@ -56,5 +56,5 @@ def vectorsearch_deleted(sender, instance: Vectorsearch, **kwargs):
     logger.info("%s", instance)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("Vectorsearch", "vectorsearch.Vectorsearch", "llmclient.LLMClientVectorsearches")

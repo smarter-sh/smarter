@@ -51,5 +51,5 @@ Technical Reference
    account/signals
    account/tasks
    account/user_merge
-   account/utils
+   account/membership
    account/views-base

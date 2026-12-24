@@ -139,5 +139,5 @@ def handle_guardrail_failed(sender, guardrail: Guardrail, stage: str, error: str
     )
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("Guardrail", "guardrail.Guardrail", "llmclient.LLMClientGuardrails", "proxy.ProxyGuardrails")

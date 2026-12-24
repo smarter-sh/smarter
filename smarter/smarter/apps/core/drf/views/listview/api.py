@@ -3,8 +3,8 @@
 
 from django.db.models import OuterRef, QuerySet, Subquery
 
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
@@ -46,7 +46,7 @@ class AuthTokenListApiView(SmarterListApiView):
     Return one page of the API keys available to the authenticated user, as json.
 
     This is the list api of the ``smarter-authtoken-list`` React app. See
-    :class:`~smarter.apps.core.account.listview.SmarterListApiView` for the response and its caching.
+    :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView` for the response and its caching.
     """
 
     model = AuthToken

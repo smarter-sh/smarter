@@ -43,7 +43,7 @@ from smarter.apps.backoffice.llmtool.plugin.utils import Plugins
 from smarter.apps.backoffice.mcpclient.connection import MCPServerConnection
 from smarter.apps.backoffice.mcpclient.execution import call_tool
 from smarter.apps.backoffice.mcpclient.models import MCPClient
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
 from smarter.lib.manifest.exceptions import SAMValidationError

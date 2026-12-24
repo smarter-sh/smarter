@@ -7,7 +7,7 @@ from django.contrib import admin
 from django.http import HttpRequest
 from smarter_types import SAMPluginClasses
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
     smarter_restricted_admin_site,
 )

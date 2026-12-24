@@ -19,8 +19,8 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiMessage,
     PromptChatApiPromptResult,
 )
+from smarter.apps.core.account.billing.prices import SEEDED_CHARGE_TYPES, blend
 from smarter.apps.core.account.models import LLMPrices, LLMPriceSource
-from smarter.apps.core.account.pricing.catalog import SEEDED_CHARGE_TYPES, blend
 from smarter.apps.frontoffice.llmclient.prompting import SmarterLLMClientPromptError
 from smarter.apps.frontoffice.platform_admin.pricing import checker as llm_price_checker
 from smarter.apps.frontoffice.platform_admin.pricing.checker import (

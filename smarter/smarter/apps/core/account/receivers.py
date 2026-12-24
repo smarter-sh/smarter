@@ -15,6 +15,7 @@ from .caching import (
     get_cached_user_for_user_id,
     get_cached_user_for_username,
 )
+from .membership import delete_created_admin_user
 from .models import (
     Account,
     Budget,
@@ -37,7 +38,6 @@ from .signals import (
     new_charge_created,
     new_user_created,
 )
-from .utils import delete_created_admin_user
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.RECEIVER_LOGGING, SmarterWaffleSwitches.ACCOUNT_LOGGING]

@@ -2,8 +2,8 @@
 
 from django.core.management.base import CommandError
 
+from smarter.apps.core.account.membership.new_accounts import account_resource_name
 from smarter.apps.core.account.models import Account
-from smarter.apps.core.account.utils.new_accounts import account_resource_name
 
 from .base import CommandTestBase
 

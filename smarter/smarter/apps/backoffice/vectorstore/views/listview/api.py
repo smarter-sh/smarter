@@ -18,8 +18,8 @@ from smarter.apps.backoffice.vectorstore.service import (
     VectorstoreServiceError,
 )
 from smarter.apps.backoffice.vectorstore.tasks import queue
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,

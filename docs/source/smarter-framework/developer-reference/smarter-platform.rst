@@ -101,7 +101,7 @@ The Admin Site
 --------------
 
 The Django admin site's rules are the account's: a staff user sees the rows of their own account. So the site,
-:data:`~smarter.apps.core.account.admin_site.smarter_restricted_admin_site`, lives in the account app, and it is the
+:data:`~smarter.apps.core.account.admin.site.smarter_restricted_admin_site`, lives in the account app, and it is the
 one thing in the account app that the lower apps may import, in their ``admin.py`` only, to register their models
 on it. Django imports every ``admin.py`` after all the apps are loaded.
 
@@ -167,7 +167,7 @@ describes the page that it returns, alongside its ``objects``:
 
 A page past the last is the last, and an invalid page or page size is the default. Every list
 api implements this with :func:`~smarter.apps.core.platform.pagination.paginate_queryset`, through
-:class:`~smarter.apps.core.account.listview.SmarterListApiView`, which also caches each page (see
+:class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView`, which also caches each page (see
 :doc:`/smarter-resources/account/listview`).
 
 Each list api names the columns that it can sort by, in camelCase as its ``objects`` name them,

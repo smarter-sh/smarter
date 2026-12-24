@@ -93,7 +93,7 @@ class ExtensionToolkit(AccountMixin):
     """
     The extension tools and tool call dispatch of one prompt.
 
-    The toolkit is an :class:`~smarter.apps.core.account.mixins.AccountMixin`, which resolves its account and user
+    The toolkit is an :class:`~smarter.apps.core.account.mixins.account.AccountMixin`, which resolves its account and user
     profile: from ``user_profile`` when it is given, whose account and user follow from it, or else from ``account``.
 
     :param extensions: The LLMClient's extensions.

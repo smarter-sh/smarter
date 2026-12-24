@@ -10,7 +10,7 @@ documents. The request document is the http request as
 url, method, an allowlist of its headers, and its ``body``, parsed and with its credentials redacted.
 The response document is the JSON body that Smarter returned.
 
-This admin is for staff only (:class:`~smarter.apps.core.account.admin_site.SmarterStaffOnlyModelAdmin`),
+This admin is for staff only (:class:`~smarter.apps.core.account.admin.site.SmarterStaffOnlyModelAdmin`),
 and is read-mostly: the documents are read-only. A staff user sees the entries of the users of their
 own accounts; a superuser sees every entry. Its list shows each entry's who, what and when,
 without reading the documents, which are read only when one entry is opened.
@@ -42,7 +42,7 @@ from openai.types.chat import (
 )
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterStaffOnlyModelAdmin,
     smarter_admin_account_ids,
     smarter_admin_user,

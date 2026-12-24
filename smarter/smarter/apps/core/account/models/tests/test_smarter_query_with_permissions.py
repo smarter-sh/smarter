@@ -4,6 +4,7 @@
 from django.test import Client
 
 from smarter.apps.core.account.caching import smarter_cached_objects
+from smarter.apps.core.account.hierarchy.sharing import readable_account_ids
 from smarter.apps.core.account.models import (
     Account,
     SmarterQuerySetWithPermissions,
@@ -16,7 +17,6 @@ from smarter.apps.core.account.tests.factories import (
     mortal_user_factory,
 )
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.apps.core.account.utils.hierarchy import readable_account_ids
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import logging
 

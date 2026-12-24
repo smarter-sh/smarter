@@ -6,8 +6,8 @@ from smarter.apps.backoffice.proxy.caching import (
 )
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.backoffice.proxy.serializers import ProxySerializer
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,

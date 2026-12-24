@@ -1,9 +1,9 @@
-"""Test :mod:`smarter.apps.core.account.model_calls`, which journals and charges a resource's own LLM provider calls."""
+"""Test :mod:`smarter.apps.core.account.billing.model_calls`, which journals and charges a resource's own LLM provider calls."""
 
 from typing import Optional
 from unittest.mock import patch
 
-from smarter.apps.core.account import model_calls
+from smarter.apps.core.account.billing import model_calls
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,

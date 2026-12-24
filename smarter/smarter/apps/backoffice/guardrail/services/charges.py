@@ -20,7 +20,7 @@ called and its usage, never the screened text.
 from collections.abc import Iterable
 from typing import Optional
 
-from smarter.apps.core.account.model_calls import (
+from smarter.apps.core.account.billing.model_calls import (
     charge_model_call,
     journal_model_call,
     token_usage_document,

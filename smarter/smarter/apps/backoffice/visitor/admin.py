@@ -1,6 +1,6 @@
 """Django admin configuration of the visitor app: the visitors, their profiles and the dossiers of what they voted on."""
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
     smarter_restricted_admin_site,
 )

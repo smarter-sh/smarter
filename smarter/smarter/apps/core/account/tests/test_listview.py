@@ -1,4 +1,4 @@
-"""Test the cached pages of the list apis, :mod:`smarter.apps.core.account.listview`."""
+"""Test the cached pages of the list apis, :mod:`smarter.apps.core.account.api.web.listview`."""
 
 import copy
 from http import HTTPStatus
@@ -16,7 +16,7 @@ from smarter.apps.backoffice.guardrail.api.web.urls import GuardrailApiWebRevers
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.backoffice.guardrail.views.listview.api import GuardrailListApiView
-from smarter.apps.core.account.listview import (
+from smarter.apps.core.account.api.web.listview import (
     LISTVIEW_PAGE_SUFFIX,
     ListviewPageRequest,
     SmarterListApiView,

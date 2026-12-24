@@ -95,7 +95,7 @@ class TestSemanticRouter(TestAccountMixin, TestAccountQueuedTasksMixin, TestJour
         self.journal_tasks["create_journal_entry"].delay.reset_mock()
         with (
             patch.object(ProviderEmbedder, "for_user", return_value=embedder) as for_user,
-            patch("smarter.apps.core.account.model_calls.journal_is_enabled", return_value=True),
+            patch("smarter.apps.core.account.billing.model_calls.journal_is_enabled", return_value=True),
         ):
             yield for_user
 

@@ -288,7 +288,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
         With ``accountNumber``, the LLMClient of that name in that account, e.g. a department's assistant for an
         organization's executives. Without it, the nearest LLMClient of that name in the owner's account tree
-        (:func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`). See ADR-037.
+        (:func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`). See ADR-037.
 
         :param harness_config: The harness, from the manifest.
         :returns: The LLMClient.

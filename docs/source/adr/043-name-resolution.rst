@@ -3,7 +3,7 @@ ADR-043: Name Resolution, or How a Name in a Manifest Becomes a Resource
 
 Status
 ------
-Accepted. ``smarter.apps.core.account.utils.hierarchy.resolve_by_name()`` implements the main rule, and every
+Accepted. ``smarter.apps.core.account.hierarchy.sharing.resolve_by_name()`` implements the main rule, and every
 broker that names a shared resource calls it. The exceptions are listed under Decision, rule 6.
 
 Context
@@ -93,7 +93,7 @@ Decision
    never reveals whether a resource of that name exists in an account the owner can't read.
 
 5. **One helper does it for every kind** (:doc:`ADR-033 <033-dry>`).
-   ``smarter.apps.core.account.utils.hierarchy.resolve_by_name(queryset, name, user_profile)`` takes any kind's
+   ``smarter.apps.core.account.hierarchy.sharing.resolve_by_name(queryset, name, user_profile)`` takes any kind's
    manager and does all of the above in one query. ``resolve_by_name_or_none()`` is the same, returning ``None``
    instead of raising, for brokers that write their own not-found error. A broker's resolver is then a few lines:
    a method named ``resolve_<kind>`` that passes its kind's manager and its owner's profile.

@@ -80,7 +80,7 @@ Consequences
   - Two apis now cover some of the same resources. Rule 5 limits the overlap, but it has to be
     watched.
   - A list page's api and its page are in different urlconfs, so the console's list registry
-    (:func:`smarter.apps.core.account.listview.listview_registry`) pairs them by their view classes' names.
+    (:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry`) pairs them by their view classes' names.
 
 Related ADRs
 ------------

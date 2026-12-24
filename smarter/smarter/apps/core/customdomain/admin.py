@@ -1,7 +1,7 @@
 # pylint: disable=W0212
 """Admin configuration for the customdomain app."""
 
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
     smarter_restricted_admin_site,
 )
@@ -14,7 +14,7 @@ class CustomDomainAdmin(SmarterCustomerModelAdmin):
     """
     CustomDomain model admin.
 
-    A CustomDomain is owned, so :class:`~smarter.apps.core.account.admin_site.SmarterCustomerModelAdmin` shows staff
+    A CustomDomain is owned, so :class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin` shows staff
     those of their own account. Deleting one goes through its broker, which refuses while a resource, e.g. an LLMClient, uses it.
     """
 

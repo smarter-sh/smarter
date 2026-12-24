@@ -54,9 +54,9 @@ from smarter.apps.backoffice.provider.contract.models import PROVIDER_API_MODELS
 from smarter.apps.backoffice.proxy.contract.models import PROXY_API_MODELS
 from smarter.apps.backoffice.vectorsearch.contract.models import VECTORSEARCH_API_MODELS
 from smarter.apps.backoffice.vectorstore.contract.models import VECTORSTORE_API_MODELS
+from smarter.apps.core.account.billing.token_usage import TOKEN_USAGE_API_MODELS
 from smarter.apps.core.account.contract.models import ACCOUNT_API_MODELS
-from smarter.apps.core.account.pricing.token_usage import TOKEN_USAGE_API_MODELS
-from smarter.apps.core.account.utils.data_export import DATA_EXPORT_API_MODELS
+from smarter.apps.core.account.data_export.contract import DATA_EXPORT_API_MODELS
 from smarter.apps.core.journal.contract.models import (
     JOURNAL_API_MODELS,
     SAMJournalApiEnvelope,

@@ -251,7 +251,7 @@ def secret_updated_receiver(sender, secret: SecretTransformer, user_profile: Use
     logger.debug("dump: %s, tags: %s", json_data, tags)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache(
     "Secret",
     "secret.Secret",

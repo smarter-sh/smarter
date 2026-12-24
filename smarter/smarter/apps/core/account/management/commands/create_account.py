@@ -46,8 +46,7 @@ Usage Example
 from django.core.management.base import CommandError
 from django.db import transaction
 
-from smarter.apps.core.account.models import Account
-from smarter.apps.core.account.utils.new_accounts import (
+from smarter.apps.core.account.membership.new_accounts import (
     ACCOUNT_DETAIL_FIELDS,
     SHARE_WITH_SELF,
     AccountConflictError,
@@ -57,6 +56,7 @@ from smarter.apps.core.account.utils.new_accounts import (
     check_account_details,
     check_account_is_new,
 )
+from smarter.apps.core.account.models import Account
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.django.management.base import SmarterCommand
 

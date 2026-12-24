@@ -17,13 +17,13 @@ from typing import Optional
 from django.db import transaction
 from django.utils.translation import gettext as _
 
-from smarter.apps.core.account.models import DataExport, User
-from smarter.apps.core.account.utils.data_export import (
+from smarter.apps.core.account.data_export.export import (
     DATA_EXPORTS_PER_DAY,
     DataExportStartRefusedError,
     exports_started_today,
     latest_data_export,
 )
+from smarter.apps.core.account.models import DataExport, User
 from smarter.apps.core.journal.context import current_journal_key
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -89,7 +89,7 @@ def queue_create_data_export(user: User) -> tuple[DataExport, bool]:
     :param user: The user.
     :returns: The export, and True if it was started now, or False if one was already in progress.
     :raises DataExportStartRefusedError: If the user has no email address, or started
-        :data:`~smarter.apps.core.account.utils.data_export.DATA_EXPORTS_PER_DAY` exports in the last 24 hours.
+        :data:`~smarter.apps.core.account.data_export.export.DATA_EXPORTS_PER_DAY` exports in the last 24 hours.
     """
     latest = latest_data_export(user)
     if latest is not None and latest.is_in_progress:

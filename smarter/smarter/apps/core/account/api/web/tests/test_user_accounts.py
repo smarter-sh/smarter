@@ -1,7 +1,7 @@
 """
 Test adding users to accounts, and removing them, on the Users page.
 
-It covers :mod:`smarter.apps.core.account.api.web.user_accounts` and :mod:`smarter.apps.core.account.utils.leave_account`. No email
+It covers :mod:`smarter.apps.core.account.api.web.user_accounts` and :mod:`smarter.apps.core.account.membership.leave_account`. No email
 is sent: the account contact's welcome email is patched.
 """
 
@@ -17,8 +17,8 @@ from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
 from smarter.apps.core.account.api.web import user_accounts
 from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames
+from smarter.apps.core.account.membership import leave_account
 from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
-from smarter.apps.core.account.utils import leave_account
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType

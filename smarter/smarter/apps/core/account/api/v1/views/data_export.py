@@ -9,7 +9,7 @@ The REST api's Download My Data, under ``/api/v1/accounts/data-exports/``: what 
 - ``GET data-exports/<export_id>/``: an export's progress.
 
 Every user may call them, for their own data. The responses are camelCase JSON, from the Pydantic models of
-:mod:`smarter.apps.core.account.utils.data_export`. Errors are Django REST framework's ``{"detail": ...}``.
+:mod:`smarter.apps.core.account.data_export.export`. Errors are Django REST framework's ``{"detail": ...}``.
 """
 
 from http import HTTPStatus
@@ -20,13 +20,13 @@ from rest_framework.response import Response
 from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
 )
-from smarter.apps.core.account.models import DataExport, get_resolved_user
-from smarter.apps.core.account.tasks.queue import queue_create_data_export
-from smarter.apps.core.account.utils.data_export import (
+from smarter.apps.core.account.data_export.contract import (
     DataExportOverviewResponse,
-    DataExportStartRefusedError,
     DataExportStatusResponse,
 )
+from smarter.apps.core.account.data_export.export import DataExportStartRefusedError
+from smarter.apps.core.account.models import DataExport, get_resolved_user
+from smarter.apps.core.account.tasks.queue import queue_create_data_export
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -41,7 +41,7 @@ class DataExportListView(SmarterAuthenticatedAPIView):
         Return the overview of the user's data exports.
 
         :param request: The request.
-        :returns: A :class:`~smarter.apps.core.account.utils.data_export.DataExportOverviewResponse`.
+        :returns: A :class:`~smarter.apps.core.account.data_export.contract.DataExportOverviewResponse`.
         """
         user = get_resolved_user(request.user)
         overview = DataExportOverviewResponse.for_user(user)  # type: ignore[arg-type]

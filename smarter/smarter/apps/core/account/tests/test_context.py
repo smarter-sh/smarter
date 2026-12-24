@@ -4,7 +4,7 @@
 from django.test import RequestFactory
 from django.urls import get_urlconf, set_urlconf
 
-from smarter.apps.core.account.console.context_processors import base
+from smarter.apps.core.account.context_processors import base
 
 # our stuff
 from .mixins import TestAccountMixin

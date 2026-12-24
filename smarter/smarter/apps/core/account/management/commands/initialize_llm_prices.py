@@ -2,11 +2,11 @@
 
 from pydantic import ValidationError
 
-from smarter.apps.core.account.const import LLM_PRICES_PATH
-from smarter.apps.core.account.pricing.catalog import (
+from smarter.apps.core.account.billing.prices import (
     load_llm_price_catalog,
     seed_llm_prices,
 )
+from smarter.apps.core.account.const import LLM_PRICES_PATH
 from smarter.lib.django.management.base import SmarterCommand
 
 

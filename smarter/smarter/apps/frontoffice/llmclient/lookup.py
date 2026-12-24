@@ -8,8 +8,8 @@ owner must be able to read.
 
 from typing import Optional
 
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.apps.core.account.models import User, UserProfile
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 
 from .models import LLMClient
 
@@ -21,7 +21,7 @@ def find_llmclient(
     Return the LLMClient that a resource names.
 
     Without ``account_number``, it is the nearest LLMClient of that name in ``user_profile``'s account tree
-    (:func:`~smarter.apps.core.account.utils.hierarchy.resolve_by_name`). With it, it is the LLMClient of that name in
+    (:func:`~smarter.apps.core.account.hierarchy.sharing.resolve_by_name`). With it, it is the LLMClient of that name in
     that account, if ``reader`` may read it.
 
     :param name: The LLMClient's name.

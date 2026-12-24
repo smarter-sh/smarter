@@ -9,7 +9,7 @@ holds what a provider needs to know about the prompt that it is running, besides
 - who prompts, who pays, and the Smarter API key that authenticated the prompt;
 - the :class:`~smarter.apps.backoffice.provider.models.Provider` that answers it.
 
-The user, account and user profile come from :class:`~smarter.apps.core.account.mixins.AccountMixin`. What a prompt
+The user, account and user profile come from :class:`~smarter.apps.core.account.mixins.account.AccountMixin`. What a prompt
 writes to the database, its tool calls, plugin usage and charges, is queued by the prompt and account apps' own
 ``queue_*`` functions, which the provider's other parts call.
 """
@@ -66,7 +66,7 @@ class PromptRunState(AccountMixin):
         """
         Initialize the prompt run's state.
 
-        :param kwargs: Passed on to :class:`~smarter.apps.core.account.mixins.AccountMixin`. These keys are read
+        :param kwargs: Passed on to :class:`~smarter.apps.core.account.mixins.account.AccountMixin`. These keys are read
             here:
 
             - ``session_key`` (:data:`~smarter.common.const.SMARTER_CHAT_SESSION_KEY_NAME`): the chat

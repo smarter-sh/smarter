@@ -128,7 +128,7 @@ def handle_smarter_token_authentication_failure(sender, user, token, error: Auth
     )
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.listview.
+# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache(
     "SmarterAuthToken", "drf.SmarterAuthToken", "drf.SmarterAuthTokenTag", "llmclient.LLMClientAPIKey"
 )

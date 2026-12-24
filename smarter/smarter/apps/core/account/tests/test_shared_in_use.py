@@ -1,7 +1,7 @@
 """
 Test what turning an account's ``use_shared_resources`` off would unshare.
 
-It covers :mod:`smarter.apps.core.account.utils.shared_in_use`, and the Account page's api for it.
+It covers :mod:`smarter.apps.core.account.hierarchy.shared_in_use`, and the Account page's api for it.
 
 The company's IT department shares with the whole company. HR, and the team under it, use what IT shares.
 """
@@ -19,11 +19,11 @@ from smarter.apps.backoffice.orchestrator.models import (
 )
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames
-from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
-from smarter.apps.core.account.utils.shared_in_use import (
+from smarter.apps.core.account.hierarchy.shared_in_use import (
     shared_in_use,
     stops_when_not_shared,
 )
+from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardrails

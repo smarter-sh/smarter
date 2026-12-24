@@ -4,7 +4,7 @@ Who is calling the MCPServer's endpoints: the credentials of a request, and the 
 The public endpoint (``/api/v1/mcp/smarter-project/``) needs no credential, but serves its tools
 that write to GitHub only to a request that carries the caller's GitHub token, from
 :func:`bearer_token`. The staff-only endpoint (``/api/v1/mcp/smarter-operations/``) serves only the
-platform's staff (:func:`~smarter.apps.core.account.utils.is_platform_staff`), whom it finds with
+platform's staff (:func:`~smarter.apps.core.account.membership.is_platform_staff`), whom it finds with
 :func:`acting_staff_user`, for a request that this platform signed for the person who is chatting
 with an LLMClient, or else with :func:`staff_user`, for a request whose api key is a staff user's.
 :mod:`~smarter.apps.backoffice.mcpserver.protocol.views` calls them before it reads a request's JSON-RPC.
@@ -27,8 +27,8 @@ from smarter.apps.backoffice.mcpserver.services.acting_user import (
     ActingUser,
     verify_acting_user,
 )
+from smarter.apps.core.account.membership import is_platform_staff
 from smarter.apps.core.account.models import User
-from smarter.apps.core.account.utils import is_platform_staff
 from smarter.apps.core.platform.api.token_authentication import (
     SmarterAddressRefused,
     SmarterTokenAuthentication,
@@ -106,7 +106,7 @@ def staff_user(request: HttpRequest) -> tuple[Optional[User], HTTPStatus]:
     the same check as the rest of the Smarter api, which reads the ``SmarterAuthToken`` from the
     database, refuses a key that is unknown or not active, and sends its authentication signals.
     Its user must be one of the platform's staff,
-    :func:`~smarter.apps.core.account.utils.is_platform_staff`: the admin of another account is staff
+    :func:`~smarter.apps.core.account.membership.is_platform_staff`: the admin of another account is staff
     of that account only.
 
     :param request: The request.

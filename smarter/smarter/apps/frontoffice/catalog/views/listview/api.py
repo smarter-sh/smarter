@@ -5,8 +5,8 @@ They are routed in the web console's api, at ``/api/web/catalog/`` (:mod:`smarte
 the Catalog list page's React app calls them.
 """
 
-from smarter.apps.core.account.listview import SmarterListApiView
-from smarter.apps.core.account.listview_actions import (
+from smarter.apps.core.account.api.web.listview import SmarterListApiView
+from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
@@ -27,7 +27,7 @@ class CatalogListApiView(SmarterListApiView):
     """
     Return one page of the Catalogs that the authenticated user owns, that are shared with them, or both.
 
-    See :class:`~smarter.apps.core.account.listview.SmarterListApiView`.
+    See :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView`.
     """
 
     model = Catalog

@@ -14,12 +14,12 @@ from smarter.apps.backoffice.console.dashboard.views.charges import (
 from smarter.apps.backoffice.console.views.api.urls import (
     ConsoleApiReverseNames,
 )
-from smarter.apps.core.account.models import AggregatedCharges, Charge, ChargeTypes
-from smarter.apps.core.account.pricing.token_usage import (
+from smarter.apps.core.account.billing.token_usage import (
     TokenUsageWindow,
     build_token_usage_series,
     token_usage_series,
 )
+from smarter.apps.core.account.models import AggregatedCharges, Charge, ChargeTypes
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib import json
 

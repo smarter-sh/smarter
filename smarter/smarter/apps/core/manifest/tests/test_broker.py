@@ -9,7 +9,7 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,

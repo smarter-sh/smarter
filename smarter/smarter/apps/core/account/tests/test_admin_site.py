@@ -1,5 +1,5 @@
 """
-Test :mod:`smarter.apps.core.account.admin_site`: the admin console's permission helpers, its ModelAdmin base classes,.
+Test :mod:`smarter.apps.core.account.admin.site`: the admin console's permission helpers, its ModelAdmin base classes,.
 
 the mixin that every Smarter admin shares, and RestrictedAdminSite.
 
@@ -27,7 +27,7 @@ from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.backoffice.orchestrator.models import OrchestrationStep
 from smarter.apps.core.account.admin import LLMPricesAdmin
-from smarter.apps.core.account.admin_site import (
+from smarter.apps.core.account.admin.site import (
     DELETE_ERRORS_ATTRIBUTE,
     SITE_HEADER,
     LogEntryAdmin,
@@ -175,8 +175,8 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertIsNone(smarter_admin_user(self.request(AnonymousUser())))
         self.assertIsNone(smarter_admin_user(RequestFactory().get("/admin/")))
         request = self.request(self.admin_user)
-        with patch("smarter.apps.core.account.admin_site.get_resolved_user", return_value=None):
-            with self.assertLogs("smarter.apps.core.account.admin_site", level="WARNING"):
+        with patch("smarter.apps.core.account.admin.site.get_resolved_user", return_value=None):
+            with self.assertLogs("smarter.apps.core.account.admin.site", level="WARNING"):
                 self.assertIsNone(smarter_admin_user(request))
 
     def test_smarter_is_staff(self):
@@ -240,8 +240,8 @@ class TestDashboardAdmin(TestAccountMixin):
         self.non_admin_user.first_name, self.non_admin_user.last_name = "Ada", "Lovelace"
         self.assertEqual(smarter_admin_role(self.request(self.non_admin_user)), "customer - Ada Lovelace")
         not_a_user = MagicMock(is_authenticated=True)
-        with patch("smarter.apps.core.account.admin_site.get_resolved_user", return_value=not_a_user):
-            with self.assertLogs("smarter.apps.core.account.admin_site", level="WARNING"):
+        with patch("smarter.apps.core.account.admin.site.get_resolved_user", return_value=not_a_user):
+            with self.assertLogs("smarter.apps.core.account.admin.site", level="WARNING"):
                 self.assertEqual(smarter_admin_role(self.request(self.admin_user)), "unknown")
 
     # -------------------------------------------------------------------------
@@ -290,7 +290,7 @@ class TestDashboardAdmin(TestAccountMixin):
         for user in (AnonymousUser(), lazy_anonymous_user):
             with self.subTest(user=type(user).__name__):
                 request = self.request(user)
-                with self.assertNoLogs("smarter.apps.core.account.admin_site", level="WARNING"):
+                with self.assertNoLogs("smarter.apps.core.account.admin.site", level="WARNING"):
                     self.assertFalse(model_admin.has_module_permission(request))
                     self.assertFalse(model_admin.has_add_permission(request))
                     self.assertFalse(model_admin.has_view_permission(request))
@@ -587,7 +587,7 @@ class TestDashboardAdmin(TestAccountMixin):
 
         guardrail_admin = SmarterSuperUserOnlyModelAdmin(Guardrail, RestrictedAdminSite())
         guardrail_admin.message_user = MagicMock()  # type: ignore[method-assign]
-        with patch("smarter.apps.core.account.utils.data_export.manifest_file", return_value=(None, "broken")):
+        with patch("smarter.apps.core.account.data_export.export.manifest_file", return_value=(None, "broken")):
             result = guardrail_admin.export_manifests(request, Guardrail.objects.filter(pk=self.guardrail.pk))
         self.assertIsNone(result)
         guardrail_admin.message_user.assert_called_once()

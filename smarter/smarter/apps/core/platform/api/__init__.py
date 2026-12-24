@@ -9,7 +9,7 @@ What every app uses of the api, whichever layer it is in.
 - :mod:`~smarter.apps.core.platform.api.parsers`: the api's YAML parser.
 
 The base classes of the views that resolve the request's user, user profile and account mix in
-:class:`~smarter.apps.core.account.request.SmarterRequestMixin`, so they are the account app's:
+:class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, so they are the account app's:
 :mod:`smarter.apps.core.account.api.token_authentication_helpers`.
 
 The serializer that camel-cases its fields and the api's rate limits are framework code, which depends on no app:

@@ -17,7 +17,7 @@ labels reach the dossier. When the analyst fails, the dossier is still marked an
 that a failure costs one call and is not retried on every vote.
 
 :func:`charge_analysis` records each call the way a Guardrail's LLM judge is recorded
-(:mod:`smarter.apps.core.account.model_calls`): a journal entry under the chat session whose vote asked for the analysis, and
+(:mod:`smarter.apps.core.account.billing.model_calls`): a journal entry under the chat session whose vote asked for the analysis, and
 a charge of its tokens to the LLMClient, the Provider, the LLMClient's owner and their account, so that profiles cost
 whoever turned them on.
 """
@@ -29,7 +29,7 @@ from django.utils import timezone
 
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.visitor.models import ContentDossier
-from smarter.apps.core.account.model_calls import (
+from smarter.apps.core.account.billing.model_calls import (
     charge_model_call,
     journal_model_call,
     token_usage_document,

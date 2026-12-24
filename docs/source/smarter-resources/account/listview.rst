@@ -3,7 +3,7 @@ List API Caching
 
 Every resource list in the web console, e.g. the LLMClient, Secret or Guardrail list, is a React
 app that asks its Django list api for one page of resources at a time (see :doc:`/smarter-framework/developer-reference/smarter-platform`).
-Each list api is a subclass of :class:`~smarter.apps.core.account.listview.SmarterListApiView`, which
+Each list api is a subclass of :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView`, which
 declares the resource's model and serializer, the columns that sort it, and the relations that
 its serializer reads. The base class does the rest: it filters the resources by ownership, joins
 their owners and prefetches their tags and the declared relations, so that a page costs a few
@@ -53,10 +53,10 @@ The server cache
 
 The list api caches each page's whole response in Redis, with
 :func:`~cache_results.decorators.cache_results`, in
-:func:`~smarter.apps.core.account.listview.cached_listview_page`. Its key is everything that can change the
+:func:`~smarter.apps.core.account.api.web.listview.cache.cached_listview_page`. Its key is everything that can change the
 page: the user, the ownership tab, the page, page size, search, ordering and filter, and the
 generations described below. A page that is in the cache costs no query beyond the request's
-session. On a miss, :meth:`~smarter.apps.core.account.listview.SmarterListApiView.build_page` builds it with
+session. On a miss, :meth:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView.build_page` builds it with
 the relations that the list api declared, and its ``can_delete`` column asks once per page which
 rows the user owns, rather than once per row.
 
@@ -106,10 +106,21 @@ A serializer method that reads a reverse relation uses
 :func:`~smarter.lib.django.serializers.related_rows`, which reads the prefetched rows on a list
 page, and queries them elsewhere.
 
-.. automodule:: smarter.apps.core.account.listview
+.. automodule:: smarter.apps.core.account.api.web.listview.views
     :members:
     :undoc-members:
     :show-inheritance:
+
+.. automodule:: smarter.apps.core.account.api.web.listview.cache
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.core.account.api.web.listview.registry
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 
 .. automodule:: smarter.lib.django.listview_cache
     :members:

@@ -1,7 +1,7 @@
 """
 The detail of one Smarter resource, for the web console's resource lists.
 
-Each list of the web console (see :class:`smarter.apps.core.account.listview.SmarterListApiView`) opens a resource's
+Each list of the web console (see :class:`smarter.apps.core.account.api.web.listview.views.SmarterListApiView`) opens a resource's
 detail when one of its rows is chosen. Besides the row's own fields, the detail shows:
 
 - **its manifest**, as YAML, as ``smarter describe`` returns it;
@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
-from smarter.apps.core.account.listview import ListviewPageRequest
+from smarter.apps.core.account.api.web.listview import ListviewPageRequest
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.manifest.broker import AbstractBroker, SAMDependents
 from smarter.apps.core.platform.sam.kinds import kind_of_instance

@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 
-from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.models.llmclient_helper import LLMClientHelper

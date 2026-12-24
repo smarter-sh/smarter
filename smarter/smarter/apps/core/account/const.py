@@ -16,7 +16,7 @@ HERE = os.path.abspath(os.path.dirname(__file__))
 LLM_PRICES_PATH = os.path.join(HERE, "data", "llm_prices.yaml")
 """The prices that a new platform starts with.
 
-See :mod:`smarter.apps.core.account.pricing.catalog`.
+See :mod:`smarter.apps.core.account.billing.prices`.
 """
 
 LLM_PRICE_CHECKER_LLMCLIENT = "smarter_llm_price_checker"

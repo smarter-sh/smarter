@@ -34,16 +34,16 @@ from django.utils.translation import gettext as _
 from pydantic import ValidationError
 
 from smarter.apps.core.account.const import MAX_NEW_USERS
+from smarter.apps.core.account.membership.new_users import (
+    UserConflictError,
+    matching_user,
+    run_create_user,
+)
 from smarter.apps.core.account.models import (
     Account,
     User,
     UserProfile,
     get_resolved_user,
-)
-from smarter.apps.core.account.utils.new_users import (
-    UserConflictError,
-    matching_user,
-    run_create_user,
 )
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import json, logging

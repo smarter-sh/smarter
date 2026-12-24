@@ -8,7 +8,7 @@ they manage every resource in each, and what they may and may not do on the plat
 
 Each answer comes from the rules that the platform applies, on a copy of the user that is never saved:
 :func:`~smarter.apps.core.account.models.user_administers_account` for who manages an account's resources,
-:func:`~smarter.apps.core.account.utils.hierarchy.readable_account_ids` for whose resources they can use, and
+:func:`~smarter.apps.core.account.hierarchy.sharing.readable_account_ids` for whose resources they can use, and
 :func:`~smarter.apps.core.account.api.web.administered_accounts.accounts_to_add_to` and
 :func:`~smarter.apps.core.account.api.web.administered_accounts.accounts_below` for which users and accounts staff change.
 So the diagram and the platform never disagree.
@@ -27,16 +27,16 @@ from typing import Iterable, Literal, Optional
 from django import http
 from django.utils.translation import gettext as _
 
+from smarter.apps.core.account.hierarchy.sharing import (
+    readable_account_ids,
+    root_account_id,
+)
 from smarter.apps.core.account.models import (
     Account,
     User,
     UserProfile,
     get_resolved_user,
     user_administers_account,
-)
-from smarter.apps.core.account.utils.hierarchy import (
-    readable_account_ids,
-    root_account_id,
 )
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 

@@ -331,7 +331,7 @@ def sharing():
         size=16,
         leading=22,
     )
-    source(svg, "Source: ADR-036, smarter.apps.core.account.utils.hierarchy.readable_account_ids().")
+    source(svg, "Source: ADR-036, smarter.apps.core.account.hierarchy.sharing.readable_account_ids().")
     svg.save("sharing")
 
 

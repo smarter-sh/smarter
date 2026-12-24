@@ -53,7 +53,7 @@ from smarter.apps.backoffice.proxy.serializers import ProxySerializer
 from smarter.apps.backoffice.proxy.services import resolve_proxy
 from smarter.apps.backoffice.proxy.signals import broker_ready
 from smarter.apps.core.account.caching import smarter_cached_objects
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name_or_none
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
@@ -264,7 +264,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         The Provider named by spec.provider, the nearest: the user's own, else their account's, else that of the nearest.
 
         account that shares with theirs, ending with the built-in ones. See
-        :func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`.
+        :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
         """
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
@@ -333,7 +333,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         The Guardrail named in spec.guardrails, the nearest that the user may use.
 
         Their own, else their account's, else that of the nearest account that shares with theirs, ending with the
-        built-in guardrails of the Smarter admin user. See :func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`.
+        built-in guardrails of the Smarter admin user. See :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
 
         :param name: The Guardrail's name.
         :returns: The Guardrail.

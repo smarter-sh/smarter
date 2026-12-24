@@ -1,7 +1,8 @@
 """
-Test Download My Data: :mod:`smarter.apps.core.account.utils.data_export`, the.
+Test Download My Data: running an export, its api models, the DataExport model, and its Celery tasks.
 
-:class:`~smarter.apps.core.account.models.DataExport` model, and its Celery tasks.
+They are :mod:`smarter.apps.core.account.data_export.export`, :mod:`smarter.apps.core.account.data_export.contract`
+and :class:`~smarter.apps.core.account.models.DataExport`.
 
 Every test runs against an in-memory provider, whose storage keeps the zip files in memory, and an
 in-memory email service, so nothing reaches S3 or sends real email.
@@ -15,6 +16,8 @@ from unittest.mock import patch
 from django.utils import timezone
 
 from smarter.apps.backoffice.connection.tests.factories import secret_factory
+from smarter.apps.core.account.data_export import contract as data_export_contract
+from smarter.apps.core.account.data_export import export as data_export
 from smarter.apps.core.account.models import (
     DataExport,
     DataExportStatus,
@@ -28,7 +31,6 @@ from smarter.apps.core.account.tasks.data_exports import (
     delete_expired_data_exports as delete_expired_data_exports_task,
 )
 from smarter.apps.core.account.tasks.queue import queue_create_data_export
-from smarter.apps.core.account.utils import data_export
 from smarter.apps.core.infrastructure.providers import configure_provider
 from smarter.apps.core.infrastructure.providers.memory import InMemoryProvider
 from smarter.apps.core.infrastructure.services import (
@@ -216,7 +218,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         with self.assertRaises(data_export.DataExportStartRefusedError):
             queue_create_data_export(self.user)
         self.account_tasks["create_data_export"].delay.assert_not_called()
-        overview = data_export.DataExportOverviewResponse.for_user(self.user)
+        overview = data_export_contract.DataExportOverviewResponse.for_user(self.user)
         self.assertEqual(overview.exports_left_today, 0)
 
     def test_start_needs_an_email_address(self):
@@ -231,14 +233,14 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
 
     def test_overview(self):
         """The overview names the address, the link's lifetime, the limit, and the latest export."""
-        overview = data_export.DataExportOverviewResponse.for_user(self.user)
+        overview = data_export_contract.DataExportOverviewResponse.for_user(self.user)
         self.assertEqual(overview.email, self.user.email)
         self.assertEqual(overview.link_hours, 1)
         self.assertEqual(overview.exports_left_today, data_export.DATA_EXPORTS_PER_DAY)
         self.assertIsNone(overview.latest)
 
         export = self.new_export()
-        dumped = data_export.DataExportOverviewResponse.for_user(self.user).model_dump(mode="json")
+        dumped = data_export_contract.DataExportOverviewResponse.for_user(self.user).model_dump(mode="json")
         self.assertEqual(dumped["latest"]["id"], export.pk)
         self.assertEqual(dumped["latest"]["status"], "queued")
         self.assertIn("exportsLeftToday", dumped)
@@ -247,7 +249,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     def test_status_response(self):
         """An export's progress is camelCase JSON."""
         export = data_export.run_data_export(self.new_export().pk)
-        dumped = data_export.DataExportStatusResponse.from_model(export).model_dump(mode="json")
+        dumped = data_export_contract.DataExportStatusResponse.from_model(export).model_dump(mode="json")
         self.assertEqual(dumped["status"], "succeeded")
         self.assertEqual(dumped["manifestCount"], export.manifest_count)
         self.assertEqual(dumped["email"], self.user.email)

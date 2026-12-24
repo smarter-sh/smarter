@@ -15,7 +15,7 @@ from django.test import Client, RequestFactory
 
 from smarter.apps.backoffice.guardrail.admin import GuardrailAdmin, GuardrailEventAdmin
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
-from smarter.apps.core.account.admin_site import smarter_restricted_admin_site
+from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 
 from .base_classes import GuardrailTestBase

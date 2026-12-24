@@ -50,7 +50,7 @@ Smarter runs Orchestrators, one step at a time, by calling each harness LLMClien
 
 5. **A harness may name another account's LLMClient.** ``spec.config.harnesses[].accountNumber`` is optional.
    Without it, the LLMClient is resolved by name in the Orchestrator owner's account tree, nearest first
-   (``smarter.apps.core.account.utils.hierarchy.resolve_by_name``, ADR-036). With it, the LLMClient is looked up by name in
+   (``smarter.apps.core.account.hierarchy.sharing.resolve_by_name``, ADR-036). With it, the LLMClient is looked up by name in
    that account, and applying the manifest requires that the Orchestrator's owner may read it. So the
    executives' Board Pack in Stackademy Corp names each department's assistant in its own account, and each
    executive who runs it must be a member of every department it draws on.

@@ -1,12 +1,12 @@
-"""Test smarter.apps.core.account.utils.accounts: an account's users and profiles, account numbers in urls, and platform staff."""
+"""Test smarter.apps.core.account.membership.members: an account's users and profiles, account numbers in urls, and platform staff."""
 
 from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser
 
 from smarter.apps.core.account.caching import smarter_cached_objects
+from smarter.apps.core.account.membership import members as accounts
 from smarter.apps.core.account.models import User, UserProfile
-from smarter.apps.core.account.utils import accounts
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase

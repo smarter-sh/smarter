@@ -11,7 +11,7 @@ from rest_framework import serializers
 from smarter_types.messages import SmarterThreadMessage
 
 from smarter.apps.backoffice.prompt.thread import load_thread
-from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
     get_cached_llmclient_by_request,
@@ -120,7 +120,7 @@ class PromptHelper(SmarterRequestMixin):
         - :class:`smarter.apps.frontoffice.llmclient.models.LLMClient`
         - :class:`smarter.apps.core.account.models.Account`
         - :class:`smarter.apps.backoffice.prompt.models.Prompt`
-        - :class:`smarter.apps.core.account.request.SmarterRequestMixin`
+        - :class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin`
     """
 
     _chat: Optional[Prompt] = None

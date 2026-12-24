@@ -11,7 +11,7 @@ The Django views of the MCPServer's two endpoints, over MCP's Streamable HTTP tr
 :class:`StaffEndpointView` is the endpoint of the staff-only tools,
 :class:`~smarter.apps.backoffice.mcpserver.protocol.staff.StaffEndpoint`, at
 ``/api/v1/mcp/smarter-operations/``. It serves only the platform's staff
-(:func:`~smarter.apps.core.account.utils.is_platform_staff`: the active staff users of the Smarter
+(:func:`~smarter.apps.core.account.membership.is_platform_staff`: the active staff users of the Smarter
 account, not the admins of other accounts), in one of two ways:
 
 - a request whose ``Authorization: Token`` header carries a staff user's api key (a

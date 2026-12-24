@@ -108,9 +108,9 @@ class TestUpdateConsoleMessages(SmarterTestBase):
         self.assertEqual(os.getcwd(), cwd)
 
     def test_ignores_only_the_console_messages_directory(self):
-        """Makemessages skips console/i18n, and still reads the console app and the core apps' console packages."""
+        """Makemessages skips console/i18n, and still reads the console app, the platform's console package and the account's session package."""
         patterns = update_console_messages.DJANGO_IGNORE_PATTERNS
         self.assertTrue(is_ignored_path("console/i18n", patterns))
         self.assertFalse(is_ignored_path("smarter/apps/backoffice/console", patterns))
         self.assertFalse(is_ignored_path("smarter/apps/core/platform/console", patterns))
-        self.assertFalse(is_ignored_path("smarter/apps/core/account/console", patterns))
+        self.assertFalse(is_ignored_path("smarter/apps/core/account/session", patterns))

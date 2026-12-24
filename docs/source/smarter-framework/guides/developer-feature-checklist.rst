@@ -17,7 +17,7 @@ Django Checklist
 4.  Include database migrations for any new models.
 5. Include serializers for all models
 6. Add API views and viewsets, and ensure they cover all models
-7. Add Django admin classes for all models using smarter.apps.core.account.admin_site.SmarterCustomerModelAdmin
+7. Add Django admin classes for all models using smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin
 8. Add your new settings to the topic module of :mod:`smarter.common.conf.settings` that they belong to, e.g. :class:`~smarter.common.conf.settings.llm.LLMSettings`, with its default declared on its ``Field`` and documentation for each setting. Its environment variable is its name in capitals, with the ``SMARTER_`` prefix, which Pydantic's ``env_prefix`` applies.
 9. Include a tasks module
 10. Include a management commands module
@@ -29,11 +29,11 @@ Smarter / SAM Checklist
 -----------------------------------
 
 1. Use Smarter's base and helper classes and subsystems where relevant, especially the following:
-    - :class:`smarter.apps.core.account.mixins.AccountMixin`
+    - :class:`smarter.apps.core.account.mixins.account.AccountMixin`
     - :class:`smarter.apps.core.account.tests.mixins.TestAccountMixin`
     - :class:`smarter.common.mixins.SmarterHelperMixin`
     - :func:`cache_results.decorators.cache_results` decorator
-    - :class:`smarter.apps.core.account.request.SmarterRequestMixin`
+    - :class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin`
     - :class:`smarter.lib.django.validators.SmarterValidator`
     - :class:`smarter.lib.django.camel_case_serializer.SmarterCamelCaseSerializer` and :class:`smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer`
     - :class:`smarter.apps.core.manifest.broker.AbstractBroker`

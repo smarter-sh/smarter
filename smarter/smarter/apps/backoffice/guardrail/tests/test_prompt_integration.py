@@ -74,7 +74,7 @@ SYSTEM_ROLE = "You are a helpful assistant."
 CREATE_PATCH = (
     "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
 )
-JOURNAL_IS_ENABLED_PATCH = "smarter.apps.core.account.model_calls.journal_is_enabled"
+JOURNAL_IS_ENABLED_PATCH = "smarter.apps.core.account.billing.model_calls.journal_is_enabled"
 JUDGE_PROVIDER_LOCATOR = "provider-test-prompt-integration"
 
 

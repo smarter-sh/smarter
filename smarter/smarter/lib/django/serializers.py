@@ -12,7 +12,7 @@ def related_rows(obj: models.Model, accessor: str, row_type: type[_RowT], *selec
     Return the rows of a reverse or many-to-many relation, from the prefetch cache when it holds them.
 
     A list api prefetches the relations that its serializer reads, for a whole page in one query
-    per relation (see :class:`smarter.apps.core.account.listview.SmarterListApiView`). Elsewhere, e.g. when a
+    per relation (see :class:`smarter.apps.core.account.api.web.listview.views.SmarterListApiView`). Elsewhere, e.g. when a
     single resource is serialized, the relation is queried as before, joined to ``select_related``.
 
     .. code-block:: python

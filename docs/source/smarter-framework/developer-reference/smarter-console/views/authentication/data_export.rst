@@ -11,7 +11,7 @@ left out. **Request my data** starts an export, and the dialog then follows it, 
 illustration of each one:
 
 1. **Find your resources**: every resource that the user owns, from every list of the web console, with
-   each list's own queryset (:func:`smarter.apps.core.account.listview.listview_registry`), so that the export
+   each list's own queryset (:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry`), so that the export
    holds what the user's lists show them as theirs.
 2. **Write their manifests**: each resource's manifest, as ``smarter describe`` returns it
    (:func:`smarter.apps.backoffice.console.resource_detail.manifest_data`), one YAML file per resource, at
@@ -49,7 +49,11 @@ starts, ``200`` with the export that is already in progress, ``429`` when the us
 now), and ``GET /api/v1/accounts/data-exports/<id>/`` for its progress. The link is still emailed to
 the user, never returned in a response. See :doc:`/smarter-framework/smarter-api/api-contract`.
 
-.. automodule:: smarter.apps.core.account.utils.data_export
+.. automodule:: smarter.apps.core.account.data_export.export
+    :members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.core.account.data_export.contract
     :members:
     :show-inheritance:
 

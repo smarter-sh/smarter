@@ -71,6 +71,11 @@ from django.db import transaction
 from django.utils import translation
 from django.utils.translation import gettext as _
 
+from smarter.apps.core.account.membership import set_account_admin
+from smarter.apps.core.account.membership.new_users import (
+    UserConflictError,
+    matching_user,
+)
 from smarter.apps.core.account.models import (
     Account,
     AccountContact,
@@ -78,8 +83,6 @@ from smarter.apps.core.account.models import (
     UserProfile,
     welcome_email_languages,
 )
-from smarter.apps.core.account.utils import set_account_admin
-from smarter.apps.core.account.utils.new_users import UserConflictError, matching_user
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging

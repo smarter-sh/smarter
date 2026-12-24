@@ -20,7 +20,7 @@ def resolve_secret(name: str, user_profile: UserProfile) -> Optional[Secret]:
 
     Their own Secret, else one of their own account's that they may manage: an account's administrators and staff may
     name the account's Secrets, other users only their own. Unlike other references, a Secret is never resolved through
-    the account tree (:func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`), and never in another account, not
+    the account tree (:func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`), and never in another account, not
     even for a superuser, who manages them all: a resource could otherwise send another account's credential, e.g. the
     platform's provider api keys, to a url of its owner's choosing. It is the narrower of the resolvers'
     scopes, local and enclosing only (:doc:`ADR-043 </adr/043-name-resolution>`, rule 6). See

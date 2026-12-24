@@ -51,14 +51,14 @@ from django.http.response import HttpResponseBase
 
 from smarter.apps.backoffice.guardrail.services.charges import charge_guardrail_usage
 from smarter.apps.backoffice.provider.egress import ProviderTransport
-from smarter.apps.core.account.model_calls import charge_model_call
+from smarter.apps.core.account.billing.model_calls import charge_model_call
+from smarter.apps.core.account.hierarchy.sharing import resolve_by_name
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.models.budget import (
     SmarterChargeAuthorizationError,
     charge_authorization,
 )
 from smarter.apps.core.account.models.charge import ChargeTypes
-from smarter.apps.core.account.utils.hierarchy import resolve_by_name
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.context import journal_is_enabled, new_journal_key
 from smarter.lib import json, logging
@@ -179,7 +179,7 @@ def resolve_proxy(name: str, user_profile: UserProfile) -> Proxy:
 
     Their own, else their account's, else that of the nearest account that shares with theirs, ending with the
     built-in ones, which the Smarter admin owns. Ties go to the most recently updated. See
-    :func:`smarter.apps.core.account.utils.hierarchy.resolve_by_name`.
+    :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
 
     :raises ProxyNotFoundError: if the caller may read no Proxy of that name.
     """

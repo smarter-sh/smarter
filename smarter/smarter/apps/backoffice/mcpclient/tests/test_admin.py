@@ -13,7 +13,7 @@ from django.test import Client, RequestFactory
 
 from smarter.apps.backoffice.mcpclient.admin import MCPClientAdmin
 from smarter.apps.backoffice.mcpclient.models import MCPClient
-from smarter.apps.core.account.admin_site import smarter_restricted_admin_site
+from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.frontoffice.llmclient.admin import LLMClientMCPClientsAdmin
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientMCPClients
 

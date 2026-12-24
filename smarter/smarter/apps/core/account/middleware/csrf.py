@@ -113,7 +113,7 @@ Notes
 =====
 
 This middleware depends on behavior provided by
-:class:`smarter.apps.core.account.request.SmarterRequestMixin`.
+:class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin`.
 
 Because Django's native CSRF middleware already supports both sync
 and async execution models, this implementation avoids introducing
@@ -140,7 +140,7 @@ from django.http.response import HttpResponseBase
 from django.middleware.csrf import CsrfViewMiddleware, get_token
 from django.utils.functional import cached_property
 
-from smarter.apps.core.account.request import SmarterRequestMixin
+from smarter.apps.core.account.mixins.request import SmarterRequestMixin
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 from smarter.common.mixins.helper_mixin import SmarterHelperMixin

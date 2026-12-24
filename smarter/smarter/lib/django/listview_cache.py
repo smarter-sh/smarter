@@ -1,7 +1,7 @@
 """
 The generations of the web console's cached list pages.
 
-Each list api caches its pages (see :mod:`smarter.apps.core.account.listview`), and every page's cache
+Each list api caches its pages (see :mod:`smarter.apps.core.account.api.web.listview`), and every page's cache
 key includes three *generations*, each a value from :func:`listview_cache_generation` that changes when
 it is invalidated: the list's, the user's generation of the list, and :data:`LISTVIEW_CACHE_ALL`, the
 generation of every list. A new generation leaves the previous pages unread, until they expire. So

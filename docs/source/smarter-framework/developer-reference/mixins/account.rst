@@ -1,7 +1,7 @@
 Smarter Account Mixin
 =====================
 
-.. autoclass:: smarter.apps.core.account.mixins.AccountMixin
+.. autoclass:: smarter.apps.core.account.mixins.account.AccountMixin
     :members:
     :undoc-members:
     :show-inheritance:

@@ -6,7 +6,7 @@ Smarter's Django admin console, at ``/admin/`` on your Smarter instance (e.g.,
 and for each account's administrators. Everyone else manages their resources in
 the :doc:`web console <smarter-web-console>`, or with manifests. The admin
 console is customized: see
-:doc:`smarter.apps.core.account.admin_site <../../../smarter-framework/developer-reference/smarter-console/admin>`
+:doc:`smarter.apps.core.account.admin.site <../../../smarter-framework/developer-reference/smarter-console/admin>`
 for its permission classes.
 
 You'll need an admin user account to log into the Django admin interface. If you don't have one yet, you can create one by running the following command

@@ -7,20 +7,20 @@ The user menu's Download My Data, under the console's account api, ``/api/web/ac
   :func:`smarter.apps.core.account.tasks.queue.queue_create_data_export`.
 - ``GET data-export/<id>/``: an export's progress, which the dialog polls.
 
-Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.core.account.utils.data_export`.
+Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.core.account.data_export.export`.
 """
 
 from http import HTTPStatus
 
 from django import http
 
-from smarter.apps.core.account.models import DataExport
-from smarter.apps.core.account.tasks.queue import queue_create_data_export
-from smarter.apps.core.account.utils.data_export import (
+from smarter.apps.core.account.data_export.contract import (
     DataExportOverviewResponse,
-    DataExportStartRefusedError,
     DataExportStatusResponse,
 )
+from smarter.apps.core.account.data_export.export import DataExportStartRefusedError
+from smarter.apps.core.account.models import DataExport
+from smarter.apps.core.account.tasks.queue import queue_create_data_export
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -41,7 +41,7 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
         Return the overview of the user's data exports.
 
         :param request: The request.
-        :returns: A json response, see :class:`~smarter.apps.core.account.utils.data_export.DataExportOverviewResponse`.
+        :returns: A json response, see :class:`~smarter.apps.core.account.data_export.contract.DataExportOverviewResponse`.
         """
         overview = DataExportOverviewResponse.for_user(request.user)
         return http.JsonResponse(status=HTTPStatus.OK.value, data=overview.model_dump(mode="json"))
@@ -52,7 +52,7 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
 
         :param request: The request.
         :returns: A json response with the export's progress, see
-            :class:`~smarter.apps.core.account.utils.data_export.DataExportStatusResponse`.
+            :class:`~smarter.apps.core.account.data_export.contract.DataExportStatusResponse`.
         """
         try:
             export, started = queue_create_data_export(request.user)

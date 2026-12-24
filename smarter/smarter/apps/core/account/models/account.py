@@ -225,7 +225,7 @@ class Account(MetaDataModel):
     :param currency: String. Currency code (default: 'USD').
     :param is_active: Boolean. If False, account is disabled for billing and resource management.
     :param parent: Account. The account above this one in its organization. Null means directly under the
-        Smarter account, the root of the tree. See :mod:`smarter.apps.core.account.utils.hierarchy`.
+        Smarter account, the root of the tree. See :mod:`smarter.apps.core.account.hierarchy.sharing`.
     :param share_scope: Account. This account or one of its ancestors, whose whole subtree may read this
         account's resources. Null means that the account shares nothing. The Smarter account always shares
         with itself, the root, so every account may read its resources.
@@ -442,7 +442,7 @@ class Account(MetaDataModel):
     def invalidate_hierarchy(self) -> None:
         """Forget every account's readable accounts, after a change to the tree or to sharing."""
         # pylint: disable=C0415
-        from smarter.apps.core.account.utils.hierarchy import (
+        from smarter.apps.core.account.hierarchy.sharing import (
             invalidate_readable_account_ids,
         )
 
@@ -473,7 +473,7 @@ class Account(MetaDataModel):
         :raises SmarterValueError: if one is invalid.
         """
         # pylint: disable=C0415
-        from smarter.apps.core.account.utils.hierarchy import ancestor_ids
+        from smarter.apps.core.account.hierarchy.sharing import ancestor_ids
 
         parent_id = self.parent_id  # type: ignore[attr-defined]
         share_scope_id = self.share_scope_id  # type: ignore[attr-defined]
@@ -490,7 +490,7 @@ class Account(MetaDataModel):
                 raise SmarterValueError(f"Account {self.account_number} can't be its own ancestor.")
         else:
             # pylint: disable=C0415
-            from smarter.apps.core.account.utils.hierarchy import root_account_id
+            from smarter.apps.core.account.hierarchy.sharing import root_account_id
 
             root_id = root_account_id()
             if root_id is not None and not self.is_root:
