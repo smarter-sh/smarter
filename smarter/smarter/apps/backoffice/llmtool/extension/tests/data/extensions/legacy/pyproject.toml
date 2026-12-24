@@ -1,0 +1,10 @@
+[project]
+name = "smarter-extension-legacy"
+version = "1.0.0"
+description = "Imports the Extension api from smarter.apps.llmtool, as extensions published before the apps were grouped do."
+authors = [{ name = "Smarter Team", email = "test@example.com" }]
+
+[tool.smarter]
+slug = "legacy"
+package = "legacy"
+tools = ["legacy.tools:Hello"]

@@ -210,7 +210,9 @@ result's shape stable and documented.
 5. The Tool
 -----------
 
-A tool subclasses :class:`~smarter.apps.backoffice.llmtool.extension.protocol.SmarterExtensionTool`:
+A tool subclasses :class:`~smarter.apps.backoffice.llmtool.extension.protocol.SmarterExtensionTool`. Import it, and
+the rest of the Extension api, from ``smarter.apps.backoffice.llmtool.extension``. Extensions written before Smarter's
+apps were grouped import from ``smarter.apps.llmtool.extension``, which still works, and gives the same classes:
 
 .. code-block:: python
     :caption: weather/tools.py
