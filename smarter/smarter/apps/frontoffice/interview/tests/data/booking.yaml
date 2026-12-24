@@ -1,0 +1,23 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: tutor_booking
+  description: Books a session with a tutor.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: booking
+  submit:
+    tool: book_session
+  steps:
+    - name: slot
+      type: multipleChoice
+      prompt: When would you like to meet?
+      options: [Monday at 10, Tuesday at 14]
+      generate:
+        instructions: Offer the tutor's free times this week.
+    - name: email
+      type: field
+      format: email
+      prompt: Where should we send the invitation?

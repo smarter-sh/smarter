@@ -1,0 +1,1146 @@
+# pylint: disable=W0718,C0302
+"""Smarter Api ApiConnection Manifest handler."""
+
+from datetime import datetime
+from typing import TYPE_CHECKING, List, Optional, Type
+
+from smarter.apps.backoffice.connection.manifest.models.api_connection.const import (
+    MANIFEST_KIND,
+)
+from smarter.apps.backoffice.connection.manifest.models.api_connection.enum import (
+    AuthMethods,
+)
+from smarter.apps.backoffice.connection.manifest.models.api_connection.model import (
+    SAMApiConnection,
+)
+from smarter.apps.backoffice.connection.manifest.models.api_connection.spec import (
+    ApiConnection as PydanticApiConnection,
+)
+from smarter.apps.backoffice.connection.manifest.models.api_connection.spec import (
+    SAMApiConnectionSpec,
+)
+from smarter.apps.backoffice.connection.manifest.models.common.connection.metadata import (
+    SAMConnectionCommonMetadata,
+)
+from smarter.apps.backoffice.connection.manifest.models.common.connection.status import (
+    SAMConnectionCommonStatus,
+)
+from smarter.apps.backoffice.connection.models import ApiConnection
+from smarter.apps.backoffice.connection.serializers import ApiConnectionSerializer
+from smarter.apps.backoffice.llmtool.manifest.enum import (
+    SAMApiConnectionSpecConnectionKeys,
+)
+from smarter.apps.core.account.caching import get_cached_admin_user_for_account
+from smarter.apps.core.journal.enum import SmarterJournalCliCommands
+from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.core.manifest.broker import (
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
+from smarter.apps.core.secret.models import Secret
+from smarter.common.utils import to_snake_case
+from smarter.lib import json, logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.manifest.broker import (
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
+)
+from smarter.lib.manifest.enum import (
+    SAMKeys,
+    SAMMetadataKeys,
+    SCLIResponseGet,
+    SCLIResponseGetData,
+)
+from smarter.lib.typing import SmarterDictType
+
+from . import SAMConnectionBrokerError
+from .connection_base import SAMConnectionBaseBroker
+
+if TYPE_CHECKING:
+    from django.http import HttpRequest
+
+
+logger = logging.getSmarterLogger(
+    __name__, any_switches=[SmarterWaffleSwitches.CONNECTION_LOGGING, SmarterWaffleSwitches.MANIFEST_LOGGING]
+)
+
+
+class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
+    """
+    Smarter API ApiConnection Manifest Broker.
+
+    This class is responsible for loading, validating, and parsing Smarter API YAML ApiConnection manifests, and initializing the corresponding Pydantic model. It provides generic services for ApiConnection objects, including instantiation, creation, update, and deletion.
+
+    :param manifest: The manifest, as a Pydantic model or a dict.
+    :type manifest: Optional[Union[SAMApiConnection, dict]]
+    :param account: The account context for the connection.
+    :type account: Account
+    :param user_profile: The user profile associated with the connection.
+    :type user_profile: UserProfile
+
+    .. seealso::
+
+        :class:`smarter.apps.backoffice.connection.manifest.models.api_connection.model.SAMApiConnection`
+        :class:`smarter.apps.backoffice.connection.models.ApiConnection`
+        :class:`smarter.apps.backoffice.connection.serializers.ApiConnectionSerializer`
+        :class:`smarter.apps.backoffice.connection.manifest.brokers.SAMConnectionBrokerError`
+
+    **Example usage**::
+
+        broker = SAMApiConnectionBroker(manifest=manifest_data, account=my_account, user_profile=my_profile)
+        manifest = broker.manifest
+        orm_data = broker.manifest_to_django_orm()
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        logger.debug(
+            "broker for %s %s is %s.",
+            self.kind,
+            self.name,
+            self.ready_state,
+        )
+
+    # override the base abstract manifest model with the ApiConnection model
+    _manifest: Optional[SAMApiConnection] = None
+    _pydantic_model: Type[SAMApiConnection] = SAMApiConnection
+    _connection: Optional[ApiConnection] = None
+    _api_key_secret: Optional[Secret] = None
+    _proxy_password_secret: Optional[Secret] = None
+
+    def connection_init(self) -> None:
+        """
+        Initialize the connection-related properties of the broker.
+
+        This method resets the internal state of the broker related to the ApiConnection instance and its associated secrets. It is useful when reloading or refreshing the connection data to ensure that stale references are cleared.
+
+        :return: None
+        :rtype: None
+
+        .. seealso::
+
+            :meth:`SAMApiConnectionBroker.connection`
+            :meth:`SAMApiConnectionBroker.api_key_secret`
+            :meth:`SAMApiConnectionBroker.proxy_password_secret`
+
+        **Example usage**::
+
+            broker.connection_init()
+            connection = broker.connection
+        """
+        super().connection_init()
+        self._manifest = None
+        self._connection = None
+        self._api_key_secret = None
+        self._proxy_password_secret = None
+
+    ###########################################################################
+    # Smarter abstract property implementations
+    ###########################################################################
+    @property
+    def SerializerClass(self) -> Type[ApiConnectionSerializer]:
+        """
+        Return the SerializerClass class for the broker.
+
+        This property provides the SerializerClass used to convert ApiConnection model instances to and from native Python datatypes, enabling validation and serialization for API responses and internal processing.
+
+        :return: The SerializerClass class for ApiConnection objects.
+        :rtype: Type[ApiConnectionSerializer]
+
+        .. seealso::
+
+            :class:`ApiConnectionSerializer`
+            :class:`ApiConnection`
+            :meth:`SAMApiConnectionBroker.manifest`
+            :meth:`SAMApiConnectionBroker.manifest_to_django_orm`
+
+        **Example usage**::
+
+            serializer_cls = broker.SerializerClass
+            SerializerClass = serializer_cls(api_connection_instance)
+            data = SerializerClass.data
+        """
+        return ApiConnectionSerializer
+
+    @property
+    def formatted_class_name(self) -> str:
+        """
+        Returns the formatted class name for logging purposes.
+
+        This property generates a human-readable class name string for use in log messages, making it easier to identify the source of log entries. It appends the specific broker class to the parent class name for clarity.
+
+        :return: Formatted class name string for logging.
+        :rtype: str
+
+        .. seealso::
+
+            :meth:`SAMApiConnectionBroker.SerializerClass`
+            :meth:`SAMApiConnectionBroker.manifest`
+            :meth:`SAMApiConnectionBroker.ORMModelClass`
+        """
+        return self.formatted_text(f"{SAMApiConnectionBroker.__name__}[{id(self)}]")
+
+    ORMMetaModelClass = ApiConnection
+    """The Django ORM model that holds the resource's name and owner: :class:`ApiConnection`."""
+
+    @property
+    def ORMModelClass(self) -> Type[ApiConnection]:
+        """
+        Return the Django ORM model class for ApiConnection.
+
+        This property provides the class object used for persistent storage and manipulation of API connection data in the database. It is useful for type checking, introspection, and for creating or querying ApiConnection instances.
+
+        :return: The Django ORM model class for API connections.
+        :rtype: Type[smarter.apps.backoffice.connection.models.ApiConnection]
+
+        .. seealso::
+
+            :class:`smarter.apps.backoffice.connection.manifest.models.api_connection.spec.ApiConnection`
+            :meth:`SAMApiConnectionBroker.SerializerClass`
+            :meth:`SAMApiConnectionBroker.manifest`
+
+        **Example usage**::
+
+            model_cls = broker.ORMModelClass
+            all_connections = model_cls.objects.all()
+        """
+        return ApiConnection
+
+    @property
+    def SAMModelClass(self) -> Type[SAMApiConnection]:
+        """
+        Return the Pydantic model class for the broker.
+
+        :return: The Pydantic model class definition for the broker.
+        :rtype: Type[SAMApiConnection]
+        """
+        return SAMApiConnection
+
+    @property
+    def kind(self) -> str:
+        """Return the manifest kind that this broker handles, ``ApiConnection``."""
+        return MANIFEST_KIND
+
+    @property
+    def manifest(self) -> Optional[SAMApiConnection]:
+        """
+        Returns the manifest as a Pydantic model representing the Smarter API ApiConnection manifest.
+
+        This property initializes and returns a ``SAMApiConnection`` Pydantic model using data
+        from the client's manifest data: its API version, kind, metadata, spec, and status,
+        which are passed to the model constructor.
+
+        The top-level manifest model must be explicitly initialized, while child models
+        (such as metadata, spec, and status) are automatically cascade-initialized by Pydantic,
+        passing the relevant data to each child's constructor.
+
+        Without manifest data or a connection, a message is logged at DEBUG and the manifest
+        is not initialized.
+
+        :return: The manifest as a ``SAMApiConnection`` Pydantic model, or ``None`` if not initialized.
+        :rtype: Optional[SAMApiConnection]
+        """
+        if self._manifest:
+            if not isinstance(self._manifest, SAMApiConnection):
+                raise SAMConnectionBrokerError(
+                    message=f"Invalid manifest type for {self.kind} broker: {type(self._manifest)}",
+                    thing=self.kind,
+                )
+            return self._manifest
+
+        # 1.) prioritize the client's manifest data if available. if it was provided
+        #     in the request body then this is the authoritative source.
+        if self.manifest_data is not None:
+            sections = self.manifest_sections
+            sections[SAMKeys.STATUS.value] = self.manifest_status or None
+            self._manifest = SAMApiConnection.model_validate(sections)
+            logger.debug("initialized manifest from manifest data")
+        # 2.) next, (and only if there is no manifest data) try to initialize
+        #     from existing ApiConnection model if available
+        elif self.connection:
+            metadata = self.sam_connection_metadata()
+            if not metadata:
+                raise SAMBrokerNotReadyError(
+                    f"Metadata could not be built for account {self.account}. Cannot build manifest.",
+                    thing=self.kind,
+                )
+            if self.connection.auth_method is None or self.connection.timeout is None:
+                raise SAMBrokerNotReadyError(
+                    f"{self.kind} {self.connection.name} has no auth method or timeout. Cannot build manifest.",
+                    thing=self.kind,
+                )
+            connection = PydanticApiConnection(
+                baseUrl=self.connection.base_url,
+                # the Secrets' names, as a manifest gives them, never their values: this manifest is
+                # what describe returns, and what apply reads back.
+                apiKey=self.connection.api_key.name if self.connection.api_key else None,
+                authMethod=self.connection.auth_method,
+                timeout=self.connection.timeout,
+                proxyProtocol=self.connection.proxy_protocol,
+                proxyHost=self.connection.proxy_host,
+                proxyPort=self.connection.proxy_port,
+                proxyUsername=self.connection.proxy_username,
+                proxyPassword=self.connection.proxy_password.name if self.connection.proxy_password else None,
+            )
+            spec = SAMApiConnectionSpec(
+                sharing=self.connection.sharing,  # type: ignore[arg-type]
+                connection=connection,
+            )
+            admin = get_cached_admin_user_for_account(account=self.account)  # type: ignore
+            if not admin:
+                raise SAMBrokerNotReadyError(
+                    f"Admin user not found for account {self.account}. Cannot build manifest.",
+                    thing=self.kind,
+                )
+            status = self.sam_connection_status()
+
+            self._manifest = SAMApiConnection(
+                apiVersion=self.api_version,
+                kind=self.kind,
+                metadata=metadata,
+                spec=spec,
+                status=status,
+            )
+            return self._manifest
+        else:
+            logger.debug(
+                "could not initialize the %s manifest: there is no manifest data or connection.",
+                self.kind,
+            )
+        if not self._manifest:
+            logger.debug("could not be initialized")
+        return self._manifest
+
+    def manifest_to_django_orm(self) -> SmarterDictType:
+        """
+        Transform the Smarter API User manifest into a Django ORM model.
+
+        This method converts the validated manifest data into a dictionary suitable for creating or updating a Django ORM `ApiConnection` instance. It handles field mapping, type conversion, and secret resolution for sensitive fields such as API keys and proxy passwords.
+
+        :returns: Dictionary of ORM-compatible fields for an `ApiConnection` model.
+        :rtype: dict
+
+        .. note::
+
+            - The returned dictionary includes all required fields for ORM persistence, with secrets resolved to their database IDs.
+            - The method automatically converts camelCase keys to snake_case for Django compatibility.
+
+        :raises SAMConnectionBrokerError:
+            If the manifest or its spec is missing or malformed
+
+        .. seealso::
+
+            :class:`ApiConnection`
+            :meth:`SAMApiConnectionBroker.manifest`
+            :meth:`SAMApiConnectionBroker.SerializerClass`
+
+        **Example usage**::
+
+            orm_data = broker.manifest_to_django_orm()
+            connection = ApiConnection(**orm_data)
+            connection.save()
+        """
+        metadata = super().manifest_to_django_orm()
+        config_dump = self.manifest.spec.connection.model_dump() if self.manifest and self.manifest.spec else None
+        if not isinstance(config_dump, dict):
+            raise SAMConnectionBrokerError(
+                f"Manifest spec.connection is not a dict: {type(config_dump)}",
+                thing=self.kind,
+            )
+
+        config_dump = self.to_snake_case(config_dump)
+        if not isinstance(config_dump, dict):
+            config_dump = json.loads(json.dumps(config_dump))
+        config_dump[SAMMetadataKeys.NAME.value] = (
+            self.manifest.metadata.name if self.manifest and self.manifest.metadata else None
+        )
+        config_dump[SAMMetadataKeys.DESCRIPTION.value] = (
+            self.manifest.metadata.description if self.manifest and self.manifest.metadata else None
+        )
+        config_dump[SAMMetadataKeys.VERSION.value] = (
+            self.manifest.metadata.version if self.manifest and self.manifest.metadata else None
+        )
+        config_dump[SAMKeys.KIND.value] = self.kind
+
+        if not self.user_profile:
+            raise SAMConnectionBrokerError(
+                "User profile is not set. Cannot retrieve or create secrets.",
+                thing=self.kind,
+            )
+
+        # spec.connection's apiKey and proxyPassword are the names of Secrets, which apply() and
+        # connection resolve with api_key_secret and proxy_password_secret.
+        return {**metadata, **config_dump}
+
+    @property
+    def api_key_secret(self) -> Optional[Secret]:
+        """
+        Return the api_key secret for the ApiConnection.
+
+        This property retrieves the Django ORM `Secret` instance associated with the API key for the current connection. It resolves the secret either from the manifest or from the existing database record, depending on initialization context.
+
+        :return: The `Secret` object representing the API key, or `None` if not found.
+        :rtype: Optional[Secret]
+
+        .. attention::
+
+            If the secret cannot be found, a warning is logged and `None` is returned.
+
+        .. seealso::
+
+            :class:`Secret`
+            :meth:`SAMApiConnectionBroker.manifest`
+            :meth:`SAMApiConnectionBroker.connection`
+
+        **Example usage**::
+
+            api_key_secret = broker.api_key_secret
+            if api_key_secret:
+                print(api_key_secret.value)
+        """
+        if self._api_key_secret:
+            return self._api_key_secret
+        name = None
+        try:
+            if self.manifest and self.manifest.spec:
+                name = self.manifest.spec.connection.apiKey
+            elif self.connection and self.connection.api_key:
+                name = self.connection.api_key.name
+            if not name:
+                # an ApiConnection need not have an api key, e.g. with authMethod none.
+                return None
+            if self.user_profile:
+                self._api_key_secret = (
+                    Secret.objects.filter(name=name).with_read_permission_for(self.user_profile.user).first()
+                )
+            if not self._api_key_secret:
+                raise Secret.DoesNotExist()
+            return self._api_key_secret
+        except Secret.DoesNotExist:
+            logger.warning(
+                "api_key Secret %s not found for account %s",
+                name or "(name is missing)",
+                self.account,
+            )
+        return None
+
+    @property
+    def proxy_password_secret(self) -> Optional[Secret]:
+        """
+        Return the proxy password secret for the ApiConnection.
+
+        This property retrieves the Django ORM `Secret` instance associated with the proxy password for the current connection. It resolves the secret either from the manifest or from the existing database record, depending on initialization context.
+
+        :return: The `Secret` object representing the proxy password, or `None` if not found.
+        :rtype: Optional[Secret]
+
+        .. attention::
+
+            - If the secret cannot be found, a warning is logged and `None` is returned.
+
+        .. seealso::
+
+            :class:`Secret`
+            :meth:`SAMApiConnectionBroker.manifest`
+            :meth:`SAMApiConnectionBroker.connection`
+
+        **Example usage**::
+
+            proxy_secret = broker.proxy_password_secret
+            if proxy_secret:
+                print(proxy_secret.value)
+        """
+        if self._proxy_password_secret:
+            return self._proxy_password_secret
+        name = None
+        try:
+            if self.manifest and self.manifest.spec:
+                name = self.manifest.spec.connection.proxyPassword
+            elif self.connection and self.connection.proxy_password:
+                name = self.connection.proxy_password.name
+            if not name:
+                # a connection need not use a proxy.
+                return None
+            if self.user_profile:
+                self._proxy_password_secret = (
+                    Secret.objects.filter(name=name).with_read_permission_for(self.user_profile.user).first()
+                )
+            if not self._proxy_password_secret:
+                raise Secret.DoesNotExist()
+            return self._proxy_password_secret
+        except Secret.DoesNotExist:
+            logger.warning(
+                "proxy password Secret %s not found for account %s",
+                name or "(name is missing)",
+                self.account,
+            )
+        return None
+
+    @property
+    def connection(self) -> Optional[ApiConnection]:
+        """
+        Return the Django ORM `ApiConnection` instance for this broker.
+
+        This property retrieves the current `ApiConnection` object from the database using the account and name. If the connection does not exist, it attempts to create one from the manifest data. The returned object represents the persistent state of the API connection.
+
+        :return: The `ApiConnection` ORM instance, or `None` if not found or not created.
+        :rtype: Optional[smarter.apps.backoffice.connection.models.ApiConnection]
+
+        .. attention::
+
+            - If the connection cannot be found or created, an error is logged and `None` is returned.
+
+        .. seealso::
+
+            :class:`ApiConnection`
+            :meth:`SAMApiConnectionBroker.manifest`
+            :meth:`SAMApiConnectionBroker.manifest_to_django_orm`
+            :meth:`SAMApiConnectionBroker.api_key_secret`
+            :meth:`SAMApiConnectionBroker.proxy_password_secret`
+
+        **Example usage**::
+
+            connection = broker.connection
+            if connection:
+                print(connection.base_url)
+                connection.timeout = 60
+                connection.save()
+        """
+        if self._connection:
+            return self._connection
+
+        name = str(self.to_snake_case(self.name))  # type: ignore
+        if not name:
+            logger.warning(
+                "name is missing. Cannot retrieve or create ApiConnection.",
+            )
+            return None
+        self._connection = ApiConnection.objects.filter(name=name).with_read_permission_for(user=self.user).first()  # type: ignore
+        if self._connection:
+            logger.debug(
+                "%s found for %s",
+                self._connection.name,
+                self._connection.user_profile,
+            )
+            return self._connection
+
+        if not self._connection:
+            if self._manifest:
+                model_dump = (
+                    self._manifest.spec.connection.model_dump() if self._manifest and self._manifest.spec else None
+                )
+                model_dump = self.to_snake_case(model_dump) if isinstance(model_dump, dict) else model_dump
+                if not isinstance(model_dump, dict):
+                    raise SAMConnectionBrokerError(
+                        f"Manifest spec.connection is not a dict: {type(model_dump)}",
+                        thing=self.kind,
+                    )
+                # model_dump[SAMMetadataKeys.ACCOUNT.value] = self.account
+                model_dump[SAMMetadataKeys.NAME.value] = (
+                    self.manifest.metadata.name if self.manifest and self.manifest.metadata else None
+                )
+                model_dump[SAMMetadataKeys.VERSION.value] = (
+                    self.manifest.metadata.version if self.manifest and self.manifest.metadata else None
+                )
+                model_dump[SAMMetadataKeys.DESCRIPTION.value] = (
+                    self.manifest.metadata.description if self.manifest and self.manifest.metadata else None
+                )
+                model_dump[SAMKeys.KIND.value] = self.kind
+                model_dump["api_key"] = self.api_key_secret
+                model_dump["proxy_password"] = self.proxy_password_secret
+                model_dump["user_profile"] = self.user_profile
+                self._connection = ApiConnection(**model_dump)
+                self._connection.save()
+                self._created = True
+                logger.info(
+                    "created ApiConnection %s for account %s",
+                    self.name or "(name is missing)",
+                    self.account or "(account is missing)",
+                )
+            else:
+                logger.error(
+                    "ApiConnection %s not found for account %s",
+                    self.name or "(name is missing)",
+                    self.account or "(account is missing)",
+                )
+        if not self._connection:
+            logger.warning(
+                "could not retrieve or create ApiConnection %s for account %s",
+                self.name or "(name is missing)",
+                self.user_profile or "(user profile is missing)",
+            )
+        return self._connection
+
+    def example_manifest(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Return an example ApiConnection manifest.
+
+        This method generates and returns a sample manifest for an ApiConnection, including all required fields and example values for authentication, connection, and metadata. The manifest is validated using the Pydantic model and returned as a JSON response.
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Additional keyword arguments.
+        :return: JSON response containing the example manifest.
+        :rtype: SmarterJournaledJsonResponse
+
+        .. seealso::
+
+            :class:`SAMApiConnection`
+            :class:`ApiConnection`
+            :class:`ApiConnectionSerializer`
+            :class:`AuthMethods`
+            :class:`SAMKeys`
+            :class:`SAMMetadataKeys`
+            :class:`SAMApiConnectionSpecConnectionKeys`
+            :class:`SmarterJournalCliCommands`
+
+        **Example usage**::
+
+            response = broker.example_manifest(request)
+            print(response.data)
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+        )
+        command = SmarterJournalCliCommands(self.get.__name__)
+
+        metadata = SAMConnectionCommonMetadata(
+            name="example_connection",
+            description=f"Example {self.kind} using any of the following authentication methods: {AuthMethods.all()}",
+            version="0.1.0",
+            tags=["example", "api", "connection"],
+            annotations={
+                "smarter.sh/connection": "example_connection",
+                "smarter.sh/created_by": "smarter_api_connection_broker",
+            },
+        )
+        connection = PydanticApiConnection(
+            baseUrl="http://localhost:9357/",
+            apiKey="12345-top-secret-67890-fghij",
+            authMethod="token",
+            timeout=30,
+            proxyProtocol="http",
+            proxyHost="proxy.example.com",
+            proxyPort=8080,
+            proxyUsername="proxyuser",
+            proxyPassword="proxypass",
+        )
+
+        spec = SAMApiConnectionSpec(
+            connection=connection,
+        )
+        status = SAMConnectionCommonStatus(
+            account_number="2194-1233-0815",
+            username="admin_user",
+            recordLocator="abc123def456",
+            created=datetime.now(),
+            modified=datetime.now(),
+        )
+        sam_api_connection = SAMApiConnection(
+            apiVersion=self.api_version,
+            kind=self.kind,
+            metadata=metadata,
+            spec=spec,
+            status=status,
+        )
+        # validate our results by round-tripping the data through the Pydantic model
+        data = json.loads(sam_api_connection.model_dump_json())
+        return self.json_response_ok(command=command, data=data)
+
+    ###########################################################################
+    # Smarter manifest abstract method implementations
+    ###########################################################################
+    def cache_invalidations(self) -> None:
+        """Invalidate any relevant caches when the manifest or connection data changes."""
+        logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
+
+        if self.connection:
+            ApiConnection.get_cached_object(invalidate=True, pk=self.connection.id)  # type: ignore
+        super().cache_invalidations()
+
+    def get(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Retrieve a list of ApiConnection objects as a journaled JSON response.
+
+        This method queries the database for `ApiConnection` instances matching the current account and optional name filter, serializes each result, and returns a structured JSON response including metadata, item count, and model titles.
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Optional keyword arguments, such as `name` to filter connections.
+        :type kwargs: dict
+        :return: Journaled JSON response containing serialized ApiConnection data.
+        :rtype: SmarterJournaledJsonResponse
+
+        .. seealso::
+
+            :class:`ApiConnection`
+            :class:`ApiConnectionSerializer`
+            :class:`SmarterJournaledJsonResponse`
+            :meth:`SAMApiConnectionBroker.SerializerClass`
+
+        **Example usage**::
+
+            response = broker.get(request)
+            print(response.data)
+
+            # Filter by name
+            response = broker.get(request, name="my_connection")
+            print(response.data)
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+        )
+        command = SmarterJournalCliCommands(self.get.__name__)
+        name: Optional[str] = kwargs.get(SAMMetadataKeys.NAME.value, None)
+        items: list[SmarterDictType] = []
+
+        # generate a QuerySet of ApiConnection objects that match our search criteria
+        if name:
+            api_connections = ApiConnection.objects.filter(name=name).with_read_permission_for(user=self.user)  # type: ignore
+        else:
+            api_connections = ApiConnection.objects.with_read_permission_for(user=self.user)  # type: ignore
+        api_connections = self.filter_by_annotation_selector(api_connections, kwargs)
+
+        model_titles = self.get_model_titles(serializer=self.SerializerClass())
+
+        # iterate over the QuerySet and use the manifest controller to create a Pydantic model dump for each ApiConnection
+        for api_connection in api_connections:
+            try:
+                self.connection_init()
+                self._connection = api_connection
+
+                model_dump = self.SerializerClass(api_connection).data
+                camel_cased_model_dump = self.to_camel_case(model_dump)
+                items.append(camel_cased_model_dump)
+
+            except Exception as e:
+                raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
+        data: SmarterDictType = {
+            SAMKeys.APIVERSION.value: self.api_version,
+            SAMKeys.KIND.value: self.kind,
+            SAMMetadataKeys.NAME.value: name,
+            SAMKeys.METADATA.value: {"count": len(items)},
+            SCLIResponseGet.KWARGS.value: kwargs,
+            SCLIResponseGet.DATA.value: {
+                SCLIResponseGetData.TITLES.value: model_titles,
+                SCLIResponseGetData.ITEMS.value: items,
+            },
+        }
+        return self.json_response_ok(command=command, data=data)
+
+    def apply(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Apply the manifest.
+
+        Copy the manifest data to the Django ORM model and
+        save the model to the database.
+
+        This method calls :meth:`super().apply` to ensure that the manifest is loaded
+        and validated before applying the manifest to the Django ORM model.
+
+        Note that there are fields included in the manifest that are not editable
+        and are therefore removed from the Django ORM model dict prior to attempting
+        the ``save()`` command. These fields are defined in the ``readonly_fields`` list.
+
+        .. note::
+
+            tags are handled separately because they are of type TaggableManager and
+            require a different method to set them.
+
+        Example manifest structure::
+
+            {
+                "apiVersion": "smarter.sh/v1",          # read only
+                "kind": "ApiConnection",                # read only
+                "metadata": {
+                    "name": "testf232a0619cb19da0",
+                    "description": "new description",
+                    "version": "1.0.0"
+                },
+                "spec": {                               # updated here.
+                    "connection": {
+                        "kind": "ApiConnection",
+                        "version": "1.0.0",
+                        "account": "2194-1233-0815",
+                        "baseUrl": "http://localhost:9357/api/v1/cli/example_manifest/connection/",
+                        "apiKey": "testf232a0619cb19da0",
+                        "authMethod": "basic",
+                        "timeout": 30,
+                        "proxyProtocol": "http",
+                        "proxyHost": null,
+                        "proxyPort": null,
+                        "proxyUsername": null,
+                        "proxyPassword": null
+                    }
+                },
+                "status": {                             # read only
+                    "connection_string": "http://localhost:9357/api/v1/cli/example_manifest/connection/ (Auth: ******)",
+                    "is_valid": false
+                }
+            }
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Additional keyword arguments.
+        :return: JSON response indicating success and the updated manifest data.
+        :rtype: SmarterJournaledJsonResponse
+        :raises SAMConnectionBrokerError: If an error occurs during update or save.
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s. Manifest data: %s, Manifest: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+            self.manifest_metadata.get("name") if self.manifest_metadata else None,
+            self.manifest.metadata.name if self.manifest and self.manifest.metadata else None,
+        )
+        command = SmarterJournalCliCommands(self.apply.__name__)
+        readonly_fields = ["id", "created_at", "updated_at", "tags"]
+
+        if not self.user:
+            raise SAMConnectionBrokerError(
+                message="User not set for broker. Cannot apply manifest.",
+                thing=self.kind,
+                command=command,
+            )
+
+        if self.connection is None:
+            raise SAMBrokerNotReadyError(
+                message="No connection found. Cannot apply manifest.",
+                thing=self.kind,
+                command=command,
+            )
+        self.verify_ownership(self.connection, command)
+
+        # update the spec
+        data = self.manifest_to_django_orm()
+        tags = data.get("tags", [])
+        for field in readonly_fields:
+            data.pop(field, None)
+
+        try:
+            updated = self._assign_changed_connection_fields(self.connection, data)
+            if isinstance(self.connection, ApiConnection):
+                if updated:
+                    self.connection.save()
+                    logger.info("updated ApiConnection %s", self.connection.name)
+                self.connection.tags.set(tags)
+        except Exception as e:
+            raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
+        self.cache_invalidations()
+        return self.json_response_ok(command=command, data=self.command_result())
+
+    def _assign_changed_connection_fields(self, connection: ApiConnection, data: SmarterDictType) -> bool:
+        """
+        Copy onto the ApiConnection each of the manifest's fields whose value differs from the row's.
+
+        The api key and the proxy password are foreign keys to Secrets, so they are set to the
+        broker's resolved Secrets rather than to the manifest's values.
+
+        :param connection: The broker's ApiConnection. Changed in place, not saved.
+        :param data: The manifest's fields, from :meth:`manifest_to_django_orm`, without the read-only ones.
+        :returns: True if any field was changed.
+        """
+        updated = False
+        api_key_name = to_snake_case(SAMApiConnectionSpecConnectionKeys.API_KEY.value)
+        proxy_password_name = to_snake_case(SAMApiConnectionSpecConnectionKeys.PROXY_PASSWORD.value)
+        # compare each field with the row's current value, so that re-applying an
+        # unchanged manifest doesn't save the row (and fire its receivers) again.
+        for key, value in data.items():
+            if key == api_key_name:
+                if self.api_key_secret and connection.api_key_id != self.api_key_secret.id:  # type: ignore[union-attr]
+                    setattr(connection, key, self.api_key_secret)
+                    logger.info("setting api_key Secret <Fk> to %s", value)
+                    updated = True
+            elif key == proxy_password_name:
+                if (
+                    self.proxy_password_secret
+                    and connection.proxy_password_id != self.proxy_password_secret.id  # type: ignore[union-attr]
+                ):
+                    setattr(connection, key, self.proxy_password_secret)
+                    logger.info(
+                        "setting proxy_password Secret <Fk> to %s",
+                        value,
+                    )
+                    updated = True
+            elif getattr(connection, key, None) != value:
+                setattr(connection, key, value)
+                # the field's name only: its value may be a host, a user name or a url.
+                logger.info("updating %s of %s %s", key, self.kind, connection.name)
+                updated = True
+        return updated
+
+    def prompt(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Handle prompt operations for the API connection broker.
+
+        This method is intended to process prompt requests using the manifest broker. Currently, it is not implemented and will always raise a `SAMBrokerNotImplementedError` exception.
+        This method is not implemented. Any invocation will result in an error.
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Additional keyword arguments.
+        :return: SAMBrokerNotImplementedError. This method always raises an exception.
+        :rtype: SmarterJournaledJsonResponse
+
+        .. seealso::
+
+            :class:`SAMApiConnectionBroker`
+            :class:`SmarterJournalCliCommands`
+            :class:`SAMBrokerNotImplementedError`
+
+        **Example usage**::
+
+            try:
+                response = broker.prompt(request)
+            except SAMBrokerNotImplementedError as e:
+                print("Prompt not implemented:", e)
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+        )
+        command = SmarterJournalCliCommands(self.prompt.__name__)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
+
+    def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Return a JSON response containing the manifest data for the current API connection.
+
+        This method serializes the manifest and connection details, including metadata, specification, and status, into a structured JSON response. It validates the connection and includes relevant fields such as connection string and validity status.
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Additional keyword arguments.
+        :return: JSON response with manifest data.
+        :rtype: SmarterJournaledJsonResponse
+
+        :raises SAMBrokerNotReadyError:
+            If no connection is found
+
+        :raises SAMConnectionBrokerError:
+            if serialization or validation fails.
+
+        .. seealso::
+
+            :class:`SAMApiConnection`
+            :class:`ApiConnection`
+            :class:`SmarterJournaledJsonResponse`
+            :meth:`SAMApiConnectionBroker.connection`
+
+        **Example usage**::
+
+            response = broker.describe(request)
+            print(response.data)
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+        )
+        command = SmarterJournalCliCommands(self.describe.__name__)
+
+        if self.manifest is None:
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+
+        try:
+            data = self.manifest.model_dump()
+            return self.json_response_ok(command=command, data=data)
+        except Exception as e:
+            raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
+
+    @classmethod
+    def dependents(cls, instance: ApiConnection) -> SAMDependents:
+        """Return the ApiPlugins and Vectorstores that use an ApiConnection.
+
+        :param instance: The ApiConnection.
+        :type instance: ApiConnection
+        :return: The ApiPlugins and Vectorstores whose ``spec.connection`` is the ApiConnection.
+        :rtype: SAMDependents
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.llmtool.models import PluginDataApi, PluginMeta
+        from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
+        from smarter.apps.core.platform.sam.kinds import SAMKinds
+
+        plugins = PluginMeta.objects.filter(
+            id__in=PluginDataApi.objects.filter(connection=instance).values("plugin_id")
+        )
+        return [
+            (SAMKinds.API_PLUGIN.value, plugins),
+            (SAMKinds.VECTORSTORE.value, VectorstoreMeta.objects.filter(connection=instance)),
+        ]
+
+    @classmethod
+    def references(cls, instance: ApiConnection) -> SAMDependents:
+        """Return the resources that an ApiConnection uses: the Secrets of its api key and its proxy's password.
+
+        :param instance: The ApiConnection.
+        :type instance: ApiConnection
+        :return: Its Secrets.
+        :rtype: SAMDependents
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.core.platform.sam.kinds import SAMKinds
+        from smarter.apps.core.secret.models import Secret
+
+        secret_ids = [instance.api_key_id, instance.proxy_password_id]  # type: ignore[attr-defined]
+        return [(SAMKinds.SECRET.value, Secret.objects.filter(pk__in=[pk for pk in secret_ids if pk]))]
+
+    @memoized_dependencies
+    def dependencies(self) -> List[SAMDependency]:
+        """Return brokers for the ApiPlugins and Vectorstores that use this ApiConnection.
+
+        :return: A broker for each ApiPlugin and Vectorstore whose ``spec.connection`` is this ApiConnection.
+        :rtype: List[SAMDependency]
+        """
+        return self.dependency_brokers_for(self.connection)
+
+    def delete(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Delete the current API connection and return a JSON response indicating the result.
+
+        This method attempts to delete the associated `ApiConnection` object from the database. If successful, it returns an empty JSON response. If no connection exists, or if an error occurs during deletion, an appropriate exception is raised.
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Additional keyword arguments.
+        :return: JSON response indicating deletion success.
+        :rtype: SmarterJournaledJsonResponse
+
+        :raises SAMBrokerNotReadyError:
+            If no connection is found to delete.
+
+        :raises SAMConnectionBrokerError:
+            If an error occurs during deletion.
+
+        .. error::
+            Any exception during deletion is wrapped and raised as :class:`SAMConnectionBrokerError`.
+
+        .. seealso::
+
+            :class:`ApiConnection`
+            :class:`SmarterJournaledJsonResponse`
+            :meth:`SAMApiConnectionBroker.connection`
+
+        **Example usage**::
+
+            response = broker.delete(request)
+            print(response.data)
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+        )
+        command = SmarterJournalCliCommands(self.delete.__name__)
+
+        if not self.user:
+            raise SAMConnectionBrokerError(
+                message="User not set for broker. Cannot delete manifest.",
+                thing=self.kind,
+                command=command,
+            )
+
+        self.verify_ownership(self.connection, command)
+        self.verify_no_dependencies(command)
+        if self.connection:
+            try:
+                self.connection.delete()
+                return self.json_response_ok(command=command, data={})
+            except Exception as e:
+                raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+
+    def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Handle deploy operations for the API connection broker.
+
+        This is not implemented and will always raise a `SAMBrokerNotImplementedError` exception.
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Additional keyword arguments.
+        :return: SAMBrokerNotImplementedError. This method always raises an exception.
+        :rtype: SmarterJournaledJsonResponse
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+        )
+        command = SmarterJournalCliCommands(self.deploy.__name__)
+        raise SAMBrokerNotImplementedError(message="Deploy not implemented", thing=self.kind, command=command)
+
+    def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Handle undeploy operations for the API connection broker.
+
+        This is not implemented and will always raise a `SAMBrokerNotImplementedError` exception.
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Additional keyword arguments.
+        :return: SAMBrokerNotImplementedError. This method always raises an exception.
+        :rtype: SmarterJournaledJsonResponse
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+        )
+        command = SmarterJournalCliCommands(self.undeploy.__name__)
+        raise SAMBrokerNotImplementedError(message="Undeploy not implemented", thing=self.kind, command=command)
+
+    def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Handle logs operations for the API connection broker.
+
+        This is not implemented and will always raise a `SAMBrokerNotImplementedError` exception.
+
+        :param request: Django HTTP request object.
+        :type request: "HttpRequest"
+        :param args: Additional positional arguments.
+        :param kwargs: Additional keyword arguments.
+        :return: SAMBrokerNotImplementedError. This method always raises an exception.
+        :rtype: SmarterJournaledJsonResponse
+        """
+        logger.debug(
+            "called for %s %s args: %s kwargs: %s",
+            self.kind,
+            self.name,
+            args,
+            kwargs,
+        )
+        command = SmarterJournalCliCommands(self.logs.__name__)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

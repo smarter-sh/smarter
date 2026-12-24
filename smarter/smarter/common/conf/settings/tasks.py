@@ -93,7 +93,7 @@ class TaskSettings(BaseModel):
     True if a custom domain's verification creates its cert-manager ClusterIssuer.
 
     The issuer issues the TLS certificate of each host on the domain (see
-    :mod:`smarter.apps.customdomain.cluster_issuer`). When False, e.g. on a platform without
+    :mod:`smarter.apps.core.customdomain.cluster_issuer`). When False, e.g. on a platform without
     cert-manager, a custom domain is verified once its DNS is delegated to Smarter.
 
     :type: bool
@@ -281,7 +281,7 @@ class TaskSettings(BaseModel):
     The Celery task queue name for LLM tool calls, when ``app_llmtool_tool_runner`` is ``remote``.
 
     The tool worker, ``smarter-worker-tools``, serves it: it runs each tool call without the database or
-    the platform's credentials (ADR-038). See :mod:`smarter.apps.llmtool.runner`.
+    the platform's credentials (ADR-038). See :mod:`smarter.apps.backoffice.llmtool.runner`.
 
     :type: str
     :default: ``"tools_celery_task_queue"``
@@ -408,7 +408,7 @@ class TaskSettings(BaseModel):
       ``app_tools_tasks_celery_task_queue``. The worker holds no database, no Smarter Secret and no cloud
       credential: each call brings what it needs (ADR-038). The worker must be running.
 
-    Set it with ``SMARTER_APP_LLMTOOL_TOOL_RUNNER``. See :mod:`smarter.apps.llmtool.runner`.
+    Set it with ``SMARTER_APP_LLMTOOL_TOOL_RUNNER``. See :mod:`smarter.apps.backoffice.llmtool.runner`.
 
     :type: str
     :default: ``"in_process"``

@@ -1,7 +1,7 @@
 """
 Address allowlists: networks written as CIDR ranges, and whether a client address is in one.
 
-An API key's :attr:`~smarter.lib.drf.models.SmarterAuthToken.allowed_networks` and the operations endpoint's
+An API key's :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.allowed_networks` and the operations endpoint's
 :attr:`~smarter.common.conf.settings.Settings.app_mcpserver_operations_allowed_cidrs` use them (issue #1303).
 """
 

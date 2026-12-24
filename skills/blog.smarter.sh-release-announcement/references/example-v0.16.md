@@ -72,7 +72,7 @@ An **LLMHostCompute** is one kind of server, for example an AWS `g6.2xlarge` wit
 
 Seven LLMHostCompute definitions are built in, from a small CPU-only server to a server with eight NVIDIA H100 GPUs. Each one includes an hourly price, which Budgets use (see below). LLMHostCompute also has its own page in the web console, under **LLM Host Compute**. It shows each server type, its GPUs, CPU and memory, its price, how many servers are ready, and which LLMHosts use them.
 
-> **Before you use this in a real environment:** Smarter needs IAM permissions to manage EKS node groups, and GPU servers need the NVIDIA device plugin. The details are in `smarter/apps/llmhost/data/README.md`.
+> **Before you use this in a real environment:** Smarter needs IAM permissions to manage EKS node groups, and GPU servers need the NVIDIA device plugin. The details are in `smarter/apps/backoffice/llmhost/data/README.md`.
 
 📖 [LLMHost documentation](https://docs.smarter.sh/en/latest/smarter-resources/smarter-llmhost.html)
 

@@ -82,7 +82,7 @@ For a working example of Smarter Chat embedded in an ordinary web page, outside 
 
 ## Smarter REST API
 
-API document is located here, [Smarter Docs - API](https://docs.smarter.sh/api/) and source code is located here, [smarter/apps/api/](../smarter/smarter/apps/api/)
+API document is located here, [Smarter Docs - API](https://docs.smarter.sh/api/) and source code is located here, [smarter/apps/backoffice/api/](../smarter/smarter/apps/backoffice/api/)
 
 Not to be confused with Smarter's flagship product, customer-implemented custom REST API's, Smarter additionally has its own REST API, which is a Python Django project implementing it's proprietary Plugin model, along with additional models for commercializing the service.
 

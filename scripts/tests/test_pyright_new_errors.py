@@ -60,6 +60,13 @@ class TestPyrightNewErrors(unittest.TestCase):
         current, _ = checker.count_errors({"generalDiagnostics": [diagnostic("smarter/a.py", 30, "boom")]}, ROOT)
         self.assertEqual(checker.new_errors(current, base), Counter())
 
+    def test_moved_file_keeps_its_backlog(self):
+        """An error of a moved file, which it had at its old path, is not new."""
+        base = Counter({("smarter/lib/drf/caching.py", "reportAttributeAccessIssue", "No user_id"): 1})
+        moved = checker.at_current_paths(base, {"smarter/apps/core/drf/caching.py": "smarter/lib/drf/caching.py"})
+        current = Counter({("smarter/apps/core/drf/caching.py", "reportAttributeAccessIssue", "No user_id"): 1})
+        self.assertEqual(checker.new_errors(current, moved), Counter())
+
     def test_extra_occurrence_is_new(self):
         """A second occurrence of an existing error is new."""
         base, _ = checker.count_errors({"generalDiagnostics": [diagnostic("smarter/a.py", 3, "boom")]}, ROOT)

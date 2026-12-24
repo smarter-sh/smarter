@@ -159,10 +159,12 @@ env:
   # The Slack app's tokens. The optional Slack bot reads both (slackBot.enabled). The init and backup Jobs post
   # their logs with the bot token, and the worker reads SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL's newest
   # messages with it, for the dashboard's Latest Runtime Activity widget, which then needs the scopes channels:history
-  # and channels:read too. Empty channel: the widget is hidden.
+  # and channels:read too. Empty channel: the widget is hidden. The worker also posts LLMClients' actions with it, to
+  # the channels of SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS, comma-separated names. Empty: no LLMClient posts to Slack.
   SMARTER_SUBSYSTEM_SLACK_APP_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL: ""
+  SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS: ""
 
   # How email is sent: ses, with AWS SES's HTTPS api and the pod's IAM role (no password, and no port
   # but 443 through the egress proxy, ADR-038 decision 2, #1085), or smtp, with the SMTP settings below.
@@ -213,15 +215,21 @@ env:
   SMARTER_APP_CUSTOMDOMAIN_ENABLE: true
 
   # dashboard: the web console's own features.
-  SMARTER_APP_DASHBOARD_MANIFEST_DROPZONE_ENABLE: true
-  SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE: true
-  SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE: false
+  SMARTER_APP_CONSOLE_MANIFEST_DROPZONE_ENABLE: true
+  SMARTER_APP_CONSOLE_SERVER_LOGS_ENABLE: true
+  SMARTER_APP_CONSOLE_TERMINAL_ENABLE: false
 
   SMARTER_APP_GUARDRAIL_ENABLE: true
 
   # infrastructure: the cloud-agnostic service layer, whose Celery queue the other apps' infrastructure
   # tasks use too.
   SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE: "infrastructure_celery_task_queue"
+
+  # catalog: what a business sells, for order Interviews.
+  SMARTER_APP_CATALOG_ENABLE: true
+
+  # interview: surveys and quizzes, which LLMClients hold.
+  SMARTER_APP_INTERVIEW_ENABLE: true
 
   # the tool worker's queue (workerTools). SMARTER_APP_LLMTOOL_TOOL_RUNNER, which sends the app's tool
   # calls there, is derived from workerTools.enabled (smarter.env in templates/_helpers.tpl).
@@ -627,7 +635,7 @@ egressProxy:
   # not the domain itself.
   allowedDomains:
     # the built-in LLM providers. A custom Provider's host is called through the tool worker (ADR-038), not
-    # from these pods. smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS is this list, and a test keeps them in step.
+    # from these pods. smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_HOSTS is this list, and a test keeps them in step.
     # -------------------------------------------
     - api.openai.com
     - api.anthropic.com
@@ -662,19 +670,12 @@ egressProxy:
     - wikimedia.org
     - www.wikidata.org
     # the MCP server's status feeds: AWS's, and the AI providers' status pages, which
-    # smarter.apps.mcpserver.services.status.feeds.STATUS_PAGES lists, and a test keeps in step (#1253).
+    # smarter.apps.backoffice.mcpserver.services.status.feeds.STATUS_PAGES lists, and a test keeps in step (#1253).
     # -------------------------------------------
     - status.aws.amazon.com
     - status.openai.com
     - status.claude.com
     - status.mistral.ai
-    # the LLM Price Checker's pricing pages: the source pages of
-    # smarter/smarter/apps/account/data/llm_prices.yaml, which a test keeps in step (#1284).
-    # -------------------------------------------
-    - developers.openai.com
-    - platform.claude.com
-    - www.together.ai
-    - dev.meta.ai
     # social sign-in
     # -------------------------------------------
     - accounts.google.com
@@ -1200,12 +1201,12 @@ grafana:
 # Pod logs: Loki stores them, Alloy collects them
 # ----------------------------------------------------------------------------
 # The last six months (183 days) of the logs of the app, the Celery workers, beat and MariaDB,
-# which the Smarter MCP Server's log tools search (smarter.apps.mcpserver.services.logs).
+# which the Smarter MCP Server's log tools search (smarter.apps.backoffice.mcpserver.services.logs).
 #
 # - Loki runs as one pod (deploymentMode SingleBinary) with its chunks and index on
 #   its own gp3 volume. Nothing is sent to S3 or CloudWatch, which would add cost.
 #   Its compactor deletes logs older than limits_config.retention_period, which must
-#   equal LOG_RETENTION in smarter.apps.infrastructure.services.logs. Prod stores
+#   equal LOG_RETENTION in smarter.apps.core.infrastructure.services.logs. Prod stores
 #   under 1 MiB of logs a day (2026-12), so six months, about 200 MiB, fit the
 #   10Gi volume many times over.
 # - Alloy runs as one pod, not a DaemonSet on every node. loki.source.kubernetes
@@ -1215,7 +1216,7 @@ grafana:
 #   and two releases would each claim the same cluster-wide objects.
 # - Alloy redacts email addresses, IP addresses, tokens, api keys and passwords
 #   before a line is stored (loki.process "redact"). A failed sign-in is logged
-#   with a hash of the email address instead (smarter.apps.account.auth.login_audit).
+#   with a hash of the email address instead (smarter.apps.core.account.auth.login_audit).
 # - Both pods carry the application-group label, so the namespace's network
 #   policies admit them. The application group's egress policy must allow TCP 3100
 #   to Loki (smarter-infrastructure, aws/terraform/smarter/network_policy.tf).

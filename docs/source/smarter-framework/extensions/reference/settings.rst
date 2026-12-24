@@ -1,7 +1,7 @@
 Settings
 ========
 
-.. automodule:: smarter.apps.llmtool.extension.settings
+.. automodule:: smarter.apps.backoffice.llmtool.extension.settings
     :members:
     :undoc-members:
     :show-inheritance:

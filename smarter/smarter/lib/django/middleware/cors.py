@@ -24,7 +24,7 @@ The middleware detects a coroutine-based next handler when it is created, and th
 instance, which every request shares.
 
 Classes
-=======
+========
 
 .. autosummary::
    :toctree: generated/
@@ -52,10 +52,9 @@ from django.http import HttpRequest, HttpResponseBase
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS):
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -134,7 +133,7 @@ class SmarterCorsMiddleware(CorsMiddleware, SmarterHelperMixin):
         if self.deserves_amnesty(request.path):
             return self.get_response(request)
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS):
             return self.get_response(request)
 
         return super().__call__(request)
@@ -148,7 +147,7 @@ class SmarterCorsMiddleware(CorsMiddleware, SmarterHelperMixin):
         :param request: The incoming request.
         :returns: The response.
         """
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS):
             result = self.get_response(request)
             if isawaitable(result):
                 return await result

@@ -1,7 +1,7 @@
 URLs
 ====
 
-.. automodule:: smarter.apps.mcpserver.urls
+.. automodule:: smarter.apps.backoffice.mcpserver.urls
     :members:
     :undoc-members:
     :show-inheritance:

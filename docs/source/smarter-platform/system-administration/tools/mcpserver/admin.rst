@@ -1,7 +1,7 @@
 Django Admin
 ============
 
-.. automodule:: smarter.apps.mcpserver.admin
+.. automodule:: smarter.apps.backoffice.mcpserver.admin
     :members:
     :undoc-members:
     :show-inheritance:

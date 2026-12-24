@@ -32,10 +32,10 @@ Kubernetes brings:
 
 Smarter also *manages* Kubernetes itself, which is a good example of an application that talks to
 the cluster's API. Deploying an LLMClient creates its own `ingress
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/k8s/ingress.yaml.tpl>`__,
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/k8s/ingress.yaml.tpl>`__,
 host name and certificate, and serving a self-hosted model with
 :doc:`LLMHost </smarter-resources/smarter-llmhost>` `renders
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/renderer.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/renderer.py>`__
 a PersistentVolumeClaim, a Deployment, a Service and an Ingress, and creates an EKS node group of
 GPU nodes on demand.
 
@@ -53,8 +53,8 @@ themselves; and managed clusters, node groups and their cost.
   the chart, its templates and its values schema.
 - The `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__
   repository's ``kubernetes`` module, the production cluster.
-- `smarter/smarter/apps/infrastructure/services/kubernetes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/services/kubernetes.py>`__
-  and `smarter/smarter/apps/llmhost/services/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmhost/services>`__,
+- `smarter/smarter/apps/core/infrastructure/services/kubernetes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/services/kubernetes.py>`__
+  and `smarter/smarter/apps/backoffice/llmhost/services/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmhost/services>`__,
   where the application manages the cluster.
 
 Each course plan lists every file that it uses under *Smarter in the Source Code*.

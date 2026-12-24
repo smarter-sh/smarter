@@ -1,8 +1,5 @@
 """Test the capabilities of OpenAI's models, and the LLMClient settings that a model can never honor."""
 
-from smarter.apps.provider.services.text_completion.const import (
-    VALID_CHAT_COMPLETION_MODELS,
-)
 from smarter.lib.openai import model_quirks
 from smarter.lib.openai.model_capabilities import (
     OPENAI_MODEL_CAPABILITIES,
@@ -13,14 +10,12 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestModelCapabilities(SmarterTestBase):
-    """Test the capability table."""
+    """
+    Test the capability table.
 
-    def test_every_valid_model_has_capabilities(self):
-        missing = []
-        for model in VALID_CHAT_COMPLETION_MODELS:
-            if model not in OPENAI_MODEL_CAPABILITIES:
-                missing.append(model)
-        self.assertEqual(missing, [], "add these models to OPENAI_MODEL_CAPABILITIES")
+    That every model which Smarter offers is in the table is tested with the provider app's models, in
+    :class:`smarter.apps.backoffice.provider.tests.test_vendor_quirks.TestVendorProfiles`.
+    """
 
     def test_accepts_tools(self):
         self.assertTrue(OPENAI_MODEL_CAPABILITIES["gpt-4o"].accepts_tools)

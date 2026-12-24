@@ -283,7 +283,7 @@ them). Its projects' Proxies joined it:
 
 .. code-block:: yaml
 
-   # budgets/stackademy-accounting-ai.yaml (abridged): the department's budget, now with its project's Proxy
+   # src/core/budgets/stackademy-accounting-ai.yaml (abridged): the department's budget, now with its project's Proxy
    apiVersion: smarter.sh/v1
    kind: Budget
    metadata:
@@ -591,11 +591,11 @@ Lessons for practitioners
 Sources
 -------
 
-- The Stackademy repository, https://github.com/smarter-sh/stackademy: ``scripts/backoffice.sql`` (the
+- The Stackademy repository, https://github.com/smarter-sh/stackademy: ``data/backoffice.sql`` (the
   ``ap_invoices`` of Cortex AI Services, account 5300, ``department_budgets``, ``expense_reports`` and
   ``gl_entries``), ``scripts/generate_backoffice.py``, ``budgets/``, and the department plugins in
-  ``departments/accounting/plugins/``, ``departments/hr/plugins/`` and ``departments/admissions/plugins/``,
-  ``plugins/api/stackademy-api.yaml`` and ``departments/it/guardrails/stackademy-pii-redaction.yaml``
+  ``src/backoffice/accounting/plugins/``, ``src/backoffice/hr/plugins/`` and ``src/backoffice/admissions/plugins/``,
+  ``src/frontoffice/plugins/api/stackademy-api.yaml`` and ``src/backoffice/it/guardrails/stackademy-pii-redaction.yaml``
 - :doc:`/smarter-resources/smarter-proxy`, :doc:`/smarter-resources/smarter-secret` and
   :doc:`/smarter-platform/system-administration/accounts-and-access/api-keys`
 - :doc:`/smarter-resources/smarter-budget` and :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`

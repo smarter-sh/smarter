@@ -214,7 +214,7 @@ class CacheSettings(BaseModel):
     :default: ``60 * 5``
     :raises SmarterConfigurationError: If the value is not a positive integer.
 
-    see: :class:`smarter.apps.prompt.models.PromptHelper`
+    see: :class:`smarter.apps.backoffice.prompt.models.PromptHelper`
     """
 
     @before_field_validator("subsystem_cache_chat_expiration")
@@ -244,7 +244,7 @@ class CacheSettings(BaseModel):
     A first message has no conversation before it, so the same message, sent to the same
     LLMClient, gets the same answer, e.g. one of the LLMClient's ``appExamplePrompts``. Later
     messages are never cached, because their answers depend on the conversation. See
-    :mod:`smarter.apps.provider.services.text_completion.lib.prompt_cache`.
+    :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache`.
 
     :type: int
     :default: one hour
@@ -277,7 +277,7 @@ class CacheSettings(BaseModel):
     The cache expiration time in seconds for the pages of the web console's list views.
 
     Each list api caches the pages that it returns, per user. Saving or deleting a resource
-    makes its list's cached pages stale at once (see :mod:`smarter.lib.django.listview`), so this
+    makes its list's cached pages stale at once (see :mod:`smarter.apps.core.account.api.web.listview`), so this
     expiration only bounds how long a change made without Django's signals, such as a
     ``QuerySet.update()``, can go unnoticed. A day, by default: an unchanged list stays cached
     across a working day, and a change shows at once.

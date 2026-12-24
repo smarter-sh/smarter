@@ -1,0 +1,40 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: python_basics
+  description: Checks the Python skills that some courses require.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: quiz
+  start: lists
+  quiz:
+    passingScore: 70
+    showAnswers: atEnd
+    maxAttempts: 3
+    timeLimitMinutes: 20
+  steps:
+    - name: lists
+      type: multipleChoice
+      prompt: What does len([1, 2, 3]) return?
+      options: ["2", "3", "4"]
+      correct: ["3"]
+      points: 1
+      next:
+        - when: correct
+          goTo: explain_loop
+        - goTo: lists_easier
+    - name: lists_easier
+      type: multipleChoice
+      prompt: Which of these is a list?
+      options: ["[1, 2]", "(1, 2)", "{1, 2}"]
+      correct: ["[1, 2]"]
+      points: 1
+      next:
+        - goTo: explain_loop
+    - name: explain_loop
+      type: text
+      prompt: In your own words, what does a for loop do?
+      rubric: Says that it repeats code once for each item.
+      points: 2

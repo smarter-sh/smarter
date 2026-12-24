@@ -124,9 +124,7 @@ Code Analysis
   and undefined names, unused variables) and pycodestyle, set up to agree
   with black, and measures each function's `cyclomatic
   complexity <https://en.wikipedia.org/wiki/Cyclomatic_complexity>`__.
-  Complexity above 10 fails a commit only when the commit adds it: the
-  ``complexity-new-violations`` hook compares each function with the
-  previous commit, so the existing backlog doesn't block unrelated work.
+  A function above complexity 10 fails the commit.
 - `pylint <https://pypi.org/project/pylint/>`__: a static code analyser
   for Python. It analyses your code without actually running it. It
   checks for errors, enforces a coding standard, looks for code smells,

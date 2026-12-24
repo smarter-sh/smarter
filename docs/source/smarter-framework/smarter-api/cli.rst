@@ -2,7 +2,7 @@ CLI URLs
 ================================
 
 
-.. automodule:: smarter.apps.api.v1.cli.urls
+.. automodule:: smarter.apps.backoffice.api.v1.cli.urls
    :members:
    :undoc-members:
    :show-inheritance:
@@ -11,7 +11,7 @@ CLI URLs
 URL Patterns
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. literalinclude:: ../../../../smarter/smarter/apps/api/v1/cli/urls.py
+.. literalinclude:: ../../../../smarter/smarter/apps/backoffice/api/v1/cli/urls.py
    :language: python
    :linenos:
    :start-at: from django.urls import path, re_path
@@ -19,7 +19,7 @@ URL Patterns
 Base Class Reference
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. autoclass:: smarter.apps.api.v1.cli.views.base.CliBaseApiView
+.. autoclass:: smarter.apps.backoffice.api.v1.cli.views.base.CliBaseApiView
    :members:
    :undoc-members:
    :show-inheritance:

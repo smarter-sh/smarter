@@ -1,0 +1,28 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: flower_delivery
+  description: Books the delivery of a bouquet, to an address and at a time.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: booking
+  submit:
+    tool: book_delivery
+  steps:
+    - name: address
+      type: field
+      format: address
+      prompt: Where should we deliver the flowers?
+    - name: when
+      type: field
+      format: datetime
+      timezone: America/Toronto
+      future: true
+      prompt: When should they arrive?
+    - name: card
+      type: field
+      format: datetime
+      required: false
+      prompt: When should the card say that they were sent?

@@ -1,7 +1,7 @@
 Detail View
 ==============
 
-.. automodule:: smarter.apps.provider.views.detailview
+.. automodule:: smarter.apps.backoffice.provider.views.detailview
     :members:
     :undoc-members:
     :show-inheritance:

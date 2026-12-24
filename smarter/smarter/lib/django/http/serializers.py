@@ -13,13 +13,18 @@ import re
 from typing import Optional
 
 import yaml
+from django.contrib.auth.models import User
 from django.http import HttpRequest
 from django.http.request import RawPostDataException
 from pydantic import JsonValue, TypeAdapter, ValidationError
 from rest_framework import serializers
 
-from smarter.apps.account.models import User
 from smarter.common.const import SmarterHttpMethods
+from smarter.common.utils.utils import (
+    SENSITIVE_QUERY_PARAMETERS,
+    mask_identifier,
+    mask_url_query,
+)
 
 MAX_SERIALIZED_BODY_SIZE = 1024 * 1024
 """The largest request body, in bytes, that a serialized request keeps.
@@ -209,6 +214,37 @@ and the server's own environment, are never stored.
 """
 
 
+def masked_query_string(query_string: str) -> str:
+    """
+    Return a request's query string, with the values of its sensitive parameters masked.
+
+    :param query_string: The query string, without its ``?``, e.g. ``session_key=<key>&page=2``.
+    :returns: The query string, with each :data:`~smarter.common.utils.utils.SENSITIVE_QUERY_PARAMETERS`
+        value masked by :func:`~smarter.common.utils.utils.mask_identifier`.
+    """
+    # mask_url_query() reads a url: "?" + the query string is a url with only a query.
+    masked_url = mask_url_query("?" + query_string)
+    # [1:] is the masked url without its leading "?".
+    masked = masked_url[1:]
+    return masked
+
+
+def masked_parameters(parameters: dict[str, str]) -> dict[str, str]:
+    """
+    Return a request's parameters, with the values of its sensitive parameters masked.
+
+    :param parameters: The parameters, e.g. ``{"session_key": "<key>", "page": "2"}``.
+    :returns: A copy, with each :data:`~smarter.common.utils.utils.SENSITIVE_QUERY_PARAMETERS` value masked by
+        :func:`~smarter.common.utils.utils.mask_identifier`.
+    """
+    masked: dict[str, str] = {}
+    for name, value in parameters.items():
+        if name in SENSITIVE_QUERY_PARAMETERS:
+            value = mask_identifier(value)
+        masked[name] = value
+    return masked
+
+
 class UserSerializer(serializers.ModelSerializer):
     """
     Serializes the ``User`` model for use in Django REST Framework APIs.
@@ -224,7 +260,7 @@ class UserSerializer(serializers.ModelSerializer):
     .. code-block:: python
 
         from smarter.lib.django.http.serializers import UserSerializer
-        from smarter.apps.account.models import User
+        from django.contrib.auth.models import User
 
         user = User(username="alice")
         serializer = UserSerializer(user)
@@ -266,7 +302,9 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
     :param str content_type: The MIME type of the request body.
 
     Cookies are never serialized, and ``META`` keeps only :data:`SAFE_META_KEYS`, because
-    serialized requests are stored in the journal and must not hold API keys or session ids.
+    serialized requests are stored in the journal and must not hold API keys or session ids. For the
+    same reason, a chat's session key is masked wherever the request carries it: in ``url``, ``GET``,
+    ``POST``, ``META["QUERY_STRING"]`` and ``META["HTTP_REFERER"]``.
 
     **Example**
 
@@ -339,7 +377,11 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
         :returns: The serialized request.
         """
         ret = super().to_representation(instance)
-        ret["url"] = self.get_url(instance)
+        ret["url"] = mask_url_query(self.get_url(instance)) or None
+        for name in (SmarterHttpMethods.GET, SmarterHttpMethods.POST):
+            parameters = ret.get(name)
+            if isinstance(parameters, dict):
+                ret[name] = masked_parameters(parameters)
         return ret
 
     def get_url(self, obj) -> Optional[str]:
@@ -373,6 +415,10 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
         for key in SAFE_META_KEYS:
             if key in meta:
                 safe_meta[key] = str(meta[key])
+        if "QUERY_STRING" in safe_meta:
+            safe_meta["QUERY_STRING"] = masked_query_string(safe_meta["QUERY_STRING"])
+        if "HTTP_REFERER" in safe_meta:
+            safe_meta["HTTP_REFERER"] = mask_url_query(safe_meta["HTTP_REFERER"])
         return safe_meta
 
     def get_body(self, obj: HttpRequest) -> JsonValue:
@@ -433,7 +479,7 @@ class HttpAuthenticatedRequestSerializer(HttpAnonymousRequestSerializer):
 
         from smarter.lib.django.http.serializers import HttpAuthenticatedRequestSerializer
         from django.http import HttpRequest
-        from smarter.apps.account.models import User
+        from django.contrib.auth.models import User
 
         request = HttpRequest()
         request.method = "POST"

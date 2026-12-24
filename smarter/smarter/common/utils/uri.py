@@ -34,6 +34,108 @@ from smarter.lib.django.validators import SmarterValidator
 logger = logging.getSmarterLogger(__name__)
 
 
+def _get_host(request: "HttpRequest") -> str:
+    """
+    Extract the host from the request object, for :func:`smarter_build_absolute_uri`.
+
+    Tries ``request.get_host()``, then ``request.META["HTTP_HOST"]``, then ``request.META["SERVER_NAME"]``.
+
+    :param request: The request object.
+    :returns: The host, or ``"testserver"`` if the request has none.
+    """
+    try:
+        # Try Django's get_host method first. works well except that
+        # it can raise KeyError on certain edge cases.
+        if hasattr(request, "get_host"):
+            retval = request.get_host()
+            logger.debug(
+                "obtained host from %s request.get_host(): %s",
+                type(request).__name__,
+                retval,
+            )
+            return retval
+    except KeyError:
+        pass
+    if hasattr(request, "META") and "HTTP_HOST" in request.META:
+        retval = request.META["HTTP_HOST"]
+        logger.debug(
+            "obtained host from %s request.META['HTTP_HOST']: %s",
+            type(request).__name__,
+            retval,
+        )
+        return retval
+    if hasattr(request, "META") and "SERVER_NAME" in request.META:
+        retval = request.META["SERVER_NAME"]
+        logger.debug(
+            "obtained host from %s request.META['SERVER_NAME']: %s",
+            type(request).__name__,
+            retval,
+        )
+        return retval
+    logger.warning(
+        "could not determine host from %s request; returning 'testserver'",
+        type(request).__name__,
+    )
+    return "testserver"
+
+
+def _url_from_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
+    """
+    Get the url from Django's ``request.build_absolute_uri()``, for :func:`smarter_build_absolute_uri`.
+
+    Calls it only when the request has the method and a ``SERVER_NAME`` in ``request.META``.
+    Logs a warning if the call raises an exception.
+
+    :param request: The request object.
+    :returns: The url, or ``None`` if the method is unavailable, raises an exception or returns an empty value.
+    """
+    if hasattr(request, "build_absolute_uri") and getattr(request, "META", {}).get("SERVER_NAME") is not None:
+        try:
+            url = request.build_absolute_uri()
+            if url:
+                return url
+        # pylint: disable=W0718
+        except Exception as e:
+            logger.warning(
+                "failed to call request.build_absolute_uri(): %s",
+                logging.SmarterFormattedText.text(str(e), logging.SmarterFormattedText.DARK_RED),
+            )
+    return None
+
+
+def _url_from_request_attributes(request: "HttpRequest") -> Optional[str]:
+    """
+    Build the url from the request's scheme, host and path, for :func:`smarter_build_absolute_uri`.
+
+    :param request: The request object.
+    :returns: The url, or ``None`` if it is not a valid url or building it raises an exception.
+    """
+    try:
+        scheme = getattr(request, "scheme", None) or getattr(request, "META", {}).get("wsgi.url_scheme", "http")
+        host = _get_host(request)
+        path = getattr(request, "get_full_path", lambda: None)() or "/"
+        url = f"{scheme}://{host}{path}"
+        if SmarterValidator.is_valid_url(url):
+            logger.debug(
+                "built URL from request attributes: %s",
+                url,
+            )
+            return url
+    except KeyError as e:
+        logger.debug(
+            "could not build url from request attributes due to a KeyError: %s",
+            logging.SmarterFormattedText.text(str(e), logging.SmarterFormattedText.DARK_RED),
+        )
+    # pylint: disable=W0718
+    except Exception as e:
+        logger.debug(
+            "failed to build URL from request attributes: %s (%s)",
+            logging.SmarterFormattedText.text(str(e), logging.SmarterFormattedText.DARK_RED),
+            type(e),
+        )
+    return None
+
+
 def smarter_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
     """
     Attempts to construct the absolute URI for a given request object.
@@ -77,43 +179,6 @@ def smarter_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
         print(url)  # Output: http://testserver/unknown/
     """
 
-    def get_host(request: "HttpRequest") -> str:
-        """Helper function to extract the host from the request object."""
-        try:
-            # Try Django's get_host method first. works well except that
-            # it can raise KeyError on certain edge cases.
-            if hasattr(request, "get_host"):
-                retval = request.get_host()
-                logger.debug(
-                    "obtained host from %s request.get_host(): %s",
-                    type(request).__name__,
-                    retval,
-                )
-                return retval
-        except KeyError:
-            pass
-        if hasattr(request, "META") and "HTTP_HOST" in request.META:
-            retval = request.META["HTTP_HOST"]
-            logger.debug(
-                "obtained host from %s request.META['HTTP_HOST']: %s",
-                type(request).__name__,
-                retval,
-            )
-            return retval
-        if hasattr(request, "META") and "SERVER_NAME" in request.META:
-            retval = request.META["SERVER_NAME"]
-            logger.debug(
-                "obtained host from %s request.META['SERVER_NAME']: %s",
-                type(request).__name__,
-                retval,
-            )
-            return retval
-        logger.warning(
-            "could not determine host from %s request; returning 'testserver'",
-            type(request).__name__,
-        )
-        return "testserver"
-
     if request is None:
         retval = "http://testserver/unknown/"
         logger.warning(
@@ -131,42 +196,14 @@ def smarter_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
         return retval
 
     # Try to use Django's build_absolute_uri if available
-    if hasattr(request, "build_absolute_uri") and getattr(request, "META", {}).get("SERVER_NAME") is not None:
-        try:
-            url = request.build_absolute_uri()
-            if url:
-                return url
-        # pylint: disable=W0718
-        except Exception as e:
-            logger.warning(
-                "failed to call request.build_absolute_uri(): %s",
-                logging.SmarterFormattedText.text(str(e), logging.SmarterFormattedText.DARK_RED),
-            )
+    url = _url_from_build_absolute_uri(request)
+    if url:
+        return url
 
     # Try to build from scheme, host, and path
-    try:
-        scheme = getattr(request, "scheme", None) or getattr(request, "META", {}).get("wsgi.url_scheme", "http")
-        host = get_host(request)
-        path = getattr(request, "get_full_path", lambda: None)() or "/"
-        url = f"{scheme}://{host}{path}"
-        if SmarterValidator.is_valid_url(url):
-            logger.debug(
-                "built URL from request attributes: %s",
-                url,
-            )
-            return url
-    except KeyError as e:
-        logger.debug(
-            "could not build url from request attributes due to a KeyError: %s",
-            logging.SmarterFormattedText.text(str(e), logging.SmarterFormattedText.DARK_RED),
-        )
-    # pylint: disable=W0718
-    except Exception as e:
-        logger.debug(
-            "failed to build URL from request attributes: %s (%s)",
-            logging.SmarterFormattedText.text(str(e), logging.SmarterFormattedText.DARK_RED),
-            type(e),
-        )
+    url = _url_from_request_attributes(request)
+    if url:
+        return url
 
     # do this last since we have to import
     # pylint: disable=import-outside-toplevel

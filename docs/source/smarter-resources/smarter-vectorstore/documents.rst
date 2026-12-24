@@ -1,12 +1,12 @@
 Documents: Text Extraction and Embeddings
 =========================================
 
-.. automodule:: smarter.apps.vectorstore.extract
+.. automodule:: smarter.apps.backoffice.vectorstore.extract
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.vectorstore.embeddings
+.. automodule:: smarter.apps.backoffice.vectorstore.embeddings
     :members:
     :undoc-members:
     :show-inheritance:

@@ -45,6 +45,9 @@ any of a.) :doc:`static data <plugin/static>`, b.) :doc:`SQL queries <plugin/sql
 :doc:`external APIs <plugin/api>`, in ``spec.plugins``. See
 :doc:`../../smarter-framework/extensibility` for how the two differ.
 
+A tool can also return the signed-in user's own data, such as a student's grades. See Tools That Know the User in
+:doc:`../smarter-llmclient`.
+
 Here is an example Smarter LLMClient, configured to use both an Extension, ``weather``, and a
 LLMTool Plugin, ``example_configuration``. The ``example_configuration`` Plugin is defined separately in the yaml file that follows.
 

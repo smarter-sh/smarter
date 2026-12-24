@@ -1,7 +1,7 @@
 Signals
-=======
+========
 
-.. automodule:: smarter.apps.guardrail.signals
+.. automodule:: smarter.apps.backoffice.guardrail.signals
     :members:
     :undoc-members:
     :show-inheritance:

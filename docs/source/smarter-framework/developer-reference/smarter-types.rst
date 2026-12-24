@@ -24,13 +24,14 @@ no Django, and has its own documentation at
 
 Smarter lists the package in ``smarter/requirements/in/base.in``, and ``make python-requirements``
 pins its version. Smarter re-exports each class from the module that defined it before the package
-existed, so platform code imports them as it always has: :mod:`smarter.apps.api.v1.manifests.enum`
-(``SAMKinds``), :mod:`smarter.lib.journal.enum` (the journal's enumerations),
+existed, so platform code imports them as it always has: :mod:`smarter.apps.core.platform.sam.kinds`
+(``SAMKinds``), :mod:`smarter.apps.core.journal.enum` (the journal's enumerations),
 ``smarter.common.enum`` (``SmarterEnumAbstract``) and
-:mod:`smarter.apps.provider.services.text_completion.lib.thread` (the message types).
+:mod:`smarter.apps.backoffice.provider.services.text_completion.lib.thread` (the message types).
 :class:`~smarter.lib.openai.enum.OpenAIMessageKeys` reads Smarter's roles from it.
 
 To add a resource kind, add it to ``SAMKinds`` in
 `smarter-types <https://github.com/smarter-sh/smarter-types>`__ first, with its place in the apply
 order, and release the package. Then run ``make python-requirements`` here to pick up the new
-version, and give the kind an icon in :data:`~smarter.apps.api.v1.manifests.enum.SAM_KIND_ICONS`.
+version, give the kind an icon in :data:`~smarter.apps.core.platform.sam.kinds.SAM_KIND_ICONS`, and
+register its broker in its app's ``AppConfig.sam_brokers`` (:doc:`smarter-platform`).

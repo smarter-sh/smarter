@@ -1,25 +1,25 @@
 APIs
 ================================
 
-.. automodule:: smarter.apps.dashboard.views.terminal_emulator.api.consumers
+.. automodule:: smarter.apps.backoffice.console.views.terminal_emulator.api.consumers
    :members:
    :undoc-members:
    :show-inheritance:
    :no-index:
 
-.. automodule:: smarter.apps.dashboard.views.terminal_emulator.api.shell
+.. automodule:: smarter.apps.backoffice.console.views.terminal_emulator.api.shell
    :members:
    :undoc-members:
    :show-inheritance:
    :no-index:
 
-.. automodule:: smarter.apps.dashboard.views.terminal_emulator.api.tickets
+.. automodule:: smarter.apps.backoffice.console.views.terminal_emulator.api.tickets
    :members:
    :undoc-members:
    :show-inheritance:
    :no-index:
 
-.. automodule:: smarter.apps.dashboard.views.terminal_emulator.api.messages
+.. automodule:: smarter.apps.backoffice.console.views.terminal_emulator.api.messages
    :members:
    :undoc-members:
    :show-inheritance:

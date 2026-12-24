@@ -5,12 +5,12 @@ The Proxy passthrough endpoint, ``/api/v1/proxy/<name>/<path>``, and the list of
 that a caller may use, ``/api/v1/proxy/``. They are enabled when ``SMARTER_APP_PROXY_ENABLE`` is
 true, which is the default.
 
-.. automodule:: smarter.apps.proxy.api.v1.views
+.. automodule:: smarter.apps.backoffice.proxy.api.v1.views
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.proxy.api.v1.urls
+.. automodule:: smarter.apps.backoffice.proxy.api.v1.urls
     :members:
     :undoc-members:
     :show-inheritance:
@@ -18,7 +18,7 @@ true, which is the default.
 A Proxy whose custom domain is verified answers at ``https://<name>.<domain>/<path>`` too, whose
 urls are these:
 
-.. automodule:: smarter.apps.proxy.api.v1.custom_host_urls
+.. automodule:: smarter.apps.backoffice.proxy.api.v1.custom_host_urls
     :members:
     :undoc-members:
     :show-inheritance:
@@ -27,12 +27,12 @@ The web console's Prompt Passthrough page sends its requests through the session
 ``/api/web/proxy/passthrough/<name>/<path>``, and lists the Proxies it may use with
 the Proxy list page's own api, ``/api/web/proxy/listview/``. See `The Prompt Passthrough page`_ below.
 
-.. automodule:: smarter.apps.proxy.api.web.passthrough
+.. automodule:: smarter.apps.backoffice.proxy.api.web.passthrough
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.proxy.api.web.urls
+.. automodule:: smarter.apps.backoffice.proxy.api.web.urls
     :members:
     :undoc-members:
     :show-inheritance:
@@ -40,7 +40,7 @@ the Proxy list page's own api, ``/api/web/proxy/listview/``. See `The Prompt Pas
 The Prompt Passthrough page
 ---------------------------
 
-.. automodule:: smarter.apps.proxy.views.passthrough
+.. automodule:: smarter.apps.backoffice.proxy.views.passthrough
     :members:
     :undoc-members:
     :show-inheritance:

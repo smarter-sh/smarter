@@ -24,7 +24,7 @@ only by its owner: a user reads, describes and clones their own Secrets, a staff
 of the rest of their account, and a superuser every Secret. No other account reads the platform
 account's Secrets, such as its LLM provider api keys. Resources whose endpoint Smarter fixes, such
 as the web search and image search plugins, may still use a platform Secret without revealing
-its value. See :class:`~smarter.apps.secret.models.SecretQuerySet`.
+its value. See :class:`~smarter.apps.core.secret.models.SecretQuerySet`.
 
 Platform administrators can also read and change a Secret's value from the command line, inside
 the Smarter application container. ``manage.py get_secret`` decrypts and prints the value of a

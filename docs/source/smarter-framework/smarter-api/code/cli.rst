@@ -7,7 +7,7 @@ CLI
    cli/brokers
    cli/views
 
-.. autoclass:: smarter.apps.api.v1.cli.urls.ApiV1CliReverseViews
+.. autoclass:: smarter.apps.backoffice.api.v1.cli.urls.ApiV1CliReverseViews
    :members:
    :undoc-members:
    :show-inheritance:

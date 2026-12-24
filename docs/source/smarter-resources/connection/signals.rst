@@ -1,7 +1,7 @@
 Signals
 =========
 
-.. automodule:: smarter.apps.connection.signals
+.. automodule:: smarter.apps.backoffice.connection.signals
     :members:
     :undoc-members:
     :show-inheritance:

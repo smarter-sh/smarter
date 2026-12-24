@@ -1,0 +1,14 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: code_of_conduct
+  description: Signs the code of conduct.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: attestation
+  steps:
+    - name: conduct
+      type: attest
+      prompt: I have read the code of conduct, and I will follow it.

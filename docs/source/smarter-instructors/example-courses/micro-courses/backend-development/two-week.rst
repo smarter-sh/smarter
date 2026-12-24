@@ -6,7 +6,7 @@ Pydantic, taught on Smarter's code base. Smarter is a large Django project, with
 `smarter/smarter/apps/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps>`__
 that share one deliberately rigid layout, more than five thousand unit tests, and patterns that
 tutorial projects never reach: a `broker layer
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/manifest/broker/abstract_broker_class.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class.py>`__
 that turns YAML manifests into database rows, Pydantic models for every manifest and contract, a
 Pydantic `Settings
 <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf/settings>`__ class,
@@ -245,7 +245,7 @@ secrets unused for a configurable number of days.
 
 - A pull request with the model change and migration, the broker and API changes, the command,
   the task, tests and documentation.
-- Passing tests (``python manage.py test smarter.apps.secret``) and hooks.
+- Passing tests (``python manage.py test smarter.apps.core.secret``) and hooks.
 - A five-minute walkthrough in Live session 2.
 
 **How it is graded (100 points):**

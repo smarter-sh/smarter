@@ -1,7 +1,7 @@
 Views
 =====
 
-.. automodule:: smarter.apps.mcpserver.protocol.views
+.. automodule:: smarter.apps.backoffice.mcpserver.protocol.views
     :members:
     :undoc-members:
     :show-inheritance:

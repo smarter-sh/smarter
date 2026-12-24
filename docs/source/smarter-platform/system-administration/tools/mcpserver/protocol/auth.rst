@@ -1,7 +1,7 @@
 Authentication
 ==============
 
-.. automodule:: smarter.apps.mcpserver.protocol.auth
+.. automodule:: smarter.apps.backoffice.mcpserver.protocol.auth
     :members:
     :undoc-members:
     :show-inheritance:

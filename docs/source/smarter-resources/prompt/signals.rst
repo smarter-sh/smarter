@@ -1,7 +1,7 @@
 Signals
 ========
 
-.. automodule:: smarter.apps.prompt.signals
+.. automodule:: smarter.apps.backoffice.prompt.signals
     :members:
     :undoc-members:
     :show-inheritance:

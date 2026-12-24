@@ -9,5 +9,6 @@ Pydantic Models
    models/sql-plugin
    models/skill-plugin
    models/websearch-plugin
+   models/file-library-plugin
    models/image-search-plugin
    models/static-plugin

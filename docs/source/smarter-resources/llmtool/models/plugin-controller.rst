@@ -1,7 +1,7 @@
 PluginController Model
 ======================
 
-.. autoclass:: smarter.apps.llmtool.manifest.controller.PluginController
+.. autoclass:: smarter.apps.backoffice.llmtool.manifest.controller.PluginController
     :members:
     :undoc-members:
     :inherited-members:

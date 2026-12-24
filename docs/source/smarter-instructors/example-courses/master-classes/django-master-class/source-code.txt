@@ -27,7 +27,7 @@ Configuration and Startup
        reachable, or migrated, when ``ready()`` runs, so Waffle checks first. The cache is
        resolved lazily, so that Django does not fall back to a local-memory cache when
        ``django.core.cache`` is imported too early.
-     - `apps/dashboard/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/dashboard/apps.py>`__,
+     - `apps/backoffice/console/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/console/apps.py>`__,
        `lib/django/waffle/ready.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/waffle/ready.py>`__,
        `cache-results <https://github.com/smarter-sh/cache-results>`__,
        `common/mixins/helper_mixin.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/mixins/helper_mixin.py>`__
@@ -56,7 +56,7 @@ The Request
        the request. A diagnostic middleware checks what every class in the chain returns.
      - `settings/base/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/apps.py>`__
        (``MIDDLEWARE``),
-       `lib/django/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/request.py>`__,
+       `apps/core/account/mixins/request/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/mixins/request>`__,
        `common/utils/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/utils/request.py>`__,
        `lib/django/middleware/debug.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/debug.py>`__
    * - 5. Writing middleware
@@ -65,8 +65,8 @@ The Request
        bursts of 404s.
      - `lib/django/middleware/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/middleware>`__,
        `common/mixins/middleware_mixin.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/mixins/middleware_mixin.py>`__,
-       `lib/drf/middleware.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/middleware.py>`__,
-       `apps/llmclient/middleware/security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/middleware/security.py>`__
+       `apps/core/drf/middleware.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/middleware.py>`__,
+       `apps/frontoffice/llmclient/middleware/security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/middleware/security.py>`__
    * - 6. Many hosts; Waffle
      - ``django-hosts`` maps the console, the API and each chatbot's host to its own URLconf.
        Waffle switches are declared once, created on first use, and checked safely before the
@@ -93,24 +93,24 @@ Data
        :doc:`ADR 017 </adr/017-database>`.
      - `lib/django/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/models>`__
        (``timestamped_model.py``, ``metadata_model.py``),
-       `apps/account/models/user_profile.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/user_profile.py>`__
+       `apps/core/account/models/user_profile.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/user_profile.py>`__
        (``SmarterBaseQuerySetWithPermissions``, ``SmarterBaseModelManager``)
    * - 8. The user; ownership and sharing
      - Smarter keeps Django's ``User`` and adds a ``UserProfile`` that joins a user to an account.
        Every resource inherits an owner, and its manager filters by what a user owns, what is
        shared with them, and what they may change.
-     - `apps/account/models/user_profile.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/user_profile.py>`__,
-       `apps/account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/metadata_with_ownership.py>`__,
-       `apps/account/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/mixins.py>`__,
+     - `apps/core/account/models/user_profile.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/user_profile.py>`__,
+       `apps/core/account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__,
+       `apps/core/account/mixins/account.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/mixins/account.py>`__,
        `common/enum.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/enum.py>`__
        (``SmarterResourceOwnershipFilterEnum``)
    * - 9. Signals and receivers
      - Every app declares its own signals in ``signals.py`` and handles them in ``receivers.py``,
        for logging, cache invalidation, the journal and prompt progress.
-     - `apps/llmclient/signals.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/signals.py>`__,
-       `apps/llmclient/receivers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/receivers.py>`__,
-       `lib/drf/receivers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/receivers.py>`__,
-       `lib/journal/receivers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/journal/receivers.py>`__
+     - `apps/frontoffice/llmclient/signals.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/signals.py>`__,
+       `apps/frontoffice/llmclient/receivers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/receivers.py>`__,
+       `apps/core/drf/receivers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/receivers.py>`__,
+       `apps/core/journal/receivers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/journal/receivers.py>`__
 
 Asynchrony and Redis
 ~~~~~~~~~~~~~~~~~~~~
@@ -128,14 +128,14 @@ Asynchrony and Redis
        of API keys, invalidated by receivers. :doc:`ADR 018 </adr/018-caching>`.
      - `lib/cache/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/cache>`__
        (``decorators.py``, ``cache_sentinel.py``, ``lazy_cache.py``),
-       `lib/drf/caching.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/caching.py>`__
+       `apps/core/drf/caching.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/caching.py>`__
    * - 11. Celery and Celery Beat
      - One Celery app, two queues with a worker each, and a Beat schedule that names each task's
        queue. :doc:`ADR 009 </adr/009-async-tasks>`, :doc:`ADR 030 </adr/030-task-queues>`.
      - `lib/celery_conf/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/celery_conf>`__,
        `workers/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/workers>`__
        (``celery.py``, ``celerybeat.py``),
-       `apps/prompt/tasks.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/tasks.py>`__,
+       `apps/backoffice/prompt/tasks.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/tasks.py>`__,
        `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__
    * - 12. ASGI and publish-subscribe
      - The ASGI application routes HTTP and WebSockets. A prompt runs in a worker thread while an
@@ -143,9 +143,9 @@ Asynchrony and Redis
        a ``ContextVar``. Log records are published to Redis channels and streamed to the browser.
      - `asgi.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/asgi.py>`__,
        `consumers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/consumers.py>`__,
-       `apps/prompt/progress.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/progress.py>`__,
+       `apps/backoffice/prompt/progress.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/progress.py>`__,
        `lib/logging/redis_log_handler.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/logging/redis_log_handler.py>`__,
-       `terminal_emulator/api/streams.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/dashboard/views/terminal_emulator/api/streams.py>`__
+       `terminal_emulator/api/streams.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/console/views/terminal_emulator/api/streams.py>`__
 
 APIs and Identity
 ~~~~~~~~~~~~~~~~~
@@ -162,17 +162,17 @@ APIs and Identity
        API contract: Pydantic models with a published JSON Schema and a test that it is current.
        :doc:`ADR 006 </adr/006-rest-api>`, :doc:`ADR 023 </adr/023-api-versioning>`,
        :doc:`ADR 031 </adr/031-pydantic-over-json>`.
-     - `lib/drf/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/drf>`__
+     - `apps/core/drf/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/drf>`__
        (``token_authentication.py``, ``models.py``, ``parsers.py``),
-       `apps/prompt/contract/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/prompt/contract>`__,
-       `apps/llmclient/api/v1/views/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/api/v1/views/base.py>`__
+       `apps/backoffice/prompt/contract/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/contract>`__,
+       `apps/frontoffice/llmclient/api/v1/views/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/api/v1/views/base.py>`__
    * - 14. OAuth
      - Google and GitHub sign-in with Python Social Auth, a pipeline with Smarter's own steps for
        creating users, copying their details and redirecting inactive accounts, custom backends,
        and a middleware for the errors that the pipeline raises.
      - `settings/base/auth.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/auth.py>`__
        (``AUTHENTICATION_BACKENDS``, ``SOCIAL_AUTH_PIPELINE``),
-       `apps/account/auth/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/auth/pipeline.py>`__,
+       `apps/core/account/auth/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/auth/pipeline.py>`__,
        `lib/social_core/backends/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/social_core/backends>`__
    * - 15. Mixins, enums and data helpers
      - Mixins shared by views, models and middleware; enumerated classes; a singleton
@@ -201,7 +201,7 @@ Front End, Quality and the Whole
        Tailwind in the Smarter Chat package. :doc:`ADR 019 </adr/019-react>`,
        :doc:`ADR 025 </adr/025-templates>`, :doc:`ADR 026 </adr/026-keen>`.
      - `lib/django/templatetags/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/templatetags>`__,
-       `apps/dashboard/templatetags/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/dashboard/templatetags>`__,
+       `apps/backoffice/console/templatetags/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/console/templatetags>`__,
        `templates/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/templates>`__,
        `smarter/react/packages/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages>`__
    * - 17. Testing, pre-commit and coverage
@@ -209,7 +209,7 @@ Front End, Quality and the Whole
        pre-commit hooks as the lint standard, and coverage targets per app.
        :doc:`ADR 013 </adr/013-testing>`, :doc:`ADR 028 </adr/028-code-quality>`.
      - `lib/unittest/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/unittest>`__,
-       `apps/infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__,
+       `apps/core/infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__,
        `.pre-commit-config.yaml <https://github.com/smarter-sh/smarter/blob/main/.pre-commit-config.yaml>`__,
        `Makefile <https://github.com/smarter-sh/smarter/blob/main/Makefile>`__,
        `.github/workflows/test.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/test.yml>`__
@@ -218,6 +218,6 @@ Front End, Quality and the Whole
        login-protected view that streams from an async generator subscribed to a Redis channel, a
        logging handler that publishes to that channel, and the React component that renders the
        stream.
-     - `apps/dashboard/views/terminal_emulator/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/dashboard/views/terminal_emulator>`__,
-       `apps/dashboard/templatetags/react_terminal_emulator.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/dashboard/templatetags/react_terminal_emulator.py>`__,
+     - `apps/backoffice/console/views/terminal_emulator/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/console/views/terminal_emulator>`__,
+       `apps/backoffice/console/templatetags/react_terminal_emulator.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/console/templatetags/react_terminal_emulator.py>`__,
        `smarter-terminal-emulator <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-terminal-emulator>`__

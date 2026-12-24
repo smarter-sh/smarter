@@ -7,8 +7,8 @@ Editor
 <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-smarter-doodle-editor.yaml>`__,
 chooses each day, and another, the `Doodle Artist
 <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-smarter-doodle-artist.yaml>`__,
-draws. The whole feature is open source, in `apps/doodle/
-<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/doodle>`__, with its history
+draws. The whole feature is open source, in `apps/frontoffice/doodle/
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/doodle>`__, with its history
 in three commits that grow it from a calendar. There are twelve 30-minute recorded lectures and a
 90-minute live session each week. Week 1 covers the feature and its AI parts, week 2 prompting
 from code and the contract with the model, week 3 judges, sanitizers and tests, and week 4
@@ -136,7 +136,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Lecture 7
      - **A second model as judge.** The ``llm_judge`` strategy and ``upbeat_occasion_input``.
        ``tone_check()`` fails closed, and declined a Diwali trend; why that trade is right here
-       and wrong elsewhere. Model quirks and the judge's retry in ``model_quirks.py``.
+       and wrong elsewhere. Model quirks and the judge's retry in ``model_quirks/rules.py``.
        :doc:`/smarter-resources/smarter-guardrail`.
    * - 3
      - Lecture 8
@@ -468,11 +468,11 @@ Recommended Texts
 - **Reference:** John Berryman and Albert Ziegler, *Prompt Engineering for LLMs* (O'Reilly, 2024),
   on designing the prompts and answers that software consumes.
 - **In the repository:** `editor.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/doodle/editor.py>`__,
-  `prompting.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/prompting.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/editor.py>`__,
+  `prompting/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/llmclient/prompting>`__,
   `sanitize.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/doodle/sanitize.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/sanitize.py>`__
   and the three Doodle commits, in order.
 
 Further Study

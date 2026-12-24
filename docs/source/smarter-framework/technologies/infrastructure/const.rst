@@ -1,7 +1,7 @@
 Constants
 =========
 
-.. automodule:: smarter.apps.infrastructure.const
+.. automodule:: smarter.apps.core.infrastructure.const
     :members:
     :undoc-members:
     :show-inheritance:

@@ -1,5 +1,0 @@
-"""
-CLI constants.
-"""
-
-namespace = "cli"

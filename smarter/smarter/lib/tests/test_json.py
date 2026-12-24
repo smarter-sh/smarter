@@ -6,12 +6,11 @@ import json as stdlib_json
 import uuid
 
 from smarter.lib import json
-from smarter.lib.json import SmarterJSONEncoder, duration_iso_string, is_aware
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 def encode(value):
-    return SmarterJSONEncoder().default(value)
+    return json.SmarterJSONEncoder().default(value)
 
 
 class TestSmarterJSONEncoder(SmarterTestBase):
@@ -33,7 +32,7 @@ class TestSmarterJSONEncoder(SmarterTestBase):
 
     def test_timedelta(self):
         self.assertEqual(encode(datetime.timedelta(days=1, hours=2, minutes=3, seconds=4)), "P1DT02H03M04S")
-        self.assertEqual(duration_iso_string(datetime.timedelta(seconds=-1.5)), "-P0DT00H00M01.500000S")
+        self.assertEqual(json.duration_iso_string(datetime.timedelta(seconds=-1.5)), "-P0DT00H00M01.500000S")
 
     def test_scalars(self):
         value = uuid.uuid4()
@@ -56,8 +55,8 @@ class TestSmarterJSONEncoder(SmarterTestBase):
         self.assertEqual(encode(HttpUrl("https://example.com/a")), "https://example.com/a")
 
     def test_is_aware(self):
-        self.assertTrue(is_aware(datetime.datetime.now(datetime.timezone.utc)))
-        self.assertFalse(is_aware(datetime.datetime.now()))
+        self.assertTrue(json.is_aware(datetime.datetime.now(datetime.timezone.utc)))
+        self.assertFalse(json.is_aware(datetime.datetime.now()))
 
     def test_tagged_item_and_managers(self):
         """Test that taggit's TaggedItem and TaggableManager, and generic relations, are serialized as lists of names."""

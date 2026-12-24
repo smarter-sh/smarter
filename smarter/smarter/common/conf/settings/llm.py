@@ -37,7 +37,7 @@ class LLMSettings(BaseModel):
     :default: 5
     :raises SmarterConfigurationError: If the value is not a positive integer.
 
-    see: :meth:`smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.client.OpenAICompatibleHarness.harness`
+    see: :meth:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.SmarterHarness.harness`
     """
 
     @before_field_validator("max_tool_rounds")
@@ -51,6 +51,114 @@ class LLMSettings(BaseModel):
         """
         return parse_int_setting("max_tool_rounds", v, field_default(cls, "max_tool_rounds"), minimum=1)
 
+    agent_max_depth: int = Field(
+        2,
+        ge=0,
+        description=(
+            "The most LLMClients that one chat's prompt may pass a question through, one asking the next. 0: no "
+            "LLMClient asks another."
+        ),
+        title="Agent Max Depth",
+    )
+    """
+    The most LLMClients that one chat's prompt may pass a question through, one asking the next: ``SMARTER_AGENT_MAX_DEPTH``.
+
+    An LLMClient whose manifest has ``spec.config.agents`` may ask the LLMClients that it lists, each as a tool (see
+    :mod:`smarter.apps.backoffice.llmtool.agents`). Each LLMClient that it asks may ask its own, and every step adds
+    an LLM's answer to the time and the cost of the chat's prompt. No manifest's author sees the whole chain, so the
+    operator caps it here. With the default, 2, a chat's LLMClient may ask another, which may ask a third, which asks
+    nobody. 0 turns the feature off.
+
+    :type: int
+    :default: 2
+    :raises SmarterConfigurationError: If the value is not a non-negative integer.
+    """
+
+    @before_field_validator("agent_max_depth")
+    def parse_agent_max_depth(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'agent_max_depth' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the agent_max_depth value to validate
+        Returns:
+            int: The validated agent_max_depth.
+        """
+        return parse_int_setting("agent_max_depth", v, field_default(cls, "agent_max_depth"), minimum=0)
+
+    llm_max_context_tokens: int = Field(
+        32_000,
+        ge=2_000,
+        description=(
+            "The most tokens of a conversation that one request sends the LLM, unless an LLMClient's manifest sets "
+            "its own. A longer conversation is compacted."
+        ),
+        title="LLM Max Context Tokens",
+    )
+    """
+    The most tokens of a conversation that one request sends the LLM: ``SMARTER_LLM_MAX_CONTEXT_TOKENS``.
+
+    Every request sends the whole conversation again, so each prompt of a long chat costs more than the one before.
+    When a request would pass 80% of this budget (an LLMClient's ``spec.config.compaction.threshold``), the harness
+    compacts the conversation: it clears the results of old tool calls, then has the LLM summarize the older turns,
+    and sends the summary in their place (see
+    :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`). A model whose
+    context window is smaller gets its window instead. An LLMClient's ``spec.config.compaction.maxContextTokens``
+    replaces this budget, up to the model's window. The default, 32,000, sends about as much as the 100,000
+    characters to which Smarter once cut a conversation.
+
+    :type: int
+    :default: 32000
+    :raises SmarterConfigurationError: If the value is not an integer of at least 2000.
+    """
+
+    @before_field_validator("llm_max_context_tokens")
+    def parse_llm_max_context_tokens(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'llm_max_context_tokens' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the llm_max_context_tokens value to validate
+        Returns:
+            int: The validated llm_max_context_tokens.
+        """
+        return parse_int_setting(
+            "llm_max_context_tokens", v, field_default(cls, "llm_max_context_tokens"), minimum=2_000
+        )
+
+    llm_default_context_window: int = Field(
+        128_000,
+        ge=2_000,
+        description=(
+            "The context window, in tokens, of a model whose window Smarter doesn't know: one that its Provider's "
+            "model listing doesn't report, and that hasn't rejected a request for its length."
+        ),
+        title="LLM Default Context Window",
+    )
+    """
+    The context window of a model whose window Smarter doesn't know: ``SMARTER_LLM_DEFAULT_CONTEXT_WINDOW``.
+
+    A model's window is the most tokens that one request and its answer may hold together. Smarter reads it from the
+    Provider's model listing, when the vendor reports it (``ProviderModel.context_window``), and learns it from the
+    first request that the model rejects as too long. Until then, this is the window that the harness assumes. A
+    request that is too long anyway is compacted and sent again.
+
+    :type: int
+    :default: 128000
+    :raises SmarterConfigurationError: If the value is not an integer of at least 2000.
+    """
+
+    @before_field_validator("llm_default_context_window")
+    def parse_llm_default_context_window(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'llm_default_context_window' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the llm_default_context_window value to validate
+        Returns:
+            int: The validated llm_default_context_window.
+        """
+        return parse_int_setting(
+            "llm_default_context_window", v, field_default(cls, "llm_default_context_window"), minimum=2_000
+        )
+
     prompt_history_max_age: int = Field(
         90,
         ge=1,
@@ -60,13 +168,14 @@ class LLMSettings(BaseModel):
     """
     Days to keep chat sessions and their prompt history before they are deleted.
 
-    Every prompt of a chat session (a :class:`~smarter.apps.prompt.models.Prompt`) saves a
-    :class:`~smarter.apps.prompt.models.PromptHistory` row with the request, the response and
-    the conversation's messages, plus a :class:`~smarter.apps.prompt.models.PromptToolCall` or
-    :class:`~smarter.apps.prompt.models.PromptPluginUsage` row for each tool or plugin it used.
-    Celery Beat runs :func:`~smarter.apps.prompt.tasks.history.purge_prompt_history` once a day, which
-    deletes these rows when they are older than this, then the sessions that are older than this
-    and have none left. A session that is still in use keeps its recent rows.
+    A chat session (a :class:`~smarter.apps.backoffice.prompt.models.Prompt`) saves each message of its thread
+    as a :class:`~smarter.apps.backoffice.prompt.models.PromptMessage` row, plus a
+    :class:`~smarter.apps.backoffice.prompt.models.PromptToolCall` or
+    :class:`~smarter.apps.backoffice.prompt.models.PromptPluginUsage` row for each tool or plugin it used.
+    Celery Beat runs :func:`~smarter.apps.backoffice.prompt.tasks.history.purge_prompt_history` once a day, which
+    deletes a session's thread once its newest message is older than this, the other rows when they are older
+    than this, then the sessions that are older than this and have none left. A session that is still in use
+    keeps its thread and its recent rows.
 
     Set it with ``SMARTER_PROMPT_HISTORY_MAX_AGE``.
 
@@ -176,7 +285,7 @@ class LLMSettings(BaseModel):
     """
     The maximum number of requests per minute that one client IP address may send to the MCPServer's endpoints without a credential.
 
-    The MCPServer, :mod:`smarter.apps.mcpserver`, serves its public tools without authentication, so the limit
+    The MCPServer, :mod:`smarter.apps.backoffice.mcpserver`, serves its public tools without authentication, so the limit
     protects the platform's database from a client that floods it. Requests beyond the limit
     are answered ``429 Too Many Requests`` until the minute ends. A request with a staff api key,
     or one that the platform signed for its own MCPClients, counts against
@@ -255,7 +364,7 @@ class LLMSettings(BaseModel):
     answered ``403 Forbidden`` before the key is checked. Requests that the platform signs itself, for the staff
     user who is chatting with an LLMClient, aren't limited: their signature proves where they come from. The
     address is the one that the platform's own proxies report, never one that the client wrote (issue #1303).
-    Each key may also have :attr:`~smarter.lib.drf.models.SmarterAuthToken.allowed_networks` of its own. Empty,
+    Each key may also have :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.allowed_networks` of its own. Empty,
     the default, for anywhere.
     :type: list[str]
     :default: ``[]``
@@ -524,7 +633,7 @@ class LLMSettings(BaseModel):
     A prompt holds its thread for as long as it runs, mostly waiting on the LLM and its tools, so
     the threads are cheap. A process runs this many prompts at once, and queues the next ones. The
     pool is the prompts' own, apart from the event loop's default executor, where Django renders
-    error pages and asyncio resolves host names. See :func:`smarter.apps.prompt.progress.prompt_executor`.
+    error pages and asyncio resolves host names. See :func:`smarter.apps.backoffice.prompt.progress.executor.prompt_executor`.
 
     Set it with ``SMARTER_PROMPT_THREADS``.
 

@@ -2,7 +2,7 @@
 The contract of the resource usage reports: the JSON of their api, as Pydantic models.
 
 LLMClients, Smarter API keys, CustomDomains, Extensions, LLM tools (plugins), MCPClients, Vectorsearches and
-Vectorstores share one set of reports, built by :mod:`smarter.lib.reports.engine.usage` from what Smarter records anyway: the journal's entries and the
+Vectorstores share one set of reports, built by :mod:`smarter.apps.core.account.reports.engine.usage` from what Smarter records anyway: the journal's entries and the
 charges. Each resource has three:
 
 - a usage report (:class:`ResourceUsageReport`): its requests, errors, calls, tokens and cost per day, week, month or

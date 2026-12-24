@@ -148,106 +148,184 @@ def split_header(markdown: str) -> tuple[str | None, str]:
     return title, "\n".join(lines[i:])
 
 
+# SyntaxHighlighter's brush names, by a code fence's language. An unknown one renders as plain, curly-quoted text.
+BRUSHES = {
+    "console": "bash",
+    "sh": "bash",
+    "shell": "bash",
+    "zsh": "bash",
+    "js": "jscript",
+    "javascript": "jscript",
+    "ts": "jscript",
+    "typescript": "jscript",
+    "json": "jscript",
+    "toml": "plain",
+    "ini": "plain",
+    "text": "plain",
+    "": "plain",
+}
+
+
+def code_block(lines: list[str], i: int, fence_language: str) -> tuple[str, int]:
+    """
+    Convert a fenced code block, from its opening fence, to a SyntaxHighlighter block.
+
+    :param lines: The post's lines.
+    :param i: The index of the opening fence.
+    :param fence_language: The language that the fence names, e.g. console, or an empty string.
+    :returns: The block, and the index of the line after the closing fence.
+    """
+    code = []
+    i += 1
+    while i < len(lines) and not FENCE.match(lines[i]):
+        code.append(lines[i])
+        i += 1
+    i += 1
+    language = BRUSHES.get(fence_language, fence_language)
+    pre = f'<pre class="wp-block-syntaxhighlighter-code">{html.escape(chr(10).join(code), quote=False)}</pre>'
+    attributes = {"language": language} if language else None
+    return block("syntaxhighlighter/code", pre, attributes), i
+
+
+def heading_block(heading: re.Match) -> str:
+    """
+    Convert a Markdown heading to a heading block.
+
+    :param heading: The heading line's match of HEADING.
+    :returns: The block. Level 2, the block's default, has no level attribute.
+    """
+    level = len(heading.group(1))
+    body = f'<h{level} class="wp-block-heading">{inline(heading.group(2).strip())}</h{level}>'
+    attributes = {"level": level} if level != 2 else None
+    return block("heading", body, attributes)
+
+
+def table_block(lines: list[str], i: int) -> tuple[str, int]:
+    """
+    Convert the table that starts at a line to a table block.
+
+    :param lines: The post's lines.
+    :param i: The index of the table's first row.
+    :returns: The block, and the index of the line after the table.
+    """
+    rows = []
+    while i < len(lines) and lines[i].lstrip().startswith("|"):
+        rows.append(lines[i])
+        i += 1
+    return table(rows), i
+
+
+def quote_block(lines: list[str], i: int) -> tuple[str, int]:
+    """
+    Convert the block quote that starts at a line, its paragraphs separated by blank quoted lines, to a quote block.
+
+    :param lines: The post's lines.
+    :param i: The index of the quote's first line.
+    :returns: The block, and the index of the line after the quote.
+    """
+    quoted = []
+    while i < len(lines) and lines[i].startswith(">"):
+        quoted.append(lines[i][1:].strip())
+        i += 1
+    paras = [p.strip() for p in "\n".join(quoted).split("\n\n")]
+    inner = "\n\n".join(paragraph(" ".join(p.split())) for p in paras if p)
+    return block("quote", f'<blockquote class="wp-block-quote">{inner}</blockquote>'), i
+
+
+def list_block(lines: list[str], i: int, ordered: bool) -> tuple[str, int]:
+    """
+    Convert the list that starts at a line to a list block.
+
+    An indented line continues the item above it.
+
+    :param lines: The post's lines.
+    :param i: The index of the list's first item.
+    :param ordered: True for a numbered list.
+    :returns: The block, and the index of the line after the list.
+    """
+    items: list[str] = []
+    while i < len(lines):
+        item = BULLET.match(lines[i])
+        if item:
+            items.append(item.group(3).strip())
+        elif lines[i].startswith(("  ", "\t")) and lines[i].strip() and items:
+            items[-1] += " " + lines[i].strip()
+        else:
+            break
+        i += 1
+    return bullets(items, ordered), i
+
+
+def starts_another_block(line: str) -> bool:
+    """
+    Return True if a line starts a block other than a paragraph: a fence, an image, a heading, a list, a table or a quote.
+
+    :param line: The line.
+    :returns: Whether a paragraph ends before it.
+    """
+    if FENCE.match(line) or IMAGE.match(line) or HEADING.match(line) or BULLET.match(line):
+        return True
+    return line.lstrip().startswith(("|", ">"))
+
+
+def paragraph_block(lines: list[str], i: int) -> tuple[str, int]:
+    """
+    Convert the paragraph that starts at a line, up to a blank line or the start of another block.
+
+    :param lines: The post's lines.
+    :param i: The index of the paragraph's first line.
+    :returns: The block, and the index of the line after the paragraph.
+    """
+    text = [lines[i].strip()]
+    i += 1
+    while i < len(lines) and lines[i].strip() and not starts_another_block(lines[i]):
+        text.append(lines[i].strip())
+        i += 1
+    return paragraph(" ".join(text)), i
+
+
+def next_block(lines: list[str], i: int) -> tuple[str, int]:
+    """
+    Convert the block that starts at a line that isn't blank.
+
+    :param lines: The post's lines.
+    :param i: The index of the block's first line.
+    :returns: The block, and the index of the line after it.
+    """
+    line = lines[i]
+    fence = FENCE.match(line)
+    if fence:
+        return code_block(lines, i, fence.group(1))
+    media = media_block(line)
+    if media:
+        return media, i + 1
+    heading = HEADING.match(line)
+    if heading:
+        return heading_block(heading), i + 1
+    if re.fullmatch(r"\s*(-{3,}|\*{3,})\s*", line):
+        return block("separator", '<hr class="wp-block-separator has-alpha-channel-opacity"/>'), i + 1
+    if line.lstrip().startswith("|"):
+        return table_block(lines, i)
+    if line.startswith(">"):
+        return quote_block(lines, i)
+    item = BULLET.match(line)
+    if item:
+        ordered = item.group(2) is not None
+        return list_block(lines, i, ordered)
+    return paragraph_block(lines, i)
+
+
 def convert(markdown: str) -> str:
     """Convert a post to block markup, without its H1 and date line (see split_header)."""
     lines = split_header(markdown)[1].splitlines()
     blocks: list[str] = []
     i = 0
     while i < len(lines):
-        line = lines[i]
-        if not line.strip():
+        if not lines[i].strip():
             i += 1
             continue
-        fence = FENCE.match(line)
-        if fence:
-            code = []
-            i += 1
-            while i < len(lines) and not FENCE.match(lines[i]):
-                code.append(lines[i])
-                i += 1
-            i += 1
-            # SyntaxHighlighter's brush names. An unknown one renders as plain, curly-quoted text.
-            language = {
-                "console": "bash",
-                "sh": "bash",
-                "shell": "bash",
-                "zsh": "bash",
-                "js": "jscript",
-                "javascript": "jscript",
-                "ts": "jscript",
-                "typescript": "jscript",
-                "json": "jscript",
-                "toml": "plain",
-                "ini": "plain",
-                "text": "plain",
-                "": "plain",
-            }.get(fence.group(1), fence.group(1))
-            pre = f'<pre class="wp-block-syntaxhighlighter-code">{html.escape(chr(10).join(code), quote=False)}</pre>'
-            blocks.append(block("syntaxhighlighter/code", pre, {"language": language} if language else None))
-            continue
-        media = media_block(line)
-        if media:
-            blocks.append(media)
-            i += 1
-            continue
-        heading = HEADING.match(line)
-        if heading:
-            level = len(heading.group(1))
-            body = f'<h{level} class="wp-block-heading">{inline(heading.group(2).strip())}</h{level}>'
-            blocks.append(block("heading", body, {"level": level} if level != 2 else None))
-            i += 1
-            continue
-        if re.fullmatch(r"\s*(-{3,}|\*{3,})\s*", line):
-            blocks.append(block("separator", '<hr class="wp-block-separator has-alpha-channel-opacity"/>'))
-            i += 1
-            continue
-        if line.lstrip().startswith("|"):
-            rows = []
-            while i < len(lines) and lines[i].lstrip().startswith("|"):
-                rows.append(lines[i])
-                i += 1
-            blocks.append(table(rows))
-            continue
-        if line.startswith(">"):
-            quoted = []
-            while i < len(lines) and lines[i].startswith(">"):
-                quoted.append(lines[i][1:].strip())
-                i += 1
-            paras = [p.strip() for p in "\n".join(quoted).split("\n\n")]
-            inner = "\n\n".join(paragraph(" ".join(p.split())) for p in paras if p)
-            blocks.append(block("quote", f'<blockquote class="wp-block-quote">{inner}</blockquote>'))
-            continue
-        item = BULLET.match(line)
-        if item:
-            ordered = item.group(2) is not None
-            items: list[str] = []
-            while i < len(lines):
-                item = BULLET.match(lines[i])
-                if item:
-                    items.append(item.group(3).strip())
-                elif lines[i].startswith(("  ", "\t")) and lines[i].strip() and items:
-                    items[-1] += " " + lines[i].strip()
-                else:
-                    break
-                i += 1
-            blocks.append(bullets(items, ordered))
-            continue
-        text = [line.strip()]
-        i += 1
-        while (
-            i < len(lines)
-            and lines[i].strip()
-            and not (
-                FENCE.match(lines[i])
-                or IMAGE.match(lines[i])
-                or HEADING.match(lines[i])
-                or BULLET.match(lines[i])
-                or lines[i].lstrip().startswith(("|", ">"))
-            )
-        ):
-            text.append(lines[i].strip())
-            i += 1
-        blocks.append(paragraph(" ".join(text)))
+        converted, i = next_block(lines, i)
+        blocks.append(converted)
     return "\n\n".join(blocks) + "\n"
 
 

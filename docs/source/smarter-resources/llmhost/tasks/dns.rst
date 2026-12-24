@@ -1,7 +1,7 @@
 DNS Records
 ===========
 
-.. automodule:: smarter.apps.llmhost.tasks.dns
+.. automodule:: smarter.apps.backoffice.llmhost.tasks.dns
     :members:
     :undoc-members:
     :show-inheritance:

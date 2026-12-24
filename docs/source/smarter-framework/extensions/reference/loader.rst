@@ -1,7 +1,7 @@
 Loader
 ======
 
-.. automodule:: smarter.apps.llmtool.extension.loader
+.. automodule:: smarter.apps.backoffice.llmtool.extension.loader
     :members:
     :undoc-members:
     :show-inheritance:

@@ -20,7 +20,7 @@ At a glance
        midnight, every year, with no human artists involved in drawing the decorations and no editorial person to
        decide which days are special.
    * - Solution
-     - ``smarter.apps.doodle``, a Django app that plans each region's doodle a week ahead from a catalog and the
+     - ``smarter.apps.frontoffice.doodle``, a Django app that plans each region's doodle a week ahead from a catalog and the
        ``holidays`` package, and hands the day's real editorial decisions to an LLMClient, the **Smarter Doodle
        Editor**. A Guardrail judges the tone of what it chooses, a second LLMClient, the **Smarter Doodle Artist**,
        draws what has no artwork yet, and Python code checks every answer that either gives.
@@ -196,7 +196,7 @@ holiday by name, which the `holidays <https://pypi.org/project/holidays/>`__ pac
 
 .. code-block:: yaml
 
-   # smarter/smarter/apps/doodle/data/themes/diwali.yaml
+   # smarter/smarter/apps/frontoffice/doodle/data/themes/diwali.yaml
    slug: diwali
    name: Diwali
    category: celebration
@@ -278,7 +278,7 @@ invent a topic, because a decision that isn't on its region's menu is refused:
 
 .. code-block:: python
 
-   # smarter/smarter/apps/doodle/editor.py, check_decision(), abridged
+   # smarter/smarter/apps/frontoffice/doodle/editor.py, check_decision(), abridged
    if decision.choice == "catalog":
        catalog_ids = [theme.id for theme in candidates_of_region.catalog]
        if decision.id not in catalog_ids:
@@ -347,7 +347,7 @@ judged on its choices; the artist writes markup, and is judged on its drawing.
 7. The sanitizer: Python, by allowlist
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The artist's SVG is untrusted, whatever its prompt says. ``smarter.apps.doodle.sanitize`` parses it with
+The artist's SVG is untrusted, whatever its prompt says. ``smarter.apps.frontoffice.doodle.sanitize`` parses it with
 ``defusedxml`` and keeps only what a flat drawing needs: ten elements (``svg``, ``g``, ``path``, ``rect``,
 ``circle``, ``ellipse``, ``line``, ``polyline``, ``polygon`` and ``style``), geometry and paint attributes, and css
 rules and keyframes whose names start with the given prefix. Every ``on*`` handler, ``href``, ``id``, ``url(``,
@@ -391,7 +391,7 @@ The app was built in three phases, each its own commit, each usable on its own:
 - **Phase 3, trends and tone** (``85e2e1cb2``): Wikipedia's most read articles as candidates, and the
   ``upbeat_occasion_input`` judge.
 
-Later, ``1806c86e3`` moved ``prompt_in_process()`` into ``smarter.apps.llmclient.prompting``, so that the doodle and
+Later, ``1806c86e3`` moved ``prompt_in_process()`` into ``smarter.apps.frontoffice.llmclient.prompting``, so that the doodle and
 the Orchestrator share one way for platform code to prompt an LLMClient.
 
 Every phase is behind waffle switches: ``enable_doodle_llm_editor``, ``enable_doodle_llm_artwork``,
@@ -430,7 +430,7 @@ The figures are from a development platform with every switch but auto-approve o
      - Approve or reject the drawings: 2 approved, 24 waiting, in the period; none with auto-approve
    * - What it took
      - Three manifests (two LLMClients and a Guardrail); about 3,800 lines of Python and 139 tests in
-       ``smarter.apps.doodle``
+       ``smarter.apps.frontoffice.doodle``
    * - AI calls a day
      - At most two editor prompts per day planned, one tone judgment per drawn choice, and one artist prompt per
        drawing
@@ -465,7 +465,7 @@ Lessons for practitioners
 Sources
 -------
 
-- The app, ``smarter/smarter/apps/doodle`` in https://github.com/smarter-sh/smarter: ``planner.py``, ``editor.py``,
+- The app, ``smarter/smarter/apps/frontoffice/doodle`` in https://github.com/smarter-sh/smarter: ``planner.py``, ``editor.py``,
   ``trends.py``, ``sanitize.py``, ``artwork.py``, ``regions.py``, ``schedule.py``, ``admin.py``, and the catalog in
   ``data/themes/``, with its ``README.md``
 - The manifests, in https://github.com/smarter-sh/example-manifests: ``smarter/llm-clients/llmclient-smarter-doodle-editor.yaml``,

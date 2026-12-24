@@ -44,11 +44,10 @@ holds only what applies to nearly every task.
 4. **Don't build the Sphinx docs** (about 20 minutes). Check `:doc:` targets
    by file existence, or run `skills/smarter-sphinx-docs/scripts/check-docs.sh`.
 5. **The pre-commit hooks are the lint standard** (black, flake8, isort,
-   autoflake, bandit, mypy, pyright on new errors, complexity on new
-   violations, codespell, pyupgrade, pydocstringformatter, Prettier, ESLint).
-   mypy checks test bodies too (`check_untyped_defs`). flake8 (pyflakes and
-   pycodestyle) has no findings anywhere; complexity above 10 fails only when
-   a change adds or worsens it. Ruff is not configured; ignore its backlog.
+   autoflake, bandit, mypy, pyright on new errors, codespell, pyupgrade,
+   pydocstringformatter, Prettier, ESLint). mypy checks test bodies too
+   (`check_untyped_defs`). flake8 (pyflakes, pycodestyle and complexity) has
+   no findings anywhere: a function above complexity 10 fails it. Ruff is not configured; ignore its backlog.
 6. **Coverage:** at least 90% per Django app or subsystem, 95% where that takes
    moderate effort.
 7. **This repository is public.** No API keys, tokens, account IDs, private
@@ -83,18 +82,18 @@ holds only what applies to nearly every task.
 
 ## Repository map
 
-| Path                                  | Contents                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------- |
-| `smarter/smarter/apps/<app>`          | Django apps, one per resource family (llmclient, plugin, secret, ...)     |
-| `smarter/smarter/apps/infrastructure` | Cloud-agnostic service layer for DNS, certificates, Kubernetes, email     |
-| `smarter/smarter/lib`                 | Framework code: django, drf, manifest brokers, journal, unittest helpers  |
-| `smarter-console-version.txt`         | The pinned web console release, which `make console` installs             |
-| `docs/source`                         | Sphinx docs, published to docs.smarter.sh                                 |
-| `skills/`                             | Agent Skills for developing this repository                               |
-| `.github/workflows/`                  | Pipeline: test (PRs to main), then build, deploy, publish (see build.yml) |
+| Path                                       | Contents                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| `smarter/smarter/apps/<group>/<app>`       | Django apps, one per resource family, in `core`, `backoffice` and `frontoffice` |
+| `smarter/smarter/apps/core/infrastructure` | Cloud-agnostic service layer for DNS, certificates, Kubernetes, email           |
+| `smarter/smarter/lib`                      | Framework code: django, drf, manifest brokers, unittest helpers                 |
+| `smarter-console-version.txt`              | The pinned web console release, which `make console` installs                   |
+| `docs/source`                              | Sphinx docs, published to docs.smarter.sh                                       |
+| `skills/`                                  | Agent Skills for developing this repository                                     |
+| `.github/workflows/`                       | Pipeline: test (PRs to main), then build, deploy, publish (see build.yml)       |
 
 Code never calls the AWS SDK directly. Go through the facade
-`smarter.apps.infrastructure.services.infrastructure` (`.dns`, `.certificates`,
+`smarter.apps.core.infrastructure.services.infrastructure` (`.dns`, `.certificates`,
 `.kubernetes`, `.email`, ...). In tests, patch `<module>.infrastructure` or
 configure the in-memory provider.
 
@@ -135,7 +134,7 @@ Services in `docker-compose.yml`: `smarter-api` (Django dev server on
 # its own. Verifying a change, any change: the whole suite.
 make docker-test
 # Iterating on one test module: one shard.
-make docker-test LABELS=smarter.apps.<app>.tests.test_<module>
+make docker-test LABELS=smarter.apps.<group>.<app>.tests.test_<module>
 
 # Tests that touch real infrastructure are tagged `infrastructure` and skipped
 # by default. Don't run them unless the user asks.
@@ -175,14 +174,11 @@ staticfiles.
   that hold production data. From 1.0.0 on, released migrations are
   append-only: never edit, delete or regenerate one (ADR-020). See
   `smarter-migrations`.
-- **Breaking changes: never a `!` or a `BREAKING CHANGE:` footer before
-  1.0.0.** Smarter is on 0.x, where semantic-release turns either one into
-  1.0.0 (`1.0.0-alpha.N` on alpha). Cutting 1.0.0 is the maintainers'
-  decision (ADR-020, rule 5), never a side effect of a commit. Before 1.0.0,
-  describe a breaking change and its upgrade steps in the commit body, under
-  its usual `fix` or `feat`. From 1.0.0 on, anything an operator must do by
-  hand on upgrade, or a break under ADR-023, needs both. See
-  `docs/source/adr/020-semantic-versioning.rst`.
+- **Never a `!` or a `BREAKING CHANGE:` footer in a commit.** Smarter stays on
+  version 1, and semantic-release reads either one as a new major version: a
+  footer once released `v2.0.0-alpha.1`. Starting version 2 is the maintainers'
+  decision. Describe a break, and its upgrade steps, in the commit body, in a
+  paragraph that starts "Upgrading:", under the usual `fix` or `feat`.
 - **Tests:** one test module per source module; fixtures built once in
   `setUpClass`; test data as YAML under `tests/data/`. `SmarterTestBase` has no
   transaction rollback, so delete everything you create. Traps are listed in

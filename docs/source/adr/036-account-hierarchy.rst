@@ -7,7 +7,7 @@ Proposed
 
 Context
 -------
-Every resource that has an owner extends ``MetaDataWithOwnershipModel`` in ``smarter.apps.account.models``.
+Every resource that has an owner extends ``MetaDataWithOwnershipModel`` in ``smarter.apps.core.account.models``.
 Its owner is a ``UserProfile``, the membership of one ``User`` in one ``Account``. A user may hold profiles in
 several accounts, and may read the union of what each profile may read. Today one profile may read the
 resources of:
@@ -25,7 +25,7 @@ accounts. It has three consequences:
 - **The only shared-services account is the platform operator's.** A self-hosted installation's IT department
   must work as the Smarter admin to publish anything company-wide.
 - **Plugins can't use a shared Connection at all.** ``SqlPlugin`` and ``ApiPlugin`` look up their Connection
-  by name in the plugin owner's own account only (``smarter.apps.llmtool.plugin.sql`` and ``.api``). So
+  by name in the plugin owner's own account only (``smarter.apps.backoffice.llmtool.plugin.database`` and ``.api``). So
   ``manage.py initialize_account`` copies the whole Stackademy project, Secrets and Connections included, into
   every new account.
 
@@ -67,9 +67,9 @@ Accounts form a tree, and each account decides separately who may read its resou
    profile's account tree counts, never what its user may read otherwise: a superuser reads every account,
    and a user with several profiles reads all of their accounts, but a plugin that an HR member wrote must
    find the same Connection as one that the CEO wrote, or HR's members would read, through the plugin,
-   whatever its author can. One helper, ``smarter.apps.account.utils.hierarchy.resolve_by_name()``, does this for
+   whatever its author can. One helper, ``smarter.apps.core.account.hierarchy.sharing.resolve_by_name()``, does this for
    every kind (:doc:`ADR-033 <033-dry>`), and replaces the per-kind lookups of ``SqlPlugin``, ``ApiPlugin``
-   and the Proxy precedence in ``smarter.apps.proxy.services``.
+   and the Proxy precedence in ``smarter.apps.backoffice.proxy.services``.
 6. **Who may change the tree.**
 
    - Setting an account's ``parent`` requires management permission in both the account and its new parent.
@@ -91,7 +91,7 @@ Accounts form a tree, and each account decides separately who may read its resou
    console's Account page enforces these rules for staff.
 
 7. **Caching.** The read rule runs on nearly every request, and the tree changes a few times a year. For each
-   account, ``smarter.apps.account.utils.hierarchy.readable_account_ids()`` computes the ids of the accounts it may
+   account, ``smarter.apps.core.account.hierarchy.sharing.readable_account_ids()`` computes the ids of the accounts it may
    read, nearest first, and caches them with ``@cache_results`` (:doc:`ADR-018 <018-caching>`) for an hour.
    ``Account.save()`` and ``Account.delete()`` invalidate every account's entry when ``parent``,
    ``share_scope`` or ``use_shared_resources`` changes, so the hour only bounds a direct database edit that bypasses them. The read rule
@@ -119,7 +119,7 @@ Accounts form a tree, and each account decides separately who may read its resou
     ``User.is_staff``, which had been the only mark of an account's administrator, keeps its meaning: it
     administers every account the user belongs to, and opens the Django admin site, so it is for the platform's
     own staff, not for a department's administrator. One function, ``user_administers_account()`` in
-    ``smarter.apps.account.models.user_profile``, decides it for the ownership rule, every broker's check, and
+    ``smarter.apps.core.account.models.user_profile``, decides it for the ownership rule, every broker's check, and
     api keys.
 
     - Only a superuser or a staff user may change a user's ``is_staff``, so an account's administrator can't
@@ -228,3 +228,4 @@ Related ADRs
 - :doc:`ADR-020: Semantic Versioning <020-semantic-versioning>`
 - :doc:`ADR-024: Broker Model <024-broker-model>`
 - :doc:`ADR-033: Don't Repeat Yourself <033-dry>`
+- :doc:`ADR-043: Name Resolution <043-name-resolution>`, which lays out rule 5 as a software pattern

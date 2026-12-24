@@ -23,7 +23,7 @@ of resource.
      - Resources
    * - ``smarter/llm-clients/``
      - :doc:`LLMClients </smarter-resources/smarter-llmclient>`, e.g. ``simple``, ``calculator``,
-       ``weather``, ``research_analyst``, ``data_analyst`` and ``customer_support``.
+       ``weather``, ``research_analyst`` and ``customer_support``.
    * - ``smarter/plugins/static/``, ``smarter/plugins/skill/``, ``smarter/plugins/websearch/``, ``smarter/plugins/image-search/``
      - :doc:`Plugins </smarter-resources/smarter-llmtool>`: Static, Skill, Websearch and ImageSearch
        plugins.
@@ -78,7 +78,7 @@ manifest that fails is reported, and doesn't stop the others.
   on every platform that loaded it, until ``manage.py delete_retired_examples``, which
   ``manage.py initialize_platform`` runs after the example manifests, deletes it. To retire an
   example, remove its manifest from the repository, and add it to
-  :data:`~smarter.apps.account.management.commands.delete_retired_examples.RETIRED_EXAMPLES`.
+  :data:`~smarter.apps.frontoffice.platform_admin.management.commands.delete_retired_examples.RETIRED_EXAMPLES`.
 
 .. code-block:: console
 

@@ -1,13 +1,13 @@
 Receivers
 =========
 
-.. automodule:: smarter.apps.llmtool.receivers
+.. automodule:: smarter.apps.backoffice.llmtool.receivers
     :no-members:
 
 Plugin lifecycle
 ----------------
 
-.. automodule:: smarter.apps.llmtool.receivers.plugin
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.plugin
     :members:
     :undoc-members:
     :show-inheritance:
@@ -15,7 +15,7 @@ Plugin lifecycle
 WebsearchPlugin
 ---------------
 
-.. automodule:: smarter.apps.llmtool.receivers.websearch
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.websearch
     :members:
     :undoc-members:
     :show-inheritance:
@@ -23,7 +23,7 @@ WebsearchPlugin
 Extensions
 ----------
 
-.. automodule:: smarter.apps.llmtool.receivers.extension
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.extension
     :members:
     :undoc-members:
     :show-inheritance:
@@ -31,7 +31,7 @@ Extensions
 SqlPlugin
 ---------
 
-.. automodule:: smarter.apps.llmtool.receivers.sql
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.sql
     :members:
     :undoc-members:
     :show-inheritance:
@@ -39,7 +39,7 @@ SqlPlugin
 ApiPlugin
 ---------
 
-.. automodule:: smarter.apps.llmtool.receivers.api
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.api
     :members:
     :undoc-members:
     :show-inheritance:
@@ -47,7 +47,7 @@ ApiPlugin
 ImageSearchPlugin
 -----------------
 
-.. automodule:: smarter.apps.llmtool.receivers.image_search
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.image_search
     :members:
     :undoc-members:
     :show-inheritance:
@@ -55,7 +55,7 @@ ImageSearchPlugin
 SkillPlugin
 -----------
 
-.. automodule:: smarter.apps.llmtool.receivers.skill
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.skill
     :members:
     :undoc-members:
     :show-inheritance:
@@ -63,7 +63,7 @@ SkillPlugin
 Django models
 -------------
 
-.. automodule:: smarter.apps.llmtool.receivers.models
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.models
     :members:
     :undoc-members:
     :show-inheritance:
@@ -71,7 +71,7 @@ Django models
 Utilities
 ---------
 
-.. automodule:: smarter.apps.llmtool.receivers.utils
+.. automodule:: smarter.apps.backoffice.llmtool.receivers.utils
     :members:
     :undoc-members:
     :show-inheritance:

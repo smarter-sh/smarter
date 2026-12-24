@@ -1,7 +1,7 @@
 Const
 ========
 
-.. automodule:: smarter.apps.proxy.const
+.. automodule:: smarter.apps.backoffice.proxy.const
     :members:
     :undoc-members:
     :show-inheritance:

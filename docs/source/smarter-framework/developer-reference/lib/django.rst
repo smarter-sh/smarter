@@ -20,16 +20,13 @@ For more information about Django, see the `official Django documentation <https
    :maxdepth: 1
    :caption: Technical References
 
-   django/apps
    django/connections
    django/healthz
    django/hosts
    django/http
-   django/listview
    django/manage
    django/middleware
    django/models
-   django/pagination
    django/serializers
    django/settings
    django/signals

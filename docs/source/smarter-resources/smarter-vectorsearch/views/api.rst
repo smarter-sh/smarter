@@ -2,7 +2,7 @@ API View
 ========
 
 
-.. automodule:: smarter.apps.vectorsearch.views.listview.api
+.. automodule:: smarter.apps.backoffice.vectorsearch.views.listview.api
     :members:
     :undoc-members:
     :show-inheritance:

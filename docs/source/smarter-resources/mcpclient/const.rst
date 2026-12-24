@@ -1,7 +1,7 @@
 Const
-=======
+========
 
-.. automodule:: smarter.apps.mcpclient.const
+.. automodule:: smarter.apps.backoffice.mcpclient.const
     :members:
     :undoc-members:
     :show-inheritance:

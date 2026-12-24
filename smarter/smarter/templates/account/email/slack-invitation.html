@@ -1,6 +1,6 @@
 {% load i18n smarter_email %}{% get_current_language as LANGUAGE_CODE %}{% comment %}
   The Slack invitation email, which account contacts are sent two days after the welcome email.
-  See smarter.apps.account.models.SLACK_INVITATION_EMAIL. Mail clients strip <style> blocks,
+  See smarter.apps.core.account.models.SLACK_INVITATION_EMAIL. Mail clients strip <style> blocks,
   scripts and external stylesheets, so the layout is tables with inline styles, and the images
   are PNGs.
   Preview: http://localhost:9357/account/email/slack-invitation/<first_name>/?language=es

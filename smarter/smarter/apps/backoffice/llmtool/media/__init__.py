@@ -1,0 +1,15 @@
+"""
+The LLM's media: built-in tools with which it draws an image, changes one, or reads a text aloud, and the.
+
+transcription of what a person says into Smarter Chat's microphone.
+
+- :mod:`~smarter.apps.backoffice.llmtool.media.toolkit`: the tools that the harness offers, and their answers.
+- :mod:`~smarter.apps.backoffice.llmtool.media.calls`: the calls to the Provider that make each file.
+- :mod:`~smarter.apps.backoffice.llmtool.media.files`: where the files are kept, their links, and the images to change.
+- :mod:`~smarter.apps.backoffice.llmtool.media.providers`: the Provider that makes them, and its client.
+- :mod:`~smarter.apps.backoffice.llmtool.media.charges`: the journal entry and the ``media`` charge of each call.
+- :mod:`~smarter.apps.backoffice.llmtool.media.transcription`: a recording from the chat's microphone, as text.
+
+An LLMClient's ``spec.config.media`` sets them up, and chooses each one's Provider, model and settings
+(:mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.media`).
+"""

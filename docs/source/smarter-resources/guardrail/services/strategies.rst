@@ -1,52 +1,52 @@
 Strategies
 ==========
 
-.. automodule:: smarter.apps.guardrail.services.strategies.base
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.base
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.registry
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.registry
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.regex_strategy
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.regex_strategy
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.keyword_strategy
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.keyword_strategy
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.detectors
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.detectors
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.detector_strategy
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.detector_strategy
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.semantic_strategy
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.semantic_strategy
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.moderation_strategy
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.moderation_strategy
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.llm_judge_strategy
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.llm_judge_strategy
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.guardrail.services.strategies.clients
+.. automodule:: smarter.apps.backoffice.guardrail.services.strategies.clients
     :members:
     :undoc-members:
     :show-inheritance:

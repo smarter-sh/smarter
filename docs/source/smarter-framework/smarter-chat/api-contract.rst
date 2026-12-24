@@ -11,7 +11,7 @@ CORS or authentication, read this page first.
 Where the Contract Lives
 ------------------------
 
-The contract is code, in :mod:`smarter.apps.prompt.contract`:
+The contract is code, in :mod:`smarter.apps.backoffice.prompt.contract`:
 
 .. list-table::
    :header-rows: 1
@@ -19,23 +19,23 @@ The contract is code, in :mod:`smarter.apps.prompt.contract`:
 
    * - Module
      - Role
-   * - :mod:`~smarter.apps.prompt.contract.models`
+   * - :mod:`~smarter.apps.backoffice.prompt.contract.models`
      - Pydantic models of every request, response and event, in both versions of the contract. The
        single source of truth.
-   * - :mod:`~smarter.apps.prompt.contract.builders`
+   * - :mod:`~smarter.apps.backoffice.prompt.contract.builders`
      - Contract negotiation, the error envelope, and the prompt's version 2 result.
-   * - :mod:`~smarter.apps.prompt.contract.schema`
+   * - :mod:`~smarter.apps.backoffice.prompt.contract.schema`
      - The JSON Schema of the models, which ``manage.py export_chat_contract_schema`` writes to
        ``chat-contract.schema.json``, beside them.
-   * - :mod:`~smarter.apps.prompt.contract.example`
+   * - :mod:`~smarter.apps.backoffice.prompt.contract.example`
      - An example JSON of each model, generated from the schema, which ``manage.py
        export_chat_contract_example`` writes to ``chat-contract.example.json``, beside them.
 
 The models are used, not just documented:
 
-- ``PromptConfigView.chat_config()`` builds a :class:`~smarter.apps.prompt.contract.models.PromptChatApiConfig`,
+- ``PromptConfigView.chat_config()`` builds a :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig`,
   and every configuration response is derived from it, by its methods.
-- The prompt api builds its version 2 result as a :class:`~smarter.apps.prompt.contract.models.PromptChatApiPromptResult`.
+- The prompt api builds its version 2 result as a :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiPromptResult`.
 - Tests validate the views' real responses, in both versions, against the models, and fail if
   ``chat-contract.schema.json`` or ``chat-contract.example.json`` is out of date.
 - Smarter Chat keeps a copy of the schema, in ``contract/chat-contract.schema.json``, generates its
@@ -48,7 +48,7 @@ the ``smarter-api`` container, and commit them. Then, in
 ``make contracts`` copies the schema into Smarter Chat and regenerates the TypeScript types;
 smarter-sh/automation's weekly API Contract Sync proposes the same copy as a pull request.
 
-.. literalinclude:: ../../../../smarter/smarter/apps/prompt/contract/chat-contract.schema.json
+.. literalinclude:: ../../../../smarter/smarter/apps/backoffice/prompt/contract/chat-contract.schema.json
    :language: json
    :caption: chat-contract.schema.json
    :lines: 1-12
@@ -76,7 +76,7 @@ they installed against whichever Smarter platform they call.
        prompt's result is plain JSON: its messages, its completion, and its error. Both responses
        have ``contract: 2``.
 
-:func:`~smarter.apps.prompt.contract.builders.requested_contract` decides, from the
+:func:`~smarter.apps.backoffice.prompt.contract.builders.requested_contract` decides, from the
 ``X-Smarter-Capabilities`` request header, a comma-separated list of capabilities:
 
 - ``chat-contract-v2``: version 2. Smarter Chat sends it.
@@ -90,7 +90,7 @@ The header is in ``CORS_ALLOW_HEADERS`` on every Smarter platform, so a new clie
 older platform, which ignores it and answers with version 1; Smarter Chat reads both.
 
 Version 1 is marked with ``typing_extensions.deprecated``: its models, and
-:meth:`PromptChatApiConfig.to_v1() <smarter.apps.prompt.contract.models.PromptChatApiConfig.to_v1>`,
+:meth:`PromptChatApiConfig.to_v1() <smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig.to_v1>`,
 raise ``DeprecationWarning`` when they are used, and type checkers flag their callers.
 ``CHAT_CONTRACT_V1``, a constant, can't be marked, so its docstring says so.
 
@@ -158,7 +158,7 @@ Endpoints
        so it reads ``/api/v1/llm-clients/<hashed_id>/config/``, below. The older
        ``https://<platform>/workbench/llm-clients/<hashed_id>/config/`` is still served, and is the only
        url whose configuration has ``sandbox_mode`` true
-     - :py:class:`~smarter.apps.prompt.views.detailviews.prompt_config_view.PromptConfigView`
+     - :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view.PromptConfigView`
    * - Configuration, deployed LLMClient
      - ``https://<name>.<account-number>.api.<domain>/config/`` (and ``/``), or the same paths on its
        verified custom domain
@@ -171,49 +171,53 @@ Endpoints
    * - Prompt
      - The configuration's ``url_llmclient``: ``/prompt/`` on the host that served the configuration,
        for a deployed LLMClient's own host or custom domain
-       (:meth:`~smarter.apps.prompt.views.detailviews.prompt_config_view.PromptConfigView.prompt_url`),
+       (:meth:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view.PromptConfigView.prompt_url`),
        else ``https://<platform>/api/v1/llm-clients/<hashed_id>/prompt/`` (``LLMClient.url_llmclient``)
-     - :py:class:`~smarter.apps.llmclient.api.v1.views.default.DefaultLLMClientApiView`, a
-       :py:class:`~smarter.apps.llmclient.api.v1.views.base.LLMClientApiBaseViewSet`
+     - :py:class:`~smarter.apps.frontoffice.llmclient.api.v1.views.default.DefaultLLMClientApiView`, a
+       :py:class:`~smarter.apps.frontoffice.llmclient.api.v1.views.base.LLMClientApiBaseViewSet`
+   * - Feedback
+     - ``<apiUrl>feedback/``: ``/feedback/`` on a deployed LLMClient's own host or custom domain, and
+       ``https://<platform>/api/v1/llm-clients/<hashed_id>/feedback/`` in the workbench. See
+       `Likes and Dislikes`_
+     - :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_feedback_view.PromptFeedbackView`
    * - Provider request, workbench only
-     - ``<apiUrl>provider-request/?session_key=<key>``, i.e.
-       ``https://<platform>/api/v1/llm-clients/<hashed_id>/provider-request/``. Sandbox mode's
-       **Download request** button POSTs to it, and saves its ``data``, a ``PromptChatApiProviderRequest``:
-       the session's conversation as the request body that Smarter sends to the LLM provider. Only a user who
-       may read the LLMClient receives it; any other request, and a deployed LLMClient's own host, gets a 404
-     - :py:class:`~smarter.apps.prompt.views.detailviews.prompt_provider_request_view.PromptProviderRequestView`
+     - The prompt's response: in the workbench, its ``data.smarter_provider_request`` is a
+       ``PromptChatApiProviderRequest``, the session's conversation as the request body that Smarter sends to
+       the LLM provider (:doc:`ADR-044 </adr/044-reproducible-provider-requests>`). Sandbox mode's
+       **Download request** button saves the latest one
+     - :py:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response.completion.RequestResponseMixin.provider_request`
    * - Server logs, workbench only
      - The ``smarter-log-stream-url`` that Django passes the workbench
-     - ``smarter.apps.dashboard.views.terminal_emulator.api.streams.stream_user_logs``
+     - ``smarter.apps.backoffice.console.views.terminal_emulator.api.streams.stream_user_logs``
    * - Manifest, workbench only
      - The ``smarter-manifest-url`` that Django passes the workbench:
        ``/api/web/prompt/llm-clients/<hashed_id>/manifest/``
-     - :py:class:`~smarter.apps.prompt.views.detailviews.prompt_manifest_view.LLMClientManifestEditorView`
+     - :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_manifest_view.LLMClientManifestEditorView`
    * - Architecture, workbench only
      - The ``smarter-architecture-url`` that Django passes the workbench:
        ``/api/web/prompt/llm-clients/<hashed_id>/architecture/``
-     - :py:class:`~smarter.apps.prompt.views.detailviews.prompt_architecture_view.LLMClientArchitectureView`
+     - :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_architecture_view.LLMClientArchitectureView`
    * - Deployment page, workbench only
      - The ``smarter-deployment-url`` that Django passes the workbench:
        ``/api/web/prompt/llm-clients/<hashed_id>/deployment/``, whose api key actions are its
        ``api-keys/create/``, ``api-keys/attach/`` and ``api-keys/detach/``
-     - :py:class:`~smarter.apps.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView`
+     - :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView`
 
 A page that embeds the chat therefore calls one host only: its LLMClient's.
 
 .. note::
 
   ``/workbench/llm-clients/<hashed_id>/prompt/`` is the workbench *page*
-  (:py:class:`~smarter.apps.prompt.views.detailviews.prompt_workbench_view.PromptWorkbenchView`),
+  (:py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view.PromptWorkbenchView`),
   not the prompt api.
 
 .. note::
 
   ``smarter.hosts`` routes a deployed LLMClient's default host,
   ``<name>.<account-number>.[<environment>.]api.<domain>``, to ``smarter.urls.llmclients``, which
-  serves ``/``, ``/config/`` and ``/prompt/`` only. A custom domain matches no host pattern, so it
+  serves ``/``, ``/config/``, ``/prompt/`` and ``/feedback/`` only. A custom domain matches no host pattern, so it
   falls through to the default host's ``smarter.urls.console``, whose root ``config/`` and
-  ``prompt/`` routes serve it.
+  ``prompt/`` routes, and its ``feedback/`` route, serve it.
 
 
 Requests
@@ -244,6 +248,11 @@ configuration.
      - The ``smarterRequestId`` prop, if set.
    * - ``Authorization``
      - ``Token <apiKey>``, if the ``apiKey`` prop is set.
+   * - ``X-Smarter-User-Token``
+     - The JSON Web Token of the page's signed-in user, if its ``getUserToken`` returns one. See
+       `Authentication`_.
+   * - ``X-Smarter-Visitor``
+     - The visitor's random id, only if the page passes ``profileConsent``. See `Visitor Profiles`_.
 
 Every custom header must be in ``CORS_ALLOW_HEADERS``, in ``smarter.settings.base``, or browsers
 refuse to send it to another origin.
@@ -258,7 +267,7 @@ Preflight ``OPTIONS`` requests, and the CORS headers of the responses, come from
 
 - the platform's settings allow it (``CORS_ALLOWED_ORIGINS``, ``CORS_ALLOWED_ORIGIN_REGEXES``), or
 - the LLMClient whose api the request calls lists it in ``spec.config.prompt.allowedOrigins``, in its
-  manifest. :mod:`smarter.apps.llmclient.cors` applies these, through ``django-cors-headers``'
+  manifest. :mod:`smarter.apps.frontoffice.llmclient.cors` applies these, through ``django-cors-headers``'
   ``check_request_enabled`` signal, for the configuration and prompt apis only: ``/``,
   ``/config/`` and ``/prompt/`` on a deployed LLMClient's own host, and
   ``/api/v1/llm-clients/<id>/config/``, ``.../prompt/`` and ``.../prompt/config/``.
@@ -270,7 +279,7 @@ lowercases them and removes duplicates.
 
   Traefik's CORS middleware answers preflight requests itself, before they reach Django, with a fixed
   list of origins and headers, which includes none of the ``X-Smarter-*`` headers. Each deployed
-  LLMClient's Ingress (``smarter/apps/llmclient/k8s/ingress.yaml.tpl``) therefore attaches only the
+  LLMClient's Ingress (``smarter/apps/frontoffice/llmclient/k8s/ingress.yaml.tpl``) therefore attaches only the
   ``https-redirect`` middleware, so that Django applies the platform's settings and
   ``allowedOrigins``. An LLMClient deployed before this change keeps the old Ingress until it is
   deployed again. The platform's own hosts are defined in the smarter-infrastructure repository; a
@@ -291,7 +300,7 @@ Authentication
      - The web console's Django session cookie.
    * - A page with an ``apiKey``
      - ``Authorization: Token <apiKey>``, which
-       :py:class:`~smarter.lib.drf.middleware.SmarterTokenAuthenticationMiddleware` authenticates for
+       :py:class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` authenticates for
        api urls: those under ``/api/``, or on the api subdomain, which includes every deployed
        LLMClient's host.
    * - An anonymous page
@@ -300,7 +309,15 @@ Authentication
        LLMClient's owner. An LLMClient with an api key answers an anonymous request with 403, an
        undeployed one with 404.
 
-Both views extend :py:class:`~smarter.lib.django.views.SmarterOptionallyAuthenticatedApiView`, which,
+The table is about who may call the LLMClient. An LLMClient whose manifest has
+``spec.config.authentication`` also recognizes who is chatting, a user of the application that embeds the
+chat, from the ``X-Smarter-User-Token`` header. :py:mod:`smarter.apps.frontoffice.llmclient.end_users` verifies it. A token
+that isn't valid is a 401 in every mode but ``anonymous``, which ignores the header, and so is a missing one
+where ``mode`` is ``required``. Its ``errorClass`` is ``PromptChatApiUnauthorizedError``, which tells the chat to
+ask the page for a new token and try once more. Smarter's own users, in the workbench or with the cli, need no
+token.
+
+Both views extend :py:class:`~smarter.apps.core.account.views.base.SmarterOptionallyAuthenticatedApiView`, which,
 unlike the web console's views, never redirects to the login page: it lets every request through to
 the view, which authorizes it for the LLMClient it asks for, and answers with the error envelope if
 not. It is never cached, and CSRF exempt.
@@ -319,20 +336,25 @@ A chat session is identified by a 64-character hexadecimal key, generated by the
    body of the configuration request,
 2. saves the returned ``data.session_key`` in its session cookie, for the page's path,
 3. sends the key, as the ``session_key`` query parameter and body field, with each prompt,
-4. deletes the cookie on **new chat**, so that the next configuration request gets a new key.
+4. deletes the cookie on **new chat**, and sends ``new_session: true`` in the body of the next
+   configuration request, which gets a new key.
 
 The backend looks for the key in the url, the body, a header and a cookie, in that order
 (``SmarterRequestMixin.find_session_key()``), and generates one if there is none. The session's
 history is stored by the backend; the chat stores nothing but the key.
+
+A session is anonymous or one signed-in user's from the moment it starts (``Prompt.end_user``, a hash of the
+user's id). A key opens its session only for that user. For anyone else, and for a user who sends no key, the
+configuration api returns the user's own latest session with the LLMClient, or a new one.
 
 
 The Configuration
 -----------------
 
 Request body: ``{"session_key": "<key or empty>"}``
-(:class:`~smarter.apps.prompt.contract.models.PromptChatApiConfigRequest`).
+(:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfigRequest`).
 
-``PromptConfigView.chat_config()`` builds a :class:`~smarter.apps.prompt.contract.models.PromptChatApiConfig`,
+``PromptConfigView.chat_config()`` builds a :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig`,
 and ``PromptConfigView.config()`` derives the response from it:
 
 .. list-table::
@@ -346,13 +368,13 @@ and ``PromptConfigView.config()`` derives the response from it:
      - The complete configuration: every LLMClient field (``LLMClientConfigSerializer``), the
        session's diagnostic histories, and the lists of plugins and extensions.
    * - A deployed LLMClient's own host, or custom domain
-     - The public configuration, :meth:`PromptChatApiConfig.public() <smarter.apps.prompt.contract.models.PromptChatApiConfig.public>`:
-       the LLMClient's public fields only (:data:`~smarter.apps.prompt.contract.const.PUBLIC_LLMCLIENT_FIELDS`,
+     - The public configuration, :meth:`PromptChatApiConfig.public() <smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig.public>`:
+       the LLMClient's public fields only (:data:`~smarter.apps.backoffice.prompt.contract.const.PUBLIC_LLMCLIENT_FIELDS`,
        without e.g. its owner's profile), the session's own messages, the public ``meta_data`` fields,
        and the plugins' and extensions' counts, without their lists.
 
 Then, in version 2, the model is dumped as is; in version 1,
-:meth:`PromptChatApiConfig.to_v1() <smarter.apps.prompt.contract.models.PromptChatApiConfig.to_v1>` renames its keys.
+:meth:`PromptChatApiConfig.to_v1() <smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig.to_v1>` renames its keys.
 
 .. code-block:: json
    :caption: A version 2 public configuration
@@ -389,9 +411,9 @@ Then, in version 2, the model is dumped as is; in version 1,
 
 No field of the contract is an untyped list. Every list holds a named model, and the few values
 that are stored as arbitrary JSON, such as a tool's result, are
-:data:`~smarter.apps.prompt.contract.models.PromptChatApiJson`, which is exactly JSON. In particular,
+:data:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiJson`, which is exactly JSON. In particular,
 the lists of the complete configuration are models of their Django ORM rows
-(:class:`~smarter.apps.prompt.contract.models.PromptChatApiOrmModel`), built from the rows by
+(:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiOrmModel`), built from the rows by
 ``from_model()``, with exactly the rows' fields:
 
 .. list-table::
@@ -414,11 +436,11 @@ the lists of the complete configuration are models of their Django ORM rows
      - ``PromptChatApiLLMClientRequest``: ``LLMClientRequests``
 
 A plugin's class and a function's name are the ORM's choices, and a test fails if the two differ.
-Messages (:class:`~smarter.apps.prompt.contract.models.PromptChatApiMessage`) declare their content
+Messages (:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiMessage`) declare their content
 parts (text, image, audio, file and refusal, by ``type``) and their tool calls.
 
 The configuration's diagnostic parts are returned only when the client asks for them with
-``?verbose=true`` (:data:`~smarter.apps.prompt.contract.const.VERBOSE_PARAMETER`): the session's tool
+``?verbose=true`` (:data:`~smarter.apps.backoffice.prompt.contract.const.VERBOSE_PARAMETER`): the session's tool
 calls (``history.prompt_tool_call_history``), the complete ``meta_data``, and the
 ``plugins.plugins`` and ``extensions.extensions`` lists. Without it, a workbench or platform api url
 returns the complete LLMClient, its state, the session's messages, and the counts of its plugins and
@@ -427,10 +449,10 @@ part, and it is the only client that receives ``history.prompt_plugin_usage_hist
 ``history.plugin_selector_history`` and ``history.llmclient_request_history``.
 
 The fields that Smarter Chat reads are the declared fields of
-:class:`~smarter.apps.prompt.contract.models.PromptChatApiConfig`,
-:class:`~smarter.apps.prompt.contract.models.PromptChatApiLLMClient`,
-:class:`~smarter.apps.prompt.contract.models.PromptChatApiHistory` and
-:class:`~smarter.apps.prompt.contract.models.PromptChatApiMetaData`. ``llmclient.url_llmclient`` and
+:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig`,
+:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiLLMClient`,
+:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiHistory` and
+:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiMetaData`. ``llmclient.url_llmclient`` and
 ``session_key`` are required. Everything else is passed, as is, to ``onConfig``, and the workbench
 displays it in its Console's Config tab, for which the chat fetches the configuration with
 ``?verbose=true``.
@@ -444,27 +466,23 @@ displays it in its Console's Config tab, for which the chat fetches the configur
 The Prompt
 ----------
 
-Request body (:class:`~smarter.apps.prompt.contract.models.PromptChatApiPromptRequest`):
+Request body (:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiPromptRequest`):
 
 .. code-block:: json
 
   {
     "session_key": "e019a5c1cb2c1cb87992d2d03bccaf44c9d98406b46de5516a4fa03650038ac8",
     "messages": [
-      { "role": "system", "content": "You are a helpful assistant. DO NOT GUESS." },
-      { "role": "assistant", "content": "Welcome to Stackademy! How can I help you today?" },
       { "role": "user", "content": "Do you offer any courses on AI?" }
     ]
   }
 
-``messages`` is the whole thread, with only the roles that LLMs accept: ``system``, ``assistant``,
-``user`` and ``tool``. Messages that came from the backend keep all of their original fields, for
-example an assistant message's ``tool_calls``. Smarter's own ``smarter`` and ``smarter_error``
-messages are never sent.
+``messages`` holds the person's new message. Smarter Chat sends only that one: the session's thread
+is the backend's.
 
-The backend uses only the thread's latest ``user`` message. The rest of the conversation is the
+The backend uses only the latest ``user`` message of ``messages``. The rest of the conversation is the
 session's stored history, or, for a new session, the LLMClient's system role, welcome message and
-example prompts (:meth:`~smarter.apps.provider.services.text_completion.lib.chat_provider_base.SmarterChatProviderBase.get_message_thread`).
+example prompts (:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.message_thread.MessageThread.get_message_thread`).
 A ``system`` message, or an earlier turn, that a client sends never reaches the LLM, so a client
 can't replace the LLMClient's system prompt, or add turns that the input Guardrails didn't scan.
 
@@ -473,13 +491,13 @@ the LLM, its tools, plugins and MCP servers, and saves the new messages in the s
 The provider adds the complete requests to and responses from the LLM to the completion, as
 ``smarter.first_iteration`` and ``smarter.second_iteration``, and a ``metadata`` object, whose tool
 calls describe each plugin with its owner's profile. They include the system prompt and every tool
-result, so :func:`~smarter.apps.prompt.contract.builders.without_diagnostics` removes them from every
+result, so :func:`~smarter.apps.backoffice.prompt.contract.builders.without_diagnostics` removes them from every
 response except the cli's.
 
 Version 2
 ~~~~~~~~~
 
-:class:`~smarter.apps.prompt.contract.models.PromptChatApiPromptResponse`. The http status is the prompt's own:
+:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiPromptResponse`. The http status is the prompt's own:
 200, or the LLM provider's error status.
 
 .. code-block:: json
@@ -501,16 +519,16 @@ Version 2
   }
 
 ``messages`` are the messages that the prompt added to the thread, in order. ``completion``
-(:class:`~smarter.apps.prompt.contract.models.PromptChatApiCompletion`) is the LLM's chat completion,
+(:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiCompletion`) is the LLM's chat completion,
 in the format of the OpenAI api, with only its declared fields; the chat reads its
 ``choices[0].finish_reason`` and ``usage``, to say when the LLM reached the LLMClient's max tokens.
 
 A prompt that pauses before an MCP tool call that the user must allow (see
 :ref:`mcpclient-confirmation`) has the call in ``confirmation``
-(:class:`~smarter.apps.prompt.contract.models.PromptChatApiToolConfirmation`): its ``toolCallId``,
+(:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiToolConfirmation`): its ``toolCallId``,
 its MCPClient's name as ``server``, the ``tool`` and its ``arguments``. Its ``messages`` end with a
 ``smarter`` note that says so. The session's next prompt answers it with a ``confirmation`` of its
-own (:class:`~smarter.apps.prompt.contract.models.PromptChatApiToolDecision`), and its ``messages``
+own (:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiToolDecision`), and its ``messages``
 are then ignored:
 
 .. code-block:: json
@@ -525,6 +543,14 @@ are then ignored:
 prompt continues, and its result may carry another ``confirmation``. A ``toolCallId`` that isn't
 the call that waits is refused with a 400. A prompt with a new user message instead declines every
 call that waits.
+
+A call whose ``waitsFor`` is ``approver`` waits for one of the LLMClient's approvers instead (see
+:ref:`llmclient-approval`), until its ``expiresAt``. The client can't allow it. Until it is decided,
+every prompt of the session is answered without the LLM, with the same ``confirmation``, and
+changes nothing; a ``deny`` of its ``toolCallId`` cancels the request, which denies the call. The
+approver's decision continues the prompt in the background, and its messages join the session's
+history. The configuration's ``history.approval`` holds the call that waits, so that a reloaded
+chat shows it.
 
 A failed prompt has the error envelope beside ``data``, and its ``messages`` include the
 ``smarter_error`` message that is saved in the session's history:
@@ -548,18 +574,18 @@ A failed prompt has the error envelope beside ``data``, and its ``messages`` inc
 Version 1
 ~~~~~~~~~
 
-:class:`~smarter.apps.prompt.contract.models.PromptChatApiPromptResponseV1`: ``data`` is an AWS Lambda style
+:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiPromptResponseV1`: ``data`` is an AWS Lambda style
 response (``isBase64Encoded``, ``statusCode``, ``headers``, ``body``), whose ``body`` is a JSON string.
 Parsed, a successful body is a chat completion with Smarter's messages in ``smarter.messages``
-(:class:`~smarter.apps.prompt.contract.models.PromptChatApiCompletionV1`), and a failed one is
+(:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiCompletionV1`), and a failed one is
 ``{"error": {"status", "message"}, "response": <the completion>}``
-(:class:`~smarter.apps.prompt.contract.models.PromptChatApiFailureV1`).
+(:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiFailureV1`).
 
 Streaming the prompt's progress
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 When the request's ``Accept`` header includes ``text/event-stream``
-(:py:func:`~smarter.apps.prompt.progress.wants_event_stream`), the response is Server-Sent Events,
+(:py:func:`~smarter.apps.backoffice.prompt.progress.stream.wants_event_stream`), the response is Server-Sent Events,
 in either version. Its http status is always 200; the prompt's own status is in its ``result`` event.
 
 .. code-block:: text
@@ -578,14 +604,14 @@ in either version. Its http status is always 200; the prompt's own status is in 
   data: {"status": 200, "response": {"data": {"contract": 2, "status": 200, "messages": [...]}, "api": "smarter.sh/v1", "metadata": {}}}
 
 - ``retry: 3000`` comes first, once.
-- ``progress`` events (:class:`~smarter.apps.prompt.contract.models.PromptChatApiProgressEvent`) describe the
+- ``progress`` events (:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiProgressEvent`) describe the
   prompt's steps, as they happen. Every one has a ``type`` and a ``message``, a short sentence that
   the chat displays as is.
 - ``: keepalive`` comments are sent every 15 seconds while the prompt waits.
-- ``result`` (:class:`~smarter.apps.prompt.contract.models.PromptChatApiProgressResult`) comes last, once.
+- ``result`` (:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiProgressResult`) comes last, once.
   ``response`` is exactly the JSON of a non-streaming response.
 
-.. list-table:: Progress event types (:py:class:`~smarter.apps.prompt.progress.PromptProgressEvents`)
+.. list-table:: Progress event types (:py:class:`~smarter.apps.backoffice.prompt.progress.events.PromptProgressEvents`)
    :header-rows: 1
    :widths: 22 33 45
 
@@ -615,7 +641,7 @@ in either version. Its http status is always 200; the prompt's own status is in 
      - An MCP server's tool can't be called.
      - ``mcpclient``, ``tool``, ``error``
 
-The events come from the signals that a prompt already sends, which :py:mod:`smarter.apps.prompt.progress`
+The events come from the signals that a prompt already sends, which :py:mod:`smarter.apps.backoffice.prompt.progress`
 forwards to the stream of the prompt that sent them. To add an event type, add it to
 ``PromptProgressEvents`` and to the contract's ``PromptChatApiProgressEventType``; a test fails if they differ.
 Older versions of the chat display any event's ``message``, so new types are backward compatible.
@@ -624,12 +650,138 @@ Streaming needs Smarter's ASGI server (uvicorn), and any proxy in front of it mu
 response. The stream sends ``X-Accel-Buffering: no`` for nginx.
 
 
+Likes and Dislikes
+------------------
+
+A person's vote on one of the LLM's messages is a ``smarter_feedback`` object. The key says what the object is, as
+``smarter_plugin`` does for the plugin of a tool call, so a program that meets one in a request, a response, a
+conversation or a journal entry can recognize it without looking inside:
+
+.. code-block:: json
+
+  {
+    "smarter_feedback": {
+      "smarter_message_id": "f6a82dd1dc2544fcb9eebf56e6a13d53",
+      "vote": "like"
+    }
+  }
+
+``vote`` is ``like``, ``dislike``, ``neutral`` (no opinion either way), or null, which withdraws the vote. ``smarter_message_id`` is the id of the message:
+each of the LLM's messages has one, under the same key, in the prompt's result and in the configuration's
+``chat_history``. Send the messages back with their ids in the next prompt, as Smarter Chat does, so that they keep them.
+
+The chat POSTs the object with its session's key:
+
+.. code-block:: text
+
+  POST <apiUrl>feedback/
+       {"session_key": "<key>", "smarter_feedback": {"smarter_message_id": "...", "vote": "like"}}
+
+and the response's ``data`` is the object, as it was saved. A message has one vote per session, so a second one replaces
+the first. The configuration's ``llmclient.feedback`` says how the chat should ask (``buttons``, ``swipe``), and its
+``history.feedback`` is the list of the session's ``smarter_feedback`` objects.
+
+An LLMClient whose manifest turns on neither setting answers 403. A session or a message that doesn't exist, or that
+belongs to another user, is a 404, and nothing is saved.
+
+
+Visitor Profiles
+----------------
+
+An LLMClient that keeps :doc:`visitor profiles </smarter-resources/smarter-llmclient>`, or remembers facts about its
+visitors (``spec.config.memory``), says so in the configuration's ``llmclient.feedback.profile``. Everything below
+applies to both. It profiles only a visitor whose requests carry the ``X-Smarter-Visitor`` header, which
+is the client's statement that the person agreed. Its value is a random id of 16 to 128 letters, digits, underscores and
+hyphens, which the client makes once and keeps, e.g. in a cookie; a value of any other form is ignored. Send it with
+every request: the configuration, each prompt, and each vote. Smarter stores a keyed hash of the id, never the id. For a
+signed-in user, whose ``X-Smarter-User-Token`` names them, the header still gives the consent, and the profile is the
+user's, whatever id it carries.
+
+To forget the visitor, POST to the feedback route:
+
+.. code-block:: text
+
+  POST <apiUrl>feedback/
+       {"session_key": "<key>", "smarter_forget_me": true}
+
+with the same ``X-Smarter-Visitor`` header, which a signed-in user's request needs too. Smarter deletes the visitor's profile at once, and the
+response's ``data`` is ``{"smarter_forgotten": true}``, or ``false`` when there was none
+(:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiSmarterForgotten`). Then make a new id, or stop sending the
+header, so that the next request doesn't start the same profile again.
+
+
+Questions With Options
+----------------------
+
+The LLM can ask a person to compare a pair of things, or a multiple choice question, when it decides that one helps. It
+offers pairs only if the LLMClient takes likes and dislikes (``spec.config.feedback``). A client that can display the
+questions says so in the header of its prompts:
+
+.. code-block:: text
+
+  X-Smarter-Capabilities: chat-contract-v2, content-choices
+
+Without ``content-choices``, the LLM asks in plain text. With it, a prompt whose ``data`` has a
+``smarter_content_choice`` (:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiContentChoice`) ended with a
+question, and waits for the answer:
+
+.. code-block:: json
+
+  {
+    "smarter_content_choice": {
+      "smarter_message_id": "93c5b7a1f0d24e0f8d0c6a1be2f4d713",
+      "kind": "pair",
+      "question": "Which slogan do you prefer for a beach holiday?",
+      "options": [
+        {"title": "Slogan A", "content": "Sun, sand and nothing planned."},
+        {"title": "Slogan B", "content": "Leave your shoes at home."}
+      ],
+      "min_picks": 0,
+      "max_picks": 2,
+      "allow_other": false,
+      "allow_no_opinion": true,
+      "status": "waiting",
+      "answer": null
+    }
+  }
+
+``kind`` is ``pair`` or ``multiple_choice``. The ``content`` of a pair's options is Markdown, and a multiple choice
+question's options have titles alone. ``smarter_message_id`` is the id of the LLM's message that asked the question. That
+message only calls a tool, so display the question in its place.
+
+The answer is the session's next prompt. Its last message says in words what the person picked, as if they had typed it,
+and ``smarter_content_choice_answer`` says it exactly:
+
+.. code-block:: text
+
+  POST <llmclient.url_llmclient>
+       {
+         "session_key": "<key>",
+         "messages": [..., {"role": "user", "content": "Slogan A"}],
+         "smarter_content_choice_answer": {
+           "smarter_message_id": "93c5b7a1f0d24e0f8d0c6a1be2f4d713",
+           "picks": [1],
+           "other": ""
+         }
+       }
+
+``picks`` are the numbers of the options, from 1. For a pair, ``[1, 2]`` means both and ``[]`` means neither. A pair whose
+``allow_no_opinion`` is true also takes ``"no_opinion": true``, with ``[]`` for its picks: the person has no opinion
+either way. Every pair allows it except an Interview's. ``other`` is an answer in the person's own words, if
+``allow_other`` is true. It counts as a pick, and the message must contain it, because the LLM reads the message.
+
+A prompt without ``smarter_content_choice_answer`` skips the question. An answer that breaks the question's rules, or
+that answers a question which isn't waiting, is a 400, and the question stays as it was. The configuration's
+``history.content_choices`` is the list of the session's ``smarter_content_choice`` objects, each with its ``status``
+(``waiting``, ``answered`` or ``skipped``) and its ``answer``.
+
+
 Errors
 ------
 
 Every error of both apis, in both versions, is one envelope,
-:class:`~smarter.apps.prompt.contract.models.PromptChatApiErrorResponse`, built by
-:func:`~smarter.apps.prompt.contract.builders.chat_error_response`:
+:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiErrorResponse`, built by
+:func:`~smarter.apps.backoffice.prompt.contract.builders.chat_error_response`:
 
 .. code-block:: json
 
@@ -698,7 +850,7 @@ This stream is not part of the versioned contract: only the web console's own pa
 Changing the Contract Safely
 ----------------------------
 
-1. Change the models in :mod:`smarter.apps.prompt.contract.models` first, then the code that builds
+1. Change the models in :mod:`smarter.apps.backoffice.prompt.contract.models` first, then the code that builds
    the response.
 2. **Adding** a field, a progress event type, or a message role that is only displayed is backward
    compatible. Declare it in the models only if Smarter Chat reads it.

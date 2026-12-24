@@ -92,7 +92,7 @@ Build, Integration and the Chat
        the Vite build's ``manifest.json``, validated by Pydantic models, to insert the app's
        scripts and styles. :doc:`/smarter-framework/developer-reference/react-integration`.
      - `smarter_react_templatetag_manager.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/templatetags/smarter_react_templatetag_manager.py>`__,
-       `guardrail/templatetags/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/smarter/apps/guardrail/templatetags>`__
+       `guardrail/templatetags/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/smarter/apps/backoffice/guardrail/templatetags>`__
    * - The chat component
      - Built on the chatscope UI kit, with Markdown, KaTeX math and Mermaid diagrams, a Console
        panel, and Server-Sent Events for a prompt's progress and the server's log.

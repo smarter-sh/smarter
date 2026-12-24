@@ -1,7 +1,7 @@
 ListView
 =========
 
-.. automodule:: smarter.apps.mcpclient.views.listview.view
+.. automodule:: smarter.apps.backoffice.mcpclient.views.listview.view
     :members:
     :undoc-members:
     :show-inheritance:

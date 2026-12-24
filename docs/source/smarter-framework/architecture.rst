@@ -14,10 +14,10 @@ Django apps, which run on Linux.
     └───────────────────────────────────────────┬──────────────────────────────────────────┘
                                                 │  HTTP
     ┌───────────────────────────────────────────▼──────────────────────────────────────────┐
-    │ 4. SMARTER DJANGO APPS                           smarter/smarter/apps/<app>          │
+    │ 4. SMARTER DJANGO APPS                   smarter/smarter/apps/<group>/<app>          │
     │                                                                                      │
     │  ┌─ Platform ──────────┐ ┌─ LLM runtime ───────────┐ ┌─ Tools & context ──────────┐  │
-    │  │ account             │ │ llmclient (+Custom Dom.)│ │ llmtool    (plugins)       │  │
+    │  │ account · identity  │ │ llmclient (+Custom Dom.)│ │ llmtool    (plugins)       │  │
     │  │ api      (v1, cli)  │ │ llmhost                 │ │ connection (sql / api)     │  │
     │  │ dashboard (console) │ │ provider                │ │ mcpclient · mcpserver      │  │
     │  │ docs                │ │ prompt                  │ │ vectorstore · vectorsearch │  │
@@ -35,16 +35,16 @@ Django apps, which run on Linux.
     │ 3. SMARTER SUBSYSTEMS                                 smarter/smarter/lib/*          │
     │                                                                                      │
     │ ┌─ SAM ─────────────────┐ ┌─ caching ──────┐ ┌─ logging ─────────┐ ┌─ journal ─────┐ │
-    │ │ lib/manifest          │ │ lib/cache      │ │ lib/logging       │ │ lib/journal   │ │
-    │ │ YAML manifest         │ │ Redis-backed   │ │ per-request log   │ │ (Django app)  │ │
-    │ │  → loader             │ │ cache helpers  │ │ context           │ │ records every │ │
+    │ │ apps/core/manifest    │ │ lib/cache      │ │ lib/logging       │ │ apps/core/journal  │ │
+    │ │ + lib/manifest        │ │ Redis-backed   │ │ per-request log   │ │ (Django app)  │ │
+    │ │ YAML → loader         │ │ cache helpers  │ │ context           │ │ records every │ │
     │ │  → Pydantic models    │ │ & decorators   │ │ middleware,       │ │ API/CLI       │ │
     │ │  → controller         │ │                │ │ waffle-switched   │ │ request and   │ │
     │ │  → AbstractBroker     │ │                │ │ loggers           │ │ response      │ │
     │ │  (apply/get/describe/ │ │                │ │                   │ │               │ │
     │ │   delete/deploy)      │ │                │ │                   │ │               │ │
     │ └───────────────────────┘ └────────────────┘ └───────────────────┘ └───────────────┘ │
-    │ supporting: lib/drf (Smarter auth tokens, token middleware) · lib/django (base       │
+    │ supporting: apps/core/drf (Smarter auth tokens, token middleware) · lib/django (base      │
     │   models, views, middleware, waffle) · lib/celery_conf · lib/unittest · lib/typing   │
     └───────────────────────────────────────────┬──────────────────────────────────────────┘
     ┌───────────────────────────────────────────▼──────────────────────────────────────────┐

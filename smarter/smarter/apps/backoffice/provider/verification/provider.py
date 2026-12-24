@@ -1,0 +1,234 @@
+# pylint: disable=W0613,C0115,R0913
+"""
+Verification functions for the Provider model.
+
+This module contains functions to verify various aspects of a provider, such as API connectivity,
+logo, contact email, support email, website_url URL, terms of service URL, privacy policy URL, TOS acceptance, and production API key.
+"""
+
+from smarter.apps.backoffice.provider.models import (
+    Provider,
+    ProviderStatus,
+    ProviderVerificationTypes,
+)
+from smarter.apps.backoffice.provider.signals import (
+    provider_verification_failure,
+    provider_verification_success,
+)
+from smarter.apps.backoffice.provider.utils import (
+    get_provider_verification_for_type,
+    set_provider_verification,
+    test_web_page,
+)
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib import logging
+from smarter.lib.django import waffle
+
+
+def should_log(level):
+    """Check if logging should be done based on the waffle switch."""
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
+        waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
+    )
+
+
+logger = logging.getSmarterLogger(__name__, condition_func=should_log)
+
+
+def verify_provider_api_connectivity(provider: Provider, **kwargs) -> bool:
+    """Verify the API connectivity of the provider."""
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.API_CONNECTIVITY
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.test_connectivity()
+
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_logo(provider: Provider, **kwargs) -> bool:
+    """Verify the logo of the provider."""
+
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.LOGO
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.logo is not None
+    if not (provider.logo.name or "").endswith((".png", ".jpg", ".jpeg", ".svg")):
+        success = False
+
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_contact_email(provider: Provider, **kwargs) -> bool:
+    """Verify the contact email of the provider."""
+
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.CONTACT_EMAIL
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.contact_email is not None and provider.contact_email_verified is not None
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_support_email(provider: Provider, **kwargs) -> bool:
+    """Verify the support email of the provider."""
+
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.SUPPORT_EMAIL
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.support_email is not None and provider.support_email_verified is not None
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_website_url(provider: Provider, **kwargs) -> bool:
+    """Verify the website_url URL of the provider."""
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.WEBSITE_URL
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.website_url is not None and test_web_page(provider.website_url, test_str="")
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_terms_of_service_url(provider: Provider, **kwargs) -> bool:
+    """Verify the terms of service URL of the provider."""
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.TOS_URL
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.terms_of_service_url is not None and test_web_page(
+        provider.terms_of_service_url, test_str="Terms of Service"
+    )
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_docs_url(provider: Provider, **kwargs) -> bool:
+    """Verify the documentation URL of the provider."""
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.DOCS_URL
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.docs_url is not None and test_web_page(provider.docs_url, test_str="Documentation")
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_privacy_policy_url(provider: Provider, **kwargs) -> bool:
+    """Verify the privacy policy URL of the provider."""
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.PRIVACY_POLICY_URL
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.privacy_policy_url is not None and test_web_page(
+        provider.privacy_policy_url, test_str="Privacy Policy"
+    )
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_tos_accepted(provider: Provider, **kwargs) -> bool:
+    """Verify if the provider has accepted the terms of service."""
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.TOS_ACCEPTANCE
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.tos_accepted
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider_production_api_key(provider: Provider, **kwargs) -> bool:
+    """Verify the production API key of the provider."""
+    provider_verification = get_provider_verification_for_type(
+        provider=provider, verification_type=ProviderVerificationTypes.PRODUCTION_API_KEY
+    )
+    if provider_verification.is_valid:
+        return True
+
+    success = provider.production_api_key() is not None and len(provider.production_api_key()) > 0
+    set_provider_verification(provider_verification=provider_verification, is_successful=success)
+    return success
+
+
+def verify_provider(provider_id, **kwargs):
+    """Run test bank on provider."""
+    try:
+        provider = Provider.objects.get(id=provider_id)
+    except Provider.DoesNotExist:
+        logger.error("Provider with id %s does not exist", provider_id)
+        return
+
+    logger.info("Testing provider: %s", provider.name)
+    if provider.is_active:
+        logger.warning("Provider %s is already active.", provider.name)
+
+    # blackball method
+    success = True
+
+    if provider.is_deprecated:
+        logger.warning("Provider %s is deprecated, cannot verify.", provider.name)
+        success = False
+
+    if provider.is_suspended:
+        logger.warning("Provider %s is suspended, cannot verify.", provider.name)
+        success = False
+
+    if provider.is_flagged:
+        logger.warning("Provider %s is flagged, cannot verify.", provider.name)
+        success = False
+
+    # verify base_url with api_key
+    success = success and verify_provider_api_connectivity(provider=provider)
+    success = success and verify_provider_logo(provider=provider)
+    success = success and verify_provider_contact_email(provider=provider)
+    success = success and verify_provider_support_email(provider=provider)
+    success = success and verify_provider_website_url(provider=provider)
+    success = success and verify_provider_terms_of_service_url(provider=provider)
+    success = success and verify_provider_docs_url(provider=provider)
+    success = success and verify_provider_privacy_policy_url(provider=provider)
+    success = success and verify_provider_tos_accepted(provider=provider)
+    success = success and verify_provider_production_api_key(provider=provider)
+
+    if success:
+        # can_activate requires the status VERIFIED, so it is checked only after it is set.
+        provider.status = ProviderStatus.VERIFIED
+        provider.is_verified = True
+        provider.save(update_fields=["status", "is_verified"])
+        provider_verification_success.send(sender=Provider, provider=provider)
+        try:
+            # activate() sends provider_activated.
+            provider.activate()
+        except SmarterValueError as exc:
+            logger.error("Activation failed for provider: %s, error: %s", provider.name, exc)
+    else:
+        provider.status = ProviderStatus.FAILED
+        provider.is_verified = False
+        provider.is_active = False
+        provider.save(update_fields=["status", "is_active", "is_verified"])
+        provider_verification_failure.send(sender=Provider, provider=provider)

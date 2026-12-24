@@ -1,7 +1,7 @@
 Caching
 ========
 
-.. automodule:: smarter.apps.proxy.caching
+.. automodule:: smarter.apps.backoffice.proxy.caching
     :members:
     :undoc-members:
     :show-inheritance:

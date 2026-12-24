@@ -17,7 +17,7 @@ project adheres to [Semantic Versioning](http://semver.org/).
 
 - **AccountMixin + SmarterRequestMixin**. We created two new mixins that consolidate handling logic for working with http requests and for account resources like Users and UserProfiles. We retired thousands of lines of redundant code and achieved a 10x performance improvement on api request initializations. This obviously affords us considerable improvement to reliability. high caching levels.
 
-- **Name-spaced url schemes for reverse urls**, so that name spaces now match the actual Python module organizational scheme. For example, `{% url 'api:apply' %}`is now `{% url 'api:v1:cli:apply' %}`, which matches the Python path, `smarter.apps.api.v1.cli`.
+- **Name-spaced url schemes for reverse urls**, so that name spaces now match the actual Python module organizational scheme. For example, `{% url 'api:apply' %}`is now `{% url 'api:v1:cli:apply' %}`, which matches the Python path, `smarter.apps.backoffice.api.v1.cli`.
 - **Django signals**. Fully migrated to event-driven Django signals to pave the way towards our vision for a more pluggable, extensible platform architecture.
 - **Standardized Casing**. Standardized transformations between Pydantic models and Django ORM. Pydantic fields are now strictly camelCase, while DjangoORM continues to enforce strict snake_case. This greatly simplifies implementation logic in Smarter Broker classes and enabled us to remove copious amounts of transformation logic from legacy Brokers.
 - **Testing**. The entire unit test bank has been completely refactored to use a new family of Classes that provide more consistent setup and teardown of unit tests.
@@ -32,14 +32,14 @@ project adheres to [Semantic Versioning](http://semver.org/).
 ### Features
 
 - add business rule validations to PluginDataApi ([9c71f44](https://github.com/smarter-sh/smarter/commit/9c71f44a8edf27a438a4b2c07516c3c3a89576f6))
-- add more granular error reporting to smarter.apps.api.v1.cli.views.base.CliBaseApiView ([8f1efaf](https://github.com/smarter-sh/smarter/commit/8f1efaf8238819fa64ff2b9a90436f2931fdf111))
+- add more granular error reporting to smarter.apps.backoffice.api.v1.cli.views.base.CliBaseApiView ([8f1efaf](https://github.com/smarter-sh/smarter/commit/8f1efaf8238819fa64ff2b9a90436f2931fdf111))
 - add new manifest kinds to PluginController ([bc50bfe](https://github.com/smarter-sh/smarter/commit/bc50bfe7afc8af325dc79071db3c5a4e49dac7f3))
 - add pre and post signals for all chatbot tasks ([eb78824](https://github.com/smarter-sh/smarter/commit/eb78824a2c5f55c208135eb2afecc90d9ca07235))
 - add pydantic models for parameters and testValues ([cc10324](https://github.com/smarter-sh/smarter/commit/cc103245df34486f148b0f19d210b8064a25e0dc))
 - add signals to ApiConnection ([480cc31](https://github.com/smarter-sh/smarter/commit/480cc31bf537821c74d4e8856a791578a77bc5a4))
 - add signals to get_current_weather() ([910313c](https://github.com/smarter-sh/smarter/commit/910313c3a7fa0a69d869682b54888ae06c30c18b))
-- add smarter.apps.api.receivers.api_request_completed ([779668d](https://github.com/smarter-sh/smarter/commit/779668db2f8b1a891d197a1ab80ec20ad2a44bff))
-- add smarter.apps.api.receivers.api_request_initiated ([1c25c89](https://github.com/smarter-sh/smarter/commit/1c25c89022bf3348fd79a16e20b0204e5fe63bfe))
+- add smarter.apps.backoffice.api.receivers.api_request_completed ([779668d](https://github.com/smarter-sh/smarter/commit/779668db2f8b1a891d197a1ab80ec20ad2a44bff))
+- add smarter.apps.backoffice.api.receivers.api_request_initiated ([1c25c89](https://github.com/smarter-sh/smarter/commit/1c25c89022bf3348fd79a16e20b0204e5fe63bfe))
 - build Pydantic models for urlparams and http request headers ([882034c](https://github.com/smarter-sh/smarter/commit/882034c680e86fed881b16baf33645a527b77e6f))
 - code connection models ([d45f428](https://github.com/smarter-sh/smarter/commit/d45f428d2e294f4a9239f594befc5b5b504ee891))
 - code Connection view and template ([84b1688](https://github.com/smarter-sh/smarter/commit/84b1688d75a8346942dd8a57f14b323ab0f6746b))

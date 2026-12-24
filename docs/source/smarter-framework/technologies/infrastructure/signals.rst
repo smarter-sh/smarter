@@ -1,12 +1,12 @@
 Signals and Receivers
 =====================
 
-.. automodule:: smarter.apps.infrastructure.signals
+.. automodule:: smarter.apps.core.infrastructure.signals
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.infrastructure.receivers
+.. automodule:: smarter.apps.core.infrastructure.receivers
     :members:
     :undoc-members:
     :show-inheritance:

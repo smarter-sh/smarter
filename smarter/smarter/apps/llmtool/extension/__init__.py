@@ -1,36 +1,12 @@
 """
-Smarter Extensions: installable Python packages that add LLM tools to the platform.
+The Extension api, at the import path that extensions published before the apps were grouped use.
 
-An Extension is code, where a Plugin (:mod:`smarter.apps.llmtool.plugin`) is configuration:
-a Plugin is a SAM resource that configures one of Smarter's predefined tool patterns
-(Sql, Api, Skill, Websearch, ...), while an Extension is a Python package, with its own
-tools, settings, documentation and assets, that a platform administrator
-installs at run time from the Django admin console or the extension registry.
-
-The modules of this package:
-
-- :mod:`.manifest`: the extension's ``pyproject.toml``.
-- :mod:`.archive`: the extension's zip archive.
-- :mod:`.protocol`: :class:`SmarterExtensionTool`, the base class of an extension's tools.
-- :mod:`.settings`: its settings, as its code sees them.
-- :mod:`.loader`: importing its code into the Extension worker's process.
-- :mod:`.inspection`: what its tools are, which the app asks the Extension worker.
-- :mod:`.installer`: :class:`ExtensionInstaller`, every administrator action.
-- :mod:`.toolkit`: :class:`ExtensionToolkit`, its tools in a prompt.
-- :mod:`.registry`: the extension registry, for discovery and updates.
-
-An extension's code imports what it needs from this package:
-
-.. code-block:: python
-
-    from smarter.apps.llmtool.extension import (
-        ExtensionContext,
-        ExtensionToolError,
-        SmarterExtensionTool,
-    )
+The classes are those of :mod:`smarter.apps.backoffice.llmtool.extension`, the same objects, so an
+extension that imports them from here works exactly as one that imports them from there. See
+:mod:`smarter.apps.llmtool`.
 """
 
-from .protocol import (
+from smarter.apps.backoffice.llmtool.extension import (
     ExtensionCaller,
     ExtensionContext,
     ExtensionToolError,

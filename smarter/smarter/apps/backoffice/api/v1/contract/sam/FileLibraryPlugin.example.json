@@ -1,0 +1,62 @@
+{
+  "apiVersion": "smarter.sh/v1",
+  "kind": "FileLibraryPlugin",
+  "metadata": {
+    "annotations": {
+      "smarter.sh/created_by": "smarter_file_library_plugin_broker",
+      "smarter.sh/plugin": "course_slides"
+    },
+    "description": "The slides and handouts of the course, by week.",
+    "name": "course_slides",
+    "pluginClass": "filelibrary",
+    "tags": [
+      "files",
+      "course"
+    ],
+    "version": "0.1.0"
+  },
+  "spec": {
+    "fileLibraryData": {
+      "cacheTtl": 3600,
+      "filters": {
+        "contentTypes": null,
+        "extensions": [
+          "pdf",
+          "pptx"
+        ]
+      },
+      "limit": 5,
+      "selection": "newest",
+      "source": {
+        "dropbox": null,
+        "googleDrive": null,
+        "oneDrive": null,
+        "platform": null,
+        "s3": {
+          "bucket": "example-course-files",
+          "cloudfront": null,
+          "prefix": "slides/",
+          "region": "us-east-1",
+          "roleArn": "arn:aws:iam::123456789012:role/smarter-file-library"
+        }
+      }
+    },
+    "prompt": {
+      "maxTokens": 2048,
+      "model": "gpt-6-luna",
+      "provider": "openai",
+      "systemRole": "You are a teaching assistant. When a student asks for course material, find it and link to it.",
+      "temperature": 1.0
+    },
+    "selector": {
+      "directive": "search_terms",
+      "searchTerms": [
+        "slides",
+        "handout",
+        "lecture",
+        "week"
+      ]
+    },
+    "sharing": null
+  }
+}

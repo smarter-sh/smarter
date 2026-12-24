@@ -5,11 +5,11 @@ Usage::
 
     python3 -I scripts/run_test_shards.py                          # as many shards as Docker has room for
     python3 -I scripts/run_test_shards.py --shards 4
-    python3 -I scripts/run_test_shards.py --labels smarter.apps.account.tests.test_activation   # one shard
+    python3 -I scripts/run_test_shards.py --labels smarter.apps.core.account.tests.test_activation   # one shard
     python3 -I scripts/run_test_shards.py --keep                   # leave the stacks running afterwards
 
 ``make docker-test`` runs it (``SHARDS=<n>`` to choose the number, ``LABELS=<dotted paths>`` for part of the suite). CI splits the suite the same way, eight shards on eight runners
-(``SMARTER_TEST_SHARD``, ``smarter.lib.unittest.runner``). Locally the shards can't share one stack: the tests
+(``SMARTER_TEST_SHARD``, ``smarter.tests.runner``). Locally the shards can't share one stack: the tests
 write real rows without rollback, sweep every test account in teardown, clear the shared Redis cache, and send
 requests and Celery tasks to the one dev server and its workers. So each shard gets its own Compose project,
 ``smarter-shard-<n>``, from ``docker-compose.shard.yml``: MariaDB, Redis, the api and the three workers (the tool
@@ -39,6 +39,7 @@ e.g. when Docker ran out of memory.
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -107,6 +108,10 @@ def project(shard: int) -> str:
     return f"{PROJECT_PREFIX}{shard}"
 
 
+VENDOR_ENVIRONMENT_VARIABLE = "SMARTER_TEST_VENDOR"
+"""The variable that runs the tests tagged vendor too; smarter.tests.runner reads it in each shard."""
+
+
 def container(shard: int, service: str) -> str:
     """The name that Compose gives a shard's service's container, e.g. smarter-shard-3-smarter-api-1."""
     return f"{project(shard)}-{service}-1"
@@ -121,7 +126,13 @@ def test_command(shard: int, shards: int, labels: list[str]) -> list[str]:
     """The command that runs a shard's tests in its api container."""
     test = f"cd {WORKDIR} && python manage.py test {' '.join(labels)} --noinput"
     environment = f"SMARTER_TEST_SHARD={shard}/{shards}"
-    return ["docker", "exec", "-e", environment, container(shard, "smarter-api"), "bash", "-c", test]
+    command = ["docker", "exec", "-e", environment]
+    # SMARTER_TEST_VENDOR=true, set in the shell that runs make docker-test, runs the tests tagged vendor too, which
+    # send real, billed requests to LLM providers (smarter.tests.runner). docker exec passes it to the shard's api.
+    if os.environ.get(VENDOR_ENVIRONMENT_VARIABLE):
+        command.extend(["-e", f"{VENDOR_ENVIRONMENT_VARIABLE}={os.environ[VENDOR_ENVIRONMENT_VARIABLE]}"])
+    command.extend([container(shard, "smarter-api"), "bash", "-c", test])
+    return command
 
 
 def parse_log(shard: int, text: str) -> ShardResult:

@@ -1,12 +1,12 @@
 Guardrails
 ==========
 
-.. automodule:: smarter.apps.proxy.guardrails
+.. automodule:: smarter.apps.backoffice.proxy.guardrails
 
 Screen
 ------
 
-.. automodule:: smarter.apps.proxy.guardrails.screen
+.. automodule:: smarter.apps.backoffice.proxy.guardrails.screen
     :members:
     :undoc-members:
     :show-inheritance:
@@ -14,7 +14,7 @@ Screen
 Formats
 -------
 
-.. automodule:: smarter.apps.proxy.guardrails.formats
+.. automodule:: smarter.apps.backoffice.proxy.guardrails.formats
     :members:
     :undoc-members:
     :show-inheritance:

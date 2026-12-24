@@ -168,7 +168,7 @@ project adheres to [Semantic Versioning](http://semver.org/).
 This is a major low-level refactoring of business logic for Account and WSGI request objects. Summarizing the nature of changes:
 
 - moved most db insert/update/delete operations to asynchronous background tasks.
-- refactor all account logic into [AccountMixin](./smarter/smarter/apps/account/mixins.py) to standardize business logic and to improve db caching
+- refactor all account logic into [AccountMixin](./smarter/smarter/apps/core/account/mixins.py) to standardize business logic and to improve db caching
 - refactor all WSGI request analysis into [SmarterRequestMixin](./smarter/smarter/lib/django/request.py) to standardize identification of chat and chatbot requests and to improve cache performance.
 
 ### Bug Fixes
@@ -513,7 +513,7 @@ This is a major low-level refactoring of business logic for Account and WSGI req
 
 ### Features
 
-- added a complete suite of unit tests for /smarter/apps/api/v1/cli
+- added a complete suite of unit tests for /smarter/apps/backoffice/api/v1/cli
 - added unit tests for smarter/lib/manifest/broker/
 
 ## [0.3.7](https://github.com/smarter-sh/smarter/compare/v0.3.6...v0.3.7) (2024-06-01)

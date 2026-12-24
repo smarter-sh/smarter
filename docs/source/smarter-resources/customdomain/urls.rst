@@ -1,7 +1,7 @@
 URLs
 ====
 
-.. automodule:: smarter.apps.customdomain.urls
+.. automodule:: smarter.apps.core.customdomain.urls
     :members:
     :undoc-members:
     :show-inheritance:

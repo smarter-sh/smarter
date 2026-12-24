@@ -1,7 +1,7 @@
 Journal Enumerations
 ======================
 
-.. automodule:: smarter.lib.journal.enum
+.. automodule:: smarter.apps.core.journal.enum
    :members:
    :undoc-members:
    :show-inheritance:

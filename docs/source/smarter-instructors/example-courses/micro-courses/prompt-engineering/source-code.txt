@@ -35,11 +35,11 @@ Prompts and Settings
        ``defaultSystemRole``, ``defaultTemperature``, ``defaultMaxTokens`` and the ``app...``
        settings, each with a description. A misspelled key is rejected, with an error that says
        why.
-     - `llmclient/manifest/models/llmclient/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/manifest/models/llmclient/spec.py>`__
+     - `llmclient/manifest/models/llmclient/spec/__init__.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/manifest/models/llmclient/spec/__init__.py>`__
    * - Branding
      - ``spec.config.styles``: logo, background, avatars, fonts and colors for each part of the
        chat, validated as plain CSS. :doc:`/smarter-resources/llmclient/styles`.
-     - `llmclient/manifest/models/llmclient/styles.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/manifest/models/llmclient/styles.py>`__
+     - `llmclient/manifest/models/llmclient/spec/config/styles.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/manifest/models/llmclient/spec/config/styles.py>`__
 
 Knowledge and Tools
 ~~~~~~~~~~~~~~~~~~~
@@ -56,9 +56,9 @@ Knowledge and Tools
        one of its ``searchTerms`` exactly, with a typo, or as a synonym, or because its selector
        directive is ``ALWAYS``. Only then does the model decide, from the plugin's description,
        whether to call it. :doc:`/smarter-resources/llmtool/nlp`.
-     - `llmtool/plugin/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/base.py>`__
+     - `llmtool/plugin/base/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__
        (``selected()``),
-       `llmtool/nlp.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/nlp.py>`__
+       `llmtool/nlp.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/nlp.py>`__
    * - Static knowledge
      - A Static Plugin returns fixed facts, here about a fictional Willy Wonka product, so the
        model quotes them instead of making them up.
@@ -101,12 +101,12 @@ Safety, Cost and Evidence
    * - Tokens and cost
      - Every request is recorded as a charge, with its tokens, provider and model, and priced
        per model. :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`.
-     - `account/models/charge.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/charge.py>`__,
-       `account/models/llm_prices.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/llm_prices.py>`__
+     - `account/models/charge.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/charge.py>`__,
+       `account/models/llm_prices.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/llm_prices.py>`__
    * - A record of every prompt
      - Each prompt, answer and tool call is kept, so an assignment can ask for the conversation
        that produced a result. :doc:`/smarter-platform/system-administration/costs-and-auditing/smarter-journal`.
-     - `prompt/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/prompt/models>`__
+     - `prompt/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/models>`__
    * - A per-student allowance
      - A Budget that caps what each student can spend in a month.
        :doc:`/smarter-resources/smarter-budget`.

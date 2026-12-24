@@ -1,8 +1,8 @@
 aggregate_charges
 ====================
 
-``manage.py aggregate_charges`` adds the open :class:`~smarter.apps.account.models.Charge` rows into
-:class:`~smarter.apps.account.models.AggregatedCharges`, one row per resource, charge type and hour, as
+``manage.py aggregate_charges`` adds the open :class:`~smarter.apps.core.account.models.Charge` rows into
+:class:`~smarter.apps.core.account.models.AggregatedCharges`, one row per resource, charge type and hour, as
 Celery Beat's hourly ``aggregate_records`` task does. Budgets read the aggregates, so a charge is counted once, in its
 aggregate, after that.
 
@@ -17,7 +17,7 @@ What happens to a charge once it is aggregated depends on whether its request wa
   then deletes both.
 - **Any other charge** is deleted once it is aggregated.
 
-.. automodule:: smarter.apps.account.management.commands.aggregate_charges
+.. automodule:: smarter.apps.core.account.management.commands.aggregate_charges
     :members:
     :undoc-members:
     :show-inheritance:

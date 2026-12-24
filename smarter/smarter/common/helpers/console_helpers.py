@@ -11,7 +11,6 @@ as :mod:`smarter.common.conf.settings`, can use it. :mod:`smarter.lib.logging` r
 from typing import Union
 
 from smarter.lib import json
-from smarter.lib.json import SmarterJSONEncoder
 from smarter.lib.typing import SmarterDictType
 
 
@@ -51,7 +50,7 @@ class SmarterFormattedText:
         :param json_obj: The dict or list to serialize.
         :returns: The JSON, between :attr:`REGULAR_GREEN` and :attr:`RESET`.
         """
-        return cls.text(json.dumps(json_obj, cls=SmarterJSONEncoder), cls.REGULAR_GREEN)
+        return cls.text(json.dumps(json_obj, cls=json.SmarterJSONEncoder), cls.REGULAR_GREEN)
 
     @classmethod
     def banner(cls, title: str, *lines: str, color_code: str = DEFAULT) -> str:

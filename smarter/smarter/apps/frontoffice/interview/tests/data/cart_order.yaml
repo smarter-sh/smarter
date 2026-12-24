@@ -1,0 +1,22 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: pizza_cart_order
+  description: Takes a pizza order from the menu of a Catalog.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: order
+  order:
+    catalog: test_catalog
+  submit:
+    tool: place_order
+  steps:
+    - name: cart
+      type: cart
+      prompt: What would you like to order?
+      instructions: Suggest a cola with every pizza.
+    - name: address
+      type: field
+      prompt: Where should we deliver it?

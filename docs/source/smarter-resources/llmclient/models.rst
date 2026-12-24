@@ -7,6 +7,7 @@ Models
 
    models/llmclient-helper
    models/llmclient
+   models/llmclient-agent
    models/llmclient-api-key
    models/llmclient-extensions
    models/llmclient-guardrails

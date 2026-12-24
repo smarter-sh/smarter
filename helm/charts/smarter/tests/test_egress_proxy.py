@@ -32,14 +32,20 @@ from chart_render import (
 
 VALUES_PATH = CHART_PATH / "values.yaml"
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
-PROVIDER_CONST_PATH = CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "provider" / "const.py"
+PROVIDER_CONST_PATH = (
+    CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "backoffice" / "provider" / "const.py"
+)
 STATUS_FEEDS_PATH = (
-    CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "mcpserver" / "services" / "status" / "feeds.py"
+    CHART_PATH.parent.parent.parent
+    / "smarter"
+    / "smarter"
+    / "apps"
+    / "backoffice"
+    / "mcpserver"
+    / "services"
+    / "status"
+    / "feeds.py"
 )
-LLM_PRICES_PATH = (
-    CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "account" / "data" / "llm_prices.yaml"
-)
-
 PROXY_NAME = f"{APP_NAME}-egress-proxy"
 PROXY_URL = f"http://{PROXY_NAME}.{NAMESPACE}.svc.cluster.local:4750"
 
@@ -96,6 +102,27 @@ def builtin_provider_hosts() -> list[str]:
     raise AssertionError(f"BUILTIN_PROVIDER_HOSTS is not in {PROVIDER_CONST_PATH}")
 
 
+def https_hosts(value: ast.expr) -> list[str]:
+    """
+    Return the hosts of every https url among the string constants of an expression, sorted, without repeats.
+
+    :param value: The expression, e.g. the value of a module's assignment.
+    :returns: The hosts.
+    """
+    hosts = set()
+    for constant in ast.walk(value):
+        if not isinstance(constant, ast.Constant):
+            continue
+        if not isinstance(constant.value, str):
+            continue
+        if not constant.value.startswith("https://"):
+            continue
+        host = urlparse(constant.value).hostname
+        if host:
+            hosts.add(host)
+    return sorted(hosts)
+
+
 def status_page_hosts() -> list[str]:
     """Return the hosts of STATUS_PAGES, read from the MCP server's status feeds module without importing it."""
     tree = ast.parse(STATUS_FEEDS_PATH.read_text(encoding="utf-8"))
@@ -108,31 +135,8 @@ def status_page_hosts() -> list[str]:
             continue
         if node.value is None:
             break
-        hosts = set()
-        for constant in ast.walk(node.value):
-            if not isinstance(constant, ast.Constant):
-                continue
-            if not isinstance(constant.value, str):
-                continue
-            if not constant.value.startswith("https://"):
-                continue
-            host = urlparse(constant.value).hostname
-            if host:
-                hosts.add(host)
-        return sorted(hosts)
+        return https_hosts(node.value)
     raise AssertionError(f"STATUS_PAGES is not in {STATUS_FEEDS_PATH}")
-
-
-def llm_price_source_hosts() -> list[str]:
-    """Return the hosts of the price catalog's source pages, read from llm_prices.yaml without importing Django."""
-    text = LLM_PRICES_PATH.read_text(encoding="utf-8")
-    urls = re.findall(r"^\s+source:\s*(https://\S+)", text, re.MULTILINE)
-    hosts = set()
-    for url in urls:
-        host = urlparse(url).hostname
-        if host:
-            hosts.add(host)
-    return sorted(hosts)
 
 
 class TestEgressProxyDisabled(unittest.TestCase):
@@ -243,7 +247,7 @@ class TestEgressProxy(unittest.TestCase):
         Every built-in Provider's host, which the app calls itself, is allowed.
 
         A custom Provider's host is called through the tool worker (ADR-038, decision 1), so the app's list holds only
-        smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS. The test reads that constant from its source: these tests
+        smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_HOSTS. The test reads that constant from its source: these tests
         run without Django.
         """
         acl = config_file(self.configmap, "acl.yaml")
@@ -255,26 +259,11 @@ class TestEgressProxy(unittest.TestCase):
         """
         Every AI provider's status page that the MCP server's platform_status tool reads is allowed (#1253).
 
-        They are smarter.apps.mcpserver.services.status.feeds.STATUS_PAGES, which the test reads from its source:
+        They are smarter.apps.backoffice.mcpserver.services.status.feeds.STATUS_PAGES, which the test reads from its source:
         these tests run without Django.
         """
         acl = config_file(self.configmap, "acl.yaml")
         hosts = status_page_hosts()
-        self.assertNotEqual(hosts, [])
-        for host in hosts:
-            with self.subTest(host=host):
-                self.assertIn(f'- "{host}"', acl)
-
-    def test_lists_the_price_checkers_pages(self):
-        """
-        Every pricing page that the LLM Price Checker reads is allowed (#1284).
-
-        They are the source pages of smarter/smarter/apps/account/data/llm_prices.yaml, which the
-        weekly check_llm_prices task fetches. The test reads them from the file: these tests run
-        without Django.
-        """
-        acl = config_file(self.configmap, "acl.yaml")
-        hosts = llm_price_source_hosts()
         self.assertNotEqual(hosts, [])
         for host in hosts:
             with self.subTest(host=host):

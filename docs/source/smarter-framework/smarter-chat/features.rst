@@ -26,9 +26,40 @@ page restores the conversation. Each chat session has a 64-character key, which 
 cookie for the page's path, so that each LLMClient's page keeps its own session. The **new chat**
 button, a blank page, discards the key and starts a new session.
 
-If the LLMClient allows file attachments (``appFileAttachment`` in its manifest), the message box
-has an attach button, which sends the text of a ``.py``, ``.txt``, ``.md``, ``.json``, ``.yaml``,
-``.yml`` or ``.csv`` file as a message.
+The message box has an attach button, which sends the text of a ``.py``, ``.txt``, ``.md``, ``.json``,
+``.yaml``, ``.yml`` or ``.csv`` file as a message. An LLMClient turns it off with ``appFileAttachment: false``
+in its manifest.
+
+When the LLMClient listens (``media.transcription`` in its manifest), a microphone sits beside the message box.
+The person presses it, speaks for up to two minutes, and presses it again, and the chat writes down what they said in
+the box, where they correct it before they send it. The browser asks for the microphone the first time. See
+:ref:`Images, Speech and the Microphone <llmclient-media>`.
+
+
+Likes and Dislikes
+------------------
+
+If the LLMClient takes feedback (``spec.config.feedback`` in its manifest), each of the LLM's answers can be liked or
+disliked: with the buttons beneath it, or by dragging it to the right or to the left with a finger. A third button, *No
+opinion either way*, between the two, says that the answer was neither good nor bad. The pressed button shows the vote,
+and pressing it again withdraws it. Votes are saved at once, and restored with the conversation.
+The welcome message and the example prompts, which the LLM didn't write, take no votes.
+
+
+Questions With Options
+----------------------
+
+The LLM can ask a question that has options to pick from, when it decides that one helps:
+
+- **A pair** is two things to compare, side by side, or one above the other where the chat is narrow, as on a phone.
+  Liking one, or dragging it to the right, picks it. Disliking one, or dragging it to the left, picks the other.
+  *Both* and *Neither* are answers too, and so is *No opinion*, except in an Interview. The LLM offers pairs if the
+  LLMClient takes likes and dislikes.
+- **A multiple choice question** lists up to ten options. The chat says how many to pick, and the question may have an
+  *Other* option, with room for an answer in the person's own words.
+
+The answer appears in the conversation as the person's next message, and the question stays above it with their choice
+marked. Typing a message instead skips the question. Questions and answers are restored with the conversation.
 
 
 Prompt Progress
@@ -279,7 +310,7 @@ deployment:
        pretty-printed JSON, such as a prompt's request and response, are collapsed to their first
        line and their length: each block's **+** button expands it, and **Expand JSON** expands or
        collapses all of them. Copying the lines copies the JSON in full. The tab is right of Budgets. Present only
-       when log viewing in the browser is enabled (``SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE``), and
+       when log viewing in the browser is enabled (``SMARTER_APP_CONSOLE_SERVER_LOGS_ENABLE``), and
        then selected when the Console opens. A new chat clears it.
    * - Tool Calls
      - The chat session's tool calls, each collapsed to its function's name: click one to see its

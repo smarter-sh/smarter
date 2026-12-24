@@ -64,7 +64,7 @@ The Content Security Policy that Django's ``ContentSecurityPolicyMiddleware`` se
 Browsers block nothing. They report what the policy would block to ``report-uri``, which logs each distinct
 violation once an hour at WARNING (:mod:`smarter.lib.django.csp`). Inline scripts
 in the Django templates carry ``nonce="{{ csp_nonce }}"``, and the console's page gets the same nonce
-(:func:`smarter.apps.dashboard.views.console_app.with_csp_nonce`). Styles keep ``'unsafe-inline'``: React
+(:func:`smarter.apps.core.platform.console.app.with_csp_nonce`). Styles keep ``'unsafe-inline'``: React
 and the Bootstrap theme set inline ``style`` attributes. A view that sets its own
 ``Content-Security-Policy`` header, such as the doodle artwork view, keeps it. Once the reports are clean,
 the same dictionary moves to ``SECURE_CSP``, which enforces it.

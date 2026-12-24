@@ -1,7 +1,7 @@
 Markdown Helpers
 ================
 
-.. automodule:: smarter.apps.mcpserver.protocol.tools.markdown
+.. automodule:: smarter.apps.backoffice.mcpserver.protocol.tools.markdown
     :members:
     :undoc-members:
     :show-inheritance:

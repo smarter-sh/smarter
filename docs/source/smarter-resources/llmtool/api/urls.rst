@@ -1,7 +1,7 @@
 URLS
 ======
 
-.. automodule:: smarter.apps.llmtool.api.v1.urls
+.. automodule:: smarter.apps.backoffice.llmtool.api.v1.urls
     :members:
     :undoc-members:
     :show-inheritance:

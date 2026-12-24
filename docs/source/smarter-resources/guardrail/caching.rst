@@ -1,7 +1,7 @@
 Caching
-=======
+========
 
-.. automodule:: smarter.apps.guardrail.caching
+.. automodule:: smarter.apps.backoffice.guardrail.caching
     :members:
     :undoc-members:
     :show-inheritance:

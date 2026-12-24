@@ -73,7 +73,7 @@ The Twelve Factors
        Compose and under Kubernetes. Tests replace the cloud with an in-memory provider: a
        deliberate break in parity, worth discussing.
      - `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__,
-       `infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/memory.py>`__
+       `infrastructure/providers/memory.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
    * - XI. Logs
      - Logs go to standard output as a stream. Verbose logging is switched on per subsystem with
        feature flags, not by editing code. :doc:`ADR 011 </adr/011-logging>`.
@@ -83,7 +83,7 @@ The Twelve Factors
    * - XII. Admin processes
      - Setup and maintenance run as ``manage.py`` commands in the same image, locally or as a
        Kubernetes Job. :doc:`ADR 010 </adr/010-management-commands>`.
-     - `initialize_platform.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/management/commands/initialize_platform.py>`__,
+     - `initialize_platform.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/platform_admin/management/commands/initialize_platform.py>`__,
        `job-init.yaml <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/templates/job-init.yaml>`__
 
 Beyond the Twelve Factors
@@ -104,8 +104,8 @@ Beyond the Twelve Factors
        :doc:`/smarter-platform/installation/production-deployment`.
      - `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__,
        `values.schema.json <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/values.schema.json>`__,
-       `llmclient/k8s/ingress.yaml.tpl <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/k8s/ingress.yaml.tpl>`__,
-       `llmclient/tasks/deploy_default_api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/tasks/deploy_default_api.py>`__
+       `llmclient/k8s/ingress.yaml.tpl <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/k8s/ingress.yaml.tpl>`__,
+       `llmclient/tasks/deploy_default_api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/tasks/deploy_default_api.py>`__
    * - Horizontal scalability
      - Stateless web pods behind Horizontal Pod Autoscalers, shared state in Redis and MariaDB, and
        slow work moved to Celery workers that scale on their own.
@@ -120,11 +120,11 @@ Beyond the Twelve Factors
        ``smarter-infrastructure`` allow, and plugin HTTP calls refuse private addresses. The
        model's output is untrusted too: guardrails check both the prompt and the reply.
        :doc:`ADR 016 </adr/016-security>`, :doc:`/smarter-resources/smarter-guardrail`.
-     - `lib/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/token_authentication.py>`__,
-       `secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/models.py>`__,
+     - `apps/core/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication.py>`__,
+       `secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__,
        `lib/django/middleware/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/middleware>`__,
-       `llmtool/plugin/safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/safe_http.py>`__,
-       `guardrail/services/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/guardrail/services/pipeline.py>`__
+       `llmtool/plugin/safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__,
+       `guardrail/services/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/pipeline.py>`__
    * - Extensibility
      - New resource kinds register a broker. New plugin types subclass ``PluginBase``. New tools
        ship as Extensions, Python packages that a superuser installs at run time, without a
@@ -133,37 +133,37 @@ Beyond the Twelve Factors
        are added with a Provider manifest, not code. New clouds implement the ``CloudProvider``
        interface. :doc:`ADR 024 </adr/024-broker-model>`,
        :doc:`/smarter-framework/extensibility`, :doc:`/smarter-platform/system-administration/llm-providers-and-extensions/adding-an-llm-provider`.
-     - `api/v1/cli/brokers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/cli/brokers.py>`__,
-       `llmtool/plugin/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/base.py>`__,
-       `llmtool/extension/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__,
-       `infrastructure/providers/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/providers/base.py>`__
+     - `api/v1/cli/brokers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/api/v1/cli/brokers.py>`__,
+       `llmtool/plugin/base/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__,
+       `llmtool/extension/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__,
+       `infrastructure/providers/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/base.py>`__
    * - Ports and adapters
      - All DNS, certificate, Kubernetes and email work goes through one facade, and the
        provider behind it is chosen by configuration. The application never calls the AWS SDK
        directly.
-     - `infrastructure/services/__init__.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/infrastructure/services/__init__.py>`__,
-       `infrastructure/providers/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/infrastructure/providers>`__
+     - `infrastructure/services/__init__.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/services/__init__.py>`__,
+       `infrastructure/providers/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/infrastructure/providers>`__
    * - Data models and contracts
      - Two kinds of model with two jobs: Django models for what is stored, and Pydantic models for
        what crosses a boundary (manifests, settings, API contracts). An abstract base adds
        ownership and permission-aware querysets to every resource.
        :doc:`ADR 017 </adr/017-database>`, :doc:`ADR 031 </adr/031-pydantic-over-json>`.
-     - `account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/metadata_with_ownership.py>`__,
+     - `account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__,
        `lib/manifest/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/manifest>`__,
-       `llmtool/manifest/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/manifest/models>`__
+       `llmtool/manifest/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/manifest/models>`__
    * - Multi-tenancy
      - Every resource belongs to an account and a user, and every query is scoped by them.
        :doc:`/smarter-platform/system-administration/accounts-and-access/account-management`.
-     - `account/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/account/models>`__
+     - `account/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models>`__
    * - Auditability
      - Every command sent through the API or CLI (apply, describe, delete, deploy and the rest) is
        written to a journal with its request, response and user.
        :doc:`/smarter-platform/system-administration/costs-and-auditing/smarter-journal`.
-     - `lib/journal/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/journal/models.py>`__
+     - `apps/core/journal/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/journal/models.py>`__
    * - API first
      - The CLI and the web console are clients of the same versioned REST API.
        :doc:`ADR 006 </adr/006-rest-api>`, :doc:`ADR 023 </adr/023-api-versioning>`.
-     - `api/v1/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/api/v1>`__
+     - `api/v1/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/api/v1>`__
    * - Feature flags
      - Behavior and diagnostics are switched at run time with Django Waffle, without a
        deployment. :doc:`ADR 022 </adr/022-feature-flags>`.
@@ -188,16 +188,16 @@ Classic Patterns
        :doc:`ADR 019 </adr/019-react>` still limits React to the Workbench; the packages show how
        far the code has moved since.
      - `react/packages/smarter-secret-list/src/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-secret-list/src>`__,
-       `secret/views/listview/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/secret/views/listview>`__
+       `secret/views/listview/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/secret/views/listview>`__
    * - Model-View-Template
      - Django's own version of MVC, which its FAQ calls MTV. The Django *view* does the
        controller's job, the *template* does the view's job, and the URLconf with the framework's
        request handling is the remaining controller. One resource family shows all three: the
        ``Secret`` model, the URL patterns that route to its views, and the templates they render.
        :doc:`ADR 001 </adr/001-django>`, :doc:`ADR 025 </adr/025-templates>`.
-     - `secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/models.py>`__,
-       `secret/urls.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/urls.py>`__,
-       `secret/views/detailview.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/views/detailview.py>`__,
+     - `secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__,
+       `secret/urls.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/urls.py>`__,
+       `secret/views/detailview.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/views/detailview.py>`__,
        `templates/react/secret-list.html <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/templates/react/secret-list.html>`__
        (release v0.42.10: the single-page console renders the list now, :doc:`ADR 035 </adr/035-single-page-app>`)
    * - LAMP
@@ -211,4 +211,4 @@ Classic Patterns
        `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__,
        `settings/base/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/settings/base>`__
        (``DATABASES``),
-       `llmclient/k8s/ingress.yaml.tpl <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/k8s/ingress.yaml.tpl>`__
+       `llmclient/k8s/ingress.yaml.tpl <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/k8s/ingress.yaml.tpl>`__

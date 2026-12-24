@@ -1,7 +1,7 @@
 Django Admin
 ============
 
-.. automodule:: smarter.apps.guardrail.admin
+.. automodule:: smarter.apps.backoffice.guardrail.admin
     :members:
     :undoc-members:
     :show-inheritance:

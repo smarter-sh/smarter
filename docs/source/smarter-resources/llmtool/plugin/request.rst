@@ -1,7 +1,7 @@
 Request Lifecycle Signals
 =========================
 
-.. automodule:: smarter.apps.llmtool.plugin.request
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.request
     :members:
     :undoc-members:
     :show-inheritance:
