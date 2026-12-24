@@ -15,6 +15,11 @@ exhaust its resources. This module provides a single, hardened request function 
   private, link-local (e.g. cloud instance metadata at 169.254.169.254), shared and
   reserved addresses. With ``permit_local_loopback``, loopback hosts are permitted in the
   local environment only (:func:`validate_destination_url`).
+- **Connected to the checked address.** The request connects to the address that was checked, with
+  the host's name in its ``Host`` header and its TLS handshake, and the host is not resolved again,
+  so a DNS answer that changes after the check (DNS rebinding) can't send it elsewhere
+  (:func:`send_request`). A request that the environment sends through a proxy, e.g. the platform's
+  egress proxy, is sent by name: the proxy refuses private addresses itself.
 - **Standard port only.** Only the default https port, 443, is permitted, unless
   ``require_https=False``.
 - **No credentials** in URLs.
@@ -24,12 +29,6 @@ exhaust its resources. This module provides a single, hardened request function 
   and ``Cookie``.
 - **Bounded responses.** Responses are streamed, and abandoned once they exceed a size limit.
 - **Timeouts** on every request.
-
-.. warning::
-
-    Host names are resolved and validated immediately before each request, which leaves a
-    small window for DNS rebinding. Deployments that require stronger guarantees should
-    also route plugin traffic through an egress proxy that enforces the same policy.
 
 .. note::
 
@@ -46,6 +45,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from pydantic import JsonValue
+from requests.adapters import HTTPAdapter
 
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
@@ -204,26 +204,33 @@ def permitted_host_and_port(url: str, *, require_https: bool = True) -> tuple[st
     return hostname, HTTP_PORT
 
 
-def require_public_addresses(hostname: str, port: int) -> None:
+def require_public_addresses(hostname: str, port: int) -> list[str]:
     """
     Resolve a host, and check that every address it resolves to is public.
 
     :param hostname: The host name.
     :param port: The port that will be connected to.
+    :returns: The addresses, every one of them public, in the resolver's order, e.g. ``["93.184.215.14"]``.
     :raises SafeHttpError: If the host can't be resolved, or any of its addresses is not public.
     """
     try:
-        addresses = socket.getaddrinfo(hostname, port, proto=socket.IPPROTO_TCP)
+        records = socket.getaddrinfo(hostname, port, proto=socket.IPPROTO_TCP)
     except (socket.gaierror, UnicodeError) as e:
         raise SafeHttpError(f"host could not be resolved: {hostname}") from e
-    if not addresses:
+    if not records:
         raise SafeHttpError(f"host could not be resolved: {hostname}")
-    for address in addresses:
-        # for IPv4 and IPv6 the sockaddr starts with the address as a str; typeshed also allows an int.
-        host = str(address[4][0])
-        ip = ipaddress.ip_address(host.split("%", 1)[0])
+    addresses: list[str] = []
+    for record in records:
+        # each record is (family, type, proto, canonname, sockaddr). For IPv4 and IPv6 the sockaddr starts
+        # with the address as a str; typeshed also allows an int.
+        host = str(record[4][0])
+        # an IPv6 address may end with its zone, e.g. fe80::1%eth0: the zone is not part of the address.
+        address = host.split("%", 1)[0]
+        ip = ipaddress.ip_address(address)
         if not ip.is_global:
             raise SafeHttpError(f"host must have a public address: {hostname}")
+        addresses.append(address)
+    return addresses
 
 
 def validate_destination_url(url: str, *, require_https: bool = True) -> None:
@@ -278,20 +285,29 @@ def same_origin(first_url: str, second_url: str) -> bool:
     return same_scheme and same_host and same_port
 
 
-def validate_request_url(url: str, *, require_https: bool, permit_local_loopback: bool) -> None:
+def validate_request_url(url: str, *, require_https: bool, permit_local_loopback: bool) -> Optional[str]:
     """
-    Validate a URL that :func:`fetch` is about to request, the first or a redirect's.
+    Validate a URL that :func:`fetch` is about to request, the first or a redirect's, and return the address to connect to.
+
+    The request connects to this address, and to no other: see :func:`send_request`. Its host is
+    not resolved again, so a host whose DNS answer changes between the check and the connection
+    (DNS rebinding) can't send the request to an address that wasn't checked.
 
     :param url: The URL.
     :param require_https: Passed to :func:`validate_public_url`.
-    :param permit_local_loopback: True checks it with :func:`validate_destination_url`, which
-        permits loopback hosts in the local environment.
+    :param permit_local_loopback: True permits loopback hosts in the local environment, as
+        :func:`validate_destination_url` does.
+    :returns: The first of the public addresses that the host resolves to, or None for a loopback
+        host in the local environment, which is requested by its name.
     :raises SafeHttpError: If the URL is not permitted.
     """
     if permit_local_loopback:
-        validate_destination_url(url, require_https=require_https)
-        return
-    validate_public_url(url, require_https=require_https)
+        is_local = smarter_settings.environment == SmarterEnvironments.LOCAL
+        if is_local and is_loopback_url(url):
+            return None
+    hostname, port = permitted_host_and_port(url, require_https=require_https)
+    addresses = require_public_addresses(hostname, port)
+    return addresses[0]
 
 
 def redirect_headers(headers: dict[str, str], from_url: str, to_url: str) -> dict[str, str]:
@@ -316,10 +332,157 @@ def redirect_headers(headers: dict[str, str], from_url: str, to_url: str) -> dic
     return kept_headers
 
 
+NO_PROXIES: dict[str, Optional[str]] = {"http": None, "https": None, "all": None}
+"""
+The ``proxies`` of a request that connects to its address directly, whatever the environment's proxy variables say.
+
+requests adds the proxies of the environment (``HTTPS_PROXY``, ``HTTP_PROXY``, ``ALL_PROXY``) only to the schemes
+that a request's own ``proxies`` don't name, so naming each scheme with None turns them off.
+"""
+
+
+class PinnedHostAdapter(HTTPAdapter):
+    """
+    A transport adapter for a request whose url names an IP address, sent on behalf of a host name.
+
+    :func:`send_request` replaces a url's host with the address that it checked, so that the connection
+    can only go there. For https, this adapter gives the TLS connection the host's name, as its server
+    name (SNI) and as the name that the server's certificate must match, so that the certificate is
+    verified for the host, exactly as it is for a request to the host by its name.
+    """
+
+    def __init__(self, hostname: str):
+        """:param hostname: The host's name, from the url that the caller requested, e.g. ``example.com``."""
+        self.hostname = hostname
+        super().__init__()
+
+    def build_connection_pool_key_attributes(self, request, verify, cert=None):
+        """
+        Add the host's name to the parameters of the connection pool that sends an https request.
+
+        :param request: The request.
+        :param verify: Whether to verify the server's certificate, or the path of the certificate authorities.
+        :param cert: The client's certificate, if any.
+        :returns: requests' own parameters, with ``server_hostname`` and ``assert_hostname`` for https.
+        """
+        host_params, pool_kwargs = super().build_connection_pool_key_attributes(request, verify, cert)
+        if host_params["scheme"] == "https":
+            # urllib3's connection pools take server_hostname and assert_hostname, but requests' type stubs
+            # list only the keys that requests sets itself, so the type checkers are told to allow these two.
+            pool_kwargs["server_hostname"] = self.hostname  # type: ignore[typeddict-unknown-key]  # pyright: ignore
+            pool_kwargs["assert_hostname"] = self.hostname  # type: ignore[typeddict-unknown-key]  # pyright: ignore
+        return host_params, pool_kwargs
+
+
+def uses_proxy(url: str) -> bool:
+    """
+    Return whether the environment sends a request for a url through a proxy, e.g. the platform's egress proxy.
+
+    :param url: The url, with its host's name.
+    :returns: True if ``HTTPS_PROXY``, ``HTTP_PROXY`` or ``ALL_PROXY`` applies to it, and ``NO_PROXY`` doesn't exempt it.
+    """
+    scheme = urlparse(url).scheme
+    proxies = requests.utils.get_environ_proxies(url)
+    if proxies.get(scheme):
+        return True
+    if proxies.get("all"):
+        return True
+    return False
+
+
+def pinned_url(url: str, address: str) -> str:
+    """
+    Return a url with its host replaced by an IP address, keeping its scheme, port, path and query.
+
+    :param url: The url, e.g. ``https://example.com:8443/a?b=1``.
+    :param address: The address, e.g. ``93.184.215.14`` or ``2606:2800:21f:cb07:6820:80da:af6b:8b2c``.
+    :returns: e.g. ``https://93.184.215.14:8443/a?b=1``. An IPv6 address is written in brackets, as urls require.
+    """
+    parsed = urlparse(url)
+    if ":" in address:
+        host = f"[{address}]"
+    else:
+        host = address
+    if parsed.port is not None:
+        host = f"{host}:{parsed.port}"
+    retval = parsed._replace(netloc=host).geturl()
+    return retval
+
+
+# pylint: disable=too-many-arguments
+def send_request(
+    method: str,
+    url: str,
+    *,
+    address: Optional[str],
+    headers: dict[str, str],
+    params: Optional[SmarterDictType],
+    json: Optional[JsonValue],
+    data: Optional[bytes],
+    timeout: float,
+    allow_redirects: bool,
+    stream: bool,
+) -> requests.Response:
+    """
+    Send one HTTP request, connecting to an address that was checked, and to no other.
+
+    With an address, the request goes to the address, with the url's host in its ``Host`` header and, for
+    https, as the TLS server name and the name that the certificate must match (:class:`PinnedHostAdapter`).
+    The host is not resolved again, so DNS rebinding can't move the connection to another address.
+
+    Without an address (a loopback host in the local environment), or when the environment sends the url
+    through a proxy, the request is sent by the url's host name. The platform's egress proxy refuses
+    private, link-local and metadata addresses itself.
+
+    The keyword arguments are those of ``requests.request``. Tests replace this function to serve fake responses.
+
+    :param method: The HTTP method.
+    :param url: The url, with its host's name.
+    :param address: The address to connect to, from :func:`validate_request_url`, or None.
+    :param headers: The request headers.
+    :param params: URL query string parameters.
+    :param json: A JSON request body.
+    :param data: A request body of raw bytes.
+    :param timeout: Seconds to wait.
+    :param allow_redirects: Whether requests follows redirects. :func:`fetch` passes False.
+    :param stream: Whether the body is read as it is iterated.
+    :returns: The response.
+    :raises requests.exceptions.RequestException: If the request fails.
+    """
+    request_url = url
+    request_headers = dict(headers)
+    proxies: Optional[dict[str, Optional[str]]] = None
+    with requests.Session() as session:
+        if address is not None and not uses_proxy(url):
+            parsed = urlparse(url)
+            hostname = parsed.hostname or ""
+            request_url = pinned_url(url, address)
+            # the url's host and port, as the server expects them, e.g. example.com or example.com:8443.
+            request_headers["Host"] = parsed.netloc
+            session.mount(f"{parsed.scheme}://", PinnedHostAdapter(hostname))
+            proxies = NO_PROXIES
+        response = session.request(
+            method,
+            request_url,
+            headers=request_headers,
+            params=params,
+            json=json,
+            data=data,
+            timeout=timeout,
+            allow_redirects=allow_redirects,
+            stream=stream,
+            # requests reads a scheme's None as "no proxy" (see NO_PROXIES), but its type stubs allow only
+            # strings, so the type checkers are told to allow the None values.
+            proxies=proxies,  # type: ignore[arg-type]  # pyright: ignore
+        )
+    return response
+
+
 # pylint: disable=too-many-arguments
 def _get_response(
     method: str,
     url: str,
+    address: Optional[str],
     request_headers: dict[str, str],
     params: Optional[SmarterDictType],
     json_body: Optional[JsonValue],
@@ -333,6 +496,7 @@ def _get_response(
 
     :param method: The HTTP method.
     :param url: The URL, which :func:`fetch` has validated.
+    :param address: The address that :func:`validate_request_url` checked, which the request connects to.
     :param request_headers: The request headers.
     :param params: URL query string parameters.
     :param json_body: A JSON request body.
@@ -346,9 +510,10 @@ def _get_response(
         accepted, or the response is too large.
     """
     try:
-        response = requests.request(
+        response = send_request(
             method,
             url,
+            address=address,
             headers=request_headers,
             params=params,
             json=json_body,
@@ -453,10 +618,11 @@ def fetch(
 
     redirects: list[str] = []
     for _ in range(max_redirects + 1):
-        # validated before every request, including each redirect, since a host's addresses can change.
-        validate_request_url(url, require_https=require_https, permit_local_loopback=permit_local_loopback)
+        # validated before every request, including each redirect, since a host's addresses can change. The
+        # request connects to the address that was checked, without resolving the host again.
+        address = validate_request_url(url, require_https=require_https, permit_local_loopback=permit_local_loopback)
         status_code, response_headers, response_content = _get_response(
-            method, url, request_headers, params, json_body, content, timeout, max_bytes, accept_status
+            method, url, address, request_headers, params, json_body, content, timeout, max_bytes, accept_status
         )
         location = response_headers.get("location")
         if status_code in REDIRECT_STATUS_CODES and location:

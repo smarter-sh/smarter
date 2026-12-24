@@ -133,7 +133,7 @@ SKILL_REMOTE_TREE_URL = (
 SKILL_REMOTE_RAW_URL = f"https://raw.githubusercontent.com/{SKILL_REMOTE_OWNER}/{SKILL_REMOTE_REPO}/{SKILL_REMOTE_REF}/{SKILL_REMOTE_DIRECTORY}/"
 # remote requests are made by smarter.apps.backoffice.llmtool.plugin.safe_http, on behalf of both the
 # SkillPlugin and the WebsearchPlugin.
-SAFE_HTTP_REQUESTS_PATCH = "smarter.apps.backoffice.llmtool.plugin.safe_http.requests.request"
+SAFE_HTTP_REQUESTS_PATCH = "smarter.apps.backoffice.llmtool.plugin.safe_http.send_request"
 SAFE_HTTP_DNS_PATCH = "smarter.apps.backoffice.llmtool.plugin.safe_http.socket.getaddrinfo"
 SAFE_HTTP_SETTINGS_PATCH = "smarter.apps.backoffice.llmtool.plugin.safe_http.smarter_settings"
 """Patch it to set the environment, which decides whether loopback hosts are permitted."""
@@ -145,8 +145,8 @@ PUBLIC_ADDRESS = "140.82.112.3"
 SQL_QUERY = "SELECT {username} AS username, {unit} AS unit;"
 API_ENDPOINT = "/api/v1/tests/unauthenticated/{kind}/"
 
-API_REQUEST_PATCH = "smarter.apps.backoffice.llmtool.plugin.safe_http.requests.request"
-"""ApiConnection.execute_query() sends its request with safe_http.fetch(), which calls this."""
+API_REQUEST_PATCH = "smarter.apps.backoffice.llmtool.plugin.safe_http.send_request"
+"""ApiConnection.execute_query() sends its request with safe_http.fetch(), which sends it with this."""
 LIVE_API_PROBE_URL = "http://localhost:9357/api/v1/tests/unauthenticated/list/"
 
 

@@ -353,3 +353,171 @@ class TestSafeHttp(SmarterTestBase):
                 safe_http.fetch("https://api.example.com/", params={"key": "s3cret"})
         self.assertNotIn("s3cret", str(context.exception))
         self.assertIn("api.example.com", str(context.exception))
+
+    # =========================================================================
+    # connecting to the checked address (DNS rebinding)
+    # =========================================================================
+    def test_require_public_addresses_returns_the_checked_addresses(self):
+        """Every address of the host is checked, and returned in the resolver's order, without an IPv6 zone."""
+
+        def two_addresses(host, port, *args, **kwargs):
+            return [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", port)),
+                (
+                    socket.AF_INET6,
+                    socket.SOCK_STREAM,
+                    6,
+                    "",
+                    ("2606:2800:21f:cb07:6820:80da:af6b:8b2c%eth0", port, 0, 0),
+                ),
+            ]
+
+        with mock.patch(SAFE_HTTP_DNS_PATCH, side_effect=two_addresses):
+            addresses = safe_http.require_public_addresses("example.com", 443)
+        self.assertEqual(addresses, ["93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"])
+
+    def test_fetch_connects_to_the_checked_address(self):
+        """The request is sent to the address that was checked, and the host is resolved once per request."""
+        host = FakeWebHost()
+        host.add("https://example.com/a", b"hello")
+        with (
+            mock.patch(SAFE_HTTP_REQUESTS_PATCH, side_effect=host.request),
+            mock.patch(SAFE_HTTP_DNS_PATCH, side_effect=resolves_to("93.184.215.14")) as getaddrinfo,
+        ):
+            safe_http.fetch("https://example.com/a")
+        self.assertEqual(host.calls[0]["address"], "93.184.215.14")
+        self.assertEqual(getaddrinfo.call_count, 1)
+
+    def test_fetch_is_not_moved_by_a_dns_answer_that_changes(self):
+        """A host that resolves to a public address for the check, then to a private one, is still connected to the public one."""
+        answers = iter(["93.184.215.14", "169.254.169.254"])
+
+        def rebinding(host, port, *args, **kwargs):
+            address = next(answers)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+
+        host = FakeWebHost()
+        host.add("https://rebind.example/a", b"hello")
+        with (
+            mock.patch(SAFE_HTTP_REQUESTS_PATCH, side_effect=host.request),
+            mock.patch(SAFE_HTTP_DNS_PATCH, side_effect=rebinding),
+        ):
+            safe_http.fetch("https://rebind.example/a")
+        self.assertEqual(host.calls[0]["address"], "93.184.215.14")
+
+    def test_each_redirect_is_connected_to_its_own_checked_address(self):
+        """A redirect's host is checked and connected to like the first, and one that resolves to a private address is refused."""
+        host = FakeWebHost()
+        host.add("https://example.com/a", status_code=302, headers={"Location": "https://other.example/b"})
+        host.add("https://other.example/b", b"hello")
+        addresses = {"example.com": "93.184.215.14", "other.example": "140.82.112.3"}
+
+        def by_host(name, port, *args, **kwargs):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (addresses[name], port))]
+
+        with (
+            mock.patch(SAFE_HTTP_REQUESTS_PATCH, side_effect=host.request),
+            mock.patch(SAFE_HTTP_DNS_PATCH, side_effect=by_host),
+        ):
+            safe_http.fetch("https://example.com/a")
+            self.assertEqual([call["address"] for call in host.calls], ["93.184.215.14", "140.82.112.3"])
+            addresses["other.example"] = "10.0.0.5"
+            with self.assertRaises(safe_http.SafeHttpError):
+                safe_http.fetch("https://example.com/a")
+
+    def test_local_loopback_is_requested_by_name(self):
+        """A loopback host in the local environment has no address to connect to: it is requested by its name."""
+        with mock.patch(SAFE_HTTP_SETTINGS_PATCH) as settings:
+            settings.environment = SmarterEnvironments.LOCAL
+            address = safe_http.validate_request_url(
+                "http://localhost:9357/api/", require_https=False, permit_local_loopback=True
+            )
+        self.assertIsNone(address)
+
+    def test_pinned_url(self):
+        """The host is replaced by the address, keeping the scheme, port, path and query; an IPv6 address is bracketed."""
+        self.assertEqual(
+            safe_http.pinned_url("https://example.com/a?b=1", "93.184.215.14"), "https://93.184.215.14/a?b=1"
+        )
+        self.assertEqual(
+            safe_http.pinned_url("http://example.com:8080/a", "93.184.215.14"), "http://93.184.215.14:8080/a"
+        )
+        self.assertEqual(safe_http.pinned_url("https://example.com/", "2606:2800::1"), "https://[2606:2800::1]/")
+
+    def test_pinned_host_adapter_verifies_the_certificate_for_the_host(self):
+        """For https, the TLS connection uses the host's name as its server name and as the certificate's name."""
+        adapter = safe_http.PinnedHostAdapter("example.com")
+        for url, expected in (("https://93.184.215.14/a", "example.com"), ("http://93.184.215.14/a", None)):
+            with self.subTest(url=url):
+                request = requests.Request("GET", url).prepare()
+                _, pool_kwargs = adapter.build_connection_pool_key_attributes(request, True)
+                self.assertEqual(pool_kwargs.get("server_hostname"), expected)
+                self.assertEqual(pool_kwargs.get("assert_hostname"), expected)
+
+    def test_send_request_connects_to_the_address(self):
+        """Send_request sends to the address, with the host in the Host header, its own adapter, and no proxy."""
+        with (
+            mock.patch.object(safe_http, "uses_proxy", return_value=False),
+            mock.patch.object(requests.Session, "request", autospec=True) as session_request,
+        ):
+            safe_http.send_request(
+                "GET",
+                "https://example.com:443/a?b=1",
+                address="93.184.215.14",
+                headers={"User-Agent": "test"},
+                params=None,
+                json=None,
+                data=None,
+                timeout=5,
+                allow_redirects=False,
+                stream=True,
+            )
+        session, method, url = session_request.call_args.args
+        kwargs = session_request.call_args.kwargs
+        self.assertEqual((method, url), ("GET", "https://93.184.215.14:443/a?b=1"))
+        self.assertEqual(kwargs["headers"], {"User-Agent": "test", "Host": "example.com:443"})
+        self.assertEqual(kwargs["proxies"], safe_http.NO_PROXIES)
+        adapter = session.get_adapter("https://93.184.215.14/")
+        self.assertIsInstance(adapter, safe_http.PinnedHostAdapter)
+        self.assertEqual(adapter.hostname, "example.com")
+
+    def test_send_request_by_name(self):
+        """Without an address, or through the environment's proxy, the request is sent by the host's name."""
+        for address, proxied in ((None, False), ("93.184.215.14", True)):
+            with (
+                self.subTest(address=address, proxied=proxied),
+                mock.patch.object(safe_http, "uses_proxy", return_value=proxied),
+                mock.patch.object(requests.Session, "request", autospec=True) as session_request,
+            ):
+                safe_http.send_request(
+                    "GET",
+                    "https://example.com/a",
+                    address=address,
+                    headers={},
+                    params=None,
+                    json=None,
+                    data=None,
+                    timeout=5,
+                    allow_redirects=False,
+                    stream=True,
+                )
+                session, _, url = session_request.call_args.args
+                self.assertEqual(url, "https://example.com/a")
+                self.assertNotIn("Host", session_request.call_args.kwargs["headers"])
+                self.assertIsNone(session_request.call_args.kwargs["proxies"])
+                self.assertNotIsInstance(session.get_adapter("https://example.com/"), safe_http.PinnedHostAdapter)
+
+    def test_uses_proxy(self):
+        """The environment's proxy applies to a url unless NO_PROXY exempts its host."""
+        environment = {
+            "HTTPS_PROXY": "http://egress-proxy:4750",
+            "https_proxy": "http://egress-proxy:4750",
+            "NO_PROXY": "internal.example",
+            "no_proxy": "internal.example",
+        }
+        with mock.patch.dict("os.environ", environment):
+            self.assertTrue(safe_http.uses_proxy("https://example.com/"))
+            self.assertFalse(safe_http.uses_proxy("https://internal.example/"))
+        no_proxy_variables = {name: "" for name in environment}
+        with mock.patch.dict("os.environ", no_proxy_variables):
+            self.assertFalse(safe_http.uses_proxy("https://example.com/"))
