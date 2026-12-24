@@ -355,8 +355,9 @@ and the venv, and `scripts/.github/workflows/publish/sphinx_cache_mtimes.py` set
 changed (by git blob id) to an old time, so that Sphinx reads only the changed
 pages again. Keep anything that changes from build to build out of the config
 values that Sphinx re-reads every page for (`release`, `version`,
-`rst_epilog`, `rst_prolog` and most others). That is why the release tag is
-only in `html_title`, which just rewrites the HTML.
+`rst_epilog`, `rst_prolog` and most others), and out of those that it rewrites
+every page's HTML for (`html_title`, `html_context`). That is why the release tag
+is only on the landing page.
 
 The site's resources were made by hand in the AWS console, then adopted into
 Terraform in `terraform/docs/` with `import` blocks (`imports.tf`): the ACM

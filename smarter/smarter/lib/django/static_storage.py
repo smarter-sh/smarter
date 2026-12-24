@@ -5,7 +5,9 @@ The static files' storage on the environment's S3 bucket, behind its CDN, while 
 pages load them from the CDN, e.g. ``https://cdn.platform.example.com/static/``. A React app's build output under
 ``assets/`` has content-hashed names, so a browser may keep it for a year; every other file, e.g. a Keen theme
 asset that templates version with a query string, may be kept for an hour. ``collectstatic`` adds and replaces
-files, and deletes none, so a page that a browser opened before a deployment keeps loading its scripts.
+files, and deletes none, so a page that a browser opened before a deployment keeps loading its scripts. It uploads
+only the files whose content changed (:mod:`smarter.lib.django.collectstatic`), so a change to :func:`cache_control`
+reaches a file that is already on the bucket when its content next changes.
 
 ``initialize_platform`` runs after a deployment's new pods start, so a new page must not point at the CDN before its
 files are there: :func:`mark_uploaded` records a file once its upload is done, and :func:`is_uploaded` says whether
@@ -56,6 +58,8 @@ def cache_control(name: str) -> str:
 class SmarterStaticFilesStorage(S3Storage):
     """The static files on the environment's S3 bucket, under ``static/``, each with its own Cache-Control."""
 
+    location: str
+
     def get_object_parameters(self, name: str) -> SmarterDictType:
         """
         The S3 object's parameters: the storage's own, plus the file's Cache-Control.
@@ -66,6 +70,23 @@ class SmarterStaticFilesStorage(S3Storage):
         parameters = super().get_object_parameters(name)
         parameters["CacheControl"] = cache_control(name)
         return parameters
+
+    def etags(self) -> dict[str, str]:
+        """
+        The ETag of every static file on the bucket, from a listing that takes one request per 1,000 files.
+
+        S3's ETag is the MD5 hash of the file's content, for a file that was uploaded in one part. boto3 uploads a
+        file of 8 MB or more in several parts, and its ETag is then never equal to a file's hash.
+
+        :returns: The ETags, by the file's name, relative to the static files' root.
+        """
+        folder = f"{self.location.strip('/')}/"
+        etags = {}
+        for s3_object in self.bucket.objects.filter(Prefix=folder):
+            name = s3_object.key.removeprefix(folder)
+            # S3 returns the ETag inside double quotes.
+            etags[name] = s3_object.e_tag.strip('"')
+        return etags
 
 
 def mark_uploaded(name: str) -> None:

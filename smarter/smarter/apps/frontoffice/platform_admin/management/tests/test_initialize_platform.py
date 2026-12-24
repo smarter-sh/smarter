@@ -2,7 +2,6 @@
 
 from unittest.mock import ANY, patch
 
-from django.contrib.staticfiles.management.commands import collectstatic
 from django.core.management.base import CommandError
 from pydantic import SecretStr
 
@@ -12,6 +11,7 @@ from smarter.apps.frontoffice.llmclient.const import (
     STACKADEMY_REPOSITORY_URL,
 )
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER, SmarterEnvironments
+from smarter.lib.django import collectstatic
 
 MODULE = "smarter.apps.frontoffice.platform_admin.management.commands.initialize_platform"
 

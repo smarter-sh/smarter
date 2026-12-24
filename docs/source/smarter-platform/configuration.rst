@@ -439,8 +439,8 @@ server's file system.
 Static files, the web console's scripts, styles and images, are served by the server itself, with
 WhiteNoise, which needs no CDN and works on any installation. On AWS, set
 ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN=true`` to serve them from the CDN instead: each deployment's
-``initialize_platform`` uploads them to the bucket, under ``static/``, and the console's pages load
-them from ``cdn.<platform>/static/`` once that deployment's upload is done. The pages, the api and the
+``initialize_platform`` uploads the new and changed ones to the bucket, under ``static/``, and the console's
+pages load them from ``cdn.<platform>/static/`` once that deployment's upload is done. The pages, the api and the
 session stay on the platform's own host. The deployment's AWS user needs ``s3:PutObject``,
 ``s3:PutObjectAcl``, ``s3:GetObject`` and ``s3:ListBucket`` on the bucket. See
 :doc:`/smarter-framework/developer-reference/lib/django/static-storage`.

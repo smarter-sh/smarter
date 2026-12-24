@@ -1,6 +1,5 @@
 import time
 
-from django.contrib.staticfiles.management.commands import collectstatic
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
@@ -12,6 +11,7 @@ from smarter.apps.frontoffice.llmclient.const import (
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER, SmarterEnvironments
 from smarter.lib import logging
+from smarter.lib.django import collectstatic
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.typing import SmarterDictType
 
@@ -43,9 +43,10 @@ class Command(SmarterCommand):
         """
         Upload the static files to the CDN's bucket with collectstatic, and log what it did.
 
-        collectstatic runs silently: at verbosity 1 it prints a line for every unchanged file. It
-        can take minutes, so the log says when it starts, and then how many files it checked, how
-        many of them it uploaded, and how long that took.
+        It uploads the files whose content changed: see smarter.lib.django.collectstatic. It runs
+        silently, and an upload of every file, e.g. to a new bucket, can take minutes, so the log says
+        when it starts, and then how many files it checked, how many of them it uploaded, and how long
+        that took.
 
         :raises Exception: Whatever collectstatic raises; the caller decides what a failure means.
         """
