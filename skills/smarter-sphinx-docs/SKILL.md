@@ -223,6 +223,18 @@ skills/smarter-sphinx-docs/scripts/deployment-diagrams.py
 rsvg-convert -w 1875 docs/source/_static/deployment/aws-request-path.svg -o <scratchpad>/aws-request-path.png
 ```
 
+The harness illustration, `docs/source/_static/harness.svg`, at the top of
+`docs/source/smarter-resources/provider/services/text_completion/lib/harness.rst`, shows one prompt through
+`SmarterHarness.harness()`: its five steps, the answers that skip the LLM, the tool calls that wait for a person or an
+approver, the `ProviderApi`s, the toolkits, and the `lifecycle/` and `base/` mixins.
+[scripts/harness-diagram.py](scripts/harness-diagram.py) draws it, with drawing code of its own. Update it when a step,
+an early exit, a kind of wait, a `ProviderApi` or a toolkit loader changes:
+
+```console
+skills/smarter-sphinx-docs/scripts/harness-diagram.py
+rsvg-convert -w 2100 docs/source/_static/harness.svg -o <scratchpad>/harness.png
+```
+
 The tool runner's diagram, `docs/source/_static/tool-runner.svg`, at the top of
 `docs/source/smarter-resources/llmtool/runner.rst`, shows how an LLM tool call is
 resolved in the app, run by the tool runner (`smarter.apps.backoffice.llmtool.runner`) and

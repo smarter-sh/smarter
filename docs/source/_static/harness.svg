@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1116" width="1680" height="1116" role="img" aria-labelledby="harness-title harness-desc">
+<title id="harness-title">The prompt harness</title>
+<desc id="harness-desc">How SmarterHarness.harness() takes one prompt from the person's message to the LLM's answer: five steps, the answers that skip the LLM, the pauses for a person or an approver, the provider apis, the toolkits, and the mixins that the class is built from.</desc>
+<defs>
+<marker id="step" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#2457d6"/></marker>
+<marker id="exit" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#c2410c"/></marker>
+<marker id="pause" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#6d28d9"/></marker>
+<marker id="vendor" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#0f766e"/></marker>
+<marker id="tool" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#a16207"/></marker>
+<marker id="ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#5b6780"/></marker>
+<filter id="lift" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#14213d" flood-opacity="0.08"/></filter>
+<linearGradient id="band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2457d6"/><stop offset="1" stop-color="#4f7cf0"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="1680" height="1116" rx="0" fill="#f6f8fb" stroke="#f6f8fb" stroke-width="1.0"/>
+<text x="40" y="58" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="30" font-weight="800" fill="#14213d" text-anchor="start" letter-spacing="-0.4">The prompt harness</text>
+<text x="40" y="86" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#5b6780" text-anchor="start">One prompt of a chat session, from the person's message to the LLM's answer, for every LLMClient and every provider.</text>
+<text x="1640" y="58" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#8a94a8" text-anchor="end">smarter.apps.backoffice.provider.services.text_completion.lib.harness</text>
+<text x="40" y="140" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#8a94a8" text-anchor="start" letter-spacing="1.2">PROMPTED FROM</text>
+<rect x="40" y="156" width="170" height="30" rx="8" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0"/>
+<text x="125" y="176" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#14213d" text-anchor="middle">Smarter Chat</text>
+<path d="M 210 171 C 240 171, 230 216, 232 216" fill="none" stroke="#5b6780" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="40" y="196" width="170" height="30" rx="8" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0"/>
+<text x="125" y="216" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#14213d" text-anchor="middle">Web console workbench</text>
+<path d="M 210 211 C 240 211, 230 216, 232 216" fill="none" stroke="#5b6780" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="40" y="236" width="170" height="30" rx="8" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0"/>
+<text x="125" y="256" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#14213d" text-anchor="middle">Chat API</text>
+<path d="M 210 251 C 240 251, 230 216, 232 216" fill="none" stroke="#5b6780" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="40" y="290" width="170" height="62" rx="10" fill="#14213d" stroke="#14213d" stroke-width="1.0"/>
+<text x="125" y="316" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#ffffff" text-anchor="middle">SmarterHarness</text>
+<text x="125" y="336" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#a9c1ff" text-anchor="middle">.harness()</text>
+<path d="M 232 216 L 232 321 L 214 321" fill="none" stroke="#5b6780" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 210 321 L 246 321" fill="none" stroke="#14213d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<text x="40" y="482" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#8a94a8" text-anchor="start" letter-spacing="1.2">KEY</text>
+<path d="M 40 504 L 68 504" fill="none" stroke="#2457d6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="78" y="508.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">The prompt's steps</text>
+<path d="M 40 532 L 68 532" fill="none" stroke="#c2410c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+<text x="78" y="536.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">Answers that skip the LLM</text>
+<path d="M 40 560 L 68 560" fill="none" stroke="#6d28d9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<text x="78" y="564.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">A tool call that waits</text>
+<path d="M 40 588 L 68 588" fill="none" stroke="#0f766e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="78" y="592.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">The provider's api</text>
+<path d="M 40 616 L 68 616" fill="none" stroke="#a16207" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="78" y="620.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">The tools it may call</text>
+<rect x="250" y="140" width="205" height="300" rx="14" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0" filter="url(#lift)"/>
+<rect x="250" y="140" width="205" height="5" rx="2.5" fill="url(#band)"/>
+<circle cx="276" cy="174" r="13" fill="#2457d6"/>
+<text x="276" y="178.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="298" y="179" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#14213d" text-anchor="start">Begin</text>
+<text x="268" y="204" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="start">begin_prompt()</text>
+<circle cx="274" cy="233" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="286" y="237.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Reset its state</text>
+<circle cx="274" cy="260" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="286" y="264.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Route the prompt:</text>
+<circle cx="292" cy="287" r="2.6" fill="none" stroke="#2457d6" stroke-width="1.3"/>
+<text x="303" y="291.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6780" text-anchor="start">a new message</text>
+<circle cx="292" cy="314" r="2.6" fill="none" stroke="#2457d6" stroke-width="1.3"/>
+<text x="303" y="318.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6780" text-anchor="start">a decision it waited for</text>
+<circle cx="292" cy="341" r="2.6" fill="none" stroke="#2457d6" stroke-width="1.3"/>
+<text x="303" y="345.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6780" text-anchor="start">a waiting approval</text>
+<rect x="485" y="140" width="265" height="300" rx="14" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0" filter="url(#lift)"/>
+<rect x="485" y="140" width="265" height="5" rx="2.5" fill="url(#band)"/>
+<circle cx="511" cy="174" r="13" fill="#2457d6"/>
+<text x="511" y="178.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="533" y="179" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#14213d" text-anchor="start">Prepare</text>
+<text x="503" y="204" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="start">prepare_prompt()</text>
+<circle cx="509" cy="233" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="521" y="237.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Settings, or A/B variant</text>
+<circle cx="509" cy="260" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="521" y="264.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Budgets allow it</text>
+<circle cx="509" cy="287" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="521" y="291.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Saved thread + message</text>
+<circle cx="509" cy="314" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="521" y="318.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Input guardrails</text>
+<circle cx="509" cy="341" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="521" y="345.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Cached answer?</text>
+<circle cx="509" cy="368" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="521" y="372.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">The Interview's turn</text>
+<circle cx="509" cy="395" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="521" y="399.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Tools to offer</text>
+<rect x="780" y="140" width="250" height="300" rx="14" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0" filter="url(#lift)"/>
+<rect x="780" y="140" width="250" height="5" rx="2.5" fill="url(#band)"/>
+<circle cx="806" cy="174" r="13" fill="#2457d6"/>
+<text x="806" y="178.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="828" y="179" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#14213d" text-anchor="start">Ask the LLM</text>
+<text x="798" y="204" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="start">send_first_request()</text>
+<circle cx="804" cy="233" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="816" y="237.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Thread to the Provider</text>
+<circle cx="804" cy="260" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="816" y="264.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Retry what the model rejects</text>
+<circle cx="804" cy="287" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="816" y="291.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Output guardrails</text>
+<circle cx="804" cy="314" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="816" y="318.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Text, or tool calls</text>
+<rect x="1060" y="140" width="320" height="300" rx="14" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0" filter="url(#lift)"/>
+<rect x="1060" y="140" width="320" height="5" rx="2.5" fill="url(#band)"/>
+<circle cx="1086" cy="174" r="13" fill="#2457d6"/>
+<text x="1086" y="178.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="1108" y="179" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#14213d" text-anchor="start">Tool rounds</text>
+<text x="1078" y="204" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="start">run_tool_rounds()</text>
+<circle cx="1084" cy="233" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1096" y="237.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Is the tool still offered?</text>
+<circle cx="1084" cy="260" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1096" y="264.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Wait for a person or approver?</text>
+<circle cx="1084" cy="287" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1096" y="291.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Within the tool budget?</text>
+<circle cx="1084" cy="314" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1096" y="318.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Its toolkit answers</text>
+<circle cx="1084" cy="341" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1096" y="345.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Tool guardrails screen it</text>
+<circle cx="1084" cy="368" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1096" y="372.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Result into the thread</text>
+<circle cx="1084" cy="395" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1096" y="399.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Ask again, until text</text>
+<rect x="1410" y="140" width="230" height="300" rx="14" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0" filter="url(#lift)"/>
+<rect x="1410" y="140" width="230" height="5" rx="2.5" fill="url(#band)"/>
+<circle cx="1436" cy="174" r="13" fill="#2457d6"/>
+<text x="1436" y="178.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="1458" y="179" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#14213d" text-anchor="start">Finish</text>
+<text x="1428" y="204" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="start">finish_prompt()</text>
+<circle cx="1434" cy="233" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1446" y="237.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Side-by-side pair</text>
+<circle cx="1434" cy="260" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1446" y="264.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Cache a first answer</text>
+<circle cx="1434" cy="287" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1446" y="291.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Charge each resource</text>
+<circle cx="1434" cy="314" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1446" y="318.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">Save the thread</text>
+<circle cx="1434" cy="341" r="3" fill="#2457d6" opacity="0.55"/>
+<text x="1446" y="345.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#14213d" text-anchor="start">The chat API response</text>
+<path d="M 457 290 L 482 290" fill="none" stroke="#2457d6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#step)"/>
+<path d="M 752 290 L 777 290" fill="none" stroke="#2457d6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#step)"/>
+<path d="M 1032 290 L 1057 290" fill="none" stroke="#2457d6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#step)"/>
+<path d="M 1382 290 L 1407 290" fill="none" stroke="#2457d6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#step)"/>
+<path d="M 1342 393 C 1368 393, 1368 233, 1346 233" fill="none" stroke="#2457d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#step)"/>
+<text x="1096" y="428" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#2457d6" text-anchor="start">until text, or max_tool_rounds</text>
+<rect x="250" y="478" width="500" height="296" rx="14" fill="#fff1e8" stroke="#f6cfb5" stroke-width="1.0"/>
+<text x="270" y="508" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#c2410c" text-anchor="start">Answered without the LLM</text>
+<text x="270" y="528" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5b6780" text-anchor="start">an exception that harness() catches</text>
+<rect x="270" y="544" width="460" height="38" rx="9" fill="#ffffff" stroke="#f6cfb5" stroke-width="1.0"/>
+<text x="286" y="568" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#14213d" text-anchor="start">Cached answer</text>
+<text x="714" y="568" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#c2410c" text-anchor="end">PromptCacheHit</text>
+<rect x="270" y="590" width="460" height="38" rx="9" fill="#ffffff" stroke="#f6cfb5" stroke-width="1.0"/>
+<text x="286" y="614" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#14213d" text-anchor="start">Interview step</text>
+<text x="714" y="614" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#c2410c" text-anchor="end">InterviewTurn</text>
+<rect x="270" y="636" width="460" height="38" rx="9" fill="#ffffff" stroke="#f6cfb5" stroke-width="1.0"/>
+<text x="286" y="660" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#14213d" text-anchor="start">Guardrail blocked</text>
+<text x="714" y="660" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#c2410c" text-anchor="end">GuardrailBlockedError</text>
+<rect x="270" y="682" width="460" height="38" rx="9" fill="#ffffff" stroke="#f6cfb5" stroke-width="1.0"/>
+<text x="286" y="706" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#14213d" text-anchor="start">Budget used up</text>
+<text x="714" y="706" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#c2410c" text-anchor="end">SmarterBudgetExceededError</text>
+<text x="270" y="754" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6780" text-anchor="start">then straight to</text>
+<circle cx="384" cy="749.5" r="9.5" fill="#2457d6"/>
+<text x="384" y="753.5" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="401" y="754" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6780" text-anchor="start">Finish, with</text>
+<text x="479" y="754" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#c2410c" text-anchor="start">answer_without_llm()</text>
+<path d="M 617 440 L 617 476" fill="none" stroke="#c2410c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5" marker-end="url(#exit)"/>
+<rect x="1410" y="478" width="230" height="58" rx="10" fill="#ffffff" stroke="#f6cfb5" stroke-width="1.0"/>
+<text x="1525" y="501" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#c2410c" text-anchor="middle">Any other error</text>
+<text x="1525" y="521" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#5b6780" text-anchor="middle">the provider's or Smarter's</text>
+<path d="M 1525 478 L 1525 444" fill="none" stroke="#c2410c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5" marker-end="url(#exit)"/>
+<rect x="780" y="664" width="425" height="110" rx="14" fill="#f3edff" stroke="#ddd0fb" stroke-width="1.0"/>
+<circle cx="808" cy="694" r="11" fill="none" stroke="#6d28d9" stroke-width="2"/>
+<rect x="804" y="689" width="3" height="10" rx="1" fill="#6d28d9"/>
+<rect x="809.5" y="689" width="3" height="10" rx="1" fill="#6d28d9"/>
+<text x="828" y="699" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#6d28d9" text-anchor="start">For the person in the chat</text>
+<rect x="1075" y="682" width="114" height="24" rx="12.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="1132.0" y="698.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#6d28d9" text-anchor="middle">confirmation</text>
+<text x="802" y="730" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">Paused, with the call unanswered.</text>
+<text x="802" y="751" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">The next prompt allows or declines it.</text>
+<rect x="1215" y="664" width="425" height="110" rx="14" fill="#f3edff" stroke="#ddd0fb" stroke-width="1.0"/>
+<circle cx="1243" cy="694" r="11" fill="none" stroke="#6d28d9" stroke-width="2"/>
+<rect x="1239" y="689" width="3" height="10" rx="1" fill="#6d28d9"/>
+<rect x="1244.5" y="689" width="3" height="10" rx="1" fill="#6d28d9"/>
+<text x="1263" y="699" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#6d28d9" text-anchor="start">For an approver</text>
+<rect x="1510" y="682" width="114" height="24" rx="12.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="1567.0" y="698.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#6d28d9" text-anchor="middle">approval</text>
+<text x="1237" y="730" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">Queued, and emailed to the approvers.</text>
+<text x="1237" y="751" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#14213d" text-anchor="start">A worker finishes it with the decision.</text>
+<path d="M 1372 440 C 1395 452, 1395 460, 1395 476 L 1395 622" fill="none" stroke="#6d28d9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<path d="M 992 622 L 1427 622" fill="none" stroke="#6d28d9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<path d="M 992 622 L 992 660" fill="none" stroke="#6d28d9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#pause)"/>
+<path d="M 1427 622 L 1427 660" fill="none" stroke="#6d28d9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#pause)"/>
+<text x="1012" y="648" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#8a94a8" text-anchor="start" letter-spacing="1.2">A TOOL CALL MAY WAIT</text>
+<rect x="780" y="478" width="600" height="124" rx="14" fill="#e6f6f4" stroke="#bfe5df" stroke-width="1.0"/>
+<rect x="798" y="500" width="150" height="56" rx="10" fill="#ffffff" stroke="#bfe5df" stroke-width="1.0"/>
+<text x="873" y="524" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#0f766e" text-anchor="middle">ProviderApi</text>
+<text x="873" y="543" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#5b6780" text-anchor="middle">per Provider</text>
+<rect x="1002" y="494" width="214" height="32" rx="8" fill="#ffffff" stroke="#bfe5df" stroke-width="1.0"/>
+<text x="1014" y="508" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#14213d" text-anchor="start">OpenAI Chat Completions</text>
+<text x="1014" y="521" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="400" fill="#0f766e" text-anchor="start">v1/chat/completions</text>
+<path d="M 948 528 C 976 528, 976 510, 999 510" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#vendor)"/>
+<path d="M 1216 510 C 1242 510, 1242 528, 1257 528" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#vendor)"/>
+<rect x="1002" y="534" width="214" height="32" rx="8" fill="#ffffff" stroke="#bfe5df" stroke-width="1.0"/>
+<text x="1014" y="548" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#14213d" text-anchor="start">Anthropic Messages</text>
+<text x="1014" y="561" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="400" fill="#0f766e" text-anchor="start">v1/messages</text>
+<path d="M 948 528 C 976 528, 976 550, 999 550" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#vendor)"/>
+<path d="M 1216 550 C 1242 550, 1242 528, 1257 528" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#vendor)"/>
+<rect x="1260" y="500" width="102" height="56" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.0"/>
+<text x="1311" y="524" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">LLM</text>
+<text x="1311" y="542" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#c9f1ea" text-anchor="middle">provider</text>
+<text x="798" y="586" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#0f766e" text-anchor="start">The thread stays in OpenAI's types, Smarter's own format; each request is translated.</text>
+<path d="M 873 440 L 873 497" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#vendor)"/>
+<path d="M 1110 440 C 1110 470, 960 462, 948 497" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#vendor)"/>
+<text x="250" y="812" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#8a94a8" text-anchor="start" letter-spacing="1.2">TOOLKITS: OFFERED IN PREPARE, ANSWERED IN THE TOOL ROUNDS</text>
+<rect x="250" y="826" width="1390" height="84" rx="14" fill="#fdf6e3" stroke="#f0e1b5" stroke-width="1.0"/>
+<text x="272" y="854" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#a16207" text-anchor="start">The LLMClient's resources</text>
+<rect x="272" y="868" width="69.80000000000001" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="306.9" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">Plugins</text>
+<rect x="349.8" y="868" width="99.4" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="399.5" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">MCP servers</text>
+<rect x="457.20000000000005" y="868" width="92.0" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="503.20000000000005" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">Extensions</text>
+<rect x="557.2" y="868" width="121.60000000000001" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="618.0" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">Vectorsearches</text>
+<text x="756.8000000000001" y="854" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#a16207" text-anchor="start">Answered by Smarter</text>
+<rect x="756.8000000000001" y="868" width="62.400000000000006" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="788.0000000000001" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">Memory</text>
+<rect x="827.2" y="868" width="69.80000000000001" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="862.1" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">Actions</text>
+<rect x="905.0" y="868" width="55.0" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="932.5" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">Media</text>
+<rect x="968.0" y="868" width="62.400000000000006" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="999.2" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">Agents</text>
+<rect x="1038.4" y="868" width="121.60000000000001" height="28" rx="14.0" fill="#ffffff" stroke="#ffffff" stroke-width="1.0"/>
+<text x="1099.2" y="886.3" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#14213d" text-anchor="middle">Interview cart</text>
+<text x="1620" y="854" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5b6780" text-anchor="end">one registry, one namespace of function names</text>
+<text x="1620" y="888" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="400" fill="#a16207" text-anchor="end">llmtool.toolkit_loaders</text>
+<text x="40" y="946" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#8a94a8" text-anchor="start" letter-spacing="1.2">BUILT FROM MIXINS</text>
+<rect x="40" y="960" width="1600" height="132" rx="14" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0"/>
+<text x="62" y="998" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" font-weight="700" fill="#2457d6" text-anchor="start">lifecycle/</text>
+<rect x="152" y="980" width="51.0" height="26" rx="13.0" fill="#eaf0ff" stroke="#eaf0ff" stroke-width="1.0"/>
+<text x="177.5" y="997.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="middle">begin</text>
+<rect x="210.0" y="980" width="65.0" height="26" rx="13.0" fill="#eaf0ff" stroke="#eaf0ff" stroke-width="1.0"/>
+<text x="242.5" y="997.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="middle">prepare</text>
+<rect x="282.0" y="980" width="100.0" height="26" rx="13.0" fill="#eaf0ff" stroke="#eaf0ff" stroke-width="1.0"/>
+<text x="332.0" y="997.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="middle">llm_requests</text>
+<rect x="389.0" y="980" width="107.0" height="26" rx="13.0" fill="#eaf0ff" stroke="#eaf0ff" stroke-width="1.0"/>
+<text x="442.5" y="997.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="middle">local_answers</text>
+<rect x="503.0" y="980" width="72.0" height="26" rx="13.0" fill="#eaf0ff" stroke="#eaf0ff" stroke-width="1.0"/>
+<text x="539.0" y="997.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="middle">failures</text>
+<rect x="582.0" y="980" width="58.0" height="26" rx="13.0" fill="#eaf0ff" stroke="#eaf0ff" stroke-width="1.0"/>
+<text x="611.0" y="997.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#2457d6" text-anchor="middle">finish</text>
+<text x="62" y="1042" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" font-weight="700" fill="#14213d" text-anchor="start">base/</text>
+<rect x="152" y="1024" width="51.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="177.5" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">state</text>
+<rect x="210.0" y="1024" width="72.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="246.0" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">settings</text>
+<rect x="289.0" y="1024" width="72.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="325.0" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">messages</text>
+<rect x="368.0" y="1024" width="114.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="425.0" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">message_thread</text>
+<rect x="489.0" y="1024" width="51.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="514.5" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">tools</text>
+<rect x="547.0" y="1024" width="72.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="583.0" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">toolkits</text>
+<rect x="626.0" y="1024" width="86.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="669.0" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">tool_calls</text>
+<rect x="719.0" y="1024" width="107.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="772.5" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">confirmations</text>
+<rect x="833.0" y="1024" width="79.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="872.5" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">approvals</text>
+<rect x="919.0" y="1024" width="86.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="962.0" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">guardrails</text>
+<rect x="1012.0" y="1024" width="65.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="1044.5" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">caching</text>
+<rect x="1084.0" y="1024" width="79.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="1123.5" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">interview</text>
+<rect x="1170.0" y="1024" width="100.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="1220.0" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">side_by_side</text>
+<rect x="1277.0" y="1024" width="93.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="1323.5" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">completions</text>
+<rect x="1377.0" y="1024" width="114.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="1434.0" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">model_warnings</text>
+<rect x="1498.0" y="1024" width="65.0" height="26" rx="13.0" fill="#eef1f6" stroke="#eef1f6" stroke-width="1.0"/>
+<text x="1530.5" y="1041.3" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="500" fill="#14213d" text-anchor="middle">charges</text>
+<text x="62" y="1078" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#14213d" text-anchor="start">SmarterHarness</text>
+<text x="180" y="1078" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5b6780" text-anchor="start">extends FinishPromptMixin, which builds on each step before it; the steps build on the rules in base/.</text>
+</svg>
