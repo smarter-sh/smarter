@@ -1,4 +1,4 @@
-"""Unit tests of ApiV1CliPromptApiView's message list, error message and validation helpers, with its request-derived properties patched."""
+"""Unit tests of ApiV1CliPromptApiView's message list, error message and validation helpers, with its request-derived properties patched, and of the prompt views' cache key."""
 
 from unittest.mock import MagicMock, PropertyMock, patch
 from urllib.parse import urlparse
@@ -11,10 +11,14 @@ from smarter.apps.backoffice.api.v1.cli.views.nonbrokered.prompt import (
     APIV1CLIChatViewError,
     ApiV1CliPromptApiView,
 )
+from smarter.apps.backoffice.api.v1.cli.views.nonbrokered.prompt_config import (
+    ApiV1CliPromptConfigApiView,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
     role_of,
 )
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.platform.api.token_authentication import (
     AUTHENTICATED_TOKEN_ATTRIBUTE,
     authenticated_api_key,
@@ -188,3 +192,47 @@ class TestPromptViewUnits(SmarterTestBase):
             self.assertIs(view.chat, prompt)
             self.assertIs(view.chat, prompt)
         prompt_filter.assert_called_once_with(session_key=SESSION_KEY)
+
+
+class TestPromptViewCacheKey(TestAccountMixin):
+    """The cache key under which the prompt views keep a client's session key."""
+
+    def view(self, view_class, name: str, user, uid: str = "laptop-1"):
+        """Return a view of view_class for a request by user, from client uid, to the LLMClient name."""
+        request = RequestFactory().post(f"/api/v1/cli/prompt/{name}/?uid={uid}")
+        request.user = user
+        view = view_class()
+        # Django's View.setup() sets kwargs from the url's parameters: here, the LLMClient's name.
+        view.kwargs = {"name": name}
+        view.smarter_request = request
+        return view
+
+    def test_the_config_and_prompt_views_share_the_key(self):
+        """The config view caches the session key where the prompt view looks for it."""
+        config_view = self.view(ApiV1CliPromptConfigApiView, "stackademy", self.admin_user)
+        prompt_view = self.view(ApiV1CliPromptApiView, "stackademy", self.admin_user)
+        self.assertIsNotNone(prompt_view.cache_key)
+        self.assertEqual(config_view.cache_key, prompt_view.cache_key)
+
+    def test_each_llmclient_has_its_own_key(self):
+        first = self.view(ApiV1CliPromptApiView, "stackademy", self.admin_user)
+        second = self.view(ApiV1CliPromptApiView, "example", self.admin_user)
+        self.assertNotEqual(first.cache_key, second.cache_key)
+
+    def test_each_user_and_client_has_its_own_key(self):
+        key = self.view(ApiV1CliPromptApiView, "stackademy", self.admin_user).cache_key
+        other_user = self.view(ApiV1CliPromptApiView, "stackademy", self.non_admin_user).cache_key
+        other_client = self.view(ApiV1CliPromptApiView, "stackademy", self.admin_user, uid="laptop-2").cache_key
+        self.assertNotEqual(key, other_user)
+        self.assertNotEqual(key, other_client)
+
+    def test_the_key_names_the_user_by_id(self):
+        """The parts are the namespace, the user's id, the client's uid and the LLMClient's name."""
+        view = self.view(ApiV1CliPromptApiView, "stackademy", self.admin_user)
+        expected = [
+            "smarter_prompt_session",
+            f"user={self.admin_user.pk}",
+            "uid=laptop-1",
+            "llmclient=stackademy",
+        ]
+        self.assertEqual(view.cache_key_parts(), expected)

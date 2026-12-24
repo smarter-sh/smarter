@@ -25,18 +25,45 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
     order, and generated when the request carries none.
     """
 
+    cache_key_namespace = "smarter_prompt_session"
+    """The first part of every :attr:`cache_key`, which keeps its keys apart from other uses of the cache."""
+
+    def cache_key_parts(self) -> list[str]:
+        """
+        Return the values that identify the cached prompt session of this request's client.
+
+        The parts are, in order:
+
+        - :attr:`cache_key_namespace`,
+        - ``user=<id>``: the id of the request's user, or ``user=anonymous``,
+        - ``uid=<uid>``: the client's UID (:attr:`uid`), or ``uid=unknown_uid``.
+
+        The user's id never changes, as a username may. The class name of the view is deliberately
+        not a part, so that every view that serves the same client finds the same key. A view adds
+        what else tells sessions apart, such as the LLMClient's name.
+
+        :returns: The parts, as strings.
+        """
+        user = getattr(self.smarter_request, "user", None)
+        user_id = getattr(user, "pk", None)
+        if user_id is None:
+            user_part = "user=anonymous"
+        else:
+            user_part = f"user={user_id}"
+
+        uid = self.uid or "unknown_uid"
+        uid_part = f"uid={uid}"
+
+        return [self.cache_key_namespace, user_part, uid_part]
+
     @cached_property
     def cache_key(self) -> Optional[str]:
         """
-        Returns a cache key for the request.
+        Returns a cache key for the request's prompt session.
 
-        This is used to cache the prompt request thread. The key is the sha256 hash of:
-
-        - the class name,
-        - the request's user, or ``"Anonymous"``,
-        - and the client UID (:attr:`uid`), or ``"unknown_uid"``.
-
-        Currently used by the ApiV1CliPromptConfigApiView and ApiV1CliPromptApiView as a means of sharing the session_key.
+        The key is the sha256 hash of :meth:`cache_key_parts`, joined by ``|``. ApiV1CliPromptConfigApiView
+        and ApiV1CliPromptApiView cache the session key under it, so that a client's later prompts, to
+        either view, continue the same session.
 
         Example::
 
@@ -55,13 +82,9 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
             )
             return None
 
-        uid = self.uid or "unknown_uid"
-        username = getattr(self.smarter_request, "user", "Anonymous")
-        raw_string = f"{self.__class__.__name__}_{str(username)}_cache_key()_{str(uid)}"
-        hash_object = hashlib.sha256()
-        hash_object.update(raw_string.encode())
-        hash_string = hash_object.hexdigest()
-        self._cache_key = hash_string
+        parts = self.cache_key_parts()
+        raw_string = "|".join(parts)
+        self._cache_key = hashlib.sha256(raw_string.encode()).hexdigest()
 
         return self._cache_key
 

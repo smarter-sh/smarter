@@ -18,6 +18,10 @@ from openai.types.chat import (
 from pydantic import ValidationError
 from rest_framework.request import Request
 
+from smarter.apps.backoffice.api.v1.cli.views.base import (
+    APIV1CLIViewError,
+    CliBaseApiView,
+)
 from smarter.apps.backoffice.prompt.contract.const import CHAT_CONTRACT_V1
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiMessage,
@@ -53,8 +57,6 @@ from smarter.lib.manifest.enum import SAMMetadataKeys, SCLIResponseGet
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
-from ..base import APIV1CLIViewError, CliBaseApiView
-
 # for establishing a lifetime for prompt sessions. we create a session_key, then cache it
 # and reuse it until it eventually expires.
 CACHE_EXPIRATION = 24 * 60 * 60  # 24 hours
@@ -86,6 +88,21 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliPromptBaseApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"
+
+    def cache_key_parts(self) -> list[str]:
+        """
+        Add the LLMClient's name to the parts of the cache key, so that each LLMClient has a session of its own.
+
+        The name is read from the url's ``name`` parameter (``prompt/<name>/`` and ``prompt/config/<name>/``)
+        in ``self.kwargs``, which Django sets in ``setup()``, before :meth:`initial` sets :attr:`name`.
+
+        :returns: The mixin's parts, then ``llmclient=<name>``.
+        """
+        parts = super().cache_key_parts()
+        view_kwargs = getattr(self, "kwargs", None) or {}
+        name = view_kwargs.get(SAMMetadataKeys.NAME.value)
+        parts.append(f"llmclient={name}")
+        return parts
 
     @property
     def prompt(self) -> Optional[str]:
@@ -260,8 +277,9 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
     using the cache_key property. Note that reused session_keys will be recached
     indefinitely.
 
-    The cache_key is a combination of the class name, the prompt name and a client
-    UID created from the machine mac address and its hostname.
+    The cache_key is a combination of the user, the LLMClient's name and a client
+    UID created from the machine mac address and its hostname (see :meth:`cache_key_parts`),
+    so the prompt config view finds the same session key.
 
     Example kwargs:
     kwargs: {'new_session': ['false'], 'uid': ['Lawrences-Mac-Studio.local-c6%3A6b%3A2e%3A7a%3A3d%3A6c']}

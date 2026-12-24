@@ -1,12 +1,14 @@
 # pylint: disable=W0212,C0302
 """Test SmarterRequestMixin."""
 
+import hashlib
 from datetime import datetime
 from unittest.mock import PropertyMock, patch
 from urllib.parse import ParseResult
 
 from django.conf import settings
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpRequest, QueryDict
 from django.test import Client, RequestFactory
@@ -1357,3 +1359,31 @@ class TestSmarterRequestMixin(TestAccountMixin):
         with patch.object(SmarterRequestMixin, "srm_ready", new_callable=PropertyMock, return_value=True):
             with self.assertNoLogs("smarter.apps.core.account.mixins.request", level="WARNING"):
                 srm._srm_log_ready_status()
+
+
+class TestSmarterRequestMixinCacheKeyParts(TestAccountMixin):
+    """The parts of the prompt session's cache key, and their fallbacks."""
+
+    def mixin(self, url: str, user) -> SmarterRequestMixin:
+        """Return a mixin for a GET of url by user."""
+        request = RequestFactory().get(url)
+        request.user = user
+        return SmarterRequestMixin(request)
+
+    def test_parts_name_the_user_by_id_and_the_client(self):
+        mixin = self.mixin("/?uid=laptop-1", self.admin_user)
+        expected = ["smarter_prompt_session", f"user={self.admin_user.pk}", "uid=laptop-1"]
+        self.assertEqual(mixin.cache_key_parts(), expected)
+
+    def test_parts_without_a_user_or_a_uid(self):
+        """An anonymous request without a uid falls back to fixed parts."""
+        mixin = self.mixin("/", AnonymousUser())
+        expected = ["smarter_prompt_session", "user=anonymous", "uid=unknown_uid"]
+        self.assertEqual(mixin.cache_key_parts(), expected)
+
+    def test_the_key_is_the_hash_of_the_parts(self):
+        """The key doesn't depend on the class name, so every view of the same client finds the same key."""
+        mixin = self.mixin("/?uid=laptop-1", self.admin_user)
+        raw_string = "|".join(mixin.cache_key_parts())
+        expected = hashlib.sha256(raw_string.encode()).hexdigest()
+        self.assertEqual(mixin.cache_key, expected)
