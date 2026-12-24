@@ -86,7 +86,7 @@ Project budget
        - kind: SqlPlugin
          name: stackademy_sql
 
-From `budgets/stackademy-project.yaml <https://github.com/smarter-sh/stackademy/blob/main/budgets/stackademy-project.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `data/manifests/org/budgets/stackademy-project.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/org/budgets/stackademy-project.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Provider daily budget
 ---------------------

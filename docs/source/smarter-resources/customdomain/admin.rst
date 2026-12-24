@@ -1,7 +1,7 @@
 Admin
 =====
 
-.. automodule:: smarter.apps.customdomain.admin
+.. automodule:: smarter.apps.core.customdomain.admin
     :members:
     :undoc-members:
     :show-inheritance:

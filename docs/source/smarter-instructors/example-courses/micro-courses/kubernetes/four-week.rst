@@ -129,7 +129,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Applications that manage Kubernetes.** How Smarter :doc:`deploys LLMClients
        </smarter-framework/smarter-on-kubernetes/llmclient-deploy>` with their own ingress, and
        serves models with :doc:`LLMHost </smarter-resources/smarter-llmhost>`, through the
-       Kubernetes service layer in ``smarter/smarter/apps/infrastructure/``, and how an LLMHost's
+       Kubernetes service layer in ``smarter/smarter/apps/core/infrastructure/``, and how an LLMHost's
        resources are rendered by a pure function so that they can be previewed.
    * - 4
      - Lecture 12
@@ -255,7 +255,7 @@ block the metadata address and anything else the application does not need.
 Assignment 4: How Smarter Drives Kubernetes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Students read the Kubernetes parts of ``smarter/smarter/apps/infrastructure/`` and the LLMClient
+Students read the Kubernetes parts of ``smarter/smarter/apps/core/infrastructure/`` and the LLMClient
 deployment code, and explain which objects Smarter creates when an LLMClient is deployed, what
 permissions it needs, and how its tests avoid touching a real cluster. Required reading: "Waiting
 without blocking" and "Keeping the cloud out of tests" in `the deploy case study

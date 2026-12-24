@@ -78,6 +78,6 @@ The design, and the alternatives that were considered, are in :doc:`ADR-036 <../
 Technical References
 --------------------
 
-- Django ORM Model: :py:class:`smarter.apps.account.models.Account`
+- Django ORM Model: :py:class:`smarter.apps.core.account.models.Account`
 - :doc:`SAM Broker <../sam/brokers/account>`
 - :doc:`SAM Pydantic Class Reference <../sam/models/account>`

@@ -1,7 +1,7 @@
 Charge Model
 ==============
 
-.. automodule:: smarter.apps.account.models.charge
+.. automodule:: smarter.apps.core.account.models.charge
     :members:
     :undoc-members:
     :show-inheritance:

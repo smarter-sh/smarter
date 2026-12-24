@@ -76,7 +76,7 @@ In light of the multiple naming schemes, mapping hosts and urls to a
 LLMClient is not trivial. Note the following code resources for working
 with llmclient urls:
 
-- ``smarter.apps.llmclient.models.LLMClientHelper``: Maps a url to its
+- ``smarter.apps.frontoffice.llmclient.models.LLMClientHelper``: Maps a url to its
   LLMClient, Plugin list, Account and User objects.
 - ``smarter.lib.django.validators.SmarterValidator``: Low-level url
   parsing features.
@@ -142,14 +142,14 @@ ALLOWED_HOSTS
 For Django to accept http requests from a domain, it must be included in
 Django’s ``ALLOWED_HOSTS`` setting which is managed by Django middleware
 that we’ve subclassed as
-``smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware`` in order
+``smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`` in order
 to append API domain names to ``ALLOWED_HOSTS`` at run time.
 
 CORS
 ~~~~
 
 We subclassed the standard ``corsheaders`` as
-``smarter.apps.llmclient.middleware.cors.SmarterCorsMiddleware`` in order to
+``smarter.apps.frontoffice.llmclient.middleware.cors.SmarterCorsMiddleware`` in order to
 performantly append API domain names to ``CORS_ALLOWED_ORIGINS`` at run
 time..
 
@@ -157,7 +157,7 @@ Cross-Site Request Forgery
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 We subclassed Django’s csrf library as
-``smarter.apps.llmclient.middleware.csrf.SmarterCsrfViewMiddleware`` in order to
+``smarter.apps.frontoffice.llmclient.middleware.csrf.SmarterCsrfViewMiddleware`` in order to
 append API domain names to ``CSRF_TRUSTED_ORIGINS`` at run time.
 
 TLS/SSL Certificates

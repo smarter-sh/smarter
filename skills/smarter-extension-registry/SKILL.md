@@ -1,6 +1,6 @@
 ---
 name: smarter-extension-registry
-description: Use when a Smarter Extension (a smarter-extension-<slug> repository such as smarter-extension-weather, calculator or date-calculator) has a new release that must be published to smarter-sh/extensions-registry, e.g. "I just pushed a fix to smarter-extension-weather, update the registry", or when adding an extension or publisher to the registry. Covers how semantic-release cuts the extension's GitHub release, the registry entry file extensions/<slug>/<version>.yaml, the script that writes and validates it, and what happens after the merge. Not for changing the platform's registry client (smarter.apps.llmtool.extension.registry).
+description: Use when a Smarter Extension (a smarter-extension-<slug> repository such as smarter-extension-weather, calculator or date-calculator) has a new release that must be published to smarter-sh/extensions-registry, e.g. "I just pushed a fix to smarter-extension-weather, update the registry", or when adding an extension or publisher to the registry. Covers how semantic-release cuts the extension's GitHub release, the registry entry file extensions/<slug>/<version>.yaml, the script that writes and validates it, and what happens after the merge. Not for changing the platform's registry client (smarter.apps.backoffice.llmtool.extension.registry).
 ---
 
 # Publishing a Smarter Extension release to the registry
@@ -74,8 +74,8 @@ released together go in one commit (`feat: publish weather and calculator 0.2.0`
 
 `publish.yml` validates every entry, builds `index.json`, signs it with the
 `REGISTRY_SIGNING_KEY` secret, and deploys it to GitHub Pages. Platforms cache the index for an
-hour (`smarter.apps.llmtool.extension.registry`), and a daily Celery beat task,
-`smarter.apps.llmtool.tasks.check_extension_updates`, records which installed extensions have
+hour (`smarter.apps.backoffice.llmtool.extension.registry`), and a daily Celery beat task,
+`smarter.apps.backoffice.llmtool.tasks.check_extension_updates`, records which installed extensions have
 updates. Administrators are offered the update
 within a day. Nothing in this repository changes.
 
@@ -85,4 +85,4 @@ within a day. Nothing in this repository changes.
 - **A new publisher** adds itself to `publishers.yaml` with `badge: community`. Only the Smarter
   team changes badges, keys, `scripts/`, `schema/` and workflows (`.github/CODEOWNERS`).
 - **A new official extension** that platforms install by default also goes in the official slugs
-  in `smarter/smarter/apps/llmtool/const.py`.
+  in `smarter/smarter/apps/backoffice/llmtool/const.py`.

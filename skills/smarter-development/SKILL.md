@@ -39,15 +39,30 @@ Leaving out education is a wrong summary of the project, not a shorter one.
 
 ## Repository map
 
-| Path                          | What lives there                                                            |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| `smarter/smarter/apps/<app>`  | Django apps. One per resource family (guardrail, secret, llmclient, ...)    |
-| `smarter/smarter/lib`         | Framework code: manifest brokers, journal, unittest helpers, django helpers |
-| `smarter-console-version.txt` | The pinned web console release, which `make console` installs               |
-| `docs/source`                 | Sphinx documentation, published to docs.smarter.sh                          |
-| `.pre-commit-config.yaml`     | The authoritative lint and format standard                                  |
-| `.github/workflows/`          | Pipeline: test.yml on PRs to main, then build, deploy, publish (build.yml)  |
-| `Makefile`                    | Developer commands (`make coverage`, `make console`, ...)                   |
+| Path                                 | What lives there                                                           |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| `smarter/smarter/apps/<group>/<app>` | Django apps, one per resource family, in three groups (see below)          |
+| `smarter/smarter/lib`                | Framework code: manifest brokers, unittest helpers, django helpers         |
+| `smarter-console-version.txt`        | The pinned web console release, which `make console` installs              |
+| `docs/source`                        | Sphinx documentation, published to docs.smarter.sh                         |
+| `.pre-commit-config.yaml`            | The authoritative lint and format standard                                 |
+| `.github/workflows/`                 | Pipeline: test.yml on PRs to main, then build, deploy, publish (build.yml) |
+| `Makefile`                           | Developer commands (`make coverage`, `make console`, ...)                  |
+
+The apps are in three groups, each a folder of `smarter/smarter/apps/`:
+
+| Group         | What belongs there                                                                                                      | Apps                                                                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`        | What every other app depends on, and the platform's own resources                                                       | account, annotation, customdomain, docs, drf, infrastructure, journal, platform, secret                                                                  |
+| `backoffice`  | The machinery behind an LLMClient (its tools, data, models, prompts, hosting), and the api and dashboard over all of it | api, connection, dashboard, guardrail, llmhost, llmtool, mcpclient, mcpserver, orchestrator, prompt, provider, proxy, vectorsearch, vectorstore, visitor |
+| `frontoffice` | The LLMClients that people use, and what they do with them; and `platform_admin`, which sets up the whole platform      | catalog, doodle, interview, llmclient, platform_admin                                                                                                    |
+
+A new app goes in the group it belongs to. Its label stays its own name (`llmclient`), so moving an app between groups
+changes no table or migration, and its Celery tasks keep the names they were given (see `TASK_NAME_PREFIX`).
+
+`smarter/smarter/lib` sits below every app and imports nothing from `smarter.apps`, tests and `TYPE_CHECKING` imports
+included (`smarter/smarter/tests/test_lib_layering.py`). Code that needs an app belongs in that app. A lib test uses
+fixtures that need no app (Django's `User`, a local Pydantic model, a mock); a test of an app's code lives in the app.
 
 Host path `smarter/smarter/<path>` is `/home/smarter_user/smarter/smarter/<path>`
 inside the `smarter-api` container.
@@ -223,9 +238,18 @@ rather than changing only the words they quoted.
 ## Imports
 
 **No parent-relative imports.** Never write `from ..module import x` or `from ...module import x`.
-Import from the absolute path instead, e.g. `from smarter.apps.mcpserver.exceptions import
+Import from the absolute path instead, e.g. `from smarter.apps.backoffice.mcpserver.exceptions import
 SmarterMCPServerToolError`, not `from ..exceptions import SmarterMCPServerToolError`. A
-single-dot import of a sibling module in the same package (`from .base import ...`) is fine.
+module in the same folder is imported with a single dot (`from .base import CloudDrive`), never by its
+full path: the full path hides that the two modules sit side by side, and isort then sorts the import
+in among the project's other imports instead of in the local section below them. A module is imported once:
+never `from smarter.lib.django import waffle` beside `from smarter.lib.django.waffle import ...`. Keep
+the module and use its names through it (`waffle.switch_is_active(waffle.SmarterWaffleSwitches.X)`):
+a call through the module looks the function up when it runs, so a test's patch of
+`smarter.lib.django.waffle.switch_is_active`, or of `<module>.waffle`, reaches it. A name imported on its
+own is bound when the module loads, and neither patch reaches it; the tests then call the real
+function, which once sent a test's search to the live GitHub API. The pre-commit hook `import-style`
+(`scripts/import_style.py`) rewrites both, before isort runs.
 When you move a module into a subpackage, convert the imports that would become `..` to
 absolute ones, rather than adding dots. Older code still has some `..` imports; convert the ones
 in a module you change, and don't copy them.
@@ -237,7 +261,7 @@ and by nothing else ([ADR-030](../../docs/source/adr/030-task-queues.rst), rule 
 Nothing calls `<task>.delay()` or `<task>.apply_async()` anywhere else: not a view, a receiver, a
 service, a management command, another app, or the task itself when it checks again later. Celery
 Beat, which sends a task by its name, is the one sender outside `queue.py`. The newest examples
-are `apps/llmtool/tasks/` and `lib/journal/tasks/`.
+are `apps/backoffice/llmtool/tasks/` and `apps/core/journal/tasks/`.
 
 - **The package.** `tasks/` holds one module per family of tasks (e.g. `plugins.py`,
   `tool_calls.py`), `queue.py`, and an `__init__.py` that exports the `queue_*` functions and no
@@ -354,7 +378,7 @@ and only inside functions.
   logged on hits and misses when verbose cache logging is on. The normal pattern is an
   internal function, without the sensitive data, that can be decorated: pass a
   Secret's id, or nothing, and read the API key inside it (e.g.
-  `SearchProvider.api_key(secret_id)` in `websearch_providers.py`). For the same
+  `SearchProvider.api_key(secret_id)` in `llmtool/plugin/web/providers/base.py`). For the same
   reason, never decorate a generic transport such as `safe_http.fetch()`, whose
   `headers` carry credentials.
 - **Never cache a security check.** `safe_http.validate_public_url()` must
@@ -363,13 +387,13 @@ and only inside functions.
 - **A per-object TTL** (e.g. a manifest's `cacheTtl`): decorate a function
   defined inside the method with a plain `@cache_results(timeout=<ttl>)`. A
   timeout of 0 stores nothing, so it needs no special case. See
-  `ImageSearchPlugin.brave_images()` in `apps/llmtool/plugin/image_search.py`.
+  `ImageSearchPlugin.brave_images()` in `apps/backoffice/llmtool/plugin/image/search.py`.
 - **Don't cache failures.** Raise inside the cached function and catch outside
   it, so that an error or empty result is never stored. See
-  `get_cached_api_response` in `apps/llmtool/plugin/api.py`. To remember a
+  `get_cached_api_response` in `apps/backoffice/llmtool/plugin/api/tool_calls.py`. To remember a
   failure for less time than a success, wrap a short-TTL function that returns
   the result or the error inside a long-TTL one that raises on the error. See
-  `cached_catalog_functions()` in `apps/mcpclient/caching.py`.
+  `cached_catalog_functions()` in `apps/backoffice/mcpclient/caching.py`.
 - **Invalidating a nested function.** A key depends only on the function's
   module, name and arguments, not its timeout, so rebuilding the same nested
   function and calling `.invalidate()` with the same arguments works. See
@@ -388,8 +412,14 @@ and only inside functions.
   tool that writes, or whose result depends on who calls it.
 - **A conversation's first message** has its answer cached by
   `provider/services/text_completion/lib/prompt_cache.py`, only when every tool
-  it called is cacheable, as `OpenAICompatibleHarness.tool_call_is_cacheable()`
-  decides. A new kind of tool must be added there.
+  it called is cacheable, as the `cacheable()` method of the tool's toolkit
+  decides (the `Toolkit` protocol in `apps/backoffice/llmtool/toolkit.py`, asked
+  through the base harness's `ToolCallDispatcher`). A new kind of tool is a new
+  toolkit that implements the protocol, and a `load_toolkit(host)` in a
+  `toolkit_loader.py` of its own app, listed in `apps/backoffice/llmtool/toolkit_loaders.py`
+  ([ADR-050](../../docs/source/adr/050-toolkits.rst)). Never touch the harness for one:
+  it keeps the prompt's toolkits by name, imports no toolkit's app
+  (`test_harness_imports`), and refuses a function that two toolkits offer.
 - A test that calls the same tool twice with the same arguments gets the cached
   result the second time: give each test its own arguments, or invalidate.
 
@@ -398,8 +428,8 @@ and only inside functions.
 Smarter prefers Pydantic models to wrangling large pieces of JSON: nested
 `dict`s that are built key by key, renamed by string search, or read with
 chains of `.get()`. The decision, and the reasons for it, are
-[ADR-031](../../docs/source/adr/031-pydantic-over-json.rst). The SAM manifests (`smarter.lib.manifest.models`) and the
-Smarter Chat api contract (`smarter.apps.prompt.contract.models`) are the
+[ADR-031](../../docs/source/adr/031-pydantic-over-json.rst). The SAM manifests (`smarter.apps.core.manifest.models`) and the
+Smarter Chat api contract (`smarter.apps.backoffice.prompt.contract.models`) are the
 reference implementations.
 
 - **Build the response from the model**, then dump it
@@ -423,7 +453,7 @@ reference implementations.
   `content_text()`, `messages_json()` for a JSON record), never by calling a
   `...Param` TypedDict with a role, and, for a conversation's thread, the
   `SmarterThreadMessage` type and accessors in
-  `apps/provider/services/text_completion/lib/thread.py` (`role_of()`,
+  `apps/backoffice/provider/services/text_completion/lib/thread.py` (`role_of()`,
   `content_of()`, `with_content()`, `note_message()`). Tests too: a raw dict is
   only for deliberately invalid input, with a comment. When the SDK deprecates
   a field, mypy finds every use; hand-written JSON just stops working one day.
@@ -454,7 +484,7 @@ reference implementations.
   the npm package, publish its JSON Schema
   (`pydantic.json_schema.models_json_schema`), generate the client's types from
   it, and test that the committed schema is current. See
-  `smarter.apps.prompt.contract.schema` and `make chat-contract`.
+  `smarter.apps.backoffice.prompt.contract.schema` and `make chat-contract`.
 - **Before tightening a type**, validate it against real data: the rows in the
   local database, and a real response, not only the fixtures.
 

@@ -12,12 +12,12 @@ badge), and these items:
   :doc:`../translations`.
 - **Change Profile Image** and **Remove Profile Image**, which upload and remove
   the user's own image. See
-  :doc:`../smarter-dashboard/views/authentication/profile_image`.
+  :doc:`../smarter-console/views/authentication/profile_image`.
 - **Change Profile**, for a user with more than one UserProfile, below.
 - **Welcome Tour**, which opens the :doc:`welcome dialog <welcome>`.
 - **Download My Data**, which opens a dialog that emails the user a zip file of the manifest of every
   resource that they own, and shows its progress, step by step. See
-  :doc:`../smarter-dashboard/views/authentication/data_export`.
+  :doc:`../smarter-console/views/authentication/data_export`.
 - **Sign Out**, which posts to the account api, ``/api/web/account/logout/``, then goes to the sign-in
   page. An anonymous request gets **Sign In**, and the Language item.
 
@@ -49,33 +49,33 @@ session, and reloads the page, so that everything on it belongs to the chosen
 account.
 
 The choice is stored in the Django session, under
-:data:`~smarter.apps.account.console.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`.
+:data:`~smarter.apps.core.account.session.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`.
 For each request,
-:class:`~smarter.apps.account.console.middleware.SmarterUserProfileSelectionMiddleware`
+:class:`~smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware`
 copies it into the context variable
-:data:`~smarter.apps.account.console.profile_selection.selected_user_profile_id`, and the
+:data:`~smarter.apps.core.account.session.profile_selection.selected_user_profile_id`, and the
 functions that resolve a profile or an account from the user alone,
 ``UserProfile.get_cached_object(user=...)``,
-:func:`~smarter.apps.account.caching.get_cached_account_for_user` and
-:func:`~smarter.apps.account.caching.get_cached_avatar_url`, return the chosen one,
+:func:`~smarter.apps.core.account.caching.get_cached_account_for_user` and
+:func:`~smarter.apps.core.account.caching.get_cached_avatar_url`, return the chosen one,
 through :meth:`UserProfile.get_selected_object()
-<smarter.apps.account.models.UserProfile.get_selected_object>`. A choice applies
+<smarter.apps.core.account.models.UserProfile.get_selected_object>`. A choice applies
 only to the user who made it, and a request that authenticates with an API key
 ignores it: the key acts as its own user.
 
 API
 ---
 
-.. automodule:: smarter.apps.account.api.web.user_profiles
+.. automodule:: smarter.apps.core.account.api.web.user_profiles
    :members:
    :show-inheritance:
    :no-index:
 
-.. automodule:: smarter.apps.account.console.profile_selection
+.. automodule:: smarter.apps.core.account.session.profile_selection
    :members:
    :no-index:
 
-.. automodule:: smarter.apps.account.console.middleware
+.. automodule:: smarter.apps.core.account.middleware.console
    :members:
    :show-inheritance:
    :no-index:

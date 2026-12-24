@@ -54,7 +54,7 @@ def caller_name(frame: FrameType) -> str:
 
     :param frame: A frame of the call stack, e.g. the caller of a logging method.
     :returns: The module and qualified name followed by parentheses, e.g.
-        ``smarter.apps.llmtool.models.plugin_data_api.PluginDataApi.execute_request()``. A method is
+        ``smarter.apps.backoffice.llmtool.models.plugin_data_api.PluginDataApi.execute_request()``. A method is
         named after the class that runs it (see :func:`runtime_class`); code at module level is
         named by its module alone.
     """

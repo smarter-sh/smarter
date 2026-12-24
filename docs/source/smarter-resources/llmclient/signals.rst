@@ -1,7 +1,7 @@
 Signals
 =======================
 
-.. automodule:: smarter.apps.llmclient.signals
+.. automodule:: smarter.apps.frontoffice.llmclient.signals
    :members:
    :undoc-members:
    :show-inheritance:

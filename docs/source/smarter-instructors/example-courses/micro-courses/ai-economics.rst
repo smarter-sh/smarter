@@ -6,13 +6,13 @@ studies. Smarter lets business, economics and management students measure the re
 application, and weigh it against quality, on a platform that they can run themselves:
 
 - **Every token is charged.** Each model call, plugin call and tool call is recorded as a
-  `charge <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/charge.py>`__,
+  `charge <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/charge.py>`__,
   with its provider, model, prompt and completion tokens and cost in USD, against the user, the
   application and the account that used it. A long conversation, a reasoning model or a tool
   call shows up as what it is: more tokens, at a price.
 - **Prices are data.** A price is a row of USD per million tokens, markup included, for each
   provider and model, in the
-  `LLMPrices <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/models/llm_prices.py>`__
+  `LLMPrices <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/llm_prices.py>`__
   table, so students can rebuild any cost by hand, change a markup, and see a budget respond.
 - **Models are interchangeable.** An LLMClient's ``provider`` and ``defaultModel`` are two lines
   of its manifest, so the same tasks run on models from different providers with no other change,

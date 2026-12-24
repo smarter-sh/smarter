@@ -1,7 +1,7 @@
 Views
 =================
 
-.. automodule:: smarter.apps.llmclient.api.v1.views.views
+.. automodule:: smarter.apps.frontoffice.llmclient.api.v1.views.views
     :members:
     :undoc-members:
     :show-inheritance:

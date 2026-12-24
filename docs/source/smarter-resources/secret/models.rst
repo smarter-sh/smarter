@@ -1,7 +1,7 @@
 Django ORM
 ================
 
-.. automodule:: smarter.apps.secret.models
+.. automodule:: smarter.apps.core.secret.models
     :members:
     :undoc-members:
     :show-inheritance:

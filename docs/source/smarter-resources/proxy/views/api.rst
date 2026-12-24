@@ -1,7 +1,7 @@
 ListView API
 ============
 
-.. automodule:: smarter.apps.proxy.views.listview.api
+.. automodule:: smarter.apps.backoffice.proxy.views.listview.api
     :members:
     :undoc-members:
     :show-inheritance:

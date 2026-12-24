@@ -6,8 +6,8 @@ packages that a platform administrator installs at run time, and that every LLMC
 platform can then use. Students learn from the official `weather Extension
 <https://github.com/smarter-sh/smarter-extension-weather>`__, which implements the ``get_weather``
 tool of OpenAI's function calling guide for real, and from the open source framework that runs it,
-`apps/llmtool/extension/
-<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__.
+`apps/backoffice/llmtool/extension/
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__.
 During the day they trace a tool call through the platform, write an Extension of their own with a
 Pydantic arguments model, test it without the platform, and package and install it. See
 :doc:`../course-formats` for the standard bootcamp day, the grading scale and the course policies,
@@ -76,8 +76,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 1
      - 45
      - **Lecture 1: Tools and extensibility.** The tool call loop, and where Smarter runs it
-       (``handle_extensions()`` in ``toolkits.py`` and ``process_tool_call()`` in ``tool_calls.py``,
-       in the ``openai_compatible_harness`` package). Three ways to add tools: Plugins, Extensions and
+       (``load_toolkit()`` in ``llmtool/extension/toolkit_loader.py``, and ``process_tool_call()`` in
+       the harness's ``tool_calls.py``). Three ways to add tools: Plugins, Extensions and
        MCP servers, compared with :doc:`/smarter-framework/extensibility`. Why Extensions
        replaced the three Python functions that were hardcoded in the chat provider
        (`commit fda234a37
@@ -336,7 +336,7 @@ each, and compare the two on effort, behavior, error handling, security and who 
 
 - The Plugin manifests and the Extension's repository.
 - A table of the ten prompts, with each version's tool calls, answers and tokens.
-- A three-page recommendation, citing ``llmtool/plugin/api.py`` and the Extension framework,
+- A three-page recommendation, citing ``llmtool/plugin/api/`` and the Extension framework,
   with the cases where each choice is right.
 
 **How it is graded (100 points):**
@@ -384,7 +384,7 @@ Recommended Texts
   a new Extension from the official `template
   <https://github.com/smarter-sh/smarter-extension-cookiecutter>`__, for the capstone.
 - **In the repository:** :doc:`/smarter-framework/extensions/developer-guide`, `protocol.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/protocol.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/protocol.py>`__
   and the `weather Extension <https://github.com/smarter-sh/smarter-extension-weather>`__.
 
 Further Study

@@ -1,15 +1,15 @@
 Charges
 ========
 
-.. automodule:: smarter.apps.dashboard.views.views.api.charges
+.. automodule:: smarter.apps.backoffice.console.dashboard.views.charges
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.pricing.token_usage
+.. automodule:: smarter.apps.core.account.billing.token_usage
     :members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.api.v1.views.usage
+.. automodule:: smarter.apps.core.account.api.v1.views.usage
     :members:
     :show-inheritance:

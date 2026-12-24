@@ -1,10 +1,10 @@
 Verify Custom Domain
 ==============================
 
-.. automodule:: smarter.apps.customdomain.tasks.verify_custom_domain
+.. automodule:: smarter.apps.core.customdomain.tasks.verify_custom_domain
    :members:
    :undoc-members:
    :show-inheritance:
 
-.. autofunction:: smarter.apps.customdomain.tasks.verify_custom_domain.verify_custom_domain
+.. autofunction:: smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain
    :noindex:

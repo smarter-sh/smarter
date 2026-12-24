@@ -1,5 +1,5 @@
 Brokers
-=======
+========
 
 .. toctree::
    :maxdepth: 2

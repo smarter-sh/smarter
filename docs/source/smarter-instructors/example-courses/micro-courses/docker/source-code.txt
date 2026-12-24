@@ -72,8 +72,8 @@ Compose and the Makefile
      - The web server answers a chat message, and hands its charge, its history and its tool
        calls to Celery tasks, which the worker writes to the database. ``docker logs`` on both
        containers shows each half.
-     - `text_completion/lib/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/lib/mixins.py>`__,
-       `account/tasks.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/tasks.py>`__
+     - `text_completion/lib/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/mixins.py>`__,
+       `account/tasks.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/tasks.py>`__
    * - Health and start order
      - Health checks on the workers and the scheduler, and ``depends_on`` between services.
      - `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__

@@ -9,10 +9,10 @@ On the server side, Smarter's :doc:`REST API </smarter-framework/smarter-api>` i
 consistent design that is worth taking apart:
 
 - **One API for every resource.** Sixteen commands under `/api/v1/cli/
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/cli/urls.py>`__, such
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/api/v1/cli/urls.py>`__, such
   as ``apply``, ``describe``, ``delete``, ``deploy`` and ``logs``, work on every kind of resource,
   because the request body is a YAML manifest and a `broker
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/cli/brokers.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/sam/registry.py>`__
   for each kind turns it into database rows. Beside them are resource-style DRF
   endpoints, such as ``/api/v1/guardrails/<id>/events/``, and the session-authenticated endpoints
   that the web console's list pages call, so three API styles can be compared in one codebase.
@@ -20,14 +20,14 @@ consistent design that is worth taking apart:
   (:doc:`ADR 023 </adr/023-api-versioning>`), and when a command was renamed, the old path was
   kept as a permanent redirect because the VS Code extension still calls it.
 - **Authenticated and consistent.** API keys built on Django REST Knox, of which only a `hash is
-  stored <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/models.py>`__; one
+  stored <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/models.py>`__; one
   `base view
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/api/v1/cli/views/base.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/api/v1/cli/views/base.py>`__
   that maps every exception to a status code and one JSON error format; and a :doc:`journal
   </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` of every request and response.
 - **Self-describing.** A typed OpenAPI 3.1 contract generated from its Pydantic models, a JSON Schema and an example
   manifest for every kind, served by the API itself, and a chat API whose `Pydantic contract
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/contract/models.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/models.py>`__
   is exported as a JSON Schema and tested to be current.
 - **Compatible by design.** A :doc:`Proxy </smarter-resources/smarter-proxy>` passes requests
   through to OpenAI's, Anthropic's or Google's own API, so callers keep the provider's SDK and
@@ -60,11 +60,11 @@ operating an API, with rate limits, logging, monitoring and service level object
 
 **Look at.**
 
-- `smarter/smarter/apps/api/
-  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/api>`__, the API's URLs,
+- `smarter/smarter/apps/backoffice/api/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/api>`__, the API's URLs,
   views and brokers.
-- `smarter/smarter/lib/drf/
-  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/drf>`__, API keys and
+- `smarter/smarter/apps/core/drf/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/drf>`__, API keys and
   authentication.
 - The `smarter-cli <https://github.com/smarter-sh/smarter-cli>`__ and
   `smarter-python <https://github.com/smarter-sh/smarter-python>`__ repositories.

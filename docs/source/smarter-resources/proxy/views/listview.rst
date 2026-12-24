@@ -1,7 +1,7 @@
 ListView
 ========
 
-.. automodule:: smarter.apps.proxy.views.listview.view
+.. automodule:: smarter.apps.backoffice.proxy.views.listview.view
     :members:
     :undoc-members:
     :show-inheritance:

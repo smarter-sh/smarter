@@ -1,0 +1,128 @@
+{
+  "apiVersion": "smarter.sh/v1",
+  "kind": "Interview",
+  "metadata": {
+    "annotations": {
+      "smarter.sh/interview/purpose": "example"
+    },
+    "description": "Checks the basic Python skills that a course requires.",
+    "name": "example_interview",
+    "tags": [
+      "example",
+      "quiz"
+    ],
+    "version": "1.0.0"
+  },
+  "spec": {
+    "mode": "quiz",
+    "order": null,
+    "poll": null,
+    "quiz": {
+      "maxAttempts": 3,
+      "passingScore": 70,
+      "showAnswers": "atEnd",
+      "timeLimitMinutes": 20
+    },
+    "quote": null,
+    "sharing": null,
+    "start": null,
+    "steps": [
+      {
+        "allowOther": false,
+        "correct": [
+          "3"
+        ],
+        "format": null,
+        "future": null,
+        "generate": null,
+        "instructions": null,
+        "maxPicks": null,
+        "maxValue": null,
+        "minValue": null,
+        "name": "lists",
+        "next": [
+          {
+            "goTo": "explain_loop",
+            "when": [
+              "correct"
+            ]
+          },
+          {
+            "goTo": "lists_easier",
+            "when": null
+          }
+        ],
+        "options": [
+          "2",
+          "3",
+          "4"
+        ],
+        "pattern": null,
+        "points": null,
+        "prompt": "What does len([1, 2, 3]) return?",
+        "required": null,
+        "route": null,
+        "rubric": null,
+        "scale": null,
+        "timezone": null,
+        "type": "multipleChoice",
+        "validator": null
+      },
+      {
+        "allowOther": false,
+        "correct": [
+          "[1, 2]"
+        ],
+        "format": null,
+        "future": null,
+        "generate": null,
+        "instructions": null,
+        "maxPicks": null,
+        "maxValue": null,
+        "minValue": null,
+        "name": "lists_easier",
+        "next": [],
+        "options": [
+          "[1, 2]",
+          "(1, 2)",
+          "{1, 2}"
+        ],
+        "pattern": null,
+        "points": null,
+        "prompt": "Which of these is a list?",
+        "required": null,
+        "route": null,
+        "rubric": null,
+        "scale": null,
+        "timezone": null,
+        "type": "multipleChoice",
+        "validator": null
+      },
+      {
+        "allowOther": false,
+        "correct": null,
+        "format": null,
+        "future": null,
+        "generate": null,
+        "instructions": null,
+        "maxPicks": null,
+        "maxValue": null,
+        "minValue": null,
+        "name": "explain_loop",
+        "next": [],
+        "options": null,
+        "pattern": null,
+        "points": 2,
+        "prompt": "In your own words, what does a for loop do?",
+        "required": null,
+        "route": null,
+        "rubric": "Says that it repeats code once for each item.",
+        "scale": null,
+        "timezone": null,
+        "type": "text",
+        "validator": null
+      }
+    ],
+    "submit": null
+  }
+}

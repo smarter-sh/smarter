@@ -30,7 +30,7 @@ front of the message, so a call site writes only its own text:
             except RequestException as e:
                 logger.error("API request failed: %s", e)
 
-    # smarter.apps.llmtool.models.plugin_data_api.PluginDataApi.execute_request() API request failed: ...
+    # smarter.apps.backoffice.llmtool.models.plugin_data_api.PluginDataApi.execute_request() API request failed: ...
 
 A method is named after the class that runs it, so a base class's method that a
 subclass runs logs the subclass's name. A record keeps the caller's

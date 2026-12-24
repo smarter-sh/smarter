@@ -2,7 +2,7 @@ API View
 ========
 
 
-.. automodule:: smarter.apps.llmhost.views.listview.api
+.. automodule:: smarter.apps.backoffice.llmhost.views.listview.api
     :members:
     :undoc-members:
     :show-inheritance:

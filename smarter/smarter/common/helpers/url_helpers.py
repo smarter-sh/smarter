@@ -3,7 +3,7 @@
 from typing import Optional, Union
 from urllib.parse import ParseResult, parse_qs, urlparse
 
-from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
+from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib.django.validators import SmarterValidator
 
 

@@ -11,7 +11,7 @@
 # usage, from the repository root:
 #   skills/smarter-docker-environment/scripts/sync-to-containers.sh [subpath ...]
 # e.g.
-#   skills/smarter-docker-environment/scripts/sync-to-containers.sh apps/llmclient lib/unittest
+#   skills/smarter-docker-environment/scripts/sync-to-containers.sh apps/frontoffice/llmclient lib/unittest
 #
 # With no subpath, all of smarter/smarter is compared. It never deletes
 # anything in a container: files that exist only there are left alone.

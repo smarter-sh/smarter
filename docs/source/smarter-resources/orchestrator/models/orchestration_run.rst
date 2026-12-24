@@ -1,7 +1,7 @@
 OrchestrationRun
 ===================
 
-.. automodule:: smarter.apps.orchestrator.models.orchestration_run
+.. automodule:: smarter.apps.backoffice.orchestrator.models.orchestration_run
     :members:
     :undoc-members:
     :show-inheritance:

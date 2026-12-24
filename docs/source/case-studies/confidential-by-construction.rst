@@ -144,7 +144,7 @@ and a Secret, which holds the password. The connection names the Secret; the pas
 
 .. code-block:: yaml
 
-   # departments/hr/connections/stackademy-hr-db.yaml
+   # data/manifests/departments/hr/connections/stackademy-hr-db.yaml
    apiVersion: smarter.sh/v1
    kind: SqlConnection
    metadata:
@@ -170,7 +170,7 @@ a limit on the rows it returns. The model chooses a tool and fills in its parame
 
 .. code-block:: yaml
 
-   # departments/hr/plugins/stackademy-hr-headcount.yaml (abridged)
+   # data/manifests/departments/hr/plugins/stackademy-hr-headcount.yaml (abridged)
    kind: SqlPlugin
    metadata:
      name: stackademy_hr_headcount
@@ -210,7 +210,7 @@ whom to ask.
 
 .. code-block:: yaml
 
-   # budgets/stackademy-hr-ai.yaml (abridged)
+   # data/manifests/org/budgets/stackademy-hr-ai.yaml (abridged)
    kind: Budget
    metadata:
      name: stackademy_hr_ai
@@ -300,7 +300,7 @@ Sources
 -------
 
 - The Stackademy repository: ``scripts/generate_backoffice.py`` (``GRANTS``, ``BOARD_VIEWS``),
-  ``scripts/backoffice-grants.txt``, ``scripts/create-course-database.sh``, ``departments/``, ``budgets/``:
+  ``scripts/backoffice-grants.txt``, ``scripts/create-course-database.sh``, ``data/manifests/departments/``, ``data/manifests/org/budgets/``:
   https://github.com/smarter-sh/stackademy
 - Stackademy commits ``cc6099e``, ``de78c18`` and ``4ac6392``
 - :doc:`ADR-036: Account Hierarchy and Resource Sharing </adr/036-account-hierarchy>`

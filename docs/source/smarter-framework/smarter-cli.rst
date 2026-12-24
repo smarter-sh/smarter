@@ -5,7 +5,7 @@ The Smarter cli is a standalone application written in Go lang that runs
 on Windows, macOS and Linux. It is separately managed in
 `github.com/smarter-sh/smarter-cli <https://github.com/smarter-sh/smarter-cli>`__.
 It is a lightweight command-line UI for interacting with the `Smarter
-API <../smarter/smarter/apps/api/v0/cli/>`__.
+API <../smarter/smarter/apps/backoffice/api/v0/cli/>`__.
 
 To use the same API from your own software, see the :doc:`Python </smarter-framework/smarter-sdks/smarter-python>`,
 :doc:`Node.js </smarter-framework/smarter-sdks/smarter-nodejs>` and :doc:`Go </smarter-framework/smarter-sdks/smarter-golang>` SDKs, which also read the cli's
@@ -134,7 +134,7 @@ responses are documented in the platform's :doc:`OpenAPI document
 Manifest Spec
 -------------
 
-See :doc:`Smarter Manifest Specification <developer-reference/lib/drf/manifest>`
+See :doc:`Smarter Manifest Specification <developer-reference/smarter-drf/manifest>`
 
 
 Kind
@@ -168,30 +168,31 @@ Brokers are responsible for the following:
 A brokered entity consists of the following:
 
 - `Pydantic
-  model <../smarter/smarter/apps/account/manifest/models/secret/>`__.
+  model <../smarter/smarter/apps/core/secret/manifest/models/secret/>`__.
   This is a Pydantic model that describes the Manifest yaml document.
   Smarter manifests closely resemble Kubernetes manifests.
-- `Broker <../smarter/smarter/apps/account/manifest/brokers/secret.py>`__.
+- `Broker <../smarter/smarter/apps/core/secret/manifest/brokers/secret.py>`__.
   Brokers marshal requests to the correct Broker class and method.
-- `Transformer <../smarter/smarter/apps/account/manifest/transformers/secret.py>`__.
+- `Transformer <../smarter/smarter/apps/core/secret/manifest/transformers/secret.py>`__.
   Transformers map data to/from a Smarter manifest and a Django object
   relational model (ORM).
-- `Docs pages <../smarter/smarter/apps/docs/urls.py>`__, which the web console shows for every kind,
+- `Docs pages <../smarter/smarter/apps/core/docs/urls.py>`__, which the web console shows for every kind,
   from the cli api's ``example-manifest`` and ``json-schema`` commands.
   Examples: ``https://platform.example.com/docs/manifest/secret/`` and
   ``https://platform.example.com/docs/json-schema/secret/``
 - `Kind
-  registration <../smarter/smarter/apps/api/v1/manifests/enum.py>`__
+  registration <../smarter/smarter/apps/core/platform/sam/kinds.py>`__
 - `Broker
-  registration <../smarter/smarter/apps/api/v1/cli/brokers.py>`__. The
-  Broker class implements an enumeration of all resource ``Kinds``.
+  registration <../smarter/smarter/apps/core/platform/sam/registry.py>`__. Each app
+  names the brokers of its ``Kinds`` in its ``AppConfig``, and the registry finds a
+  kind's broker for the cli api.
 - `Json Schema
-  command <../smarter/smarter/apps/api/v1/cli/views/schema.py>`__. Json
+  command <../smarter/smarter/apps/backoffice/api/v1/cli/views/schema.py>`__. Json
   schemas describe the Pydantic data model for the brokered resource.
   These are used for data-driven apps and services, such as the VS Code
   extension for Smarter manifests
 - `Example manifest
-  command <../smarter/smarter/apps/api/v1/cli/views/manifest.py>`__. All brokers
+  command <../smarter/smarter/apps/backoffice/api/v1/cli/views/manifest.py>`__. All brokers
   implement an ``example_manifest()`` method which, intuitively,
   generates a valid example Smarter yaml manifest for the ``Kind`` of
   resource.
@@ -200,9 +201,9 @@ Code samples
 ^^^^^^^^^^^^
 
 - Abstract
-  `broker <../smarter/smarter/apps/api/v0/manifests/broker.py>`__
+  `broker <../smarter/smarter/apps/backoffice/api/v0/manifests/broker.py>`__
 - Example implementation for Plugin
-  `broker <../smarter/smarter/apps/llmtool/api/v0/manifests/broker.py>`__
+  `broker <../smarter/smarter/apps/backoffice/llmtool/api/v0/manifests/broker.py>`__
 
 Controller Model
 ~~~~~~~~~~~~~~~~
@@ -212,7 +213,7 @@ we use a Controller pattern to route a Broker to the correct Python
 subclass.
 
 - Abstract
-  `controller <../smarter/smarter/apps/api/v0/cli/controller.py>`__
+  `controller <../smarter/smarter/apps/backoffice/api/v0/cli/controller.py>`__
 - Example implementation for Plugin
-  `controller <../smarter/smarter/apps/llmtool/controller.py>`__ as an
+  `controller <../smarter/smarter/apps/backoffice/llmtool/controller.py>`__ as an
   example.

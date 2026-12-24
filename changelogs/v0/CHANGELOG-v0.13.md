@@ -1150,7 +1150,7 @@ project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Refactor
 
-- Test Coverage \* Added approximately 450 unit tests, focused on smarter.lib, smarter.common, smarter.apps.api.v1.cli, and the SAM broker model in general.
+- Test Coverage \* Added approximately 450 unit tests, focused on smarter.lib, smarter.common, smarter.apps.backoffice.api.v1.cli, and the SAM broker model in general.
 - Documentation \* Published a Read the Docs site: [https://docs.smarter.sh/en/latest/](https://docs.smarter.sh/en/latest/)
 - Caching \* strategically implemented caching vis a vis @cache_results() on the most commonly accessed Python objects.
 

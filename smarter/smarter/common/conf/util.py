@@ -9,9 +9,10 @@ from typing import Any, Optional, Pattern, Union
 
 from pydantic import BaseModel, field_validator
 
-from smarter.common.conf.const import THE_EMPTY_SET
-from smarter.common.conf.env import is_missing_value
 from smarter.common.exceptions import SmarterConfigurationError
+
+from .const import THE_EMPTY_SET
+from .env import is_missing_value
 
 
 def field_default(model: Union[type[BaseModel], BaseModel], field_name: str) -> Any:

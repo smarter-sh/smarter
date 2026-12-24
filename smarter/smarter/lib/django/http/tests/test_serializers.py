@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock
 
-from django.http import HttpRequest
+from django.http import HttpRequest, QueryDict
 from pydantic import JsonValue
 
 from smarter.lib import json
@@ -13,6 +13,7 @@ from smarter.lib.django.http.serializers import (
     HttpAuthenticatedRequestSerializer,
     UserSerializer,
     is_sensitive_body_key,
+    masked_query_string,
     redact_body,
     serialize_body,
 )
@@ -94,6 +95,33 @@ class TestHttpAnonymousRequestSerializer(SmarterTestBase):
         self.assertNotIn("COOKIES", rep)
         self.assertEqual(rep["META"], {"HTTP_USER_AGENT": "test-agent", "SERVER_NAME": "testserver"})
         self.assertNotIn("not-a-real", str(rep))
+
+    def test_the_session_key_is_masked(self):
+        """A chat's session key, in the url, the query string, the parameters or the referer, never reaches the journal."""
+        session_key = "77846410f51045319bd666642e325c05"
+        request = HttpRequest()
+        request.method = "GET"
+        request.path = "/config/"
+        request.GET = QueryDict(f"session_key={session_key}&page=2")
+        request.POST = QueryDict(f"session_key={session_key}")
+        request.META = {
+            "QUERY_STRING": f"session_key={session_key}&page=2",
+            "HTTP_REFERER": f"https://example.com/chat/?session_key={session_key}",
+        }
+        url = f"http://testserver/config/?session_key={session_key}&page=2"
+        request.build_absolute_uri = MagicMock(return_value=url)  # type: ignore[method-assign]
+        request.request = request  # type: ignore[attr-defined]  # get_url() reads the request's own request
+        rep = HttpAnonymousRequestSerializer(instance=request).data
+        self.assertNotIn(session_key, str(rep))
+        self.assertEqual(rep["GET"], {"session_key": "****325c05", "page": "2"})
+        self.assertEqual(rep["POST"], {"session_key": "****325c05"})
+        self.assertEqual(rep["META"]["QUERY_STRING"], "session_key=****325c05&page=2")
+        self.assertEqual(rep["META"]["HTTP_REFERER"], "https://example.com/chat/?session_key=****325c05")
+        self.assertEqual(rep["url"], "http://testserver/config/?session_key=****325c05&page=2")
+
+    def test_masked_query_string_without_a_session_key(self):
+        self.assertEqual(masked_query_string("page=2&q=a%20b"), "page=2&q=a%20b")
+        self.assertEqual(masked_query_string(""), "")
 
     def test_meta_that_is_not_a_dict(self):
         serializer = HttpAnonymousRequestSerializer()

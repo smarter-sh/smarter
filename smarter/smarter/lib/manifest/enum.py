@@ -1,8 +1,17 @@
 """Smarter API Manifests Enumerations."""
 
+from typing import Literal
+
 from smarter.common.enum import SmarterEnumAbstract
 
 from .exceptions import SAMException
+
+SAMSharing = Literal["private", "shared"]
+"""Who may see a resource, a manifest's ``spec.sharing``.
+
+``private``: its owner. ``shared``: its owner, the members of the owner's account, and the accounts that the
+owner's account shares its resources with.
+"""
 
 
 class SAMEnumException(SAMException):

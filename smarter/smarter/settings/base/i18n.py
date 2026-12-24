@@ -66,7 +66,7 @@ The age of the language cookie, in seconds: one year.
 
 Django's default is None, a cookie that the browser deletes when it closes, so the web console would
 forget the user's choice of language, and fall back to the browser's. A signed-in user's choice is also
-kept in their profile; see :mod:`smarter.apps.account.console.language`.
+kept in their profile; see :mod:`smarter.apps.core.account.session.language`.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#language-cookie-age
 """

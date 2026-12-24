@@ -3,11 +3,10 @@
 import asyncio
 from unittest.mock import patch
 
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import AnonymousUser, User
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.lib.logging.middleware import SmarterRequestLogContextMiddleware
 from smarter.lib.logging.redis_log_handler import (
     get_user_context,
@@ -15,11 +14,25 @@ from smarter.lib.logging.redis_log_handler import (
     session_key_context,
     user_id_context,
 )
+from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.narrowing import http_response
 
 
-class TestSmarterRequestLogContextMiddleware(TestAccountMixin):
+class TestSmarterRequestLogContextMiddleware(SmarterTestBase):
     """Test that the logging context is the user's while the view runs, and is reset afterwards."""
+
+    admin_user: User
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # a signed-in user: the middleware reads only its class and username.
+        cls.admin_user = User.objects.create_user(username=f"log_context_{cls.hash_suffix}")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.admin_user.delete()
+        super().tearDownClass()
 
     def setUp(self):
         super().setUp()

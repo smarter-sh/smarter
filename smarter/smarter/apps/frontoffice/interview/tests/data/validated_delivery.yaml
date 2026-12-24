@@ -1,0 +1,22 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: validated_delivery
+  description: Takes a delivery's address and a gift code, each checked by a validator tool.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: application
+  steps:
+    - name: address
+      type: field
+      format: address
+      validator:
+        tool: check_address
+      prompt: Where should we deliver the flowers?
+    - name: code
+      type: field
+      validator:
+        tool: check_code
+      prompt: What is your gift code?

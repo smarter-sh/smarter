@@ -22,13 +22,13 @@ The Page
 
    * - Piece
      - Role
-   * - :py:class:`PromptWorkbenchView <smarter.apps.prompt.views.detailviews.prompt_workbench_view.PromptWorkbenchView>`
+   * - :py:class:`PromptWorkbenchView <smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view.PromptWorkbenchView>`
      - Django's view of the path, a ``ConsoleAppView``: it answers with the console's page, and keeps the
        url name that ``LLMClient.workbench_url`` reverses.
    * - ``src/routes/WorkbenchPage.tsx``, in ``@smarter/console``
      - The console's route, ``/workbench/llm-clients/:id/prompt``, loaded lazily, so that the chat and the
        Console's editor are in a chunk of their own. It asks the resource api for the LLMClient,
-       ``/api/web/dashboard/resource/llmclient-<hashed_id>/``, first, and shows Page not found when the
+       ``/api/web/console/resource/llmclient-<hashed_id>/``, first, and shows Page not found when the
        api answers 404: an unknown LLMClient, another account's, or a staff-only one for a user who is not
        the platform's staff.
    * - ``src/lib/workbench.ts``, in ``@smarter/console``
@@ -63,32 +63,32 @@ The Configuration
    * - ``smarterRequestId``
      - A new id of the page's requests, sent as the ``X-Smarter-RequestId`` header.
    * - ``logStreamUrl``
-     - The user's server log stream, ``/api/web/dashboard/logs/stream/``, while the session's
+     - The user's server log stream, ``/api/web/console/logs/stream/``, while the session's
        ``serverLogs`` is on; otherwise null, and the Console has no Server Logs tab.
    * - ``manifestUrl``
      - ``/api/web/prompt/llm-clients/<hashed_id>/manifest/``,
-       :py:class:`~smarter.apps.prompt.views.detailviews.prompt_manifest_view.LLMClientManifestEditorView`,
+       :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_manifest_view.LLMClientManifestEditorView`,
        which the Console's Manifest tab fetches when it is first opened, and edits with the
        ``@smarter/manifest-editor`` component, the editor of every manifest page.
    * - ``architectureUrl``
      - ``/api/web/prompt/llm-clients/<hashed_id>/architecture/``,
-       :py:class:`~smarter.apps.prompt.views.detailviews.prompt_architecture_view.LLMClientArchitectureView`,
+       :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_architecture_view.LLMClientArchitectureView`,
        which the Console's Architecture tab fetches when it is first opened, and draws with the
        ``@smarter/llmclient-architecture`` component: the tree of the SAM resources that the LLMClient is
        built from, as cards that open each resource's manifest page, whether its chat is styled, and the
        web console's Guardrails, Plugins, Extensions, MCPClients and API Keys pages, for its next steps. Its data is
-       :py:mod:`~smarter.apps.prompt.views.detailviews.architecture_contract`.
+       :py:mod:`~smarter.apps.backoffice.prompt.views.detailviews.architecture_contract`.
    * - ``recordLocator``
      - ``llmclient-<hashed_id>``, with which the Console's Guardrails and Budgets tabs ask for their diagrams, at
-       ``/api/web/dashboard/diagrams/<record locator>/``, each time that they are shown. ``@smarter/common`` draws
-       them. See :doc:`Diagrams of a Resource </smarter-framework/developer-reference/smarter-dashboard/diagrams>`.
+       ``/api/web/console/diagrams/<record locator>/``, each time that they are shown. ``@smarter/common`` draws
+       them. See :doc:`Diagrams of a Resource </smarter-framework/developer-reference/smarter-console/diagrams>`.
    * - ``deploymentUrl``
      - ``/api/web/prompt/llm-clients/<hashed_id>/deployment/``,
-       :py:class:`~smarter.apps.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView`,
+       :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView`,
        which the Console's Deployment tab fetches when it is first opened, and renders with the
        ``@smarter/llmclient-deployment`` component: the content of the page at a deployed LLMClient's
        url, with its owner and its api key. Its data is
-       :py:mod:`~smarter.apps.llmclient.views.deployment_contract`.
+       :py:mod:`~smarter.apps.frontoffice.llmclient.views.deployment_contract`.
    * - ``llmclientListUrl``, ``navigate``
      - The LLM Clients list, ``/workbench``, and the console router's ``navigate``, with which the
        workbench goes to the list when its Manifest tab deletes the LLMClient.

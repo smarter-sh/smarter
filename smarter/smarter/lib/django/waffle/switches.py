@@ -58,7 +58,7 @@ class SmarterWaffleSwitches:
     """Enables logging throughout the smarter.app.account namespace."""
 
     ACCOUNT_MIXIN_LOGGING = "log_account_mixin"
-    """Enables logging within the smarter.apps.account.mixins.AccountMixin class."""
+    """Enables logging within the smarter.apps.core.account.mixins.account.AccountMixin class."""
 
     API_LOGGING = "log_api"
     """Enables logging throughout the smarter.api namespace."""
@@ -94,7 +94,7 @@ class SmarterWaffleSwitches:
     """Enables logging throughout the smarter.app.llmclient namespace."""
 
     LLM_CLIENT_HELPER_LOGGING = "log_llmclienthelper"
-    """Enables logging within the smarter.apps.llmclient.model.LLMClientHelper class."""
+    """Enables logging within the smarter.apps.frontoffice.llmclient.model.LLMClientHelper class."""
 
     LLM_HOST_LOGGING = "log_llm_host"
     """Enables logging throughout the smarter.app.llmhost namespace."""
@@ -103,13 +103,13 @@ class SmarterWaffleSwitches:
     """Enables logging throughout the smarter.app.infrastructure namespace."""
 
     EXTENSION_LOGGING = "log_extension"
-    """Enables logging within the smarter.apps.llmtool.extension namespace."""
+    """Enables logging within the smarter.apps.backoffice.llmtool.extension namespace."""
 
     MCPCLIENT_LOGGING = "log_mcpclient"
-    """Enables logging within the smarter.apps.mcpclient namespace."""
+    """Enables logging within the smarter.apps.backoffice.mcpclient namespace."""
 
     MCPSERVER_LOGGING = "log_mcpserver"
-    """Enables logging within the smarter.apps.mcpserver namespace."""
+    """Enables logging within the smarter.apps.backoffice.mcpserver namespace."""
 
     ORCHESTRATOR = "log_orchestrator"
     """Enables logging within the smarter.apps.orchestror namespace."""
@@ -176,9 +176,6 @@ class SmarterWaffleSwitches:
 
     ENABLE_DOODLE_TRENDS = "enable_doodle_trends"
     """Tells the Smarter Doodle Editor what each region is reading about on Wikipedia, for today and tomorrow."""
-
-    ENABLE_LLM_PRICE_CHECKER = "enable_llm_price_checker"
-    """Lets the Smarter LLM Price Checker, an LLMClient, update the LLM prices every week from the providers' pricing pages."""
 
     ENABLE_DOODLE_LLM_EDITOR = "enable_doodle_llm_editor"
     """Lets the Smarter Doodle Editor, an LLMClient, choose each region's doodle of each new day."""
@@ -280,7 +277,7 @@ class SmarterWaffleSwitches:
         ),
         ACCOUNT_MIXIN_LOGGING: SmarterWaffleSwitch(
             name=ACCOUNT_MIXIN_LOGGING,
-            comment="Enables logging within the smarter.apps.account.mixins.AccountMixin class.",
+            comment="Enables logging within the smarter.apps.core.account.mixins.account.AccountMixin class.",
             default=False,
         ),
         API_LOGGING: SmarterWaffleSwitch(
@@ -345,7 +342,7 @@ class SmarterWaffleSwitches:
         ),
         EXTENSION_LOGGING: SmarterWaffleSwitch(
             name=EXTENSION_LOGGING,
-            comment="Enables logging throughout the smarter.apps.llmtool.extension namespace.",
+            comment="Enables logging throughout the smarter.apps.backoffice.llmtool.extension namespace.",
             default=True,
         ),
         MCPCLIENT_LOGGING: SmarterWaffleSwitch(
@@ -380,7 +377,7 @@ class SmarterWaffleSwitches:
         ),
         LLM_CLIENT_HELPER_LOGGING: SmarterWaffleSwitch(
             name=LLM_CLIENT_HELPER_LOGGING,
-            comment="Enables logging within the smarter.apps.llmclient.model.LLMClientHelper class.",
+            comment="Enables logging within the smarter.apps.frontoffice.llmclient.model.LLMClientHelper class.",
             default=False,
         ),
         CSRF_SUPPRESS_FOR_LLM_CLIENTS: SmarterWaffleSwitch(
@@ -492,14 +489,6 @@ class SmarterWaffleSwitches:
             comment=(
                 "Tells the Smarter Doodle Editor what each region is reading about on Wikipedia, "
                 "for today and tomorrow."
-            ),
-            default=True,
-        ),
-        ENABLE_LLM_PRICE_CHECKER: SmarterWaffleSwitch(
-            name=ENABLE_LLM_PRICE_CHECKER,
-            comment=(
-                "Lets the Smarter LLM Price Checker, an LLMClient, update the LLM prices every week "
-                "from the providers' pricing pages. A price that a person set is never changed."
             ),
             default=True,
         ),

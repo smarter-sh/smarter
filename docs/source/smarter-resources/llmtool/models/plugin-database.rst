@@ -1,7 +1,7 @@
 PluginDataBase Model
 ======================
 
-.. automodule:: smarter.apps.llmtool.models.plugin_data_base
+.. automodule:: smarter.apps.backoffice.llmtool.models.plugin_data_base
     :members:
     :undoc-members:
     :inherited-members:

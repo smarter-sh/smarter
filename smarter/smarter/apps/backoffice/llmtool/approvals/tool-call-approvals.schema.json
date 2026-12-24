@@ -1,0 +1,184 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "ToolCallApprovalDecisionRequest": {
+      "additionalProperties": false,
+      "description": "An approver's decision, the body of a request to the decide endpoint.",
+      "properties": {
+        "decision": {
+          "enum": [
+            "approve",
+            "deny"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "A note for the LLM, which it reads with the decision.",
+          "maxLength": 1000,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision",
+        "reason"
+      ],
+      "title": "ToolCallApprovalDecisionRequest",
+      "type": "object"
+    },
+    "ToolCallApprovalDecisionResponse": {
+      "additionalProperties": false,
+      "description": "The answer to a decision: the request, which a worker decides and whose prompt it then finishes.",
+      "properties": {
+        "approval": {
+          "$ref": "#/$defs/ToolCallApprovalItem"
+        }
+      },
+      "required": [
+        "approval"
+      ],
+      "title": "ToolCallApprovalDecisionResponse",
+      "type": "object"
+    },
+    "ToolCallApprovalItem": {
+      "additionalProperties": false,
+      "description": "A request for approval of a tool call, as the Approvals page shows it.",
+      "properties": {
+        "arguments": {
+          "$ref": "#/$defs/JsonValue",
+          "description": "The exact arguments that run if the call is allowed."
+        },
+        "canDecide": {
+          "description": "Whether the signed-in user may allow or deny it now.",
+          "title": "Candecide",
+          "type": "boolean"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "decidedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decidedat"
+        },
+        "decidedBy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The username of whoever decided, or null.",
+          "title": "Decidedby"
+        },
+        "expiresAt": {
+          "format": "date-time",
+          "title": "Expiresat",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "llmclient": {
+          "description": "The name of the LLMClient whose chat called the tool.",
+          "title": "Llmclient",
+          "type": "string"
+        },
+        "reason": {
+          "description": "The approver's note, or why the request ended, e.g. expired.",
+          "title": "Reason",
+          "type": "string"
+        },
+        "requestedBy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The username of the signed-in user who was chatting, or null for a visitor.",
+          "title": "Requestedby"
+        },
+        "resource": {
+          "description": "The name of the resource that offers the tool, or empty.",
+          "title": "Resource",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "approved",
+            "denied",
+            "expired",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tool": {
+          "description": "The tool's name, as people know it.",
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "llmclient",
+        "tool",
+        "resource",
+        "arguments",
+        "requestedBy",
+        "status",
+        "createdAt",
+        "expiresAt",
+        "decidedBy",
+        "decidedAt",
+        "reason",
+        "canDecide"
+      ],
+      "title": "ToolCallApprovalItem",
+      "type": "object"
+    },
+    "ToolCallApprovalPage": {
+      "additionalProperties": false,
+      "description": "The requests that the signed-in user may decide, or decided, newest first.",
+      "properties": {
+        "objects": {
+          "items": {
+            "$ref": "#/$defs/ToolCallApprovalItem"
+          },
+          "title": "Objects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "objects"
+      ],
+      "title": "ToolCallApprovalPage",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/tool-call-approvals.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of the web console's Approvals page. Generated from smarter.apps.backoffice.llmtool.approvals.contract; do not edit.",
+  "title": "Smarter tool call approvals api contract"
+}

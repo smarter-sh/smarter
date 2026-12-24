@@ -35,16 +35,16 @@ see them and argue about them:
   :doc:`selects a plugin </smarter-resources/llmtool/nlp>` when the prompt matches its search
   terms, and only then does the model decide whether to call it.
 - A SQL Plugin runs a fixed, `parameterized query
-  <https://github.com/smarter-sh/stackademy/blob/main/plugins/sql/stackademy-sql.yaml>`__
+  <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/sql/stackademy-sql.yaml>`__
   that the model can only fill in, so the model never writes SQL that runs. The ``data_analyst``
   LLMClient shows the other pattern: a skill that teaches the model a schema, so that it writes SQL
   for a person to review.
 - Credentials are :doc:`Secrets </smarter-resources/smarter-secret>`, named in a manifest but
   never shown to the model, and MCP connections are `restricted
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/mcpclient/connection.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/connection.py>`__
   to public https endpoints, with an allow-list of the tools the model may use.
 - An Orchestrator coordinates several LLMClients with one of six `strategies
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/orchestrator/enum.py>`__:
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/orchestrator/enum.py>`__:
   sequential, parallel, supervisor, router, voting and debate.
 - Every request is :doc:`charged </smarter-platform/system-administration/costs-and-auditing/cost-accounting>` with its tokens, so students
   can compare one assistant with a workflow of several by cost and latency, as well as quality.

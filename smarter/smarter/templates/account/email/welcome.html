@@ -1,6 +1,6 @@
 {% load i18n smarter_email %}{% get_current_language as LANGUAGE_CODE %}{% comment %}
   The welcome email, which account contacts are sent when their account is created. See
-  smarter.apps.account.models.welcome_email_context. Mail clients strip <style> blocks, scripts and
+  smarter.apps.core.account.models.welcome_email_context. Mail clients strip <style> blocks, scripts and
   external stylesheets, and few play video, so the layout is tables with inline styles, the images are
   PNGs, and the video is a poster image that links to it.
   Context: branding, environment_platform_domain, first_name, send_password_email, unsubscribe_url.

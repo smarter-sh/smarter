@@ -1,7 +1,7 @@
 Serializers
 ===========
 
-.. automodule:: smarter.apps.customdomain.serializers
+.. automodule:: smarter.apps.core.customdomain.serializers
     :members:
     :undoc-members:
     :show-inheritance:

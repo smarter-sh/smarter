@@ -35,7 +35,7 @@ It encapsulates the necessary configuration and credentials (``Smarter Secret``)
        authMethod: token
        apiKey: stackademy_catalog_api_key
 
-From `connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/connections/api/stackademy-catalog-api.yaml.tpl>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `data/manifests/website/connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/connections/api/stackademy-catalog-api.yaml.tpl>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Where ``baseUrl`` may point
 ---------------------------
@@ -56,6 +56,6 @@ A redirect to another host doesn't carry the connection's ``Authorization`` head
 Technical References
 --------------------
 
-- Django ORM Model: :py:class:`smarter.apps.connection.models.ApiConnection`
+- Django ORM Model: :py:class:`smarter.apps.backoffice.connection.models.ApiConnection`
 - :doc:`SAM Broker <../manifest/brokers/api-connection>`
 - :doc:`SAM Pydantic Class Reference <../manifest/models/api-connection>`

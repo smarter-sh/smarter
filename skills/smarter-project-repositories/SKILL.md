@@ -8,7 +8,7 @@ description: Use when a task reaches beyond this repository into another smarter
 The platform in this repository is the source of truth for the api. The other
 repositories of the [smarter-sh](https://github.com/smarter-sh) organization
 consume it, and most of them pin a copy of its contracts. Their list is
-`SMARTER_PROJECT_REPOSITORIES` in `smarter/smarter/apps/mcpserver/services/repositories.py`.
+`SMARTER_PROJECT_REPOSITORIES` in `smarter/smarter/apps/backoffice/mcpserver/services/repositories.py`.
 
 ## Initialization stays in initialize_platform
 

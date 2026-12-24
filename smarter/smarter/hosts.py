@@ -66,11 +66,11 @@ import re
 
 from django_hosts import host, patterns
 
-from smarter.common.conf import smarter_settings
-from smarter.common.const import SmarterEnvironments
-from smarter.urls import api as smarter_api_urls
-from smarter.urls import console as smarter_console_urls
-from smarter.urls import llmclients as smarter_llmclients_urls
+from .common.conf import smarter_settings
+from .common.const import SmarterEnvironments
+from .urls import api as smarter_api_urls
+from .urls import console as smarter_console_urls
+from .urls import llmclients as smarter_llmclients_urls
 
 API_DOMAIN = re.escape(smarter_settings.root_api_domain)
 """The root api domain, e.g. api.platform.example.com, as a regular expression.

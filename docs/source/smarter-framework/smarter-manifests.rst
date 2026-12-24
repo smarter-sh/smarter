@@ -24,9 +24,13 @@ Smarter API publishes for each kind.
 
 Smarter manifests are utf-8 text documents, formatted as either YAML or JSON. The Smarter API that accepts them is
 described by an `OpenAPI Specification v3.x <https://spec.openapis.org/oas/latest.html>`__ document. The manifest
-framework, its Pydantic models, loader and brokers, is located in
-`smarter/lib/manifest <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/manifest>`__, and the API
-that applies manifests in `smarter/apps/api <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/api>`__.
+framework has two parts. Its engine, the base Pydantic models and the abstract broker, is the core app
+`smarter/apps/core/manifest <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/manifest>`__,
+which is built on the account app, because every resource is owned by a user. Its vocabulary, which needs no app
+(parsing, keys, enums, errors, record locators and templates), is in
+`smarter/lib/manifest <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/manifest>`__. Each kind's
+own models and broker live in the app that owns the kind, and the API that applies manifests is in
+`smarter/apps/backoffice/api <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/api>`__.
 The Smarter API can manage `escaped <https://en.wikipedia.org/wiki/Escape_character>`__ representations of characters
 outside of the utf-8 standard.
 
@@ -44,7 +48,7 @@ The basic structure of a Smarter API Manifest (SAM) YAML document includes the f
 - **spec**: Defines the desired state and configuration of the resource. The spec section varies considerably by resource kind.
 - **status**: (Optional) Provides information about the current state of the resource. This section is read-only and managed by the system.
   Its ``recordLocator``, e.g. ``llmclient-rMTAwMDAxMwx``, identifies the resource's row, and leads to its page in
-  the web console. A broker's ``dependency_tree()`` lists, recursively and by record locator, every resource
+  the web console. A resource's dependency tree lists, recursively and by record locator, every resource
   that a resource uses: an LLMClient's Provider, its plugins, their Connections, and those Connections'
   Secrets. See :doc:`smarter-manifests/record-locators`.
 
@@ -81,8 +85,8 @@ Metadata
 --------
 
 Every kind's metadata is validated by
-:class:`~smarter.lib.manifest.models.AbstractSAMMetadataBase`, and stored on the resource's Django model by
-:class:`~smarter.lib.django.models.metadata_model.MetaDataModel`, the base class of every resource model.
+:class:`~smarter.apps.core.manifest.models.AbstractSAMMetadataBase`, and stored on the resource's Django model by
+:class:`~smarter.apps.core.platform.models.MetaDataModel`, the base class of every resource model.
 
 - **name** (required): the resource's name, unique among the resources of its kind that the same user owns. It must be URL-friendly and
   less than 50 characters long. Smarter converts it to ``snake_case``, and logs a warning when it does.
@@ -111,12 +115,44 @@ can find the resources that carry a tag:
 
 .. code-block:: python
 
-    from smarter.apps.llmclient.models import LLMClient
+    from smarter.apps.frontoffice.llmclient.models import LLMClient
 
     LLMClient.objects.filter(tags__name="production")
 
 Tags answer the question "which resources belong to this group?". They hold no values. Use annotations when you
 need to attach data to a resource.
+
+.. _sam-sharing:
+
+Sharing
+~~~~~~~
+
+Every resource that a user owns is private unless its manifest shares it:
+
+.. code-block:: yaml
+
+    spec:
+      sharing: shared
+
+- ``private``, the default: only its owner sees it. It is in nobody else's lists or searches, and nobody else can
+  name it in a manifest. That includes the administrators of the owner's account. The platform's superusers do see
+  it.
+- ``shared``: the members of the owner's account, and of the accounts that it shares its resources with, see it too,
+  and the account's administrators can manage it. A :doc:`Secret </smarter-resources/smarter-secret>` is stricter:
+  sharing it lets the account's administrators manage it, and the members' web search and image search plugins
+  use it, but the members still don't see it.
+
+Share a resource before you share another one that names it. For example, a colleague who applies a manifest that
+names your SqlConnection needs that connection to be shared, while a colleague who only chats with your shared
+LLMClient doesn't: the LLMClient uses its own resources on their behalf.
+
+``sharing`` is optional, and its default is ``private``. Applying a manifest that leaves it out makes the resource
+private, even if it was shared before, so keep it in the manifest of a resource that you share. A clone is private,
+whoever shared the original. Only the resources of the Smarter account, which are for every account, default to
+``shared``.
+
+Accounts, Users and Budgets aren't owned by a user, and chat sessions and api keys have rules of their own, so
+their manifests have no ``sharing``.
 
 .. _sam-annotations:
 
@@ -162,7 +198,7 @@ still accepts that form, and returns annotations as a map.
 ``apply`` makes a resource's annotations exactly those of its manifest, as ``kubectl apply`` does: keys that the
 manifest no longer has are removed. ``smarter describe`` and the ``api/v1/cli/describe/`` endpoint return them.
 
-Smarter stores each annotation as a row of :class:`~smarter.lib.annotation.models.Annotation`, so that it can
+Smarter stores each annotation as a row of :class:`~smarter.apps.core.annotation.models.Annotation`, so that it can
 find resources by their annotations quickly, with an annotation selector. Its syntax is that of
 `Kubernetes label selectors <https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors>`__,
 one requirement at a time:
@@ -194,7 +230,7 @@ Flux and Argo CD do to the Kubernetes objects that they apply from git:
 Annotation                         Value
 =================================  ===================================================================
 ``smarter.sh/source-repository``   The repository, e.g. ``https://github.com/smarter-sh/stackademy``
-``smarter.sh/source-path``         The manifest's file in it, e.g. ``llm-clients/stackademy.yaml``
+``smarter.sh/source-path``         The manifest's file in it, e.g. ``data/manifests/website/llm-clients/stackademy.yaml``
 ``smarter.sh/source-commit``       The commit that was applied
 =================================  ===================================================================
 
@@ -236,13 +272,13 @@ Reading and Querying Annotations
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Every resource's model has an ``annotations`` property, a ``dict`` of strings, and the methods below. See
-:doc:`/smarter-framework/developer-reference/lib/annotation` for the complete API.
+:doc:`/smarter-framework/developer-reference/smarter-annotation` for the complete API.
 
 .. code-block:: python
 
-    from smarter.apps.llmclient.models import LLMClient
-    from smarter.lib.annotation.models import Annotation
-    from smarter.lib.annotation.selectors import filter_by_annotations
+    from smarter.apps.frontoffice.llmclient.models import LLMClient
+    from smarter.apps.core.annotation.models import Annotation
+    from smarter.apps.core.annotation.selectors import filter_by_annotations
 
     llmclient.annotations.get("acme.com/crm/account-id")      # "A-10042", or None
 
@@ -277,7 +313,7 @@ Register a handler for your prefix in your app's ``AppConfig.ready()`` method:
 .. code-block:: python
 
     # acme_integration/handlers.py
-    from smarter.lib.annotation.handlers import AnnotationEvent, annotation_handler
+    from smarter.apps.core.annotation.handlers import AnnotationEvent, annotation_handler
 
     from .tasks import link_crm_account, unlink_crm_account
 
@@ -292,7 +328,7 @@ Register a handler for your prefix in your app's ``AppConfig.ready()`` method:
             link_crm_account.delay(event.model_label, event.object_id, event.change.new_value)
 
 A handler is called once for each changed annotation, with an
-:class:`~smarter.lib.annotation.handlers.AnnotationEvent`: the resource (``instance``), its model
+:class:`~smarter.apps.core.annotation.handlers.AnnotationEvent`: the resource (``instance``), its model
 (``model_label``, e.g. ``llmclient.LLMClient``) and primary key (``object_id``), and the change
 (``change.key``, ``change.action``, which is ``added``, ``changed`` or ``removed``, ``change.old_value`` and
 ``change.new_value``). ``resource_deleted`` is true when the resource itself was deleted. Handlers run after the
@@ -302,7 +338,7 @@ logged, and affects neither the resource nor the other handlers.
 Only Smarter's own code may register a handler for ``smarter.sh`` or its subdomains.
 
 To see every change to every resource's annotations, whatever its prefix, connect a receiver to the
-:data:`~smarter.lib.annotation.signals.annotations_changed` signal instead. It is sent once per resource, with
+:data:`~smarter.apps.core.annotation.signals.annotations_changed` signal instead. It is sent once per resource, with
 the list of its changes.
 
 Which Signals to Use
@@ -316,7 +352,7 @@ Which Signals to Use
 - **Smarter's own signals** are sent at events that are specific to a kind, for example ``llmclient_called``,
   ``llmclient_deployed``, ``plugin_called``, ``guardrail_blocked``, ``budget_exceeded``, ``secret_accessed`` and
   ``provider_suspended``. Each app declares its signals in its ``signals.py`` module, for example
-  :mod:`smarter.apps.llmclient.signals`, and documents their arguments there. Most pass the resource itself, for
+  :mod:`smarter.apps.frontoffice.llmclient.signals`, and documents their arguments there. Most pass the resource itself, for
   example ``llmclient=`` or ``guardrail=``.
 
 See :doc:`Django Signals </smarter-framework/developer-reference/lib/django/signals>` for the basics, and
@@ -336,8 +372,8 @@ center only when it changes:
     from django.db.models.signals import post_save
     from django.dispatch import receiver
 
-    from smarter.apps.llmclient.models import LLMClient
-    from smarter.apps.llmclient.signals import llmclient_deployed
+    from smarter.apps.frontoffice.llmclient.models import LLMClient
+    from smarter.apps.frontoffice.llmclient.signals import llmclient_deployed
 
     from .tasks import open_ticket, sync_cost_center
 

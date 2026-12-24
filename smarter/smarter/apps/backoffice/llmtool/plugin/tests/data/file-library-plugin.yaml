@@ -1,0 +1,38 @@
+# A FileLibraryPlugin for unit testing. Its bucket is served by the in-memory
+# provider's remote storage, which the unit tests put the files in, so no AWS
+# account is reached. The role's account id is one that AWS reserves for examples.
+apiVersion: smarter.sh/v1
+kind: FileLibraryPlugin
+metadata:
+  name: test_file_library_plugin
+  pluginClass: filelibrary
+  description: The slides and handouts of a course, for unit testing.
+  version: 0.1.0
+  tags:
+    - filelibrary
+    - test
+  annotations:
+    - smarter.sh/file-library-test/purpose: unit testing
+spec:
+  selector:
+    directive: always
+  prompt:
+    provider: openai
+    systemRole: You are an assistant for unit testing the FileLibraryPlugin.
+    model: gpt-6-luna
+    temperature: 1.0
+    maxTokens: 256
+  fileLibraryData:
+    source:
+      s3:
+        bucket: acme-course-files
+        region: us-east-1
+        prefix: slides/
+        roleArn: arn:aws:iam::111122223333:role/smarter-file-library
+    selection: newest
+    filters:
+      extensions:
+        - pdf
+        - png
+    limit: 3
+    cacheTtl: 600

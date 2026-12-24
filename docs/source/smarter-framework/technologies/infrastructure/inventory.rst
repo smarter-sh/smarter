@@ -1,7 +1,7 @@
 Inventory
 =========
 
-.. automodule:: smarter.apps.infrastructure.services.inventory
+.. automodule:: smarter.apps.core.infrastructure.services.inventory
     :members:
     :undoc-members:
     :show-inheritance:
@@ -9,5 +9,5 @@ Inventory
 Tasks
 -----
 
-.. automodule:: smarter.apps.infrastructure.tasks
+.. automodule:: smarter.apps.core.infrastructure.tasks
     :members:

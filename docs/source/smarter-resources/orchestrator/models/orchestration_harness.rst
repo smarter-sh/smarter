@@ -1,7 +1,7 @@
 OrchestratorHarness
 ===================
 
-.. automodule:: smarter.apps.orchestrator.models.orchestration_harness
+.. automodule:: smarter.apps.backoffice.orchestrator.models.orchestration_harness
     :members:
     :undoc-members:
     :show-inheritance:

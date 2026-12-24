@@ -146,7 +146,7 @@ class TestAlloyKeepsWhatIsNotACredential(unittest.TestCase):
     def test_secret_name(self):
         """Secret_accessed_receiver() names a Secret as "Secret <name>", which is not a value of secret."""
         line = (
-            "smarter.apps.secret.receivers.secret_accessed() from SecretTransformer, Secret openai_api_key, id: 1, "
+            "smarter.apps.core.secret.receivers.secret_accessed() from SecretTransformer, Secret openai_api_key, id: 1, "
             "user_profile: pk=1"
         )
         self.assertEqual(redact(line), line)
@@ -154,7 +154,7 @@ class TestAlloyKeepsWhatIsNotACredential(unittest.TestCase):
     def test_masked_connection_string(self):
         """SqlConnection.get_connection_string() masks the password as ******."""
         line = (
-            "smarter.apps.connection.receivers.sql_connection_success() "
+            "smarter.apps.backoffice.connection.receivers.sql_connection_success() "
             "django.db.backends.mysql://smarter:******@smarter-mariadb:3306/stackademy is READY"
         )
         self.assertEqual(redact(line), line)

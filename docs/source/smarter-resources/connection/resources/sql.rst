@@ -34,7 +34,7 @@ required to interact with the SQL Database,
        timeout: 30
        useSsl: false
 
-From `connections/sql/stackademy-catalog-db.yaml <https://github.com/smarter-sh/stackademy/blob/main/connections/sql/stackademy-catalog-db.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `data/manifests/website/connections/sql/stackademy-catalog-db.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/connections/sql/stackademy-catalog-db.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Through an SSH tunnel
 ---------------------
@@ -76,11 +76,11 @@ and closed after it.
 - The SSH server must allow TCP forwarding (OpenSSH's ``AllowTcpForwarding``).
 
 The tunnel runs wherever the query runs, with the passwords that the app reads from their Secrets, so
-it needs nothing of the platform's own. See :mod:`smarter.apps.connection.ssh`.
+it needs nothing of the platform's own. See :mod:`smarter.apps.backoffice.connection.ssh`.
 
 Technical References
 --------------------
 
-- Django ORM Model: :py:class:`smarter.apps.connection.models.SqlConnection`
+- Django ORM Model: :py:class:`smarter.apps.backoffice.connection.models.SqlConnection`
 - :doc:`SAM Broker <../manifest/brokers/sql-connection>`
 - :doc:`SAM Pydantic Class Reference <../manifest/models/sql-connection>`

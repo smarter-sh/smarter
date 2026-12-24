@@ -1,7 +1,7 @@
 Caching
 ========
 
-.. automodule:: smarter.apps.llmtool.caching
+.. automodule:: smarter.apps.backoffice.llmtool.caching
     :members:
     :undoc-members:
     :show-inheritance:

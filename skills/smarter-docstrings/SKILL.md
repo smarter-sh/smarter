@@ -56,7 +56,13 @@ def deploy_custom_api(llmclient_id: int) -> Optional[str]:
 ## Content
 
 - **Module docstrings** say what the module is for, and how it fits in (see
-  `smarter/smarter/apps/llmclient/manifest/brokers/custom_domain.py`).
+  `smarter/smarter/apps/frontoffice/llmclient/manifest/brokers/custom_domain.py`). A
+  one-line summary is never enough, not even for a small submodule of a
+  package: the user rejected one-liners as "too brief". Write several
+  paragraphs: what the module does and why it exists, the rules it enforces,
+  how its functions work together and with the package's other modules (with
+  cross-references), and a worked example where one helps. The submodules of
+  `smarter/smarter/apps/frontoffice/catalog/cart/` are the model.
 - **Class docstrings** say what the class represents, and its role. Larger
   classes use bold pseudo-headings such as `**Features:**`, `**Parameters:**`,
   and `**Methods:**` (see `SmarterCommand` in
@@ -89,8 +95,8 @@ reads `sys.argv` gets its own comment too (`smarter-development`, "Comments").
 
 - `double backticks` for literals: field names, values, commands, and file
   names.
-- Cross-references: `:class:`~smarter.apps.llmclient.models.LLMClient``,
-`:func:`~smarter.apps.llmclient.tasks.verify_custom_domain``, and `:meth:`,
+- Cross-references: `:class:`~smarter.apps.frontoffice.llmclient.models.LLMClient``,
+`:func:`~smarter.apps.frontoffice.llmclient.tasks.verify_custom_domain``, and `:meth:`,
   `:attr:`, `:mod:`. The `~` shows only the last component.
 - Example code: `.. code-block:: python` (or `json`, `yaml`), followed by a
   blank line and indented content, or `::` at the end of a paragraph.

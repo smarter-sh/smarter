@@ -157,7 +157,7 @@ budget for one that waits. It applies to every queue.
 
 **Long operational tasks.** Rule 1 keeps deployments away from the operational queue, but some
 operational tasks are slow for reasons of their own: ``index_repositories`` (GitHub and the blog, every
-hour), ``check_llm_prices``, ``refresh_mcpclients``, ``load_vectorstore_document``, ``apply_repository``
+hour), ``refresh_mcpclients``, ``load_vectorstore_document``, ``apply_repository``
 and ``execute_orchestration_run``. Five of them at once occupy every ``smarter-worker`` process, and prompt
 history waits behind them, which is the problem this ADR set out to solve. Nothing has shown it yet.
 If it happens, the fix is a third queue for batch work, by the same rules.
@@ -207,7 +207,7 @@ What the code does today:
   - **Add an entry to RedBeat's schedule**, which is in Redis: a task that recurs, past every restart.
 
 - **Messages are JSON**, Celery's default; no setting accepts pickle. Infrastructure tasks take ids, not
-  data. Operational messages carry users' content: ``create_prompt_history`` and
+  data. Operational messages carry users' content: ``save_prompt_message`` and
   ``create_prompt_tool_call_history`` carry prompts, responses and tool arguments,
   ``create_llmclient_request`` a request's body, and ``create_journal_entry`` an api response. They sit in
   Redis, whose volume is persistent, until a worker takes them.

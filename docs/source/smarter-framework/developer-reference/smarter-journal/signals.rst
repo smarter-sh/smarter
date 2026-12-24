@@ -1,8 +1,8 @@
 Journal Signals and Receivers
 =============================
 
-.. automodule:: smarter.lib.journal.signals
+.. automodule:: smarter.apps.core.journal.signals
    :members:
 
-.. automodule:: smarter.lib.journal.receivers
+.. automodule:: smarter.apps.core.journal.receivers
    :members:

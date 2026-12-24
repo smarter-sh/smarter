@@ -164,7 +164,7 @@ def api_test_data(app: str, filename: str) -> str:
     """
     Return the path of a manifest in an app's ``api/v1/views/tests/data`` folder.
 
-    :param app: The app's folder name under ``smarter/apps``, e.g. ``secret``.
+    :param app: The app's folder under ``smarter/apps``, with its group, e.g. ``core/secret``.
     :param filename: The manifest's file name.
     :returns: The absolute path.
     """
@@ -172,5 +172,6 @@ def api_test_data(app: str, filename: str) -> str:
     unittest_dir = os.path.dirname(this_file)
     lib_dir = os.path.dirname(unittest_dir)
     here = os.path.dirname(lib_dir)
+    # app is a relative path, e.g. "backoffice/orchestrator", whose parts os.path.join keeps.
     path = os.path.join(here, "apps", app, "api", "v1", "views", "tests", "data", filename)
     return path

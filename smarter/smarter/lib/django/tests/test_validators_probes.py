@@ -225,7 +225,10 @@ class TestSmarterValidatorBranches(SmarterTestBase):
         """Loading the module after Django is ready reads the VALIDATOR_LOGGING switch, and tolerates its failure."""
         for side_effect in (None, ImportError("not yet")):
             with self.subTest(side_effect=side_effect):
-                spec = importlib.util.spec_from_file_location("validators_under_test", validators_module.__file__)
+                # a name inside smarter.lib.django, so that the module's "from . import waffle" finds its package.
+                spec = importlib.util.spec_from_file_location(
+                    "smarter.lib.django.validators_under_test", validators_module.__file__
+                )
                 assert spec is not None
                 assert spec.loader is not None
                 module = importlib.util.module_from_spec(spec)

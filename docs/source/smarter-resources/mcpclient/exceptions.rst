@@ -1,7 +1,7 @@
 Exceptions
 ==========
 
-.. automodule:: smarter.apps.mcpclient.exceptions
+.. automodule:: smarter.apps.backoffice.mcpclient.exceptions
     :members:
     :undoc-members:
     :show-inheritance:

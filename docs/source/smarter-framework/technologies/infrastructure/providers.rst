@@ -1,12 +1,12 @@
 Cloud Providers
 ===============
 
-.. automodule:: smarter.apps.infrastructure.providers
+.. automodule:: smarter.apps.core.infrastructure.providers
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.infrastructure.providers.base
+.. automodule:: smarter.apps.core.infrastructure.providers.base
     :members:
     :undoc-members:
     :show-inheritance:

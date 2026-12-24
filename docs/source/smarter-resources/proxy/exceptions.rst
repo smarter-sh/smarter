@@ -1,7 +1,7 @@
 Exceptions
 ==========
 
-.. automodule:: smarter.apps.proxy.exceptions
+.. automodule:: smarter.apps.backoffice.proxy.exceptions
     :members:
     :undoc-members:
     :show-inheritance:

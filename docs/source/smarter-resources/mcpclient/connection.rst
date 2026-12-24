@@ -1,7 +1,7 @@
 MCP Server Connections
 ======================
 
-.. automodule:: smarter.apps.mcpclient.connection
+.. automodule:: smarter.apps.backoffice.mcpclient.connection
     :members:
     :undoc-members:
     :show-inheritance:

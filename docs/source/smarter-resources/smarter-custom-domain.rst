@@ -101,7 +101,7 @@ ClusterRole lets it create and delete ClusterIssuers.
 Serving on a Custom Domain
 --------------------------
 
-Custom domains are a Django app of their own, ``smarter.apps.customdomain``, which knows nothing about the
+Custom domains are a Django app of their own, ``smarter.apps.core.customdomain``, which knows nothing about the
 resources that serve on a domain. A resource that does, e.g. a Proxy with its ``spec.customDomain``, refers
 to the CustomDomain, and listens for the ``custom_domain_verified`` signal, which the verification sends once the
 domain is verified, to deploy itself on it. The CustomDomain broker's ``dependents`` lists those resources, so
@@ -110,7 +110,7 @@ on while ``SMARTER_APP_CUSTOMDOMAIN_ENABLE`` is true, the default.
 
 Django refuses a request whose host is not in its ``ALLOWED_HOSTS``, before any of Smarter's own
 middleware sees it. ``ALLOWED_HOSTS`` is therefore
-:class:`~smarter.apps.customdomain.allowed_hosts.SmarterAllowedHosts`: the platform's own hosts, plus
+:class:`~smarter.apps.core.customdomain.allowed_hosts.SmarterAllowedHosts`: the platform's own hosts, plus
 every host under a verified custom domain. Smarter's security middleware then accepts only the hosts
 that a resource answers, e.g. a Proxy's custom host, and refuses the rest with a 400.
 

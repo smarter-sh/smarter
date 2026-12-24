@@ -9,18 +9,18 @@ without saving the change; validate the JSON that comes back; stream progress to
 refuse what it must refuse; and run the same way on a laptop and in production. Smarter is a
 production platform for LLM applications that does all of this, and its code is public. Its
 `prompt handler
-<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/harness/openai>`__
 speaks the OpenAI API to every provider. Its `extensions
-<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__ are
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__ are
 installable tool calls whose JSON Schema definitions are generated from Pydantic models. Its `plugins
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/base.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__
 rewrite the system prompt when a prompt matches them. API keys are `encrypted Secrets
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/secret/models.py>`__ and
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__ and
 ``SecretStr`` settings, and its `Proxy
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/proxy/services.py>`__ lets
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/proxy/services.py>`__ lets
 any OpenAI SDK use a provider without ever seeing its key. The front end and the back end agree
 on a `chat contract
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/contract/models.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/models.py>`__
 written in Pydantic, published as JSON Schema, and compiled into the TypeScript types of
 `Smarter Chat <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter.sh-chat>`__, a React chat app built from the
 open-source ``@chatscope/chat-ui-kit-react``, ``@chatscope/chat-ui-kit-styles`` and
@@ -55,12 +55,12 @@ lab, in six themes:
 
 **Look at.**
 
-- `smarter/smarter/apps/provider/services/text_completion/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion>`__,
+- `smarter/smarter/apps/backoffice/provider/services/text_completion/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion>`__,
   the OpenAI-compatible prompt handler, with its tool call loop and system prompt.
-- `smarter/smarter/apps/prompt/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/prompt>`__,
+- `smarter/smarter/apps/backoffice/prompt/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt>`__,
   the chat API, its Pydantic contract and its progress stream.
-- `smarter/smarter/apps/secret/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/secret>`__
-  and `smarter/smarter/apps/proxy/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/proxy>`__,
+- `smarter/smarter/apps/core/secret/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/secret>`__
+  and `smarter/smarter/apps/backoffice/proxy/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/proxy>`__,
   where API keys are kept and how callers use them without seeing them.
 - `smarter/react/packages/smarter.sh-chat/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter.sh-chat>`__, the React
   chat app that Smarter's LLMClient workbench is built on, and a case study in composing a chat

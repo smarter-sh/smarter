@@ -14,7 +14,7 @@ from unittest.mock import PropertyMock, patch
 from cryptography.fernet import Fernet
 from pydantic import BaseModel, HttpUrl, SecretStr
 
-from smarter.apps.provider.const import BUILTIN_PROVIDER_API_KEY_SECRET_NAMES
+from smarter.apps.backoffice.provider.const import BUILTIN_PROVIDER_API_KEY_SECRET_NAMES
 from smarter.common.conf import Settings
 from smarter.common.conf.credentials import (
     CHART_CREDENTIALS_PATH,
@@ -217,6 +217,7 @@ class TestHolders(SmarterTestBase):
                 "aws",
                 "job_logs",
                 "slack_activity",
+                "slack_actions",
                 "database_admin",
                 "tool_calls",
                 "extension_calls",

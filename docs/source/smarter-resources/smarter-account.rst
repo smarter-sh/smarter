@@ -36,20 +36,18 @@ Technical Reference
    account/commands
    account/const
    account/hierarchy
-   account/llm_price_catalog
-   account/llm_price_checker
+   account/listview
+   account/listview-actions
+   account/middleware
    account/model_calls
    account/models
    account/receivers
    account/reports
-   account/repository_apply
-   account/repository_loader
-   account/repository_owners
-   account/repository_scripts
    account/resources
    account/sam
    account/serializers
    account/signals
    account/tasks
    account/user_merge
-   account/utils
+   account/membership
+   account/views-base

@@ -3,6 +3,7 @@
 from typing import Union
 from urllib.parse import urlparse
 
+from django.contrib.auth.models import User
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.contrib.sites.shortcuts import get_current_site
 from django.http import HttpRequest
@@ -14,9 +15,9 @@ from django.utils.http import (
 )
 from rest_framework.request import Request
 
-from smarter.apps.account.models import User
 from smarter.common.exceptions import SmarterException
-from smarter.lib.django.shortcuts import reverse
+
+from .shortcuts import reverse
 
 DEFAULT_LINK_EXPIRATION = 86400
 """How many seconds a link stays valid, unless the generator is given another expiration: one day."""

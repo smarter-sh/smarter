@@ -1,7 +1,7 @@
 Email Service
 =============
 
-.. automodule:: smarter.apps.infrastructure.services.email
+.. automodule:: smarter.apps.core.infrastructure.services.email
     :members:
     :undoc-members:
     :show-inheritance:

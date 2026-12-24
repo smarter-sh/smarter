@@ -1,7 +1,7 @@
 Help Desk Tools
 ===============
 
-.. automodule:: smarter.apps.mcpserver.protocol.tools.helpdesk
+.. automodule:: smarter.apps.backoffice.mcpserver.protocol.tools.helpdesk
     :members:
     :undoc-members:
     :show-inheritance:

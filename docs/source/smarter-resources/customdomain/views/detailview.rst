@@ -1,7 +1,7 @@
 Detail View
 ===========
 
-.. automodule:: smarter.apps.customdomain.views.detailview
+.. automodule:: smarter.apps.core.customdomain.views.detailview
     :members:
     :undoc-members:
     :show-inheritance:

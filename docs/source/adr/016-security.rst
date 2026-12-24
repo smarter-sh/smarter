@@ -30,8 +30,8 @@ Decision
    Django's in one place and Smarter's in another. Smarter's middleware lives in
    ``smarter.lib.django.middleware`` (CORS, CSRF, sensitive files, excessive 404s, JSON errors), unless it
    belongs to one app's concept: the host check, ``SmarterSecurityMiddleware``, is the llmclient app's
-   (``smarter.apps.llmclient.middleware.security``), because it knows deployed LLMClients' domains, and
-   API key authentication is ``smarter.lib.drf.middleware``'s.
+   (``smarter.apps.frontoffice.llmclient.middleware.security``), because it knows deployed LLMClients' domains, and
+   API key authentication is ``smarter.apps.core.drf.middleware``'s.
 2. **A change to security updates every reference to it**, in the code's comments, the docs and the
    security pages.
 3. **Outbound requests to hosts that someone else chooses go through one client**, ``safe_http``: public
@@ -55,7 +55,7 @@ Decision
 8. **Dependencies are pinned, hashed, delayed and audited**, and releases are signed
    (:doc:`ADR-015 <015-dependency-management>`, :doc:`../smarter-platform/system-administration/security/supply-chain`).
 9. **Unsafe configuration fails at startup, not at use.** A process refuses to start without its secret
-   key, and the tool worker checks its own isolation (``smarter.apps.infrastructure.startup``). Tests never
+   key, and the tool worker checks its own isolation (``smarter.apps.core.infrastructure.startup``). Tests never
    reach real infrastructure: they fake every Kubernetes, DNS and AWS call.
 
 The Content Security Policy is one of Django's core features: ``django.middleware.csp.ContentSecurityPolicyMiddleware``, configured by ``SECURE_CSP_REPORT_ONLY`` in ``smarter.settings.base``. Browsers block nothing until the policy moves to ``SECURE_CSP``. They post what it would block to its ``report-uri``, ``/csp-report/`` on the platform's host (``smarter.lib.django.csp``), which logs each distinct violation once an hour at WARNING, naming the page by its url's name and the blocked resource by its origin, so that a token or signed url in a report never reaches the log. Inline scripts carry the request's nonce: ``nonce="{{ csp_nonce }}"`` in a Django template, and ``with_csp_nonce()`` on the web console's page, which isn't a template. No page uses an inline event handler (``onload=``), which a nonce can't allow.

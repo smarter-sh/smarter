@@ -13,8 +13,10 @@ from smarter.common.conf import smarter_settings
 # wsgi.py choose it, so that beat needs no DJANGO_SETTINGS_MODULE of its own. One that is set still wins.
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "smarter.settings." + smarter_settings.environment)
 
-# after the Celery app, which configures Django: the dashboard's constants use its translation functions.
-from smarter.apps.dashboard.const import SLACK_ACTIVITY_REFRESH_INTERVAL  # noqa: E402
+# after the Celery app, which configures Django: the dashboard's constants read the platform's version.
+from smarter.apps.backoffice.console.dashboard.const import (  # noqa: E402
+    SLACK_ACTIVITY_REFRESH_INTERVAL,
+)
 
 # pylint: disable=wrong-import-position,unused-import
 from smarter.lib.celery_conf import APP as app  # noqa: E402
@@ -36,11 +38,6 @@ app.conf.beat_schedule = {
     "aggregate-charges": {
         "task": "smarter.apps.account.tasks.aggregate_records",
         "schedule": timedelta(hours=1),
-        "options": OPERATIONAL,
-    },
-    "check-llm-prices": {
-        "task": "smarter.apps.account.tasks.check_llm_prices",
-        "schedule": timedelta(days=7),
         "options": OPERATIONAL,
     },
     "send-slack-invitation-emails": {
@@ -73,13 +70,13 @@ app.conf.beat_schedule = {
         "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },
-    "prune-journal-blobs": {
-        "task": "smarter.lib.journal.tasks.prune_journal_blobs",
-        "schedule": timedelta(days=7),
-        "options": OPERATIONAL,
-    },
     "purge-prompt-history": {
         "task": "smarter.apps.prompt.tasks.purge_prompt_history",
+        "schedule": timedelta(days=1),
+        "options": OPERATIONAL,
+    },
+    "purge-visitor-profiles": {
+        "task": "smarter.apps.visitor.tasks.purge_visitor_profiles",
         "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },
@@ -121,6 +118,18 @@ app.conf.beat_schedule = {
     "refresh-mcpclients": {
         "task": "smarter.apps.mcpclient.tasks.refresh_mcpclients",
         "schedule": timedelta(hours=1),
+        "options": OPERATIONAL,
+    },
+    # each Catalog with a source is loaded again every refreshMinutes, of which five is the shortest.
+    "load-due-catalogs": {
+        "task": "smarter.apps.catalog.tasks.load_due_catalogs",
+        "schedule": timedelta(minutes=5),
+        "options": OPERATIONAL,
+    },
+    # a request for approval of a tool call that nobody decided in time is denied, and its prompt finishes.
+    "expire-tool-call-approvals": {
+        "task": "smarter.apps.llmtool.tasks.expire_tool_call_approvals",
+        "schedule": timedelta(minutes=5),
         "options": OPERATIONAL,
     },
     "check-extension-updates": {

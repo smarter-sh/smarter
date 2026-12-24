@@ -29,7 +29,7 @@
 #                  Shards are proprietary to Smarter:  this job's matrix (shard: 1 to 8)
 #                  starts eight copies of the job. Each tells the test runner
 #                  its number in SMARTER_TEST_SHARD, e.g. 3/8. The runner,
-#                  SmarterTestRunner in smarter/smarter/lib/unittest/runner.py,
+#                  SmarterTestRunner in smarter/smarter/tests/runner.py,
 #                  discovers the whole suite, deals its TestCases out to eight
 #                  shards (largest first, each to the shard with the fewest
 #                  tests so far), and runs only shard 3. Every copy deals the
@@ -740,7 +740,7 @@ jobs:
       #
       # SMARTER_TEST_SHARD picks the shard, and SMARTER_TEST_JUNIT_XML makes
       # the test runner also write the results as a JUnit XML report (see
-      # smarter/smarter/lib/unittest/runner.py).
+      # smarter/smarter/tests/runner.py).
       #========================================================================
       - name: Run unit tests with coverage
         shell: bash

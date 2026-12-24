@@ -1,7 +1,7 @@
 Custom Hosts
 ============
 
-.. automodule:: smarter.apps.proxy.hosts
+.. automodule:: smarter.apps.backoffice.proxy.hosts
     :members:
     :undoc-members:
     :show-inheritance:

@@ -38,7 +38,7 @@ Other honest uses:
   calls a method on an `object` fails type checking, one on `Any` doesn't.
 - Defensive pass-throughs that accept anything, transform the values they
   recognize, and return everything else unchanged, e.g.
-  `without_diagnostics(response: Any) -> Any` in `apps/prompt/contract/builders.py`.
+  `without_diagnostics(response: Any) -> Any` in `apps/backoffice/prompt/contract/builders.py`.
 
 ## When `Any` is wrong
 
@@ -68,7 +68,7 @@ The typical mistakes:
   from typing import TYPE_CHECKING, Optional
 
   if TYPE_CHECKING:
-      from smarter.apps.llmclient.models import LLMClient
+      from smarter.apps.frontoffice.llmclient.models import LLMClient
 
   def for_llmclient(cls, llmclient: Optional["LLMClient"]) -> "GuardrailPipeline":
   ```

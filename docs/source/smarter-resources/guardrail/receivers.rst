@@ -1,7 +1,7 @@
 Signal Receivers
 ================
 
-.. automodule:: smarter.apps.guardrail.receivers
+.. automodule:: smarter.apps.backoffice.guardrail.receivers
     :members:
     :undoc-members:
     :show-inheritance:

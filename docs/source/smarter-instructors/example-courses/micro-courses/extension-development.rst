@@ -13,11 +13,11 @@ a tool takes, from the developer's ``pyproject.toml`` to the LLM's tool call:
 - **A tool is a class.** Its docstring is the description that the LLM reads, and its Pydantic
   arguments model is the JSON Schema of its parameters, so the definition and the validation can
   never disagree: `protocol.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/protocol.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/protocol.py>`__.
 - **Failures are the LLM's to handle.** Invalid arguments, exceptions, timeouts and non-JSON
   results come back to the LLM as errors that it can recover from, instead of failing the prompt:
   `toolkit.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/toolkit.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit.py>`__.
 - **A real worked example.** The official `weather Extension
   <https://github.com/smarter-sh/smarter-extension-weather>`__ implements the tool that OpenAI's
   function calling guide describes, with a secret API key, two third-party services and a result
@@ -26,13 +26,13 @@ a tool takes, from the developer's ``pyproject.toml`` to the LLM's tool call:
   input as untrusted.
 - **Code loaded at run time, safely.** Each version is imported under a name of its own, so an
   update loads beside the old one in every pod, without a redeploy: `loader.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/loader.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/loader.py>`__.
 - **A signed registry.** Releases are pull requests to a public `registry
   <https://github.com/smarter-sh/extensions-registry>`__ whose CI signs an index with Ed25519.
   Platforms verify the signature and every archive's sha256 before they install.
 - **Testable without the platform.** ``call_tool()`` and ``tool_context()`` run a tool as the
   platform does, without a database or an LLM: `testing.py
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/testing.py>`__.
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/testing.py>`__.
 
 Smarter also keeps the simpler alternative beside it. A
 :doc:`Plugin </smarter-resources/smarter-llmtool>` is a YAML manifest that configures one of six
@@ -48,15 +48,15 @@ other people's code; and operating Extensions in the web console.
 
 **Look at.**
 
-- `smarter/smarter/apps/llmtool/extension/
-  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__, the
+- `smarter/smarter/apps/backoffice/llmtool/extension/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__, the
   Extension framework.
 - `smarter-extension-weather <https://github.com/smarter-sh/smarter-extension-weather>`__, the
   developer guide's worked example.
 - `extensions-registry <https://github.com/smarter-sh/extensions-registry>`__, the signed
   registry.
-- `smarter/smarter/apps/llmtool/plugin/
-  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/plugin>`__, the
+- `smarter/smarter/apps/backoffice/llmtool/plugin/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/plugin>`__, the
   Plugin patterns, for comparison.
 
 Each course plan lists every file that it uses under *Smarter in the Source Code*.

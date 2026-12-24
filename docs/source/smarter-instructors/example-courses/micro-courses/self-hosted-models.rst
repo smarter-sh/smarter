@@ -12,20 +12,20 @@ that they need, and puts them in the same applications as commercial ones:
   `LLMHost manifests <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llmhosts>`__
   for Llama, Qwen, Gemma, Mistral, Phi, DeepSeek and gpt-oss models, GGUF models for CPU, and
   embedding models, each with its engine, resources, pinned revision and license, and
-  `model discovery <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/discovery.py>`__
+  `model discovery <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/discovery.py>`__
   that drafts a manifest for any model on the Hugging Face Hub.
 - **Seven inference engines.** vLLM, SGLang, Hugging Face TGI and TEI, llama.cpp, Ollama and a
   custom engine, each turned into the right command and arguments by
-  `engines.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/engines.py>`__,
+  `engines.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/engines.py>`__,
   so a class can serve the same model two ways and compare them.
 - **GPUs on demand.** Seven `compute profiles
   <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llmhost-computes>`__,
   from small CPU nodes to eight H100s, become EKS `node groups
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/nodegroups.py>`__
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/nodegroups.py>`__
   that start at zero nodes, grow when a model needs a node, and shrink by removing an idle one.
 - **Kubernetes underneath, visible.** A model volume, a Secret, a Deployment, a Service and an
   optional Ingress, rendered by a `pure function
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/services/renderer.py>`__,
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/renderer.py>`__,
   and a lifecycle that students can watch, from ``provisioning`` and ``downloading`` to
   ``active``.
 - **A fair comparison.** A self-hosted endpoint is registered as a
@@ -51,9 +51,9 @@ economics of utilization, idle time and break-even with commercial providers.
 - `example-manifests/llmhosts/ <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llmhosts>`__
   and `example-manifests/llmhost-computes/ <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llmhost-computes>`__,
   the example models and compute profiles.
-- `llmhost/services/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmhost/services>`__,
+- `llmhost/services/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmhost/services>`__,
   the engines, renderer, node groups, discovery and observability.
-- `llmhost/manifest/models/llmhost/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmhost/manifest/models/llmhost/spec.py>`__,
+- `llmhost/manifest/models/llmhost/spec.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/manifest/models/llmhost/spec.py>`__,
   every setting of an LLMHost, with its description.
 
 Each course plan lists every manifest and file that it uses under *Smarter in the Source Code*.

@@ -5,12 +5,12 @@ The MCPClient REST api is mounted at ``/api/v1/mcpclients/``. MCPClients are cre
 updated by applying manifests, so the api lists, reads and deletes them, and connects to
 their MCP servers.
 
-.. automodule:: smarter.apps.mcpclient.api.v1.views.views
+.. automodule:: smarter.apps.backoffice.mcpclient.api.v1.views.views
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.mcpclient.api.v1.urls
+.. automodule:: smarter.apps.backoffice.mcpclient.api.v1.urls
     :members:
     :undoc-members:
     :show-inheritance:

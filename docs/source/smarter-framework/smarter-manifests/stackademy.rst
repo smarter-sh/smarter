@@ -4,7 +4,9 @@ The Stackademy Example Project
 Stackademy is a fictional online code academy, and the example project that much of this
 documentation uses. Its two course advisors, the LLMClients ``stackademy_sql`` and
 ``stackademy_api``, answer students' questions about Stackademy's catalogue of computer science
-courses: what they cover, what they cost, and which courses each one requires first.
+courses: what they cover, what they cost, and which courses each one requires first. A third,
+``stackademy_python_check``, starts each chat with a graded :doc:`Interview </smarter-resources/smarter-interview>`
+in quiz mode, on the Python that CS104, CS106 and CS109 expect, then recommends the student's next courses.
 
 No AI model can answer these questions on its own: Stackademy is fictional, so its catalogue was never in
 any model's training data, as your own organization's data isn't. Asked anyway, a model either admits
@@ -31,8 +33,9 @@ use. Its learning objectives, labs and discussion questions are ready to use in 
 The Repository
 --------------
 
-Each folder holds the manifests of one family of resources, in the order that they depend on each
-other.
+The manifests are in ``data/manifests/``, in one folder for each part of the academy that they belong to.
+Inside each, a folder holds the manifests of one kind, such as ``secrets/``, ``connections/``, ``plugins/`` and
+``llm-clients/``. The platform applies them in the order of their kinds' dependencies, wherever they are.
 
 .. list-table::
    :header-rows: 1
@@ -40,36 +43,36 @@ other.
 
    * - Folder
      - Resources
-   * - ``secrets/``
-     - Three :doc:`Secrets </smarter-resources/smarter-secret>`: the passwords of the Stackademy course
-       database and its proxy, and of the Stackademy course catalogue api.
-   * - ``connections/sql/``
-     - The :doc:`SqlConnection </smarter-resources/smarter-connection>` ``stackademy_catalog_db``, to the
-       Stackademy course database.
-   * - ``connections/api/``
-     - The ApiConnection ``stackademy_catalog_api``, to the course catalogue api of the platform that
-       applies it. It is a :doc:`manifest template <manifest-templates>`, ``*.yaml.tpl``.
-   * - ``plugins/sql/``
-     - The :doc:`SqlPlugin </smarter-resources/smarter-llmtool>` ``stackademy_sql``, which queries the
-       course catalogue with SQL.
-   * - ``plugins/api/``
-     - The ApiPlugin ``stackademy_api``, which queries the same catalogue through a REST api.
-   * - ``llm-clients/``
-     - The :doc:`LLMClients </smarter-resources/smarter-llmclient>` ``stackademy_sql`` and
-       ``stackademy_api``, each with its plugin, and Stackademy's colors.
-   * - ``budgets/``
-     - The :doc:`Budget </smarter-resources/smarter-budget>` ``stackademy_project``, which limits
-       what ``stackademy_sql`` may spend.
-   * - ``scripts/``
-     - Not manifests: the scripts that a platform runs when it loads the repository, listed in
-       ``scripts.yaml``. ``create-course-database.sh`` runs ``stackademy.sql``, which creates
-       the course database, its ``courses`` table and its read-only users.
-   * - ``tutorials/``
+   * - ``data/manifests/org/``
+     - The organization: its :doc:`Accounts </smarter-resources/smarter-account>`, one for each department,
+       the employees who may sign in, the :doc:`Budgets </smarter-resources/smarter-budget>` of each
+       department and of the student website, and the demonstration users' password.
+   * - ``data/manifests/departments/``
+     - Each department's assistant, its SQL plugins and its own read-only connection to the back office, in
+       the department's account. ``owners.yaml``, at the repository's root, says who owns each folder.
+   * - ``data/manifests/website/``
+     - The student website, in the platform's own account. The course advisors ``stackademy_sql`` and
+       ``stackademy_api`` query the course catalogue, by SQL and through a REST api, and
+       ``stackademy_python_check`` starts with a graded Python quiz. ``stackademy_enrollment`` sells the
+       courses from the :doc:`Catalog </smarter-resources/smarter-catalog>` ``stackademy_courses``, with a
+       promo code validator, a quote with sales tax and a submit tool. The classroom's ``prompt_coach``,
+       ``study_tutor``, ``learning_path_advisor`` and ``office_hours``, and the workshop's application and
+       poll, are here too.
+   * - ``data/manifests/analytics/``
+     - ``data_analyst``, which answers business questions with SQL that its
+       :doc:`SkillPlugin </smarter-resources/smarter-llmtool>` ``sql_analyst`` teaches it to write against
+       Stackademy's database.
+   * - ``data/manifests/tutorials/``
      - The finished files of each part of a tutorial, e.g. ``first-ai-application/part-1/`` to
-       ``part-6/`` for `Your First AI Application <https://blog.smarter.sh/category/tutorials/>`__,
+       ``part-8/`` for `Your First AI Application <https://blog.smarter.sh/category/tutorials/>`__,
        and the files that a part needs, such as Part 6's student handbook. The repository's
        ``.smarterignore`` keeps a platform from applying them: the tutorial's readers build these
        resources themselves.
+   * - ``scripts/``
+     - Not manifests: the scripts that a platform runs when it loads the repository, listed in
+       ``scripts.yaml``. ``create-course-database.sh`` creates the ``stackademy`` database from
+       ``stackademy.sql``, the course catalogue, and ``backoffice.sql``, the back office that
+       ``generate_backoffice.py`` generates, with a read-only user for each department and for the website.
 
 Its pre-commit hooks check every manifest against the JSON Schema of its kind, which the Smarter
 platform publishes, before each commit, and a GitHub Actions workflow runs them on every pull request.
@@ -85,7 +88,14 @@ Smarter platform without an external service:
   it, and ``manage.py initialize_platform`` runs that script, and
 
 - the course catalogue api, ``/api/v1/demos/stackademy/course-catalogue/``, which accepts the
-  value of the ``apiKey`` Secret of the Smarter account's ``stackademy_catalog_api`` as its password.
+  value of the ``apiKey`` Secret of the Smarter account's ``stackademy_catalog_api`` as its password, and
+
+- the three tools of the enrollment Interview, which take the same password:
+  ``/api/v1/demos/stackademy/promo-codes/check/``, its promo code's validator,
+  ``/api/v1/demos/stackademy/enrollments/quote/``, its quote, which adds the promo code's discount and the
+  sales tax of the billing address, and ``/api/v1/demos/stackademy/enrollments/``, which accepts an enrollment
+  with a confirmation number and writes nothing. They read the ``promo_codes`` and ``tax_rates`` tables through
+  the Smarter account's SqlConnection ``stackademy_web_db``.
 
 How a Platform Loads It
 -----------------------
@@ -115,7 +125,7 @@ database. They are in its top-level ``scripts/`` folder, which its ``.smarterign
 manifests are applied, or ``post``, after they are applied and the LLMClients deployed. A script
 receives the platform's database server and its administrator, the owner's account and username,
 and the repository, in its environment, and none of the platform's own credentials. See
-:mod:`smarter.apps.account.repositories.scripts`.
+:mod:`smarter.apps.backoffice.api.repositories.scripts`.
 
 - ``manage.py initialize_platform`` loads the Stackademy repository for the Smarter admin, with
   ``--run_scripts``, so that its ``pre`` script creates the course database, as

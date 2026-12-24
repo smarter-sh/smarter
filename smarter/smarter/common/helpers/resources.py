@@ -21,7 +21,7 @@ import multiprocessing
 import os
 from typing import TYPE_CHECKING, Optional
 
-from smarter.common.helpers.processes import is_first_worker
+from .processes import is_first_worker
 
 if TYPE_CHECKING:
     from smarter.lib.logging.waffle_switched_logger import WaffleSwitchedLoggerWrapper

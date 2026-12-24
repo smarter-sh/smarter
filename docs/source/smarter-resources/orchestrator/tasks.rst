@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ==================
 
-.. automodule:: smarter.apps.orchestrator.tasks
+.. automodule:: smarter.apps.backoffice.orchestrator.tasks
     :members:
     :undoc-members:
     :show-inheritance:
@@ -10,7 +10,7 @@ Asynchronous Tasks
 Queueing the Tasks
 ------------------
 
-.. automodule:: smarter.apps.orchestrator.tasks.queue
+.. automodule:: smarter.apps.backoffice.orchestrator.tasks.queue
     :members:
     :undoc-members:
     :show-inheritance:
@@ -18,7 +18,7 @@ Queueing the Tasks
 Executing a Run
 ---------------
 
-.. automodule:: smarter.apps.orchestrator.tasks.execute
+.. automodule:: smarter.apps.backoffice.orchestrator.tasks.execute
     :members:
     :undoc-members:
     :show-inheritance:

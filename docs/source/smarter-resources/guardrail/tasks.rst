@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ==================
 
-.. automodule:: smarter.apps.guardrail.tasks
+.. automodule:: smarter.apps.backoffice.guardrail.tasks
     :members:
     :undoc-members:
     :show-inheritance:

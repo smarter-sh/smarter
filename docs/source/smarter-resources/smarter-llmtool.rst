@@ -10,7 +10,7 @@ LLMTool Plugins ("plugins") provide a `declarative <https://en.wikipedia.org/wik
 alternative to programming in Python in order to
 extend :doc:`LLM tool functionality <llmtool/how-tools-work>`. Every kind of Smarter plugin extends the LLM
 tool specification, so in these docs "plugin" always means a Smarter LLMTool Plugin. Plugins are
-implemented in the ``smarter.apps.llmtool`` Django app.
+implemented in the ``smarter.apps.backoffice.llmtool`` Django app.
 
 .. important::
 
@@ -20,7 +20,7 @@ implemented in the ``smarter.apps.llmtool`` Django app.
    call needs for its own information retrieval; and they run only verified code, from the platform's
    own dependencies to every extension (see **Plugin Execution Sandbox**, below).
 
-:doc:`Smarter Application Manifests (SAM) <../smarter-framework/developer-reference/lib/drf/manifest>`
+:doc:`Smarter Application Manifests (SAM) <../smarter-framework/developer-reference/smarter-drf/manifest>`
 are used to :doc:`define LLMTool Plugins <llmtool/how-it-works>`, which can be used to provide several powerful kinds of
 enterprise data integrations, two of which require a ``Connection`` resource as well as a ``Secret``
 resource to store authentication credentials:
@@ -30,6 +30,7 @@ resource to store authentication credentials:
  - :doc:`llmtool/plugin/skill`: These plugins provide Anthropic standard Skills definitions in markdown format. See `The Complete Guide To Building Skills For Claude <https://resources.anthropic.com/hubfs/The-Complete-Guide-to-Building-Skill-for-Claude.pdf>`__
  - :doc:`llmtool/plugin/websearch`: Experimental. These plugins search the open web, and read web pages, with citations.
  - :doc:`llmtool/plugin/image-search`: Experimental. These plugins search for images with the Brave Image Search API, and return a list of image urls.
+ - :doc:`llmtool/plugin/file-library`: These plugins show files from your own storage, such as an S3 bucket in your AWS account: images, slides, handouts and documents.
  - :doc:`llmtool/plugin/static`: These plugins provide structured data that is part of the SAM itself.
  - :doc:`llmtool/plugin/sql`: These plugins allow you to run SQL queries against a connected database.
  - :doc:`llmtool/plugin/api`: These plugins allow you to connect to external APIs.
@@ -224,7 +225,7 @@ Example Manifest
        - name: max_cost
          value: 500
 
-From `plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/plugins/sql/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `data/manifests/website/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/plugins/sql/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Usage Reports
 -------------
@@ -241,8 +242,13 @@ Technical Reference
    :maxdepth: 1
 
    llmtool/api
+   llmtool/actions
+   llmtool/agents
+   llmtool/media
+   llmtool/approvals
    llmtool/caching
    llmtool/const
+   llmtool/end-user
    llmtool/how-it-works
    llmtool/how-tools-work
    llmtool/resource-types
@@ -256,4 +262,5 @@ Technical Reference
    llmtool/reports
    llmtool/runner
    llmtool/tasks
+   llmtool/toolkit
    llmtool/views

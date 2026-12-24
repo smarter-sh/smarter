@@ -22,7 +22,7 @@ service does not depend on the cloud.
 .. code-block:: python
 
   from string import Template
-  from smarter.apps.infrastructure.services import infrastructure
+  from smarter.apps.core.infrastructure.services import infrastructure
 
   with open("k8s/ingress.yaml.tpl", encoding="utf-8") as ingress_template:
       template = Template(ingress_template.read())

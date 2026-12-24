@@ -8,7 +8,6 @@ from urllib.parse import urlparse
 from pydantic import Field, model_validator
 
 from smarter.common.conf.const import THE_EMPTY_SET
-from smarter.common.conf.settings.platform import PlatformSettings
 from smarter.common.conf.util import (
     before_field_validator,
     comma_separated,
@@ -22,6 +21,8 @@ from smarter.common.const import (
 )
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.django.validators import SmarterValidator
+
+from .platform import PlatformSettings
 
 
 class DomainSettings(PlatformSettings):
@@ -41,7 +42,7 @@ class DomainSettings(PlatformSettings):
     The platform's domains are always added: see :meth:`add_platform_hosts`. ``localhost`` and
     ``testserver`` are there for Kubernetes' liveness and readiness probes, and for Django's test
     client. Smarter's own middleware validates hosts as well: see
-    :class:`smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware`.
+    :class:`smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`.
 
     :type: List[str]
     :default: ``["localhost", "testserver"]``, plus the platform's domains
@@ -669,7 +670,7 @@ class DomainSettings(PlatformSettings):
 
         See Also:
             - smarter_settings.aws_s3_bucket_name
-            - smarter.apps.infrastructure.providers.aws.storage.S3StorageService
+            - smarter.apps.core.infrastructure.providers.aws.storage.S3StorageService
         """
         return f"exports.{self.aws_s3_bucket_name}"
 

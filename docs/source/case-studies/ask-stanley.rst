@@ -277,7 +277,7 @@ runs. The subject is one of six that the catalogue's descriptions use:
 
 .. code-block:: yaml
 
-   # plugins/sql/stackademy-sql.yaml (abridged)
+   # data/manifests/website/plugins/sql/stackademy-sql.yaml (abridged)
    apiVersion: smarter.sh/v1
    kind: SqlPlugin
    metadata:
@@ -348,7 +348,7 @@ ask most:
 
 .. code-block:: yaml
 
-   # llm-clients/stackademy-sql.yaml (abridged)
+   # data/manifests/website/llm-clients/stackademy-sql.yaml (abridged)
    apiVersion: smarter.sh/v1
    kind: LLMClient
    metadata:
@@ -399,7 +399,7 @@ warned; at the limit, Stanley stops, and says so:
 
 .. code-block:: yaml
 
-   # budgets/stackademy-project.yaml (abridged)
+   # data/manifests/org/budgets/stackademy-project.yaml (abridged)
    apiVersion: smarter.sh/v1
    kind: Budget
    metadata:
@@ -532,9 +532,9 @@ Lessons for practitioners
 Sources
 -------
 
-- The Stackademy repository, https://github.com/smarter-sh/stackademy: ``llm-clients/stackademy-sql.yaml``,
-  ``plugins/sql/stackademy-sql.yaml``, ``connections/sql/stackademy-catalog-db.yaml``,
-  ``secrets/stackademy-catalog-db-password.yaml``, ``budgets/stackademy-project.yaml``, ``scripts/stackademy.sql``,
+- The Stackademy repository, https://github.com/smarter-sh/stackademy: ``data/manifests/website/llm-clients/stackademy-sql.yaml``,
+  ``data/manifests/website/plugins/sql/stackademy-sql.yaml``, ``data/manifests/website/connections/sql/stackademy-catalog-db.yaml``,
+  ``data/manifests/website/secrets/stackademy-catalog-db-password.yaml``, ``data/manifests/org/budgets/stackademy-project.yaml``, ``scripts/stackademy.sql``,
   ``scripts/backoffice-grants.txt``, and its README
 - Stackademy commits ``837ce4b``, ``6129664``, ``4ae399e`` and ``3f0f9bc``
 - :doc:`/smarter-resources/smarter-llmclient`, :doc:`/smarter-resources/smarter-llmtool` and

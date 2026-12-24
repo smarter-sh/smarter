@@ -11,9 +11,9 @@ string: it is computed once, in a class beside the url patterns, and every calle
 attribute. Rename the view and every name follows; mistype the attribute and Python fails at import,
 not a user at runtime.
 
-The decision and its reasons are [ADR-032](../../docs/source/adr/032-url-names.rst). The newest, cleanest examples to copy: `apps/guardrail/urls.py`, `apps/llmclient/urls.py`,
-`apps/prompt/urls.py` (console pages), `apps/guardrail/api/v1/urls.py` (an api), and
-`apps/guardrail/api/web/urls.py` (the web console api, `/api/web/<app>/`, which holds every JSON
+The decision and its reasons are [ADR-032](../../docs/source/adr/032-url-names.rst). The newest, cleanest examples to copy: `apps/backoffice/guardrail/urls.py`, `apps/frontoffice/llmclient/urls.py`,
+`apps/backoffice/prompt/urls.py` (console pages), `apps/backoffice/guardrail/api/v1/urls.py` (an api), and
+`apps/backoffice/guardrail/api/web/urls.py` (the web console api, `/api/web/<app>/`, which holds every JSON
 endpoint a console React app calls: see [ADR-034](../../docs/source/adr/034-web-console-api.rst)).
 
 ## The pattern
@@ -21,7 +21,7 @@ endpoint a console React app calls: see [ADR-034](../../docs/source/adr/034-web-
 ### 1. The namespace lives in the app's `const.py`
 
 ```python
-# smarter/apps/guardrail/const.py
+# smarter/apps/backoffice/guardrail/const.py
 namespace = "guardrail"
 ```
 
@@ -29,8 +29,8 @@ namespace = "guardrail"
 
 ```python
 # smarter/urls/console.py
-from smarter.apps.guardrail import urls as guardrail_urls
-from smarter.apps.guardrail.const import namespace as guardrail_namespace
+from smarter.apps.backoffice.guardrail import urls as guardrail_urls
+from smarter.apps.backoffice.guardrail.const import namespace as guardrail_namespace
 
 path("guardrail/", include(guardrail_urls, namespace=guardrail_namespace)),
 ```
@@ -68,7 +68,7 @@ urlpatterns = [
 The rules:
 
 - **Every value is `to_snake_case(<ViewClass>.__name__)`**, for a class-based view, or
-  `to_snake_case(<function>.__name__)` for a function view (`DashboardLogsApiReverseNames.stream`).
+  `to_snake_case(<function>.__name__)` for a function view (`ConsoleLogsApiReverseNames.stream`).
   Never a string literal.
 - **`namespace` is the first attribute**, and is the module's namespace, without a trailing colon.
 - **The attribute name is the role, not the class**: `listview`, `detailview`, `deployment_by_hashed_id`.
@@ -77,7 +77,7 @@ The rules:
 - **One view, several routes**: add a suffix to the derived name, so each route has its own name.
   `+ "_all"` for a variant, and the module constants `BY_ID = "_by_id"` and
   `BY_HASHED_ID = "_by_hashed_id"` for the same view by id and by hashed id. The suffix starts with an
-  underscore. (`apps/llmclient/api/v1/urls.py` and `apps/vectorsearch/api/v1/urls.py` define them
+  underscore. (`apps/frontoffice/llmclient/api/v1/urls.py` and `apps/backoffice/vectorsearch/api/v1/urls.py` define them
   without one, which gives names such as `llm_client_viewby_id`: don't copy that.)
 - **Name the class** `<App>ReverseNames` for console pages, `<App>ApiV1ReverseViews` for an api
   version, `<App>ApiWebReverseNames` for the web console api (its `namespace` is
@@ -97,7 +97,7 @@ result.
 4. Reverse it as below, and test it through the attribute (`self.url("<role>", ...)`).
 
 The workbench's Deployment tab is a worked example: `LLMClientDeploymentView`,
-`PromptApiWebReverseNames.deployment_by_hashed_id` (in `apps/prompt/api/web/urls.py`, the web console's
+`PromptApiWebReverseNames.deployment_by_hashed_id` (in `apps/backoffice/prompt/api/web/urls.py`, the web console's
 api), the route `llm-clients/<str:hashed_id>/deployment/`, and `PromptWorkbenchView.deployment_url`,
 which reverses it.
 
@@ -141,7 +141,7 @@ from django.conf import settings
 path = reverse(AuthTokenReverseNames.namespace, AuthTokenReverseNames.listview, urlconf=settings.ROOT_URLCONF)
 ```
 
-The context processors wrap this as `console_reverse(*args)` (`apps/dashboard/context_processors.py`).
+The context processors wrap this as `console_reverse(*args)` (`apps/backoffice/console/context_processors.py`).
 
 ### Absolute urls
 
@@ -177,15 +177,15 @@ when the path itself is the contract (`"/api/web/prompt/llm-clients/<hashed_id>/
 
 ## Legacy shapes: don't copy, fix when you're there anyway
 
-| Where                                                                                       | What                                                                               | Instead                                                 |
-| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `apps/account/urls.py`, `apps/account/views/dashboard/urls.py`                              | UPPER_CASE literal names (`ACCOUNT_LOGIN = "account_login"`), `DashboardNamedUrls` | `to_snake_case(<View>.__name__)`, lower-case attributes |
-| `apps/prompt/api/v1/urls.py` (`PromptAPINamespace`), `apps/docs/urls.py`                    | literal names (`chathistory = "chathistory"`, `openapi = "openapi"`)               | derived names                                           |
-| `apps/provider/api/v1/urls.py`, `apps/secret/api/v1/urls.py`, `apps/llmtool/api/v1/urls.py` | `name="..."` literals and no class                                                 | add the class                                           |
-| `apps/api/v1/cli/urls.py` (`ApiV1CliReverseViews.namespace = "api:v1:cli:"`)                | a namespace with a trailing colon, used as `namespace + name`                      | no trailing colon; `f"{namespace}:{name}"`              |
-| `ApiV1CliReverseViews.manifest` and `.example_manifest`                                     | two attributes with the same name                                                  | one attribute per route                                 |
-| `apps/llmclient/api/v1/urls.py`, `apps/vectorsearch/api/v1/urls.py`                         | `BY_ID = "by_id"`, without the underscore                                          | `"_by_id"`, `"_by_hashed_id"`                           |
-| `{% url 'console_home' %}` and other `{% url %}` tags                                       | hard-coded names in templates                                                      | reverse in Python, pass in the context                  |
+| Where                                                                                                                  | What                                                                               | Instead                                                 |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `apps/core/account/urls.py`, `apps/core/account/views/dashboard/urls.py`                                               | UPPER_CASE literal names (`ACCOUNT_LOGIN = "account_login"`), `DashboardNamedUrls` | `to_snake_case(<View>.__name__)`, lower-case attributes |
+| `apps/backoffice/prompt/api/v1/urls.py` (`PromptAPINamespace`), `apps/core/docs/urls.py`                               | literal names (`chathistory = "chathistory"`, `openapi = "openapi"`)               | derived names                                           |
+| `apps/backoffice/provider/api/v1/urls.py`, `apps/core/secret/api/v1/urls.py`, `apps/backoffice/llmtool/api/v1/urls.py` | `name="..."` literals and no class                                                 | add the class                                           |
+| `apps/backoffice/api/v1/cli/urls.py` (`ApiV1CliReverseViews.namespace = "api:v1:cli:"`)                                | a namespace with a trailing colon, used as `namespace + name`                      | no trailing colon; `f"{namespace}:{name}"`              |
+| `ApiV1CliReverseViews.manifest` and `.example_manifest`                                                                | two attributes with the same name                                                  | one attribute per route                                 |
+| `apps/frontoffice/llmclient/api/v1/urls.py`, `apps/backoffice/vectorsearch/api/v1/urls.py`                             | `BY_ID = "by_id"`, without the underscore                                          | `"_by_id"`, `"_by_hashed_id"`                           |
+| `{% url 'console_home' %}` and other `{% url %}` tags                                                                  | hard-coded names in templates                                                      | reverse in Python, pass in the context                  |
 
 Changing a name that is already released changes nothing for users (names are internal), but every
 caller must change in the same commit. Grep for the attribute and for the literal string, including

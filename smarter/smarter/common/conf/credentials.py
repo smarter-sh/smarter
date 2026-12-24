@@ -33,8 +33,9 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, SecretStr
 from pydantic.fields import FieldInfo
 
-from smarter.common.conf.env import environment_variables, is_given
 from smarter.common.const import SmarterKubernetesPodKinds
+
+from .env import environment_variables, is_given
 
 
 @dataclass(frozen=True)

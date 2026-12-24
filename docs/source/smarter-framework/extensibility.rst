@@ -90,9 +90,9 @@ Plugins, Extensions and MCP Servers Compared
      - ``spec.extensions``
      - ``spec.mcpClients``
    * - Lives in
-     - ``smarter.apps.llmtool.plugin``
-     - ``smarter.apps.llmtool.extension``
-     - ``smarter.apps.mcpclient``
+     - ``smarter.apps.backoffice.llmtool.plugin``
+     - ``smarter.apps.backoffice.llmtool.extension``
+     - ``smarter.apps.backoffice.mcpclient``
    * - Distribution
      - Manifests, in source control or the API
      - Zip archives, from the signed Smarter Extension registry or uploaded

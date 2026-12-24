@@ -1,14 +1,9 @@
-"""Manifest broker."""
+"""
+The errors and results of SAM manifest brokers.
 
-from .abstract_broker_class import (
-    AbstractBroker,
-    SAMDependency,
-    SAMDependencyReference,
-    SAMDependents,
-    dependents_exist,
-    memoized_dependencies,
-    rows_with_pk,
-)
+The abstract broker itself is :class:`smarter.apps.core.manifest.broker.AbstractBroker`.
+"""
+
 from .error_classes import (
     SAMBrokerDependenciesError,
     SAMBrokerError,
@@ -21,13 +16,6 @@ from .error_classes import (
 )
 
 __all__ = [
-    "AbstractBroker",
-    "memoized_dependencies",
-    "SAMDependency",
-    "SAMDependencyReference",
-    "SAMDependents",
-    "dependents_exist",
-    "rows_with_pk",
     "SAMBrokerError",
     "SAMBrokerReadOnlyError",
     "SAMBrokerNotImplementedError",

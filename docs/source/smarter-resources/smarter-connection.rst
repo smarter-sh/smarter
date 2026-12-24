@@ -74,7 +74,7 @@ Example Manifest
        timeout: 30
        useSsl: false
 
-From `connections/sql/stackademy-catalog-db.yaml <https://github.com/smarter-sh/stackademy/blob/main/connections/sql/stackademy-catalog-db.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
+From `data/manifests/website/connections/sql/stackademy-catalog-db.yaml <https://github.com/smarter-sh/stackademy/blob/main/data/manifests/website/connections/sql/stackademy-catalog-db.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
 Technical Reference
 -------------------

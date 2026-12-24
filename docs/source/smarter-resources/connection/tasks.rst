@@ -1,7 +1,7 @@
 Asynchronous Tasks
 ====================
 
-.. automodule:: smarter.apps.connection.tasks
+.. automodule:: smarter.apps.backoffice.connection.tasks
     :members:
     :undoc-members:
     :show-inheritance:

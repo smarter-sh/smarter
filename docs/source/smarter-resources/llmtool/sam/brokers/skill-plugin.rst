@@ -1,7 +1,7 @@
 Skill Plugin Broker
 ====================
 
-.. autoclass:: smarter.apps.llmtool.manifest.brokers.skill_plugin.SAMSkillPluginBroker
+.. autoclass:: smarter.apps.backoffice.llmtool.manifest.brokers.skill_plugin.SAMSkillPluginBroker
     :members:
     :undoc-members:
     :inherited-members:

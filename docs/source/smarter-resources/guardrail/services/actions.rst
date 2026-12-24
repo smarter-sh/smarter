@@ -1,7 +1,7 @@
 Actions
-=======
+========
 
-.. automodule:: smarter.apps.guardrail.services.actions
+.. automodule:: smarter.apps.backoffice.guardrail.services.actions
     :members:
     :undoc-members:
     :show-inheritance:

@@ -112,7 +112,7 @@ committed files, but takes many minutes over all of `smarter/smarter` (long
 enough to look hung). Give it subpaths, and run it in the background:
 
 ```console
-skills/smarter-docker-environment/scripts/sync-to-containers.sh apps/llmclient lib/unittest
+skills/smarter-docker-environment/scripts/sync-to-containers.sh apps/frontoffice/llmclient lib/unittest
 ```
 
 ## docker cp traps

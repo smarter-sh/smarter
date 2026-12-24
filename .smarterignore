@@ -1,6 +1,6 @@
 # The files that a batch apply of this repository never applies (the web console's Apply page,
 # load_from_github), with gitignore's patterns. See IGNORE_FILE in
-# smarter/smarter/apps/account/repositories/loader.py.
+# smarter/smarter/apps/backoffice/api/repositories/loader.py.
 #
 # This repository holds no manifests to apply. Its Smarter manifests are test data (e.g. the tests'
 # MCPClient whose endpoint is mcp.example.com, issue #1202), command data (the plugin that
