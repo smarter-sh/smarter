@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 20:40+0000\n"
+"POT-Creation-Date: 2026-12-24 02:49+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: French\n"
@@ -4773,8 +4773,16 @@ msgid "Sidebar"
 msgstr "Barre latérale"
 
 #. Translators: used in packages/smarter-console/src/components/Sidebar.tsx
+msgid "Find a page"
+msgstr "Rechercher une page"
+
+#. Translators: used in packages/smarter-console/src/components/Sidebar.tsx
 msgid "Main"
 msgstr "Principal"
+
+#. Translators: used in packages/smarter-console/src/components/Sidebar.tsx
+msgid "No page has that name."
+msgstr "Aucune page ne porte ce nom."
 
 #. Translators: used in packages/smarter-console/src/components/Sidebar.tsx
 msgid "Hide the sidebar"
@@ -5408,13 +5416,41 @@ msgstr "gpu nœud serveur disponibilité auto-hébergé calcul coût"
 msgid "Failed to list the resources: %(status)s"
 msgstr "Impossible de lister les ressources : %(status)s"
 
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-llmclient-list/src/components/ListView/Component.tsx
-msgid "Workbench"
-msgstr "Atelier"
-
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-console/src/routes/DocsLayout.tsx, packages/smarter-dashboard/src/components/Dashboard/Component.tsx
 msgid "Dashboard"
 msgstr "Tableau de bord"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
+msgid "Front Office"
+msgstr "Front office"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx
+msgid "Harnesses"
+msgstr "Harnais"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-llmclient-deployment/src/components/NextSteps.tsx
+msgid "LLM Clients"
+msgstr "Clients LLM"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-orchestrator-list/src/App.tsx
+msgid "Orchestrators"
+msgstr "Orchestrateurs"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-interview-list/src/App.tsx
+msgid "Interviews"
+msgstr "Entretiens"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
+msgid "Publishing"
+msgstr "Publication"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
+msgid "Back Office"
+msgstr "Back office"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-llmclient-list/src/components/ListView/Component.tsx
+msgid "Workbench"
+msgstr "Atelier"
 
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts
 msgid "Prompt Passthrough"
@@ -5440,22 +5476,6 @@ msgstr "Hôtes LLM"
 msgid "LLM Host Compute"
 msgstr "Calcul des hôtes LLM"
 
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx
-msgid "Harnesses"
-msgstr "Harnais"
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-llmclient-deployment/src/components/NextSteps.tsx
-msgid "LLM Clients"
-msgstr "Clients LLM"
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-interview-list/src/App.tsx
-msgid "Interviews"
-msgstr "Entretiens"
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-orchestrator-list/src/App.tsx
-msgid "Orchestrators"
-msgstr "Orchestrateurs"
-
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-console/src/routes/DocsLayout.tsx, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-extension-console/src/components/ExtensionPage.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx, packages/smarter.sh-widgets/src/components/McpServer/Component.tsx
 msgid "Tools"
 msgstr "Outils"
@@ -5469,8 +5489,24 @@ msgid "RAG"
 msgstr "RAG"
 
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts
+msgid "Core"
+msgstr "Socle"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
 msgid "Governance"
 msgstr "Gouvernance"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-extension-console/src/components/ExtensionPage.tsx
+msgid "Settings"
+msgstr "Paramètres"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-infrastructure-resource-list/src/App.tsx
+msgid "Infrastructure Resources"
+msgstr "Ressources d'infrastructure"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
+msgid "Django Admin"
+msgstr "Administration Django"
 
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-console/src/routes/DocsLayout.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter.sh-widgets/src/components/Cli/Component.tsx, packages/smarter.sh-widgets/src/components/McpServer/Component.tsx, packages/smarter.sh-widgets/src/components/Sdk/Component.tsx, packages/smarter.sh-widgets/src/components/VSCodeExtension/Component.tsx
 msgid "Documentation"
@@ -5499,18 +5535,6 @@ msgstr "Schémas JSON"
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts
 msgid "GitHub Change Log %(version)s"
 msgstr "Journal des modifications GitHub %(version)s"
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-extension-console/src/components/ExtensionPage.tsx
-msgid "Settings"
-msgstr "Paramètres"
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-infrastructure-resource-list/src/App.tsx
-msgid "Infrastructure Resources"
-msgstr "Ressources d'infrastructure"
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
-msgid "Django Admin"
-msgstr "Administration Django"
 
 #. Translators: used in packages/smarter-console/src/routes/AccountPage.tsx
 msgid ""
@@ -14818,7 +14842,11 @@ msgid ""
 "Some tool calls wait for an approver before they run, as an LLMClient's "
 "manifest says. Here you see the calls that you may allow or deny, with the "
 "exact arguments that run if you allow them."
-msgstr "Certains appels d'outils attendent un approbateur avant de s'exécuter, comme le prévoit le manifeste d'un LLMClient. Vous voyez ici les appels que vous pouvez autoriser ou refuser, avec les arguments exacts qui seront exécutés si vous les autorisez."
+msgstr ""
+"Certains appels d'outils attendent un approbateur avant de s'exécuter, comme "
+"le prévoit le manifeste d'un LLMClient. Vous voyez ici les appels que vous "
+"pouvez autoriser ou refuser, avec les arguments exacts qui seront exécutés "
+"si vous les autorisez."
 
 #. Translators: used in packages/smarter-tool-call-approvals/src/App.tsx
 msgid "The approvals failed to load: %(error)s"
@@ -14876,13 +14904,17 @@ msgstr "Autoriser %(tool)s ?"
 msgid ""
 "The call runs once, with exactly these arguments, and the chat goes on with "
 "its result."
-msgstr "L'appel s'exécute une fois, avec exactement ces arguments, et la conversation se poursuit avec son résultat."
+msgstr ""
+"L'appel s'exécute une fois, avec exactement ces arguments, et la "
+"conversation se poursuit avec son résultat."
 
 #. Translators: used in packages/smarter-tool-call-approvals/src/components/DecisionDialog.tsx
 msgid ""
 "The call doesn't run. The LLM is told that it was denied, and why, if you "
 "say."
-msgstr "L'appel ne s'exécute pas. Le LLM apprend qu'il a été refusé, et pourquoi, si vous le précisez."
+msgstr ""
+"L'appel ne s'exécute pas. Le LLM apprend qu'il a été refusé, et pourquoi, si "
+"vous le précisez."
 
 #. Translators: used in packages/smarter-tool-call-approvals/src/components/DecisionDialog.tsx
 msgid "The call's arguments"
