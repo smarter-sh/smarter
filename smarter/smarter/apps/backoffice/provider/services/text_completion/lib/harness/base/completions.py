@@ -31,6 +31,14 @@ from smarter.apps.backoffice.prompt.content_choices import CONTENT_CHOICE_FUNCTI
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
+from smarter.apps.backoffice.provider.signals import (
+    RETRY_DEFAULT_TEMPERATURE,
+    RETRY_NO_REASONING,
+    RETRY_SUPPORTED_EFFORT,
+    RETRY_WITHOUT_QUESTIONS,
+    RETRY_WITHOUT_TOOLS,
+    llm_request_retried,
+)
 from smarter.lib import logging
 from smarter.lib.openai.model_quirks import (
     DEFAULT_TEMPERATURE_ONLY_MODELS,
@@ -163,6 +171,7 @@ class CompletionsMixin(ModelWarningsMixin):
             if _InternalKeys.REASONING_EFFORT_KEY not in completions_kwargs:
                 DEFAULT_TEMPERATURE_ONLY_MODELS.add(model)
             completions_kwargs.pop(_InternalKeys.TEMPERATURE_KEY)
+            self.send_request_retried(_InternalKeys.TEMPERATURE_KEY, RETRY_DEFAULT_TEMPERATURE)
             return True
 
         if parameter != _InternalKeys.REASONING_EFFORT_KEY:
@@ -185,7 +194,26 @@ class CompletionsMixin(ModelWarningsMixin):
             return False
         if requested_temperature is not None:
             completions_kwargs[_InternalKeys.TEMPERATURE_KEY] = requested_temperature
+        self.send_request_retried(_InternalKeys.REASONING_EFFORT_KEY, RETRY_SUPPORTED_EFFORT)
         return True
+
+    def send_request_retried(self, parameter: str, retry: str) -> None:
+        """
+        Say that the model rejected a request, which is sent again, changed.
+
+        See :data:`~smarter.apps.backoffice.provider.signals.llm_request_retried`.
+
+        :param parameter: What the model rejected, e.g. ``temperature``.
+        :param retry: How the request is sent again, e.g.
+            :data:`~smarter.apps.backoffice.provider.signals.RETRY_DEFAULT_TEMPERATURE`.
+        """
+        llm_request_retried.send(
+            sender=self.send_request_retried,
+            provider_name=self.provider_name,
+            model=str(self.model),
+            parameter=parameter,
+            retry=retry,
+        )
 
     def create_first_completion(self, completions_kwargs: SmarterDictType) -> ChatCompletion:
         """
@@ -293,6 +321,7 @@ class CompletionsMixin(ModelWarningsMixin):
         """
         completions_kwargs.pop(_InternalKeys.TOOLS_KEY, None)
         completions_kwargs.pop(_InternalKeys.TOOL_CHOICE, None)
+        self.send_request_retried(_InternalKeys.TOOLS_KEY, RETRY_WITHOUT_QUESTIONS)
         response = self.create_completion(completions_kwargs)
         base_logger.warning("model %s rejected the tools with which it asks questions.", self.model)
         TOOLS_UNSUPPORTED_MODELS.add(str(self.model))
@@ -330,6 +359,7 @@ class CompletionsMixin(ModelWarningsMixin):
             REASONING_EFFORT_NONE,
         )
         completions_kwargs[_InternalKeys.REASONING_EFFORT_KEY] = REASONING_EFFORT_NONE
+        self.send_request_retried(_InternalKeys.TOOLS_KEY, RETRY_NO_REASONING)
         try:
             response = self.create_completion(completions_kwargs, none_is_for_tools=True)
         except Exception as e:  # pylint: disable=broad-exception-caught
@@ -376,4 +406,5 @@ class CompletionsMixin(ModelWarningsMixin):
             completions_kwargs[_InternalKeys.REASONING_EFFORT_KEY] = reasoning_effort
         apply_model_quirks(completions_kwargs, model)
         self.append_message_tools_unsupported(offered_tools)
+        self.send_request_retried(_InternalKeys.TOOLS_KEY, RETRY_WITHOUT_TOOLS)
         return self.create_completion(completions_kwargs)

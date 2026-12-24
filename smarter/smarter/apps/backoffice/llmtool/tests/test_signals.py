@@ -72,6 +72,11 @@ SIGNAL_NAMES = (
     "extension_tool_responded",
     "extension_tool_failed",
     "extension_tool_completed",
+    "tool_call_approval_requested",
+    "tool_call_approval_approved",
+    "tool_call_approval_denied",
+    "tool_call_approval_expired",
+    "tool_call_approval_failed",
 )
 
 
@@ -89,6 +94,7 @@ class TestPluginSignals(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         """Test that the signals package re-exports every signal of its modules, and nothing else."""
         modules = (
             signals.api,
+            signals.approvals,
             signals.extension,
             signals.file_library,
             signals.image_search,

@@ -24,6 +24,10 @@ from smarter.apps.backoffice.provider.billing.base import (
     ProviderBillingError,
 )
 from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.signals import (
+    provider_billing_failed,
+    provider_billing_read,
+)
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
@@ -199,9 +203,16 @@ class TestProviderBilling(TestAccountMixin, TestProviderQueuedTasksMixin):
         """The vendor's billing, beside what Smarter recorded, and the platform's own key among the org's keys."""
         self.admin_secret(self.openai_provider)
         with self.platform_key(self.openai_provider, PLATFORM_KEY):
-            with fake_billing_api(self.openai_api()) as api:
+            with fake_billing_api(self.openai_api()) as api, patch.object(provider_billing_read, "send") as read:
                 billing = read_billing(self.openai_provider, START, END, RECORDED)
         self.assertEqual(billing.status, "ok", billing.message)
+        read.assert_called_once_with(
+            sender=cached_billed_usage,
+            provider=self.openai_provider,
+            vendor="openai",
+            start=START,
+            end=END,
+        )
         self.assertEqual(billing.message, "")
         self.assertEqual(billing.vendor, "openai")
         self.assertIsNotNone(billing.fetched_at)
@@ -282,9 +293,13 @@ class TestProviderBilling(TestAccountMixin, TestProviderQueuedTasksMixin):
         refusal = FakeBillingApi()
         refusal.queue(COSTS, billing_json_response(self.data["error_invalid_key"], status=401))
         with self.platform_key(self.openai_provider, PLATFORM_KEY):
-            with fake_billing_api(refusal):
+            with fake_billing_api(refusal), patch.object(provider_billing_failed, "send") as failed:
                 billing = read_billing(self.openai_provider, START, END, RECORDED)
             self.assertEqual(billing.status, "error")
+            failed.assert_called_once()
+            self.assertEqual(failed.call_args.kwargs["provider"], self.openai_provider)
+            self.assertEqual(failed.call_args.kwargs["vendor"], "openai")
+            self.assertIn("Incorrect API key provided.", failed.call_args.kwargs["error"])
             self.assertEqual(billing.vendor, "openai")
             self.assertIn("Incorrect API key provided.", billing.message)
             self.assertNotIn(ADMIN_KEY, billing.message)

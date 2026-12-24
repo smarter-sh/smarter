@@ -19,6 +19,7 @@ from smarter.apps.backoffice.llmtool.approvals.requests import (
     record_request,
 )
 from smarter.apps.backoffice.llmtool.models import ToolCallApproval
+from smarter.apps.backoffice.llmtool.signals import tool_call_approval_requested
 from smarter.apps.core.account.models import User
 from smarter.lib.typing import required
 
@@ -48,9 +49,11 @@ class TestApprovalRequests(ApprovalsTestBase):
 
     def test_record_request(self):
         """The row has the request's fields and approvers, and a second recording of the same call does nothing."""
-        approval = record_request(self.request())
+        with mock.patch.object(tool_call_approval_requested, "send") as requested:
+            approval = record_request(self.request())
         self.assertIsNotNone(approval)
         assert approval is not None
+        requested.assert_called_once_with(sender=record_request, approval=approval)
         approval.refresh_from_db()
         self.assertEqual(approval.status, ToolCallApproval.Status.PENDING)
         self.assertEqual(approval.arguments, {"to": "someone"})
@@ -59,7 +62,9 @@ class TestApprovalRequests(ApprovalsTestBase):
         self.assertEqual(run_context["end_user_key"], "abc")
         end_user_id = required(approval.end_user_id, "end_user_id")
         self.assertEqual(bytes(end_user_id), b"encrypted")
-        self.assertIsNone(record_request(self.request()))
+        with mock.patch.object(tool_call_approval_requested, "send") as requested_again:
+            self.assertIsNone(record_request(self.request()))
+        requested_again.assert_not_called()
         self.assertEqual(ToolCallApproval.objects.filter(prompt=self.prompt).count(), 1)
 
     def test_approvals_page_url(self):

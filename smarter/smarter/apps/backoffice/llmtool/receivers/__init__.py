@@ -9,6 +9,7 @@ Each module holds the receivers of one kind of work, alongside its signals in
 - :mod:`.models`: the llmtool Django models' post_save and pre_delete signals.
 - :mod:`.websearch`: WebsearchPlugin searches and page reads.
 - :mod:`.extension`: Smarter Extensions.
+- :mod:`.approvals`: tool calls that wait for an approver.
 - :mod:`.sql`, :mod:`.api`, :mod:`.image_search`, :mod:`.file_library` and :mod:`.skill`: the request lifecycle
   of each plugin kind's tool calls.
 """
@@ -17,6 +18,7 @@ from smarter.lib.django.listview_cache import connect_listview_cache
 
 from . import (  # noqa: F401
     api,
+    approvals,
     extension,
     file_library,
     image_search,
@@ -40,6 +42,7 @@ connect_listview_cache(
 
 __all__ = [
     "api",
+    "approvals",
     "extension",
     "file_library",
     "image_search",

@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.backoffice.llmtool.toolkit import Toolkit
 from smarter.apps.backoffice.llmtool.toolkit_loaders import ToolkitLoader
+from smarter.apps.backoffice.prompt.signals import llm_tools_withdrawn
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
 )
@@ -64,6 +65,7 @@ class TestToolkitRegistry(SmarterTestBase):
         self.client.tools = None
         self.client.offered_toolkits = {}
         self.client.offered_functions = {}
+        self.client._prompt = None
 
     def test_offer_a_toolkit(self):
         weather = toolkit("get_weather", "get_forecast")
@@ -127,9 +129,21 @@ class TestToolkitRegistry(SmarterTestBase):
         # the stand-in has only the members that this test reads, so it is cast to the protocol.
         self.client.offer_toolkit("memory", cast(Toolkit, memory))
         self.client.offer_toolkit("weather", toolkit("get_weather"))
-        self.client.withdraw_tools_after_results()
+        self.assertFalse(self.client.is_withdrawn("remember"))
+        with patch.object(llm_tools_withdrawn, "send") as withdrawn_sent:
+            self.client.withdraw_tools_after_results()
+            # a second pass withdraws nothing more, and says nothing.
+            memory.withdraw_after_tool_results.return_value = []
+            self.client.withdraw_tools_after_results()
+        withdrawn_sent.assert_called_once_with(
+            sender=self.client.withdraw_tools_after_results, prompt=None, function_names=["remember"]
+        )
         self.assertEqual(offered(self.client), ["forget", "get_weather"])
         self.assertTrue(self.client.is_offered("remember"))
+        self.assertTrue(self.client.is_withdrawn("remember"))
+        self.assertFalse(self.client.is_withdrawn("forget"))
+        self.assertFalse(self.client.is_withdrawn("get_time"))
+        memory.withdraw_after_tool_results.return_value = ["remember"]
         # without a thread there is nothing to read.
         self.client._messages = None
         memory.withdraw_after_tool_results.reset_mock()

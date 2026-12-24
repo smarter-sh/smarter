@@ -17,10 +17,17 @@ from http import HTTPStatus
 from typing import Optional
 
 from django.db import transaction
+from django.dispatch import Signal
 from django.utils import timezone
 
 from smarter.apps.backoffice.llmtool.end_user import EndUser
 from smarter.apps.backoffice.llmtool.models import ToolCallApproval
+from smarter.apps.backoffice.llmtool.signals.approvals import (
+    tool_call_approval_approved,
+    tool_call_approval_denied,
+    tool_call_approval_expired,
+    tool_call_approval_failed,
+)
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.context import (
@@ -49,6 +56,13 @@ from .context import (
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])
 error_logger = logging.getSmarterLogger(__name__)
 """Logs whatever the waffle switches: a prompt that failed to finish."""
+
+DECIDED_SIGNALS: dict[str, Signal] = {
+    ToolCallApproval.Status.APPROVED: tool_call_approval_approved,
+    ToolCallApproval.Status.DENIED: tool_call_approval_denied,
+    ToolCallApproval.Status.EXPIRED: tool_call_approval_expired,
+}
+"""The signal that :func:`decide` sends for each decision, by the request's status."""
 
 
 def claim(approval_id: int, status: str, decided_by_id: Optional[int], reason: str) -> Optional[ToolCallApproval]:
@@ -199,6 +213,7 @@ def mark_failed(approval: ToolCallApproval) -> None:
     """
     approval.status = ToolCallApproval.Status.FAILED
     approval.save(update_fields=["status", "updated_at"])
+    tool_call_approval_failed.send(sender=mark_failed, approval=approval)
 
 
 def decide(approval_id: int, status: str, decided_by_id: Optional[int] = None, reason: str = "") -> bool:
@@ -214,6 +229,9 @@ def decide(approval_id: int, status: str, decided_by_id: Optional[int] = None, r
     approval = claim(approval_id, status, decided_by_id, reason)
     if approval is None:
         return False
+    decided_signal = DECIDED_SIGNALS.get(approval.status)
+    if decided_signal is not None:
+        decided_signal.send(sender=decide, approval=approval)
     decision = ApprovalDecision(tool_call_id=approval.tool_call_id, status=status, reason=reason)
     llmclient = approval.prompt.llmclient
     locator = llmclient.record_locator if llmclient else ""
@@ -251,6 +269,7 @@ def decider(user: User, approval: ToolCallApproval) -> bool:
 
 
 __all__ = [
+    "DECIDED_SIGNALS",
     "claim",
     "decide",
     "decider",

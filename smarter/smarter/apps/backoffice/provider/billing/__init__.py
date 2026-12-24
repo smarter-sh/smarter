@@ -28,10 +28,12 @@ from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
 )
 from smarter.apps.backoffice.provider.const import ADMIN_API_KEY_SECRET_SUFFIX
 from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.signals import (
+    provider_billing_failed,
+    provider_billing_read,
+)
 from smarter.apps.core.secret.models import Secret
 from smarter.common.exceptions import SmarterConfigurationError
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .anthropic_costs import (
     read_anthropic_billing,
@@ -41,8 +43,6 @@ from .base import (
     ProviderBillingError,
 )
 from .openai_costs import read_openai_billing
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
 
 BILLING_CACHE_TIMEOUT = 15 * 60
 """Seconds that a provider's billing is cached.
@@ -141,7 +141,7 @@ def cached_billed_usage(provider_id: int, start: date, end: date) -> BilledUsage
         production_key = provider.api_key.get_secret()
     reader = READERS[vendor]
     retval = reader(admin_key, production_key, start, end)
-    logger.debug("read the %s billing of Provider %s, %s to %s", vendor, provider.name, start, end)
+    provider_billing_read.send(sender=cached_billed_usage, provider=provider, vendor=vendor, start=start, end=end)
     return retval
 
 
@@ -179,7 +179,8 @@ def read_billing(provider: Provider, start: date, end: date, recorded_cost: Deci
     try:
         billed = cached_billed_usage(provider.pk, start, end)
     except ProviderBillingError as e:
-        logger.warning("Provider %s: its billing could not be read.", provider.name)
+        # the receiver logs it.
+        provider_billing_failed.send(sender=read_billing, provider=provider, vendor=vendor, error=str(e))
         retval = ProviderBilling(status="error", message=str(e), vendor=vendor, fetched_at=None, recorded_cost=recorded)
         return retval
     billed_cost = float(billed.billed_cost)

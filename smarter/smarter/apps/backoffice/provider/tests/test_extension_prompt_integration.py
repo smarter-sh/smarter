@@ -21,6 +21,7 @@ from pydantic import SecretStr
 from smarter.apps.backoffice.llmtool.extension.tests.mixins import ExtensionTestMixin
 from smarter.apps.backoffice.llmtool.toolkit_loaders import EXTENSIONS, toolkit_loader
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.signals import llm_tool_rounds_exhausted
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.models import Provider
@@ -232,10 +233,26 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         with (
             mock.patch(CREATE_PATCH, side_effect=responses) as create,
             mock.patch(PROVIDER_SETTINGS_PATCH, SettingsWithMaxToolRounds(2)),
+            mock.patch.object(llm_tool_rounds_exhausted, "send") as exhausted,
         ):
             provider.harness(self.user_profile, self.prompt, self.data("Echo twice."))
         self.assertEqual(create.call_count, 3)
         self.assertNotIn("tools", create.call_args_list[-1].kwargs)
+        # the last request offers no tools, and says so once.
+        exhausted.assert_called_once_with(sender=provider.run_tool_rounds, prompt=self.prompt, tool_rounds=2)
+
+    def test_a_prompt_within_the_tool_rounds_sends_no_exhaustion(self):
+        """A prompt whose LLM stops calling tools before the limit is never told that the rounds ran out."""
+        extension = self.enable_echo()
+        LLMClientExtensions.objects.create(llmclient=self.llmclient, extension=extension)
+        provider = self.provider()
+        responses = [completion(tool_calls=[self.echo_call(0)]), completion("done")]
+        with (
+            mock.patch(CREATE_PATCH, side_effect=responses),
+            mock.patch.object(llm_tool_rounds_exhausted, "send") as exhausted,
+        ):
+            provider.harness(self.user_profile, self.prompt, self.data("Echo once."))
+        exhausted.assert_not_called()
 
     def test_disabled_extension_is_reported(self):
         """A disabled extension's tools are not offered, and the user is told why."""

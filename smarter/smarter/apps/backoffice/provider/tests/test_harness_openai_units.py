@@ -21,6 +21,7 @@ from openai.types.completion_usage import CompletionUsage
 
 from smarter.apps.backoffice.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.backoffice.llmtool.plugin import toolkit as plugin_toolkit
+from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.backoffice.llmtool.toolkit_loaders import (
     EXTENSIONS,
     MCP,
@@ -32,6 +33,11 @@ from smarter.apps.backoffice.mcpclient.toolkit import (
     MCPToolkit,
 )
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.signals import (
+    TOOL_REFUSED_BUDGET,
+    TOOL_REFUSED_NOT_OFFERED,
+    TOOL_REFUSED_WITHDRAWN,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib import (
     harness as module,
 )
@@ -583,8 +589,15 @@ class TestSmarterHarnessUnits(SmarterTestBase):
         tool_call = ChatCompletionMessageToolCall(
             id="call_1", type="function", function=Function(name="no_such_function", arguments="{}")
         )
-        with self.assertRaises(SmarterConfigurationError):
-            self.client.process_tool_call(tool_call)
+        with patch.object(tool_calls.llm_tool_refused, "send") as refused:
+            with self.assertRaises(SmarterConfigurationError):
+                self.client.process_tool_call(tool_call)
+        refused.assert_called_once_with(
+            sender=self.client.process_tool_call,
+            prompt=self.client.prompt,
+            function_name="no_such_function",
+            reason=TOOL_REFUSED_NOT_OFFERED,
+        )
 
     def test_prep_second_request_needs_a_dict(self):
         self.client.second_iteration = None
@@ -910,9 +923,37 @@ class TestSmarterHarnessUnits(SmarterTestBase):
 
     def test_tool_call_refused_by_a_budget(self):
         function = MagicMock()
-        self.process("calculator", function=function, refusal="over budget")
+        with patch.object(tool_calls.llm_tool_refused, "send") as refused:
+            self.process("calculator", function=function, refusal="over budget")
         function.assert_not_called()
         self.assertEqual(content_text(content_of(self.append_message.call_args.args[0])), "over budget")
+        refused.assert_called_once_with(
+            sender=self.client.process_tool_call,
+            prompt=self.client.prompt,
+            function_name="calculator",
+            reason=TOOL_REFUSED_BUDGET,
+        )
+
+    def test_a_call_of_a_withdrawn_tool_is_refused_by_its_toolkit(self):
+        """A tool withdrawn after a tool's result stays offered: its toolkit answers the call, and it is signalled."""
+        # the request offers another tool, so remember's tool left it.
+        self.client.tools = [{"type": "function", "function": {"name": "forget"}}]
+        refusal = ToolCallAnswer(output="Facts are saved only from your own messages.")
+        with (
+            patch.object(SmarterHarness, "answer_tool_call", return_value=refusal),
+            patch.object(tool_calls.llm_tool_refused, "send") as refused,
+        ):
+            self.process("remember")
+        refused.assert_called_once_with(
+            sender=self.client.process_tool_call,
+            prompt=self.client.prompt,
+            function_name="remember",
+            reason=TOOL_REFUSED_WITHDRAWN,
+        )
+        self.assertEqual(
+            content_text(content_of(self.append_message.call_args.args[0])),
+            "Facts are saved only from your own messages.",
+        )
 
     def test_tool_signals_carry_the_tool_display_name(self):
         """The tool signals of a tool call carry its display name, for progress messages."""

@@ -36,6 +36,14 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     content_of,
     role_of,
 )
+from smarter.apps.backoffice.provider.signals import (
+    RETRY_DEFAULT_TEMPERATURE,
+    RETRY_NO_REASONING,
+    RETRY_SUPPORTED_EFFORT,
+    RETRY_WITHOUT_QUESTIONS,
+    RETRY_WITHOUT_TOOLS,
+    llm_request_retried,
+)
 from smarter.apps.core.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
@@ -141,9 +149,19 @@ class TestCreateFirstCompletion(SmarterTestBase):
 
     def test_unknown_model_is_retried_and_remembered(self):
         response = MagicMock()
-        with patch(CREATE_PATCH, side_effect=[tools_at_effort(), response]) as create:
+        with (
+            patch(CREATE_PATCH, side_effect=[tools_at_effort(), response]) as create,
+            patch.object(llm_request_retried, "send") as retried,
+        ):
             result = self.client.create_first_completion(self.kwargs(UNKNOWN_MODEL))
         self.assertIs(result, response)
+        retried.assert_called_once_with(
+            sender=self.client.send_request_retried,
+            provider_name=None,
+            model=UNKNOWN_MODEL,
+            parameter="tools",
+            retry=RETRY_NO_REASONING,
+        )
         self.assertEqual(create.call_count, 2)
         self.assertEqual(create.call_args.kwargs["reasoning_effort"], model_quirks.REASONING_EFFORT_NONE)
         self.assertIn(UNKNOWN_MODEL, module.TOOLS_REQUIRE_NO_REASONING_MODELS)
@@ -193,10 +211,16 @@ class TestCreateFirstCompletion(SmarterTestBase):
         kwargs = self.kwargs(UNKNOWN_MODEL)
         kwargs["tool_choice"] = "auto"
         side_effect = [tools_at_effort(), effort_unsupported("none", NO_NONE), response]
-        with patch(CREATE_PATCH, side_effect=side_effect) as create:
+        with (
+            patch(CREATE_PATCH, side_effect=side_effect) as create,
+            patch.object(llm_request_retried, "send") as retried,
+        ):
             result = self.client.create_first_completion(kwargs)
         self.assertIs(result, response)
         self.assertEqual(create.call_count, 3)
+        # with reasoning effort 'none' first, then without its tools.
+        retries = [call.kwargs["retry"] for call in retried.call_args_list]
+        self.assertEqual(retries, [RETRY_NO_REASONING, RETRY_WITHOUT_TOOLS])
         sent = create.call_args.kwargs
         self.assertNotIn("tools", sent)
         self.assertNotIn("tool_choice", sent)
@@ -271,6 +295,28 @@ class TestCreateFirstCompletion(SmarterTestBase):
                 self.client.create_first_completion(self.kwargs(UNKNOWN_MODEL, tools=False))
         create.assert_called_once()
 
+    def test_retry_without_questions(self):
+        """A request that the model rejected for its question tools is sent without them, and the model is remembered."""
+        kwargs = self.kwargs(UNKNOWN_MODEL)
+        kwargs["tool_choice"] = "auto"
+        response = MagicMock()
+        with (
+            patch(CREATE_PATCH, return_value=response) as create,
+            patch.object(llm_request_retried, "send") as retried,
+        ):
+            result = self.client.retry_without_questions(kwargs)
+        self.assertIs(result, response)
+        self.assertNotIn("tools", create.call_args.kwargs)
+        self.assertNotIn("tool_choice", create.call_args.kwargs)
+        self.assertIn(UNKNOWN_MODEL, module.TOOLS_UNSUPPORTED_MODELS)
+        retried.assert_called_once_with(
+            sender=self.client.send_request_retried,
+            provider_name=None,
+            model=UNKNOWN_MODEL,
+            parameter="tools",
+            retry=RETRY_WITHOUT_QUESTIONS,
+        )
+
 
 class TestCreateCompletion(SmarterTestBase):
     """Test that temperature is omitted only for a model that accepts only its default temperature."""
@@ -296,9 +342,19 @@ class TestCreateCompletion(SmarterTestBase):
         kwargs = self.kwargs(UNKNOWN_MODEL)
         kwargs["reasoning_effort"] = "minimal"
         rejection = effort_unsupported("minimal", "'none', 'low', and 'high'")
-        with patch(CREATE_PATCH, side_effect=[rejection, response]) as create:
+        with (
+            patch(CREATE_PATCH, side_effect=[rejection, response]) as create,
+            patch.object(llm_request_retried, "send") as retried,
+        ):
             result = self.client.create_completion(kwargs)
         self.assertIs(result, response)
+        retried.assert_called_once_with(
+            sender=self.client.send_request_retried,
+            provider_name=None,
+            model=UNKNOWN_MODEL,
+            parameter="reasoning_effort",
+            retry=RETRY_SUPPORTED_EFFORT,
+        )
         self.assertNotIn("temperature", create.call_args_list[0].kwargs)
         self.assertNotIn("reasoning_effort", create.call_args.kwargs)
         self.assertEqual(create.call_args.kwargs["temperature"], 0.2)
@@ -340,9 +396,19 @@ class TestCreateCompletion(SmarterTestBase):
 
     def test_unknown_model_is_retried_and_remembered(self):
         response = MagicMock()
-        with patch(CREATE_PATCH, side_effect=[bad_request("temperature"), response]) as create:
+        with (
+            patch(CREATE_PATCH, side_effect=[bad_request("temperature"), response]) as create,
+            patch.object(llm_request_retried, "send") as retried,
+        ):
             result = self.client.create_completion(self.kwargs(UNKNOWN_MODEL))
         self.assertIs(result, response)
+        retried.assert_called_once_with(
+            sender=self.client.send_request_retried,
+            provider_name=None,
+            model=UNKNOWN_MODEL,
+            parameter="temperature",
+            retry=RETRY_DEFAULT_TEMPERATURE,
+        )
         self.assertEqual(create.call_count, 2)
         self.assertNotIn("temperature", create.call_args.kwargs)
         self.assertIn(UNKNOWN_MODEL, module.DEFAULT_TEMPERATURE_ONLY_MODELS)

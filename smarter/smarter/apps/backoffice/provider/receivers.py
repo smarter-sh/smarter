@@ -17,6 +17,7 @@ Django connects them when the app is ready
 
 # pylint: disable=W0613
 
+from datetime import date
 from typing import Optional, Union, cast
 
 from django.db.models.signals import post_save
@@ -36,10 +37,13 @@ from .signals import (
     embed_failed,
     embed_started,
     embed_success,
+    llm_request_retried,
     model_verification_failure,
     model_verification_requested,
     model_verification_success,
     provider_activated,
+    provider_billing_failed,
+    provider_billing_read,
     provider_deactivated,
     provider_deprecated,
     provider_flagged,
@@ -481,6 +485,52 @@ def handle_embed_failed(sender, backend, provider, user_profile, **kwargs):
         provider,
         user_profile,
     )
+
+
+@receiver(llm_request_retried, dispatch_uid="llm_request_retried")
+def handle_llm_request_retried(sender, provider_name: Optional[str], model: str, parameter: str, retry: str, **kwargs):
+    """
+    Log, at INFO, a request that a Provider's model rejected, and that the harness sent again.
+
+    :param sender: The signal's sender.
+    :param provider_name: The Provider's name.
+    :param model: The model that rejected the request.
+    :param parameter: What it rejected, e.g. ``temperature``.
+    :param retry: How the request is sent again, e.g. ``default_temperature``.
+    :param kwargs: Other signal arguments, not used.
+    """
+    logger.info("Provider %s: model %s rejected %s, retrying: %s", provider_name, model, parameter, retry)
+
+
+@receiver(provider_billing_read, dispatch_uid="provider_billing_read")
+def handle_provider_billing_read(sender, provider: Provider, vendor: str, start: date, end: date, **kwargs):
+    """
+    Log, at INFO, a read of what a Provider's vendor billed.
+
+    :param sender: The signal's sender.
+    :param provider: The Provider.
+    :param vendor: The vendor whose api was read.
+    :param start: The range's first day.
+    :param end: The range's last day.
+    :param kwargs: Other signal arguments, not used.
+    """
+    logger.info("Provider %s: read the %s billing from %s to %s", provider.name, vendor, start, end)
+
+
+@receiver(provider_billing_failed, dispatch_uid="provider_billing_failed")
+def handle_provider_billing_failed(sender, provider: Provider, vendor: str, error: str, **kwargs):
+    """
+    Log, at WARNING, a read of a Provider's billing that failed.
+
+    The error's message comes from the vendor's response, so it isn't logged: the report shows it to the superuser.
+
+    :param sender: The signal's sender.
+    :param provider: The Provider.
+    :param vendor: The vendor, or an empty string.
+    :param error: The error's message.
+    :param kwargs: Other signal arguments, not used.
+    """
+    logger.warning("Provider %s: its %s billing could not be read", provider.name, vendor or "unknown")
 
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.

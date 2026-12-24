@@ -25,16 +25,23 @@ from .signals import (
     chat_response,
     chat_response_failure,
     chat_tool_called,
+    interview_turn_answered,
     llm_provider_initialized,
     llm_tool_confirmation_answered,
     llm_tool_confirmation_requested,
     llm_tool_presented,
+    llm_tool_refused,
     llm_tool_requested,
     llm_tool_responded,
+    llm_tool_rounds_exhausted,
+    llm_tools_withdrawn,
+    prompt_cache_hit,
+    prompt_cache_stored,
     prompt_config_invoked,
     prompt_finished,
     prompt_session_invoked,
     prompt_started,
+    side_by_side_offered,
 )
 from .views.detailviews import PromptConfigView, SmarterPromptSession
 
@@ -642,3 +649,102 @@ def handle_chat_plugin_usage_post_delete(sender, instance, **kwargs):
     :param kwargs: Other signal arguments, unused.
     """
     logger.info("PromptPluginUsage record %s deleting", instance)
+
+
+@receiver(prompt_cache_hit, dispatch_uid="prompt_cache_hit")
+def handle_prompt_cache_hit(sender, prompt: Optional[Prompt], **kwargs):
+    """
+    Log, at INFO, a prompt that the prompt cache answered without the LLM.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.info("prompt %s was answered from the prompt cache", prompt_id(prompt))
+
+
+@receiver(prompt_cache_stored, dispatch_uid="prompt_cache_stored")
+def handle_prompt_cache_stored(sender, prompt: Optional[Prompt], **kwargs):
+    """
+    Log, at DEBUG, a prompt whose answer was cached.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.debug("prompt %s: its answer is cached", prompt_id(prompt))
+
+
+@receiver(interview_turn_answered, dispatch_uid="interview_turn_answered")
+def handle_interview_turn_answered(sender, prompt: Optional[Prompt], step: Optional[str], **kwargs):
+    """
+    Log, at INFO, a prompt that the LLMClient's Interview answered without the LLM.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt.
+    :param step: The step that the answer asks, or None for the Interview's result.
+    :param kwargs: Other signal arguments, unused.
+    """
+    if step is None:
+        logger.info("prompt %s: the Interview answered with its result", prompt_id(prompt))
+        return
+    logger.info("prompt %s: the Interview answered with its step %s", prompt_id(prompt), step)
+
+
+@receiver(llm_tool_refused, dispatch_uid="llm_tool_refused")
+def handle_llm_tool_refused(sender, prompt: Optional[Prompt], function_name: str, reason: str, **kwargs):
+    """
+    Log, at WARNING, a tool call that the harness refused.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt.
+    :param function_name: The function that the LLM called.
+    :param reason: Why it was refused: ``not_offered``, ``withdrawn`` or ``budget``.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.warning("prompt %s: the call of %s was refused: %s", prompt_id(prompt), function_name, reason)
+
+
+@receiver(llm_tool_rounds_exhausted, dispatch_uid="llm_tool_rounds_exhausted")
+def handle_llm_tool_rounds_exhausted(sender, prompt: Optional[Prompt], tool_rounds: int, **kwargs):
+    """
+    Log, at WARNING, a prompt whose LLM still called tools after the most rounds that offer them.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt.
+    :param tool_rounds: How many requests offered tools.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.warning(
+        "prompt %s: tools were offered %s times, so the last request offers none", prompt_id(prompt), tool_rounds
+    )
+
+
+@receiver(llm_tools_withdrawn, dispatch_uid="llm_tools_withdrawn")
+def handle_llm_tools_withdrawn(sender, prompt: Optional[Prompt], function_names: list[str], **kwargs):
+    """
+    Log, at INFO, tools that a toolkit withdrew from the prompt's requests.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt.
+    :param function_names: The functions whose tools left the requests.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.info("prompt %s: withdrew %s", prompt_id(prompt), ", ".join(function_names))
+
+
+@receiver(side_by_side_offered, dispatch_uid="side_by_side_offered")
+def handle_side_by_side_offered(sender, prompt: Optional[Prompt], experiment: str, variant: str, model: str, **kwargs):
+    """
+    Log, at INFO, a prompt whose answer was paired with a side-by-side variant's.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt.
+    :param experiment: The experiment's name.
+    :param variant: The variant.
+    :param model: The variant's model.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.info(
+        "prompt %s: experiment %s paired its answer with variant %s (%s)", prompt_id(prompt), experiment, variant, model
+    )

@@ -7,6 +7,7 @@ that ``from smarter.apps.backoffice.llmtool.signals import plugin_called`` works
 - :mod:`.plugin`: the lifecycle of every plugin: create, clone, update, delete, select and call.
 - :mod:`.websearch`: WebsearchPlugin searches and page reads.
 - :mod:`.extension`: Smarter Extensions: installation, and calls to their tools.
+- :mod:`.approvals`: tool calls that wait for an approver: the request, and how it was decided.
 - :mod:`.sql`, :mod:`.api`, :mod:`.image_search`, :mod:`.file_library` and :mod:`.skill`: the request lifecycle
   signals of each plugin kind's tool calls. See :mod:`smarter.apps.backoffice.llmtool.plugin.request`.
 """
@@ -18,6 +19,13 @@ from .api import (
     api_plugin_request_completed,
     api_plugin_request_started,
     api_plugin_responded,
+)
+from .approvals import (
+    tool_call_approval_approved,
+    tool_call_approval_denied,
+    tool_call_approval_expired,
+    tool_call_approval_failed,
+    tool_call_approval_requested,
 )
 from .extension import (
     extension_disabled,
@@ -134,6 +142,11 @@ __all__ = [
     "sql_plugin_request_completed",
     "sql_plugin_request_started",
     "sql_plugin_responded",
+    "tool_call_approval_approved",
+    "tool_call_approval_denied",
+    "tool_call_approval_expired",
+    "tool_call_approval_failed",
+    "tool_call_approval_requested",
     "websearch_failed",
     "websearch_fetched",
     "websearch_searched",

@@ -17,6 +17,9 @@ from django.utils.html import escape
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from smarter.apps.backoffice.llmtool.models import ToolCallApproval
+from smarter.apps.backoffice.llmtool.signals.approvals import (
+    tool_call_approval_requested,
+)
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiToolConfirmation,
 )
@@ -88,6 +91,7 @@ def record_request(request: ToolCallApprovalRequest) -> Optional[ToolCallApprova
         approval.tool_name,
         len(request.approver_ids),
     )
+    tool_call_approval_requested.send(sender=record_request, approval=approval)
     return approval
 
 

@@ -59,3 +59,11 @@ SkillPlugin
     :members:
     :undoc-members:
     :show-inheritance:
+
+Tool call approvals
+-------------------
+
+.. automodule:: smarter.apps.backoffice.llmtool.signals.approvals
+    :members:
+    :undoc-members:
+    :show-inheritance:

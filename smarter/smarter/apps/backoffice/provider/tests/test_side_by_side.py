@@ -18,6 +18,7 @@ from smarter.apps.backoffice.prompt.contract.models import (
 )
 from smarter.apps.backoffice.prompt.experiments import save_pick
 from smarter.apps.backoffice.prompt.models import ContentChoice, Prompt
+from smarter.apps.backoffice.prompt.signals import side_by_side_offered
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
@@ -146,7 +147,8 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
     def offer(self, variant: Optional[ChatCompletion] = None, sampled: bool = True) -> MagicMock:
         """Offer the pair, with the variant's answer.
 
-        Returns the stand-in of the request to the LLM.
+        Returns the stand-in of the request to the LLM. The stand-in of the side_by_side_offered signal's send is
+        ``self.offered``.
         """
         if variant is None:
             variant = completion(VARIANT_ANSWER, model="gpt-4o")
@@ -154,8 +156,10 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
             patch(f"{MODULE}.is_sampled", return_value=sampled),
             patch.object(SmarterHarness, "create_completion", return_value=variant) as create,
             patch.object(SmarterHarness, "_create_charge_by_type", side_effect=self.charge),
+            patch.object(side_by_side_offered, "send") as offered,
         ):
             self.harness.offer_side_by_side()
+        self.offered = offered
         return create
 
     def pair(self) -> Optional[ContentChoice]:
@@ -194,6 +198,13 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
         self.assertEqual(
             variant.model_dump(), {"experiment": "brevity", "variant": "brief", "model": "gpt-4o", "temperature": 0.0}
         )
+        self.offered.assert_called_once_with(
+            sender=self.harness.offer_side_by_side,
+            prompt=self.prompt,
+            experiment="brevity",
+            variant="brief",
+            model="gpt-4o",
+        )
 
     def test_the_journal_records_the_variant(self):
         self.offer()
@@ -211,6 +222,7 @@ class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
     def test_an_answer_that_is_not_sampled(self):
         create = self.offer(sampled=False)
         create.assert_not_called()
+        self.offered.assert_not_called()
         self.assertIsNone(self.pair())
         self.assertIsNone(self.harness.content_choice)
 

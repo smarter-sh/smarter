@@ -17,8 +17,9 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiContentChoice,
     PromptChatApiToolConfirmation,
 )
-from smarter.apps.backoffice.prompt.receivers import (
+from smarter.apps.backoffice.prompt.signals import (
     llm_tool_presented,
+    llm_tools_withdrawn,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
     should_log,
@@ -164,7 +165,12 @@ class ToolkitRegistryMixin(GuardrailsMixin):
             if not isinstance(toolkit, WithdrawsTools):
                 continue
             withdrawn = toolkit.withdraw_after_tool_results(self.messages)
+            if not withdrawn:
+                continue
             self.remove_tools(withdrawn)
+            llm_tools_withdrawn.send(
+                sender=self.withdraw_tools_after_results, prompt=self.prompt, function_names=withdrawn
+            )
 
     def toolkit_named(self, name: str) -> Optional[Toolkit]:
         """
@@ -175,6 +181,26 @@ class ToolkitRegistryMixin(GuardrailsMixin):
         """
         toolkit = self.offered_toolkits.get(name)
         return toolkit
+
+    def is_withdrawn(self, function_name: str) -> bool:
+        """
+        Return whether a function was offered in this prompt, but its tool left the requests since.
+
+        A toolkit that is a :class:`~smarter.apps.backoffice.llmtool.toolkit.WithdrawsTools` withdraws some of its
+        tools once a tool's result entered the thread (:meth:`withdraw_tools_after_results`). The function stays
+        offered, so that its toolkit refuses a late call of it, rather than the prompt failing.
+
+        :param function_name: The function's name.
+        :returns: True if the function was offered and its tool is no longer in the requests.
+        """
+        if not self.is_offered(function_name):
+            return False
+        if self.tools is None:
+            return False
+        for tool in self.tools:
+            if function_name_of(tool) == function_name:
+                return False
+        return True
 
     def is_offered(self, function_name: str) -> bool:
         """

@@ -11,6 +11,10 @@ from smarter.apps.backoffice.llmtool.approvals.context import (
     current_approval_decision,
 )
 from smarter.apps.backoffice.llmtool.models import ToolCallApproval
+from smarter.apps.backoffice.llmtool.signals import (
+    tool_call_approval_approved,
+    tool_call_approval_failed,
+)
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.secret.models import Secret
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -41,8 +45,14 @@ class TestApprovalDecisions(ApprovalsTestBase):
     def test_decide_finishes_the_prompt_and_journals_it(self):
         """An approval finishes the prompt, forgets the run context, and journals one APPROVE entry."""
         approval = self.pending_approval(run_context={"end_user_key": "k"}, end_user_id=b"x")
-        with mock.patch.object(decisions, "finish_prompt", return_value=FINISHED) as finish:
+        with (
+            mock.patch.object(decisions, "finish_prompt", return_value=FINISHED) as finish,
+            mock.patch.object(tool_call_approval_approved, "send") as approved,
+        ):
             self.assertTrue(decisions.decide(approval.pk, ToolCallApproval.Status.APPROVED, self.admin_user.pk))
+        approved.assert_called_once()
+        self.assertEqual(approved.call_args.kwargs["sender"], decisions.decide)
+        self.assertEqual(approved.call_args.kwargs["approval"].pk, approval.pk)
         decision = finish.call_args.args[1]
         self.assertEqual(decision, ApprovalDecision("call_1", ToolCallApproval.Status.APPROVED, ""))
         approval.refresh_from_db()
@@ -70,10 +80,15 @@ class TestApprovalDecisions(ApprovalsTestBase):
     def test_a_prompt_that_fails_marks_the_request_failed(self):
         """A prompt that can't finish marks the request failed, keeps the approver's note as written, and forgets its context."""
         approval = self.pending_approval(run_context={"end_user_key": "k"})
-        with mock.patch.object(decisions, "finish_prompt", side_effect=ValueError("details")):
+        with (
+            mock.patch.object(decisions, "finish_prompt", side_effect=ValueError("details")),
+            mock.patch.object(tool_call_approval_failed, "send") as failed,
+        ):
             self.assertTrue(
                 decisions.decide(approval.pk, ToolCallApproval.Status.APPROVED, self.admin_user.pk, "Go ahead.")
             )
+        failed.assert_called_once()
+        self.assertEqual(failed.call_args.kwargs["approval"].pk, approval.pk)
         approval.refresh_from_db()
         self.assertEqual(approval.status, ToolCallApproval.Status.FAILED)
         self.assertEqual(approval.reason, "Go ahead.")
@@ -136,3 +151,18 @@ class TestApprovalDecisions(ApprovalsTestBase):
         ToolCallApproval.objects.filter(pk=approval.pk).update(status=ToolCallApproval.Status.EXPIRED)
         approval.refresh_from_db()
         self.assertFalse(decisions.decider(self.admin_user, approval))
+
+
+class TestDecidedSignals(ApprovalsTestBase):
+    """Each status that ends a request has the signal that its decision sends."""
+
+    def test_each_decided_status_has_its_signal(self):
+        """Approved, denied and expired each send their own signal; failed is sent by mark_failed."""
+        statuses = set(decisions.DECIDED_SIGNALS)
+        expected = {
+            ToolCallApproval.Status.APPROVED,
+            ToolCallApproval.Status.DENIED,
+            ToolCallApproval.Status.EXPIRED,
+        }
+        self.assertEqual(statuses, expected)
+        self.assertEqual(len(set(decisions.DECIDED_SIGNALS.values())), 3)

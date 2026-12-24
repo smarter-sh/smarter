@@ -18,6 +18,7 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiInterviewProgress,
 )
 from smarter.apps.backoffice.prompt.models import ContentChoice
+from smarter.apps.backoffice.prompt.signals import interview_turn_answered
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
 )
@@ -53,6 +54,7 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import SmarterDictType, required
+from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .test_interview_generation import call, calls
 from .test_interviews_prompt import (
@@ -659,3 +661,29 @@ class TestInterviewQuotes(InterviewModesTestBase):
                     provider.quote_order(run)
                 quote = required(saved_quote(run), "quote")
                 self.assertEqual((quote.status, quote.reason), ("failed", reason))
+
+
+class TestInterviewTurnAnsweredSignal(SmarterTestBase):
+    """Test that an Interview's answer to a prompt, its next step or its result, is signalled."""
+
+    def setUp(self):
+        super().setUp()
+        self.provider = SmarterHarness.__new__(SmarterHarness)
+        self.provider._prompt = None
+        self.provider.interview_run = None
+
+    def test_a_step(self):
+        """The answer that asks a step names the step."""
+        step = mock.MagicMock()
+        step.name = "choose_size"
+        self.provider.interview_step = step
+        with mock.patch.object(interview_turn_answered, "send") as answered:
+            self.provider.record_interview_step()
+        answered.assert_called_once_with(sender=self.provider.record_interview_step, prompt=None, step="choose_size")
+
+    def test_a_result(self):
+        """The answer that shows the Interview's result names no step."""
+        self.provider.interview_step = None
+        with mock.patch.object(interview_turn_answered, "send") as answered:
+            self.provider.record_interview_step()
+        answered.assert_called_once_with(sender=self.provider.record_interview_step, prompt=None, step=None)

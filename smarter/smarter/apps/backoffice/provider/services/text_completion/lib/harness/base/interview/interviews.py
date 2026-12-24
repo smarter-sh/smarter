@@ -44,6 +44,7 @@ from smarter.apps.backoffice.prompt.models import (
     Prompt,
 )
 from smarter.apps.backoffice.prompt.receivers import prompt_id
+from smarter.apps.backoffice.prompt.signals import interview_turn_answered
 from smarter.apps.backoffice.prompt.tasks.queue import (
     queue_save_content_choice,
     queue_save_content_choice_answer,
@@ -873,6 +874,8 @@ class InterviewsMixin(InterviewModesMixin):
         """
         step = self.interview_step
         run = self.interview_run
+        step_name = step.name if step is not None else None
+        interview_turn_answered.send(sender=self.record_interview_step, prompt=self.prompt, step=step_name)
         if step is None or run is None:
             return
         message_id = ""

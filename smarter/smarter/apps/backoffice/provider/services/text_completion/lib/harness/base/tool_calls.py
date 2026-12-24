@@ -43,13 +43,15 @@ from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
 from smarter.apps.backoffice.llmtool.runner import ToolCallLabel, labeled_tool_calls
 from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.backoffice.prompt.receivers import (
-    llm_tool_requested,
-    llm_tool_responded,
-)
 from smarter.apps.backoffice.prompt.signals import (
+    TOOL_REFUSED_BUDGET,
+    TOOL_REFUSED_NOT_OFFERED,
+    TOOL_REFUSED_WITHDRAWN,
     chat_plugin_called,
     chat_tool_called,
+    llm_tool_refused,
+    llm_tool_requested,
+    llm_tool_responded,
 )
 from smarter.apps.backoffice.prompt.tasks.queue import (
     queue_create_prompt_plugin_usage,
@@ -230,6 +232,12 @@ class ToolCallsMixin(PromptCacheMixin):
         serialized_tool_call: SmarterDictType = {}
         function_name = tool_call.function.name
         if not self.is_offered(function_name):
+            llm_tool_refused.send(
+                sender=self.process_tool_call,
+                prompt=self.prompt,
+                function_name=function_name,
+                reason=TOOL_REFUSED_NOT_OFFERED,
+            )
             raise SmarterConfigurationError(
                 f"{self.formatted_class_name}: function '{function_name}' was not offered in this prompt. "
                 f"Offered: {sorted(self.offered_functions)}"
@@ -240,7 +248,23 @@ class ToolCallsMixin(PromptCacheMixin):
         serialized_tool_call["function_args"] = function_args
         self.append_message_tool_called(tool_call=tool_call, tool_name=tool_name)
 
+        if self.is_withdrawn(function_name):
+            # its toolkit refuses the call, and tells the LLM why.
+            llm_tool_refused.send(
+                sender=self.process_tool_call,
+                prompt=self.prompt,
+                function_name=function_name,
+                reason=TOOL_REFUSED_WITHDRAWN,
+            )
+
         budget_refusal = self.tool_budget_refusal(function_name)
+        if budget_refusal is not None:
+            llm_tool_refused.send(
+                sender=self.process_tool_call,
+                prompt=self.prompt,
+                function_name=function_name,
+                reason=TOOL_REFUSED_BUDGET,
+            )
         # the tool worker's log says which tool, LLMClient and session each call was for.
         with labeled_tool_calls(self.tool_call_label(tool_name)):
             result = self.answer_tool_call(function_name, function_args, budget_refusal)

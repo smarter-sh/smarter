@@ -34,6 +34,7 @@ from smarter.apps.backoffice.prompt.experiments import (
 )
 from smarter.apps.backoffice.prompt.models import ContentChoice
 from smarter.apps.backoffice.prompt.receivers import prompt_id
+from smarter.apps.backoffice.prompt.signals import side_by_side_offered
 from smarter.apps.backoffice.prompt.tasks.queue import queue_save_content_choice
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
@@ -167,6 +168,13 @@ class SideBySideMixin(InterviewsMixin):
         )
         control_content = control.choices[0].message.content or ""
         self.save_side_by_side(experiment, variant.variant, control_content, variant_answer)
+        side_by_side_offered.send(
+            sender=self.offer_side_by_side,
+            prompt=self.prompt,
+            experiment=experiment.name,
+            variant=variant.variant,
+            model=variant_response.model,
+        )
 
     def variant_messages(self, settings: SessionSettings) -> list[ChatCompletionMessageParam]:
         """

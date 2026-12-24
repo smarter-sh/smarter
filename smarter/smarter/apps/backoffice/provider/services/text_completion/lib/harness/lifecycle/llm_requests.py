@@ -32,6 +32,7 @@ from smarter.apps.backoffice.llmtool.models import ToolCallApproval
 from smarter.apps.backoffice.llmtool.tasks.queue import queue_decide_tool_call_approval
 from smarter.apps.backoffice.mcpserver.services.acting_user import current_acting_user
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiToolDecision
+from smarter.apps.backoffice.prompt.signals import llm_tool_rounds_exhausted
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
     OPENAI_TOOL_CHOICE,
     should_log,
@@ -176,7 +177,11 @@ class LLMRequestsMixin(LocalAnswersMixin):
 
             self.prep_second_request()
             self.check_request_settings()
-            offer_tools = bool(self.tools) and tool_rounds < smarter_settings.max_tool_rounds
+            has_tools = bool(self.tools)
+            offer_tools = has_tools and tool_rounds < smarter_settings.max_tool_rounds
+            if has_tools and not offer_tools:
+                # the LLM still calls tools after the most rounds that offer them, so this request offers none.
+                llm_tool_rounds_exhausted.send(sender=self.run_tool_rounds, prompt=self.prompt, tool_rounds=tool_rounds)
             completions_kwargs = self.completion_kwargs(offer_tools)
             if offer_tools:
                 response = self.create_first_completion(completions_kwargs)

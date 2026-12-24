@@ -25,6 +25,7 @@ from smarter.apps.backoffice.llmtool.end_user import current_end_user_key
 from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.backoffice.prompt.content_choices import content_choices_shown
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.signals import prompt_cache_hit, prompt_cache_stored
 from smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache import (
     PromptCacheHit,
     PromptCacheKey,
@@ -160,6 +161,7 @@ class PromptCacheMixin(ToolkitsMixin):
             return
         cached = get_cached_prompt_response(self.prompt_cache_key)
         if cached is not None:
+            prompt_cache_hit.send(sender=self.handle_prompt_cache_lookup, prompt=self.prompt)
             raise PromptCacheHit(cached)
 
     def handle_prompt_cache_store(self, response: Optional[ChatCompletion]) -> None:
@@ -176,6 +178,7 @@ class PromptCacheMixin(ToolkitsMixin):
         if not response.choices or response.choices[0].finish_reason != "stop":
             return
         cache_prompt_response(self.prompt_cache_key, response)
+        prompt_cache_stored.send(sender=self.handle_prompt_cache_store, prompt=self.prompt)
 
     def tool_call_is_cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
         """

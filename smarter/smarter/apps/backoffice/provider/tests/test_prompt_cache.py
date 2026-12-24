@@ -15,6 +15,7 @@ from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer
 from smarter.apps.backoffice.llmtool.toolkit_loaders import EXTENSIONS, MCP
 from smarter.apps.backoffice.mcpclient.toolkit import MCPToolkit
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.signals import prompt_cache_hit, prompt_cache_stored
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib import prompt_cache
@@ -372,12 +373,19 @@ class TestProviderPromptCache(SmarterTestBase):
             self.assertIsNone(self.client.first_message_cache_key())
 
     def test_lookup_and_store(self):
-        """A first message's answer is stored, and the next identical first message is a hit."""
-        self.client.handle_prompt_cache_lookup()
-        self.assertTrue(self.client.prompt_cacheable)
-        self.client.handle_prompt_cache_store(chat_completion())
-        with self.assertRaises(prompt_cache.PromptCacheHit) as hit:
+        """A first message's answer is stored, and the next identical first message is a hit, each with its signal."""
+        with (
+            patch.object(prompt_cache_hit, "send") as hit_sent,
+            patch.object(prompt_cache_stored, "send") as stored_sent,
+        ):
             self.client.handle_prompt_cache_lookup()
+            hit_sent.assert_not_called()
+            self.assertTrue(self.client.prompt_cacheable)
+            self.client.handle_prompt_cache_store(chat_completion())
+            stored_sent.assert_called_once_with(sender=self.client.handle_prompt_cache_store, prompt=self.client.prompt)
+            with self.assertRaises(prompt_cache.PromptCacheHit) as hit:
+                self.client.handle_prompt_cache_lookup()
+            hit_sent.assert_called_once_with(sender=self.client.handle_prompt_cache_lookup, prompt=self.client.prompt)
         self.assertEqual(hit.exception.response.choices[0].message.content, "Sunny, 21 degrees.")
 
     def test_lookup_of_a_later_message(self):
@@ -391,10 +399,12 @@ class TestProviderPromptCache(SmarterTestBase):
     def test_store_skips_uncacheable_and_unfinished_answers(self):
         """An answer is not stored when a tool made the prompt uncacheable, or the LLM did not finish."""
         self.client.handle_prompt_cache_lookup()
-        self.client.handle_prompt_cache_store(chat_completion(finish_reason="length"))
-        self.client.handle_prompt_cache_store(None)
-        self.client.prompt_cacheable = False
-        self.client.handle_prompt_cache_store(chat_completion())
+        with patch.object(prompt_cache_stored, "send") as stored_sent:
+            self.client.handle_prompt_cache_store(chat_completion(finish_reason="length"))
+            self.client.handle_prompt_cache_store(None)
+            self.client.prompt_cacheable = False
+            self.client.handle_prompt_cache_store(chat_completion())
+        stored_sent.assert_not_called()
         self.assertIsNone(prompt_cache.get_cached_prompt_response(self.client.prompt_cache_key))  # type: ignore[arg-type]
 
     def test_tool_call_is_cacheable(self):
