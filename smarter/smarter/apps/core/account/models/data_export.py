@@ -84,7 +84,8 @@ class DataExport(TimestampedModel):
         ordering = ("-created_at",)
 
     def __str__(self) -> str:
-        return f"{self.user} data export {self.pk} ({self.status})"
+        """Return the export's id, status and user's id, e.g. ``data export 7 of user_id=42 (succeeded)``: never the username, which logs would hold."""
+        return f"data export {self.pk} of user_id={self.user_id} ({self.status})"  # type: ignore[attr-defined]
 
     @property
     def is_finished(self) -> bool:

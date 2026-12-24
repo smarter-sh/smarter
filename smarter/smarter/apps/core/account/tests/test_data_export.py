@@ -122,8 +122,10 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertNotIn("1 hours", sent.body)
 
     def test_secret_values_are_redacted(self):
-        """A Secret's value is never in the zip file."""
-        export = data_export.run_data_export(self.new_export().pk)
+        """A Secret's value is never in the zip file. The export sends data_export_succeeded."""
+        with patch.object(data_export, "data_export_succeeded") as data_export_succeeded:
+            export = data_export.run_data_export(self.new_export().pk)
+        data_export_succeeded.send.assert_called_once_with(sender=DataExport, export=export)
         archive = self.archive(export)
         everything = b"".join(archive.read(name) for name in archive.namelist())
         self.assertNotIn(SECRET_VALUE.encode(), everything)
@@ -157,9 +159,11 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertGreaterEqual(len(counts), 2)
 
     def test_storage_failure(self):
-        """An export that can't be saved fails, says why, and sends no email."""
+        """An export that can't be saved fails, says why, sends data_export_failed, and sends no email."""
         self.provider.storage.fail = "the bucket is gone"
-        export = data_export.run_data_export(self.new_export().pk)
+        with patch.object(data_export, "data_export_failed") as data_export_failed:
+            export = data_export.run_data_export(self.new_export().pk)
+        data_export_failed.send.assert_called_once_with(sender=DataExport, export=export, error=export.error)
         self.assertEqual(export.status, DataExportStatus.FAILED)
         self.assertEqual(export.step, DataExportStep.UPLOAD)
         self.assertIn("the bucket is gone", export.error)
@@ -191,9 +195,11 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     # starting an export
     # --------------------------------------------------------------------------
     def test_start_queues_the_task_once(self):
-        """Starting an export queues its task; starting again while it runs returns the same export."""
-        export, started = queue_create_data_export(self.user)
-        again, started_again = queue_create_data_export(self.user)
+        """Starting an export queues its task, and sends data_export_started; starting again while it runs returns the same export."""
+        with patch("smarter.apps.core.account.tasks.queue.data_export_started") as data_export_started:
+            export, started = queue_create_data_export(self.user)
+            again, started_again = queue_create_data_export(self.user)
+        data_export_started.send.assert_called_once_with(sender=DataExport, export=export)
         self.assertTrue(started)
         self.assertFalse(started_again)
         self.assertEqual(again.pk, export.pk)
@@ -331,7 +337,8 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     def test_model(self):
         """An export's state, as the dialog and the admin read it."""
         export = self.new_export()
-        self.assertIn(self.user.username, str(export))
+        self.assertIn(f"user_id={self.user.pk}", str(export))
+        self.assertNotIn(self.user.username, str(export))
         self.assertTrue(export.is_in_progress)
         self.assertFalse(export.is_stale)
         self.assertIsNone(export.link_expires_in())

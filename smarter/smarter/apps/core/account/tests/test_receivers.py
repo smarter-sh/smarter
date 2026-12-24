@@ -8,10 +8,23 @@ from smarter.apps.core.account.caching import (
     get_cached_user_for_user_id,
     get_cached_user_for_username,
 )
-from smarter.apps.core.account.models import Account, User, UserProfile
+from smarter.apps.core.account.models import (
+    Account,
+    DataExport,
+    DataExportStatus,
+    User,
+    UserProfile,
+)
 from smarter.apps.core.account.receivers import (
     account_post_delete,
     user_logged_in_receiver,
+)
+from smarter.apps.core.account.signals import (
+    account_admin_granted,
+    account_left,
+    data_export_failed,
+    data_export_started,
+    data_export_succeeded,
 )
 
 from .mixins import TestAccountMixin
@@ -208,3 +221,45 @@ class TestAccountPostSave(TestAccountMixin):
         logged = logged_text(logger)
         self.assertIn(self.account.account_number, logged)
         self.assertNotIn(self.account.company_name, logged)
+
+
+class TestMembershipAndExportReceivers(TestAccountMixin):
+    """The data export and membership signals are logged by ids, never by username."""
+
+    def setUp(self):
+        super().setUp()
+        self.export = DataExport.objects.create(user=self.non_admin_user)
+        self.addCleanup(self.export.delete)
+
+    def assert_logged(self, logger: MagicMock, *expected: str) -> None:
+        """Assert that each expected text was logged, and the username wasn't."""
+        text = logged_text(logger)
+        for item in expected:
+            self.assertIn(item, text)
+        self.assertNotIn(self.non_admin_user.username, text)
+
+    def test_data_export_started_and_succeeded(self):
+        self.export.status = DataExportStatus.SUCCEEDED
+        with patch(RECEIVERS_LOGGER) as logger:
+            data_export_started.send(sender=DataExport, export=self.export)
+            data_export_succeeded.send(sender=DataExport, export=self.export)
+        self.assertEqual(logger.info.call_count, 2)
+        self.assert_logged(logger, str(self.export.pk), str(self.non_admin_user.pk))
+
+    def test_data_export_failed_is_an_error(self):
+        with patch(RECEIVERS_LOGGER) as logger:
+            data_export_failed.send(sender=DataExport, export=self.export, error="the bucket is gone")
+        logger.error.assert_called_once()
+        self.assert_logged(logger, "the bucket is gone", str(self.non_admin_user.pk))
+
+    def test_account_left(self):
+        with patch(RECEIVERS_LOGGER) as logger:
+            account_left.send(sender=UserProfile, user_id=self.non_admin_user.pk, account_id=self.account.pk)
+        logger.info.assert_called_once()
+        self.assert_logged(logger, str(self.non_admin_user.pk), str(self.account.pk))
+
+    def test_account_admin_granted(self):
+        with patch(RECEIVERS_LOGGER) as logger:
+            account_admin_granted.send(sender=UserProfile, user_profile=self.non_admin_user_profile)
+        logger.info.assert_called_once()
+        self.assert_logged(logger, str(self.non_admin_user.pk), str(self.account.pk))

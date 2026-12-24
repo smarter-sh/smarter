@@ -133,3 +133,28 @@ class TestIsPlatformStaff(TestAccountMixin):
         for value in (None, AnonymousUser(), "admin"):
             with self.subTest(value=value):
                 self.assertFalse(accounts.is_platform_staff(value))
+
+
+class TestSetAccountAdmin(TestAccountMixin):
+    """Test set_account_admin(), which grants the account admin role and sends account_admin_granted."""
+
+    def setUp(self):
+        super().setUp()
+        self.user = User.objects.create_user(username=f"test_set_admin_{self.hash_suffix}", password="12345")
+        self.addCleanup(self.user.delete)
+        self.user_profile = UserProfile.objects.create(name=self.user.username, user=self.user, account=self.account)
+
+    def test_grants_once(self):
+        with patch.object(accounts, "account_admin_granted") as granted:
+            accounts.set_account_admin(self.user_profile)
+            accounts.set_account_admin(self.user_profile)
+        self.user_profile.refresh_from_db()
+        self.assertTrue(self.user_profile.is_account_admin)
+        granted.send.assert_called_once_with(sender=UserProfile, user_profile=self.user_profile)
+
+    def test_false_changes_nothing(self):
+        with patch.object(accounts, "account_admin_granted") as granted:
+            accounts.set_account_admin(self.user_profile, is_account_admin=False)
+        self.user_profile.refresh_from_db()
+        self.assertFalse(self.user_profile.is_account_admin)
+        granted.send.assert_not_called()

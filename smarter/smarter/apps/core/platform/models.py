@@ -8,8 +8,6 @@ from cache_results import cache_results
 from django.apps import apps
 from django.db import models
 from django.db.models.query import QuerySet
-from django.db.models.signals import m2m_changed
-from django.dispatch import receiver
 from taggit.managers import TaggableManager
 
 from smarter.apps.core.annotation.validation import (
@@ -39,7 +37,7 @@ def _get_tags_by_model_and_pk(model_label: str, pk: int) -> list[str]:
     """
     Return the tag names of a MetaDataModel instance, cached for ``smarter_settings.subsystem_cache_expiration``.
 
-    :func:`tags_changed` invalidates it.
+    :func:`smarter.apps.core.platform.receivers.tags_changed` invalidates it.
 
     :param model_label: The model's label, e.g. ``llmclient.LLMClient``.
     :param pk: The instance's primary key.
@@ -502,25 +500,3 @@ class MetaDataModel(TimestampedModel):
 
 
 __all__ = ["MetaDataModel"]
-
-
-# pylint: disable=W0613
-@receiver(m2m_changed)
-def tags_changed(sender, instance, action, **kwargs):
-    """
-    Invalidate tags_list when the tags of a MetaDataModel instance change.
-
-    :param sender: The m2m through model.
-    :param instance: The instance whose many-to-many relation changed.
-    :param action: The m2m_changed action; only ``post_add``, ``post_remove`` and ``post_clear`` act.
-    :param kwargs: The rest of the signal's arguments.
-    """
-    if action not in ("post_add", "post_remove", "post_clear"):
-        return
-    if not isinstance(instance, MetaDataModel):
-        return
-    if not instance.pk:
-        return
-    # the instance's own dict, where cached_property stores tags_list. vars() is typed as a dict.
-    vars(instance).pop("tags_list", None)
-    instance.invalidate_tags_list()

@@ -149,7 +149,11 @@ class TestUserAccounts(TestUserEditorBase):
         self.assertIn("would be deleted", errors["detail"])
         self.assertTrue(self.belongs(self.ada, self.second_account))
 
-        detail = self.change("remove", self.ada, self.second_account, delete_owned=True)
+        with patch.object(leave_account, "account_left") as account_left:
+            detail = self.change("remove", self.ada, self.second_account, delete_owned=True)
+        account_left.send.assert_called_once_with(
+            sender=UserProfile, user_id=self.ada.pk, account_id=self.second_account.pk
+        )
         self.assertFalse(self.belongs(self.ada, self.second_account))
         self.assertEqual([account["accountNumber"] for account in detail["accounts"]], [self.account.account_number])
         self.assertFalse(detail["canRemoveAccounts"])

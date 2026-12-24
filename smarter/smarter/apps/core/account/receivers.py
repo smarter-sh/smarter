@@ -20,6 +20,7 @@ from .models import (
     Account,
     Budget,
     Charge,
+    DataExport,
     ResourceConstraint,
     ResourceLock,
     User,
@@ -29,12 +30,17 @@ from .models import (
 )
 from .models.budget import get_resource_lock_message
 from .signals import (
+    account_admin_granted,
+    account_left,
     budget_exceeded,
     budget_released,
     budget_warning,
     cache_invalidate,
     charge_authorized,
     charge_declined,
+    data_export_failed,
+    data_export_started,
+    data_export_succeeded,
     new_charge_created,
     new_user_created,
 )
@@ -408,6 +414,73 @@ def budget_released_receiver(sender, resource_constraint: ResourceConstraint, **
     logger.info(
         "Budget released: %s is no longer locked.",
         resource_constraint,
+    )
+
+
+@receiver(data_export_started, dispatch_uid=f"{__name__}.data_export_started")
+def data_export_started_receiver(sender, export: DataExport, **kwargs):
+    """
+    Log that a user started a data export, at INFO: it is a copy of everything that they own.
+
+    :param sender: The DataExport model.
+    :param export: The export.
+    """
+    logger.info("started data export %s of user_id=%s", export.pk, export.user_id)  # type: ignore[attr-defined]
+
+
+@receiver(data_export_succeeded, dispatch_uid=f"{__name__}.data_export_succeeded")
+def data_export_succeeded_receiver(sender, export: DataExport, **kwargs):
+    """
+    Log that a data export was stored and its link emailed, at INFO.
+
+    :param sender: The DataExport model.
+    :param export: The export.
+    """
+    logger.info(
+        "emailed data export %s of user_id=%s: %s manifests, %s bytes",
+        export.pk,
+        export.user_id,  # type: ignore[attr-defined]
+        export.manifest_count,
+        export.size_bytes,
+    )
+
+
+@receiver(data_export_failed, dispatch_uid=f"{__name__}.data_export_failed")
+def data_export_failed_receiver(sender, export: DataExport, error: str, **kwargs):
+    """
+    Log that a data export failed, at ERROR.
+
+    :param sender: The DataExport model.
+    :param export: The export.
+    :param error: What went wrong.
+    """
+    logger.error("data export %s of user_id=%s failed: %s", export.pk, export.user_id, error)  # type: ignore[attr-defined]
+
+
+@receiver(account_left, dispatch_uid=f"{__name__}.account_left")
+def account_left_receiver(sender, user_id: int, account_id: int, **kwargs):
+    """
+    Log that a user left an account, and that what they owned there was deleted, at INFO.
+
+    :param sender: The UserProfile model.
+    :param user_id: The user's id.
+    :param account_id: The account's id.
+    """
+    logger.info("user_id=%s left account_id=%s", user_id, account_id)
+
+
+@receiver(account_admin_granted, dispatch_uid=f"{__name__}.account_admin_granted")
+def account_admin_granted_receiver(sender, user_profile: UserProfile, **kwargs):
+    """
+    Log that a user was made the administrator of an account, at INFO.
+
+    :param sender: The UserProfile model.
+    :param user_profile: The user's profile in the account.
+    """
+    logger.info(
+        "user_id=%s is now an administrator of account_id=%s",
+        user_profile.user_id,  # type: ignore[attr-defined]
+        user_profile.account_id,  # type: ignore[attr-defined]
     )
 
 

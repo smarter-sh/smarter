@@ -1,20 +1,36 @@
-"""Receiver functions for the api app's signals."""
+# pylint: disable=unused-argument
+"""
+Django signal receivers of the platform app.
 
-# pylint: disable=W0613
+They log the platform's own signals: an api request's start, end and failure
+(:mod:`smarter.apps.core.platform.signals`), and token authentication's request, success and failure
+(:mod:`smarter.apps.core.platform.api.signals`), whichever app sends them. A user is logged by id, never by
+username, which is often a person's name, and a token only masked. They also keep a
+:class:`~smarter.apps.core.platform.models.MetaDataModel`'s cached tags current.
+"""
 
 from http import HTTPStatus
 from typing import Optional
 
+from django.db.models.signals import m2m_changed
 from django.dispatch import receiver
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
-from smarter.apps.core.platform.signals import (
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .api.signals import (
+    smarter_token_authentication_failure,
+    smarter_token_authentication_request,
+    smarter_token_authentication_success,
+)
+from .models import MetaDataModel
+from .signals import (
     api_request_completed,
     api_request_failed,
     api_request_initiated,
 )
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.RECEIVER_LOGGING])
 
@@ -111,3 +127,82 @@ def handle_api_request_failed(
         logger.error("%s: %s", type(exception), str(exception), exc_info=True)
         return
     logger.warning("%s %s: %s", status, type(exception), description)
+
+
+@receiver(smarter_token_authentication_request)
+def handle_smarter_token_authentication_request(sender, token, url, **kwargs):
+    """
+    Log a token authentication request, at DEBUG.
+
+    :param sender: The class that sent the signal.
+    :param token: The masked token.
+    :param url: The request's url.
+    :param kwargs: The rest of the signal's arguments.
+    """
+    logger.debug(
+        "sender: %s, token: %s, url: %s",
+        sender,
+        token,
+        url,
+    )
+
+
+@receiver(smarter_token_authentication_success)
+def handle_smarter_token_authentication_success(sender, user, token, **kwargs):
+    """
+    Log a successful token authentication, at DEBUG, with the user's id, never their username.
+
+    :param sender: The class that sent the signal.
+    :param user: The authenticated user.
+    :param token: The masked token.
+    :param kwargs: The rest of the signal's arguments.
+    """
+    user_id = getattr(user, "pk", None)
+    logger.debug(
+        "sender: %s, user_id: %s, token: %s",
+        sender,
+        user_id,
+        token,
+    )
+
+
+@receiver(smarter_token_authentication_failure)
+def handle_smarter_token_authentication_failure(sender, user, token, error: AuthenticationFailed, **kwargs):
+    """
+    Log a failed token authentication, as a warning, with the user's id, never their username.
+
+    :param sender: The class that sent the signal.
+    :param user: The user, usually anonymous, whose id is None.
+    :param token: The masked token.
+    :param error: The authentication error.
+    :param kwargs: The rest of the signal's arguments.
+    """
+    user_id = getattr(user, "pk", None)
+    logger.warning(
+        "sender: %s, user_id: %s, token: %s, error: %s",
+        sender,
+        user_id,
+        token,
+        str(error),
+    )
+
+
+@receiver(m2m_changed)
+def tags_changed(sender, instance, action, **kwargs):
+    """
+    Invalidate tags_list when the tags of a MetaDataModel instance change.
+
+    :param sender: The m2m through model.
+    :param instance: The instance whose many-to-many relation changed.
+    :param action: The m2m_changed action; only ``post_add``, ``post_remove`` and ``post_clear`` act.
+    :param kwargs: The rest of the signal's arguments.
+    """
+    if action not in ("post_add", "post_remove", "post_clear"):
+        return
+    if not isinstance(instance, MetaDataModel):
+        return
+    if not instance.pk:
+        return
+    # the instance's own dict, where cached_property stores tags_list. vars() is typed as a dict.
+    vars(instance).pop("tags_list", None)
+    instance.invalidate_tags_list()

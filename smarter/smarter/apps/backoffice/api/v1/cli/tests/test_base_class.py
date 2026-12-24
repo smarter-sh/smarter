@@ -128,7 +128,7 @@ class TestApiCliV1BaseClass(ApiV1CliTestBase):
         # the view logs why authentication failed; the api_request_failed receiver logs the failed request.
         with (
             patch("smarter.apps.backoffice.api.v1.cli.views.base.logger") as mock_logger,
-            patch("smarter.apps.backoffice.api.receivers.logger") as receiver_logger,
+            patch("smarter.apps.core.platform.receivers.logger") as receiver_logger,
         ):
             response, status = self.authentication_scenarios(path=self.private_path, missing_key=True)
         self.assertEqual(status, HTTPStatus.FORBIDDEN)
@@ -145,7 +145,7 @@ class TestApiCliV1BaseClass(ApiV1CliTestBase):
         """A request with a wrong key is the client's error: a WARNING, not an ERROR (#972)."""
         with (
             patch("smarter.apps.backoffice.api.v1.cli.views.base.logger") as mock_logger,
-            patch("smarter.apps.backoffice.api.receivers.logger") as receiver_logger,
+            patch("smarter.apps.core.platform.receivers.logger") as receiver_logger,
         ):
             _, status = self.authentication_scenarios(path=self.private_path, wrong_key=True)
         self.assertEqual(status, HTTPStatus.FORBIDDEN)

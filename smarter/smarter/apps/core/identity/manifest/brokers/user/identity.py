@@ -10,6 +10,7 @@ from smarter.apps.core.account.models import (
 from smarter.apps.core.account.serializers import UserSerializer
 from smarter.apps.core.identity.manifest.models.user.const import MANIFEST_KIND
 from smarter.apps.core.identity.manifest.models.user.model import SAMUser
+from smarter.apps.core.identity.signals import broker_ready
 from smarter.apps.core.manifest.broker import AbstractBroker
 
 from .common import (
@@ -274,6 +275,18 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     ###########################################################################
     # Smarter abstract property implementations
     ###########################################################################
+    @property
+    def ready(self) -> bool:
+        """
+        Return True if the broker is ready, as the abstract broker decides, and send ``broker_ready`` the first time.
+
+        :returns: True if the broker is ready.
+        """
+        if not super().ready:
+            return False
+        self.send_broker_ready(broker_ready)
+        return True
+
     @property
     def formatted_class_name(self) -> str:
         """

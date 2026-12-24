@@ -22,4 +22,4 @@ class ApiConfig(SmarterAppConfig):
     }
     """The functions that the API app provides to the core apps: see :mod:`smarter.apps.core.platform.services`."""
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))
-    ready_modules = ("smarter.lib.django.checks", "receivers")
+    ready_modules = ("smarter.lib.django.checks",)

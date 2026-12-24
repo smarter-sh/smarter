@@ -203,7 +203,7 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
                 token=masked_token,
             )
 
-            logger.debug("authenticated user %s", request.user)
+            logger.debug("authenticated user_id=%s", request.user.pk)
 
         except SmarterScopedKeyRefused:
             # a key that may call only one resource doesn't become the request's user: the view's
@@ -413,8 +413,8 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         if token.created < timezone.now() - max_age:
 
             logger.warning(
-                "token exceeded maximum lifetime user=%s max_days=%d",
-                user,
+                "token exceeded maximum lifetime user_id=%s max_days=%d",
+                user.pk,
                 SMARTER_API_KEY_MAX_LIFETIME_DAYS,
             )
 

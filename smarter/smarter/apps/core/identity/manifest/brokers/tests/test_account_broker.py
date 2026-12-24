@@ -140,6 +140,14 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
             with self.assertRaises(ValidationError):
                 manifest.status.adminAccount = None  # type: ignore[misc,assignment]
 
+    def test_ready_sends_broker_ready_once(self):
+        """A SAMAccountBroker sends broker_ready the first time it is ready, and not again."""
+        with patch("smarter.apps.core.identity.manifest.brokers.account.identity.broker_ready") as broker_ready:
+            broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
+            self.assertTrue(broker.ready)
+            self.assertTrue(broker.ready)
+        broker_ready.send.assert_called_once_with(sender=type(broker), broker=broker)
+
     def test_ready(self):
         """Test that the test setup is ready."""
         self.assertTrue(self.ready)

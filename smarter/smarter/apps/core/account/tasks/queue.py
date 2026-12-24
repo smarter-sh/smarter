@@ -24,6 +24,7 @@ from smarter.apps.core.account.data_export.export import (
     latest_data_export,
 )
 from smarter.apps.core.account.models import DataExport, User
+from smarter.apps.core.account.signals import data_export_started
 from smarter.apps.core.journal.context import current_journal_key
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -93,7 +94,7 @@ def queue_create_data_export(user: User) -> tuple[DataExport, bool]:
     """
     latest = latest_data_export(user)
     if latest is not None and latest.is_in_progress:
-        logger.info("export %s of %s is in progress", latest.pk, user)
+        logger.info("export %s of user_id=%s is in progress", latest.pk, user.pk)
         return latest, False
     if not user.email:
         raise DataExportStartRefusedError(_("Your account has no email address to send the download link to."))
@@ -106,7 +107,7 @@ def queue_create_data_export(user: User) -> tuple[DataExport, bool]:
     export = DataExport.objects.create(user=user)
     export_id = export.pk
     transaction.on_commit(lambda: create_data_export.delay(export_id))
-    logger.info("started export %s for %s", export_id, user)
+    data_export_started.send(sender=DataExport, export=export)
     return export, True
 
 

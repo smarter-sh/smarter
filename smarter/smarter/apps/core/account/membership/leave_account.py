@@ -24,6 +24,7 @@ from smarter.apps.core.account.models import (
     UserProfile,
 )
 from smarter.apps.core.account.reports.users import owned_resource_models
+from smarter.apps.core.account.signals import account_left
 from smarter.apps.core.platform.sam import registry
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib import logging
@@ -162,11 +163,14 @@ def leave_account(user_profile: UserProfile) -> None:
     # the vectorsearch app imports the account app, so its model is looked up by name.
     vectorsearch_model = apps.get_model("vectorsearch", "Vectorsearch")
 
+    user_id = user_profile.user_id  # type: ignore[attr-defined]
+    account_id = user_profile.account_id  # type: ignore[attr-defined]
     with transaction.atomic():
         # a Vectorsearch protects its Secret, even when both are deleted together, so it goes first.
         vectorsearch_model.objects.filter(user_profile=user_profile).delete()
         remove_contact(user_profile)
         user_profile.delete()
+    account_left.send(sender=UserProfile, user_id=user_id, account_id=account_id)
 
 
 __all__ = ["OwnedCount", "leave_account", "owned_in_account", "resources_in_the_way"]

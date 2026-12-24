@@ -23,4 +23,7 @@ class DrfConfig(SmarterAppConfig):
     """The brokers of the app's SAM kinds: see :mod:`smarter.apps.core.platform.sam.registry`."""
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))
     ready_modules = ("receivers",)
-    """Its token authentication signals are :mod:`smarter.apps.core.platform.api.signals`, which drf's receivers import."""
+    """Its receivers keep the cached API keys current.
+
+    Token authentication's signals are logged by :mod:`smarter.apps.core.platform.receivers`.
+    """

@@ -17,4 +17,4 @@ class PlatformConfig(SmarterAppConfig):
 
     name = f"smarter.apps.core.{namespace}"
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))
-    ready_modules = ("checks", "sam.checks", "signals")
+    ready_modules = ("checks", "sam.checks", "receivers", "signals")

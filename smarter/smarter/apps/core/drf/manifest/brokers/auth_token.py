@@ -24,6 +24,7 @@ from smarter.apps.core.drf.manifest.models.auth_token.status import (
     SAMSmarterAuthTokenStatus,
 )
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.drf.signals import broker_ready
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.core.manifest.broker import (
@@ -127,6 +128,18 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
             self.name,
             self.ready_state,
         )
+
+    @property
+    def ready(self) -> bool:
+        """
+        Return True if the broker is ready, as the abstract broker decides, and send ``broker_ready`` the first time.
+
+        :returns: True if the broker is ready.
+        """
+        if not super().ready:
+            return False
+        self.send_broker_ready(broker_ready)
+        return True
 
     @property
     def formatted_class_name(self) -> str:

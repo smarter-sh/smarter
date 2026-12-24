@@ -80,6 +80,14 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
             SAMMetadataKeys.NAME.value: manifest.metadata.name,
         }
 
+    def test_ready_sends_broker_ready_once(self):
+        """A SAMUserBroker sends broker_ready the first time it is ready, and not again."""
+        with patch("smarter.apps.core.identity.manifest.brokers.user.identity.broker_ready") as broker_ready:
+            broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
+            self.assertTrue(broker.ready)
+            self.assertTrue(broker.ready)
+        broker_ready.send.assert_called_once_with(sender=type(broker), broker=broker)
+
     def test_setup(self):
         """Verify that setup initialized the broker correctly."""
         self.assertTrue(self.ready)

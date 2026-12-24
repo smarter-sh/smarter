@@ -44,6 +44,7 @@ from smarter.apps.core.account.models import (
     UserProfile,
     welcome_email_context,
 )
+from smarter.apps.core.account.signals import data_export_failed, data_export_succeeded
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.apps.core.platform import services
 from smarter.common.enum import SmarterResourceOwnershipFilterEnum
@@ -425,18 +426,12 @@ def run_data_export(export_id: int) -> DataExport:
             raise RuntimeError(_("The email with your download link could not be sent."))
     # every failure ends the export, which the user sees in the dialog. pylint: disable=broad-exception-caught
     except Exception as e:
-        logger.error("export %s of %s failed: %s", export_id, export.user, e)
         update_export(export, status=DataExportStatus.FAILED, error=str(e), completed_at=timezone.now())
+        data_export_failed.send(sender=DataExport, export=export, error=str(e))
         return export
 
     update_export(export, status=DataExportStatus.SUCCEEDED, step=DataExportStep.DONE, completed_at=timezone.now())
-    logger.info(
-        "emailed export %s of %s: %s manifests, %s bytes",
-        export_id,
-        export.user,
-        export.manifest_count,
-        export.size_bytes,
-    )
+    data_export_succeeded.send(sender=DataExport, export=export)
     return export
 
 

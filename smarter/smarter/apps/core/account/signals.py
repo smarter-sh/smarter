@@ -110,15 +110,66 @@ Example::
     budget_released.send(sender=self.__class__, resource_constraint=self)
 """
 
-broker_ready = Signal()
+data_export_started = Signal()
 """
-Signal sent when a broker of the account app, e.g. a Budget's, achieves a ready state.
+Signal sent when a user starts a data export (Download My Data).
 
 Arguments:
-    broker: The broker instance that is ready.
+    export (DataExport): The export, which a Celery task now runs.
 
 Example::
 
-    # a broker sends it once, from its ready property
-    self.send_broker_ready(broker_ready)
+    data_export_started.send(sender=DataExport, export=export)
+"""
+
+data_export_succeeded = Signal()
+"""
+Signal sent when a data export has been stored, and its download link emailed to its user.
+
+Arguments:
+    export (DataExport): The export.
+
+Example::
+
+    data_export_succeeded.send(sender=DataExport, export=export)
+"""
+
+data_export_failed = Signal()
+"""
+Signal sent when a data export fails.
+
+The export records what went wrong, and its user may start another.
+
+Arguments:
+    export (DataExport): The export.
+    error (str): What went wrong.
+
+Example::
+
+    data_export_failed.send(sender=DataExport, export=export, error=str(e))
+"""
+
+account_left = Signal()
+"""
+Signal sent when a user has left an account, and everything that they owned there was deleted.
+
+Arguments:
+    user_id (int): The user's id.
+    account_id (int): The account's id.
+
+Example::
+
+    account_left.send(sender=UserProfile, user_id=user_id, account_id=account_id)
+"""
+
+account_admin_granted = Signal()
+"""
+Signal sent when a user is made the administrator of an account.
+
+Arguments:
+    user_profile (UserProfile): The user's profile in the account.
+
+Example::
+
+    account_admin_granted.send(sender=UserProfile, user_profile=user_profile)
 """

@@ -12,4 +12,5 @@ identity and tenancy.
    sam/brokers
    sam/enum
    sam/models
+   sam/signals
    sam/example-manifests

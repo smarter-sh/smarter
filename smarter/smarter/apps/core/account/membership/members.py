@@ -21,6 +21,7 @@ from smarter.apps.core.account.models import (
     User,
     UserProfile,
 )
+from smarter.apps.core.account.signals import account_admin_granted
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
@@ -47,6 +48,7 @@ def set_account_admin(user_profile: UserProfile, is_account_admin: bool = True) 
         return
     user_profile.is_account_admin = True
     user_profile.save()
+    account_admin_granted.send(sender=UserProfile, user_profile=user_profile)
 
 
 def delete_created_admin_user(account_number: str) -> bool:

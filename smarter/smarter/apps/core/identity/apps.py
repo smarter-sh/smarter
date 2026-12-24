@@ -17,8 +17,8 @@ class IdentityConfig(SmarterAppConfig):
     """
 
     name = f"smarter.apps.core.{namespace}"
-    ready_modules = ()
-    """The app connects no signal receivers."""
+    ready_modules = ("receivers", "signals")
+    """Its receivers log its brokers' broker_ready signal."""
     sam_brokers = {
         SAMKinds.ACCOUNT.value: "smarter.apps.core.identity.manifest.brokers.account.SAMAccountBroker",
         SAMKinds.BUDGET.value: "smarter.apps.core.identity.manifest.brokers.budget.SAMBudgetBroker",

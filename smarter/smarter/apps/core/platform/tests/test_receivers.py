@@ -1,10 +1,17 @@
-"""Test :mod:`smarter.apps.backoffice.api.receivers`, the receivers of the api app's signals."""
+"""Test :mod:`smarter.apps.core.platform.receivers`, the receivers of the platform app's signals."""
 
 import logging
 from http import HTTPStatus
 from unittest.mock import MagicMock
 
-from smarter.apps.backoffice.api import receivers
+from rest_framework.exceptions import AuthenticationFailed
+
+from smarter.apps.core.platform import receivers
+from smarter.apps.core.platform.api.signals import (
+    smarter_token_authentication_failure,
+    smarter_token_authentication_request,
+    smarter_token_authentication_success,
+)
 from smarter.apps.core.platform.signals import (
     api_request_completed,
     api_request_failed,
@@ -83,3 +90,23 @@ class TestApiReceivers(SmarterTestBase):
         self.assertIn("<class 'RuntimeError'>: a bug", self.capture.text(logging.ERROR))
         self.assertTrue(self.capture.mock.log.call_args.kwargs.get("exc_info"))
         self.assertEqual(self.capture.count(logging.WARNING), 0)
+
+    def test_token_authentication_request_and_success(self):
+        """A request and a success are logged at DEBUG, with the masked token and the user's id, never the username."""
+        smarter_token_authentication_request.send(sender=self.__class__, token="abcd****", url=None)
+        smarter_token_authentication_success.send(sender=self.__class__, user=self.request.user, token="abcd****")
+        debug = self.capture.text(logging.DEBUG)
+        self.assertIn("token: abcd****", debug)
+        self.assertIn("user_id: 42", debug)
+        self.assertNotIn("a_person_name", debug)
+        self.assertEqual(self.capture.count(logging.INFO), 0)
+
+    def test_token_authentication_failure_is_a_warning(self):
+        smarter_token_authentication_failure.send(
+            sender=self.__class__,
+            user=MagicMock(pk=None),
+            token="abcd****",
+            error=AuthenticationFailed("invalid token"),
+        )
+        warning = self.capture.text(logging.WARNING)
+        self.assertIn("user_id: None, token: abcd****, error: invalid token", warning)
