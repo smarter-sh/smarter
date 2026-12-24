@@ -134,3 +134,9 @@ class TestInitializeLLMPrices(CommandTestBase):
             with self.subTest(model=entry.model):
                 self.assertTrue(entry.source.startswith("https://"))
                 self.assertGreater(blended_price(entry), 0)
+
+    def test_the_platforms_catalog_lists_each_model_once(self):
+        """Each provider's model has one entry, so the catalog never holds two prices for it."""
+        catalog = load_llm_price_catalog()
+        keys = [(entry.provider, entry.model) for entry in catalog.prices]
+        self.assertEqual(len(keys), len(set(keys)))
