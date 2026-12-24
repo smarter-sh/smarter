@@ -25,6 +25,7 @@ from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.backoffice.mcpclient.connection import MCPServerConnection
 from smarter.apps.backoffice.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.backoffice.prompt.models import Prompt, PromptMessage
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
@@ -55,7 +56,7 @@ from .base_classes import TEST_SERVER_INSTRUCTIONS, MCPClientTestBase, mock_mcp_
 SYSTEM_ROLE = "You are a helpful assistant."
 
 
-class TestMCPClientPromptIntegration(MCPClientTestBase):
+class TestMCPClientPromptIntegration(MCPClientTestBase, TestPromptQueuedTasksMixin):
     """Test the injection of MCP tools into prompts."""
 
     llmclient: LLMClient

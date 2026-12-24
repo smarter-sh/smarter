@@ -27,6 +27,7 @@ from smarter.apps.backoffice.prompt.signals import (
     llm_tool_confirmation_answered,
     llm_tool_confirmation_requested,
 )
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
@@ -65,7 +66,7 @@ from smarter.lib.typing import required
 from .base_classes import MCPClientTestBase, mock_mcp_server
 
 
-class TestPromptConfirmations(MCPClientTestBase):
+class TestPromptConfirmations(MCPClientTestBase, TestPromptQueuedTasksMixin):
     """Test the pause before an MCP tool call that waits for the user, and the prompt that answers it."""
 
     llmclient: LLMClient

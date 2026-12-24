@@ -38,6 +38,7 @@ from smarter.apps.backoffice.mcpclient.caching import invalidate_cached_catalog
 from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiToolDecision
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
     SmarterHarness,
@@ -68,8 +69,13 @@ from smarter.lib.typing import required
 from .base_classes import MCPClientTestBase, mock_mcp_server
 
 
-class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin):
-    """Test the stop before an MCP tool call that waits for an approver, and the decisions that end it."""
+class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin, TestPromptQueuedTasksMixin):
+    """
+    Test the stop before an MCP tool call that waits for an approver, and the decisions that end it.
+
+    The prompt's tasks are patched for the whole class: unpatched, a worker inserted the thread's messages while
+    tearDownClass deleted the prompt, which failed on their foreign key now and then.
+    """
 
     llmclient: LLMClient
     prompt: Prompt
