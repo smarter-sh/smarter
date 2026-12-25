@@ -244,7 +244,8 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     the PromptToolCall, PromptPluginUsage, Feedback and ContentChoice rows (with their answers) older than ``days``, then the Prompts
     (the chat sessions) that are older than ``days`` and have none of these rows left. A session
     that is still in use is kept, with its recent rows. A Prompt is deleted with :meth:`Prompt.delete`, which
-    clears its cached lookup, and its OrchestrationSteps are deleted with it.
+    clears its cached lookup, and its OrchestrationSteps are deleted with it. A session that is
+    :attr:`Prompt.is_permanent` is left alone, with all of its rows.
 
     :param days: The number of days of prompt history to keep. Defaults to
         ``smarter_settings.prompt_history_max_age``.
@@ -258,15 +259,16 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     deleted: dict[str, int] = {}
     # a thread is deleted whole, once its newest message is older than the cutoff: deleting its older messages
     # alone would leave a session that is still in use with a thread that starts in the middle.
-    sessions = Prompt.objects.annotate(newest_message=Max("promptmessage__created_at"))
+    temporary_sessions = Prompt.objects.filter(is_permanent=False)
+    sessions = temporary_sessions.annotate(newest_message=Max("promptmessage__created_at"))
     expired_sessions = sessions.filter(newest_message__lt=cutoff)
     expired_messages = PromptMessage.objects.filter(prompt__in=expired_sessions.values("pk"))
     deleted[PromptMessage.__name__] = delete_in_batches(expired_messages)
     for model in (PromptToolCall, PromptPluginUsage, Feedback, ContentChoice):
-        expired_rows = model.objects.filter(created_at__lt=cutoff)
+        expired_rows = model.objects.filter(created_at__lt=cutoff, prompt__is_permanent=False)
         deleted[model.__name__] = delete_in_batches(expired_rows)
 
-    idle_prompts = Prompt.objects.filter(
+    idle_prompts = temporary_sessions.filter(
         created_at__lt=cutoff,
         promptmessage__isnull=True,
         prompttoolcall__isnull=True,

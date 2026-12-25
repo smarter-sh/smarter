@@ -82,12 +82,17 @@ class TestOnboardingSeenView(TestAccountMixin):
         with mock.patch.object(onboarding, "get_resolved_user", return_value=None):
             self.assertEqual(self.client.post(self.url).status_code, HTTPStatus.UNAUTHORIZED)
 
-    def test_react_package_knows_the_same_hints_and_outcomes(self):
-        """Test that the installed console release's OnboardingHints and OnboardingOutcomes are the model's choices."""
+    def test_the_model_has_the_react_packages_hints_and_outcomes(self):
+        """
+        Test that the model has every hint and outcome that the installed console release may record.
+
+        The model may have more: a hint is added here first, and the console's next release then shows it.
+        """
         source = console_source(ONBOARDING_CONST)
         for name, choices in (("OnboardingHints", OnboardingHints), ("OnboardingOutcomes", OnboardingOutcomes)):
             with self.subTest(name=name):
                 block = re.search(rf"export const {name} = \{{(.*?)\}} as const;", source, re.S)
                 self.assertIsNotNone(block, f"{name} not found in {ONBOARDING_CONST}")
                 values = set(re.findall(r':\s*"([a-z_]+)"', block.group(1)))  # type: ignore[union-attr]
-                self.assertEqual(values, set(choices.values))
+                self.assertTrue(values)
+                self.assertLessEqual(values, set(choices.values))

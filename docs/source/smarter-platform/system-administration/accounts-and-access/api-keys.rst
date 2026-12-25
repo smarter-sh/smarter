@@ -11,8 +11,9 @@ for more details. Smarter adds a toggle to enable/disable API keys without delet
 Creating API Keys
 -----------------
 
-The quickest way, for an LLMClient, is the Deployment tab of its Prompt Engineer's Workbench: an
-account admin creates a key there, sees its secret once, and attaches it to the LLMClient in the same
+Any user may have API keys. A key lets a program do what its owner may do, in the account that it was
+created in. The quickest way to create one, for an LLMClient, is the Deployment tab of its Prompt
+Engineer's Workbench: you create a key there, see its secret once, and attach it to the LLMClient in the same
 step. The tab also attaches an existing key, or detaches it. A platform administrator can also create
 a key from the command line:
 
@@ -29,6 +30,9 @@ A user's API keys each have a different name, because the cli and the console fi
 owner and name. The key is named ``<account_number>.<username>`` (in snake_case), with a ``_2``,
 ``_3``, ... suffix when the user already has a key of that name. Pass ``--name`` to choose the name
 yourself; the command refuses a name that the user's other keys already have.
+
+A student, who is any user of an account that has students, has one active key in it at a time, which
+``manage.py create_user`` issues and emails to them. See :ref:`Students <students>`.
 
 Managing API Keys
 -----------------

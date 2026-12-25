@@ -26,6 +26,7 @@ class OrchestrationStep(TimestampedModel):
     class StepStatus(models.TextChoices):
         """The outcome of an orchestration step."""
 
+        RUNNING = "running", "Running"
         SUCCEEDED = "succeeded", "Succeeded"
         FAILED = "failed", "Failed"
         SKIPPED = "skipped", "Skipped"

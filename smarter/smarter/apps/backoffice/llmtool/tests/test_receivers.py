@@ -12,6 +12,7 @@ from unittest import mock
 
 from smarter.apps.backoffice.llmtool import receivers, signals
 from smarter.apps.backoffice.llmtool.models import PluginMeta, PluginSelectorHistory
+from smarter.apps.backoffice.llmtool.receivers.utils import argument_lengths
 from smarter.lib import json, logging
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
@@ -23,6 +24,7 @@ logger = logging.getSmarterLogger(__name__)
 RECEIVER_MODULES = (
     receivers.api,
     receivers.extension,
+    receivers.file_library,
     receivers.image_search,
     receivers.models,
     receivers.plugin,
@@ -317,7 +319,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
     def test_request_lifecycle(self):
         """Test that each request lifecycle receiver logs its signal, and logs failures as warnings."""
         plugin = self.static_plugin
-        for family in ("sql", "api", "image_search", "skill"):
+        for family in ("sql", "api", "file_library", "image_search", "skill"):
             cases: dict[str, SmarterDictType] = {
                 "request_started": {"function_args": {"q": "gobstoppers"}},
                 "responded": {"response": [{"name": "Willy"}], "cached": True, "sql": "SELECT 1;", "query": "q"},
@@ -334,6 +336,9 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
                     getattr(signals, name).send(sender=self.__class__, plugin=plugin, **kwargs)
                     self.assertIn(name, self.logged())
                     self.assertIn(plugin.name, self.logged())
+                    if event == "request_started":
+                        self.assertIn("function_args: q (11 characters)", self.logged())
+                        self.assertNotIn("gobstoppers", self.logged())
                     if event in ("failed", "authentication_failed"):
                         self.assertEqual(self.capture.count(logging.WARNING), 1)
                         self.assertIn(kwargs["error"], self.logged())
@@ -350,6 +355,16 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         self.assertEqual(receivers.response_characters(None), 0)
         self.assertEqual(receivers.response_characters("abcd"), 4)
         self.assertEqual(receivers.response_characters([1, 2]), len(json.dumps([1, 2])))
+
+    def test_argument_lengths(self):
+        """A log entry names a tool call's arguments, and never holds their values, e.g. a whole file."""
+        content = "a" * 600_000
+        described = argument_lengths({"path": "a.txt", "content": content})
+        self.assertEqual(described, "path (5 characters), content (600000 characters)")
+        self.assertEqual(argument_lengths({"count": 12, "tags": ["a"], "note": None}).count("characters"), 3)
+        self.assertEqual(argument_lengths('{"q": 1}'), "8 characters")
+        self.assertEqual(argument_lengths(None), "none")
+        self.assertEqual(argument_lengths({}), "none")
 
     def test_skill_retrieval(self):
         """Test the SkillPlugin retrieval receivers."""
@@ -382,7 +397,8 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         signals.extension_enabled.send(sender=self.__class__, extension=extension)
         signals.extension_uninstalled.send(sender=self.__class__, slug="weather")
         signals.extension_tool_called.send(sender=self.__class__, arguments={"city": "Paris"}, **tool)
-        self.assertIn("Paris", self.logged())
+        self.assertIn("arguments: city (5 characters)", self.logged())
+        self.assertNotIn("Paris", self.logged())
         signals.extension_tool_responded.send(sender=self.__class__, characters=1024, **tool)
         self.assertIn("characters: 1024", self.logged())
         signals.extension_tool_completed.send(sender=self.__class__, success=True, duration=0.5, **tool)

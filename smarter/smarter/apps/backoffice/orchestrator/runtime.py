@@ -23,10 +23,13 @@ A run sends a signal of :mod:`smarter.apps.backoffice.orchestrator.signals` when
 and when it finishes. Their receivers log the run.
 """
 
-from dataclasses import dataclass, field
+import datetime
+from collections.abc import Callable
+from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Optional
 
+from django.db import transaction
 from django.utils import timezone
 
 from smarter.apps.backoffice.prompt.models import Prompt
@@ -48,7 +51,8 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import required
 
-from .const import STEP_USER_AGENT
+from . import supervisor
+from .const import LOST_RUN_MINUTES, STEP_USER_AGENT
 from .exceptions import SmarterOrchestratorException
 from .models import (
     OrchestrationRun,
@@ -62,6 +66,7 @@ from .models.orchestration_run import (
 from .models.orchestrator import (
     OrchestrationStrategy,
 )
+from .plan import PlanProblemError, PlanStepStatus
 from .semantic_router import (
     SemanticRouterError,
     choose_harness,
@@ -70,7 +75,9 @@ from .semantic_router import (
 from .signals import (
     orchestration_run_finished,
     orchestration_run_started,
-    orchestration_step_finished,
+    orchestration_step_failed,
+    orchestration_step_started,
+    orchestration_step_succeeded,
 )
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ORCHESTRATOR])
@@ -281,8 +288,10 @@ def call_llmclient(run: OrchestrationRun, prompt: Prompt, message: str) -> tuple
     starter = None
     if run.started_by is not None:
         starter = run.started_by.user
+    # the signed-in person pays for the run that their conversation started, as they do for its prompts.
+    payer = run.started_by if run.prompt_id is not None else None  # type: ignore[attr-defined]
     try:
-        result = send_message(prompt, message, acting=starter)
+        result = send_message(prompt, message, acting=starter, prompting_user_profile=payer)
     except SmarterLLMClientPromptError as e:
         return "", str(e)
     text = assistant_text(result)
@@ -295,30 +304,63 @@ class IterationsExhaustedError(SmarterOrchestratorException):
     """A run that has taken ``maxIterations`` steps, and may take no more."""
 
 
+class RunStoppedError(SmarterOrchestratorException):
+    """A run that ended while a worker carried it out, e.g. because the person cancelled it."""
+
+
 @dataclass
 class RunContext:
     """
-    A run while it executes: its plan, and one Prompt session per harness, so that a harness that answers twice, e.g.
+    A run while it executes, and its plan of harnesses.
 
-    a planner, keeps its conversation.
+    A harness that answers twice, e.g. a planner, keeps its conversation, unless it is asked two things at once.
     """
 
     run: OrchestrationRun
     plan: RunPlan
-    sessions: dict[int, Prompt] = field(default_factory=dict)
 
     def session(self, harness: OrchestratorHarness) -> Prompt:
         """
-        Return the harness's session in this run, a new one the first time.
+        Return the harness's session in this run, or a new one the first time, and while a step uses it.
 
         :param harness: The harness.
         :returns: The session.
         """
-        prompt = self.sessions.get(harness.pk)
-        if prompt is None:
-            prompt = new_step_prompt(self.run, harness.llmclient)
-            self.sessions[harness.pk] = prompt
-        return prompt
+        steps = OrchestrationStep.objects.filter(run=self.run, harness=harness)
+        busy = steps.filter(status=OrchestrationStep.StepStatus.RUNNING).values_list("prompt_id", flat=True)
+        last = steps.exclude(prompt_id__in=list(busy)).select_related("prompt__llmclient").order_by("-sequence").first()
+        if last is not None:
+            return last.prompt
+        return new_step_prompt(self.run, harness.llmclient)
+
+    def start_step(self, harness: OrchestratorHarness) -> OrchestrationStep:
+        """
+        Record that a step starts, with its place in the run and its session.
+
+        The run's row is locked meanwhile, because another worker may start a step of the same run.
+
+        :param harness: The step's harness.
+        :returns: The step, ``running``.
+        :raises RunStoppedError: If the run has ended.
+        :raises IterationsExhaustedError: If the run has taken ``maxIterations`` steps.
+        """
+        with transaction.atomic():
+            run = OrchestrationRun.objects.select_for_update().get(pk=self.run.pk)
+            if run.status != OrchestrationRunStatus.RUNNING:
+                raise RunStoppedError(f"The run is {run.status}.")
+            limit = self.run.orchestrator.max_iterations
+            if run.iteration_count >= limit:
+                raise IterationsExhaustedError(f"The run reached its maxIterations, {limit}.")
+            run.iteration_count += 1
+            run.save(update_fields=["iteration_count", "updated_at"])
+            self.run.iteration_count = run.iteration_count
+            return OrchestrationStep.objects.create(
+                run=self.run,
+                harness=harness,
+                prompt=self.session(harness),
+                sequence=run.iteration_count,
+                status=OrchestrationStep.StepStatus.RUNNING,
+            )
 
     def step(self, harness: OrchestratorHarness, message: str) -> StepOutput:
         """
@@ -327,46 +369,39 @@ class RunContext:
         :param harness: The step's harness.
         :param message: The message to send.
         :returns: What the step produced.
+        :raises RunStoppedError: If the run has ended.
         :raises IterationsExhaustedError: If the run has taken ``maxIterations`` steps.
         """
         run = self.run
-        if run.iteration_count >= run.orchestrator.max_iterations:
-            raise IterationsExhaustedError(f"The run reached its maxIterations, {run.orchestrator.max_iterations}.")
         llmclient = harness.llmclient
-        run.iteration_count += 1
-        run.save(update_fields=["iteration_count", "updated_at"])
         locators = [run.orchestrator.record_locator, llmclient.record_locator]
         if run.started_by is not None:
             locators.append(run.started_by.record_locator)
-        prompt = self.session(harness)
+        step = self.start_step(harness)
+        orchestration_step_started.send(sender=self.__class__, run=run, step=step)
         try:
             charge_authorization(locators, on_behalf_of=STEP_USER_AGENT)
-            text, error = call_llmclient(run, prompt, message)
+            text, error = call_llmclient(run, step.prompt, message)
         except SmarterBudgetExceededError as e:
             text, error = "", str(e.message)
         # a step's failure is recorded, and its message kept from the log: it may quote the LLM provider.
         except Exception as e:  # pylint: disable=broad-except
             logger.error(
                 "step %s of run %s failed: %s",
-                run.iteration_count,
+                step.sequence,
                 run.pk,
                 type(e).__name__,
             )
             text, error = "", "The step failed."
-        status = OrchestrationStep.StepStatus.SUCCEEDED
+        step.status = OrchestrationStep.StepStatus.SUCCEEDED
         if error:
-            status = OrchestrationStep.StepStatus.FAILED
-        step = OrchestrationStep.objects.create(
-            run=run,
-            harness=harness,
-            prompt=prompt,
-            sequence=run.iteration_count,
-            status=status,
-            error_message=error or None,
-        )
-        orchestration_step_finished.send(sender=self.__class__, run=run, step=step)
+            step.status = OrchestrationStep.StepStatus.FAILED
+        step.error_message = error or None
+        step.save(update_fields=["status", "error_message", "updated_at"])
         if error:
+            orchestration_step_failed.send(sender=self.__class__, run=run, step=step)
             return StepOutput(harness_name=llmclient.name, text=error, failed=True)
+        orchestration_step_succeeded.send(sender=self.__class__, run=run, step=step)
         return StepOutput(harness_name=llmclient.name, text=text, failed=False)
 
     def required_step(self, harness: OrchestratorHarness, message: str) -> StepOutput:
@@ -482,55 +517,80 @@ def run_semantic_router(context: RunContext) -> list[StepOutput]:
     return [answer]
 
 
-SUPERVISOR_PROTOCOL = (
-    'Answer with only JSON. To ask an assistant something: {"next": "<the assistant\'s name>", "message": '
-    '"<what to ask it>"}. When the objective is achieved: {"done": true, "result": "<the final answer>"}.'
-)
-"""How a supervisor's planner answers, which every message to it repeats."""
+class RunContinuesLater(Exception):
+    """A supervisor's run that other tasks go on with, or that waits for a person, so this task ends."""
 
 
-def run_supervisor(context: RunContext) -> list[StepOutput]:
+def take_turn(context: RunContext, lines: list[str]) -> list[StepOutput]:
     """
-    Run ``supervisor``: the planner asks participants, one at a time, until it says the objective is achieved.
-
-    Each participant's answer, or its failure, goes back to the planner, in the planner's own session, so that it
-    keeps the conversation. An answer that isn't a decision is sent back to it too. ``maxIterations`` bounds the
-    loop.
+    Ask a supervisor's planner what to do next, until its answer can be carried out.
 
     :param context: The run.
-    :returns: The participants' outputs, then the planner's result.
+    :param lines: What the planner is told.
+    :returns: The assistants' outputs, then the planner's result, once the objective is achieved.
+    :raises RunContinuesLater: If the planner wrote a plan, whose steps are now queued, or asked the person something.
     :raises OrchestrationStepError: If the planner failed.
     :raises IterationsExhaustedError: If the planner didn't finish within ``maxIterations`` steps.
     """
     run = context.run
     planner = required(context.plan.coordinator, "planner")
     instructions = harness_instructions(planner)
-    outputs: list[StepOutput] = []
-    lines = [
-        f"Objective: {run.objective}",
-        f"You may ask these assistants, one at a time:\n{roster(context.plan)}",
-        SUPERVISOR_PROTOCOL,
-    ]
     while True:
-        decision_output = context.required_step(planner, coordinator_message(lines, instructions))
-        decision = extract_json_object(decision_output.text) or {}
+        answer = context.required_step(planner, coordinator_message(lines, instructions))
+        decision = extract_json_object(answer.text) or {}
         if decision.get("done") is True:
             result = decision.get("result")
-            text = str(result) if result else decision_output.text
-            outputs.append(StepOutput(harness_name=decision_output.harness_name, text=text, failed=False))
+            text = str(result) if result else answer.text
+            outputs = supervisor_outputs(run)
+            outputs.append(StepOutput(harness_name=answer.harness_name, text=text, failed=False))
             return outputs
-        worker = context.plan.participant_named(decision.get("next"))
-        if worker is None:
-            lines = ["That answer named no assistant of this Orchestrator, and didn't finish.", SUPERVISOR_PROTOCOL]
+        question = decision.get("question")
+        if question and run.prompt_id is not None:  # type: ignore[attr-defined]
+            supervisor.ask_person(run.pk, str(question))
+            raise RunContinuesLater()
+        try:
+            names = [harness.llmclient.name for harness in context.plan.participants]
+            supervisor.adopt_plan(run.pk, decision, names)
+        except PlanProblemError as e:
+            lines = [str(e), supervisor.protocol(run)]
             continue
-        question = str(decision.get("message") or run.objective)
-        worker_message = step_message(run.objective, [], harness_instructions(worker))
-        output = context.step(worker, f"{worker_message}\n\n{question}")
-        outputs.append(output)
-        if output.failed:
-            lines = [f"{output.harness_name} could not answer: {output.text}", SUPERVISOR_PROTOCOL]
-        else:
-            lines = [f"{output.harness_name} answered:\n{output.text}", SUPERVISOR_PROTOCOL]
+        supervisor.start_steps(run.pk)
+        raise RunContinuesLater()
+
+
+def supervisor_outputs(run: OrchestrationRun) -> list[StepOutput]:
+    """
+    Return what the assistants of a supervisor's run produced, for its summarizer.
+
+    :param run: The run.
+    :returns: The outputs, in the plan's order.
+    """
+    run.refresh_from_db(fields=["plan"])
+    outputs = []
+    for step in supervisor.plan_of(run).steps:
+        if step.is_finished:
+            failed = step.status == PlanStepStatus.FAILED
+            outputs.append(StepOutput(harness_name=step.llmclient, text=step.answer, failed=failed))
+    return outputs
+
+
+def run_supervisor(context: RunContext) -> list[StepOutput]:
+    """
+    Begin a ``supervisor`` run: tell the planner the objective, and who can work on it.
+
+    See :mod:`smarter.apps.backoffice.orchestrator.supervisor` for how the run goes on.
+
+    :param context: The run.
+    :returns: The planner's result, if it needs nobody.
+    :raises RunContinuesLater: If the run goes on in other tasks.
+    """
+    run = context.run
+    lines = [
+        f"Objective: {run.objective}",
+        f"You may ask these assistants:\n{roster(context.plan)}",
+        supervisor.protocol(run),
+    ]
+    return take_turn(context, lines)
 
 
 STRATEGY_RUNNERS = {
@@ -543,23 +603,19 @@ STRATEGY_RUNNERS = {
 """The function that runs each strategy that this version runs."""
 
 
-def run_strategy(run: OrchestrationRun) -> str:
+def result_of(context: RunContext, outputs: list[StepOutput]) -> str:
     """
-    Execute the run's steps, by its strategy, then its summarizer, and return its result: the last output's text.
+    Return a run's result: the last output's text, or the summarizer's, which answers last, from every output.
 
-    A summarizer, if there is one, answers last, from every output.
-
-    :param run: The run.
+    :param context: The run.
+    :param outputs: What its steps produced.
     :returns: The result.
-    :raises OrchestrationStepError: If a step whose failure ends the run failed.
+    :raises OrchestrationStepError: If the summarizer failed.
     :raises IterationsExhaustedError: If ``maxIterations`` stopped the run.
     """
-    context = RunContext(run=run, plan=plan_run(run.orchestrator))
-    runner = STRATEGY_RUNNERS[run.orchestrator.strategy]  # type: ignore[index]
-    outputs = runner(context)
     summarizer = context.plan.summarizer
     if summarizer is not None:
-        message = step_message(run.objective, outputs, harness_instructions(summarizer))
+        message = step_message(context.run.objective, outputs, harness_instructions(summarizer))
         outputs.append(context.required_step(summarizer, message))
     last = outputs[-1]
     return last.text
@@ -567,40 +623,42 @@ def run_strategy(run: OrchestrationRun) -> str:
 
 def finish(run: OrchestrationRun, status: str, result: Optional[str] = None, error: Optional[str] = None) -> None:
     """
-    Record how a run ended.
+    Record how a run ended, unless it ended already, e.g. because the person cancelled it.
 
     :param run: The run.
     :param status: Its final status.
     :param result: Its result's text, if any.
     :param error: Why it failed, if it did.
     """
-    run.status = status
-    run.completed_at = timezone.now()
-    run.error_message = error
-    if result is not None:
-        run.result = {"text": result}
-    run.save()
-    orchestration_run_finished.send(sender=finish, run=run)
+    with transaction.atomic():
+        ending = supervisor.locked_run(run.pk)
+        if ending is None:
+            return
+        if ending.plan is not None:
+            plan = supervisor.plan_of(ending)
+            plan.cancel()
+            ending.plan = plan.model_dump(mode="json")
+        ending.status = status
+        ending.completed_at = timezone.now()
+        ending.error_message = error
+        if result is not None:
+            ending.result = {"text": result}
+        ending.save()
+    orchestration_run_finished.send(sender=finish, run=ending)
 
 
-def execute_run(run_id: int) -> None:
+def carry_out(run: OrchestrationRun, work: Callable[[RunContext], list[StepOutput]]) -> None:
     """
-    Execute a pending run, and record its result, or why it failed.
+    Do one task's part of a run, and record how the run ended, if it did.
 
-    A run that isn't pending is left as it is.
-
-    :param run_id: The run's id.
+    :param run: The run.
+    :param work: The part, which returns the run's outputs once it is done.
     """
-    run = OrchestrationRun.objects.select_related("orchestrator", "started_by__user").filter(pk=run_id).first()
-    if run is None or run.status != OrchestrationRunStatus.PENDING:
-        logger.warning("run %s is not pending", run_id)
-        return
-    run.status = OrchestrationRunStatus.RUNNING
-    run.started_at = timezone.now()
-    run.save()
-    orchestration_run_started.send(sender=execute_run, run=run)
+    context = RunContext(run=run, plan=plan_run(run.orchestrator))
     try:
-        result = run_strategy(run)
+        result = result_of(context, work(context))
+    except (RunContinuesLater, RunStoppedError):
+        return
     except OrchestrationStepError as e:
         finish(run, OrchestrationRunStatus.FAILED, error=str(e))
         return
@@ -608,10 +666,119 @@ def execute_run(run_id: int) -> None:
         finish(run, OrchestrationRunStatus.MAX_ITERATIONS_EXCEEDED, error=str(e))
         return
     except Exception as e:  # pylint: disable=broad-except
-        logger.error("run %s failed: %s", run_id, type(e).__name__)
+        logger.error("run %s failed: %s", run.pk, type(e).__name__)
         finish(run, OrchestrationRunStatus.FAILED, error="The run failed.")
         return
     finish(run, OrchestrationRunStatus.SUCCEEDED, result=result)
+
+
+def run_of(run_id: int, status: str) -> Optional[OrchestrationRun]:
+    """
+    Return a run, if it has the status that a task expects.
+
+    :param run_id: The run's id.
+    :param status: The status.
+    :returns: The run, with what its steps need, or None.
+    """
+    runs = OrchestrationRun.objects.select_related("orchestrator", "started_by__user")
+    run = runs.filter(pk=run_id, status=status).first()
+    if run is None:
+        logger.warning("run %s is not %s", run_id, status)
+    return run
+
+
+def execute_run(run_id: int) -> None:
+    """
+    Execute a pending run, and record its result, or why it failed.
+
+    A run that isn't pending is left as it is. A ``supervisor`` run goes on in tasks of its own.
+
+    :param run_id: The run's id.
+    """
+    run = run_of(run_id, OrchestrationRunStatus.PENDING)
+    if run is None:
+        return
+    # the update finds the row only if nothing else, e.g. a second delivery or a cancel, was first.
+    claimed = OrchestrationRun.objects.filter(pk=run_id, status=OrchestrationRunStatus.PENDING).update(
+        status=OrchestrationRunStatus.RUNNING, started_at=timezone.now(), updated_at=timezone.now()
+    )
+    if not claimed:
+        return
+    run.refresh_from_db(fields=["status", "started_at"])
+    orchestration_run_started.send(sender=execute_run, run=run)
+    runner = STRATEGY_RUNNERS[run.orchestrator.strategy]  # type: ignore[index]
+    carry_out(run, runner)
+
+
+def continue_run(run_id: int, answer: str = "") -> None:
+    """
+    Take a supervisor's planner's next turn: tell it what became of its plan's steps, or what the person answered.
+
+    :param run_id: The run's id.
+    :param answer: The person's answer to the planner's question, or empty.
+    """
+    run = run_of(run_id, OrchestrationRunStatus.RUNNING)
+    if run is None:
+        return
+    with transaction.atomic():
+        locked = supervisor.locked_run(run_id)
+        if locked is None:
+            return
+        plan = supervisor.plan_of(locked)
+        lines = supervisor.news_lines(locked, plan, answer)
+        supervisor.save_plan(locked, plan)
+    carry_out(run, lambda context: take_turn(context, lines))
+
+
+def carry_out_plan_step(run_id: int, key: str) -> None:
+    """
+    Carry out one step of a supervisor's plan, then start those that waited for it.
+
+    :param run_id: The run's id.
+    :param key: The step's key.
+    """
+    run = run_of(run_id, OrchestrationRunStatus.RUNNING)
+    if run is None:
+        return
+    plan = supervisor.plan_of(run)
+    step = plan.step(key)
+    if step is None or step.status != PlanStepStatus.RUNNING:
+        logger.warning("run %s: the step %s is not running", run_id, key)
+        return
+
+    def ask(context: RunContext) -> list[StepOutput]:
+        harness = context.plan.participant_named(step.llmclient)
+        if harness is None:
+            supervisor.finish_step(run_id, key, "It isn't a part of this Orchestrator any more.", failed=True)
+        else:
+            message = supervisor.step_question(run, plan, step, harness_instructions(harness))
+            output = context.step(harness, message)
+            supervisor.finish_step(run_id, key, output.text, failed=output.failed)
+        supervisor.start_steps(run_id)
+        raise RunContinuesLater()
+
+    carry_out(run, ask)
+
+
+def fail_lost_runs() -> list[int]:
+    """
+    Give up the runs whose worker is gone, e.g. because its pod was replaced.
+
+    :returns: Their ids.
+    """
+    oldest = timezone.now() - datetime.timedelta(minutes=LOST_RUN_MINUTES)
+    lost = OrchestrationRun.objects.filter(status=OrchestrationRunStatus.RUNNING, updated_at__lt=oldest)
+    failed = []
+    for run in lost:
+        steps = OrchestrationStep.objects.filter(run=run, status=OrchestrationStep.StepStatus.RUNNING)
+        for step in steps.select_related("harness__llmclient"):
+            step.status = OrchestrationStep.StepStatus.FAILED
+            step.error_message = "The step stopped unexpectedly."
+            step.save(update_fields=["status", "error_message", "updated_at"])
+            orchestration_step_failed.send(sender=fail_lost_runs, run=run, step=step)
+        finish(run, OrchestrationRunStatus.FAILED, error="The run stopped unexpectedly.")
+        failed.append(run.pk)
+    return failed
 
 
 __all__ = [
@@ -620,10 +787,14 @@ __all__ = [
     "OrchestrationStepError",
     "RunContext",
     "RunPlan",
+    "RunStoppedError",
     "StepOutput",
     "SUPPORTED_STRATEGIES",
+    "carry_out_plan_step",
     "check_may_run",
+    "continue_run",
     "execute_run",
+    "fail_lost_runs",
     "plan_run",
     "step_message",
 ]

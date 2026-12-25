@@ -14,7 +14,10 @@ from .views.add_accounts import AddAccountsView
 from .views.add_users import AddUsersView
 from .views.edit_account import EditAccountView
 from .views.edit_users import EditUsersView
-from .views.email import EmailSlackInvitationView, EmailWelcomeView
+from .views.email import (
+    EmailSlackInvitationView,
+    EmailWelcomeView,
+)
 from .views.unsubscribe import AccountUnsubscribeView
 
 logger = logging.getSmarterLogger(__name__)

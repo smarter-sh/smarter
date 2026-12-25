@@ -20,9 +20,10 @@ topping), times its quantity (:func:`unit_price`). With the test Catalog, a larg
 15.50 (the size replaces the item's 12.00) plus 1.25, which is 16.75, and two of them cost 33.50. Every amount is a
 :class:`~decimal.Decimal`, so the total is exact to the cent.
 
-:func:`request_of` turns a line back into the request that made it, so that :mod:`.lines` can change one field of a
-line, or price the whole cart again, by sending the request through :func:`priced_line` once more. A line is
-therefore always checked by the same code, however it was made.
+:func:`request_of` turns a line back into the request that made it, so that
+:mod:`~smarter.apps.frontoffice.catalog.cart.lines` can change one field of a line, or price the whole cart again, by
+sending the request through :func:`priced_line` once more. A line is therefore always checked by the same code, however
+it was made.
 """
 
 from decimal import Decimal

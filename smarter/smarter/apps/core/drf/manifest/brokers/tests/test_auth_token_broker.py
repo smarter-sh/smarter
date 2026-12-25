@@ -573,14 +573,15 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
                         self.broker.get(self.request, **self.kwargs)
 
     def test_apply_and_delete_permissions(self):
-        """Only staff Users may apply or delete auth tokens."""
+        """A user who doesn't administer the account may not apply or delete another user's auth token."""
+        self.broker.apply(self.request, **self.kwargs)
         non_staff = MagicMock(spec=self.admin_user.__class__, is_staff=False, is_superuser=False)
         for user in ("not a user", non_staff):
             with self.subTest(user=user):
                 with patch.object(SAMSmarterAuthTokenBroker, "user", new_callable=PropertyMock, return_value=user):
-                    with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+                    with self.assertRaises(SAMBrokerError):
                         self.broker.apply(self.request, **self.kwargs)
-                    with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+                    with self.assertRaises(SAMBrokerError):
                         self.broker.delete(self.request, **self.kwargs)
 
     def test_allowed_networks_are_validated(self):
@@ -696,3 +697,31 @@ class TestSmarterAuthTokenBrokerAccountAdmin(TestSmarterAuthTokenBrokerBase):
         broker = self.broker_for(staff.username)
         with self.assertRaisesRegex(SAMBrokerError, "higher administrative roles"):
             broker.apply(self.request, name=broker.manifest.metadata.name)  # type: ignore[union-attr]
+
+
+class TestSmarterAuthTokenBrokerMember(TestSmarterAuthTokenBrokerAccountAdmin):
+    """Test that a user who administers nothing manages their own api keys, and nobody else's."""
+
+    def setUp(self):
+        super().setUp()
+        self.unset_account_admin(self.member)
+
+    def test_applies_their_own_api_key(self):
+        """A member creates their own api key, which acts in their account."""
+        broker = self.broker_for(self.non_admin_user.username)
+        self.assertFalse(broker.administers_account)
+        name = broker.manifest.metadata.name  # type: ignore[union-attr]
+        broker.apply(self.request, name=name)
+        api_key = SmarterAuthToken.objects.get(name=name)
+        self.assertEqual((api_key.user, api_key.user_profile), (self.non_admin_user, self.member))
+        broker.delete(self.request, name=name)
+        self.assertFalse(SmarterAuthToken.objects.filter(name=name).exists())
+
+    def test_refuses_a_user_of_another_account(self):
+        """A member can't create an api key of another user, in their account or outside it."""
+        broker = self.broker_for(self.admin_user.username)
+        with self.assertRaisesRegex(SAMBrokerError, "Only account admins"):
+            broker.apply(self.request, name=broker.manifest.metadata.name)  # type: ignore[union-attr]
+
+    def test_refuses_a_staff_user(self):
+        """Not repeated: a member is refused every other user, whatever their role."""

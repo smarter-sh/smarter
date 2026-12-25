@@ -1,0 +1,26 @@
+apiVersion: smarter.sh/v1
+kind: FileLibraryPlugin
+metadata:
+  name: test_documents
+  description: The clinic's documents.
+  version: 1.0.0
+  pluginClass: filelibrary
+  tags: [test]
+  annotations: {}
+spec:
+  selector:
+    directive: always
+  prompt:
+    provider: openai
+    systemRole: You keep a clinic's documents.
+    model: gpt-6-luna
+    temperature: 1.0
+    maxTokens: 256
+  fileLibraryData:
+    source:
+      fileStore:
+        name: test_documents
+        access: read
+    selection: newest
+    filters:
+      extensions: [txt, csv]

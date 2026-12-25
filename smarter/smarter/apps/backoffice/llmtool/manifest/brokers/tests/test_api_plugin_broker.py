@@ -160,6 +160,18 @@ class TestSmarterApiPluginBroker(PluginBrokerEdgeCasesMixin, TestSmarterConnecti
             {p.name for p in manifest.spec.apiData.parameters or []},
         )
 
+    def test_describe_keeps_the_method_and_needs_no_test_values(self):
+        """A manifest that posts, and that has no testValues, is described as it was applied."""
+        self.apply_manifest()
+        broker = self.broker
+        plugin_data = broker.plugin_data
+        assert plugin_data is not None
+        plugin_data.method = "POST"
+        plugin_data.test_values = None
+        api_data = broker.plugin_data_orm2pydantic()
+        assert api_data is not None
+        self.assertEqual((api_data.method, api_data.testValues), ("POST", []))
+
     def test_get_and_describe(self):
         """Test the get() and describe() methods return valid responses."""
         self.apply_manifest()

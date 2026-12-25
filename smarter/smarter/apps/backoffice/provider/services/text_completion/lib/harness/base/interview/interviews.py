@@ -6,7 +6,9 @@ chat session. From then on, Smarter answers each prompt itself, without calling 
 step that waits, decides which step follows (:mod:`smarter.apps.frontoffice.interview.engine`), and replies with that step, which
 the chat shows as a question (:mod:`smarter.apps.frontoffice.interview.steps`). The LLM is called only to grade the answer to a
 quiz's ``text`` step against its rubric (:mod:`smarter.apps.frontoffice.interview.llm.grading`), and to fill in a step with ``generate``
-when the person reaches it (:mod:`.generation`). Its tokens are charged as the prompt.
+when the person reaches it
+(:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.generation`). Its tokens
+are charged as the prompt.
 
 Once the run is over, finished or out of time, the chat is the LLMClient's ordinary chat: the LLM reads the steps, the
 answers and the result in the thread. In a survey, a message that doesn't answer the step that waits goes to the LLM

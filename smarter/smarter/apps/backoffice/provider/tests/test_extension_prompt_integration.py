@@ -48,7 +48,7 @@ from smarter.lib.openai.messages import (
 )
 
 PROVIDER_SETTINGS_PATCH = (
-    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle.llm_requests.smarter_settings"
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.registry.smarter_settings"
 )
 SYSTEM_ROLE = "You are a helpful assistant."
 

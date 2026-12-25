@@ -9,7 +9,12 @@ from .base_classes import TestOrchestratorQueuedTasksMixin
 
 PREFIX = f"{TASK_NAME_PREFIX}."
 
-QUEUED_TASKS = {"execute_orchestration_run": f"{PREFIX}execute_orchestration_run"}
+QUEUED_TASKS = {
+    "carry_out_plan_step": f"{PREFIX}carry_out_plan_step",
+    "continue_orchestration_run": f"{PREFIX}continue_orchestration_run",
+    "execute_orchestration_run": f"{PREFIX}execute_orchestration_run",
+    "report_orchestration_run": f"{PREFIX}report_orchestration_run",
+}
 """The Celery name of each task that queue.py queues, which waiting messages use."""
 
 
@@ -20,6 +25,7 @@ class TestOrchestratorQueue(TestOrchestratorQueuedTasksMixin, QueueConventionTes
     tasks_package = tasks
     task_name_prefix = PREFIX
     queued_task_names = QUEUED_TASKS
+    not_queued = frozenset({"fail_lost_orchestration_runs"})
 
     def test_the_mixin_patches_every_queued_task(self):
         """Each task that queue.py holds is patched, its delay and its apply_async, so a new one can't be missed."""

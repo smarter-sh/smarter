@@ -18,6 +18,7 @@ class OnboardingHints(models.TextChoices):
     SIDEBAR_LLMCLIENTS = "sidebar_llmclients", "The sidebar's LLM Clients link"
     LLMCLIENT_WEATHER = "llmclient_weather", "The Get Weather LLMClient in the list of LLMClients"
     WORKBENCH_TOUR = "workbench_tour", "The guided tour of the Prompt Engineer's Workbench"
+    APP_BUILDER_TOUR = "app_builder_tour", "The guided tour of App Builder"
 
 
 class OnboardingOutcomes(models.TextChoices):

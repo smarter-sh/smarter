@@ -55,7 +55,9 @@ VECTORSEARCHES = "vectorsearches"
 MEMORY = "memory"
 ACTIONS = "actions"
 MEDIA = "media"
+ATTACHMENTS = "attachments"
 AGENTS = "agents"
+APP_BUILDER = "app_builder"
 CART = "cart"
 """The name of an order Interview's cart, which its cart step offers.
 
@@ -78,9 +80,11 @@ BUILT_IN_TOOLKIT_LOADERS: tuple[ToolkitLoader, ...] = (
     ToolkitLoader(MEMORY, "smarter.apps.backoffice.visitor.memories.toolkit_loader.load_toolkit"),
     ToolkitLoader(ACTIONS, "smarter.apps.backoffice.llmtool.actions.toolkit_loader.load_toolkit"),
     ToolkitLoader(MEDIA, "smarter.apps.backoffice.llmtool.media.toolkit_loader.load_toolkit"),
+    ToolkitLoader(ATTACHMENTS, "smarter.apps.backoffice.llmtool.attachments.toolkit_loader.load_toolkit"),
     ToolkitLoader(AGENTS, "smarter.apps.backoffice.llmtool.agents.toolkit_loader.load_toolkit"),
+    ToolkitLoader(APP_BUILDER, "smarter.apps.frontoffice.appbuilder.assistant.toolkit_loader.load_toolkit"),
 )
-"""The tools that Smarter answers itself: memory, actions, media and agents."""
+"""The tools that Smarter answers itself: memory, actions, media, attachments, agents and App Builder's."""
 
 
 def toolkit_loader(name: str) -> ToolkitLoader:
@@ -100,6 +104,8 @@ def toolkit_loader(name: str) -> ToolkitLoader:
 __all__ = [
     "ACTIONS",
     "AGENTS",
+    "APP_BUILDER",
+    "ATTACHMENTS",
     "BUILT_IN_TOOLKIT_LOADERS",
     "CART",
     "EXTENSIONS",

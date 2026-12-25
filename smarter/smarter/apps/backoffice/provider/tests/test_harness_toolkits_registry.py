@@ -13,6 +13,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     content_of,
     tool_result_message,
 )
+from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.openai.messages import content_text, system_message, user_message
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -45,6 +46,18 @@ class MemoryLikeToolkit:
     def owns(self, function_name: str) -> bool:
         """Whether the function is one of this toolkit's."""
         return function_name in ("remember", "forget")
+
+
+class BuilderLikeToolkit:
+    """A NeedsToolRounds toolkit, a real class for the same reason as :class:`MemoryLikeToolkit`."""
+
+    def __init__(self, tool_rounds: int):
+        self.tools = [tool("write_file")]
+        self.tool_rounds = tool_rounds
+
+    def owns(self, function_name: str) -> bool:
+        """Whether the function is one of this toolkit's."""
+        return function_name == "write_file"
 
 
 def offered(client: SmarterHarness) -> list[str]:
@@ -149,6 +162,17 @@ class TestToolkitRegistry(SmarterTestBase):
         memory.withdraw_after_tool_results.reset_mock()
         self.client.withdraw_tools_after_results()
         memory.withdraw_after_tool_results.assert_not_called()
+
+    def test_most_tool_rounds(self):
+        """A toolkit may need more rounds than the platform's setting, and never lowers it."""
+        usual = smarter_settings.max_tool_rounds
+        self.client.offer_toolkit("weather", toolkit("get_weather"))
+        self.assertEqual(self.client.most_tool_rounds(), usual)
+        builder = BuilderLikeToolkit(usual + 10)
+        self.client.offer_toolkit("builder", cast(Toolkit, builder))
+        self.assertEqual(self.client.most_tool_rounds(), usual + 10)
+        builder.tool_rounds = 1
+        self.assertEqual(self.client.most_tool_rounds(), usual)
 
     def test_report_signed_in_only_tools(self):
         mcp = MagicMock(spec=["tools", "owns", "signed_in_only"])

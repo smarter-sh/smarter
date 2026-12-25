@@ -8,7 +8,8 @@ api (vLLM, Ollama, LM Studio, Together AI, Fireworks, ...) each copy a different
 :func:`context_overflow_of` about their errors, and the harness reads the answer from the
 :class:`~.api.ProviderRejection`: the request was too long, and, when the provider said so, how many tokens the
 model's context window holds. The harness then compacts the conversation and sends the request again
-(:mod:`~.compaction`), and remembers the window, so that the next request is compacted before it is sent.
+(:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`), and remembers the
+window, so that the next request is compacted before it is sent.
 """
 
 import re

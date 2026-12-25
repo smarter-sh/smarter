@@ -164,9 +164,16 @@ class RepositoryApplyLoader(RepositoryLoader):
     them, and it needs nothing of an operator.
     """
 
-    def __init__(self, url: str, user_profile: UserProfile):
+    def __init__(self, url: Optional[str], user_profile: UserProfile):
+        """
+        Prepare to apply manifests as a user.
+
+        :param url: The repository's url, or None for manifests that come from somewhere else, e.g. an App Builder project.
+        :param user_profile: The user who owns the resources.
+        """
         super().__init__(no_color=True)
-        self.url = url
+        if url is not None:
+            self.url = url
         self.user_profile = user_profile
         self.verbose = True
         self.skip_missing_references = False

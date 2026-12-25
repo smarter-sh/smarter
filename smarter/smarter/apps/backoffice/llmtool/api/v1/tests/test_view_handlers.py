@@ -44,6 +44,11 @@ class TestPluginViewHandlers(TestAccountMixin):
     def patch_plugin_meta(self, **kwargs) -> MagicMock:
         return self.patch("PluginMeta.get_cached_object", **kwargs)
 
+    def readable_plugin(self):
+        """Let the user read any plugin id, so that a test needs no plugin in the database."""
+        self.patch_plugin_meta(return_value=MagicMock())
+        self.patch("PluginMeta.objects.with_read_permission_for", return_value=MagicMock())
+
     def no_user_profile(self):
         self.patch("UserProfile.get_cached_object", side_effect=UserProfile.DoesNotExist)
 
@@ -55,13 +60,13 @@ class TestPluginViewHandlers(TestAccountMixin):
     # -------------------------------------------------------------------------
     def test_get_plugin(self):
         """A ready plugin is returned as json, and anything else is an error."""
-        self.patch_plugin_meta(return_value=MagicMock())
+        self.readable_plugin()
         self.controller(plugin=MagicMock(ready=True, to_json=MagicMock(return_value={"name": "x"})))
         self.assertStatus(views.get_plugin(self.request(), 1), HTTPStatus.OK)
 
     def test_get_plugin_errors(self):
         """Get_plugin maps each failure to its status."""
-        self.patch_plugin_meta(return_value=MagicMock())
+        self.readable_plugin()
         cases = (
             ({"plugin": MagicMock(ready=False)}, HTTPStatus.INTERNAL_SERVER_ERROR),
             ({"plugin": None}, HTTPStatus.INTERNAL_SERVER_ERROR),

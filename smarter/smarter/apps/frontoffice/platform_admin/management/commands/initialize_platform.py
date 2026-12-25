@@ -1,6 +1,5 @@
 import time
 
-from django.contrib.staticfiles.management.commands import collectstatic
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
@@ -12,6 +11,7 @@ from smarter.apps.frontoffice.llmclient.const import (
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER, SmarterEnvironments
 from smarter.lib import logging
+from smarter.lib.django import collectstatic
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.typing import SmarterDictType
 
@@ -43,9 +43,10 @@ class Command(SmarterCommand):
         """
         Upload the static files to the CDN's bucket with collectstatic, and log what it did.
 
-        collectstatic runs silently: at verbosity 1 it prints a line for every unchanged file. It
-        can take minutes, so the log says when it starts, and then how many files it checked, how
-        many of them it uploaded, and how long that took.
+        It uploads the files whose content changed: see smarter.lib.django.collectstatic. It runs
+        silently, and an upload of every file, e.g. to a new bucket, can take minutes, so the log says
+        when it starts, and then how many files it checked, how many of them it uploaded, and how long
+        that took.
 
         :raises Exception: Whatever collectstatic raises; the caller decides what a failure means.
         """
@@ -133,7 +134,7 @@ class Command(SmarterCommand):
         # ---------------------------------------------------------------------
         fatal: list[str] = []
         self._upload_static_files_to_cdn(fatal)
-        self._initialize_components(fatal)
+        self._initialize_components(username, fatal)
         self._load_examples(username, deploy, fatal)
         self._verify_infrastructure()
 
@@ -215,14 +216,15 @@ class Command(SmarterCommand):
             fatal.append("collectstatic")
 
     # pylint: disable=broad-except
-    def _initialize_components(self, fatal: list[str]) -> None:
+    def _initialize_components(self, username: str, fatal: list[str]) -> None:
         """
         Initialize the platform's components, from its Waffle switches to its vector store providers.
 
         In order: the Waffle switches, the doodles, the Smarter project's index, the bootstrap Secrets,
         the Providers and their prices, the llmtool api keys, the Proxy report lists, the official
-        extensions and the vector store providers.
+        extensions, App Builder and the vector store providers.
 
+        :param username: The Smarter admin, who owns App Builder's resources.
         :param fatal: The names of the steps whose failure fails the command.
             ``install_official_extensions`` is appended to it if it fails.
         """
@@ -260,6 +262,13 @@ class Command(SmarterCommand):
             # fatal: the example LLMClients that use a missing official extension are skipped.
             logger.error("Failed to install the official extensions: %s", e)
             fatal.append("install_official_extensions")
+
+        # the database server's stored procedures with which Smarter manages the databases of users' apps.
+        self.call_command_or_log("initialize the storage of users' apps", "initialize_app_storage")
+
+        # Smarter App Builder's LLMClient, MCPClient and Guardrails, whose manifests are in this repository. After
+        # initialize_providers: its LLMClient uses the Provider that smarter_settings.app_appbuilder_provider names.
+        self.call_command_or_log("initialize App Builder", "initialize_app_builder", username=username)
 
         # the managed vector databases' ApiConnections: Pinecone, Qdrant Cloud.
         self.call_command_or_log("initialize vectorstore providers", "initialize_vectorstore_providers")

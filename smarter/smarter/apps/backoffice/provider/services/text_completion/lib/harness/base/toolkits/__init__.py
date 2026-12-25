@@ -7,7 +7,8 @@ facts about a visitor, the action tools with which it does something outside the
 tools, and the agent tools with which it asks another LLMClient. Each kind is a toolkit, loaded by a loader in the app
 that owns it (see :mod:`smarter.apps.backoffice.llmtool.toolkit_loaders`, and ADR-050), which holds the tools'
 definitions, offered in the request, and answers the LLM's calls of them. When the LLM calls a tool,
-:mod:`.tool_calls` asks the toolkit that offered it.
+:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.tool_calls` asks the toolkit that
+offered it.
 
 Some tools are left out, and the person is told why: an MCP tool whose definition changed since it was approved, or
 that a definition guardrail blocked, and the tools that need to know who the person is, in an anonymous session. The

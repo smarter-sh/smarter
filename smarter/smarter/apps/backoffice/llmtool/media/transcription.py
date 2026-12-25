@@ -19,9 +19,6 @@ from typing import Optional
 
 import openai
 
-from smarter.apps.backoffice.prompt.contract.models import (
-    PromptChatApiRecordingFormat,
-)
 from smarter.apps.core.account.models import UserProfile, charge_authorization
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import logging
@@ -93,13 +90,13 @@ def payer_of(llmclient: LLMClient) -> MediaPayer:
     return MediaPayer(llmclient.record_locator, charged, user_id)
 
 
-def transcribe_recording(llmclient: LLMClient, recording: bytes, extension: PromptChatApiRecordingFormat) -> Transcript:
+def transcribe_recording(llmclient: LLMClient, recording: bytes, extension: str) -> Transcript:
     """
-    Turn a person's recording into text, with the Provider and model of the LLMClient's manifest, and charge it.
+    Turn a person's recording, from the microphone or attached, into text, with the Provider and model of the LLMClient's manifest, and charge it.
 
     :param llmclient: The LLMClient whose chat recorded it.
     :param recording: The recording.
-    :param extension: Its format.
+    :param extension: Its format, e.g. ``webm``.
     :returns: The text.
     :raises TranscriptionError: If the LLMClient has no microphone, or its Provider can't, or didn't, transcribe it.
     :raises SmarterBudgetExceededError: If a budget of the LLMClient, its owner or their account is used up.

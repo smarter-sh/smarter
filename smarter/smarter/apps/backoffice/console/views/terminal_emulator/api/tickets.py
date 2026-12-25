@@ -72,8 +72,8 @@ class TerminalTicketApiView(SmarterAuthenticatedNeverCachedWebView):
     """
     Issue a terminal ticket to the signed in superuser.
 
-    Wrapped in :func:`..enabled.require_terminal` in the url patterns, so that it is a 404 while
-    the terminal is disabled, and for every other user.
+    Wrapped in :func:`~smarter.apps.backoffice.console.views.terminal_emulator.enabled.require_terminal` in the url
+    patterns, so that it is a 404 while the terminal is disabled, and for every other user.
 
     Response shape (:class:`.messages.TerminalTicket`):
 

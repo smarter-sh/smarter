@@ -20,6 +20,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
+from .attachments import prepare_prompt_attachment
 from .content_choices import (
     content_choice_fields,
     save_content_choice,
@@ -160,6 +161,20 @@ def queue_save_content_choice_answer(  # pylint: disable=too-many-arguments
     )
 
 
+def queue_prepare_prompt_attachment(prompt_id: int, token: str, name: str) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.prompt.tasks.attachments.prepare_prompt_attachment`, which prepares an attached file.
+
+    :func:`~smarter.apps.backoffice.llmtool.attachments.service.upload_attachment` calls it, once the upload is in the storage.
+
+    :param prompt_id: The chat session's Prompt id.
+    :param token: The file's token.
+    :param name: The file's name.
+    """
+    logger.debug("queueing an attached file of prompt %s", prompt_id)
+    transaction.on_commit(lambda: prepare_prompt_attachment.delay(prompt_id, token, name))
+
+
 def queue_delete_prompt_media_object(object_key: str) -> None:
     """
     Queue :func:`~smarter.apps.backoffice.prompt.tasks.media.delete_prompt_media_object`, which deletes a media file.
@@ -202,6 +217,7 @@ def queue_save_prompt_media(  # pylint: disable=too-many-arguments,too-many-posi
 __all__ = [
     "queue_create_prompt_plugin_usage",
     "queue_delete_prompt_media_object",
+    "queue_prepare_prompt_attachment",
     "queue_create_prompt_tool_call_history",
     "queue_save_content_choice",
     "queue_save_content_choice_answer",

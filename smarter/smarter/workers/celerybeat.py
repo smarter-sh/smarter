@@ -55,6 +55,11 @@ app.conf.beat_schedule = {
         "schedule": timedelta(hours=1),
         "options": OPERATIONAL,
     },
+    "fail-lost-orchestration-runs": {
+        "task": "smarter.apps.orchestrator.tasks.fail_lost_orchestration_runs",
+        "schedule": timedelta(minutes=10),
+        "options": OPERATIONAL,
+    },
     "charge-llmhost-computes": {
         "task": "smarter.apps.llmhost.tasks.charge_llmhost_computes",
         "schedule": timedelta(hours=1),
@@ -72,6 +77,11 @@ app.conf.beat_schedule = {
     },
     "purge-prompt-history": {
         "task": "smarter.apps.prompt.tasks.purge_prompt_history",
+        "schedule": timedelta(days=1),
+        "options": OPERATIONAL,
+    },
+    "purge-app-projects": {
+        "task": "smarter.apps.appbuilder.tasks.purge_app_projects",
         "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },
@@ -124,6 +134,22 @@ app.conf.beat_schedule = {
     "load-due-catalogs": {
         "task": "smarter.apps.catalog.tasks.load_due_catalogs",
         "schedule": timedelta(minutes=5),
+        "options": OPERATIONAL,
+    },
+    # the databases and files of users' apps: how full they are, whose time has come, and their nightly backup.
+    "measure-app-storage": {
+        "task": "smarter.apps.storage.tasks.measure_storage",
+        "schedule": timedelta(hours=1),
+        "options": OPERATIONAL,
+    },
+    "check-app-storage-lifecycles": {
+        "task": "smarter.apps.storage.tasks.check_storage_lifecycles",
+        "schedule": crontab(hour=6, minute=30),
+        "options": OPERATIONAL,
+    },
+    "backup-app-databases": {
+        "task": "smarter.apps.storage.tasks.backup_databases",
+        "schedule": crontab(hour=3, minute=15),
         "options": OPERATIONAL,
     },
     # a request for approval of a tool call that nobody decided in time is denied, and its prompt finishes.

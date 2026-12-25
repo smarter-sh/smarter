@@ -1,0 +1,74 @@
+---
+# App Builder's team: a planner splits the design of an app into steps, writers and a researcher carry them out, up to three
+# at once, and a reviewer checks the files.
+# Documentation: https://docs.smarter.sh/adr/052-app-builder.html
+#
+# App Builder starts a run from its conversation with a person, who pays for it. Each harness's config.tools lists the App
+# Builder tools that the member has. None of them applies anything, or runs a script or a command: App Builder does, once
+# the person allows it.
+apiVersion: smarter.sh/v1
+kind: Orchestrator
+metadata:
+  name: app_builder_team
+  description: Builds a whole app from its design, in the background, for Smarter App Builder.
+  version: 1.0.0
+  tags:
+    - smarter
+    - app-builder
+  annotations:
+    smarter.sh/orchestrator/use-case: application design
+spec:
+  config:
+    strategy: supervisor
+    maxIterations: 40
+    isActive: true
+    harnesses:
+      - llmClientName: app_builder_planner
+        role: planner
+        executionOrder: 0
+        config:
+          description: Splits the work into steps and decides what comes next.
+          tools:
+            - smarter_app_open_skill
+            - smarter_app_read_file
+            - smarter_app_search_references
+            - smarter_app_read_reference
+            - smarter_app_database_status
+      - llmClientName: app_builder_writer
+        role: executor
+        executionOrder: 1
+        config:
+          description: Writes one manifest, or a few alike, or the SQL of the Databases.
+          tools:
+            - smarter_app_open_skill
+            - smarter_app_read_file
+            - smarter_app_search_references
+            - smarter_app_read_reference
+            - smarter_app_example_manifests
+            - smarter_app_write_manifest
+            - smarter_app_edit_manifest
+            - smarter_app_edit_design
+            - smarter_app_request_secret
+            - smarter_app_database_status
+      - llmClientName: app_builder_researcher
+        role: executor
+        executionOrder: 2
+        config:
+          description: Finds out what the design leaves open. Writes no file.
+          tools:
+            - smarter_app_open_skill
+            - smarter_app_read_file
+            - smarter_app_search_references
+            - smarter_app_read_reference
+      - llmClientName: app_builder_reviewer
+        role: critic
+        executionOrder: 3
+        config:
+          description: Checks the files against the design. Writes no file.
+          tools:
+            - smarter_app_open_skill
+            - smarter_app_read_file
+            - smarter_app_search_references
+            - smarter_app_read_reference
+            - smarter_app_example_manifests
+            - smarter_app_database_status

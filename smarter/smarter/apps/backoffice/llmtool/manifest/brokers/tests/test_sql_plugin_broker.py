@@ -527,6 +527,16 @@ class TestSmarterSqlPluginBroker(PluginBrokerEdgeCasesMixin, TestSmarterPluginBr
         self.assertTrue(is_valid_response)
         logger.debug("Describe response: %s", response.content.decode())
 
+    def test_describe_needs_no_test_values(self):
+        """A manifest that has no testValues can be described."""
+        self.broker.apply(self.request, **self.kwargs)
+        plugin_data = self.broker.plugin_data
+        assert plugin_data is not None
+        plugin_data.test_values = None
+        sql_data = self.broker.plugin_data_orm2pydantic()
+        assert sql_data is not None
+        self.assertEqual(sql_data.testValues, [])
+
     def test_delete(self):
         """Test that delete() removes an applied plugin."""
         response = self.broker.apply(self.request, **self.kwargs)

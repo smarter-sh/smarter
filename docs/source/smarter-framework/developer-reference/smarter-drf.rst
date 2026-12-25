@@ -27,6 +27,7 @@ For more information about DRF, see the `official Django REST framework document
     smarter-drf/reports
     smarter-drf/serializers
     smarter-drf/signals
+    smarter-drf/student-keys
     smarter-drf/tasks
     smarter-drf/templatetags
     smarter-drf/throttling

@@ -49,3 +49,20 @@ class FileLibrarySourceType(SmarterEnumAbstract):
     """A folder of a OneDrive or SharePoint drive, read with OAuth tokens from Microsoft's identity platform."""
     GOOGLE_DRIVE = "googleDrive"
     """A folder of a Google Drive, shared with a service account, whose JSON key is in a Smarter Secret."""
+    FILE_STORE = "fileStore"
+    """An app's own FileStore, which the plugin reads, writes to or deletes from (ADR-054)."""
+
+
+class FileLibraryAccess(SmarterEnumAbstract):
+    """
+    What a FileLibraryPlugin does with the files of a FileStore.
+
+    Each plugin does one of them, so that an LLMClient can let one run at once, and require an approver for another.
+    """
+
+    READ = "read"
+    """It finds files, and links to them."""
+    WRITE = "write"
+    """It saves a file, in place of the one that has its path, if any."""
+    DELETE = "delete"
+    """It deletes a file."""

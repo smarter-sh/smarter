@@ -442,7 +442,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
     media: Optional[dict[str, JsonValue]] = Field(
         default=None,
         description=(
-            "LLMClient.media: the images, speech and transcription that the LLMClient makes, with each one's "
+            "LLMClient.media: the LLMClient's images, speech, transcription and attachments, with each one's "
             "provider, model and settings, the manifest's spec.config.media, or null for none."
         ),
     )

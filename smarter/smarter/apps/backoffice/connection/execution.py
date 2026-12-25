@@ -191,6 +191,7 @@ class SqlToolCall(ToolCall):
     :ivar options: The driver's options: timeouts, TLS, LDAP.
     :ivar ssh: The SSH tunnel, or None.
     :ivar sql: The final SQL, with its limit.
+    :ivar writes: Whether the SQL changes rows, so that its result is a :class:`SqlChange` rather than rows.
     :ivar timeout: Seconds to wait for the SSH server.
     """
 
@@ -204,7 +205,22 @@ class SqlToolCall(ToolCall):
     options: dict[str, JsonValue] = Field(default_factory=dict)
     ssh: Optional[SshTunnelSettings] = None
     sql: str
+    writes: bool = False
     timeout: float = 30
+
+
+class SqlChange(BaseModel):
+    """
+    What a statement that changes rows did, which the LLM reads.
+
+    :ivar rowsChanged: How many rows it inserted, updated or deleted.
+    :ivar error: Why it failed, or None.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    rowsChanged: int = 0
+    error: Optional[str] = None
 
 
 def database_settings(call: SqlToolCall, host: str, port: int) -> SmarterDictType:
@@ -253,7 +269,7 @@ def query_database(call: SqlToolCall, host: str, port: int) -> ToolCallResult:
     :param call: The call.
     :param host: The host to connect to.
     :param port: Its port.
-    :returns: The rows as JSON; a result with ``is_error`` and the database's message when the query
+    :returns: The rows, or the :class:`SqlChange` of a call that writes, as JSON; a result with ``is_error`` and the database's message when the query
         fails; or a result with a ``failure`` when the database can't be reached or refuses the login.
     """
     try:
@@ -270,12 +286,15 @@ def query_database(call: SqlToolCall, host: str, port: int) -> ToolCallResult:
         try:
             with database.cursor() as cursor:
                 cursor.execute(call.sql)
-                rows = rows_as_json(cursor)
+                if call.writes:
+                    value = SqlChange(rowsChanged=cursor.rowcount).model_dump_json()
+                else:
+                    value = rows_as_json(cursor)
         except (DatabaseError, ImproperlyConfigured) as e:
             return ToolCallResult(value=str(e), is_error=True)
     finally:
         database.close()
-    result = ToolCallResult(value=rows)
+    result = ToolCallResult(value=value)
     return result
 
 
@@ -316,6 +335,7 @@ __all__ = [
     "SQL_TOOL_CALL_KIND",
     "SUCCESS_STATUS_CODES",
     "ApiToolCall",
+    "SqlChange",
     "SqlToolCall",
     "SshTunnelSettings",
     "database_settings",

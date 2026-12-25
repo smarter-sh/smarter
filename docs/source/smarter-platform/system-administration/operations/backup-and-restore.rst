@@ -1,9 +1,9 @@
 Backup and Restore
 ==================
 
-All of Smarter's data is in its SQL database: accounts, users, every resource and its manifest,
-chat history, the journal and usage. Backing up Smarter means backing up that database, and the
-Helm chart does it for you, every night, to AWS S3.
+Smarter's own data is in its SQL database: accounts, users, every resource and its manifest,
+chat history, the journal and usage. The Helm chart backs it up for you, every night, to AWS S3. The databases of
+users' apps are backed up by a task of their own, described in `The Databases of Users' Apps`_.
 
 
 The Nightly Backup
@@ -42,6 +42,17 @@ workflow. Nothing needs to be done by hand.
 The chart's ``databaseScheduledBackup`` values hold these settings: ``schedule``, ``s3Uri``,
 ``awsRoleArn``, ``notifyEmail`` (by default ``SMARTER_PLATFORM_EMAIL_ADMIN``),
 ``notifySlackChannel``, and ``enabled``.
+
+The Databases of Users' Apps
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each :doc:`Database </smarter-resources/smarter-database>` that a user creates is a separate database on the server, and
+``smarter-mysql-backup`` leaves them out. Celery Beat runs the task ``backup_databases`` every night at 3:15am UTC, and a
+worker dumps each one to a file of its own, so that one person's database can be restored without touching anybody else's.
+
+The files go to the platform's private bucket, as ``app-storage/backups/<database>/<timestamp>.sql.gz``, where they are
+kept for 30 days. The task needs that private storage. Without it, it logs the warning "private storage is not ready" and
+backs up nothing.
 
 How the Job is built
 ~~~~~~~~~~~~~~~~~~~~

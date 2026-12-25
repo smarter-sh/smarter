@@ -112,6 +112,8 @@ class TestApiCliV1Brokers(SmarterTestBase):
                     SAMKinds.AUTH_TOKEN.value,
                     SAMKinds.CATALOG.value,
                     SAMKinds.CUSTOM_DOMAIN.value,
+                    SAMKinds.DATABASE.value,
+                    SAMKinds.FILE_STORE.value,
                     SAMKinds.GUARDRAIL.value,
                     SAMKinds.INTERVIEW.value,
                     SAMKinds.LLM_CLIENT.value,

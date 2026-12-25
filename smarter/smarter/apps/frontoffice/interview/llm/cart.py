@@ -204,11 +204,12 @@ class CartToolkit:
         """
         return None
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a call before it runs: nobody, for a change to the person's own cart.
 
         :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
         """
         return ToolWait.NONE

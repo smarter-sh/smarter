@@ -48,6 +48,7 @@ from .families import (
     VECTORSTORES,
 )
 from .families.account import USAGE_TAG, account_paths, usage_paths
+from .families.appbuilder import appbuilder_paths
 from .families.extension import extension_paths
 from .families.guardrail import guardrail_paths
 from .families.history import history_paths
@@ -144,6 +145,7 @@ def openapi_document() -> OpenApiDocument:
             history_paths(),
             journal_paths(),
             orchestrator_paths(),
+            appbuilder_paths(),
             vectorsearch_paths(),
             usage_paths(),
             extension_paths(),

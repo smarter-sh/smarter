@@ -6,7 +6,8 @@ the Provider's api. An answer without tool calls is the final one, and the outpu
 
 An answer with tool calls goes to :meth:`LLMRequestsMixin.run_tool_rounds`: it runs each tool, adds the results to the
 thread, and asks the LLM again, which may call more tools, until it answers in text or reaches
-``smarter_settings.max_tool_rounds``. The last request offers no tools, so that the LLM answers. A tool call that
+``smarter_settings.max_tool_rounds``, or the larger number that one of its toolkits needs. The last request offers no
+tools, so that the LLM answers. A tool call that
 needs the person, whether to allow it or to answer a question, pauses the prompt, and the person's answer resumes it
 in the next prompt (:meth:`LLMRequestsMixin.continue_prompt`). A call that needs an approver pauses it too, and the
 approver's decision resumes it in a worker. Until then, each prompt of the session is answered by
@@ -43,7 +44,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     tool_rounds_since_user,
 )
-from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import json, logging
 from smarter.lib.typing import SmarterDictType, required
@@ -147,7 +147,7 @@ class LLMRequestsMixin(LocalAnswersMixin):
         Answer the LLM's tool calls, and send their results back, until the LLM answers without calling a tool.
 
         The LLM may call more tools, e.g. an image search with the place that a forecast named,
-        until ``smarter_settings.max_tool_rounds`` requests have offered them. The last request
+        until :meth:`most_tool_rounds` requests have offered them. The last request
         doesn't offer them, so that the LLM answers.
 
         A call that waits for the user pauses the prompt: one that they must allow (see
@@ -180,7 +180,7 @@ class LLMRequestsMixin(LocalAnswersMixin):
             self.prep_second_request()
             self.check_request_settings()
             has_tools = bool(self.tools)
-            offer_tools = has_tools and tool_rounds < smarter_settings.max_tool_rounds
+            offer_tools = has_tools and tool_rounds < self.most_tool_rounds()
             if has_tools and not offer_tools:
                 # the LLM still calls tools after the most rounds that offer them, so this request offers none.
                 llm_tool_rounds_exhausted.send(sender=self.run_tool_rounds, prompt=self.prompt, tool_rounds=tool_rounds)

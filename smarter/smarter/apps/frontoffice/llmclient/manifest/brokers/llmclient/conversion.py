@@ -409,7 +409,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
         Each of ``images``, ``speech`` and ``transcription`` names a provider, the LLMClient's own by default, which the
         owner must be able to read, which must speak OpenAI's api, the one whose media endpoints Smarter calls, and
-        which must list the model.
+        which must list the model. ``attachments`` needs no provider of its own.
 
         :returns: The settings as JSON, or None when the LLMClient makes no media.
         :raises SAMLLMClientBrokerError: If a provider can't be used, or doesn't list the model.

@@ -43,6 +43,8 @@ from smarter.apps.backoffice.provider.api.web import urls as provider_web_urls
 from smarter.apps.backoffice.provider.const import namespace as provider_namespace
 from smarter.apps.backoffice.proxy.api.web import urls as proxy_web_urls
 from smarter.apps.backoffice.proxy.const import namespace as proxy_namespace
+from smarter.apps.backoffice.storage.api.web import urls as storage_web_urls
+from smarter.apps.backoffice.storage.const import namespace as storage_namespace
 from smarter.apps.backoffice.vectorsearch.api.web import urls as vectorsearch_web_urls
 from smarter.apps.backoffice.vectorsearch.const import (
     namespace as vectorsearch_namespace,
@@ -61,6 +63,8 @@ from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.apps.core.platform.sam.apps import SamAppUrls, sam_app_urlpatterns
 from smarter.apps.core.secret.api.web import urls as secret_web_urls
 from smarter.apps.core.secret.const import namespace as secret_namespace
+from smarter.apps.frontoffice.appbuilder.api.web import urls as appbuilder_web_urls
+from smarter.apps.frontoffice.appbuilder.const import namespace as appbuilder_namespace
 from smarter.apps.frontoffice.catalog.api.web import urls as catalog_web_urls
 from smarter.apps.frontoffice.catalog.const import namespace as catalog_namespace
 from smarter.apps.frontoffice.interview.api.web import urls as interview_web_urls
@@ -131,6 +135,7 @@ SAM_APP_WEB_API_URLS: list[SamAppUrls] = [
     SamAppUrls("app_provider_enable", "Provider", f"{provider_namespace}/", provider_web_urls, provider_namespace),
     SamAppUrls("app_proxy_enable", "Proxy", f"{proxy_namespace}/", proxy_web_urls, proxy_namespace),
     SamAppUrls("app_secret_enable", "Secret", f"{secret_namespace}/", secret_web_urls, secret_namespace),
+    SamAppUrls("app_storage_enable", "Storage", f"{storage_namespace}/", storage_web_urls, storage_namespace),
     SamAppUrls(
         "app_vectorsearch_enable",
         "VectorSearch",
@@ -154,3 +159,7 @@ Each app's endpoints are mounted only if its ``smarter_settings.enable_<app>`` f
 """
 
 urlpatterns += sam_app_urlpatterns(smarter_settings, SAM_APP_WEB_API_URLS, "web console API")
+
+# App Builder has no SAM kind, so its flag isn't one of the SAM apps'.
+if smarter_settings.app_appbuilder_enable:
+    urlpatterns += [path(f"{appbuilder_namespace}/", include(appbuilder_web_urls, namespace=appbuilder_namespace))]

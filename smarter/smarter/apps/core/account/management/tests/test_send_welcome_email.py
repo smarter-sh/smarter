@@ -99,14 +99,14 @@ class TestSendWelcomeEmail(CommandTestBase):
     def test_language(self):
         """Test that the language reaches the email, for a new and an existing contact."""
         self.run_command("send_welcome_email", username=self.non_admin_user.username, language="es")
-        self.send.assert_called_once_with(language="es", password_emailed=None)
+        self.send.assert_called_once_with(language="es", password_emailed=None, api_key_emailed=False)
         self.send.reset_mock()
         self.run_command("send_welcome_email", username=self.non_admin_user.username, language="pt-br")
         self.send.assert_called_once_with(language="pt-br")
 
     def test_default_language(self):
         self.run_command("send_welcome_email", username=self.non_admin_user.username)
-        self.send.assert_called_once_with(language=None, password_emailed=None)
+        self.send.assert_called_once_with(language=None, password_emailed=None, api_key_emailed=False)
 
     def test_unknown_language_is_refused(self):
         with self.assertRaises(CommandError):

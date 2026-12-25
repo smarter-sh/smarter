@@ -32,7 +32,7 @@ Smarter's settings, which the package doesn't depend on.
 
 The web console's resource lists build on it: each list api caches its pages per user, the React
 lists keep the pages they showed in the browser, and saving or deleting a resource makes its list's
-cached pages stale at once. See :doc:`django/listview`.
+cached pages stale at once. See :doc:`/smarter-resources/account/listview`.
 
 When Redis Is Unavailable
 -------------------------

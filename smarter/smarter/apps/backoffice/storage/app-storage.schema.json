@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "DatabaseLogin": {
+      "additionalProperties": false,
+      "description": "The person's own login to their database, for a client such as MySQL Workbench or DBeaver.\n\nOnly the Database's owner gets it. It is never given to an LLM, and never logged.",
+      "properties": {
+        "database": {
+          "title": "Database",
+          "type": "string"
+        },
+        "hostname": {
+          "title": "Hostname",
+          "type": "string"
+        },
+        "password": {
+          "title": "Password",
+          "type": "string"
+        },
+        "port": {
+          "title": "Port",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hostname",
+        "port",
+        "database",
+        "username",
+        "password"
+      ],
+      "title": "DatabaseLogin",
+      "type": "object"
+    },
+    "DatabaseScriptApproval": {
+      "additionalProperties": false,
+      "description": "The body of an approval: the statements that the person read.",
+      "properties": {
+        "sql": {
+          "title": "Sql",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sql"
+      ],
+      "title": "DatabaseScriptApproval",
+      "type": "object"
+    },
+    "DatabaseScriptRow": {
+      "additionalProperties": false,
+      "description": "One of a Database's numbered SQL scripts, which its owner reads before they approve it.",
+      "properties": {
+        "approvedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approvedat"
+        },
+        "error": {
+          "description": "Why it failed, or empty.",
+          "title": "Error",
+          "type": "string"
+        },
+        "fileName": {
+          "description": "Its file's name in the app's repository.",
+          "title": "Filename",
+          "type": "string"
+        },
+        "finishedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finishedat"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "number": {
+          "title": "Number",
+          "type": "integer"
+        },
+        "sql": {
+          "title": "Sql",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "approved",
+            "running",
+            "done",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "name",
+        "fileName",
+        "sql",
+        "status",
+        "error"
+      ],
+      "title": "DatabaseScriptRow",
+      "type": "object"
+    },
+    "DatabaseScripts": {
+      "additionalProperties": false,
+      "description": "A Database's scripts, in the order in which they run.",
+      "properties": {
+        "scripts": {
+          "items": {
+            "$ref": "#/$defs/DatabaseScriptRow"
+          },
+          "title": "Scripts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scripts"
+      ],
+      "title": "DatabaseScripts",
+      "type": "object"
+    }
+  },
+  "title": "Smarter App Storage"
+}

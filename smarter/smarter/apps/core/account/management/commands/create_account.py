@@ -26,6 +26,8 @@ Command-line Arguments
     account's resources, e.g. its Providers, are always shared.
 --inactive : bool (flag), optional
     Create the account inactive: its Providers then answer no prompts.
+--has_students : bool (flag), optional
+    The account is a course's, whose users are students: ``create_user`` emails each of them an API key.
 --create_only : bool (flag), optional
     Never change an existing account: fail when an account has the company name or the account number. The web
     console's Add New Account page uses it.
@@ -87,6 +89,12 @@ class Command(SmarterCommand):
         )
         parser.add_argument("--inactive", action="store_true", default=False, help="Make the account inactive")
         parser.add_argument(
+            "--has_students",
+            action="store_true",
+            default=False,
+            help="The account is a course's, whose users are students: create_user emails each of them an API key",
+        )
+        parser.add_argument(
             "--create_only",
             action="store_true",
             default=False,
@@ -136,6 +144,22 @@ class Command(SmarterCommand):
             raise CommandError(f"--{option}: no account has the number {account_number}.")
         return account
 
+    def get_flags(self, options: dict) -> dict[str, bool]:
+        """
+        Return the account's yes-or-no fields that the command's options set.
+
+        :param options: The options.
+        :returns: The fields' values, by name.
+        """
+        flags = {}
+        if options.get("inactive"):
+            flags["is_active"] = False
+        if options.get("no_shared_resources"):
+            flags["use_shared_resources"] = False
+        if options.get("has_students"):
+            flags["has_students"] = True
+        return flags
+
     def save_details(self, account: Account, details: AccountDetails, options: dict) -> None:
         """
         Set the options that were given on an account, and save it if there are any.
@@ -145,7 +169,7 @@ class Command(SmarterCommand):
         :param options: The command's options.
         :raises CommandError: If the parent or the share scope isn't possible: see ``Account.validate_hierarchy()``.
         """
-        values: dict[str, object] = dict(details.given())
+        values: dict[str, object] = {**details.given(), **self.get_flags(options)}
         parent = options.get("parent")
         share_scope = options.get("share_scope")
         if parent:
@@ -154,10 +178,6 @@ class Command(SmarterCommand):
             values["share_scope"] = account
         elif share_scope:
             values["share_scope"] = self.get_related_account(share_scope, "share_scope")
-        if options.get("inactive"):
-            values["is_active"] = False
-        if options.get("no_shared_resources"):
-            values["use_shared_resources"] = False
         if not values:
             return
         for name, value in values.items():

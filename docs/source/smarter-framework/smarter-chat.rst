@@ -31,6 +31,17 @@ Both are the same code, the package in the web console's repository,
 which is released to npm with the web console's releases, under the console's version.
 
 
+.. toctree::
+   :maxdepth: 2
+   :caption: Smarter Chat
+
+   smarter-chat/features
+   smarter-chat/embedding
+   smarter-chat/development
+   smarter-chat/web-console-hosting
+   smarter-chat/api-contract
+   smarter-chat/technical-reference
+
 Where to Start
 --------------
 
@@ -58,19 +69,6 @@ Where to Start
        LLMClients, prompts, plugins, providers, MCP clients, CORS or authentication
      - :doc:`The Chat API Contract <smarter-chat/api-contract>`, then
        :doc:`How the Web Console Hosts It <smarter-chat/web-console-hosting>`
-
-
-.. toctree::
-   :maxdepth: 2
-   :caption: Smarter Chat
-
-   smarter-chat/features
-   smarter-chat/embedding
-   smarter-chat/development
-   smarter-chat/web-console-hosting
-   smarter-chat/api-contract
-   smarter-chat/technical-reference
-
 
 See Also
 --------

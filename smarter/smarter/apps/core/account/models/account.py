@@ -84,7 +84,9 @@ verbose_logger = logging.getSmarterLogger(
 )
 
 
-def welcome_email_context(first_name: str, password_emailed: Optional[bool] = None) -> SmarterDictType:
+def welcome_email_context(
+    first_name: str, password_emailed: Optional[bool] = None, api_key_emailed: bool = False
+) -> SmarterDictType:
     """
     Return the context for the welcome email template.
 
@@ -93,6 +95,8 @@ def welcome_email_context(first_name: str, password_emailed: Optional[bool] = No
     :param first_name: The recipient's first name, or an empty string.
     :param password_emailed: Whether the recipient is emailed their password separately, which the email then says.
         Defaults to the ``enable_new_user_password_email`` switch.
+    :param api_key_emailed: Whether the recipient is a student who is emailed an API key separately, which the email
+        then says.
     :returns: The context.
     """
     # pylint: disable=import-outside-toplevel
@@ -106,6 +110,7 @@ def welcome_email_context(first_name: str, password_emailed: Optional[bool] = No
     if password_emailed is None:
         password_emailed = waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL)
     retval["send_password_email"] = password_emailed
+    retval["send_api_key_email"] = api_key_emailed
     return retval
 
 
@@ -231,6 +236,8 @@ class Account(MetaDataModel):
         with itself, the root, so every account may read its resources.
     :param use_shared_resources: bool. Whether this account, and every account under it, may use what accounts
         outside its own subtree share. The Smarter account's resources are always shared.
+    :param has_students: bool. Whether the account is a course's, whose users are students. ``manage.py create_user``
+        emails each of them an API key, and none of them has more than one active key.
 
     **Example usage**::
 
@@ -295,6 +302,10 @@ class Account(MetaDataModel):
     use_shared_resources = models.BooleanField(
         default=True,
         help_text="Whether this account, and every account under it, may use what accounts outside its own subtree share. The Smarter account's resources are always shared.",
+    )
+    has_students = models.BooleanField(
+        default=False,
+        help_text="Whether the account is a course's, whose users are students. create_user emails each of them an API key, and none of them has more than one active key.",
     )
 
     @classmethod

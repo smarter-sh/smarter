@@ -59,4 +59,3 @@ See :doc:`developer-reference/lib/django/hosts` for more details.
   smarter-api/logging
   smarter-api/rate-limiting
   smarter-api/smarter-journal
-  smarter-api/code

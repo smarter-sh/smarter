@@ -1,6 +1,10 @@
 """Test :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.thread`."""
 
+from collections.abc import Mapping
+from datetime import datetime, timezone
+from typing import cast
 from unittest import TestCase
+from unittest.mock import patch
 
 import smarter_types.messages
 from openai.types.chat.chat_completion_message_tool_call import (
@@ -80,6 +84,22 @@ class TestMessageIds(TestCase):
     def test_the_llm_never_sees_it(self):
         message = thread.marked(thread.identified(assistant_message("hello")), True)
         self.assertEqual(thread.without_bookkeeping(message), assistant_message("hello"))
+
+
+class TestSentAt(TestCase):
+    """Test the time that Smarter Chat displays beside a message."""
+
+    def test_a_new_message_keeps_its_time(self):
+        """A message gets the time when a prompt adds it, and keeps it in every later prompt."""
+        with patch.object(thread.timezone, "now", return_value=datetime(2026, 12, 24, 20, 1, tzinfo=timezone.utc)):
+            message = thread.marked(user_message("hi"), True)
+        fields = cast(Mapping[str, object], message)
+        self.assertEqual(fields[OpenAIMessageKeys.SMARTER_SENT_AT_KEY], "2026-12-24T20:01:00+00:00")
+        self.assertEqual(thread.marked(thread.marked(message, False), True), message)
+        self.assertEqual(thread.without_bookkeeping(message), user_message("hi"))
+
+    def test_an_older_message_has_none(self):
+        self.assertNotIn(OpenAIMessageKeys.SMARTER_SENT_AT_KEY, thread.marked(user_message("hi"), False))
 
 
 class TestUsage(TestCase):

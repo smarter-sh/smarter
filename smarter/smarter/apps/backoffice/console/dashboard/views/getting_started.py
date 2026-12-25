@@ -21,7 +21,6 @@ from smarter.apps.core.account.models import (
     User,
     UserProfile,
     get_resolved_user,
-    user_administers_account,
 )
 from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.core.drf.models import SmarterAuthToken
@@ -36,9 +35,6 @@ from .my_resources import get_secrets
 class GettingStartedView(SmarterAuthenticatedWebView):
     """
     The onboarding steps of the user, and whether each is done.
-
-    The API key step is only for users who administer their account, who are the only users that may
-    create API keys: see :func:`~smarter.apps.core.account.models.user_profile.user_administers_account`.
 
     Response shape:
 
@@ -68,17 +64,13 @@ class GettingStartedView(SmarterAuthenticatedWebView):
             # unreachable: SmarterAuthenticatedWebView only lets a signed in user through.
             raise PermissionDenied("The getting-started steps of an anonymous user are not available.")
         user_profile = UserProfile.get_cached_object(user=user)  # type: ignore
-        steps = []
-        if user_administers_account(user, user_profile):
-            steps.append(
-                {
-                    "name": "Create an API key",
-                    "description": "Authenticate the Smarter CLI and the REST API.",
-                    "done": SmarterAuthToken.objects.filter(user=user).exists(),
-                    "url": reverse(AuthTokenReverseNames.namespace, AuthTokenReverseNames.listview),
-                }
-            )
-        steps += [
+        steps = [
+            {
+                "name": "Create an API key",
+                "description": "Authenticate the Smarter CLI and the REST API.",
+                "done": SmarterAuthToken.objects.filter(user=user).exists(),
+                "url": reverse(AuthTokenReverseNames.namespace, AuthTokenReverseNames.listview),
+            },
             {
                 "name": "Store a Secret",
                 "description": "Keep LLM provider and connection credentials encrypted.",

@@ -13,3 +13,6 @@ openai~=2.31                        # the 2.x SDK, imported directly by 14 modul
 anthropic~=2.18.0                   # the 2.x SDK, imported only by lib/harness/anthropic/api.py (ADR-045). 2.18 was the newest release past the 14-day cooldown when it was added: raise it as dependabot proposes
 mcp~=2.2                            # MCPClient was built on the 2.2 SDK, whose types are the separate mcp_types package. 3.x will need a port of apps/backoffice/mcpclient/connection.py
 nltk~=3.0                           # major-version cap only, from the March 2026 pin loosening (9b6b81f13)
+
+# python-pptx's dependency, held within the 14-day cooldown: 3.3.6 was uploaded on 2026-12-13, 3.3.7 on 2026-12-19. Remove this from 2027-01-02.
+xlsxwriter<3.3.6

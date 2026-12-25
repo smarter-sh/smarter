@@ -523,7 +523,7 @@ ways:
 
 A request without a valid, active key or signed header is answered ``401 Unauthorized``, and one
 whose user is not one of the platform's staff ``403 Forbidden``, before the endpoint reads it. See
-:mod:`smarter.apps.backoffice.mcpserver.protocol.auth`. Only staff users can have api keys, but a user may stop
+:mod:`smarter.apps.backoffice.mcpserver.protocol.auth`. Any user can have api keys, and a user may stop
 being staff after their key was created.
 
 The endpoint can also be limited to the networks that the platform's staff work from, such as an

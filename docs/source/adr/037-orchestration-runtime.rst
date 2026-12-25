@@ -79,7 +79,7 @@ Smarter runs Orchestrators, one step at a time, by calling each harness LLMClien
      either ``{"next": "<name>", "message": "<question>"}``, to ask a harness, or ``{"done": true, "result":
      "<answer>"}``. Each answer, or failure, goes back to it, and an answer that is neither is sent back too,
      until it finishes or ``maxIterations`` stops the run. The planner keeps one session, so it remembers the
-     conversation;
+     conversation. Decision 10 gives it a plan;
    - and, after any of them, a ``summarizer`` harness, if there is one, given every output.
 
    The router and the planner coordinate: they never answer the objective themselves, and only take part in the
@@ -99,8 +99,30 @@ Smarter runs Orchestrators, one step at a time, by calling each harness LLMClien
    Only the user who started a run, or a superuser, may read it, since its result holds what that user may read
    in other accounts. A step's own record is its ``Prompt`` session: its messages, tool calls and charges.
 
+10. **A supervisor works from a plan.** This amendment, which :doc:`ADR-052 <052-app-builder>` asked for, applies to every
+    ``supervisor`` run:
+
+    - **The plan.** Besides one harness to ask next, the planner may answer with a list of steps: a key, a title, the
+      harness, the message, and the steps that it builds on. The run keeps the plan with each step's status and answer, in
+      ``OrchestrationRun.plan``. A new plan replaces the steps that haven't started.
+    - **Steps are tasks.** Each step is a Celery task of its own. Those that wait for no other run together, three at once at
+      most, and the last to end queues the planner's next turn. No worker waits for another. The run's row is locked for
+      every change of its plan or status.
+    - **A question.** The planner of a run that a conversation started, recorded in ``OrchestrationRun.prompt``, may ask the
+      person who started it. The run is ``waiting``, with its ``question``, and holds no worker until the answer continues it.
+      A run that the api started has nobody to ask, and its planner isn't offered this.
+    - **Cancelling.** A cancelled run starts no other step, and drops the answer of one that is under way.
+    - **The payer.** The steps of a run that a conversation started are charged to the person who started it, as the
+      conversation's own prompts in the web console are. This is an exception to decision 3, which still holds for every
+      other run.
+    - **Lost runs.** A ``running`` run that no worker has touched for longer than a task may take is marked ``failed``.
+
 Alternatives Considered
 -----------------------
+- **One task that carries out a whole supervised run,** starting its steps in threads. It would hold a worker for as long
+  as the slowest step takes, or a person thinks, and lose the whole run with its pod.
+- **A table of planned steps** beside ``OrchestrationStep``. A plan is written and read as a whole, by one run, so a JSON
+  field that a Pydantic model validates is enough. ``OrchestrationStep`` still records each prompt.
 - **A synchronous prompt endpoint**, which answers when the run ends. Simple for a client, but a run with several
   tool-using steps outlasts the request timeouts of the load balancer and the web server.
 - **A framework** such as LangGraph or CrewAI. Each brings its own model of agents, tools, memory and state,
@@ -121,6 +143,8 @@ Consequences
   - An Orchestrator does something. Each step is an ordinary, governed prompt, so nothing about tools, budgets,
     guardrails or the journal needs a second implementation.
   - Organizations can combine assistants across their accounts without loosening any account's sharing.
+  - Independent steps of a supervised run take as long as the slowest of them, and a run that waits for a person costs
+    nothing.
   - A run's trace, step by step, links to each step's ``Prompt``, and so to its messages, tokens and charges.
 
 - **Negative:**
@@ -137,3 +161,4 @@ Related ADRs
 - :doc:`ADR-031: Pydantic over JSON <031-pydantic-over-json>`
 - :doc:`ADR-033: Don't Repeat Yourself <033-dry>`
 - :doc:`ADR-036: Account Hierarchy and Resource Sharing <036-account-hierarchy>`
+- :doc:`ADR-052: App Builder <052-app-builder>`, whose team is a ``supervisor`` run

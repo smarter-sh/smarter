@@ -30,6 +30,12 @@ The message box has an attach button, which sends the text of a ``.py``, ``.txt`
 ``.yaml``, ``.yml`` or ``.csv`` file as a message. An LLMClient turns it off with ``appFileAttachment: false``
 in its manifest.
 
+When the LLMClient takes files (``media.attachments`` in its manifest), the attach button takes pictures, documents,
+spreadsheets, recordings and code too, and so do pasting a file into the message box and dropping one on the chat. Each
+file shows in the message box, a picture as a thumbnail, with a button that removes it. The message can be sent once every file has
+been read, and the conversation shows the files with the message, each as a link that opens it. See
+:ref:`Images, Speech and the Microphone <llmclient-media>`.
+
 When the LLMClient listens (``media.transcription`` in its manifest), a microphone sits beside the message box.
 The person presses it, speaks for up to two minutes, and presses it again, and the chat writes down what they said in
 the box, where they correct it before they send it. The browser asks for the microphone the first time. See
