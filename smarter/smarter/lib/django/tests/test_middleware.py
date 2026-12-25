@@ -40,10 +40,11 @@ class TestSmarterBlockSensitiveFilesMiddleware(SmarterTestBase):
         self.assertEqual(response.status_code, HTTPStatus.OK)
 
     def test_sensitive_file(self):
-        # a different public ip for each file, so that the client is never throttled.
+        # a public ip in a different network for each file, so that no client or network is throttled.
         for i, sensitive_file in enumerate(sorted(EXACT_MATCHES)):
-            ip = f"8.9.{i // 250}.{i % 250 + 1}"
+            ip = f"8.{10 + i // 250}.{i % 250}.1"
             self.addCleanup(cache.delete, self.middleware.get_throttle_key(ip))
+            self.addCleanup(cache.delete, self.middleware.get_network_throttle_key(ip))
             request = self.factory.get("/" + sensitive_file, REMOTE_ADDR=ip)
             response = http_response(self.middleware(request))
             self.assertEqual(

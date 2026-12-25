@@ -73,6 +73,7 @@ class TestSmarterSecurityMiddleware(TestAccountMixin):
         probe_throttle = self.middleware.probe_throttle
         keys = [
             probe_throttle.get_throttle_key(ip),
+            probe_throttle.get_network_throttle_key(ip),
             probe_throttle.get_strikes_key(ip),
             probe_throttle.get_hold_key(ip),
             self.middleware.rejected_host_throttle.get_rejected_host_key(ip),
