@@ -3,10 +3,11 @@ The record of a compaction: what the requests send in place of a long conversati
 
 A compaction never changes the conversation's history. It appends a note, which says in words what Smarter did, and
 which carries a :class:`CompactionRecord` in its ``smarter_compaction`` field. Each request reads the newest record
-and sends the conversation as it says (:mod:`.view`): the system prompt, the summary of the older turns, then the
-messages that the record keeps, with the results of old tool calls cleared or shortened. Each record is complete on
-its own: a later compaction's summary builds on the earlier one, and its lists of tool results include the earlier
-ones, so only the newest record counts.
+and sends the conversation as it says
+(:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.view`): the system prompt,
+the summary of the older turns, then the messages that the record keeps, with the results of old tool calls cleared or
+shortened. Each record is complete on its own: a later compaction's summary builds on the earlier one, and its lists of
+tool results include the earlier ones, so only the newest record counts.
 
 The record says where the messages that it keeps begin by counting back from its own note, rather than by their
 place in the thread, so that a request that adds a message of its own before the thread, e.g. a system prompt, reads

@@ -21,6 +21,10 @@ with the environment's private exports bucket, ``smarter_settings.aws_s3_exports
 """
 
 from abc import abstractmethod
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from smarter.lib import logging
@@ -34,6 +38,17 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 MAX_PRESIGNED_URL_SECONDS = 7 * 24 * 60 * 60
 """The longest that a presigned url may last: seven days, the most that AWS S3 allows."""
+
+
+@dataclass(frozen=True)
+class StorageObject:
+    """One of the private bucket's objects, as :meth:`StorageService.list_objects` lists it."""
+
+    key: str
+    size: int
+    """Its size, in bytes."""
+    last_modified: datetime = field(default=datetime(1970, 1, 1, tzinfo=timezone.utc), compare=False)
+    """When it was last written."""
 
 
 class StorageService(InfrastructureService):
@@ -76,6 +91,18 @@ class StorageService(InfrastructureService):
         Deleting an object that does not exist is not an error.
         """
 
+    @abstractmethod
+    def _put_file(self, key: str, path: Path, content_type: str) -> None:
+        """Save a file as an object, without reading it into memory whole."""
+
+    @abstractmethod
+    def _list_objects(self, prefix: str) -> Iterator[StorageObject]:
+        """Return the objects whose key begins with ``prefix``."""
+
+    @abstractmethod
+    def _copy_object(self, key: str, new_key: str) -> None:
+        """Copy an object to another key of the same bucket."""
+
     # --------------------------------------------------------------------------
     # operations
     # --------------------------------------------------------------------------
@@ -98,6 +125,49 @@ class StorageService(InfrastructureService):
             len(content),
             self.bucket,
         )
+
+    def put_file(self, key: str, path: Path, content_type: str = "application/octet-stream") -> None:
+        """
+        Save a file as a private object, however large it is.
+
+        :param key: The object's key.
+        :param path: The file.
+        :param content_type: The object's MIME type.
+        :raises InfrastructureNotReadyError: If the service is not ready.
+        :raises StorageServiceError: If the object cannot be saved.
+        """
+        self.require_ready()
+        with self.operation("put_file"):
+            self._put_file(key, path, content_type)
+        logger.info("saved %s (%s bytes) to %s", key, path.stat().st_size, self.bucket)
+
+    def list_objects(self, prefix: str) -> list[StorageObject]:
+        """
+        Return the private objects whose key begins with a prefix, e.g. those of a folder.
+
+        :param prefix: The prefix, which ends with ``/`` for a folder.
+        :returns: The objects, by key.
+        :raises InfrastructureNotReadyError: If the service is not ready.
+        :raises StorageServiceError: If they cannot be listed.
+        """
+        self.require_ready()
+        with self.operation("list_objects"):
+            objects = list(self._list_objects(prefix))
+        return objects
+
+    def copy_object(self, key: str, new_key: str) -> None:
+        """
+        Copy a private object to another key.
+
+        :param key: The object's key.
+        :param new_key: The copy's key.
+        :raises InfrastructureNotReadyError: If the service is not ready.
+        :raises StorageServiceError: If it cannot be copied.
+        """
+        self.require_ready()
+        with self.operation("copy_object"):
+            self._copy_object(key, new_key)
+        logger.info("copied %s to %s in %s", key, new_key, self.bucket)
 
     def presigned_url(self, key: str, expires_in: int, filename: Optional[str] = None) -> str:
         """
@@ -154,4 +224,4 @@ class StorageService(InfrastructureService):
         logger.info("deleted %s from %s", key, self.bucket)
 
 
-__all__ = ["MAX_PRESIGNED_URL_SECONDS", "StorageService"]
+__all__ = ["MAX_PRESIGNED_URL_SECONDS", "StorageObject", "StorageService"]

@@ -64,6 +64,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.const i
     MAX_MATCH_LENGTH,
 )
 from smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.enum import (
+    FileLibraryAccess,
     FileLibrarySelection,
 )
 from smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.model import (
@@ -71,6 +72,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.model i
 )
 from smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.spec import (
     FileLibraryData,
+    FileLibraryFileStoreSource,
     FileLibraryFilters,
     FileLibraryGoogleDriveSource,
     FileLibraryOAuthApp,
@@ -91,24 +93,32 @@ from smarter.apps.backoffice.llmtool.plugin.request import (
 )
 from smarter.apps.backoffice.llmtool.serializers import PluginFileLibrarySerializer
 from smarter.apps.backoffice.llmtool.signals import plugin_called, plugin_responded
+from smarter.apps.backoffice.storage import files as stored_files
+from smarter.apps.backoffice.storage.exceptions import AppStorageRefusedError
+from smarter.apps.backoffice.storage.models import FileStore
+from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.infrastructure.exceptions import (
     InfrastructureNotReadyError,
     RemoteStorageServiceError,
+    StorageServiceError,
 )
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.apps.core.infrastructure.services.remote_storage import (
     RemoteCdn,
     RemoteFile,
 )
+from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.secret.utils import usable_secret_value
 from smarter.common.api import SmarterApiVersions
 from smarter.common.conf import smarter_settings
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.shortcuts import reverse
+from smarter.lib.manifest.broker.error_classes import SAMBrokerNotFoundError
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.typing import SmarterDictType
 
+from . import app_files
 from .drives import (
     SmarterCloudDriveError,
     StreamedFile,
@@ -136,6 +146,15 @@ view, so this module can't import it back.
 """
 LINK_SALT = "smarter.apps.backoffice.llmtool.plugin.file.file_library.link"
 """The salt of a link's signature, so that no other signed value of Smarter is a valid link, and no link is anything else."""
+
+LISTING_ERRORS = (
+    RemoteStorageServiceError,
+    StorageServiceError,
+    InfrastructureNotReadyError,
+    AppStorageRefusedError,
+    SmarterCloudDriveError,
+)
+"""The errors of a storage whose files can't be listed, which return no files."""
 
 _random = secrets.SystemRandom()
 
@@ -373,6 +392,26 @@ def source_fields(source: FileLibrarySource) -> SmarterDictType:
     return {}
 
 
+def file_store_fields(file_store: FileLibraryFileStoreSource, user_profile: Optional[UserProfile]) -> SmarterDictType:
+    """
+    Return the model's fields of a FileStore source.
+
+    :param file_store: The manifest's ``source.fileStore``.
+    :param user_profile: The plugin's owner, whose FileStore it is.
+    :returns: The FileStore, and what the plugin does with its files.
+    :raises SAMBrokerNotFoundError: If the owner has no such FileStore.
+    """
+    found = FileStore.objects.filter(user_profile=user_profile, name=file_store.name).first()
+    if found is None:
+        # the manifest's mistake, not a bug: the cli answers it with 404.
+        raise SAMBrokerNotFoundError(
+            message=f"source.fileStore: you have no FileStore {file_store.name}. Apply its manifest first.",
+            thing=MANIFEST_KIND,
+            command=SmarterJournalCliCommands.APPLY,
+        )
+    return {"file_store": found, "access": file_store.access}
+
+
 class FileLibraryPlugin(PluginBase):
     """
     Implements a plugin that shows files from an operator's own storage, through links to Smarter.
@@ -519,13 +558,18 @@ class FileLibraryPlugin(PluginBase):
             "oauth_client_id": "",
             "oauth_client_secret_secret_name": "",
             "service_account_key_secret_name": "",
+            "file_store": None,
+            "access": FileLibraryAccess.READ.value,
             "selection": data.selection,
             "extensions": list(filters.extensions or []),
             "content_types": list(filters.contentTypes or []),
             "limit": data.limit,
             "cache_ttl": data.cacheTtl,
         }
-        retval.update(source_fields(data.source))
+        if data.source.fileStore is not None:
+            retval.update(file_store_fields(data.source.fileStore, self.user_profile))
+        else:
+            retval.update(source_fields(data.source))
         return retval
 
     @property
@@ -534,6 +578,8 @@ class FileLibraryPlugin(PluginBase):
         plugin_data = self.plugin_data
         if not plugin_data:
             return ""
+        if app_files.changes_files(plugin_data):
+            return app_files.description(plugin_data)
         sentences = [plugin_data.description.strip()] if plugin_data.description else []
         sentences.append(
             "Returns a JSON list of files, each with its name, folder, type and url. Optionally, set match to words "
@@ -575,6 +621,8 @@ class FileLibraryPlugin(PluginBase):
         if not self.ready or not self.plugin_data:
             return None
         plugin_data = self.plugin_data
+        if app_files.changes_files(plugin_data):
+            return self.function_tool(app_files.parameters(plugin_data))
         properties: SmarterDictType = {
             "match": {
                 "type": "string",
@@ -588,12 +636,21 @@ class FileLibraryPlugin(PluginBase):
                 "description": f"Optional. The most files to return. Defaults to {plugin_data.limit}.",
             },
         }
+        return self.function_tool({"type": "object", "properties": properties, "required": []})
+
+    def function_tool(self, parameters: SmarterDictType) -> SmarterDictType:
+        """
+        Return the plugin's function, with the parameters that it takes.
+
+        :param parameters: The parameters, as a JSON Schema.
+        :returns: The tool definition, in the OpenAI api's format.
+        """
         return {
             "type": "function",
             "function": {
                 "name": self.function_calling_identifier,
                 "description": self.tool_description,
-                "parameters": {"type": "object", "properties": properties, "required": []},
+                "parameters": parameters,
             },
         }
 
@@ -686,7 +743,9 @@ class FileLibraryPlugin(PluginBase):
         # whether the files were listed from the storage, rather than from the cache.
         executed: list[bool] = []
         try:
-            if plugin_data.uses_drive:
+            if plugin_data.uses_file_store:
+                retval = self.file_store_files(executed, plugin_request)
+            elif plugin_data.uses_drive:
                 retval = self.drive_files(executed, plugin_request)
             else:
                 retval = self.bucket_files(executed, plugin_request)
@@ -721,7 +780,7 @@ class FileLibraryPlugin(PluginBase):
         executed.append(True)
         try:
             listed = list_files()
-        except (RemoteStorageServiceError, InfrastructureNotReadyError, SmarterCloudDriveError) as e:
+        except LISTING_ERRORS as e:
             base_logger.warning(
                 "plugin %s could not list %s, and returns no files: %s %s",
                 self.name,
@@ -759,6 +818,24 @@ class FileLibraryPlugin(PluginBase):
 
         retval = list_bucket(bucket.name, bucket.region, plugin_data.prefix, bucket.role_arn, bucket.external_id)
         return retval
+
+    def file_store_files(self, executed: list[bool], plugin_request: Optional[PluginRequest]) -> list[RemoteFile]:
+        """
+        List the files of the plugin's FileStore.
+
+        They are never cached, so a file shows as soon as it is saved.
+
+        :param executed: See :meth:`listed`.
+        :param plugin_request: The tool call's request lifecycle signals, if any.
+        :returns: The files.
+        :raises SmarterFileLibraryListingError: If the files can't be listed, e.g. the FileStore was deleted.
+        """
+        plugin_data: PluginDataFileLibrary = self.plugin_data  # type: ignore[assignment]
+
+        def list_files() -> list[RemoteFile]:
+            return stored_files.list_files(app_files.file_store_of(plugin_data))
+
+        return self.listed(plugin_data.source, "its FileStore", list_files, executed, plugin_request)
 
     def drive_files(self, executed: list[bool], plugin_request: Optional[PluginRequest]) -> list[RemoteFile]:
         """
@@ -998,6 +1075,9 @@ class FileLibraryPlugin(PluginBase):
         :raises RemoteStorageServiceError: If the url can't be made.
         """
         plugin_data: PluginDataFileLibrary = self.plugin_data  # type: ignore[assignment]
+        if plugin_data.uses_file_store:
+            file_store = app_files.file_store_of(plugin_data)
+            return stored_files.download_url(file_store, key, expires_in=DOWNLOAD_SECONDS)
         if plugin_data.uses_drive:
             drive = cloud_drive(plugin_data)
             drive_url = drive.download_url(self.required_file_id(file_id))
@@ -1097,7 +1177,11 @@ class FileLibraryPlugin(PluginBase):
                 match = ""
 
             plugin_called.send(sender=self.tool_call_fetch_plugin_response, plugin=self, inquiry_type="files")
-            retval = self.find(match=match, count=function_args.get("count"), plugin_request=plugin_request)
+            retval: Union[SmarterDictType, list]
+            if app_files.changes_files(self.plugin_data):
+                retval = app_files.change(self.plugin_data, function_args)
+            else:
+                retval = self.find(match=match, count=function_args.get("count"), plugin_request=plugin_request)
             plugin_responded.send(
                 sender=self.tool_call_fetch_plugin_response, plugin=self, inquiry_type="files", response=retval
             )

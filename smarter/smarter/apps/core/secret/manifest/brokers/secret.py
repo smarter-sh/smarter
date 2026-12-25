@@ -841,7 +841,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
         :param instance: The Secret.
         :type instance: Secret
-        :return: The LLMClients, ApiConnections, SqlConnections, Providers, Proxies, LLMHosts, MCPClients,
+        :return: The LLMClients, ApiConnections, SqlConnections, Databases, Providers, Proxies, LLMHosts, MCPClients,
             WebsearchPlugins, Vectorstores and Vectorsearches that refer to the Secret.
         :rtype: SAMDependents
         """
@@ -860,6 +860,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         from smarter.apps.backoffice.mcpclient.models import MCPClient
         from smarter.apps.backoffice.provider.models import Provider
         from smarter.apps.backoffice.proxy.models import Proxy
+        from smarter.apps.backoffice.storage.models import Database
         from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
         from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -878,6 +879,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
                 SAMKinds.SQL_CONNECTION.value,
                 SqlConnection.objects.filter(Q(password=instance) | Q(proxy_password=instance)),
             ),
+            (SAMKinds.DATABASE.value, Database.objects.filter(owner_password=instance)),
             (SAMKinds.PROVIDER.value, Provider.objects.filter(api_key=instance)),
             (SAMKinds.PROXY.value, Proxy.objects.filter(api_key_secret=instance)),
             (SAMKinds.LLM_HOST.value, LLMHost.objects.filter(api_key_secret=instance)),

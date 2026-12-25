@@ -44,7 +44,6 @@ Technical Reference
    account/receivers
    account/reports
    account/resources
-   account/sam
    account/serializers
    account/signals
    account/tasks

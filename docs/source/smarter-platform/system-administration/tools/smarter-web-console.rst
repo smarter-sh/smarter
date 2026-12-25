@@ -313,7 +313,7 @@ class from a CSV file or a spreadsheet's cells: see :ref:`The Add New User page 
 Reports
 ~~~~~~~
 
-The Reports page, the last item of the Workbench section of the sidebar, puts every usage report in one place:
+The Reports page, in the Governance section of the sidebar, puts every usage report in one place:
 those of LLMClients, API keys, Custom Domains, LLM tools, Extensions, MCP Clients, Providers, Proxies and the
 Smarter cli. Each report is a card with the question that it answers, in sections such as Costs, People and Health,
 and a search finds one by what you want to know. A kind of resource shows its summary, with every resource of the kind
@@ -326,7 +326,7 @@ and lifetime usage, and leading to their detail: their usage by month and the re
 Terminal
 ~~~~~~~~
 
-The Terminal page, in the Workbench section of the sidebar, opens a bash shell inside the
+The Terminal page, under the Dashboard in the sidebar, opens a bash shell inside the
 platform's own server container, in an xterm.js terminal window, so that an instructor can show
 a class the running platform from the inside: its files, its processes, its environment, and
 commands such as ``python manage.py shell`` and ``curl``. It is a real terminal, on a pseudo

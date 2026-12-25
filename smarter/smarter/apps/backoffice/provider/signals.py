@@ -95,7 +95,8 @@ Arguments:
     model (str): The model that rejected the request.
     parameter (str): What it rejected: ``temperature``, ``reasoning_effort`` or ``tools``.
     retry (str): How the request is sent again: :data:`RETRY_DEFAULT_TEMPERATURE`, :data:`RETRY_SUPPORTED_EFFORT`,
-        :data:`RETRY_NO_REASONING`, :data:`RETRY_WITHOUT_TOOLS` or :data:`RETRY_WITHOUT_QUESTIONS`.
+        :data:`RETRY_NO_REASONING`, :data:`RETRY_WITHOUT_TOOLS`, :data:`RETRY_WITHOUT_QUESTIONS` or
+        :data:`RETRY_WITHOUT_IMAGES`.
 
 Example::
 
@@ -119,6 +120,9 @@ RETRY_WITHOUT_TOOLS = "without_tools"
 
 RETRY_WITHOUT_QUESTIONS = "without_questions"
 """The ``retry`` of :data:`llm_request_retried`: sent again without the tools with which the LLM asks questions."""
+
+RETRY_WITHOUT_IMAGES = "without_images"
+"""The ``retry`` of :data:`llm_request_retried`: sent again without its images, which the model can't read."""
 
 llm_context_compacted = Signal()
 """

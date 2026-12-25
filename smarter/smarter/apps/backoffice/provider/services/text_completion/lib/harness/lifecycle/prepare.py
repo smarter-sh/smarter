@@ -28,7 +28,6 @@ from smarter.apps.backoffice.provider.services.text_completion.utils import (
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import required
 
 from .begin import BeginPromptMixin
@@ -91,6 +90,7 @@ class PreparePromptMixin(BeginPromptMixin):
         data = required(self.data, "data")
         answer = self.requested_answer()
         self.input_text = self.get_input_text_prompt(data=data)
+        self.attachments = self.requested_attachments()
         self.request_meta_data = self.request_meta_data_factory()
 
         # initialize the message history from the persisted
@@ -110,7 +110,7 @@ class PreparePromptMixin(BeginPromptMixin):
         if self.messages:
             # a new message answers the tool calls that wait for the user: they are declined.
             self.decline_pending_tool_calls()
-            self.append_message(user_message(self.input_text))
+            self.append_message(self.person_message(self.input_text, self.messages or []))
         else:
             # new thread with no history, so we initialize it with the
             # llmclient's system role and introduction, and the client's

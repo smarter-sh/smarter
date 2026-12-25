@@ -30,9 +30,9 @@ NOT_IN_TABLE: dict[str, list[str]] = {
     # an LLMClient's pages are its deployed host and the workbench, not a console app.
     "console": ["app_llmclient_enable"],
     # a Custom Domain is managed with the cli api and the console, with no REST api of its own.
-    # an Interview and a Catalog are managed with the cli api and their console lists, with no REST api of their own
-    # yet.
-    "api_v1": ["app_catalog_enable", "app_customdomain_enable", "app_interview_enable"],
+    # an Interview, a Catalog, a Database and a FileStore are managed with the cli api and their console lists, with no
+    # REST api of their own yet.
+    "api_v1": ["app_catalog_enable", "app_customdomain_enable", "app_interview_enable", "app_storage_enable"],
     "api_web": ["app_llmclient_enable"],
 }
 """The SAM apps that have no urls in a table, by table."""

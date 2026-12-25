@@ -2,7 +2,7 @@
 
 import os
 import re
-from typing import ClassVar, List, Optional
+from typing import ClassVar, List, Literal, Optional
 
 from pydantic import Field, field_validator, model_validator
 
@@ -26,6 +26,10 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])
 
 
+WRITE_STATEMENTS = ("INSERT", "UPDATE", "DELETE", "REPLACE")
+"""The statements that change rows, which a plugin runs only with ``access: write``."""
+
+
 class SqlData(SmarterBasePydanticModel):
     """Smarter API - generic API Connection class."""
 
@@ -35,6 +39,13 @@ class SqlData(SmarterBasePydanticModel):
             "The SQL query that this plugin will execute when invoked by the user prompt. {name} stands for the value "
             "of a parameter, and {smarter_user_id} for the id of the chat's signed-in user, which Smarter supplies. A "
             "plugin that uses it is offered to the LLM only in authenticated sessions."
+        ),
+    )
+    access: Literal["read", "write"] = Field(
+        default="read",
+        description=(
+            "Whether the query reads rows (read) or changes them (write). A write is one INSERT, UPDATE, DELETE or "
+            "REPLACE statement. The LLM is told how many rows it changed, or why it failed."
         ),
     )
     parameters: Optional[List[Parameter]] = Field(
@@ -67,6 +78,24 @@ class SqlData(SmarterBasePydanticModel):
                     f"sqlQuery: write {USER_ID_PLACEHOLDER} without quotes around it. Smarter adds them."
                 )
         return v
+
+    @model_validator(mode="after")
+    def validate_access(self):
+        """
+        Check that the query does what ``access`` says, so that nobody deploys a plugin that changes data unknowingly.
+
+        :returns: The model.
+        :raises SAMValidationError: If a write is declared a read, or the other way around.
+        """
+        # \s*(\w+) means "any spaces, then a word". group(1) is the word: the query's first.
+        match = re.match(r"\s*(\w+)", self.sqlQuery)
+        statement = match.group(1).upper() if match else ""
+        changes_rows = statement in WRITE_STATEMENTS
+        if changes_rows and self.access == "read":
+            raise SAMValidationError(f"sqlQuery: {statement} changes the database, so say so with access: write.")
+        if self.access == "write" and not changes_rows:
+            raise SAMValidationError(f"sqlQuery: with access: write, it must begin with {', '.join(WRITE_STATEMENTS)}.")
+        return self
 
 
 class SAMSqlPluginSpec(SAMPluginCommonSpec):

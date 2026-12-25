@@ -185,6 +185,8 @@ students see only the resources that it teaches. Every flag defaults to true.
      - Proxy
    * - ``SMARTER_APP_SECRET_ENABLE``
      - Secret
+   * - ``SMARTER_APP_STORAGE_ENABLE``
+     - Database, FileStore
    * - ``SMARTER_APP_VECTORSEARCH_ENABLE``
      - Vectorsearch
    * - ``SMARTER_APP_VECTORSTORE_ENABLE``
@@ -201,6 +203,9 @@ A resource type that is off is off everywhere:
 - with ``SMARTER_APP_LLMCLIENT_ENABLE=false``, deployed LLMClients answer 404.
 
 Accounts, users, budgets, API keys and prompts have no flag: the platform doesn't work without them.
+
+:doc:`App Builder </smarter-framework/smarter-app-builder>` isn't a resource type, but it has a flag as well,
+``SMARTER_APP_APPBUILDER_ENABLE``, beside the settings that choose its LLM.
 
 Resources that refer to each other need their types on together: an LLMClient's plugins need
 ``SMARTER_APP_LLMTOOL_ENABLE``, a Proxy's provider ``SMARTER_APP_PROVIDER_ENABLE``. ``manage.py check`` warns
@@ -394,6 +399,22 @@ administrator's from ``mysql-root``, which only the init Job, the backup Job and
 The password is a ``SecretStr``: ``smarter_settings`` masks it in every dump, log and error, and the tool workers
 don't receive it at all.
 
+The apps that people build may have databases and files of their own
+(:doc:`ADR-054 </adr/054-app-storage>`). Their databases are on the same server, unless you name another one, whose
+administrator must have the same username and password. The limits are in megabytes, for each app: the default, and the
+most that a manifest may ask for.
+
+.. code-block:: ini
+
+   SMARTER_APP_STORAGE_DATABASE_HOST: app-databases.example.com
+   SMARTER_APP_STORAGE_DATABASE_PORT: "3306"
+   SMARTER_APP_STORAGE_DATABASE_DEFAULT_MB: "1024"
+   SMARTER_APP_STORAGE_DATABASE_MAX_MB: "10240"
+   SMARTER_APP_STORAGE_FILES_DEFAULT_MB: "5120"
+   SMARTER_APP_STORAGE_FILES_MAX_MB: "51200"
+
+After changing the server, run ``manage.py initialize_app_storage``, as ``initialize_platform`` does on every deployment.
+
 12.   Email/Notification Configuration
 ---------------------------------------
 
@@ -439,8 +460,8 @@ server's file system.
 Static files, the web console's scripts, styles and images, are served by the server itself, with
 WhiteNoise, which needs no CDN and works on any installation. On AWS, set
 ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN=true`` to serve them from the CDN instead: each deployment's
-``initialize_platform`` uploads them to the bucket, under ``static/``, and the console's pages load
-them from ``cdn.<platform>/static/`` once that deployment's upload is done. The pages, the api and the
+``initialize_platform`` uploads the new and changed ones to the bucket, under ``static/``, and the console's
+pages load them from ``cdn.<platform>/static/`` once that deployment's upload is done. The pages, the api and the
 session stay on the platform's own host. The deployment's AWS user needs ``s3:PutObject``,
 ``s3:PutObjectAcl``, ``s3:GetObject`` and ``s3:ListBucket`` on the bucket. See
 :doc:`/smarter-framework/developer-reference/lib/django/static-storage`.

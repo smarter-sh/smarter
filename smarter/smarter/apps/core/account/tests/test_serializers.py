@@ -33,17 +33,18 @@ logger = logging.getSmarterLogger(__name__)
 SERIALIZER_MODULES = [
     "smarter.apps.backoffice.connection.serializers",
     "smarter.apps.backoffice.guardrail.serializers",
-    "smarter.apps.frontoffice.llmclient.serializers",
     "smarter.apps.backoffice.llmhost.serializers",
+    "smarter.apps.backoffice.llmtool.serializers",
     "smarter.apps.backoffice.mcpclient.serializers",
     "smarter.apps.backoffice.orchestrator.serializers",
-    "smarter.apps.backoffice.llmtool.serializers",
     "smarter.apps.backoffice.provider.serializers",
     "smarter.apps.backoffice.proxy.serializers",
-    "smarter.apps.core.secret.serializers",
+    "smarter.apps.backoffice.storage.serializers",
     "smarter.apps.backoffice.vectorsearch.serializers",
     "smarter.apps.backoffice.vectorstore.serializers",
     "smarter.apps.core.drf.serializers.authtoken",
+    "smarter.apps.core.secret.serializers",
+    "smarter.apps.frontoffice.llmclient.serializers",
 ]
 
 
@@ -164,6 +165,9 @@ class TestCanDelete(TestAccountMixin):
             pending.extend(subclass.__subclasses__())
         self.assertGreater(len(subclasses), 10)
         for subclass in subclasses:
+            # a serializer that others inherit from has their abstract model, and serializes no rows itself.
+            if subclass.Meta.model._meta.abstract:
+                continue
             with self.subTest(serializer=subclass.__name__):
                 self.assertIn("can_delete", subclass().fields)
 

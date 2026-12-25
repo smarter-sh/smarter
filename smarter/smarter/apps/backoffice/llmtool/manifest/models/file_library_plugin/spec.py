@@ -8,6 +8,9 @@ the LLM a link to Smarter for each one, which records the open, then redirects t
 
 The source is one of these, exactly one per plugin:
 
+- ``fileStore``, a FileStore of the plugin's owner: an app's own files (ADR-054). It is the one source that a plugin may
+  also change: ``access`` says whether the plugin reads, writes or deletes.
+
 - ``s3``, an S3 bucket in the operator's account, which Smarter reads by assuming an IAM role there. The role's trust
   policy names the external id that Smarter generates for the plugin, which ``describe`` shows in the status. A
   CloudFront distribution in front of the bucket, if any, serves the files instead, with urls that the operator's
@@ -37,6 +40,9 @@ A cloud drive's folder includes its subfolders. Dropbox, OneDrive and Google Dri
             keyPairId: K2JCJMDEHXQW5F      # the id of its public key
             privateKey: cloudfront_key     # the name of the Smarter Secret that holds the private key
       # or, instead of s3, one of:
+      #   fileStore:
+      #     name: clinic_documents         # the FileStore's name
+      #     access: write                  # read (the default), write or delete
       #   platform:
       #     prefix: stackademy/syllabi/    # a folder under stackademy/ of the platform's own bucket
       #   dropbox:
@@ -81,7 +87,7 @@ from .const import (
     MAX_PREFIX_LENGTH,
     PLATFORM_FILES_PREFIX,
 )
-from .enum import FileLibrarySelection, FileLibrarySourceType
+from .enum import FileLibraryAccess, FileLibrarySelection, FileLibrarySourceType
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
@@ -577,12 +583,32 @@ class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
             raise SAMValidationError(f"{cls.class_identifier}.{e}") from e
 
 
+class FileLibraryFileStoreSource(SmarterBasePydanticModel):
+    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.fileStore."""
+
+    class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.fileStore"
+
+    name: str = Field(
+        ...,
+        min_length=1,
+        max_length=255,
+        description=f"{class_identifier}.name[str]: the name of your FileStore, which holds the app's own files.",
+    )
+    access: Literal[tuple(FileLibraryAccess.all())] = Field(  # type: ignore[valid-type]
+        default=FileLibraryAccess.READ.value,
+        description=(
+            f"{class_identifier}.access[str]: what the plugin does: read finds files and links to them, write saves a "
+            "file or replaces it, and delete deletes one. Use a plugin for each that the app needs."
+        ),
+    )
+
+
 class FileLibrarySource(SmarterBasePydanticModel):
     """
     Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.
 
-    Where the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, or a folder of a cloud
-    drive. Exactly one.
+    Where the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, a folder of a cloud
+    drive, or an app's own FileStore. Exactly one.
     """
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source"
@@ -617,6 +643,11 @@ class FileLibrarySource(SmarterBasePydanticModel):
         ),
     )
 
+    fileStore: Optional[FileLibraryFileStoreSource] = Field(
+        default=None,
+        description=f"{class_identifier}.fileStore[obj]: a FileStore, which holds an app's own files.",
+    )
+
     def given_sources(self) -> list[str]:
         """
         Return the sources that the manifest gives.
@@ -629,6 +660,7 @@ class FileLibrarySource(SmarterBasePydanticModel):
             FileLibrarySourceType.DROPBOX.value: self.dropbox,
             FileLibrarySourceType.ONE_DRIVE.value: self.oneDrive,
             FileLibrarySourceType.GOOGLE_DRIVE.value: self.googleDrive,
+            FileLibrarySourceType.FILE_STORE.value: self.fileStore,
         }
         given = []
         for name, source in sources.items():

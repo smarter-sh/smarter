@@ -3,8 +3,9 @@ The limits of a cart, and the zero that its totals start from.
 
 A cart is filled by an LLM, one tool call at a time, so nothing but these limits stops a confused or manipulated
 LLM from adding a thousand lines, or writing an essay into a line's note. Each limit is checked where the value
-enters the cart: :data:`MAX_NOTE_LENGTH` by the request models in :mod:`.models`, which refuse a longer note before
-any code runs; :data:`MAX_LINES` by :func:`~.lines.add_line`, which refuses the line that would exceed it; and
+enters the cart: :data:`MAX_NOTE_LENGTH` by the request models in
+:mod:`~smarter.apps.frontoffice.catalog.cart.models`, which refuse a longer note before any code runs;
+:data:`MAX_LINES` by :func:`~.lines.add_line`, which refuses the line that would exceed it; and
 :data:`MAX_FOUND_ITEMS` by :func:`~.search.find_items`, which stops there and says that more items matched, so that
 one search of a large Catalog doesn't fill the LLM's context window.
 

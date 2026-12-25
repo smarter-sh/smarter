@@ -130,6 +130,9 @@ class SqlPluginToolCalls(SqlPluginRecords):
                 sql,
             )
 
+            if self.plugin_data.writes:
+                return self._change(plugin_request, sql_connection, executable_sql, sql)
+
             limit = (
                 self.plugin_data.limit
                 if self.plugin_data.limit and self.plugin_data.limit < MAX_SQL_QUERY_LENGTH
@@ -141,8 +144,10 @@ class SqlPluginToolCalls(SqlPluginRecords):
             # the user whose id the query contains.
             # whether the result came from the database, rather than from the cache.
             executed: list[bool] = []
+            # a timeout of 0 stores nothing.
+            cache_ttl = PluginCacheTtl.SQL if self.plugin_data.cacheable else 0
 
-            @cache_results(timeout=PluginCacheTtl.SQL)
+            @cache_results(timeout=cache_ttl)
             def get_cached_query_result(connection_id: int, sql: str, limit: int, user_key: str) -> Union[str, bool]:
                 executed.append(True)
                 sql_connection.connected = None
@@ -172,6 +177,36 @@ class SqlPluginToolCalls(SqlPluginRecords):
 
             response = self._sql_response(plugin_request, retval, executed, sql)
             return response
+
+    def _change(
+        self, plugin_request: PluginRequest, sql_connection: SqlConnection, executable_sql: str, sql: str
+    ) -> SmarterDictType:
+        """
+        Run the statement of a plugin that writes, once, and tell the LLM what it did.
+
+        Nothing is cached.
+
+        :param plugin_request: The request's lifecycle, which sends the signals.
+        :param sql_connection: The connection.
+        :param executable_sql: The statement.
+        :param sql: The statement without the user's id, for the signals.
+        :returns: ``rowsChanged``, and ``error`` if it failed.
+        """
+        change = sql_connection.execute_change(executable_sql)
+        self._signal_authentication(plugin_request, sql_connection)
+        if change.error is None:
+            response = change.model_dump(exclude_none=True)
+            plugin_request.responded(response=response, cached=False, sql=sql)
+            return response
+        logger.warning("the statement of plugin %s failed.", self.name)
+        plugin_request.failed(error=change.error)
+        is_denied = "denied" in change.error
+        if is_denied and self.plugin_data and self.plugin_data.database_is_full:
+            # a full database's login may not add rows until some are deleted, which MariaDB reports as "command denied".
+            change.error = (
+                "The database is full. Nothing can be added until its owner deletes some data or raises its limit."
+            )
+        return change.model_dump()
 
     def _merged_function_args(self, function_args: Union[SmarterDictType, list, str, None]) -> SmarterDictType:
         """

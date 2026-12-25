@@ -1,0 +1,70 @@
+# The manifests of a small app, by their paths in its repository, applied in this order. "SUFFIX" is replaced with the test's.
+src/backoffice/guardrails/dosage.yaml:
+  apiVersion: smarter.sh/v1
+  kind: Guardrail
+  metadata:
+    name: deboard_dosage_SUFFIX
+    description: Blocks doses.
+    version: 1.0.0
+  spec:
+    config:
+      stage: input
+      category: secrets
+      strategy: regex
+      action: block
+      pattern: "[0-9]+ mg"
+src/backoffice/databases/clinic.yaml:
+  apiVersion: smarter.sh/v1
+  kind: Database
+  metadata:
+    name: deboard_clinic_SUFFIX
+    description: The clinic's appointments.
+    version: 1.0.0
+  spec:
+    config:
+      limitMb: 100
+      lifecycle:
+        keepForever: true
+src/backoffice/file-stores/letters.yaml:
+  apiVersion: smarter.sh/v1
+  kind: FileStore
+  metadata:
+    name: deboard_letters_SUFFIX
+    description: The clinic's letters.
+    version: 1.0.0
+  spec:
+    config:
+      limitMb: 100
+      lifecycle:
+        keepForever: true
+src/frontoffice/llm-clients/a-nurse.yaml:
+  apiVersion: smarter.sh/v1
+  kind: LLMClient
+  metadata:
+    name: deboard_nurse_SUFFIX
+    description: Knows the vaccines.
+    version: 1.0.0
+  spec:
+    config:
+      prompt:
+        provider: openai
+    guardrails:
+      - deboard_dosage_SUFFIX
+src/frontoffice/llm-clients/z-desk.yaml:
+  apiVersion: smarter.sh/v1
+  kind: LLMClient
+  metadata:
+    name: deboard_desk_SUFFIX
+    description: Answers the clinic's phone.
+    version: 1.0.0
+  spec:
+    config:
+      prompt:
+        provider: openai
+        deployed: true
+      agents:
+        llmClients:
+          - name: deboard_nurse_SUFFIX
+            description: Knows the vaccines.
+    guardrails:
+      - deboard_dosage_SUFFIX

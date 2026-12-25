@@ -1,0 +1,23 @@
+apiVersion: smarter.sh/v1
+kind: SqlPlugin
+metadata:
+  name: test_list_visits
+  description: List the clinic's visits.
+  version: 1.0.0
+  pluginClass: sql
+  tags: [test]
+  annotations: {}
+spec:
+  selector:
+    directive: always
+  prompt:
+    provider: openai
+    systemRole: You keep a clinic's appointments.
+    model: gpt-6-luna
+    temperature: 1.0
+    maxTokens: 256
+  connection: test_clinic
+  sqlData:
+    access: read
+    sqlQuery: SELECT patient FROM visits ORDER BY id
+    limit: 10

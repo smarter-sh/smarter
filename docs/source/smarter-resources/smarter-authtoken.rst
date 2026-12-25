@@ -39,7 +39,7 @@ Managing API keys in the web console
 ------------------------------------
 
 A Proxy's detail, on the web console's **Proxies** page, has an **API Keys** tab: the keys scoped to
-that Proxy. An account administrator issues a key there, with a name, a description, tags,
+that Proxy. You issue a key there, with a name, a description, tags,
 annotations (``key=value`` lines) and an optional expiry, and copies its token, with an example of
 the provider's SDK that uses it. Each key shows its status, owner, tags, annotations, dates, when it
 was last used, a chart of its tokens per day over the last 30 days, its

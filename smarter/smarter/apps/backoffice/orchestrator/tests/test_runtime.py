@@ -26,7 +26,9 @@ from smarter.apps.backoffice.orchestrator.signals import (
     orchestration_run_finished,
     orchestration_run_queued,
     orchestration_run_started,
-    orchestration_step_finished,
+    orchestration_step_failed,
+    orchestration_step_started,
+    orchestration_step_succeeded,
 )
 from smarter.apps.backoffice.orchestrator.tasks.queue import (
     queue_execute_orchestration_run,
@@ -76,7 +78,7 @@ class FakeHandler:
         self.fail_for = fail_for
         self.script = script or {}
 
-    def __call__(self, user_profile, prompt, data, plugins=None):
+    def __call__(self, user_profile, prompt, data, plugins=None, prompting_user_profile=None):
         self.calls.append((user_profile, prompt, data))
         name = prompt.llmclient.name
         if name == self.fail_for:
@@ -167,6 +169,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestAccountQueuedTasksMixin, Te
     def executed(self, run: OrchestrationRun) -> OrchestrationRun:
         """The run, after its execution."""
         runtime.execute_run(run.pk)
+        self.carry_out_queued_tasks()
         run.refresh_from_db()
         return run
 
@@ -186,7 +189,9 @@ class TestOrchestrationRuntime(TestAccountMixin, TestAccountQueuedTasksMixin, Te
         names = {
             orchestration_run_queued: "queued",
             orchestration_run_started: "started",
-            orchestration_step_finished: "step",
+            orchestration_step_started: "step started",
+            orchestration_step_succeeded: "step succeeded",
+            orchestration_step_failed: "step failed",
             orchestration_run_finished: "finished",
         }
         for signal, name in names.items():
@@ -206,12 +211,19 @@ class TestOrchestrationRuntime(TestAccountMixin, TestAccountQueuedTasksMixin, Te
         self.assertEqual(sent, [("queued", None)])
 
     def test_a_run_sends_its_lifecycle(self):
-        """A run sends started, then one step signal per step, with its status, then finished."""
+        """A run sends started, then the start and the success or failure of each step, then finished."""
         sent = self.record_signals()
         self.use(FakeHandler(fail_for=self.llmclients["second"].name))
         run = self.executed(self.new_run())
         self.assertEqual(run.status, OrchestrationRunStatus.FAILED)
-        expected = [("started", None), ("step", "succeeded"), ("step", "failed"), ("finished", None)]
+        expected = [
+            ("started", None),
+            ("step started", "running"),
+            ("step succeeded", "succeeded"),
+            ("step started", "running"),
+            ("step failed", "failed"),
+            ("finished", None),
+        ]
         self.assertEqual(sent, expected)
 
     def test_a_run_that_is_not_pending_sends_nothing(self):

@@ -58,22 +58,72 @@ Example::
     orchestration_run_started.send(sender=execute_run, run=run)
 """
 
-orchestration_step_finished = Signal()
+orchestration_step_started = Signal()
 """
-Sent when a step of a run is recorded, whether its LLMClient answered or the step failed.
+Sent when a step's LLMClient is about to be called.
 
 Arguments:
     run (OrchestrationRun): The run.
-    step (OrchestrationStep): The step, whose ``status`` is ``succeeded`` or ``failed``.
+    step (OrchestrationStep): The step, whose ``status`` is ``running``.
 
 Example::
 
-    orchestration_step_finished.send(sender=self.__class__, run=run, step=step)
+    orchestration_step_started.send(sender=self.__class__, run=run, step=step)
+"""
+
+orchestration_step_succeeded = Signal()
+"""
+Sent when a step's LLMClient has answered.
+
+Arguments:
+    run (OrchestrationRun): The run.
+    step (OrchestrationStep): The step, whose ``status`` is ``succeeded``.
+
+Example::
+
+    orchestration_step_succeeded.send(sender=self.__class__, run=run, step=step)
+"""
+
+orchestration_step_failed = Signal()
+"""
+Sent when a step failed: its LLMClient didn't answer, a budget was used up, or its worker stopped.
+
+Arguments:
+    run (OrchestrationRun): The run.
+    step (OrchestrationStep): The step, whose ``status`` is ``failed``.
+
+Example::
+
+    orchestration_step_failed.send(sender=self.__class__, run=run, step=step)
+"""
+
+orchestration_run_waiting = Signal()
+"""
+Sent when a run stops to ask the person who started it a question.
+
+Arguments:
+    run (OrchestrationRun): The run, whose ``question`` says what it asks.
+
+Example::
+
+    orchestration_run_waiting.send(sender=ask_person, run=run)
+"""
+
+orchestration_run_answered = Signal()
+"""
+Sent when a waiting run gets the answer to its question, and goes on.
+
+Arguments:
+    run (OrchestrationRun): The run, whose status is ``running`` again.
+
+Example::
+
+    orchestration_run_answered.send(sender=answer_run, run=run)
 """
 
 orchestration_run_finished = Signal()
 """
-Sent when a run ends, with its final status: ``succeeded``, ``failed`` or ``max_iterations_exceeded``.
+Sent when a run ends, with its final status: ``succeeded``, ``failed``, ``cancelled`` or ``max_iterations_exceeded``.
 
 Arguments:
     run (OrchestrationRun): The run, whose ``status``, ``result``, ``error_message`` and

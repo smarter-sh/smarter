@@ -36,6 +36,7 @@ from django.urls import path
 from django.views.i18n import JavaScriptCatalog
 
 from smarter.apps.backoffice.prompt.views.detailviews import (
+    PromptAttachmentView,
     PromptConfigView,
     PromptFeedbackView,
     PromptTranscriptionView,
@@ -77,6 +78,11 @@ if llmclients_enabled:
             "transcription/",
             browser_friendly(PromptTranscriptionView.as_view()),
             name="llmclient_named_transcription",
+        ),
+        path(
+            "attachments/",
+            browser_friendly(PromptAttachmentView.as_view()),
+            name="llmclient_named_attachments",
         ),
     ]
 else:

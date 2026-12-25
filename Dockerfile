@@ -231,6 +231,11 @@ FROM venv AS application
 # ignored by git, and is copied into the image with the rest of ./smarter.
 WORKDIR /home/smarter_user/
 COPY --chown=smarter_user:smarter_user ./smarter ./smarter
+# Smarter's own guidance for AI agents, and its documentation, which App Builder reads and defers to
+# (ADR-052): smarter/apps/frontoffice/appbuilder/assistant/references.py.
+COPY --chown=smarter_user:smarter_user ./CLAUDE.md ./reference/CLAUDE.md
+COPY --chown=smarter_user:smarter_user ./skills ./reference/skills
+COPY --chown=smarter_user:smarter_user ./docs/source ./reference/docs/source
 RUN mkdir -p /home/smarter_user/smarter/staticfiles
 # the output folder of manage.py generate_example_manifests. The built-in manifests are read from
 # the apps' data/ folders, in ./smarter, so they are not copied here.

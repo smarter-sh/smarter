@@ -42,6 +42,13 @@ FIX_EXAMPLE = (
 class TestSamSchemas(ApiV1CliTestBase):
     """Test the committed SAM JSON Schemas against the models, and against the cli's responses."""
 
+    def setUp(self):
+        """Lift the anonymous rate limit, because these tests ask for every kind's example within one minute."""
+        super().setUp()
+        self.enterContext(
+            mock.patch("smarter.lib.django.throttling.SmarterAnonRateThrottle.allow_request", return_value=True)
+        )
+
     def test_every_kind_has_a_model(self):
         self.assertEqual(
             sorted(sam_models()),

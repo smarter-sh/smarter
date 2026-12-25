@@ -30,13 +30,14 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__)
 
 
-def new_session(llmclient: LLMClient, url: str, user_agent: str) -> Prompt:
+def new_session(llmclient: LLMClient, url: str, user_agent: str, is_permanent: bool = False) -> Prompt:
     """
     Create a ``Prompt`` session of an LLMClient, owned by the LLMClient's owner.
 
     :param llmclient: The LLMClient.
     :param url: Where the session comes from, e.g. the api url of an Orchestrator's run.
     :param user_agent: Which feature of the platform opened it, e.g. ``smarter-orchestrator``.
+    :param is_permanent: Whether the prompt history's purge leaves the session alone, because the caller deletes it.
     :returns: The session.
     :rtype: Prompt
     """
@@ -48,11 +49,18 @@ def new_session(llmclient: LLMClient, url: str, user_agent: str) -> Prompt:
         ip_address=PLATFORM_IP_ADDRESS,
         user_agent=user_agent,
         url=url,
+        is_permanent=is_permanent,
     )
     return prompt
 
 
-def send_message(session: Prompt, message: str, acting: Optional[User] = None) -> PromptChatApiPromptResult:
+def send_message(
+    session: Prompt,
+    message: str,
+    acting: Optional[User] = None,
+    prompting_user_profile: Optional[UserProfile] = None,
+    source: str = "",
+) -> PromptChatApiPromptResult:
     """
     Send one user message to a session's LLMClient, in-process, as the LLMClient's owner.
 
@@ -67,6 +75,10 @@ def send_message(session: Prompt, message: str, acting: Optional[User] = None) -
     :param message: The user message.
     :param acting: The user on whose behalf the platform prompts, whom MCP servers learn of, or
         None for nobody in particular.
+    :param prompting_user_profile: The profile that pays for the prompt, e.g. that of the signed-in person whose
+        conversation started an Orchestrator's run, or None for the LLMClient's owner.
+    :param source: What of the platform wrote the message, e.g. ``team``, which the chat then doesn't show as the
+        person's, or empty.
     :returns: The prompt's result: the messages that it added, the completion, the tools.
     :rtype: PromptChatApiPromptResult
     :raises SmarterLLMClientPromptError: If the prompt failed.
@@ -88,8 +100,14 @@ def send_message(session: Prompt, message: str, acting: Optional[User] = None) -
     )
     data = request.model_dump(exclude_none=True)
     try:
-        with prompt_context(session, acting=acting):
-            response = handler(llmclient.user_profile, session, data, plugins=plugins)
+        with prompt_context(session, acting=acting, source=source):
+            response = handler(
+                llmclient.user_profile,
+                session,
+                data,
+                plugins=plugins,
+                prompting_user_profile=prompting_user_profile,
+            )
     # pylint: disable=broad-except
     except Exception as e:
         logger.error("LLMClient %s failed: %s", llmclient.name, type(e).__name__)

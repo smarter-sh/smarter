@@ -2,6 +2,7 @@
 
 from django.db import models
 
+from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
@@ -17,6 +18,7 @@ class OrchestrationRunStatus(models.TextChoices):
 
     PENDING = "pending", "Pending"
     RUNNING = "running", "Running"
+    WAITING = "waiting", "Waiting"
     SUCCEEDED = "succeeded", "Succeeded"
     FAILED = "failed", "Failed"
     CANCELLED = "cancelled", "Cancelled"
@@ -49,6 +51,27 @@ class OrchestrationRun(TimestampedModel):
             "The user profile that started the run, who may use every harness LLMClient, and is each step's acting "
             "user (ADR-037). Each step runs as its LLMClient's owner. Null after that profile is deleted."
         ),
+    )
+    prompt = models.ForeignKey(
+        Prompt,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="orchestration_runs",
+        help_text=(
+            "The conversation that started the run, whose person can answer the planner's questions, and pays for the "
+            "run. The run is deleted with it. Null for a run that the api started."
+        ),
+    )
+    plan = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="The steps that a supervisor's planner wrote, and what became of each, as an OrchestrationPlan.",
+    )
+    question = models.TextField(
+        blank=True,
+        default="",
+        help_text="What a waiting run asks the person who started it, or empty.",
     )
     status = models.CharField(
         max_length=32,

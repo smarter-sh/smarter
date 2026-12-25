@@ -251,7 +251,27 @@ def dump_database(out: Path) -> Path:
         completed = subprocess.run(command, stdout=file, stderr=subprocess.PIPE, text=True, check=False)
     if completed.returncode != 0:
         raise RuntimeError(f"Couldn't dump {DEV_MARIADB}'s database. Is it running?\n{completed.stderr.strip()}")
+    without_procedure_grants(dump)
     return dump
+
+
+def without_procedure_grants(dump: Path) -> None:
+    """
+    Remove the grants on stored procedures from a dump, since it holds the users but not the procedures.
+
+    ``manage.py initialize_app_storage`` grants its account the procedures of the ``smarter_app_storage`` database, and
+    a grant on a procedure that doesn't exist stops the load. The tests that need the procedures install them.
+
+    :param dump: The dump, which is changed in place.
+    """
+    filtered = dump.with_suffix(".filtered.sql")
+    # as bytes, because the rows hold encrypted and other binary values, which are not text.
+    with dump.open("rb") as source, filtered.open("wb") as target:
+        for line in source:
+            is_grant = line.startswith(b"GRANT ") and b" ON PROCEDURE " in line
+            if not is_grant:
+                target.write(line)
+    filtered.replace(dump)
 
 
 def wait_for(description: str, command: list[str]) -> None:

@@ -147,6 +147,11 @@
             "description": "MetaDataModel.description.",
             "title": "Description"
           },
+          "hasStudents": {
+            "description": "Account.has_students: whether it is a course's account, whose users are students.",
+            "title": "Hasstudents",
+            "type": "boolean"
+          },
           "hashedId": {
             "description": "The account's hashed id, e.g. rMTAwMDAwMQx.",
             "title": "Hashedid",
@@ -285,6 +290,7 @@
           "isDefaultAccount",
           "companyName",
           "useSharedResources",
+          "hasStudents",
           "isActive"
         ],
         "title": "AccountApiAccountDetail",
@@ -2332,6 +2338,114 @@
         "title": "ConfigureRequest",
         "type": "object"
       },
+      "ConnectRequest": {
+        "additionalProperties": false,
+        "description": "Connect a folder to a project.",
+        "properties": {
+          "clientVersion": {
+            "description": "The cli's own version.",
+            "maxLength": 50,
+            "title": "Clientversion",
+            "type": "string"
+          },
+          "computer": {
+            "default": "",
+            "description": "The computer's name.",
+            "maxLength": 100,
+            "title": "Computer",
+            "type": "string"
+          },
+          "contractVersion": {
+            "description": "The version of the contract that the cli knows.",
+            "minimum": 1,
+            "title": "Contractversion",
+            "type": "integer"
+          },
+          "folderId": {
+            "description": "A random id, which the cli made for the folder and keeps in it.",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Folderid",
+            "type": "string"
+          },
+          "folderName": {
+            "description": "Its own name only.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Foldername",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "The project's hashed id, as its page's url has it.",
+            "maxLength": 100,
+            "title": "Projectid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "contractVersion",
+          "clientVersion",
+          "folderId",
+          "folderName"
+        ],
+        "title": "ConnectRequest",
+        "type": "object"
+      },
+      "ConnectResponse": {
+        "additionalProperties": false,
+        "description": "The folder is connected, in place of any other that the project had.",
+        "properties": {
+          "connectionId": {
+            "title": "Connectionid",
+            "type": "string"
+          },
+          "files": {
+            "description": "How many files the project has.",
+            "title": "Files",
+            "type": "integer"
+          },
+          "isNewFolder": {
+            "description": "Whether the project was last connected to another folder, or to none.",
+            "title": "Isnewfolder",
+            "type": "boolean"
+          },
+          "projectName": {
+            "title": "Projectname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectionId",
+          "projectName",
+          "files",
+          "isNewFolder"
+        ],
+        "title": "ConnectResponse",
+        "type": "object"
+      },
+      "ConnectedRequest": {
+        "additionalProperties": false,
+        "description": "What every request of a connected cli names.",
+        "properties": {
+          "connectionId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Connectionid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "The project's hashed id, as its page's url has it.",
+            "maxLength": 100,
+            "title": "Projectid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "connectionId"
+        ],
+        "title": "ConnectedRequest",
+        "type": "object"
+      },
       "Connection": {
         "description": "Smarter API - generic SQL Connection class.",
         "properties": {
@@ -3480,6 +3594,34 @@
         "title": "FileLibraryDropboxSource",
         "type": "object"
       },
+      "FileLibraryFileStoreSource": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.fileStore.",
+        "properties": {
+          "access": {
+            "default": "read",
+            "description": "FileLibraryPlugin.spec.source.fileStore.access[str]: what the plugin does: read finds files and links to them, write saves a file or replaces it, and delete deletes one. Use a plugin for each that the app needs.",
+            "enum": [
+              "read",
+              "write",
+              "delete"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "name": {
+            "description": "FileLibraryPlugin.spec.source.fileStore.name[str]: the name of your FileStore, which holds the app's own files.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "FileLibraryFileStoreSource",
+        "type": "object"
+      },
       "FileLibraryFilters": {
         "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.filters.",
         "properties": {
@@ -3660,7 +3802,7 @@
         "type": "object"
       },
       "FileLibrarySource": {
-        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, or a folder of a cloud\ndrive. Exactly one.",
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, a folder of a cloud\ndrive, or an app's own FileStore. Exactly one.",
         "properties": {
           "dropbox": {
             "anyOf": [
@@ -3673,6 +3815,18 @@
             ],
             "default": null,
             "description": "FileLibraryPlugin.spec.source.dropbox[obj]: a folder of a Dropbox, read through your Dropbox app."
+          },
+          "fileStore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileLibraryFileStoreSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.source.fileStore[obj]: a FileStore, which holds an app's own files."
           },
           "googleDrive": {
             "anyOf": [
@@ -3724,6 +3878,192 @@
           }
         },
         "title": "FileLibrarySource",
+        "type": "object"
+      },
+      "FileToDelete": {
+        "additionalProperties": false,
+        "description": "A file to delete from the folder.",
+        "properties": {
+          "expectedDigest": {
+            "description": "Delete it only if the file has this digest.",
+            "title": "Expecteddigest",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "expectedDigest"
+        ],
+        "title": "FileToDelete",
+        "type": "object"
+      },
+      "FileToWrite": {
+        "additionalProperties": false,
+        "description": "A file to write in the folder.",
+        "properties": {
+          "content": {
+            "maxLength": 60000,
+            "title": "Content",
+            "type": "string"
+          },
+          "expectedDigest": {
+            "description": "Write it only if the file has this digest, or is missing if empty.",
+            "title": "Expecteddigest",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content",
+          "expectedDigest"
+        ],
+        "title": "FileToWrite",
+        "type": "object"
+      },
+      "FolderAccepted": {
+        "additionalProperties": false,
+        "description": "The answer to a request that has nothing to return.",
+        "properties": {
+          "accepted": {
+            "const": true,
+            "default": true,
+            "title": "Accepted",
+            "type": "boolean"
+          }
+        },
+        "title": "FolderAccepted",
+        "type": "object"
+      },
+      "FolderError": {
+        "additionalProperties": false,
+        "description": "The answer to a request that failed.",
+        "properties": {
+          "code": {
+            "description": "invalid: the request is wrong. not_found: the person has no such project. expired: this folder was gone for too long: connect it again. replaced: another folder was connected since. update_cli: the cli is too old.",
+            "enum": [
+              "invalid",
+              "not_found",
+              "expired",
+              "replaced",
+              "update_cli"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ],
+        "title": "FolderError",
+        "type": "object"
+      },
+      "FolderFile": {
+        "additionalProperties": false,
+        "description": "A file, with its text.",
+        "properties": {
+          "content": {
+            "maxLength": 60000,
+            "title": "Content",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "FolderFile",
+        "type": "object"
+      },
+      "GitChange": {
+        "additionalProperties": false,
+        "description": "A file that differs from the last commit.",
+        "properties": {
+          "code": {
+            "description": "git's own two letters for it, e.g. M, A, D or ??.",
+            "maxLength": 2,
+            "title": "Code",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 1000,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "code"
+        ],
+        "title": "GitChange",
+        "type": "object"
+      },
+      "GitState": {
+        "additionalProperties": false,
+        "description": "The folder's git repository.",
+        "properties": {
+          "ahead": {
+            "default": 0,
+            "description": "How many commits aren't pushed.",
+            "minimum": 0,
+            "title": "Ahead",
+            "type": "integer"
+          },
+          "behind": {
+            "default": 0,
+            "description": "How many commits of the remote's aren't pulled.",
+            "minimum": 0,
+            "title": "Behind",
+            "type": "integer"
+          },
+          "branch": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Branch",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/GitChange"
+            },
+            "maxItems": 2000,
+            "title": "Changes",
+            "type": "array"
+          },
+          "hasCommits": {
+            "default": false,
+            "title": "Hascommits",
+            "type": "boolean"
+          },
+          "remote": {
+            "default": "",
+            "description": "The url of its remote, without credentials, or empty if it has none.",
+            "maxLength": 1000,
+            "title": "Remote",
+            "type": "string"
+          }
+        },
+        "title": "GitState",
         "type": "object"
       },
       "GuardrailApiEvaluateRequest": {
@@ -5668,7 +6008,7 @@
               }
             ],
             "default": null,
-            "description": "LLMClient.media: the images, speech and transcription that the LLMClient makes, with each one's provider, model and settings, the manifest's spec.config.media, or null for none.",
+            "description": "LLMClient.media: the LLMClient's images, speech, transcription and attachments, with each one's provider, model and settings, the manifest's spec.config.media, or null for none.",
             "title": "Media"
           },
           "memory": {
@@ -8635,6 +8975,168 @@
         "title": "MCPClientApiTools",
         "type": "object"
       },
+      "NextResponse": {
+        "additionalProperties": false,
+        "description": "What to do next, or nothing: the cli then asks again.",
+        "properties": {
+          "operation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Operation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "title": "NextResponse",
+        "type": "object"
+      },
+      "Operation": {
+        "additionalProperties": false,
+        "description": "What the cli is asked to do in the folder.",
+        "properties": {
+          "command": {
+            "default": "",
+            "description": "The command, for bash. It runs in the folder.",
+            "title": "Command",
+            "type": "string"
+          },
+          "content": {
+            "default": "",
+            "description": "The file's new text, for write.",
+            "title": "Content",
+            "type": "string"
+          },
+          "expectedDigest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The digest that the file must have, or empty if there must be no file. Null checks nothing.",
+            "title": "Expecteddigest"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "isAlways": {
+            "default": false,
+            "description": "Whether they agreed to it for good, which adds a rule for exactly this command.",
+            "title": "Isalways",
+            "type": "boolean"
+          },
+          "isApproved": {
+            "default": false,
+            "description": "Whether the person agreed to it, in the chat or the page.",
+            "title": "Isapproved",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "read",
+              "write",
+              "delete",
+              "bash"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "description": "The file's path in the folder, for read, write and delete.",
+            "title": "Path",
+            "type": "string"
+          },
+          "timeoutSeconds": {
+            "default": 30,
+            "maximum": 600,
+            "minimum": 1,
+            "title": "Timeoutseconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "Operation",
+        "type": "object"
+      },
+      "OperationResult": {
+        "additionalProperties": false,
+        "description": "What became of an operation.",
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "maxLength": 60000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The file's text.",
+            "title": "Content"
+          },
+          "exitCode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The command's.",
+            "title": "Exitcode"
+          },
+          "message": {
+            "default": "",
+            "description": "Why, for every status but done.",
+            "maxLength": 2000,
+            "title": "Message",
+            "type": "string"
+          },
+          "output": {
+            "default": "",
+            "description": "What the command printed.",
+            "maxLength": 30000,
+            "title": "Output",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "ask",
+              "denied",
+              "refused",
+              "changed",
+              "failed",
+              "timeout"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "OperationResult",
+        "type": "object"
+      },
       "OrchestrationStrategy": {
         "description": "Coordination pattern the Orchestrator applies across its member LLMClients.\n\nValues must stay aligned with\nsmarter.apps.backoffice.orchestrator.models.OrchestrationStrategy.",
         "enum": [
@@ -8831,6 +9333,47 @@
         "title": "OrchestratorApiOrchestrator",
         "type": "object"
       },
+      "OrchestratorApiPlanStep": {
+        "additionalProperties": false,
+        "description": "One step of the plan that a ``supervisor``'s planner wrote.",
+        "properties": {
+          "after": {
+            "description": "The keys of the steps that it builds on.",
+            "items": {
+              "type": "string"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "key": {
+            "description": "The step's own name in the plan.",
+            "title": "Key",
+            "type": "string"
+          },
+          "llmclient": {
+            "description": "The name of the LLMClient that does it.",
+            "title": "Llmclient",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStepStatus",
+            "description": "What became of it."
+          },
+          "title": {
+            "description": "What the step does, in a few words.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "llmclient",
+          "status"
+        ],
+        "title": "OrchestratorApiPlanStep",
+        "type": "object"
+      },
       "OrchestratorApiRun": {
         "additionalProperties": false,
         "description": "A run of an Orchestrator: an attempt at an objective, its status, its steps and its result (ADR-037).\n\nA run starts ``pending``, and a Celery task executes it, so a client polls it until its status is final:\n``succeeded``, ``failed``, ``cancelled`` or ``max_iterations_exceeded``.",
@@ -8897,6 +9440,20 @@
             "title": "Orchestrator",
             "type": "integer"
           },
+          "plan": {
+            "description": "The plan that a supervisor's planner wrote, or empty.",
+            "items": {
+              "$ref": "#/components/schemas/OrchestratorApiPlanStep"
+            },
+            "title": "Plan",
+            "type": "array"
+          },
+          "question": {
+            "default": "",
+            "description": "What a waiting run asks the person who started it, or empty.",
+            "title": "Question",
+            "type": "string"
+          },
           "result": {
             "anyOf": [
               {
@@ -8941,6 +9498,7 @@
             "enum": [
               "pending",
               "running",
+              "waiting",
               "succeeded",
               "failed",
               "cancelled",
@@ -9006,7 +9564,7 @@
               }
             ],
             "default": null,
-            "description": "When the step ended.",
+            "description": "When the step started.",
             "title": "Createdat"
           },
           "errorMessage": {
@@ -9049,6 +9607,7 @@
           "status": {
             "description": "OrchestrationStep.status.",
             "enum": [
+              "running",
               "succeeded",
               "failed",
               "skipped"
@@ -9141,6 +9700,34 @@
         "title": "ParameterType",
         "type": "string"
       },
+      "PermissionRules": {
+        "description": "The ``permissions`` of the file. Claude Code has other settings there, which App Builder doesn't use.",
+        "properties": {
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allow",
+            "type": "array"
+          },
+          "ask": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ask",
+            "type": "array"
+          },
+          "deny": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Deny",
+            "type": "array"
+          }
+        },
+        "title": "PermissionRules",
+        "type": "object"
+      },
       "PipelineDisposition": {
         "description": "Final verdict the pipeline hands back to the Harness.\n\nOrdered from least to most severe; see\n:data:`smarter.apps.backoffice.guardrail.services.pipeline._DISPOSITION_PRECEDENCE`\nfor how multiple triggered guardrails are folded into one value.\n\n:cvar ALLOWED: No guardrail triggered, or only guardrails in monitor mode, or with\n    action ``LOG``, triggered.\n:cvar FLAGGED: A guardrail triggered with action ``FLAG``.\n:cvar REDACTED: A guardrail triggered with action ``REDACT``.\n:cvar TRANSFORMED: A guardrail triggered with action ``TRANSFORM``.\n:cvar ESCALATED: A guardrail triggered with action ``ESCALATE``.\n:cvar BLOCKED: A guardrail triggered with action ``BLOCK``; the\n    request or response was withheld.",
         "enum": [
@@ -9152,6 +9739,18 @@
           "escalated"
         ],
         "title": "PipelineDisposition",
+        "type": "string"
+      },
+      "PlanStepStatus": {
+        "description": "What became of a plan's step.",
+        "enum": [
+          "planned",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ],
+        "title": "PlanStepStatus",
         "type": "string"
       },
       "PluginApiPluginMeta": {
@@ -9459,6 +10058,208 @@
           "max_tokens"
         ],
         "title": "PromptChatApiAnthropicRequest",
+        "type": "object"
+      },
+      "PromptChatApiAttachment": {
+        "additionalProperties": true,
+        "description": "A file that the person attached to a message, as Smarter Chat shows it.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why the file can't be read, in words for the person.",
+            "title": "Error"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An image's height, in pixels.",
+            "title": "Height"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "image",
+                  "document"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Whether the LLM sees the file as an image, or reads its text. Null until it is ready.",
+            "title": "Kind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The file's name, e.g. budget.xlsx.",
+            "title": "Name"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The file's number in the conversation, once it is sent, counting from 1.",
+            "title": "Number"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The file's size, in bytes.",
+            "title": "Size"
+          },
+          "status": {
+            "default": "ready",
+            "description": "Whether Smarter has prepared the file for the LLM.",
+            "enum": [
+              "processing",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token": {
+            "description": "The file's token, by which the chat names it.",
+            "title": "Token",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The link that shows the image, or downloads the document.",
+            "title": "Url"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An image's width, in pixels.",
+            "title": "Width"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "PromptChatApiAttachment",
+        "type": "object"
+      },
+      "PromptChatApiAttachmentRequest": {
+        "additionalProperties": true,
+        "description": "The attachment api's request body, once a file is uploaded: which files are ready, or which one to delete.\n\nThe upload itself is a form (``multipart/form-data``), whose ``file`` is the file.",
+        "properties": {
+          "session_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The chat session's key, unless the session_key query parameter has it.",
+            "title": "Session Key"
+          },
+          "smarter_attachments": {
+            "description": "The tokens of the files that the chat asks about.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Smarter Attachments",
+            "type": "array"
+          },
+          "smarter_remove_attachment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The token of a file to delete, which the person removed before they sent it.",
+            "title": "Smarter Remove Attachment"
+          }
+        },
+        "title": "PromptChatApiAttachmentRequest",
+        "type": "object"
+      },
+      "PromptChatApiAttachmentResponse": {
+        "additionalProperties": true,
+        "description": "The attachment api's response: the uploaded file, or the files that the chat asked about.",
+        "properties": {
+          "api": {
+            "description": "The api version, e.g. \"smarter.sh/v1\".",
+            "title": "Api",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromptChatApiSmarterAttachments"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PromptChatApiJournalMetadata",
+            "description": "The journal's command and thing."
+          }
+        },
+        "required": [
+          "api",
+          "data"
+        ],
+        "title": "PromptChatApiAttachmentResponse",
         "type": "object"
       },
       "PromptChatApiAudioPart": {
@@ -10789,6 +11590,19 @@
             "default": null,
             "title": "App Assistant"
           },
+          "app_attachments": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Whether the person can attach files, which the attachment api prepares for the LLM: the LLMClient's spec.config.media.attachments.",
+            "title": "App Attachments"
+          },
           "app_example_prompts": {
             "anyOf": [
               {
@@ -11378,6 +12192,22 @@
             "title": "Role",
             "type": "string"
           },
+          "smarter_attachments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromptChatApiAttachment"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The files that the person attached to the message. The content is then only what they wrote.",
+            "title": "Smarter Attachments"
+          },
           "smarter_message_id": {
             "anyOf": [
               {
@@ -11391,6 +12221,19 @@
             "description": "The id that Smarter gave the LLM's message, which the feedback api takes. Other messages have none.",
             "title": "Smarter Message Id"
           },
+          "smarter_sent_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When the message was added to the conversation, in ISO 8601, which Smarter Chat displays. Messages that were saved before Smarter kept it have none.",
+            "title": "Smarter Sent At"
+          },
           "smarter_source": {
             "anyOf": [
               {
@@ -11401,7 +12244,7 @@
               }
             ],
             "default": null,
-            "description": "What wrote a smarter note, which Smarter Chat displays in a style of its own: interview, for the notes of the LLMClient's Interview. The platform's own notes have none.",
+            "description": "What wrote a smarter note, which Smarter Chat displays in a style of its own: interview, for the notes of the LLMClient's Interview, or team, for those that say which LLMClient of a run that the conversation started went to work. The platform's own notes have none.",
             "title": "Smarter Source"
           },
           "tool_call_id": {
@@ -11936,6 +12779,22 @@
             "default": null,
             "title": "Session Key"
           },
+          "smarter_attachments": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The tokens of the files that the last of the messages is sent with, once the attachment api says that they are ready.",
+            "title": "Smarter Attachments"
+          },
           "smarter_content_choice_answer": {
             "anyOf": [
               {
@@ -12420,6 +13279,24 @@
           "refusal"
         ],
         "title": "PromptChatApiRefusalPart",
+        "type": "object"
+      },
+      "PromptChatApiSmarterAttachments": {
+        "additionalProperties": true,
+        "description": "The attachment api's data.",
+        "properties": {
+          "smarter_attachments": {
+            "items": {
+              "$ref": "#/components/schemas/PromptChatApiAttachment"
+            },
+            "title": "Smarter Attachments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "smarter_attachments"
+        ],
+        "title": "PromptChatApiSmarterAttachments",
         "type": "object"
       },
       "PromptChatApiSmarterCompletionV1": {
@@ -12910,6 +13787,12 @@
             "default": null,
             "description": "The arguments that the LLM called it with."
           },
+          "canAlwaysAllow": {
+            "default": false,
+            "description": "Whether the user may allow the call for good, with the decision's always, e.g. a command that App Builder runs on their computer.",
+            "title": "Canalwaysallow",
+            "type": "boolean"
+          },
           "expiresAt": {
             "anyOf": [
               {
@@ -12962,6 +13845,12 @@
         "additionalProperties": true,
         "description": "The user's answer to the tool call that a prompt paused for, sent with the session's next prompt.\n\nThe call is :attr:`PromptChatApiPromptResult.confirmation`'s. Whoever can send the session's\nnext prompt may answer it.",
         "properties": {
+          "always": {
+            "default": false,
+            "description": "With allow, whether the user agrees to this call for good. Only for a confirmation whose canAlwaysAllow is true.",
+            "title": "Always",
+            "type": "boolean"
+          },
           "decision": {
             "description": "allow runs the call. deny tells the LLM that the user declined it.",
             "enum": [
@@ -14444,6 +15333,39 @@
         "title": "RestApiErrorResponse",
         "type": "object"
       },
+      "ResultRequest": {
+        "additionalProperties": false,
+        "description": "The answer to an operation.",
+        "properties": {
+          "connectionId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Connectionid",
+            "type": "string"
+          },
+          "operationId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "The project's hashed id, as its page's url has it.",
+            "maxLength": 100,
+            "title": "Projectid",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/OperationResult"
+          }
+        },
+        "required": [
+          "projectId",
+          "connectionId",
+          "operationId",
+          "result"
+        ],
+        "title": "ResultRequest",
+        "type": "object"
+      },
       "RollbackRequest": {
         "additionalProperties": false,
         "description": "A request to make an earlier version the one that runs.",
@@ -14665,6 +15587,12 @@
             "description": "Account.spec.configuration.currency[str]. The primary ISO 4217 currency for the Account. Default: USD.",
             "title": "Currency",
             "type": "string"
+          },
+          "hasStudents": {
+            "default": false,
+            "description": "Account.spec.configuration.hasStudents[bool]. Optional. Whether this Account is a course's, whose users are students. Each of them is emailed an API key when they are added, and has at most one active key. Omitted means no.",
+            "title": "Hasstudents",
+            "type": "boolean"
           },
           "language": {
             "default": "en-US",
@@ -16545,6 +17473,470 @@
         "title": "SAMCustomDomainStatus",
         "type": "object"
       },
+      "SAMDatabase": {
+        "description": "Smarter API Manifest - Database.",
+        "properties": {
+          "apiVersion": {
+            "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+            "title": "Apiversion",
+            "type": "string"
+          },
+          "kind": {
+            "const": "Database",
+            "description": "kind[String]: Required. The kind of resource described by the manifest.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/SAMDatabaseMetadata",
+            "description": "Database.metadata[obj]: Required, the Database metadata."
+          },
+          "spec": {
+            "$ref": "#/components/schemas/SAMDatabaseSpec",
+            "description": "Database.spec[obj]: Required, the Database specification."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMDatabaseStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Database.status[obj]: Optional, Read-only. Stateful status information about the Database."
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "metadata",
+          "spec"
+        ],
+        "title": "SAMDatabase",
+        "type": "object"
+      },
+      "SAMDatabaseMetadata": {
+        "description": "Smarter API Database Manifest - Metadata class.",
+        "properties": {
+          "annotations": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system. A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.",
+            "examples": [
+              {
+                "acme.com/crm-account-id": "A-10042",
+                "smarter.sh/llmclient/use-case": "customer support"
+              }
+            ],
+            "title": "Annotations"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+            "title": "Description"
+          },
+          "name": {
+            "description": "The camelCase name of the manifest resource",
+            "title": "Name",
+            "type": "string"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+            "title": "Tags"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The semantic version of the manifest. Example: 0.1.0",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "version"
+        ],
+        "title": "SAMDatabaseMetadata",
+        "type": "object"
+      },
+      "SAMDatabaseSpec": {
+        "description": "Smarter API Database Manifest - Spec class.",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/SAMDatabaseSpecConfig",
+            "description": "Database.spec.config[obj]: Required, the limit and the lifecycle of the Database."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
+          }
+        },
+        "required": [
+          "config"
+        ],
+        "title": "SAMDatabaseSpec",
+        "type": "object"
+      },
+      "SAMDatabaseSpecConfig": {
+        "additionalProperties": false,
+        "description": "How much an app's database may hold, and when it is deleted.",
+        "properties": {
+          "lifecycle": {
+            "$ref": "#/components/schemas/SAMStorageLifecycle",
+            "description": "Database.spec.config.lifecycle[obj]: Required, when its data is deleted."
+          },
+          "limitMb": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Database.spec.config.limitMb: how many megabytes it may hold. Optional. The platform sets the default and the largest limit. Example: 500.",
+            "title": "Limitmb"
+          }
+        },
+        "required": [
+          "lifecycle"
+        ],
+        "title": "SAMDatabaseSpecConfig",
+        "type": "object"
+      },
+      "SAMDatabaseStatus": {
+        "description": "Smarter API Database Manifest - Status class.\n\nRead only. It names the Secret that holds the owner's password, and never shows a password.",
+        "properties": {
+          "accountNumber": {
+            "description": "The account number of the resource's owner. Read only.",
+            "title": "Accountnumber",
+            "type": "string"
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The SqlConnection that your SqlPlugins name to use the database. Read only.",
+            "title": "Connection"
+          },
+          "created": {
+            "description": "The date in which this resource was created. Read only.",
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "databaseName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The database's name on its server. Read only.",
+            "title": "Databasename"
+          },
+          "deletesOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When its data will be deleted, as things stand, or empty for never. Read only.",
+            "title": "Deleteson"
+          },
+          "dependencies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SAMDependency"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+            "title": "Dependencies"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The database's server. Read only.",
+            "title": "Hostname"
+          },
+          "isFull": {
+            "default": false,
+            "description": "Whether it takes no more data until some is deleted. Read only.",
+            "title": "Isfull",
+            "type": "boolean"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it was last used. Read only.",
+            "title": "Lastusedat"
+          },
+          "limitBytes": {
+            "description": "How many bytes it may hold. Read only.",
+            "title": "Limitbytes",
+            "type": "integer"
+          },
+          "measuredAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it was last measured. Read only.",
+            "title": "Measuredat"
+          },
+          "modified": {
+            "description": "The date in which this resource was most recently changed. Read only.",
+            "format": "date-time",
+            "title": "Modified",
+            "type": "string"
+          },
+          "ownerPasswordSecret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The name of the Secret that holds your login's password. Read only.",
+            "title": "Ownerpasswordsecret"
+          },
+          "ownerUsername": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Your own login, which may do anything in this database. Read only.",
+            "title": "Ownerusername"
+          },
+          "percentUsed": {
+            "default": 0,
+            "description": "How full it was when last measured, in percent. Read only.",
+            "title": "Percentused",
+            "type": "integer"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The server's port. Read only.",
+            "title": "Port"
+          },
+          "recordLocator": {
+            "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+            "title": "Recordlocator",
+            "type": "string"
+          },
+          "scripts": {
+            "description": "The SQL scripts that changed the database, in order. Read only.",
+            "items": {
+              "$ref": "#/components/schemas/SAMDatabaseStatusScript"
+            },
+            "title": "Scripts",
+            "type": "array"
+          },
+          "sizeBytes": {
+            "default": 0,
+            "description": "How many bytes it held when last measured. Read only.",
+            "title": "Sizebytes",
+            "type": "integer"
+          },
+          "state": {
+            "description": "pending, ready, failed, or deleted, once its lifecycle has ended. Read only.",
+            "title": "State",
+            "type": "string"
+          },
+          "stateReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why it can't be used, if it can't. Read only.",
+            "title": "Statereason"
+          },
+          "username": {
+            "description": "The username of the resource's owner. Read only.",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordLocator",
+          "created",
+          "modified",
+          "accountNumber",
+          "username",
+          "state",
+          "limitBytes"
+        ],
+        "title": "SAMDatabaseStatus",
+        "type": "object"
+      },
+      "SAMDatabaseStatusScript": {
+        "additionalProperties": false,
+        "description": "One of the numbered SQL scripts that made the database what it is.\n\nRead only.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why it failed. Read only.",
+            "title": "Error"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it finished. Read only.",
+            "title": "Finishedat"
+          },
+          "name": {
+            "description": "What it does. Read only.",
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "description": "Its place in the order in which the scripts run. Read only.",
+            "title": "Number",
+            "type": "integer"
+          },
+          "status": {
+            "description": "proposed, approved, running, done or failed. Read only.",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "status"
+        ],
+        "title": "SAMDatabaseStatusScript",
+        "type": "object"
+      },
       "SAMDependency": {
         "description": "A resource that depends on the resource that a manifest describes.",
         "properties": {
@@ -16784,6 +18176,329 @@
           "username"
         ],
         "title": "SAMFileLibraryPluginStatus",
+        "type": "object"
+      },
+      "SAMFileStore": {
+        "description": "Smarter API Manifest - FileStore.",
+        "properties": {
+          "apiVersion": {
+            "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+            "title": "Apiversion",
+            "type": "string"
+          },
+          "kind": {
+            "const": "FileStore",
+            "description": "kind[String]: Required. The kind of resource described by the manifest.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/SAMFileStoreMetadata",
+            "description": "FileStore.metadata[obj]: Required, the FileStore metadata."
+          },
+          "spec": {
+            "$ref": "#/components/schemas/SAMFileStoreSpec",
+            "description": "FileStore.spec[obj]: Required, the FileStore specification."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMFileStoreStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileStore.status[obj]: Optional, Read-only. Stateful status information about the FileStore."
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "metadata",
+          "spec"
+        ],
+        "title": "SAMFileStore",
+        "type": "object"
+      },
+      "SAMFileStoreMetadata": {
+        "description": "Smarter API FileStore Manifest - Metadata class.",
+        "properties": {
+          "annotations": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system. A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.",
+            "examples": [
+              {
+                "acme.com/crm-account-id": "A-10042",
+                "smarter.sh/llmclient/use-case": "customer support"
+              }
+            ],
+            "title": "Annotations"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+            "title": "Description"
+          },
+          "name": {
+            "description": "The camelCase name of the manifest resource",
+            "title": "Name",
+            "type": "string"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+            "title": "Tags"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The semantic version of the manifest. Example: 0.1.0",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "version"
+        ],
+        "title": "SAMFileStoreMetadata",
+        "type": "object"
+      },
+      "SAMFileStoreSpec": {
+        "description": "Smarter API FileStore Manifest - Spec class.",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/SAMFileStoreSpecConfig",
+            "description": "FileStore.spec.config[obj]: Required, the limit and the lifecycle of the FileStore."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
+          }
+        },
+        "required": [
+          "config"
+        ],
+        "title": "SAMFileStoreSpec",
+        "type": "object"
+      },
+      "SAMFileStoreSpecConfig": {
+        "additionalProperties": false,
+        "description": "How much space an app's files may take up, and when they are deleted.",
+        "properties": {
+          "lifecycle": {
+            "$ref": "#/components/schemas/SAMStorageLifecycle",
+            "description": "FileStore.spec.config.lifecycle[obj]: Required, when its data is deleted."
+          },
+          "limitMb": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileStore.spec.config.limitMb: how many megabytes it may hold. Optional. The platform sets the default and the largest limit. Example: 500.",
+            "title": "Limitmb"
+          }
+        },
+        "required": [
+          "lifecycle"
+        ],
+        "title": "SAMFileStoreSpecConfig",
+        "type": "object"
+      },
+      "SAMFileStoreStatus": {
+        "description": "Smarter API FileStore Manifest - Status class.\n\nRead only.",
+        "properties": {
+          "accountNumber": {
+            "description": "The account number of the resource's owner. Read only.",
+            "title": "Accountnumber",
+            "type": "string"
+          },
+          "created": {
+            "description": "The date in which this resource was created. Read only.",
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "deletesOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When its data will be deleted, as things stand, or empty for never. Read only.",
+            "title": "Deleteson"
+          },
+          "dependencies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SAMDependency"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+            "title": "Dependencies"
+          },
+          "isFull": {
+            "default": false,
+            "description": "Whether it takes no more data until some is deleted. Read only.",
+            "title": "Isfull",
+            "type": "boolean"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it was last used. Read only.",
+            "title": "Lastusedat"
+          },
+          "limitBytes": {
+            "description": "How many bytes it may hold. Read only.",
+            "title": "Limitbytes",
+            "type": "integer"
+          },
+          "measuredAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it was last measured. Read only.",
+            "title": "Measuredat"
+          },
+          "modified": {
+            "description": "The date in which this resource was most recently changed. Read only.",
+            "format": "date-time",
+            "title": "Modified",
+            "type": "string"
+          },
+          "percentUsed": {
+            "default": 0,
+            "description": "How full it was when last measured, in percent. Read only.",
+            "title": "Percentused",
+            "type": "integer"
+          },
+          "recordLocator": {
+            "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+            "title": "Recordlocator",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "default": 0,
+            "description": "How many bytes it held when last measured. Read only.",
+            "title": "Sizebytes",
+            "type": "integer"
+          },
+          "state": {
+            "description": "pending, ready, failed, or deleted, once its lifecycle has ended. Read only.",
+            "title": "State",
+            "type": "string"
+          },
+          "stateReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why it can't be used, if it can't. Read only.",
+            "title": "Statereason"
+          },
+          "username": {
+            "description": "The username of the resource's owner. Read only.",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordLocator",
+          "created",
+          "modified",
+          "accountNumber",
+          "username",
+          "state",
+          "limitBytes"
+        ],
+        "title": "SAMFileStoreStatus",
         "type": "object"
       },
       "SAMGuardrail": {
@@ -18389,7 +20104,9 @@
               "Budget",
               "Catalog",
               "CustomDomain",
+              "Database",
               "FileLibraryPlugin",
+              "FileStore",
               "Guardrail",
               "ImageSearchPlugin",
               "Interview",
@@ -18508,7 +20225,9 @@
               "Budget",
               "Catalog",
               "CustomDomain",
+              "Database",
               "FileLibraryPlugin",
+              "FileStore",
               "Guardrail",
               "ImageSearchPlugin",
               "Interview",
@@ -18736,7 +20455,9 @@
           "Budget",
           "Catalog",
           "CustomDomain",
+          "Database",
           "FileLibraryPlugin",
+          "FileStore",
           "Guardrail",
           "ImageSearchPlugin",
           "Interview",
@@ -19137,7 +20858,7 @@
               }
             ],
             "default": null,
-            "description": "LLMClient.spec.configuration.media[object]. Optional. Images, speech and transcription: lets the LLM create or edit an image and read a text aloud, and adds a microphone to the chat. The manifest chooses each one's provider, model and settings. Without it, the LLM makes no media, and the chat has no microphone."
+            "description": "LLMClient.spec.configuration.media[object]. Optional. Images, speech, transcription and attachments: lets the LLM create or edit an image and read a text aloud, and adds a microphone and file attachments to the chat. The manifest chooses each one's settings. Without it, the LLM makes no media, and the chat takes no recordings or files."
           },
           "memory": {
             "anyOf": [
@@ -19703,8 +21424,20 @@
         "type": "object"
       },
       "SAMLLMClientSpecConfigMedia": {
-        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.\n\nExample::\n\n    media:\n      images:\n        size: 1024x1024\n        quality: low\n      speech:\n        voice: alloy\n      transcription: {}\n      maxPerConversation: 3",
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.\n\nExample::\n\n    media:\n      images:\n        size: 1024x1024\n        quality: low\n      speech:\n        voice: alloy\n      transcription: {}\n      attachments: {}\n      maxPerConversation: 3",
         "properties": {
+          "attachments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigMediaAttachments"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.config.media.attachments[object]. Optional. Lets the person attach files to their messages: images, which the LLM sees, and documents and recordings, whose text it reads."
+          },
           "images": {
             "anyOf": [
               {
@@ -19719,7 +21452,7 @@
           },
           "maxPerConversation": {
             "default": 3,
-            "description": "LLMClient.spec.config.media.maxPerConversation[int]. Optional. How many images and recordings the LLM may make in one conversation, of every kind together. A call past it is refused. Transcriptions don't count. 3 by default, at most 20. Example: 5.",
+            "description": "LLMClient.spec.config.media.maxPerConversation[int]. Optional. How many images and recordings the LLM may make in one conversation, of every kind together. A call past it is refused. Transcriptions and attachments don't count. 3 by default, at most 20. Example: 5.",
             "maximum": 20,
             "minimum": 1,
             "title": "Maxperconversation",
@@ -19751,6 +21484,21 @@
           }
         },
         "title": "SAMLLMClientSpecConfigMedia",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigMediaAttachments": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.attachments.\n\nIt lets the person attach files to their messages. The LLM sees an image, which takes a model that reads images, and\nreads the text of a document: a PDF, an office document, an email, or any file of text, e.g. a CSV, SQL or Python\nfile. With ``transcription``, it also reads what is said in a recording.\n\nExample::\n\n    attachments:\n      maxPerConversation: 50",
+        "properties": {
+          "maxPerConversation": {
+            "default": 50,
+            "description": "LLMClient.spec.config.media.attachments.maxPerConversation[int]. Optional. How many files the person may attach in one conversation. 50 by default, at most 200. Example: 50.",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Maxperconversation",
+            "type": "integer"
+          }
+        },
+        "title": "SAMLLMClientSpecConfigMediaAttachments",
         "type": "object"
       },
       "SAMLLMClientSpecConfigMediaImages": {
@@ -22939,7 +24687,9 @@
             "Budget": "#/components/schemas/SAMBudget",
             "Catalog": "#/components/schemas/SAMCatalog",
             "CustomDomain": "#/components/schemas/SAMCustomDomain",
+            "Database": "#/components/schemas/SAMDatabase",
             "FileLibraryPlugin": "#/components/schemas/SAMFileLibraryPlugin",
+            "FileStore": "#/components/schemas/SAMFileStore",
             "Guardrail": "#/components/schemas/SAMGuardrail",
             "ImageSearchPlugin": "#/components/schemas/SAMImageSearchPlugin",
             "Interview": "#/components/schemas/SAMInterview",
@@ -22984,7 +24734,13 @@
             "$ref": "#/components/schemas/SAMCustomDomain"
           },
           {
+            "$ref": "#/components/schemas/SAMDatabase"
+          },
+          {
             "$ref": "#/components/schemas/SAMFileLibraryPlugin"
+          },
+          {
+            "$ref": "#/components/schemas/SAMFileStore"
           },
           {
             "$ref": "#/components/schemas/SAMGuardrail"
@@ -25479,6 +27235,55 @@
         "title": "SAMStaticPlugin",
         "type": "object"
       },
+      "SAMStorageLifecycle": {
+        "additionalProperties": false,
+        "description": "When Smarter deletes the stored data.\n\nIt has no default, so that whoever makes the app decides. The owner is emailed 30 and 7 days before a deletion, and\na final backup is kept for 30 days after it.",
+        "properties": {
+          "deleteAfterDaysUnused": {
+            "anyOf": [
+              {
+                "minimum": 60,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delete the data after this many days in which nobody used it, at least 60. Each use starts the count again. Example: 180.",
+            "title": "Deleteafterdaysunused"
+          },
+          "deleteOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delete the data on this date, e.g. when a course ends. Example: 2027-06-30.",
+            "title": "Deleteon"
+          },
+          "keepForever": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "true to never delete the data. Example: true.",
+            "title": "Keepforever"
+          }
+        },
+        "title": "SAMStorageLifecycle",
+        "type": "object"
+      },
       "SAMUser": {
         "description": "Smarter API Manifest - User.",
         "properties": {
@@ -27293,6 +29098,16 @@
       "SqlData": {
         "description": "Smarter API - generic API Connection class.",
         "properties": {
+          "access": {
+            "default": "read",
+            "description": "Whether the query reads rows (read) or changes them (write). A write is one INSERT, UPDATE, DELETE or REPLACE statement. The LLM is told how many rows it changed, or why it failed.",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
           "limit": {
             "anyOf": [
               {
@@ -27349,6 +29164,108 @@
           "sqlQuery"
         ],
         "title": "SqlData",
+        "type": "object"
+      },
+      "SyncRequest": {
+        "additionalProperties": false,
+        "description": "What the folder has now.",
+        "properties": {
+          "connectionId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Connectionid",
+            "type": "string"
+          },
+          "contents": {
+            "description": "The files that the last answer asked for.",
+            "items": {
+              "$ref": "#/components/schemas/FolderFile"
+            },
+            "maxItems": 50,
+            "title": "Contents",
+            "type": "array"
+          },
+          "files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The digest of each file that git doesn't ignore, by its path, with the permissions' own.",
+            "maxProperties": 2000,
+            "title": "Files",
+            "type": "object"
+          },
+          "git": {
+            "$ref": "#/components/schemas/GitState"
+          },
+          "projectId": {
+            "description": "The project's hashed id, as its page's url has it.",
+            "maxLength": 100,
+            "title": "Projectid",
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/PermissionRules",
+            "description": "The permissions on this computer, which only the cli enforces."
+          },
+          "skipped": {
+            "description": "The paths of the files that are left alone on both sides: too long, not text, denied by the rules on this computer, or impossible to write there.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20000,
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "projectId",
+          "connectionId",
+          "files"
+        ],
+        "title": "SyncRequest",
+        "type": "object"
+      },
+      "SyncResponse": {
+        "additionalProperties": false,
+        "description": "What to change in the folder, and what to send.",
+        "properties": {
+          "conflicts": {
+            "description": "The paths of the files that changed on both sides, which App Builder asks the person about.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "delete": {
+            "items": {
+              "$ref": "#/components/schemas/FileToDelete"
+            },
+            "title": "Delete",
+            "type": "array"
+          },
+          "send": {
+            "description": "The paths of the files whose text the next request sends.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Send",
+            "type": "array"
+          },
+          "write": {
+            "items": {
+              "$ref": "#/components/schemas/FileToWrite"
+            },
+            "title": "Write",
+            "type": "array"
+          }
+        },
+        "required": [
+          "write",
+          "delete",
+          "send",
+          "conflicts"
+        ],
+        "title": "SyncResponse",
         "type": "object"
       },
       "TestValue": {
@@ -29649,6 +31566,221 @@
         ]
       }
     },
+    "/cli/app/connect/": {
+      "post": {
+        "description": "Connect a folder to one of the user's projects, in place of any other. A cli that knows another version of this contract gets 426, and a project that isn't the user's 404. Requires an api key.",
+        "operationId": "appbuilder_connect",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectResponse"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Connect a folder to an App Builder project",
+        "tags": [
+          "appbuilder"
+        ]
+      }
+    },
+    "/cli/app/disconnect/": {
+      "post": {
+        "description": "End the connection. Requires an api key.",
+        "operationId": "appbuilder_disconnect",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderAccepted"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Disconnect a folder",
+        "tags": [
+          "appbuilder"
+        ]
+      }
+    },
+    "/cli/app/next/": {
+      "post": {
+        "description": "The answer comes as soon as there is something to do, or without an operation after about 24 seconds. Ask again either way. Requires an api key.",
+        "operationId": "appbuilder_next",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextResponse"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Wait for the next operation in a connected folder",
+        "tags": [
+          "appbuilder"
+        ]
+      }
+    },
+    "/cli/app/result/": {
+      "post": {
+        "description": "Answer the operation that the last request returned. Requires an api key.",
+        "operationId": "appbuilder_result",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderAccepted"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Say what became of an operation",
+        "tags": [
+          "appbuilder"
+        ]
+      }
+    },
+    "/cli/app/sync/": {
+      "post": {
+        "description": "Send what the folder has, and get what to write, delete and send. Repeat it until there is nothing to do, and again whenever a file changes. A connection that ended, or that another one replaced, gets 409, here and below. Requires an api key.",
+        "operationId": "appbuilder_sync",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResponse"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Compare a connected folder with its project",
+        "tags": [
+          "appbuilder"
+        ]
+      }
+    },
     "/cli/apply/": {
       "post": {
         "description": "Create the resource that a manifest declares, or update it to match the manifest.",
@@ -31615,6 +33747,92 @@
         "summary": "An api key of an LLMClient",
         "tags": [
           "llmclients"
+        ]
+      }
+    },
+    "/llm-clients/{id}/attachments/": {
+      "post": {
+        "description": "Upload a file, which a worker prepares for the LLM: it shrinks an image, extracts a document's text, and transcribes a recording. The file is a form's file field, at most 50 MB, or 25 MB for a recording. Then ask, with a JSON body, which files are ready, and send them with the prompt api's smarter_attachments. The session must be one of the chat's. A LLMClient without spec.config.media.attachments answers with a 403.",
+        "operationId": "llmclient_attachments",
+        "parameters": [
+          {
+            "description": "The LLMClient's numeric id, e.g. 12, or its hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The chat session's key. The platform looks for it in this parameter, then in the request body, a header and a cookie, in that order.",
+            "in": "query",
+            "name": "session_key",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The JSON Web Token of the user who is chatting: a user of the application that embeds the chat. The application's backend, or its identity provider, issues it, and its sub claim is the user's id. See spec.config.authentication in the LLMClient's manifest, which may require it. A missing one is then a 401, and so is one that isn't valid.",
+            "in": "header",
+            "name": "X-Smarter-User-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptChatApiAttachmentRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptChatApiAttachmentResponse"
+                }
+              }
+            },
+            "description": "The uploaded file, or the files that were asked about."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptChatApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for a file that is too large, or 404 for a chat session that is somebody else's."
+          }
+        },
+        "summary": "Attach a file to the next message",
+        "tags": [
+          "chat"
         ]
       }
     },

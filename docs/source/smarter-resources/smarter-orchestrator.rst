@@ -112,15 +112,15 @@ Running an Orchestrator
 
 A run is an attempt at an objective. ``POST /api/v1/orchestrators/<id>/runs/`` with ``{"objective": "..."}`` starts
 one, and answers ``202`` with the run, ``pending``. The platform executes it in the background, so poll
-``GET /api/v1/orchestrators/<id>/runs/<run_id>/`` until its status is ``succeeded``, ``failed`` or
+``GET /api/v1/orchestrators/<id>/runs/<run_id>/`` until its status is ``succeeded``, ``failed``, ``cancelled`` or
 ``max_iterations_exceeded``. The run lists its steps, and, once it succeeded, its ``result``.
 
 - **Strategies.** ``sequential`` calls every active harness but the summarizer, in ``executionOrder``, and gives each
   the objective and every answer before it. ``parallel`` gives each only the objective. In ``router``, a harness
   with the role ``router`` reads the objective and the other harnesses' names and descriptions, and chooses the
   one that answers. In ``semantic_router``, the harness whose example prompts mean most nearly what the objective
-  does answers (see `Routing by Meaning`_). In ``supervisor``, a harness with the role ``planner`` asks the others questions, one at a time,
-  and reads each answer, until it gives the result. Router and planner reply in JSON, which Smarter asks them for,
+  does answers (see `Routing by Meaning`_). In ``supervisor``, a harness with the role ``planner`` writes a plan for the others, and
+  reads what they answer, until it gives the result (see `Supervising a Plan`_). Router and planner reply in JSON, which Smarter asks them for,
   so give their LLMClients no tools of their own, or they may answer the objective themselves. After any strategy,
   a ``summarizer`` harness, if there is one, answers last, from every answer. A harness's ``config.instructions``
   ends the messages that it receives. ``voting`` and ``debate`` can't run yet, and their runs are refused.
@@ -134,10 +134,31 @@ one, and answers ``202`` with the run, ``pending``. The platform executes it in 
 - **Limits.** ``maxIterations`` bounds the steps of a run. A budget that has run out fails the step that it would
   charge. A failed step ends a ``sequential`` run; in a ``parallel`` run, the summarizer is told which harness
   failed.
-- **Signals.** A run sends a Django signal when it is queued, when a worker starts it, after each step, and when it
-  finishes: ``orchestration_run_queued``, ``orchestration_run_started``, ``orchestration_step_finished`` and
-  ``orchestration_run_finished`` (see :doc:`orchestrator/signals`). Code that must react to a run, e.g. to notify the
+- **Signals.** A run sends a Django signal when it is queued, when a worker starts it, after each step, when it
+  waits for an answer, and when it finishes: ``orchestration_run_queued``, ``orchestration_run_started``,
+  ``orchestration_step_started``, ``orchestration_step_succeeded`` or ``orchestration_step_failed`` for each LLMClient that is called,
+  ``orchestration_run_waiting``, ``orchestration_run_answered`` and ``orchestration_run_finished`` (see :doc:`orchestrator/signals`). Code that must react to a run, e.g. to notify the
   user who started it, receives them instead of polling the run's status.
+
+Supervising a Plan
+~~~~~~~~~~~~~~~~~~
+
+The planner of a ``supervisor`` run divides the objective into steps. Each names the LLMClient that does it, what to ask it, and
+the steps that it builds on, whose answers it receives. Steps that build on no unfinished one run at the same time, up to three
+at once. When all of them have ended, the planner reads the answers, and either plans what is left or gives the result. A step
+that fails doesn't end the run: the planner is told why, and may plan around it.
+
+The run's ``plan``, in the api's answer, has each step with its status (``planned``, ``running``, ``succeeded``, ``failed`` or
+``cancelled``), so a client can show how far the work is.
+
+A run that a conversation started, as :doc:`App Builder </smarter-framework/smarter-app-builder>` starts its team's, can do three
+things more. Its planner may ask the person a ``question``. The run is then ``waiting``, holds no worker, and goes on once the
+person answers, whether that is a minute or a week later. The conversation's LLMClient tells the person when
+the run asks something and when it ends, as soon as it isn't answering another message. And the run's tokens are charged to the
+person who started it.
+
+A run that is cancelled starts no other step, and the answer of a step that is under way is dropped. A run whose worker died, e.g.
+because its pod was replaced, is marked ``failed`` by a task that looks for such runs every ten minutes.
 
 :doc:`ADR-037 <../adr/037-orchestration-runtime>` records the design.
 
@@ -161,5 +182,6 @@ Technical Reference
    orchestrator/semantic_router
    orchestrator/serializers
    orchestrator/signals
+   orchestrator/supervisor
    orchestrator/tasks
    orchestrator/views

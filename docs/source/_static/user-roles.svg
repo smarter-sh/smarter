@@ -55,7 +55,8 @@
 <path d="M50,592 H1150" stroke="#FFFFFF" stroke-opacity="0.12"/>
 <text x="50" y="627.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="700" fill="#FFFFFF" text-anchor="start">Create API keys</text>
 <text x="50" y="652.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">for the Smarter API</text>
-<path d="M441.0,632.0 h18" stroke="#8D8FA0" stroke-width="3" stroke-linecap="round"/>
+<text x="450.0" y="654.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16.5" font-weight="600" fill="#FFFFFF" text-anchor="middle">Their own</text>
+<path d="M440.0,619.0 l7,7 l13,-14" fill="none" stroke="#4FA3FF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="650.0" y="654.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16.5" font-weight="600" fill="#FFFFFF" text-anchor="middle">Their account</text>
 <path d="M640.0,619.0 l7,7 l13,-14" fill="none" stroke="#A78BFA" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="850.0" y="654.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16.5" font-weight="600" fill="#FFFFFF" text-anchor="middle">Their accounts</text>

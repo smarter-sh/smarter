@@ -43,6 +43,11 @@ Command-line Arguments
     The user's preferred language, one of ``settings.LANGUAGES``, e.g. ``es``, which is stored as
     ``UserProfile.language``. The password email and the welcome email are written in it.
     Defaults to English for a new user, and leaves an existing user's preference unchanged.
+--api_key_weeks : int, optional
+    How many weeks a student's API key works, 8 by default. A student is any user of an account with
+    ``Account.has_students``, a course's. The command emails each of them a new API key, with the instructions for the
+    ``smarter`` command-line interface, whenever it runs, for a new user and an existing one. The new key replaces the
+    one that they had in the account.
 
 Functionality
 =============
@@ -52,11 +57,12 @@ Functionality
 - Emails a new user their credentials with ``--send_password_email``, or by default if the
   `ENABLE_NEW_USER_PASSWORD_EMAIL` Waffle switch is enabled.
 - Creates or updates corresponding ``UserProfile`` and ``AccountContact`` records as needed.
+- Issues a student a new API key, and emails it to them, when the account is a course's.
 - All creation is wrapped in an atomic transaction for integrity.
 
 Usage Example
 =============
-    python manage.py create_user --account_number=<number> --username=<name> --email=<email> --first_name=<first> --last_name=<last> [--password=<pwd>] [--admin] [--superuser] [--account_admin] [--test] [--keep_existing] [--[no-]send_password_email] [--language=<code>]
+    python manage.py create_user --account_number=<number> --username=<name> --email=<email> --first_name=<first> --last_name=<last> [--password=<pwd>] [--admin] [--superuser] [--account_admin] [--test] [--keep_existing] [--[no-]send_password_email] [--language=<code>] [--api_key_weeks=<weeks>]
 """
 
 import argparse
@@ -71,6 +77,7 @@ from django.db import transaction
 from django.utils import translation
 from django.utils.translation import gettext as _
 
+from smarter.apps.core.account.const import DEFAULT_API_KEY_WEEKS
 from smarter.apps.core.account.membership import set_account_admin
 from smarter.apps.core.account.membership.new_users import (
     UserConflictError,
@@ -84,6 +91,7 @@ from smarter.apps.core.account.models import (
     welcome_email_languages,
 )
 from smarter.apps.core.infrastructure.services import infrastructure
+from smarter.apps.core.platform import services
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django import waffle
@@ -175,6 +183,7 @@ class Command(SmarterCommand):
         is_account_admin=False,
         is_test=False,
         send_password_email=None,
+        api_key_weeks=DEFAULT_API_KEY_WEEKS,
     ) -> bool:
         """
         Create a new user for the specified account.
@@ -213,7 +222,10 @@ class Command(SmarterCommand):
               create a new AccountContact, which sends it the welcome email in the
               user's language. If there is an error during this process, log a failure
               and return False.
-          7. If all steps are successful, log a success message that the create_user
+          7. If the account is a course's, issue the user a new API key, which replaces
+              the one they had in the account, and email it to them once the transaction
+              commits.
+          8. If all steps are successful, log a success message that the create_user
               command completed successfully and return True.
 
         :param str account_number: The account number of the account to which the user belongs.
@@ -236,6 +248,7 @@ class Command(SmarterCommand):
         :param bool is_test: Whether a new profile is a test's, and so the user is sent no emails.
         :param bool send_password_email: Whether to email a new user their password. Defaults to None: whether the
             ENABLE_NEW_USER_PASSWORD_EMAIL switch is active.
+        :param int api_key_weeks: How many weeks a student's API key works.
         :returns: True if the user was created or updated successfully.
         :rtype: bool
         :raises CommandError: if the account doesn't exist, the email address is invalid, or the user,
@@ -284,6 +297,7 @@ class Command(SmarterCommand):
             language=language,
             is_test=is_test,
             password_emailed=send_password_email,
+            api_key_weeks=api_key_weeks,
         )
 
         self.handle_completed_success()
@@ -424,9 +438,12 @@ class Command(SmarterCommand):
         language: Optional[str] = None,
         is_test: bool = False,
         password_emailed: bool = False,
+        api_key_weeks: int = DEFAULT_API_KEY_WEEKS,
     ) -> None:
         """
         Add a user to an account: their AccountContact, which is sent the welcome email, and their UserProfile.
+
+        A student is issued an API key too.
 
         :param account: The account.
         :param user: The user.
@@ -436,6 +453,7 @@ class Command(SmarterCommand):
         :param language: The user's preferred language. None is English for a new profile, and keeps an existing one's.
         :param is_test: Whether a new profile is a test's. An existing one is left as it is.
         :param password_emailed: Whether the user is emailed their password, which the welcome email then says.
+        :param api_key_weeks: How many weeks a student's API key works.
         :raises CommandError: If the profile or the contact can't be saved.
         """
         # the contact comes first: a new profile without one creates it, and that welcome email would go by the
@@ -447,7 +465,8 @@ class Command(SmarterCommand):
             last_name=last_name or "contact",
             is_test=is_test,
         )
-        self.save_contact(contact, language, password_emailed)
+        api_key_emailed = account.has_students and not is_test
+        self.save_contact(contact, language, password_emailed, api_key_emailed)
         try:
             user_profile, created = UserProfile.objects.get_or_create(
                 user=user,
@@ -467,14 +486,40 @@ class Command(SmarterCommand):
             self.stdout.write(
                 f"User profile created for {user_profile.user.username} {user_profile.user.email}, account {user_profile.account.account_number} {user_profile.account.company_name}."
             )
+        self.issue_api_key(user_profile, api_key_weeks)
 
-    def save_contact(self, contact: AccountContact, language: Optional[str], password_emailed: bool) -> None:
+    def issue_api_key(self, user_profile: UserProfile, weeks: int) -> None:
+        """
+        Issue a student a new API key, which is emailed to them.
+
+        Nobody else gets one, nor does a test's user.
+
+        The key is never printed: the email is the only place that it is.
+
+        :param user_profile: The user's profile in the account.
+        :param weeks: How many weeks the key works.
+        """
+        if not user_profile.account.has_students:
+            return
+        if user_profile.is_test:
+            return
+        # the API key app, which is built on this one, issues the key: see smarter.apps.core.platform.services.
+        api_key = services.issue_student_api_key(user_profile, weeks)
+        self.stdout.write(
+            f"Emailing user {user_profile.user.username} a new API key, {api_key.key_id}, which expires on "
+            f"{api_key.expiry:%Y-%m-%d}. It replaces any other that they had in this account."
+        )
+
+    def save_contact(
+        self, contact: AccountContact, language: Optional[str], password_emailed: bool, api_key_emailed: bool = False
+    ) -> None:
         """
         Name a user's contact in an account, creating it if the account has none for their email address.
 
         :param contact: The contact, unsaved, with the names that an existing one gets.
         :param language: The language of a new contact's welcome email, or None for the platform's.
         :param password_emailed: Whether a new contact's welcome email says that their password is emailed separately.
+        :param api_key_emailed: Whether it says that an API key is emailed separately.
         :raises CommandError: If the contact can't be saved.
         """
         try:
@@ -484,7 +529,7 @@ class Command(SmarterCommand):
                 existing.save()
         except AccountContact.DoesNotExist:
             try:
-                contact.save(language=language, password_emailed=password_emailed)
+                contact.save(language=language, password_emailed=password_emailed, api_key_emailed=api_key_emailed)
                 self.stdout.write(
                     f"Account contact created for {contact}, account {contact.account.account_number} {contact.account.company_name}."
                 )
@@ -496,18 +541,25 @@ class Command(SmarterCommand):
             raise CommandError(f"Error creating account contact {contact}: {str(e)}")
 
     def join_existing_user(
-        self, account_number: str, user: User, is_account_admin: bool = False, is_test: bool = False
+        self,
+        account_number: str,
+        user: User,
+        is_account_admin: bool = False,
+        is_test: bool = False,
+        api_key_weeks: int = DEFAULT_API_KEY_WEEKS,
     ) -> bool:
         """
         Add an existing user to an account, and change nothing else about them.
 
         Their name, email address, password and role stay as they are. They are welcomed to the account in the
-        language of their newest profile. A user who already belongs to the account is left alone.
+        language of their newest profile. A user who already belongs to the account is left alone,
+        except that a student is issued a new API key.
 
         :param account_number: The account's number.
         :param user: The user.
         :param is_account_admin: Whether they administer this account. It changes nothing in their others.
         :param is_test: Whether their profile in this account is a test's.
+        :param api_key_weeks: How many weeks a student's API key works.
         :returns: True.
         :raises CommandError: If the account doesn't exist, or the user is inactive, or can't be added.
         """
@@ -515,7 +567,9 @@ class Command(SmarterCommand):
         if not user.is_active:
             raise CommandError(f"User {user.username} is inactive.")
         profiles = UserProfile.objects.filter(user=user)
-        if profiles.filter(account=account).exists():
+        member_profile = profiles.filter(account=account).first()
+        if member_profile is not None:
+            self.issue_api_key(member_profile, api_key_weeks)
             self.stdout.write(f"User {user.username} already belongs to account {account_number}, unchanged.")
             return True
         newest_profile = profiles.order_by("-pk").first()
@@ -528,6 +582,7 @@ class Command(SmarterCommand):
             is_admin=is_account_admin,
             language=language,
             is_test=is_test,
+            api_key_weeks=api_key_weeks,
         )
         self.handle_completed_success()
         return True
@@ -583,6 +638,12 @@ class Command(SmarterCommand):
             help="The user's preferred language, for the password and welcome emails. Default: English",
         )
         parser.add_argument(
+            "--api_key_weeks",
+            type=int,
+            default=DEFAULT_API_KEY_WEEKS,
+            help="How many weeks a student's API key works, in an account that has students. Default: %(default)s",
+        )
+        parser.add_argument(
             "--show_password",
             action="store_true",
             default=False,
@@ -605,8 +666,12 @@ class Command(SmarterCommand):
         keep_existing = options.get("keep_existing", False)
         is_account_admin = options.get("account_admin", False)
         is_test = options.get("test", False)
+        api_key_weeks = options.get("api_key_weeks", DEFAULT_API_KEY_WEEKS)
         existing_user: Optional[User] = None
         retval = False
+
+        if api_key_weeks < 1:
+            raise CommandError("--api_key_weeks must be 1 or more.")
 
         if keep_existing:
             try:
@@ -616,7 +681,7 @@ class Command(SmarterCommand):
 
         with transaction.atomic():
             if existing_user is not None:
-                self.join_existing_user(account_number, existing_user, is_account_admin, is_test)
+                self.join_existing_user(account_number, existing_user, is_account_admin, is_test, api_key_weeks)
                 return
             retval = self.create_user(
                 account_number=account_number,
@@ -633,6 +698,7 @@ class Command(SmarterCommand):
                 is_account_admin=is_account_admin,
                 is_test=is_test,
                 send_password_email=options.get("send_password_email"),
+                api_key_weeks=api_key_weeks,
             )
 
         if not retval:

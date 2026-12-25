@@ -10,15 +10,31 @@ from smarter.lib.django.listview_cache import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import OrchestrationRun, OrchestrationStep, Orchestrator
+from .models.orchestration_run import OrchestrationRunStatus
 from .signals import (
+    orchestration_run_answered,
     orchestration_run_finished,
     orchestration_run_queued,
     orchestration_run_started,
-    orchestration_step_finished,
+    orchestration_run_waiting,
+    orchestration_step_failed,
+    orchestration_step_started,
+    orchestration_step_succeeded,
     orchestrator_called,
 )
+from .tasks.queue import queue_report_orchestration_run
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ORCHESTRATOR])
+
+
+def report(run: OrchestrationRun) -> None:
+    """
+    Have a worker report a run in the conversation that started it, whether or not its person is looking.
+
+    :param run: The run. One that the api started has no conversation, and its caller reads its status.
+    """
+    if run.prompt_id is not None:  # type: ignore[attr-defined]
+        queue_report_orchestration_run(run.pk, run.status)
 
 
 @receiver(orchestrator_called, dispatch_uid="orchestrator_called")
@@ -49,6 +65,19 @@ def orchestration_run_queued_receiver(sender, run: OrchestrationRun, **kwargs):
     logger.info("queued run %s of orchestrator %s", run.pk, run.orchestrator_id)  # type: ignore[attr-defined]
 
 
+@receiver(orchestration_run_waiting, dispatch_uid="orchestration_run_waiting")
+def orchestration_run_waiting_receiver(sender, run: OrchestrationRun, **kwargs):
+    """
+    Log that a run asks the person who started it something, but not what, and have it asked in their conversation.
+
+    :param sender: The function that sent the signal, ``ask_person()``.
+    :param run: The waiting run.
+    :param kwargs: Other signal arguments (unused).
+    """
+    logger.info("run %s waits for an answer", run.pk)
+    report(run)
+
+
 @receiver(orchestration_run_started, dispatch_uid="orchestration_run_started")
 def orchestration_run_started_receiver(sender, run: OrchestrationRun, **kwargs):
     """
@@ -66,36 +95,69 @@ def orchestration_run_started_receiver(sender, run: OrchestrationRun, **kwargs):
     )
 
 
-@receiver(orchestration_step_finished, dispatch_uid="orchestration_step_finished")
-def orchestration_step_finished_receiver(sender, run: OrchestrationRun, step: OrchestrationStep, **kwargs):
+@receiver(orchestration_step_started, dispatch_uid="orchestration_step_started")
+def orchestration_step_started_receiver(sender, run: OrchestrationRun, step: OrchestrationStep, **kwargs):
     """
-    Log a step of a run: its sequence, its harness's LLMClient, and whether it succeeded.
-
-    A failed step logs at WARNING. Its error message is not logged: it may quote the LLM provider,
-    so it is kept in the step's record.
+    Log that a step's LLMClient is called.
 
     :param sender: The class that sent the signal, ``RunContext``.
     :param run: The run.
-    :param step: The recorded step.
+    :param step: The step.
     :param kwargs: Other signal arguments (unused).
     """
-    llmclient_name = step.harness.llmclient.name
-    if step.status == OrchestrationStep.StepStatus.FAILED:
-        logger.warning("step %s of run %s failed, llmclient %s", step.sequence, run.pk, llmclient_name)
-        return
-    logger.info("step %s of run %s succeeded, llmclient %s", step.sequence, run.pk, llmclient_name)
+    logger.info("step %s of run %s started, llmclient %s", step.sequence, run.pk, step.harness.llmclient.name)
+
+
+@receiver(orchestration_step_succeeded, dispatch_uid="orchestration_step_succeeded")
+def orchestration_step_succeeded_receiver(sender, run: OrchestrationRun, step: OrchestrationStep, **kwargs):
+    """
+    Log that a step's LLMClient answered, but not what.
+
+    :param sender: The class that sent the signal, ``RunContext``.
+    :param run: The run.
+    :param step: The step.
+    :param kwargs: Other signal arguments (unused).
+    """
+    logger.info("step %s of run %s succeeded, llmclient %s", step.sequence, run.pk, step.harness.llmclient.name)
+
+
+@receiver(orchestration_step_failed, dispatch_uid="orchestration_step_failed")
+def orchestration_step_failed_receiver(sender, run: OrchestrationRun, step: OrchestrationStep, **kwargs):
+    """
+    Log that a step failed, without its error message, which may quote the LLM provider and is kept in the step's record.
+
+    :param sender: What sent the signal, ``RunContext`` or ``fail_lost_runs()``.
+    :param run: The run.
+    :param step: The step.
+    :param kwargs: Other signal arguments (unused).
+    """
+    logger.warning("step %s of run %s failed, llmclient %s", step.sequence, run.pk, step.harness.llmclient.name)
+
+
+@receiver(orchestration_run_answered, dispatch_uid="orchestration_run_answered")
+def orchestration_run_answered_receiver(sender, run: OrchestrationRun, **kwargs):
+    """
+    Log that a run got the answer that it waited for, but not what it is.
+
+    :param sender: The function that sent the signal, ``answer_run()``.
+    :param run: The run.
+    :param kwargs: Other signal arguments (unused).
+    """
+    logger.info("run %s got its answer", run.pk)
 
 
 @receiver(orchestration_run_finished, dispatch_uid="orchestration_run_finished")
 def orchestration_run_finished_receiver(sender, run: OrchestrationRun, **kwargs):
     """
-    Log how a run ended: its final status and how many steps it took.
+    Log how a run ended, and have the conversation that started it tell its person, unless they cancelled it themselves.
 
     :param sender: The function that sent the signal, ``finish()``.
     :param run: The finished run.
     :param kwargs: Other signal arguments (unused).
     """
     logger.info("run %s %s after %s steps", run.pk, run.status, run.iteration_count)
+    if run.status != OrchestrationRunStatus.CANCELLED:
+        report(run)
 
 
 @receiver(post_save, sender=Orchestrator)

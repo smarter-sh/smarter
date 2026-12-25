@@ -142,6 +142,9 @@ class AccountApiAccountDetail(AccountApiModel):
     use_shared_resources: bool = Field(
         ..., description="Account.use_shared_resources: whether it may use what other accounts share."
     )
+    has_students: bool = Field(
+        ..., description="Account.has_students: whether it is a course's account, whose users are students."
+    )
     is_active: bool = Field(..., description="Account.is_active.")
 
     @classmethod
@@ -178,6 +181,7 @@ class AccountApiAccountDetail(AccountApiModel):
             timezone=account.timezone,
             currency=account.currency,
             use_shared_resources=account.use_shared_resources,
+            has_students=account.has_students,
             is_active=account.is_active,
         )
 

@@ -15,7 +15,12 @@ from typing import Optional
 
 from pydantic import JsonValue
 
-from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, Toolkit, ToolWait
+from smarter.apps.backoffice.llmtool.toolkit import (
+    RemembersConsent,
+    ToolCallAnswer,
+    Toolkit,
+    ToolWait,
+)
 from smarter.apps.core.account.models import (
     SmarterBudgetExceededError,
     charge_authorization,
@@ -83,17 +88,40 @@ class ToolCallDispatcher:
             return None
         return toolkit.resource_name(function_name)
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a call of a function before it runs.
 
         :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: Its toolkit's answer, or nobody if no toolkit owns it.
         """
         toolkit = self.toolkit_for(function_name)
         if toolkit is None:
             return ToolWait.NONE
-        return toolkit.waits_for(function_name)
+        return toolkit.waits_for(function_name, arguments)
+
+    def can_always_allow(self, function_name: str) -> bool:
+        """
+        Return whether the person may agree to calls of a function for good.
+
+        :param function_name: The function that the LLM called.
+        :returns: Its toolkit's answer, or False if the toolkit doesn't remember consent.
+        """
+        toolkit = self.toolkit_for(function_name)
+        if not isinstance(toolkit, RemembersConsent):
+            return False
+        return toolkit.can_always_allow(function_name)
+
+    def allow_always(self, function_name: str) -> None:
+        """
+        Tell a function's toolkit that the person agreed for good to the call that is answered next.
+
+        :param function_name: The function that the LLM called.
+        """
+        toolkit = self.toolkit_for(function_name)
+        if isinstance(toolkit, RemembersConsent):
+            toolkit.allow_always(function_name)
 
     def budget_refusal(self, function_name: str, charged_by: str) -> Optional[str]:
         """

@@ -83,8 +83,8 @@ class PromptCacheMixin(ToolkitsMixin):
         messages depend on the conversation. See
         :mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache`.
 
-        :returns: The key, or None if the prompt is not the conversation's first message, the cache is disabled, or
-            the visitor has a profile, or is remembered.
+        :returns: The key, or None if the prompt is not the conversation's first message, the cache is disabled,
+            the message has files, or the visitor has a profile, or is remembered.
         """
         if not smarter_settings.subsystem_cache_prompt_response_expiration:
             return None
@@ -96,6 +96,9 @@ class PromptCacheMixin(ToolkitsMixin):
         if current_visitor_memories() is not None:
             # the LLM may save a fact from the message, or answer it from what it remembers. See smarter.apps.backoffice.visitor.memories.
             logger.debug("the LLMClient remembers the visitor: their first message is not answered from the cache")
+            return None
+        if self.attachments:
+            # the answer is about the person's own files.
             return None
         llmclient = getattr(self.prompt, "llmclient", None)
         if llmclient is None or not self.input_text or not isinstance(self.messages, list):

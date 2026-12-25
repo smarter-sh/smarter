@@ -9,6 +9,7 @@ them in the order of the document's tags.
 from smarter.apps.backoffice.api.v1.contract.openapi.builders import ApiFamily
 
 from .account import ACCOUNTS
+from .appbuilder import APP_BUILDER
 from .extension import EXTENSIONS
 from .guardrail import GUARDRAILS
 from .history import HISTORY
@@ -40,11 +41,13 @@ FAMILIES: tuple[ApiFamily, ...] = (
     ORCHESTRATORS,
     VECTORSEARCHES,
     EXTENSIONS,
+    APP_BUILDER,
 )
 """Every family that the document covers, in the order of the document's tags."""
 
 __all__ = [
     "ACCOUNTS",
+    "APP_BUILDER",
     "EXTENSIONS",
     "FAMILIES",
     "GUARDRAILS",

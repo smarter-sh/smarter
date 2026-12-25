@@ -67,7 +67,8 @@ The command also has an option for each other field, e.g. ``--country CA --timez
 
 ``--parent`` is the number of the account above it. ``--share_scope`` is ``self``, or the number of one of the accounts
 above it. :ref:`The table below <add-accounts-page>` explains both. ``--no_shared_resources`` keeps the account, and
-those under it, from using what other accounts share.
+those under it, from using what other accounts share. ``--has_students`` marks the account as a course's: see
+:ref:`Students <students>`.
 
 .. note::
 

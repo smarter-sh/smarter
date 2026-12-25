@@ -16,8 +16,9 @@ model of :mod:`smarter.apps.core.drf.api.web.contract`.
 - ``POST|DELETE keys/<key_id>/budgets/<budget_id>/``: attach a budget to a key, or detach it.
 
 Any key can have budgets: a request that a key authenticates is charged to the key's record
-locator, and refused while a budget's lock forbids charges to it. Only an account's administrators
-issue keys, as for every Smarter API key, and a scoped key only for a resource that they may see.
+locator, and refused while a budget's lock forbids charges to it. Any user issues
+their own keys, and a scoped key only for a resource that they may see. A student has one active key at a time: a new
+one deletes the other (see :meth:`~smarter.apps.core.drf.models.SmarterAuthToken.replace_student_keys`).
 """
 
 import uuid
@@ -36,7 +37,6 @@ from smarter.apps.core.account.models import (
     Budget,
     ResourceConstraint,
     UserProfile,
-    user_administers_account,
 )
 from smarter.apps.core.account.models.budget import is_visible, resolve_resource
 from smarter.apps.core.account.models.charge import Actuals, get_daily_actuals
@@ -352,9 +352,7 @@ class ApiKeyManagerView(ApiKeyManagerViewBase):
             usage = key_usage(actuals[api_key.record_locator], today)
             can_manage = api_key.key_id in managed_ids
             objects.append(key_item(api_key, usage, can_manage, now))
-        can_create = user_administers_account(user_profile.user, user_profile)
-        if scope and not may_scope_to(user_profile, scope):
-            can_create = False
+        can_create = not scope or may_scope_to(user_profile, scope)
         response = ApiKeyList(
             objects=objects,
             budgets=attachable_budgets(user_profile),
@@ -377,8 +375,6 @@ class ApiKeyManagerView(ApiKeyManagerViewBase):
         except (ValueError, ValidationError) as e:
             logger.warning("invalid body from user %s: %s", user_profile.user.pk, e)
             return self.error("Invalid request body.", HTTPStatus.BAD_REQUEST)
-        if not user_administers_account(user_profile.user, user_profile):
-            return self.error("Only an account's administrators issue API keys.", HTTPStatus.FORBIDDEN)
         if body.resource_scope and not may_scope_to(user_profile, body.resource_scope):
             return self.error(f"{body.resource_scope} not found, or not yours.", HTTPStatus.FORBIDDEN)
         expiry, expiry_error = requested_expiry(body, timezone.now())

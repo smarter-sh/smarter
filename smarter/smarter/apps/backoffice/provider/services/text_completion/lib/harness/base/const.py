@@ -4,11 +4,12 @@ Constants of the harness: limits on what it sends, and the texts that it puts in
 - :data:`OPENAI_TOOL_CHOICE`: the tool choice of every request that offers the LLM tools.
 - :data:`MAX_REQUEST_ATTEMPTS`: the most times that one request is sent while the model's rejections teach Smarter
   what it accepts (:mod:`.completions`).
-- :data:`MAX_HISTORY_CHARACTERS`: how much of a long conversation is sent to the LLM (:mod:`.messages`).
+- :data:`MAX_HISTORY_CHARACTERS`: how much of a long conversation is sent to the LLM
+  (:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.messages`).
 - :data:`BLOCKED_MESSAGE_PLACEHOLDER`, :data:`BLOCKED_TOOL_RESULT_PLACEHOLDER` and
   :data:`BLOCKED_TOOL_CALL_PLACEHOLDER`: what replaces a message, a tool's result or a tool call's result that a
-  guardrail blocked (:mod:`.guardrails`), so that the blocked text never reaches the LLM. The LLM reads the last two
-  in place of a tool's result, and carries on.
+  guardrail blocked (:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.guardrails`), so
+  that the blocked text never reaches the LLM. The LLM reads the last two in place of a tool's result, and carries on.
 - :data:`MARKDOWN_SYSTEM_PROMPT`: the instructions about Markdown that every request's system prompt gets.
 
 :func:`should_log` is the condition of each harness module's ``logger``: it logs only while the waffle switch

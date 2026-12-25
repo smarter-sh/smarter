@@ -130,14 +130,11 @@ project = "Smarter Documentation"
 copyright = f"2023 - {datetime.now().year}"
 author = AUTHOR
 
-# The latest release's major and minor version, e.g. v0.36 for the tag v0.36.25 (or
-# v0.36.25-alpha.2), shown in every page's title. Only major.minor, because a change to
-# html_title makes Sphinx rewrite every page's HTML, and the publish upload every page: with the
-# patch version that was every release, and every switch between main and alpha, whose tags
-# differ. It is deliberately not Sphinx's ``release``, and not in rst_epilog: Sphinx re-reads every
-# page when either changes, which is far slower than rewriting the HTML.
+# The latest release's tag, e.g. v0.36.25 or v0.36.25-alpha.2, which the landing page shows. It is only
+# there: in html_title, a new version makes Sphinx rewrite every page's HTML, and the publish upload
+# every page; as Sphinx's ``release``, or in rst_epilog, it makes Sphinx re-read every page, which takes
+# longer still.
 smarter_full_release = subprocess.check_output(["git", "describe", "--tags", "--abbrev=0"], text=True).strip()
-smarter_release = ".".join(smarter_full_release.split(".")[:2])
 
 
 try:
@@ -301,6 +298,7 @@ MOVED_PAGES = {
     "smarter-framework/smarter-shopify": "smarter-framework/smarter-integrations/smarter-shopify",
     "smarter-framework/smarter-gtm": "smarter-framework/smarter-integrations/smarter-gtm",
     "smarter-framework/smarter-docs-sites": "smarter-framework/smarter-integrations/smarter-docs-sites",
+    "smarter-framework/developer-reference/lib/django/signals": "smarter-framework/django-signals",
     "smarter-framework/guides/developer-setup": "smarter-platform/installation/developer-installation",
 }
 
@@ -356,11 +354,13 @@ intersphinx_mapping = {
     "smarter_python": ("https://docs.smarter-python.smarter.sh/", None),
     "smarter_types": ("https://docs.smarter-types.smarter.sh/", None),
 }
-html_title = f"{project} {smarter_release} documentation"
+html_title = project
 html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]
 html_theme_options = {
-    "collapse_navigation": False,
+    # each page's sidebar opens only the section that the page is in. With False, Sphinx builds the
+    # whole site's sidebar again for every page, which took most of the time of a full build.
+    "collapse_navigation": True,
     "navigation_depth": 4,
 }
 html_static_path = ["_static"]

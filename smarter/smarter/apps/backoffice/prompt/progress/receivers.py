@@ -26,12 +26,27 @@ if TYPE_CHECKING:
 
 
 MAX_ARGUMENTS_LENGTH = 500
+"""The most characters of a tool call's arguments that an event carries."""
+
+MAX_RESULT_LENGTH = 2_000
+"""The most characters of a tool's result that an event carries.
+
+The prompt's response carries all of it.
+"""
 
 
 def _arguments_text(arguments: Any) -> str:
     """A tool call's arguments, as text, truncated for display."""
     text = arguments if isinstance(arguments, str) else std_json.dumps(arguments, default=str)
     return text if len(text) <= MAX_ARGUMENTS_LENGTH else text[:MAX_ARGUMENTS_LENGTH] + "..."
+
+
+def _result_text(result: Any) -> str:
+    """A tool's result, as text, truncated for display."""
+    text = result if isinstance(result, str) else std_json.dumps(result, default=str)
+    if len(text) <= MAX_RESULT_LENGTH:
+        return text
+    return text[:MAX_RESULT_LENGTH] + "..."
 
 
 def _tool_name(tool_call: Any) -> str:
@@ -93,17 +108,32 @@ def handle_llm_tool_requested(
 
 @receiver(llm_tool_responded, dispatch_uid="smarter.apps.backoffice.prompt.progress.llm_tool_responded")
 def handle_llm_tool_responded(
-    sender, tool_call: Optional[SmarterDictType] = None, tool_name: Optional[str] = None, **kwargs
+    sender,
+    tool_call: Optional[SmarterDictType] = None,
+    tool_name: Optional[str] = None,
+    tool_response: Any = None,
+    **kwargs,
 ):
-    """A tool returned its result to the LLM.
+    """
+    A tool returned its result to the LLM: emit a ``TOOL_RESPONDED`` progress event, with the result.
 
-    See :func:`handle_llm_tool_requested`.
+    :param sender: The function that sent the signal.
+    :param tool_call: The tool call.
+    :param tool_name: The tool's name as users know it: see :func:`handle_llm_tool_requested`.
+    :param tool_response: The result, as the LLM reads it.
+    :param kwargs: Other signal arguments, unused.
     """
     if not _is_tool_call_loop(sender):
         return
     function = _tool_name(tool_call)
     name = tool_name or function
-    emit(PromptProgressEvents.TOOL_RESPONDED, f"Tool {name} responded", tool=name, function=function)
+    emit(
+        PromptProgressEvents.TOOL_RESPONDED,
+        f"Tool {name} responded",
+        tool=name,
+        function=function,
+        result=_result_text(tool_response),
+    )
 
 
 @receiver(chat_plugin_called, dispatch_uid="smarter.apps.backoffice.prompt.progress.chat_plugin_called")

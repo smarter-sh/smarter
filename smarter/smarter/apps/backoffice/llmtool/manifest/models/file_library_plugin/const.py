@@ -30,6 +30,9 @@ MAX_DRIVE_FOLDERS = 1000
 MAX_FOLDER_LENGTH = 1024
 """The longest folder of a cloud drive, in characters: a Dropbox or OneDrive path, or a Google Drive folder's id."""
 
+MAX_SAVED_CHARACTERS = 1_000_000
+"""The longest file, in characters, that the LLM may save in a FileStore with one call."""
+
 PLATFORM_FILES_PREFIX = "stackademy/"
 """
 The one folder of the platform's own bucket that a FileLibraryPlugin may read, with the platform's own credentials.

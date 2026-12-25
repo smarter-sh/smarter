@@ -353,7 +353,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.media[object]. Optional. Images, speech and transcription: lets the LLM create or edit an image and read a text aloud, and adds a microphone to the chat. The manifest chooses each one's provider, model and settings. Without it, the LLM makes no media, and the chat has no microphone."
+          "description": "LLMClient.spec.configuration.media[object]. Optional. Images, speech, transcription and attachments: lets the LLM create or edit an image and read a text aloud, and adds a microphone and file attachments to the chat. The manifest chooses each one's settings. Without it, the LLM makes no media, and the chat takes no recordings or files."
         },
         "memory": {
           "anyOf": [
@@ -919,8 +919,20 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigMedia": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.\n\nExample::\n\n    media:\n      images:\n        size: 1024x1024\n        quality: low\n      speech:\n        voice: alloy\n      transcription: {}\n      maxPerConversation: 3",
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.\n\nExample::\n\n    media:\n      images:\n        size: 1024x1024\n        quality: low\n      speech:\n        voice: alloy\n      transcription: {}\n      attachments: {}\n      maxPerConversation: 3",
       "properties": {
+        "attachments": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigMediaAttachments"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.media.attachments[object]. Optional. Lets the person attach files to their messages: images, which the LLM sees, and documents and recordings, whose text it reads."
+        },
         "images": {
           "anyOf": [
             {
@@ -935,7 +947,7 @@
         },
         "maxPerConversation": {
           "default": 3,
-          "description": "LLMClient.spec.config.media.maxPerConversation[int]. Optional. How many images and recordings the LLM may make in one conversation, of every kind together. A call past it is refused. Transcriptions don't count. 3 by default, at most 20. Example: 5.",
+          "description": "LLMClient.spec.config.media.maxPerConversation[int]. Optional. How many images and recordings the LLM may make in one conversation, of every kind together. A call past it is refused. Transcriptions and attachments don't count. 3 by default, at most 20. Example: 5.",
           "maximum": 20,
           "minimum": 1,
           "title": "Maxperconversation",
@@ -967,6 +979,21 @@
         }
       },
       "title": "SAMLLMClientSpecConfigMedia",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigMediaAttachments": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.attachments.\n\nIt lets the person attach files to their messages. The LLM sees an image, which takes a model that reads images, and\nreads the text of a document: a PDF, an office document, an email, or any file of text, e.g. a CSV, SQL or Python\nfile. With ``transcription``, it also reads what is said in a recording.\n\nExample::\n\n    attachments:\n      maxPerConversation: 50",
+      "properties": {
+        "maxPerConversation": {
+          "default": 50,
+          "description": "LLMClient.spec.config.media.attachments.maxPerConversation[int]. Optional. How many files the person may attach in one conversation. 50 by default, at most 200. Example: 50.",
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Maxperconversation",
+          "type": "integer"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigMediaAttachments",
       "type": "object"
     },
     "SAMLLMClientSpecConfigMediaImages": {

@@ -25,6 +25,9 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
+    displayed,
+)
 from smarter.common.exceptions import (
     SmarterValueError,
 )
@@ -105,7 +108,7 @@ class RequestResponseMixin(ResponsesMixin):
             "first_iteration": json.loads(json.dumps(self.first_iteration)),
             "second_iteration": json.loads(json.dumps(self.second_iteration)),
             _InternalKeys.PLUGINS_KEY: [plugin.name for plugin in self.plugins or []],
-            _InternalKeys.MESSAGES_KEY: self.new_messages,
+            _InternalKeys.MESSAGES_KEY: [displayed(message) for message in self.new_messages],
         }
         if self.tools:
             smarter_message[_InternalKeys.TOOLS_KEY] = [tool["function"]["name"] for tool in self.tools]

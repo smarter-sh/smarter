@@ -27,7 +27,8 @@ session's next prompt reads it, and smarter-worker inserts it as a
 Celery Beat runs :py:func:`~smarter.apps.backoffice.prompt.tasks.history.purge_prompt_history` once a day, which
 deletes a conversation whole once its newest message is older than that, the other rows that are older than that,
 then the sessions that are older than that and have none left. A session that is still in use keeps its whole
-conversation; one that has been idle for longer is deleted.
+conversation; one that has been idle for longer is deleted. The sessions of
+:doc:`App Builder </smarter-framework/smarter-app-builder>` are permanent, and are kept for as long as their app is.
 
 
 .. note::
