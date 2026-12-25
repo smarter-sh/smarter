@@ -143,6 +143,13 @@ class TestAlloyRedactsCredentials(unittest.TestCase):
 class TestAlloyKeepsWhatIsNotACredential(unittest.TestCase):
     """The false positives of issue #913 pass unchanged."""
 
+    def test_java_class_in_a_probe(self):
+        """A scanner's url-encoded Java payload is not an email address (#1319), but one beside it is."""
+        path = "/$%7B@java.lang.Runtime@getRuntime().exec(%22id%22)%7D/"
+        self.assertEqual(redact(f"{path} failed security tests."), f"{path} failed security tests.")
+        self.assertEqual(redact(f"{path} someone@example.com"), f"{path} <email>")
+        self.assertEqual(redact("someone@java.example.com, Someone@EXAMPLE.COM"), "<email>, <email>")
+
     def test_secret_name(self):
         """Secret_accessed_receiver() names a Secret as "Secret <name>", which is not a value of secret."""
         line = (
