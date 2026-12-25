@@ -7,6 +7,13 @@ problem: the situation, the constraints, and what is at stake if it goes unsolve
 presents the solution that was chosen in enough detail to rebuild it: its manifests, its code, its configuration and
 the decisions behind them. It closes with what the solution achieved, and what other organizations can take from it.
 
+.. image:: /_static/landing/case-studies.svg
+   :alt: Six case studies, each a line from a problem to its solution: Shadow AI, Ask Stanley, Organizing for AI,
+         Confidential by Construction, The Board Pack and The Smarter Doodle. The table below describes each one. Every
+         claim can be checked, in public manifests and commits.
+   :width: 100%
+   :class: img-bottom-margin
+
 Every claim in a case can be checked. The resources it describes are real, declared in public repositories, and the
 fixes it reports are commits in the Smarter repositories, which the case cites. So a reader can verify what it says,
 and reproduce its results on their own platform.

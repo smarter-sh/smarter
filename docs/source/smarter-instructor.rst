@@ -8,6 +8,14 @@ engineering for non-programmers to Kubernetes for platform engineers. The course
 with complete, ready-to-teach course plans, are in the
 :doc:`Free Course Catalog <smarter-instructors/example-courses/index>`.
 
+.. image:: /_static/landing/student-path.svg
+   :alt: A rising line with the five stages of a student's work: a sandbox on a laptop, a shared class instance,
+         developer, live production, and contributor to an open source project. The manifests that students write in
+         class run unchanged in production. For the instructor: 23 course designs ready to teach, a budget per student,
+         an account per class, and free, open source software.
+   :width: 100%
+   :class: img-bottom-margin
+
 Smarter is a good fit for teaching for three reasons:
 
 - **It is a real product, not a teaching toy.** Smarter is a production platform for building and

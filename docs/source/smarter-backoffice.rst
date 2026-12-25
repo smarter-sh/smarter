@@ -5,6 +5,14 @@ A person who asks a chatbot when their order will arrive sees one short answer. 
 paid for, the question screened, a database queried, the reply checked, and the whole exchange recorded. The back office
 is where that work happens.
 
+.. image:: /_static/landing/back-office.svg
+   :alt: A person asks when their order will arrive, and reads: tomorrow, by noon. Between the two, the back office
+         screens the question (Guardrail), asks a model (Provider, LLMHost), looks up the facts (SqlPlugin,
+         Vectorsearch), checks the reply (Guardrail) and records the exchange (Prompt). Each part is set up once, and
+         used in every application.
+   :width: 100%
+   :class: img-bottom-margin
+
 Its apps are the machinery of an AI application: the models that it can use, the tools and data that it can reach, the
 rules that govern it, and the prompts that pass through it. Few of the people who chat with an application will ever know
 that these parts exist. Those who build and run it work with them every day, since most of an application's quality and

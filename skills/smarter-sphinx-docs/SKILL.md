@@ -279,6 +279,35 @@ skills/smarter-sphinx-docs/scripts/adr-016-diagrams.py
 rsvg-convert -w 1875 docs/source/_static/adr-030/queues.svg -o <scratchpad>/queues.png
 ```
 
+Every top-level page of the sidebar has a professional graphic inside the fold: right after its first paragraph, and
+wider than it is tall. On `docs/source/smarter-resources.rst` it is `docs/source/_static/smarter-resources.svg`, which
+shows what an organization gains by building on Smarter's resources, with the SAM kinds behind each benefit.
+[scripts/resource-value-diagram.py](scripts/resource-value-diagram.py) draws it from its `BENEFITS` list, with the
+functions of `proxy-diagrams.py`. Update it when a kind is renamed or a benefit changes:
+
+```console
+skills/smarter-sphinx-docs/scripts/resource-value-diagram.py
+rsvg-convert -w 1500 docs/source/_static/smarter-resources.svg -o <scratchpad>/smarter-resources.png
+```
+
+Six more pages open with a picture in `docs/source/_static/landing/`, and
+[scripts/landing-page-diagrams.py](scripts/landing-page-diagrams.py) draws them, one function each. A new course design,
+case study or app changes its picture too:
+
+| Picture            | Page                                            | Shows                                                  |
+| ------------------ | ----------------------------------------------- | ------------------------------------------------------ |
+| `student-path.svg` | `smarter-instructor.rst`                        | A student's path from a first class to live production |
+| `course-map.svg`   | `smarter-instructors/example-courses/index.rst` | Every course design, by subject                        |
+| `case-studies.svg` | `case-studies/index.rst`                        | Each case's problem and solution                       |
+| `front-office.svg` | `smarter-frontoffice.rst`                       | A chat, and what people do in the front office         |
+| `back-office.svg`  | `smarter-backoffice.rst`                        | The work between a question and its answer             |
+| `core.svg`         | `smarter-core.rst`                              | The questions that the core answers for every resource |
+
+```console
+skills/smarter-sphinx-docs/scripts/landing-page-diagrams.py
+rsvg-convert -w 1400 docs/source/_static/landing/core.svg -o <scratchpad>/core.png
+```
+
 The Proxy page, `docs/source/smarter-resources/smarter-proxy.rst`, is the landing page of the
 Proxy as a product of its own: an organization can install Smarter for the Proxy alone. Its five
 illustrations, in `docs/source/_static/proxy/`, are redrawn from the blog post "Getting Started
