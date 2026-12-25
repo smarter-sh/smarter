@@ -54,6 +54,15 @@ The Manifest
 ``status`` is read only. It reports the server, the database's name, your username, the name of the Secret with your
 password, the SqlConnection, how full the database is, when its data will be deleted, and the scripts that have run.
 
+The Name on the Server
+----------------------
+
+Smarter chooses the database's name on the MariaDB server, such as ``app_123456789012_42_clinic_7``, so that an
+administrator who reads the server's list of databases can tell whose each one is. After ``app_`` come the number of the
+owner's account, without its hyphens, the owner's user id, the Database's own name, cut short if it is long, and its id. The
+id makes the name unique, so two people may both have a Database named ``clinic``. The name never changes, and the Django
+admin's list of Databases shows it and can search for it.
+
 Two Logins
 ----------
 

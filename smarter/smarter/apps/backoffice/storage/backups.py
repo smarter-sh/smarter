@@ -2,12 +2,16 @@
 Back up an app's database to the platform's private object storage (ADR-054).
 
 ``mariadb-dump`` writes the database as SQL, which any MariaDB or MySQL server can load, and the file is compressed on
-the way to a temporary folder. It runs as the person's own login, which reaches this one database.
+the way to a temporary folder. It runs as the person's own login, which reaches this one database, and reads that
+login from a pipe, so the password is never written to the disk.
 """
 
 import gzip
+import os
 import subprocess  # nosec B404
 import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 from django.utils import timezone
@@ -58,31 +62,58 @@ def option_file_text(username: str, password: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_dump(database_name: str, option_file: Path, path: Path) -> None:
+@contextmanager
+def option_pipe(text: str) -> Generator[int, None, None]:
+    """
+    Offer an option file's text in a pipe, which holds it in memory until the command reads it.
+
+    :param text: The option file's text, which is far shorter than the 64 KB that a pipe holds.
+    :returns: The file descriptor to read it from, which is closed afterwards.
+    """
+    read_end, write_end = os.pipe()
+    try:
+        try:
+            os.write(write_end, text.encode("utf-8"))
+        finally:
+            # the reader finds the end of the text only once the end that writes is closed.
+            os.close(write_end)
+        yield read_end
+    finally:
+        os.close(read_end)
+
+
+def write_dump(database_name: str, option_text: str, path: Path) -> None:
     """
     Write a compressed dump of a database to a file.
 
     :param database_name: The database.
-    :param option_file: The option file with the login.
+    :param option_text: The text of the option file with the login.
     :param path: The file to write.
     :raises AppStorageError: If mariadb-dump fails, or its output was cut short.
     """
-    command = [
-        "mariadb-dump",
-        # the option file must come first, and is the only one read.
-        f"--defaults-file={option_file}",
-        # one consistent moment, without locking the app out while the dump runs.
-        "--single-transaction",
-        "--quick",
-        "--skip-lock-tables",
-        "--no-tablespaces",
-        "--triggers",
-        database_name,
-    ]
     last_line = b""
-    with tempfile.TemporaryFile() as errors, gzip.open(path, "wb") as output:
+    with (
+        tempfile.TemporaryFile() as errors,
+        gzip.open(path, "wb") as output,
+        option_pipe(option_text) as options,
+    ):
+        command = [
+            "mariadb-dump",
+            # the option file must come first, and is the only one read. /dev/fd/<number> is the pipe's name as a file.
+            f"--defaults-file=/dev/fd/{options}",
+            # one consistent moment, without locking the app out while the dump runs.
+            "--single-transaction",
+            "--quick",
+            "--skip-lock-tables",
+            "--no-tablespaces",
+            "--triggers",
+            database_name,
+        ]
         # the command is a list, so no shell reads it, and the name was made by databases.database_name_of().
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors) as process:  # nosec B603
+        # pass_fds lets the command use the pipe.
+        with subprocess.Popen(  # nosec B603
+            command, stdout=subprocess.PIPE, stderr=errors, pass_fds=(options,)
+        ) as process:
             assert process.stdout is not None  # nosec B101
             for line in process.stdout:
                 output.write(line)
@@ -110,12 +141,7 @@ def dump(database_name: str, username: str, password: str, path: Path) -> bool:
     """
     if not server.table_names(username, password, database_name):
         return False
-    with tempfile.TemporaryDirectory(prefix="app-database-") as folder_name:
-        option_file = Path(folder_name) / "client.cnf"
-        # only this user may read the password.
-        option_file.touch(mode=0o600)
-        option_file.write_text(option_file_text(username, password), encoding="utf-8")
-        write_dump(database_name, option_file, path)
+    write_dump(database_name, option_file_text(username, password), path)
     return True
 
 

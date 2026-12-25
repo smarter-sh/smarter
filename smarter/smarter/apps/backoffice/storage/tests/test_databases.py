@@ -1,6 +1,7 @@
 """Test that a worker creates, backs up and deletes an app's database, on the stack's own MariaDB."""
 
 import gzip
+import os
 from unittest.mock import patch
 
 from smarter.apps.backoffice.connection.models import SqlConnection
@@ -163,6 +164,53 @@ class TestDatabases(TestStorageBase):
         self.assertEqual(email.bcc, [])
         self.assertIn(database.name, email.subject)
 
+    def test_the_name_on_the_server_says_whose_it_is(self):
+        database = self.new_database()
+        account_number = str(self.account.account_number).replace("-", "")
+        user_id = self.non_admin_user.pk
+        name = databases.database_name_of(database)
+        self.assertTrue(name.startswith(f"app_{account_number}_{user_id}_"), name)
+        self.assertTrue(name.endswith(f"_{database.pk}"), name)
+        self.assertNotIn(self.non_admin_user.username, name)
+
+    def test_the_names_of_two_databases_never_clash(self):
+        """A long name is cut short, and a name of symbols alone leaves no words.
+
+        The id still tells them apart.
+        """
+        database = self.new_database()
+        other = self.new_database()
+        for own_name in ("clinic", "a-very-long-name-" * 10, "---"):
+            database.name = own_name
+            other.name = own_name
+            name = databases.database_name_of(database)
+            # what the stored procedure check_app_name() accepts.
+            self.assertRegex(name, r"^app_[a-z0-9_]{1,50}$")
+            self.assertNotIn("__", name)
+            self.assertNotEqual(name, databases.database_name_of(other))
+
     def test_the_option_file_escapes_the_password(self):
         text = backups.option_file_text("me", 'a"b\\c')
         self.assertIn('password="a\\"b\\\\c"', text)
+
+    def test_the_password_goes_through_a_pipe(self):
+        """The command can read the whole text, to its end, and the pipe is closed afterwards."""
+        text = backups.option_file_text("me", "a password")
+        with backups.option_pipe(text) as options:
+            self.assertEqual(os.read(options, 65536).decode("utf-8"), text)
+            self.assertEqual(os.read(options, 65536), b"")
+        with self.assertRaises(OSError):
+            os.fstat(options)
+
+    def test_a_backup_writes_no_password_to_the_disk(self):
+        database = self.ready_database()
+        self.as_owner(database, "CREATE TABLE visits (id INT PRIMARY KEY)")
+        password = databases.owner_password_of(database)
+        with patch.object(backups.Path, "write_text") as write_text:
+            with patch.object(backups.subprocess, "Popen", wraps=backups.subprocess.Popen) as popen:
+                key = backups.back_up(str(database.database_name), database.owner_username, password)
+        self.assertIn(key, self.objects)
+        write_text.assert_not_called()
+        command = popen.call_args.args[0]
+        self.assertTrue(command[1].startswith("--defaults-file=/dev/fd/"))
+        self.assertNotIn(password, " ".join(command))

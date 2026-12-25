@@ -24,20 +24,34 @@ from .models import Database
 
 logger = logging.getSmarterLogger(__name__)
 
-MAX_WORDS = 30
-"""The most characters of a Database's name that the name of its database on the server holds."""
+MAX_NAME_LENGTH = 50
+"""The most characters that may follow ``app_`` in a database's name, which the stored procedures check too."""
 
 
 def database_name_of(database: Database) -> str:
     """
-    Return the name on the server of a Database's database, e.g. ``app_clinic_7``.
+    Return the name on the server of a Database's database, e.g. ``app_123456789012_42_clinic_7``.
+
+    Whoever reads the server's list of databases sees whose each one is: its account's number, without the hyphens, and
+    its owner's user id. The user's name is left out, because it is often an email address. The Database's own name
+    follows, cut short if it is long, then its id, which makes the whole name unique.
 
     :param database: The Database, which is saved.
-    :returns: The name: its own name's first characters, then its id, which makes it unique.
+    :returns: The name.
     """
+    user_profile = database.user_profile
+    account_number = user_profile.account.account_number or ""
+    account_digits = re.sub(r"[^0-9]", "", account_number)
+    owner = f"{account_digits}_{user_profile.user.pk}".strip("_")
+    database_id = str(database.pk)
+    # the two underscores separate the name from the owner before it and the id after it.
+    room = MAX_NAME_LENGTH - len(owner) - len(database_id) - 2
     words = re.sub(r"[^a-z0-9]+", "_", database.name.lower())
-    words = words[:MAX_WORDS].strip("_")
-    return f"{APP_DATABASE_PREFIX}{words}_{database.pk}"
+    words = words.strip("_")[:room].strip("_")
+    parts = [owner, words, database_id]
+    # a name without a single letter or digit leaves no words.
+    name = "_".join(part for part in parts if part)
+    return f"{APP_DATABASE_PREFIX}{name}"
 
 
 def is_complete(database: Database) -> bool:

@@ -54,6 +54,9 @@ class DatabaseAdmin(StoredDataAdmin):
     """Database model admin."""
 
     model = Database
+    # the name on the server says whose a database is, and leads from the server's list back to this one.
+    list_display = ["name", "database_name", "user_profile", "status", "size_bytes", "lifecycle", "last_used_at"]
+    search_fields = ["name", "database_name", "description"]
     inlines = [DatabaseScriptInline]
 
 

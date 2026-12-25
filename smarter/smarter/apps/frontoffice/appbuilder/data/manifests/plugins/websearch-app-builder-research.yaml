@@ -3,8 +3,9 @@
 # app will use.
 # Documentation: https://docs.smarter.sh/adr/052-app-builder.html
 #
-# Prerequisite: a Smarter Secret named brave_search_api_key, which manage.py initialize_platform makes from
-# SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY. Reading a page takes no key.
+# Searching takes a Smarter Secret named brave_search_api_key, which manage.py initialize_platform makes from
+# SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY. Reading a page takes no key, so on a platform without the Secret, manage.py
+# initialize_app_builder applies this manifest without its search section.
 apiVersion: smarter.sh/v1
 kind: WebsearchPlugin
 metadata:

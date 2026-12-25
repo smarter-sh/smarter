@@ -6,11 +6,19 @@ MCPClient with which it reads Smarter's documentation, its web search, and its G
 command, for the Smarter admin, whose resources every account may use.
 """
 
+import copy
+from dataclasses import replace
+
 from django.core.management.base import CommandError
 
-from smarter.apps.backoffice.api.repositories.loader import RepositoryLoader
+from smarter.apps.backoffice.api.repositories.loader import (
+    RepositoryLoader,
+    RepositoryManifest,
+)
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.annotation.validation import AnnotationsMap
+from smarter.apps.core.platform.sam.kinds import SAMKinds
+from smarter.apps.core.secret.utils import usable_secret
 from smarter.apps.frontoffice.appbuilder.const import MANIFESTS_FOLDER
 from smarter.apps.frontoffice.appbuilder.signals import (
     app_builder_initialization_failed,
@@ -19,6 +27,9 @@ from smarter.apps.frontoffice.appbuilder.signals import (
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
+from smarter.lib import logging
+
+logger = logging.getSmarterLogger(__name__)
 
 SOURCE_REPOSITORY_URL = "https://github.com/smarter-sh/smarter"
 """The repository that holds the manifests, which each resource is annotated with."""
@@ -56,6 +67,32 @@ class Command(RepositoryLoader):
         annotations = super().source_annotations(f"{MANIFESTS_PATH}/{path}")
         return annotations
 
+    def without_missing_search(self, item: RepositoryManifest, owner: UserProfile) -> RepositoryManifest:
+        """
+        Return a manifest that applies on a platform without a Brave Search api key.
+
+        App Builder's WebsearchPlugin searches the web, which takes the key, and reads web pages, which takes none. On a
+        platform without the key's Secret, the plugin reads pages only. Running this command again, once the
+        Secret exists, adds the search.
+
+        :param item: The manifest.
+        :param owner: The user profile that will own the resource, who must be able to use the Secret.
+        :returns: A copy without ``spec.websearchData.search`` if its Secret doesn't exist, or the manifest itself.
+        """
+        if item.error or item.kind != SAMKinds.WEBSEARCH_PLUGIN.value:
+            return item
+        search = item.manifest["spec"]["websearchData"]["search"]
+        secret_name = search["apiKey"]
+        if usable_secret(secret_name, owner.user) is not None:
+            return item
+        logger.warning(
+            "App Builder can't search the web, only read its pages, until the Secret %s exists.", secret_name
+        )
+        manifest = copy.deepcopy(item.manifest)
+        del manifest["spec"]["websearchData"]["search"]
+        pages_only = replace(item, manifest=manifest)
+        return pages_only
+
     def handle(self, *args, **options):
         """
         Apply the manifests.
@@ -76,7 +113,10 @@ class Command(RepositoryLoader):
             raise CommandError(message)
         self.url = SOURCE_REPOSITORY_URL
         self.user_profile = owner
-        manifests = self.find_manifests(MANIFESTS_FOLDER)
+        manifests: list[RepositoryManifest] = []
+        for item in self.find_manifests(MANIFESTS_FOLDER):
+            manifest = self.without_missing_search(item, owner)
+            manifests.append(manifest)
         failed = self.apply_manifests(manifests, owner)
         if failed:
             app_builder_initialization_failed.send(sender=self.__class__, count=len(failed))

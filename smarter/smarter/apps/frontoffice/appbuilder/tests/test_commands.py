@@ -7,9 +7,12 @@ from unittest.mock import patch
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from smarter.apps.backoffice.llmtool.models import PluginDataWebsearch
 from smarter.apps.backoffice.orchestrator import runtime
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.management.tests.base import CommandTestBase
+from smarter.apps.core.secret.models import Secret
+from smarter.apps.core.secret.utils import usable_secret
 from smarter.apps.frontoffice.appbuilder.assistant.toolkit import ATTENDED_TOOLS
 from smarter.apps.frontoffice.appbuilder.assistant.tools import TOOLS
 from smarter.apps.frontoffice.appbuilder.const import APP_BUILDER_LLMCLIENT_NAME
@@ -21,6 +24,9 @@ from smarter.apps.frontoffice.appbuilder.projects import app_builder_llmclient
 from smarter.apps.frontoffice.appbuilder.team import team_orchestrator
 from smarter.apps.frontoffice.llmclient.models import LLMClientPlugin
 from smarter.common.conf import smarter_settings
+
+SEARCH_SECRET_NAME = "brave_search_api_key"
+"""The Secret that App Builder's WebsearchPlugin names in its manifest."""
 
 
 class TestAppBuilderCommands(CommandTestBase):
@@ -53,6 +59,35 @@ class TestAppBuilderCommands(CommandTestBase):
             self.assertTrue(tools)
             # every tool exists, and none of them needs the person.
             self.assertLessEqual(tools, set(TOOLS) - ATTENDED_TOOLS)
+
+    def test_without_a_search_key(self):
+        """Without the Brave Search api key, App Builder is installed whole, and its plugin only reads web pages."""
+        username = smarter_cached_objects.smarter_admin_user_profile.user.username
+        # afterwards, apply the manifests again, as they are on this platform.
+        self.addCleanup(call_command, "initialize_app_builder", username=username)
+        with patch.object(initialize_app_builder, "usable_secret", return_value=None):
+            call_command("initialize_app_builder", username=username)
+        plugin = PluginDataWebsearch.objects.get(plugin__name="app_builder_research")
+        self.assertFalse(plugin.search_enabled)
+        self.assertTrue(plugin.fetch_enabled)
+        self.assertIsNotNone(app_builder_llmclient())
+        self.assertIsNotNone(team_orchestrator())
+
+    def test_with_a_search_key(self):
+        """Once the Secret exists, applying the manifests again adds the search."""
+        admin = smarter_cached_objects.smarter_admin_user_profile
+        username = admin.user.username
+        self.addCleanup(call_command, "initialize_app_builder", username=username)
+        if usable_secret(SEARCH_SECRET_NAME, admin.user) is None:
+            secret = Secret(name=SEARCH_SECRET_NAME, user_profile=admin)
+            secret.encrypted_value = Secret.encrypt("not-a-real-key")
+            secret.save()
+            # cleanups run last to first: the Secret is deleted, then the manifests are applied without it.
+            self.addCleanup(secret.delete)
+        call_command("initialize_app_builder", username=username)
+        plugin = PluginDataWebsearch.objects.get(plugin__name="app_builder_research")
+        self.assertTrue(plugin.search_enabled)
+        self.assertTrue(plugin.fetch_enabled)
 
     def test_a_user_of_another_account(self):
         with self.assertRaises(CommandError):

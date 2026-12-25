@@ -235,6 +235,9 @@ apply them again:
 
    python manage.py initialize_app_builder
 
+App Builder searches the web with the Brave Search API, whose key is the Secret ``brave_search_api_key``. Until that Secret
+exists, App Builder reads the web pages that you link to, and the same command adds the search once it does.
+
 See :doc:`ADR-052: App Builder </adr/052-app-builder>` for the reasons behind its design.
 
 Technical Reference

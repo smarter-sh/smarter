@@ -235,7 +235,7 @@ def create_database(name: str) -> AppDatabaseLogins:
 
     For a database that exists already, it only gives the logins new passwords.
 
-    :param name: The database's name, e.g. ``app_clinic_7``.
+    :param name: The database's name, e.g. ``app_123456789012_42_clinic_7``.
     :returns: The logins. Smarter shows the person the owner's password, and never the LLM.
     :raises AppStorageError: If the server refuses.
     """
