@@ -31,10 +31,9 @@ A Catalog is a Smarter resource, defined by a YAML manifest, and managed with th
 Like every resource, a Catalog has an owner, and it may be shared with the owner's account. An order Interview names
 it in ``order.catalog``, and its chat's LLM then fills each person's cart from it, with tools whose every price
 Smarter computes from the Catalog (see the Interview's ``order`` mode). Smarter keeps a Catalog for as long as an
-Interview takes orders from it. Its manifest is the only
-source of its contents for now: a Catalog that loads itself from a point-of-sale or e-commerce system is a planned
-feature (`issue #1322 <https://github.com/smarter-sh/smarter/issues/1322>`__). Until then, an export from such a
-system can be turned into a manifest and applied whenever the menu changes.
+Interview takes orders from it. The manifest lists the Catalog's contents, or names the system that they
+come from, such as a point-of-sale system or a database, and Smarter then keeps them current (see `Loading the Catalog
+From Your Systems`_).
 
 The Manifest
 ------------
