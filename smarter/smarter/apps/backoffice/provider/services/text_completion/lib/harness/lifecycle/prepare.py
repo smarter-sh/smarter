@@ -111,6 +111,9 @@ class PreparePromptMixin(BeginPromptMixin):
             # a new message answers the tool calls that wait for the user: they are declined.
             self.decline_pending_tool_calls()
             self.append_message(self.person_message(self.input_text, self.messages or []))
+            # The chat displays the person's message when they send it. A prompt that ends before its first
+            # request returns the new messages, and would otherwise return this one, displayed twice (issue #1339).
+            self.messages[-1] = marked(self.messages[-1], False)
         else:
             # new thread with no history, so we initialize it with the
             # llmclient's system role and introduction, and the client's

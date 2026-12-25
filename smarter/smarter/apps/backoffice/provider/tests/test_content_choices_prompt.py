@@ -69,6 +69,7 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
+    assistant_message,
     assistant_message_of,
     content_text,
     reply,
@@ -168,6 +169,28 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         # the answer is queued: save it, as the worker would.
         self.save_content_choices()
         return provider
+
+    def test_a_prompt_that_fails_early_returns_only_its_error(self):
+        """
+        A prompt that fails before its first request doesn't return the person's message (issue #1339).
+
+        Smarter Chat displays the message when the person sends it, and would display a returned one again.
+        """
+        thread: list[SmarterThreadMessage] = [
+            system_message("You plan holidays."),
+            user_message("Help me."),
+            assistant_message("Where to?"),
+        ]
+        provider = self.prepare(thread, "To the sea.")
+        messages = required(provider.messages, "messages")
+        self.assertEqual(content_text(content_of(messages[-1])), "To the sea.")
+
+        # begin_prompt(), which these tests skip, sets the user that a prompt is charged to.
+        provider.user_profile = self.user_profile
+        provider.handle_prompt_exception(ValueError("the tools could not be read"))
+        roles = [role_of(message) for message in provider.new_messages]
+        self.assertIn(OpenAIMessageKeys.SMARTER_ERROR_KEY, roles)
+        self.assertNotIn(OpenAIMessageKeys.USER_MESSAGE_KEY, roles)
 
     def test_offered_if_the_chat_shows_them(self):
         provider = self.provider([])
