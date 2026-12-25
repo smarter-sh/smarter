@@ -292,6 +292,8 @@ def _apply_ingress_and_continue(
             sender=deploy_default_api,
             llmclient_id=llmclient_id,
             with_domain_verification=with_domain_verification,
+            name=llmclient.name,
+            reason=f"the ingress manifest of {domain_name} could not be applied",
             task_id=task_id,
         )
         post_deploy_default_api.send(
@@ -327,12 +329,28 @@ def _apply_ingress_and_continue(
     )
 
 
-def _deployment_failed(llmclient_id: int, with_domain_verification: bool, task_id: Optional[str]) -> None:
-    """Send the signals of a deployment that failed."""
+def _deployment_failed(
+    llmclient_id: int,
+    with_domain_verification: bool,
+    task_id: Optional[str],
+    reason: str,
+    name: Optional[str] = None,
+) -> None:
+    """
+    Send the signals of a deployment that failed.
+
+    :param llmclient_id: The id of the LLMClient.
+    :param with_domain_verification: Whether the deployment verifies the llmclient's default domain.
+    :param task_id: The id of the deploy_default_api task, for logging and signals.
+    :param reason: Why the deployment failed. The receiver of ``llmclient_deploy_failed`` logs it.
+    :param name: The LLMClient's name, when it was found.
+    """
     llmclient_deploy_failed.send(
         sender=deploy_default_api,
         llmclient_id=llmclient_id,
         with_domain_verification=with_domain_verification,
+        name=name,
+        reason=reason,
         task_id=task_id,
     )
     post_deploy_default_api.send(
@@ -387,7 +405,7 @@ def continue_default_api_deployment(
     llmclient = LLMClient.objects.filter(id=llmclient_id).first()
     if not llmclient:
         logger.error("LLMClient %s not found. Nothing to do, returning. task_id: %s", llmclient_id, task_id)
-        _deployment_failed(llmclient_id, with_domain_verification, task_id)
+        _deployment_failed(llmclient_id, with_domain_verification, task_id, reason="it was not found")
         return
     domain_name = llmclient.default_host
     if not llmclient.deployed:
@@ -449,6 +467,26 @@ def continue_default_api_deployment(
     )
 
 
+def _not_ready_resources(ingress_verified: bool, certificate_verified: bool, secret_verified: bool) -> str:
+    """
+    Name the ingress resources of a default domain that are not ready.
+
+    :param ingress_verified: Whether the Ingress exists.
+    :param certificate_verified: Whether the cert-manager Certificate exists, and was issued.
+    :param secret_verified: Whether the TLS Secret exists.
+    :returns: The resources that are not ready, separated by commas, e.g. ``Certificate, TLS Secret``.
+    """
+    not_ready = []
+    if not ingress_verified:
+        not_ready.append("Ingress")
+    if not certificate_verified:
+        not_ready.append("Certificate")
+    if not secret_verified:
+        not_ready.append("TLS Secret")
+    names = ", ".join(not_ready)
+    return names
+
+
 def _check_certificate(
     llmclient: LLMClient,
     llmclient_id: int,
@@ -488,15 +526,12 @@ def _check_certificate(
             )
             check_again(STAGE_CERTIFICATE, attempt + 1, CERTIFICATE_CHECK_INTERVAL)
             return False
-        logger.error(
-            "llmclient %s %s one or more resources were not created task_id: %s",
-            domain_name,
-            llmclient,
-            task_id,
-        )
+        not_ready = _not_ready_resources(ingress_verified, certificate_verified, secret_verified)
+        reason = f"its {not_ready} for {domain_name} were not ready after {CERTIFICATE_MAX_ATTEMPTS} checks"
+        logger.error("llmclient %s (%s): %s. task_id: %s", llmclient.name, llmclient_id, reason, task_id)
         llmclient.tls_certificate_issuance_status = llmclient.TlsCertificateIssuanceStatusChoices.FAILED
         llmclient.save(asynchronous=True)
-        _deployment_failed(llmclient_id, with_domain_verification, task_id)
+        _deployment_failed(llmclient_id, with_domain_verification, task_id, reason=reason, name=llmclient.name)
         return False
 
     llmclient.tls_certificate_issuance_status = llmclient.TlsCertificateIssuanceStatusChoices.ISSUED
@@ -563,7 +598,13 @@ def _check_domain(
         )
         llmclient.dns_verification_status = llmclient.DnsVerificationStatusChoices.FAILED
         llmclient.save(asynchronous=True)
-        _deployment_failed(llmclient_id, with_domain_verification, task_id)
+        _deployment_failed(
+            llmclient_id,
+            with_domain_verification,
+            task_id,
+            reason=f"its default domain {domain_name} doesn't resolve",
+            name=llmclient.name,
+        )
         return False
     post_verify_domain.send(
         sender=verify_domain, domain_name=domain_name, record_type="A", verified=True, task_id=task_id
