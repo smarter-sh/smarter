@@ -3,7 +3,8 @@
   smarter.apps.core.account.models.welcome_email_context. Mail clients strip <style> blocks, scripts and
   external stylesheets, and few play video, so the layout is tables with inline styles, the images are
   PNGs, and the video is a poster image that links to it.
-  Context: branding, environment_platform_domain, first_name, send_password_email, unsubscribe_url.
+  Context: branding, environment_platform_domain, first_name, send_password_email,
+  send_api_key_email, unsubscribe_url.
 {% endcomment %}
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}">
@@ -62,6 +63,9 @@
                 {% endblocktranslate %}
                 {% if send_password_email %}
                   {% translate "You should receive your password in a separate text-only email." %}
+                {% endif %}
+                {% if send_api_key_email %}
+                  {% translate "As a student, you will also receive a separate email with your own API key, and the steps to install the Smarter command-line tool and set it up with your key." %}
                 {% endif %}
                 {% translate "You can use the 'Forgot Password' link on the sign-in page to change your password at any time." %}
                 {% blocktranslate with support_email=branding.support_email trimmed %}

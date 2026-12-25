@@ -147,9 +147,9 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
     media: Optional[SAMLLMClientSpecConfigMedia] = Field(
         default=None,
         description=(
-            f"{class_identifier}.media[object]. Optional. Images, speech and transcription: lets the LLM create or "
-            "edit an image and read a text aloud, and adds a microphone to the chat. The manifest chooses each one's "
-            "provider, model and settings. Without it, the LLM makes no media, and the chat has no microphone."
+            f"{class_identifier}.media[object]. Optional. Images, speech, transcription and attachments: lets the LLM create "
+            "or edit an image and read a text aloud, and adds a microphone and file attachments to the chat. The manifest "
+            "chooses each one's settings. Without it, the LLM makes no media, and the chat takes no recordings or files."
         ),
     )
     compaction: Optional[SAMLLMClientSpecConfigCompaction] = Field(

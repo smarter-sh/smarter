@@ -22,6 +22,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.sql_plugin.const import (
 from smarter.apps.backoffice.llmtool.manifest.models.sql_plugin.model import (
     SAMSqlPlugin,
 )
+from smarter.apps.backoffice.llmtool.manifest.models.sql_plugin.spec import SqlData
 from smarter.apps.backoffice.llmtool.models import PluginDataSql, PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.base import SmarterPluginError
 from smarter.apps.backoffice.llmtool.plugin.database import SqlPlugin
@@ -45,6 +46,7 @@ from smarter.apps.backoffice.llmtool.serializers import PluginSqlSerializer
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.manifest.broker.error_classes import SAMBrokerNotFoundError
+from smarter.lib.manifest.exceptions import SAMValidationError
 
 ADA = EndUser(user_id="ada'1815", key="a" * 64)
 GRACE = EndUser(user_id="grace-1906", key="b" * 64)
@@ -459,6 +461,19 @@ class TestSqlPlugin(PluginTestBase):
         with mock.patch.object(SqlPlugin, "plugin_data", new_callable=mock.PropertyMock, return_value=plugin_data):
             with self.assertRaises(SmarterSqlPluginError):
                 plugin.tool_call_fetch_plugin_response({"username": "admin"})
+
+    def test_sql_access_must_match_the_query(self):
+        """A plugin that changes rows says so, and one that says so does."""
+        cases = (
+            ("read", " delete FROM visits", "access: write"),
+            ("write", "SELECT 1", "must begin with"),
+            ("write", "DROP TABLE visits", "must begin with"),
+        )
+        for access, query, message in cases:
+            with self.subTest(query=query), self.assertRaisesRegex(SAMValidationError, message):
+                SqlData.model_validate({"sqlQuery": query, "access": access})
+        self.assertEqual(SqlData(sqlQuery="SELECT 1").access, "read")
+        self.assertEqual(SqlData(sqlQuery="UPDATE visits SET note = ''", access="write").access, "write")
 
     # =========================================================================
     # SqlPlugin: tool calls, query execution and caching

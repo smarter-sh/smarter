@@ -88,6 +88,7 @@ from smarter.apps.backoffice.orchestrator.urls import OrchestratorReverseNames
 from smarter.apps.backoffice.prompt.urls import PromptReverseNames
 from smarter.apps.backoffice.provider.urls import ProviderReverseNames
 from smarter.apps.backoffice.proxy.urls import ProxyReverseNames
+from smarter.apps.backoffice.storage.urls import StorageReverseNames
 from smarter.apps.backoffice.vectorsearch.urls import VectorsearchReverseNames
 from smarter.apps.backoffice.vectorstore.urls import VectorstoreReverseNames
 from smarter.apps.core.account.caching import get_cached_avatar_url
@@ -105,6 +106,7 @@ from smarter.apps.core.drf.urls import AuthTokenReverseNames
 from smarter.apps.core.infrastructure.urls import InfrastructureReverseNames
 from smarter.apps.core.platform.sam.apps import app_is_enabled, get_sam_app
 from smarter.apps.core.secret.urls import SecretReverseNames
+from smarter.apps.frontoffice.appbuilder.urls import AppBuilderReverseNames
 from smarter.apps.frontoffice.catalog.urls import CatalogReverseNames
 from smarter.apps.frontoffice.interview.urls import InterviewReverseNames
 from smarter.apps.frontoffice.llmclient.models import LLMClient
@@ -209,6 +211,8 @@ def sidebar_context() -> SmarterDictType:
         ("guardrails", "app_guardrail_enable", (GuardrailReverseNames.namespace, GuardrailReverseNames.listview)),
         ("secrets", "app_secret_enable", (SecretReverseNames.namespace, SecretReverseNames.listview)),
         ("interviews", "app_interview_enable", (InterviewReverseNames.namespace, InterviewReverseNames.listview)),
+        ("databases", "app_storage_enable", (StorageReverseNames.namespace, StorageReverseNames.database_listview)),
+        ("file_stores", "app_storage_enable", (StorageReverseNames.namespace, StorageReverseNames.file_store_listview)),
         ("catalogs", "app_catalog_enable", (CatalogReverseNames.namespace, CatalogReverseNames.listview)),
         (
             "vectorsearches",
@@ -234,6 +238,10 @@ def sidebar_context() -> SmarterDictType:
         if not app_is_enabled(sam_app, smarter_settings):
             continue
         context["sidebar"][link_name] = console_reverse(*url_name)
+    if smarter_settings.app_appbuilder_enable:
+        context["sidebar"]["app_builder"] = console_reverse(
+            AppBuilderReverseNames.namespace, AppBuilderReverseNames.projects
+        )
     if smarter_settings.app_console_manifest_dropzone_enable:
         context["sidebar"]["manifest_drop_zone"] = console_reverse(
             DashboardReverseNames.namespace,

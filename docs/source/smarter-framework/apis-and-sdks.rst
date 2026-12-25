@@ -236,19 +236,3 @@ Start from the contract, not from the platform's code:
    implementation, from its configuration lookup to its exception hierarchy. The
    :doc:`Node.js </smarter-framework/smarter-sdks/smarter-nodejs>` and :doc:`Go </smarter-framework/smarter-sdks/smarter-golang>` SDKs show how its design
    translates into other languages.
-
-
-.. toctree::
-   :maxdepth: 1
-   :caption: APIs
-
-   smarter-manifests
-   smarter-api
-   smarter-openapi
-
-.. toctree::
-   :maxdepth: 1
-   :caption: Developer Tools
-
-   smarter-cli
-   vs-code-extension

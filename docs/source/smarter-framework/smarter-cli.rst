@@ -107,6 +107,9 @@ is a single request to the platform's cli api, ``/api/v1/cli/``.
   **chat config** returns the LLMClient's chat configuration. Both take the
   LLMClient's name with ``--llmclient``. Prompts from one machine share a
   session until ``--new_session`` starts another.
+- **app connect** connects a folder on your computer to a project of
+  :doc:`Smarter App Builder </smarter-framework/smarter-app-builder>`, and runs until you press Ctrl-C:
+  ``smarter app connect <folder> --project <id>``. The project's page shows the whole command.
 - **resources** lists every resource kind of the platform.
 - **status**, **version** and **whoami** report on the platform, the cli and
   the owner of the configured api key.

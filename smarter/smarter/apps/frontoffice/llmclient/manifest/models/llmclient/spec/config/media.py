@@ -1,11 +1,12 @@
 """
 Smarter API Manifest - LLMClient.spec.config.media.
 
-Images, speech and transcription. ``images`` lets the LLM create an image, or edit one that the person uploaded or
-that it created earlier; ``speech`` lets it read a text aloud; and ``transcription`` adds a microphone to the chat,
-whose recording Smarter turns into the text of the person's message. The manifest chooses each one's provider, model
+Images, speech, transcription and attachments. ``images`` lets the LLM create an image, or edit one that the person uploaded or
+that it created earlier; ``speech`` lets it read a text aloud; ``transcription`` adds a microphone to the chat,
+whose recording Smarter turns into the text of the person's message; and ``attachments`` lets the person attach files,
+which the LLM sees or reads. The manifest chooses each one's provider, model
 and settings, e.g. an image's size or the voice, and the LLM writes only what to draw or what to say. See
-:mod:`smarter.apps.backoffice.llmtool.media`.
+:mod:`smarter.apps.backoffice.llmtool.media` and :mod:`smarter.apps.backoffice.llmtool.attachments`.
 
 The files are kept privately, with the conversation that made them, and the chat shows them through urls that
 Smarter answers. Each call is charged to the LLMClient, by its tokens, so the LLMClient's budgets apply to it.
@@ -41,6 +42,12 @@ DEFAULT_MAXIMUM_PER_CONVERSATION = 3
 
 MAXIMUM_MAXIMUM_PER_CONVERSATION = 20
 """The most images and recordings that a manifest may let the LLM make in one conversation."""
+
+DEFAULT_ATTACHMENTS_PER_CONVERSATION = 50
+"""How many files the person may attach in one conversation, unless the manifest says otherwise."""
+
+MAXIMUM_ATTACHMENTS_PER_CONVERSATION = 200
+"""The most files that a manifest may let the person attach in one conversation."""
 
 MAXIMUM_NAME_LENGTH = 255
 """The longest name of a provider, a model or a voice."""
@@ -179,6 +186,34 @@ class SAMLLMClientSpecConfigMediaTranscription(AbstractSAMSpecBase):
     )
 
 
+class SAMLLMClientSpecConfigMediaAttachments(AbstractSAMSpecBase):
+    """
+    Smarter API LLMClient Manifest LLMClient.spec.config.media.attachments.
+
+    It lets the person attach files to their messages. The LLM sees an image, which takes a model that reads images, and
+    reads the text of a document: a PDF, an office document, an email, or any file of text, e.g. a CSV, SQL or Python
+    file. With ``transcription``, it also reads what is said in a recording.
+
+    Example::
+
+        attachments:
+          maxPerConversation: 50
+    """
+
+    class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.attachments"
+
+    maxPerConversation: int = Field(
+        default=DEFAULT_ATTACHMENTS_PER_CONVERSATION,
+        ge=1,
+        le=MAXIMUM_ATTACHMENTS_PER_CONVERSATION,
+        description=(
+            f"{class_identifier}.maxPerConversation[int]. Optional. How many files the person may attach in one "
+            f"conversation. {DEFAULT_ATTACHMENTS_PER_CONVERSATION} by default, at most "
+            f"{MAXIMUM_ATTACHMENTS_PER_CONVERSATION}. Example: 50."
+        ),
+    )
+
+
 class SAMLLMClientSpecConfigMedia(AbstractSAMSpecBase):
     """
     Smarter API LLMClient Manifest LLMClient.spec.config.media.
@@ -192,6 +227,7 @@ class SAMLLMClientSpecConfigMedia(AbstractSAMSpecBase):
           speech:
             voice: alloy
           transcription: {}
+          attachments: {}
           maxPerConversation: 3
     """
 
@@ -218,13 +254,20 @@ class SAMLLMClientSpecConfigMedia(AbstractSAMSpecBase):
             "becomes the text of the person's message."
         ),
     )
+    attachments: Optional[SAMLLMClientSpecConfigMediaAttachments] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.attachments[object]. Optional. Lets the person attach files to their messages: "
+            "images, which the LLM sees, and documents and recordings, whose text it reads."
+        ),
+    )
     maxPerConversation: int = Field(
         default=DEFAULT_MAXIMUM_PER_CONVERSATION,
         ge=1,
         le=MAXIMUM_MAXIMUM_PER_CONVERSATION,
         description=(
             f"{class_identifier}.maxPerConversation[int]. Optional. How many images and recordings the LLM may make "
-            f"in one conversation, of every kind together. A call past it is refused. Transcriptions don't count. "
+            f"in one conversation, of every kind together. A call past it is refused. Transcriptions and attachments don't count. "
             f"{DEFAULT_MAXIMUM_PER_CONVERSATION} by default, at most {MAXIMUM_MAXIMUM_PER_CONVERSATION}. Example: 5."
         ),
     )
@@ -234,24 +277,28 @@ class SAMLLMClientSpecConfigMedia(AbstractSAMSpecBase):
         """
         Reject a media block that turns nothing on.
 
-        :raises ValueError: If it has none of ``images``, ``speech`` and ``transcription``.
+        :raises ValueError: If it has none of ``images``, ``speech``, ``transcription`` and ``attachments``.
         """
-        if self.images is None and self.speech is None and self.transcription is None:
-            raise ValueError("media needs at least one of images, speech and transcription")
+        kinds = (self.images, self.speech, self.transcription, self.attachments)
+        if all(kind is None for kind in kinds):
+            raise ValueError("media needs at least one of images, speech, transcription and attachments")
         return self
 
 
 __all__ = [
+    "DEFAULT_ATTACHMENTS_PER_CONVERSATION",
     "DEFAULT_IMAGE_MODEL",
     "DEFAULT_MAXIMUM_PER_CONVERSATION",
     "DEFAULT_SPEECH_MODEL",
     "DEFAULT_TRANSCRIPTION_MODEL",
     "DEFAULT_VOICE",
+    "MAXIMUM_ATTACHMENTS_PER_CONVERSATION",
     "MAXIMUM_MAXIMUM_PER_CONVERSATION",
     "MAXIMUM_NAME_LENGTH",
     "ImageQuality",
     "ImageSize",
     "SAMLLMClientSpecConfigMedia",
+    "SAMLLMClientSpecConfigMediaAttachments",
     "SAMLLMClientSpecConfigMediaImages",
     "SAMLLMClientSpecConfigMediaSpeech",
     "SAMLLMClientSpecConfigMediaTranscription",

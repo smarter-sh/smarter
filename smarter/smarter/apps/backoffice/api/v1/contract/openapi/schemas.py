@@ -36,6 +36,8 @@ from smarter.apps.backoffice.mcpclient.contract.models import (
 from smarter.apps.backoffice.orchestrator.contract.models import ORCHESTRATOR_API_MODELS
 from smarter.apps.backoffice.prompt.contract.history import PROMPT_HISTORY_API_MODELS
 from smarter.apps.backoffice.prompt.contract.models import (
+    PromptChatApiAttachmentRequest,
+    PromptChatApiAttachmentResponse,
     PromptChatApiConfigRequest,
     PromptChatApiConfigResponse,
     PromptChatApiErrorResponse,
@@ -63,6 +65,7 @@ from smarter.apps.core.journal.contract.models import (
     SAMJournalApiErrorResponse,
 )
 from smarter.apps.core.secret.contract.models import SECRET_API_MODELS
+from smarter.apps.frontoffice.appbuilder.folder.contract import FOLDER_MODELS
 from smarter.apps.frontoffice.llmclient.contract.models import LLMCLIENT_API_MODELS
 
 from .builders import REF_TEMPLATE, envelope, ref
@@ -79,6 +82,8 @@ CHAT_MODELS: tuple[type[BaseModel], ...] = (
     PromptChatApiPickRequest,
     PromptChatApiProgressEvent,
     PromptChatApiProgressResult,
+    PromptChatApiAttachmentRequest,
+    PromptChatApiAttachmentResponse,
     PromptChatApiTranscriptionRequest,
     PromptChatApiTranscriptionResponse,
 )
@@ -116,6 +121,7 @@ def model_schemas() -> tuple[dict[str, OpenApiSchema], dict[str, str]]:
         *TOKEN_USAGE_API_MODELS,
         *DATA_EXPORT_API_MODELS,
         *CLI_API_MODELS,
+        *FOLDER_MODELS,
     ]
     refs, schema = models_json_schema([(model, "validation") for model in models], ref_template=REF_TEMPLATE)
     prefix = REF_TEMPLATE.format(model="")

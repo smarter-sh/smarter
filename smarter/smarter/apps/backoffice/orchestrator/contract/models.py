@@ -12,6 +12,10 @@ from typing import TYPE_CHECKING, Literal, Optional
 
 from pydantic import Field
 
+from smarter.apps.backoffice.orchestrator.plan import (
+    OrchestrationPlan,
+    PlanStepStatus,
+)
 from smarter.apps.core.account.contract.models import (
     AccountApiModel,
     AccountApiUserProfile,
@@ -105,10 +109,12 @@ class OrchestratorApiOrchestrator(AccountApiModel):
         )
 
 
-OrchestratorApiRunStatus = Literal["pending", "running", "succeeded", "failed", "cancelled", "max_iterations_exceeded"]
+OrchestratorApiRunStatus = Literal[
+    "pending", "running", "waiting", "succeeded", "failed", "cancelled", "max_iterations_exceeded"
+]
 """An OrchestrationRun's ``status``: the choices of ``OrchestrationRunStatus``."""
 
-OrchestratorApiStepStatus = Literal["succeeded", "failed", "skipped"]
+OrchestratorApiStepStatus = Literal["running", "succeeded", "failed", "skipped"]
 """An OrchestrationStep's ``status``: the choices of ``OrchestrationStep.StepStatus``."""
 
 OrchestratorApiHarnessRole = Literal["planner", "executor", "critic", "router", "summarizer", "tool_caller"]
@@ -139,7 +145,7 @@ class OrchestratorApiStep(AccountApiModel):
     role: OrchestratorApiHarnessRole = Field(..., description="The harness's role.")
     status: OrchestratorApiStepStatus = Field(..., description="OrchestrationStep.status.")
     error_message: Optional[str] = Field(None, description="Why the step failed, if it did.")
-    created_at: Optional[datetime] = Field(None, description="When the step ended.")
+    created_at: Optional[datetime] = Field(None, description="When the step started.")
 
     @classmethod
     def from_model(cls, row: "OrchestrationStep") -> "OrchestratorApiStep":
@@ -159,6 +165,16 @@ class OrchestratorApiStep(AccountApiModel):
             error_message=row.error_message,
             created_at=row.created_at,
         )
+
+
+class OrchestratorApiPlanStep(AccountApiModel):
+    """One step of the plan that a ``supervisor``'s planner wrote."""
+
+    key: str = Field(..., description="The step's own name in the plan.")
+    title: str = Field(..., description="What the step does, in a few words.")
+    llmclient: str = Field(..., description="The name of the LLMClient that does it.")
+    after: list[str] = Field(default_factory=list, description="The keys of the steps that it builds on.")
+    status: PlanStepStatus = Field(..., description="What became of it.")
 
 
 class OrchestratorApiRun(AccountApiModel):
@@ -181,6 +197,10 @@ class OrchestratorApiRun(AccountApiModel):
     started_at: Optional[datetime] = Field(None, description="When its execution began.")
     completed_at: Optional[datetime] = Field(None, description="When it ended.")
     steps: list[OrchestratorApiStep] = Field(default_factory=list, description="Its steps, in order.")
+    plan: list[OrchestratorApiPlanStep] = Field(
+        default_factory=list, description="The plan that a supervisor's planner wrote, or empty."
+    )
+    question: str = Field("", description="What a waiting run asks the person who started it, or empty.")
 
     @classmethod
     def from_model(cls, row: "OrchestrationRun") -> "OrchestratorApiRun":
@@ -197,6 +217,7 @@ class OrchestratorApiRun(AccountApiModel):
         if row.started_by is not None:
             started_by = AccountApiUserProfile.from_model(row.started_by)
         steps = row.steps.select_related("harness__llmclient__user_profile__account").order_by("sequence")  # type: ignore[attr-defined]
+        plan = OrchestrationPlan.model_validate(row.plan or {})
         return cls(
             id=row.pk,
             orchestrator=row.orchestrator_id,  # type: ignore[attr-defined]
@@ -210,6 +231,13 @@ class OrchestratorApiRun(AccountApiModel):
             started_at=row.started_at,
             completed_at=row.completed_at,
             steps=[OrchestratorApiStep.from_model(step) for step in steps],
+            plan=[
+                OrchestratorApiPlanStep(
+                    key=step.key, title=step.title, llmclient=step.llmclient, after=step.after, status=step.status
+                )
+                for step in plan.steps
+            ],
+            question=row.question,
         )
 
 
@@ -218,6 +246,7 @@ ORCHESTRATOR_API_MODELS = (
     OrchestratorApiRunRequest,
     OrchestratorApiRun,
     OrchestratorApiStep,
+    OrchestratorApiPlanStep,
 )
 """The models whose JSON Schemas the Smarter api's OpenAPI document includes."""
 
@@ -225,6 +254,7 @@ __all__ = [
     "ORCHESTRATOR_API_MODELS",
     "OrchestratorApiHarnessRole",
     "OrchestratorApiOrchestrator",
+    "OrchestratorApiPlanStep",
     "OrchestratorApiRun",
     "OrchestratorApiRunRequest",
     "OrchestratorApiRunStatus",

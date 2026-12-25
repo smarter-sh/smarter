@@ -13,10 +13,10 @@ from smarter.apps.backoffice.prompt.models import (
 
 class PromptSerializer(serializers.ModelSerializer):
     """
-    Serializer for the Prompt model, with all of its fields but ``visitor``, and its annotations.
+    Serializer for the Prompt model, with all of its fields but ``visitor`` and ``is_permanent``, and its annotations.
 
     The prompt history names chat sessions, never the visitors whom they profile: see
-    :mod:`smarter.apps.backoffice.visitor.visitors`.
+    :mod:`smarter.apps.backoffice.visitor.visitors`. ``is_permanent`` only concerns the history's purge.
     """
 
     # annotations is a property of MetaDataModel, not a column, so the model's fields leave it out.
@@ -24,7 +24,7 @@ class PromptSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Prompt
-        exclude = ["visitor"]
+        exclude = ["visitor", "is_permanent"]
 
 
 class PromptPluginUsageSerializer(serializers.ModelSerializer):

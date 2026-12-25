@@ -13,8 +13,12 @@ Official website: https://smarter.sh/
 - https://docs.smarter.sh/smarter-platform/installation.html
 
 - https://docs.smarter.sh/smarter-framework.html
+- https://docs.smarter.sh/smarter-development.html
 
 - https://docs.smarter.sh/smarter-resources.html
+- https://docs.smarter.sh/smarter-frontoffice.html
+- https://docs.smarter.sh/smarter-backoffice.html
+- https://docs.smarter.sh/smarter-core.html
 
 - https://docs.smarter.sh/contributors.html
 

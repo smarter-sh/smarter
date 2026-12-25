@@ -29,6 +29,7 @@
       "selection": "newest",
       "source": {
         "dropbox": null,
+        "fileStore": null,
         "googleDrive": null,
         "oneDrive": null,
         "platform": null,

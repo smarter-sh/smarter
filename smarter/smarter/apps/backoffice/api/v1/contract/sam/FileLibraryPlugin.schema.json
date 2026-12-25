@@ -103,6 +103,34 @@
       "title": "FileLibraryDropboxSource",
       "type": "object"
     },
+    "FileLibraryFileStoreSource": {
+      "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.fileStore.",
+      "properties": {
+        "access": {
+          "default": "read",
+          "description": "FileLibraryPlugin.spec.source.fileStore.access[str]: what the plugin does: read finds files and links to them, write saves a file or replaces it, and delete deletes one. Use a plugin for each that the app needs.",
+          "enum": [
+            "read",
+            "write",
+            "delete"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "name": {
+          "description": "FileLibraryPlugin.spec.source.fileStore.name[str]: the name of your FileStore, which holds the app's own files.",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "FileLibraryFileStoreSource",
+      "type": "object"
+    },
     "FileLibraryFilters": {
       "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.filters.",
       "properties": {
@@ -283,7 +311,7 @@
       "type": "object"
     },
     "FileLibrarySource": {
-      "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, or a folder of a cloud\ndrive. Exactly one.",
+      "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, a folder of a cloud\ndrive, or an app's own FileStore. Exactly one.",
       "properties": {
         "dropbox": {
           "anyOf": [
@@ -296,6 +324,18 @@
           ],
           "default": null,
           "description": "FileLibraryPlugin.spec.source.dropbox[obj]: a folder of a Dropbox, read through your Dropbox app."
+        },
+        "fileStore": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileLibraryFileStoreSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FileLibraryPlugin.spec.source.fileStore[obj]: a FileStore, which holds an app's own files."
         },
         "googleDrive": {
           "anyOf": [

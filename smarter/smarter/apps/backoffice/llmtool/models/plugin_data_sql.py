@@ -71,9 +71,21 @@ class PluginDataSql(PluginDataBase):
             """Return every data type."""
             return [cls.STR, cls.NUMBER, cls.INT, cls.BOOL, cls.OBJECT, cls.ARRAY, cls.NULL]
 
+    class AccessChoices(models.TextChoices):
+        """Whether the query reads rows or changes them."""
+
+        READ = "read", "Reads"
+        WRITE = "write", "Changes rows"
+
     connection = models.ForeignKey(SqlConnection, on_delete=models.CASCADE, related_name="plugin_data_sql_connection")
     sql_query = models.TextField(
         help_text="The SQL query that this plugin will execute when invoked by the user prompt.",
+    )
+    access = models.CharField(
+        max_length=8,
+        choices=AccessChoices.choices,
+        default=AccessChoices.READ,
+        help_text="Whether the query reads rows or changes them.",
     )
     limit = models.IntegerField(
         help_text="The maximum number of rows to return from the query.",
@@ -81,6 +93,32 @@ class PluginDataSql(PluginDataBase):
         blank=True,
         null=True,
     )
+
+    @property
+    def writes(self) -> bool:
+        """Whether the query changes rows."""
+        return self.access == self.AccessChoices.WRITE
+
+    @property
+    def cacheable(self) -> bool:
+        """
+        Whether the query's results may be cached.
+
+        They may not be when an app can change the database: a user who books an appointment, then asks for theirs,
+        must see it. That is any query of a plugin that writes, and any on the connection of a Database or of a plugin
+        that writes.
+        """
+        if self.writes:
+            return False
+        if self.connection.databases.exists():
+            return False
+        writers = PluginDataSql.objects.filter(connection_id=self.connection.pk, access=self.AccessChoices.WRITE)
+        return not writers.exists()
+
+    @property
+    def database_is_full(self) -> bool:
+        """Whether the connection is that of an app's Database (ADR-054) that has reached its limit."""
+        return self.connection.databases.filter(is_full=True).exists()
 
     def data(self, params: Optional[SmarterDictType] = None) -> SmarterDictType:
         """

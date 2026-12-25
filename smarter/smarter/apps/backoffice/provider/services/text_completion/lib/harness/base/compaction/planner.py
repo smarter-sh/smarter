@@ -28,6 +28,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Optional
 
+from smarter.apps.backoffice.llmtool.attachments.view import older_images_as_notes
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
@@ -153,7 +154,7 @@ def llm_size(messages: Sequence[SmarterThreadMessage]) -> RequestSize:
     :returns: Their size.
     """
     size = RequestSize()
-    for message in messages:
+    for message in older_images_as_notes(messages):
         if role_of(message) in LLM_ROLES:
             size = size + message_size(message)
     return size

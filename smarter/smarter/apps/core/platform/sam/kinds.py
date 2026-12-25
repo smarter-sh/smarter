@@ -30,6 +30,9 @@ SAM_KIND_ICONS: dict[str, str] = {
     # connections
     SAMKinds.API_CONNECTION.value: "router",
     SAMKinds.SQL_CONNECTION.value: "data",
+    # an app's own data
+    SAMKinds.DATABASE.value: "disk",
+    SAMKinds.FILE_STORE.value: "archive",
     # account resources
     SAMKinds.ACCOUNT.value: "bank",
     SAMKinds.AUTH_TOKEN.value: "key",
@@ -89,6 +92,8 @@ KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
     "budget": "Budget",
     "catalog": "Catalog",
     "customdomain": "CustomDomain",
+    "database": "Database",
+    "filestore": "FileStore",
     "guardrail": "Guardrail",
     "interview": "Interview",
     "llmclient": "LLMClient",

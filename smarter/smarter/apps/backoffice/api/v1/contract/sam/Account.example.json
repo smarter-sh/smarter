@@ -19,6 +19,7 @@
       "companyName": "Example Company Inc.",
       "country": "US",
       "currency": "USD",
+      "hasStudents": false,
       "language": "en-US",
       "parent": null,
       "phoneNumber": "555-123-4567",

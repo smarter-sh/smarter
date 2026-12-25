@@ -1,4 +1,34 @@
 {
+  "PromptChatApiAttachmentRequest": {
+    "session_key": "session_key",
+    "smarter_attachments": [
+      "smarter_attachments"
+    ],
+    "smarter_remove_attachment": "smarter_remove_attachment"
+  },
+  "PromptChatApiAttachmentResponse": {
+    "api": "api",
+    "data": {
+      "smarter_attachments": [
+        {
+          "error": "error",
+          "height": 0,
+          "kind": "image",
+          "name": "name",
+          "number": 0,
+          "size": 0,
+          "status": "processing",
+          "token": "token",
+          "url": "url",
+          "width": 0
+        }
+      ]
+    },
+    "metadata": {
+      "command": "command",
+      "thing": "thing"
+    }
+  },
   "PromptChatApiCompletionV1": {
     "smarter": {
       "messages": [
@@ -6,7 +36,22 @@
           "content": "content",
           "name": "name",
           "role": "role",
+          "smarter_attachments": [
+            {
+              "error": "error",
+              "height": 0,
+              "kind": "image",
+              "name": "name",
+              "number": 0,
+              "size": 0,
+              "status": "processing",
+              "token": "token",
+              "url": "url",
+              "width": 0
+            }
+          ],
           "smarter_message_id": "smarter_message_id",
+          "smarter_sent_at": "smarter_sent_at",
           "smarter_source": "smarter_source",
           "tool_call_id": "tool_call_id",
           "tool_calls": [
@@ -61,6 +106,7 @@
       "history": {
         "approval": {
           "arguments": "value",
+          "canAlwaysAllow": false,
           "expiresAt": "2026-01-01T00:00:00Z",
           "server": "server",
           "tool": "tool",
@@ -72,7 +118,22 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_attachments": [
+              {
+                "error": "error",
+                "height": 0,
+                "kind": "image",
+                "name": "name",
+                "number": 0,
+                "size": 0,
+                "status": "processing",
+                "token": "token",
+                "url": "url",
+                "width": 0
+              }
+            ],
             "smarter_message_id": "smarter_message_id",
+            "smarter_sent_at": "smarter_sent_at",
             "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
@@ -168,6 +229,7 @@
             "llmclient": 0,
             "request": {
               "confirmation": {
+                "always": false,
                 "decision": "allow",
                 "toolCallId": "toolCallId"
               },
@@ -176,7 +238,22 @@
                   "content": "content",
                   "name": "name",
                   "role": "role",
+                  "smarter_attachments": [
+                    {
+                      "error": "error",
+                      "height": 0,
+                      "kind": "image",
+                      "name": "name",
+                      "number": 0,
+                      "size": 0,
+                      "status": "processing",
+                      "token": "token",
+                      "url": "url",
+                      "width": 0
+                    }
+                  ],
                   "smarter_message_id": "smarter_message_id",
+                  "smarter_sent_at": "smarter_sent_at",
                   "smarter_source": "smarter_source",
                   "tool_call_id": "tool_call_id",
                   "tool_calls": [
@@ -192,6 +269,9 @@
                 }
               ],
               "session_key": "session_key",
+              "smarter_attachments": [
+                "smarter_attachments"
+              ],
               "smarter_content_choice_answer": {
                 "no_opinion": false,
                 "other": "",
@@ -214,7 +294,22 @@
                 "content": "content",
                 "name": "name",
                 "role": "role",
+                "smarter_attachments": [
+                  {
+                    "error": "error",
+                    "height": 0,
+                    "kind": "image",
+                    "name": "name",
+                    "number": 0,
+                    "size": 0,
+                    "status": "processing",
+                    "token": "token",
+                    "url": "url",
+                    "width": 0
+                  }
+                ],
                 "smarter_message_id": "smarter_message_id",
+                "smarter_sent_at": "smarter_sent_at",
                 "smarter_source": "smarter_source",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
@@ -264,6 +359,7 @@
       },
       "llmclient": {
         "app_assistant": "app_assistant",
+        "app_attachments": false,
         "app_example_prompts": [
           "app_example_prompts"
         ],
@@ -422,6 +518,7 @@
     "data": {
       "chatbot": {
         "app_assistant": "app_assistant",
+        "app_attachments": false,
         "app_example_prompts": [
           "app_example_prompts"
         ],
@@ -553,6 +650,7 @@
       "history": {
         "approval": {
           "arguments": "value",
+          "canAlwaysAllow": false,
           "expiresAt": "2026-01-01T00:00:00Z",
           "server": "server",
           "tool": "tool",
@@ -564,7 +662,22 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_attachments": [
+              {
+                "error": "error",
+                "height": 0,
+                "kind": "image",
+                "name": "name",
+                "number": 0,
+                "size": 0,
+                "status": "processing",
+                "token": "token",
+                "url": "url",
+                "width": 0
+              }
+            ],
             "smarter_message_id": "smarter_message_id",
+            "smarter_sent_at": "smarter_sent_at",
             "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
@@ -587,6 +700,7 @@
             "is_aggregation": false,
             "request": {
               "confirmation": {
+                "always": false,
                 "decision": "allow",
                 "toolCallId": "toolCallId"
               },
@@ -595,7 +709,22 @@
                   "content": "content",
                   "name": "name",
                   "role": "role",
+                  "smarter_attachments": [
+                    {
+                      "error": "error",
+                      "height": 0,
+                      "kind": "image",
+                      "name": "name",
+                      "number": 0,
+                      "size": 0,
+                      "status": "processing",
+                      "token": "token",
+                      "url": "url",
+                      "width": 0
+                    }
+                  ],
                   "smarter_message_id": "smarter_message_id",
+                  "smarter_sent_at": "smarter_sent_at",
                   "smarter_source": "smarter_source",
                   "tool_call_id": "tool_call_id",
                   "tool_calls": [
@@ -611,6 +740,9 @@
                 }
               ],
               "session_key": "session_key",
+              "smarter_attachments": [
+                "smarter_attachments"
+              ],
               "smarter_content_choice_answer": {
                 "no_opinion": false,
                 "other": "",
@@ -706,7 +838,22 @@
                 "content": "content",
                 "name": "name",
                 "role": "role",
+                "smarter_attachments": [
+                  {
+                    "error": "error",
+                    "height": 0,
+                    "kind": "image",
+                    "name": "name",
+                    "number": 0,
+                    "size": 0,
+                    "status": "processing",
+                    "token": "token",
+                    "url": "url",
+                    "width": 0
+                  }
+                ],
                 "smarter_message_id": "smarter_message_id",
+                "smarter_sent_at": "smarter_sent_at",
                 "smarter_source": "smarter_source",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
@@ -829,7 +976,22 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_attachments": [
+              {
+                "error": "error",
+                "height": 0,
+                "kind": "image",
+                "name": "name",
+                "number": 0,
+                "size": 0,
+                "status": "processing",
+                "token": "token",
+                "url": "url",
+                "width": 0
+              }
+            ],
             "smarter_message_id": "smarter_message_id",
+            "smarter_sent_at": "smarter_sent_at",
             "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
@@ -881,7 +1043,22 @@
     "content": "content",
     "name": "name",
     "role": "role",
+    "smarter_attachments": [
+      {
+        "error": "error",
+        "height": 0,
+        "kind": "image",
+        "name": "name",
+        "number": 0,
+        "size": 0,
+        "status": "processing",
+        "token": "token",
+        "url": "url",
+        "width": 0
+      }
+    ],
     "smarter_message_id": "smarter_message_id",
+    "smarter_sent_at": "smarter_sent_at",
     "smarter_source": "smarter_source",
     "tool_call_id": "tool_call_id",
     "tool_calls": [
@@ -923,7 +1100,22 @@
                 "content": "content",
                 "name": "name",
                 "role": "role",
+                "smarter_attachments": [
+                  {
+                    "error": "error",
+                    "height": 0,
+                    "kind": "image",
+                    "name": "name",
+                    "number": 0,
+                    "size": 0,
+                    "status": "processing",
+                    "token": "token",
+                    "url": "url",
+                    "width": 0
+                  }
+                ],
                 "smarter_message_id": "smarter_message_id",
+                "smarter_sent_at": "smarter_sent_at",
                 "smarter_source": "smarter_source",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
@@ -963,6 +1155,7 @@
         },
         "confirmation": {
           "arguments": "value",
+          "canAlwaysAllow": false,
           "expiresAt": "2026-01-01T00:00:00Z",
           "server": "server",
           "tool": "tool",
@@ -975,7 +1168,22 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_attachments": [
+              {
+                "error": "error",
+                "height": 0,
+                "kind": "image",
+                "name": "name",
+                "number": 0,
+                "size": 0,
+                "status": "processing",
+                "token": "token",
+                "url": "url",
+                "width": 0
+              }
+            ],
             "smarter_message_id": "smarter_message_id",
+            "smarter_sent_at": "smarter_sent_at",
             "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
@@ -1067,7 +1275,22 @@
               "content": "content",
               "name": "name",
               "role": "role",
+              "smarter_attachments": [
+                {
+                  "error": "error",
+                  "height": 0,
+                  "kind": "image",
+                  "name": "name",
+                  "number": 0,
+                  "size": 0,
+                  "status": "processing",
+                  "token": "token",
+                  "url": "url",
+                  "width": 0
+                }
+              ],
               "smarter_message_id": "smarter_message_id",
+              "smarter_sent_at": "smarter_sent_at",
               "smarter_source": "smarter_source",
               "tool_call_id": "tool_call_id",
               "tool_calls": [
@@ -1111,6 +1334,7 @@
   },
   "PromptChatApiPromptRequest": {
     "confirmation": {
+      "always": false,
       "decision": "allow",
       "toolCallId": "toolCallId"
     },
@@ -1119,7 +1343,22 @@
         "content": "content",
         "name": "name",
         "role": "role",
+        "smarter_attachments": [
+          {
+            "error": "error",
+            "height": 0,
+            "kind": "image",
+            "name": "name",
+            "number": 0,
+            "size": 0,
+            "status": "processing",
+            "token": "token",
+            "url": "url",
+            "width": 0
+          }
+        ],
         "smarter_message_id": "smarter_message_id",
+        "smarter_sent_at": "smarter_sent_at",
         "smarter_source": "smarter_source",
         "tool_call_id": "tool_call_id",
         "tool_calls": [
@@ -1135,6 +1374,9 @@
       }
     ],
     "session_key": "session_key",
+    "smarter_attachments": [
+      "smarter_attachments"
+    ],
     "smarter_content_choice_answer": {
       "no_opinion": false,
       "other": "",
@@ -1156,7 +1398,22 @@
               "content": "content",
               "name": "name",
               "role": "role",
+              "smarter_attachments": [
+                {
+                  "error": "error",
+                  "height": 0,
+                  "kind": "image",
+                  "name": "name",
+                  "number": 0,
+                  "size": 0,
+                  "status": "processing",
+                  "token": "token",
+                  "url": "url",
+                  "width": 0
+                }
+              ],
               "smarter_message_id": "smarter_message_id",
+              "smarter_sent_at": "smarter_sent_at",
               "smarter_source": "smarter_source",
               "tool_call_id": "tool_call_id",
               "tool_calls": [
@@ -1196,6 +1453,7 @@
       },
       "confirmation": {
         "arguments": "value",
+        "canAlwaysAllow": false,
         "expiresAt": "2026-01-01T00:00:00Z",
         "server": "server",
         "tool": "tool",
@@ -1208,7 +1466,22 @@
           "content": "content",
           "name": "name",
           "role": "role",
+          "smarter_attachments": [
+            {
+              "error": "error",
+              "height": 0,
+              "kind": "image",
+              "name": "name",
+              "number": 0,
+              "size": 0,
+              "status": "processing",
+              "token": "token",
+              "url": "url",
+              "width": 0
+            }
+          ],
           "smarter_message_id": "smarter_message_id",
+          "smarter_sent_at": "smarter_sent_at",
           "smarter_source": "smarter_source",
           "tool_call_id": "tool_call_id",
           "tool_calls": [
@@ -1300,7 +1573,22 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_attachments": [
+              {
+                "error": "error",
+                "height": 0,
+                "kind": "image",
+                "name": "name",
+                "number": 0,
+                "size": 0,
+                "status": "processing",
+                "token": "token",
+                "url": "url",
+                "width": 0
+              }
+            ],
             "smarter_message_id": "smarter_message_id",
+            "smarter_sent_at": "smarter_sent_at",
             "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [

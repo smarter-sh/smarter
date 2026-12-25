@@ -13,6 +13,7 @@ from smarter.apps.core.account.models import (
     welcome_email_languages,
 )
 from smarter.lib.django.views import SmarterNeverCachedWebView
+from smarter.lib.typing import SmarterDictType
 
 PREVIEW_EMAIL_ADDRESS = "preview@example.com"
 """The recipient whose unsubscribe link a preview shows."""
@@ -29,6 +30,20 @@ class EmailPreviewView(SmarterNeverCachedWebView):
 
     contact_email: ContactEmail = WELCOME_EMAIL
 
+    @property
+    def email_template(self) -> str:
+        """The email's template."""
+        return self.contact_email.template_name
+
+    def email_context(self, first_name: str) -> SmarterDictType:
+        """
+        Return the context of the email's template.
+
+        :param first_name: The recipient's first name.
+        :returns: The context.
+        """
+        return contact_email_context(first_name=first_name, email=PREVIEW_EMAIL_ADDRESS)
+
     def get(self, request, *args, **kwargs):
         """
         Render the contact email's template, in the requested language.
@@ -42,8 +57,8 @@ class EmailPreviewView(SmarterNeverCachedWebView):
         if language not in welcome_email_languages():
             return HttpResponseBadRequest(f"Unknown language. Choose one of {', '.join(welcome_email_languages())}.")
         with translation.override(language):
-            context = contact_email_context(first_name=first_name, email=PREVIEW_EMAIL_ADDRESS)
-            return self.clean_http_response(request, template_path=self.contact_email.template_name, context=context)
+            context = self.email_context(first_name)
+            return self.clean_http_response(request, template_path=self.email_template, context=context)
 
 
 class EmailWelcomeView(EmailPreviewView):

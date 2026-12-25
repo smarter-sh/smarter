@@ -18,8 +18,10 @@ tests exercise the service layer, and its signals, without reaching real infrast
 """
 
 import copy
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 
@@ -42,7 +44,10 @@ from smarter.apps.core.infrastructure.services.remote_storage import (
     RemoteFile,
     RemoteStorageService,
 )
-from smarter.apps.core.infrastructure.services.storage import StorageService
+from smarter.apps.core.infrastructure.services.storage import (
+    StorageObject,
+    StorageService,
+)
 from smarter.lib.typing import SmarterDictType
 
 from .base import CloudProvider
@@ -175,6 +180,7 @@ class StoredObject:
 
     content: bytes
     content_type: str
+    last_modified: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class InMemoryStorageService(StorageService):
@@ -228,6 +234,20 @@ class InMemoryStorageService(StorageService):
     def _delete_object(self, key: str) -> None:
         self._check()
         self.objects.pop(key, None)
+
+    def _put_file(self, key: str, path: Path, content_type: str) -> None:
+        self._put_object(key, path.read_bytes(), content_type)
+
+    def _list_objects(self, prefix: str) -> Iterator[StorageObject]:
+        self._check()
+        for key in sorted(self.objects):
+            if key.startswith(prefix):
+                stored = self.objects[key]
+                yield StorageObject(key=key, size=len(stored.content), last_modified=stored.last_modified)
+
+    def _copy_object(self, key: str, new_key: str) -> None:
+        self._check()
+        self.objects[new_key] = self.objects[key]
 
 
 class InMemoryRemoteStorageService(RemoteStorageService):

@@ -144,6 +144,14 @@ class SAMAccountSpecConfig(AbstractSAMSpecBase):
             "Providers, are always shared. Omitted means yes."
         ),
     )
+    hasStudents: bool = Field(
+        False,
+        description=(
+            f"{class_identifier}.hasStudents[bool]. Optional. Whether this {MANIFEST_KIND} is a course's, whose users "
+            "are students. Each of them is emailed an API key when they are added, and has at most one active key. "
+            "Omitted means no."
+        ),
+    )
 
     @field_validator("parent", "shareScope")
     def validate_account_reference(cls, v):

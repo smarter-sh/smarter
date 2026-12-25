@@ -1,6 +1,7 @@
 """Test smarter.apps.backoffice.prompt.thread: a chat session's thread, saved one message at a time."""
 
 import secrets
+from datetime import datetime, timezone
 from typing import cast
 from unittest.mock import patch
 
@@ -18,6 +19,9 @@ from smarter.apps.backoffice.prompt.thread import (
     save_message,
     stored_message,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib import (
+    thread as harness_thread,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import marked
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
@@ -27,11 +31,20 @@ from smarter.lib.openai.messages import assistant_message, user_message
 from .base_classes import TestPromptQueuedTasksMixin
 from .thread_rows import store_thread
 
+SENT_AT = datetime(2026, 12, 24, 20, 1, tzinfo=timezone.utc)
+"""When the harness adds every message of these tests."""
+
 
 def new_message(text: str) -> SmarterThreadMessage:
     """A user message, marked as added by the current prompt, as the harness appends it."""
-    message = marked(user_message(text), True)
+    with patch.object(harness_thread.timezone, "now", return_value=SENT_AT):
+        message = marked(user_message(text), True)
     return message
+
+
+def saved_message(text: str) -> dict[str, object]:
+    """The same message, as it is saved: with the time at which it was added."""
+    return {**user_message(text), OpenAIMessageKeys.SMARTER_SENT_AT_KEY: SENT_AT.isoformat()}
 
 
 class TestThread(TestAccountMixin, TestPromptQueuedTasksMixin):
@@ -90,8 +103,8 @@ class TestThread(TestAccountMixin, TestPromptQueuedTasksMixin):
         """The next prompt reads the message from Redis at once; smarter-worker inserts its row."""
         self.run_on_commit_now()
         save_message(self.prompt.pk, 0, new_message("hi"))
-        self.assertEqual(load_thread(self.prompt.pk), [dict(user_message("hi"))])
-        self.save_task.delay.assert_called_once_with(self.prompt.pk, 0, dict(user_message("hi")))
+        self.assertEqual(load_thread(self.prompt.pk), [saved_message("hi")])
+        self.save_task.delay.assert_called_once_with(self.prompt.pk, 0, saved_message("hi"))
         self.assertFalse(PromptMessage.objects.filter(prompt=self.prompt).exists())
 
     def test_save_message_raises_the_length_only(self):
@@ -102,7 +115,7 @@ class TestThread(TestAccountMixin, TestPromptQueuedTasksMixin):
         save_message(self.prompt.pk, 0, new_message("first, redacted"))
         self.assertEqual(lazy_cache.get(length_cache_key(self.prompt.pk)), 2)
         thread = load_thread(self.prompt.pk)
-        self.assertEqual(thread, [dict(user_message("first, redacted")), dict(user_message("second"))])
+        self.assertEqual(thread, [saved_message("first, redacted"), saved_message("second")])
 
     def test_the_thread_is_read_from_its_rows_without_redis(self):
         """Without the Redis copy, the thread comes from its rows, in order, and is written to Redis again."""
@@ -131,7 +144,7 @@ class TestThread(TestAccountMixin, TestPromptQueuedTasksMixin):
         thread.append(new_message("two"))
         saved = save_changes(self.prompt.pk, saved, thread)
         self.assertEqual(self.save_task.delay.call_count, 2)
-        self.save_task.delay.assert_called_with(self.prompt.pk, 1, dict(user_message("two")))
+        self.save_task.delay.assert_called_with(self.prompt.pk, 1, saved_message("two"))
 
         # the marks change from turn to turn, and aren't saved, so a message whose mark changed isn't saved again.
         thread[0] = marked(thread[0], False)
@@ -141,7 +154,7 @@ class TestThread(TestAccountMixin, TestPromptQueuedTasksMixin):
         thread[0] = new_message("one, redacted")
         save_changes(self.prompt.pk, saved, thread)
         self.assertEqual(self.save_task.delay.call_count, 3)
-        self.save_task.delay.assert_called_with(self.prompt.pk, 0, dict(user_message("one, redacted")))
+        self.save_task.delay.assert_called_with(self.prompt.pk, 0, saved_message("one, redacted"))
 
     def test_save_changes_logs_a_shorter_thread(self):
         saved: list[SmarterThreadMessage] = [user_message("one"), user_message("two")]

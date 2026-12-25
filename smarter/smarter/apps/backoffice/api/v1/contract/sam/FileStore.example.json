@@ -1,0 +1,26 @@
+{
+  "apiVersion": "smarter.sh/v1",
+  "kind": "FileStore",
+  "metadata": {
+    "annotations": {
+      "smarter.sh/storage/purpose": "example"
+    },
+    "description": "The file store of an app that books a clinic's appointments.",
+    "name": "example_filestore",
+    "tags": [
+      "example"
+    ],
+    "version": "1.0.0"
+  },
+  "spec": {
+    "config": {
+      "lifecycle": {
+        "deleteAfterDaysUnused": 180,
+        "deleteOn": null,
+        "keepForever": null
+      },
+      "limitMb": 500
+    },
+    "sharing": null
+  }
+}

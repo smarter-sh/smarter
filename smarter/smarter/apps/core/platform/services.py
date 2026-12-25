@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 
     from smarter.apps.backoffice.console.session.contract import ConsoleSession
     from smarter.apps.core.account.models import UserProfile
+    from smarter.apps.core.drf.models import SmarterAuthToken
     from smarter.apps.core.secret.models import Secret
 
 RESOURCE_DETAIL_URL = "resource_detail_url"
@@ -66,6 +67,9 @@ DELETE_WITH_BROKER = "delete_with_broker"
 RESOLVE_SECRET = "resolve_secret"
 """``(name, user_profile) -> Optional[Secret]``: the Secret of that name that the user may use, or None."""
 
+ISSUE_STUDENT_API_KEY = "issue_student_api_key"
+"""``(user_profile, weeks) -> SmarterAuthToken``: issue a student a new API key, and email it to them."""
+
 SERVICES: tuple[str, ...] = (
     RESOURCE_DETAIL_URL,
     MANIFEST_DATA,
@@ -74,6 +78,7 @@ SERVICES: tuple[str, ...] = (
     DEPENDENT_NAMES,
     DELETE_WITH_BROKER,
     RESOLVE_SECRET,
+    ISSUE_STUDENT_API_KEY,
 )
 """Every service's name.
 
@@ -239,11 +244,27 @@ def resolve_secret(name: str, user_profile: "UserProfile") -> Optional["Secret"]
     return secret
 
 
+def issue_student_api_key(user_profile: "UserProfile", weeks: int) -> "SmarterAuthToken":
+    """
+    Issue a student a new API key, which replaces their old one, and email it to them.
+
+    See :data:`ISSUE_STUDENT_API_KEY`.
+
+    :param user_profile: The student's profile in the course's account.
+    :param weeks: How many weeks the key works.
+    :returns: The key's row, without its token.
+    """
+    function = get(ISSUE_STUDENT_API_KEY)
+    api_key: "SmarterAuthToken" = function(user_profile, weeks)
+    return api_key
+
+
 __all__ = [
     "BUDGET_SERIES_URL",
     "CONSOLE_SESSION",
     "DELETE_WITH_BROKER",
     "DEPENDENT_NAMES",
+    "ISSUE_STUDENT_API_KEY",
     "MANIFEST_DATA",
     "RESOLVE_SECRET",
     "RESOURCE_DETAIL_URL",
@@ -253,6 +274,7 @@ __all__ = [
     "delete_with_broker",
     "dependent_names",
     "get",
+    "issue_student_api_key",
     "manifest_data",
     "missing_services",
     "provide",

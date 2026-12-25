@@ -241,7 +241,7 @@ class ActionToolkit:
             return SLACK_RESOURCE_NAME
         return None
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a call before it runs: nobody, unless the LLMClient's approval settings name it.
 
@@ -249,6 +249,7 @@ class ActionToolkit:
         agreement of its own. ``spec.config.approval.tools`` may still require an approver, as for any tool.
 
         :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
         """
         return ToolWait.NONE

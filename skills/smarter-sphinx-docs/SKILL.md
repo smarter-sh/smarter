@@ -44,15 +44,17 @@ The user builds the docs themselves.
 
 ## Where things go
 
-| Content                                               | Location                                                                                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| A resource kind (user guide plus technical reference) | `docs/source/smarter-resources/smarter-<kind>.rst`, listed in the toctree of `docs/source/smarter-resources.rst`    |
-| Its autodoc pages                                     | `docs/source/smarter-resources/<app>/*.rst` (admin, api, models, serializers, tasks, views, `manifest/models`, ...) |
-| Platform features (web console, deployment, ...)      | `docs/source/smarter-platform/`                                                                                     |
-| Framework internals (brokers, manifests, CLI, API)    | `docs/source/smarter-framework/`                                                                                    |
-| Architecture decisions                                | `docs/source/adr/`                                                                                                  |
-| Example manifests served as files                     | `docs/source/example-manifests/`                                                                                    |
-| A platform example manifest, shown on a page          | `.. literalinclude:: /_example-manifests/<folder>/<file>.yaml`, from the clone of smarter-sh/example-manifests      |
+| Content                                                                                          | Location                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A resource kind (user guide plus technical reference)                                            | `docs/source/smarter-resources/smarter-<kind>.rst`, listed in its group's toctree, below, and in the tables of `docs/source/smarter-resources.rst`                              |
+| A Django app                                                                                     | An entry in the toctree of its group: `docs/source/smarter-frontoffice.rst`, `smarter-backoffice.rst` or `smarter-core.rst`, which match the folders of `smarter/smarter/apps/` |
+| Its autodoc pages                                                                                | `docs/source/smarter-resources/<app>/*.rst` (admin, api, models, serializers, tasks, views, `manifest/models`, ...)                                                             |
+| Platform features (web console, deployment, ...)                                                 | `docs/source/smarter-platform/`                                                                                                                                                 |
+| What programmers build with (API, CLI, OpenAPI, SDKs, Smarter Chat, integrations, extensibility) | `docs/source/smarter-framework/`, listed in `docs/source/smarter-framework.rst`                                                                                                 |
+| Developing Smarter itself (architecture, guides, Python reference)                               | `docs/source/smarter-framework/`, listed in `docs/source/smarter-development.rst`                                                                                               |
+| Architecture decisions                                                                           | `docs/source/adr/`                                                                                                                                                              |
+| Example manifests served as files                                                                | `docs/source/example-manifests/`                                                                                                                                                |
+| A platform example manifest, shown on a page                                                     | `.. literalinclude:: /_example-manifests/<folder>/<file>.yaml`, from the clone of smarter-sh/example-manifests                                                                  |
 
 ## Resource page structure
 
@@ -91,7 +93,8 @@ Technical Reference
 ```
 
 Headings: `=` for the page title, `-` for sections, then `~` and `^` below
-that. Every page must be in a toctree, or Sphinx warns.
+that. Every page must be in a toctree, or Sphinx warns,
+and in only one, or the sidebar shows it in the wrong place.
 
 Autodoc pages are short:
 
@@ -148,10 +151,10 @@ Pydantic Models
 
 ## The ecosystem page and its diagram
 
-`docs/source/smarter-framework.rst` showcases every open-source package of the
+`docs/source/smarter-framework/open-source-packages.rst` showcases every open-source package of the
 Smarter Project: what it is, the registry it's published on, how to install it,
 and its docs page. An SVG diagram of the same packages,
-`docs/source/_static/smarter-ecosystem.svg`, sits at the top.
+`docs/source/_static/smarter-ecosystem.svg`, is on `docs/source/smarter-framework.rst`.
 [scripts/ecosystem-diagram.py](scripts/ecosystem-diagram.py) draws it. When a
 package is published, renamed or moved to another registry, update both the
 page's tables and the diagram:
@@ -301,16 +304,17 @@ skills/smarter-sphinx-docs/scripts/account-permissions-diagram.py
 rsvg-convert -w 1200 docs/source/_static/account-permissions.svg -o <scratchpad>/account-permissions.png
 ```
 
-Four more pictures in the same look each explain one page to a new reader, and
+Five more pictures in the same look each explain one page to a new reader, and
 [scripts/resource-diagrams.py](scripts/resource-diagrams.py) draws them, one function each. Update one when the rule that
 it shows changes:
 
-| Picture, in `docs/source/_static/` | Page                        | Shows                                                          |
-| ---------------------------------- | --------------------------- | -------------------------------------------------------------- |
-| `guardrail-pipeline.svg`           | `smarter-guardrail.rst`     | The order in which guardrails run, and what a block does       |
-| `prompt-charges.svg`               | `cost-accounting.rst`       | What a prompt is charged to, and how a used-up budget stops it |
-| `user-roles.svg`                   | `user-management.rst`       | What a user, account admin, staff user and superuser can do    |
-| `custom-domain-setup.svg`          | `smarter-custom-domain.rst` | Who does what to set up a custom domain                        |
+| Picture, in `docs/source/_static/` | Page                        | Shows                                                             |
+| ---------------------------------- | --------------------------- | ----------------------------------------------------------------- |
+| `guardrail-pipeline.svg`           | `smarter-guardrail.rst`     | The order in which guardrails run, and what a block does          |
+| `prompt-charges.svg`               | `cost-accounting.rst`       | What a prompt is charged to, and how a used-up budget stops it    |
+| `user-roles.svg`                   | `user-management.rst`       | What a user, account admin, staff user and superuser can do       |
+| `custom-domain-setup.svg`          | `smarter-custom-domain.rst` | Who does what to set up a custom domain                           |
+| `llmtool-kinds.svg`                | `smarter-llmtool.rst`       | Every kind that gives an LLM a tool, and the kinds that those use |
 
 ```console
 skills/smarter-sphinx-docs/scripts/resource-diagrams.py
@@ -355,8 +359,9 @@ and the venv, and `scripts/.github/workflows/publish/sphinx_cache_mtimes.py` set
 changed (by git blob id) to an old time, so that Sphinx reads only the changed
 pages again. Keep anything that changes from build to build out of the config
 values that Sphinx re-reads every page for (`release`, `version`,
-`rst_epilog`, `rst_prolog` and most others). That is why the release tag is
-only in `html_title`, which just rewrites the HTML.
+`rst_epilog`, `rst_prolog` and most others), and out of those that it rewrites
+every page's HTML for (`html_title`, `html_context`). That is why the release tag
+is only on the landing page.
 
 The site's resources were made by hand in the AWS console, then adopted into
 Terraform in `terraform/docs/` with `import` blocks (`imports.tf`): the ACM

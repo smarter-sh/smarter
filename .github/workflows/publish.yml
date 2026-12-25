@@ -32,8 +32,8 @@
 #   follows inherited members into Django and others), and the HTML depends
 #   on the theme's templates. The venv is cached too, so their times don't
 #   change either. A change to requirements/local.txt starts both caches over.
-# - The release tag is only in html_title (see docs/source/conf.py), so a new
-#   release rewrites the HTML but doesn't make Sphinx read every page again.
+# - The release tag is only on the landing page (see docs/source/conf.py), so a
+#   new release makes Sphinx read and write that page again, and no other.
 #
 # The clone of smarter-sh/example-manifests that conf.py makes is cached
 # with the build, so that its unchanged files keep their times as well.

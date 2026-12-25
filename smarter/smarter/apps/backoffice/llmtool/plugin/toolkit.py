@@ -105,11 +105,12 @@ class PluginToolkit(AccountMixin):
             return None
         return plugin_meta.name
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a call before it runs: nobody, for a plugin's.
 
         :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
         """
         return ToolWait.NONE
@@ -166,7 +167,8 @@ class PluginToolkit(AccountMixin):
         """
         Return whether a plugin's response may be cached: a plugin's remote calls are, unless it sends anything but GET.
 
-        A plugin whose answers belong to one chat session (``answer_is_cacheable``), e.g. a FileLibraryPlugin, is not.
+        A plugin whose answers belong to one chat session (``answer_is_cacheable``), e.g. a FileLibraryPlugin, is not. Neither is an
+        SqlPlugin's on a database that an app can change (``PluginDataSql.cacheable``).
 
         :param function_name: The function that the LLM called.
         :param result: The call's result, which names the plugin.
@@ -176,6 +178,8 @@ class PluginToolkit(AccountMixin):
         if plugin is None:
             return False
         if not plugin.answer_is_cacheable:
+            return False
+        if not getattr(plugin.plugin_data, "cacheable", True):
             return False
         method = getattr(plugin.plugin_data, "method", None)
         if not method:

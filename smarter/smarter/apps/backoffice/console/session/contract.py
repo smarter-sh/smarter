@@ -98,6 +98,7 @@ class ConsoleFlags(ConsoleSessionModel):
     guardrail: bool = Field(..., description="Whether the Guardrails pages exist.")
     interview: bool = Field(default=False, description="Whether the Interviews pages exist.")
     catalog: bool = Field(default=False, description="Whether the Catalogs pages exist.")
+    storage: bool = Field(default=False, description="Whether the Databases and FileStores pages exist.")
     llmclient: bool = Field(..., description="Whether the LLMClients pages exist.")
     llmhost: bool = Field(..., description="Whether the LLMHosts pages exist.")
     llmtool: bool = Field(..., description="Whether the LLMTools and Extensions pages exist.")
@@ -213,6 +214,11 @@ class ConsoleSidebar(ConsoleSessionModel):
     secrets: Optional[str] = Field(..., description="The Secrets list, while secrets are enabled.")
     interviews: Optional[str] = Field(default=None, description="The Interviews list, while Interviews are enabled.")
     catalogs: Optional[str] = Field(default=None, description="The Catalogs list, while Catalogs are enabled.")
+    databases: Optional[str] = Field(default=None, description="The Databases list, while storage is enabled.")
+    file_stores: Optional[str] = Field(default=None, description="The FileStores list, while storage is enabled.")
+    app_builder: Optional[str] = Field(
+        default=None, description="Smarter App Builder, while the platform has it enabled."
+    )
     example_manifests: str = Field(..., description="The example manifests.")
     openapi: str = Field(..., description="The OpenAPI contract.")
     json_schemas: str = Field(..., description="The SAM JSON Schemas.")

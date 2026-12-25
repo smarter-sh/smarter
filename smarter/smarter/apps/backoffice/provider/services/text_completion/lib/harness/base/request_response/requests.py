@@ -4,10 +4,11 @@ Build each request that a prompt sends to the LLM.
 A prompt sends its first request with the conversation and the tools that the LLM may call
 (:meth:`RequestsMixin.prep_first_request`), and, after each round of tool calls, a second one with their
 results (:meth:`RequestsMixin.prep_second_request`). Before each, a long conversation is compacted
-(:meth:`RequestsMixin.compact_context_if_needed`, see :mod:`~.compaction`). Each request's messages are the thread
-without Smarter's own messages (:func:`~.messages.provider_messages`), and its system prompt gets what Smarter knows
-about the visitor: their profile and the facts that the LLMClient remembers about them. In sandbox mode, each tool
-that a request offers is also shown to the prompt engineer as a note.
+(:meth:`RequestsMixin.compact_context_if_needed`, see
+:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`). Each request's messages
+are the thread without Smarter's own messages (:func:`~.messages.provider_messages`), and its system prompt gets what
+Smarter knows about the visitor: their profile and the facts that the LLMClient remembers about them. In sandbox mode,
+each tool that a request offers is also shown to the prompt engineer as a note.
 """
 
 from typing import Callable, Optional
@@ -73,9 +74,10 @@ class RequestsMixin(ToolkitsMixin):
 
     harness: Callable[..., SmarterChatCompletionResponseType]
     """
-    The prompt's entry point, :meth:`~.client.SmarterHarness.harness`, which this mixin's signals name as their sender.
+    The prompt's entry point, which this mixin's signals name as their sender.
 
-    The class that uses this mixin defines it.
+    The class that uses this mixin defines it, as
+    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.SmarterHarness.harness`.
     """
 
     @property

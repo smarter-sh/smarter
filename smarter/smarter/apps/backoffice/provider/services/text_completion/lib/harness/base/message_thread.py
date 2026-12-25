@@ -28,9 +28,9 @@ from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 
+from .attachments import AttachmentsMixin
 from .introduction import (
     introduction_messages,
     llmclient_example_prompts,
@@ -39,14 +39,11 @@ from .introduction import (
 from .prompt_run import (
     should_log,
 )
-from .state import (
-    ProviderState,
-)
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
-class MessageThread(ProviderState):
+class MessageThread(AttachmentsMixin):
     """Starts a session's message thread, and reads the user's message from a request."""
 
     def messages_set_is_new(
@@ -81,7 +78,7 @@ class MessageThread(ProviderState):
           no LLMClient, or the LLMClient has no system role, the date and time only.
         - the LLMClient's welcome message and example prompts, as assistant messages, which is
           the introduction that Smarter Chat displays at the start of a session.
-        - the client's latest user message, which the input guardrails scan.
+        - the client's latest user message, with the files that the request names, which the input guardrails scan.
 
         Everything else that the client sent is dropped: a ``system`` message, which would replace
         the LLMClient's system role, and earlier ``user``, ``assistant`` or ``tool`` turns, which
@@ -113,7 +110,7 @@ class MessageThread(ProviderState):
         settings = getattr(self, "session_settings", None)
         system_role = settings.system_role if settings is not None else None
         thread = introduction_messages(llmclient, system_role)
-        thread.append(user_message(input_text))
+        thread.append(self.person_message(input_text))
         self.log_dropped_client_messages(
             client_message_thread=client_message_thread,
             system_role=getattr(llmclient, "default_system_role", None) if llmclient else None,

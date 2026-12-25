@@ -429,11 +429,12 @@ class MCPToolkit:
             return None
         return mcpclient.name
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a call of an MCP tool before it runs.
 
         :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: An approver, for a tool that its MCPClient requires one to approve (see :func:`needs_approval`), the
             person in the chat, for a tool that it requires them to confirm (see :func:`needs_confirmation`), or nobody.
         """

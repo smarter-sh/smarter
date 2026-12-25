@@ -20,8 +20,8 @@ distribution:
   :doc:`Vectorstores </smarter-resources/smarter-vectorstore>`: the calls of the Vectorsearches that search the store.
 
 Each resource's reports are on its **Reports** tab. All of them, the Providers', the Proxies' and the Smarter cli's
-included, are also in one place: the web console's **Reports** page (``/dashboard/reports/``), the last item of the
-sidebar's Workbench section. It shows every report as a card, with the question that it answers, in five sections:
+included, are also in one place: the web console's **Reports** page (``/dashboard/reports/``), in the
+sidebar's Governance section. It shows every report as a card, with the question that it answers, in five sections:
 Costs, Security, Applications and tools, People, and Health. Its search finds a report by what you want to know, e.g.
 *slow* finds Latency. A chosen report has links to the others of its section. A kind of resource, e.g. LLMClients,
 shows its summary first: every resource of the kind that you may read, with its usage. Choose a resource, by its name

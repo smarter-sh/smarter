@@ -16,7 +16,7 @@ from ..signals.skill import (
     skill_plugin_retrieval_started,
     skill_plugin_retrieved,
 )
-from .utils import response_characters
+from .utils import argument_lengths, response_characters
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.RECEIVER_LOGGING])
 
@@ -30,12 +30,12 @@ def handle_skill_plugin_request_started(sender, plugin: PluginBase, function_arg
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
-    :param function_args: The arguments that the LLM called the tool with.
+    :param function_args: The arguments that the LLM called the tool with, whose names and lengths are logged.
     """
     logger.info(
         "%s function_args: %s",
         plugin.name,
-        function_args,
+        argument_lengths(function_args),
     )
 
 

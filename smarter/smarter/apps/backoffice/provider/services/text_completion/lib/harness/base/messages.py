@@ -3,15 +3,17 @@ The messages of a conversation, as they are sent to the LLM provider.
 
 A session's saved history holds more than the LLM may read: Smarter's own messages (``smarter`` and
 ``smarter_error``: notes, errors and what the guardrails did), which only the chat displays, and Smarter's own fields
-on each message (``smarter_is_new``, ``smarter_message_id``, ``smarter_usage``, ``smarter_context`` and
-``smarter_compaction``). A provider would reject either. :func:`provider_messages` is the one place that removes
+on each message (``smarter_is_new``, ``smarter_message_id``, ``smarter_usage``, ``smarter_context``,
+``smarter_compaction`` and ``smarter_attachments``). A provider would reject either. :func:`provider_messages` is the one place that removes
 them, for every request that Smarter sends, and for the request body that the workbench downloads. It also:
 
 - sends a compacted conversation as its newest compaction says: its summary in place of its older messages, and its
   old tool results cleared (:mod:`~.compaction.view`);
 - adds :data:`~.const.MARKDOWN_SYSTEM_PROMPT` to the system prompt;
 - leaves the oldest turns out of a conversation that is still too long, past ``max_characters``;
-- pairs every tool call with its result, as the providers require.
+- pairs every tool call with its result, as the providers require;
+- shows the images that the person attached to their recent messages, and a note in place of the older ones
+  (:mod:`~smarter.apps.backoffice.llmtool.attachments.view`).
 
 :func:`add_to_system_prompt` adds instructions to one request's system prompt only, e.g. the Interview's. The
 messages that it returns are copies, so the saved history never changes.
@@ -22,6 +24,10 @@ from typing import cast
 
 from openai.types.chat import ChatCompletionMessageParam
 
+from smarter.apps.backoffice.llmtool.attachments.view import (
+    older_images_as_notes,
+    with_opened_images,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
@@ -103,6 +109,7 @@ def provider_messages(
     - :data:`MARKDOWN_SYSTEM_PROMPT` is added to the system prompt.
     - the oldest turns are left out of a conversation that is still longer than ``max_characters``.
     - every tool call is paired with its reply.
+    - an image of an older message is replaced by a note, and the images that the LLM opened again are shown.
 
     The messages are copies, so the conversation's history is unchanged.
 
@@ -124,6 +131,9 @@ def provider_messages(
     # the thread may come from the client, which keeps the tool replies but not the
     # assistant's tool_calls, and OpenAI refuses a tool reply without its tool call.
     retval = pair_tool_messages(retval)
+    # the person's recent images are sent, and those that the LLM opened again.
+    retval = older_images_as_notes(retval)
+    retval = with_opened_images(retval)
     # only the OpenAI protocol's roles are left.
     openai_messages = cast(list[ChatCompletionMessageParam], retval)
     return openai_messages

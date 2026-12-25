@@ -5,9 +5,11 @@ Base classes for the orchestrator app's tests.
 :class:`FakeEmbedder` embeds texts for a ``semantic_router`` without an LLM provider.
 """
 
+from collections.abc import Callable
 from typing import Optional
 from unittest.mock import MagicMock
 
+from smarter.apps.backoffice.orchestrator import runtime
 from smarter.apps.backoffice.orchestrator.tasks import queue
 from smarter.apps.backoffice.provider.services.semantic import (
     ProviderEmbedder,
@@ -95,6 +97,23 @@ class TestOrchestratorQueuedTasksMixin(SmarterTestBase):
     def forget_orchestrator_tasks(self) -> None:
         """Forget every call recorded so far."""
         self._orchestrator_tasks_patcher.forget()
+
+    def carry_out_queued_tasks(self) -> None:
+        """Carry out what a run queued, as workers do, one task after another, until nothing is left."""
+        work: dict[str, Callable[..., None]] = {
+            "continue_orchestration_run": runtime.continue_run,
+            "carry_out_plan_step": runtime.carry_out_plan_step,
+        }
+        has_work = True
+        while has_work:
+            has_work = False
+            for name, function in work.items():
+                stand_in = self.orchestrator_tasks[name].delay
+                calls = list(stand_in.call_args_list)
+                stand_in.reset_mock()
+                for call in calls:
+                    function(*call.args)
+                    has_work = True
 
     def orchestrator_calls(self, name: str) -> list[SmarterDictType]:
         """

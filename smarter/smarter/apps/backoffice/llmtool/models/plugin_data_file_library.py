@@ -24,6 +24,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.const i
     TRUST_POLICY_HELP,
 )
 from smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.enum import (
+    FileLibraryAccess,
     FileLibrarySelection,
     FileLibrarySourceType,
 )
@@ -105,7 +106,7 @@ class PluginDataFileLibrary(PluginDataBase):
         default=FileLibrarySourceType.S3.value,
         help_text=(
             "Where the files are: the operator's S3 bucket, a folder of the platform's own bucket, or a folder of a "
-            "Dropbox, a OneDrive or a Google Drive."
+            "Dropbox, a OneDrive or a Google Drive, or an app's own FileStore."
         ),
     )
     bucket = models.CharField(
@@ -212,6 +213,20 @@ class PluginDataFileLibrary(PluginDataBase):
         null=True,
         help_text="The Secret that holds the refresh token of a drive that signs in with OAuth, which Smarter creates.",
     )
+    file_store = models.ForeignKey(
+        "storage.FileStore",
+        on_delete=models.SET_NULL,
+        related_name="plugins",
+        blank=True,
+        null=True,
+        help_text="The FileStore that holds the files. Empty for other sources.",
+    )
+    access = models.CharField(
+        max_length=8,
+        choices=[(value, value) for value in FileLibraryAccess.all()],
+        default=FileLibraryAccess.READ.value,
+        help_text="Whether the plugin reads files, or, in a FileStore, writes or deletes them.",
+    )
     selection = models.CharField(
         max_length=16,
         choices=[(value, value) for value in FileLibrarySelection.all()],
@@ -244,6 +259,7 @@ class PluginDataFileLibrary(PluginDataBase):
     #: The ids of the plugin and of the token Secrets: the foreign keys' columns, which Django adds. Declared for
     #: type checkers.
     plugin_id: int
+    file_store_id: Optional[int]
     oauth_access_token_id: Optional[int]
     oauth_refresh_token_id: Optional[int]
 
@@ -259,6 +275,11 @@ class PluginDataFileLibrary(PluginDataBase):
     def uses_platform_bucket(self) -> bool:
         """Whether the files are in the platform's own bucket, which Smarter reads with its own credentials."""
         return self.source == FileLibrarySourceType.PLATFORM.value
+
+    @property
+    def uses_file_store(self) -> bool:
+        """Whether the files are an app's own, in a FileStore."""
+        return self.source == FileLibrarySourceType.FILE_STORE.value
 
     @property
     def drive_class(self) -> Optional[type["CloudDrive"]]:
@@ -354,7 +375,7 @@ class PluginDataFileLibrary(PluginDataBase):
         drive_class = self.drive_class
         if drive_class is not None:
             return drive_class.listing_help
-        if self.uses_platform_bucket:
+        if self.uses_platform_bucket or self.uses_file_store:
             return ""
         return TRUST_POLICY_HELP
 
@@ -436,7 +457,12 @@ class PluginDataFileLibrary(PluginDataBase):
             FileLibrarySourceType.DROPBOX.value: self.validate_dropbox_source,
             FileLibrarySourceType.ONE_DRIVE.value: self.validate_one_drive_source,
             FileLibrarySourceType.GOOGLE_DRIVE.value: self.validate_google_drive_source,
+            FileLibrarySourceType.FILE_STORE.value: self.validate_file_store_source,
         }
+        if self.access not in FileLibraryAccess.all():
+            raise SmarterValueError(f"access must be one of {FileLibraryAccess.all()}: {self.access}")
+        if not self.uses_file_store and self.access != FileLibraryAccess.READ.value:
+            raise SmarterValueError("Only the files of a FileStore can be written or deleted.")
         validate_source = validators[self.source]
         try:
             validate_source()
@@ -537,6 +563,21 @@ class PluginDataFileLibrary(PluginDataBase):
             if getattr(self, name):
                 raise ValueError(f"{name} is not used with the platform's bucket, and must be empty.")
 
+    def validate_file_store_source(self) -> None:
+        """
+        Validate a plugin of a FileStore, which belongs to the plugin's owner.
+
+        A FileStore that was deleted since leaves the plugin without one, and its calls then say so.
+
+        :raises ValueError: If the FileStore is somebody else's, or a field of another source is set.
+        """
+        self.require_no_bucket()
+        for name in ("folder", "drive_id", "item_id", "tenant", "oauth_client_id", "service_account_key_secret_name"):
+            if getattr(self, name):
+                raise ValueError(f"{name} is not used with a FileStore, and must be empty.")
+        if self.file_store is not None and self.file_store.user_profile_id != self.plugin.user_profile_id:
+            raise ValueError("the FileStore must belong to the plugin's owner.")
+
     def save(self, *args, **kwargs):
         """
         Normalize the prefix and filters, validate, and save.
@@ -632,6 +673,11 @@ class PluginDataFileLibrary(PluginDataBase):
         }
         return google_drive
 
+    def file_store_manifest_data(self) -> SmarterDictType:
+        """Return ``source.fileStore`` of the manifest: the FileStore's name, and what the plugin does with its files."""
+        name = self.file_store.name if self.file_store is not None else "deleted"
+        return {"name": name, "access": self.access}
+
     def manifest_data(self) -> SmarterDictType:
         """
         Return the ``spec.fileLibraryData`` section of the plugin manifest.
@@ -647,6 +693,7 @@ class PluginDataFileLibrary(PluginDataBase):
             FileLibrarySourceType.DROPBOX.value: self.dropbox_manifest_data,
             FileLibrarySourceType.ONE_DRIVE.value: self.one_drive_manifest_data,
             FileLibrarySourceType.GOOGLE_DRIVE.value: self.google_drive_manifest_data,
+            FileLibrarySourceType.FILE_STORE.value: self.file_store_manifest_data,
         }
         build = builders[self.source]
         source: SmarterDictType = {self.source: build()}

@@ -8,7 +8,9 @@ so nothing reaches AWS. A presigned url is computed locally, without a request.
 """
 
 import io
+import tempfile
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
@@ -26,7 +28,10 @@ from smarter.apps.core.infrastructure.exceptions import (
 from smarter.apps.core.infrastructure.providers.aws import AWSProvider
 from smarter.apps.core.infrastructure.providers.aws.storage import S3StorageService
 from smarter.apps.core.infrastructure.services import infrastructure
-from smarter.apps.core.infrastructure.services.storage import MAX_PRESIGNED_URL_SECONDS
+from smarter.apps.core.infrastructure.services.storage import (
+    MAX_PRESIGNED_URL_SECONDS,
+    StorageObject,
+)
 from smarter.apps.core.infrastructure.signals import infrastructure_operation_failed
 from smarter.common.conf import smarter_settings
 
@@ -100,6 +105,17 @@ class TestInMemoryStorageService(InfrastructureTestBase):
         # deleting an object that does not exist is not an error.
         self.storage.delete_object(KEY)
 
+    def test_files_lists_and_copies(self):
+        """A file is saved, listed by its folder, and copied."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.txt"
+            path.write_bytes(b"four")
+            self.storage.put_file("a/1.txt", path, "text/plain")
+        self.storage.put_object("ab/2.txt", b"x")
+        self.assertEqual(self.storage.list_objects("a/"), [StorageObject(key="a/1.txt", size=4)])
+        self.storage.copy_object("a/1.txt", "b/1.txt")
+        self.assertEqual(self.storage.get_object("b/1.txt"), b"four")
+
     def test_expiry_out_of_range(self):
         """A presigned url lasts between one second and seven days."""
         for expires_in in (0, MAX_PRESIGNED_URL_SECONDS + 1):
@@ -138,6 +154,32 @@ class TestS3StorageService(InfrastructureTestBase):
         self.stubber.activate()
         self.addCleanup(self.stubber.deactivate)
         self.storage = S3StorageService(AWSProvider(), bucket=BUCKET, client=self.client)
+
+    def test_list_and_copy(self):
+        """S3 lists the objects, and copies one, encrypted."""
+        saved_at = datetime(2026, 12, 24, tzinfo=timezone.utc)
+        contents = [{"Key": "a/1.txt", "Size": 4, "LastModified": saved_at}]
+        self.stubber.add_response("list_objects_v2", {"Contents": contents}, {"Bucket": BUCKET, "Prefix": "a/"})
+        objects = self.storage.list_objects("a/")
+        self.assertEqual(objects, [StorageObject(key="a/1.txt", size=4)])
+        # last_modified is left out of the comparison above, so it is checked by itself.
+        self.assertEqual(objects[0].last_modified, saved_at)
+        expected = {
+            "Bucket": BUCKET,
+            "Key": "b/1.txt",
+            "CopySource": {"Bucket": BUCKET, "Key": "a/1.txt"},
+            "ServerSideEncryption": "AES256",
+        }
+        self.stubber.add_response("copy_object", {}, expected)
+        self.storage.copy_object("a/1.txt", "b/1.txt")
+        self.stubber.assert_no_pending_responses()
+
+    def test_put_file(self):
+        """A file is uploaded in parts, encrypted."""
+        with tempfile.NamedTemporaryFile() as file, patch.object(self.client, "upload_file") as upload_file:
+            self.storage.put_file("a/1.txt", Path(file.name), "text/plain")
+        options = {"ContentType": "text/plain", "ServerSideEncryption": "AES256"}
+        upload_file.assert_called_once_with(file.name, BUCKET, "a/1.txt", ExtraArgs=options)
 
     def test_put_object(self):
         """An object is saved encrypted, with its content type."""

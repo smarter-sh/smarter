@@ -1,5 +1,5 @@
-Smarter API Manifests (SAM)
-===============================
+Account, User and Budget Manifests
+==================================
 
 The Account, User and Budget manifests read and change the account app's models, and their models and brokers
 live in an app of their own, :mod:`smarter.apps.core.identity`. They are built on the SAM engine,

@@ -1,0 +1,74 @@
+"""What the Database and FileStore manifests have in common: a limit, a lifecycle, and how full the storage is."""
+
+import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from smarter.apps.backoffice.storage.const import MIN_UNUSED_DAYS
+from smarter.apps.core.manifest.models import AbstractSAMStatusBase
+from smarter.lib.manifest.exceptions import SAMValidationError
+
+
+class SAMStorageLifecycle(BaseModel):
+    """
+    When Smarter deletes the stored data.
+
+    It has no default, so that whoever makes the app decides. The owner is emailed 30 and 7 days before a deletion, and
+    a final backup is kept for 30 days after it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    deleteAfterDaysUnused: Optional[int] = Field(
+        default=None,
+        ge=MIN_UNUSED_DAYS,
+        description=(
+            f"Delete the data after this many days in which nobody used it, at least {MIN_UNUSED_DAYS}. Each use "
+            "starts the count again. Example: 180."
+        ),
+    )
+    deleteOn: Optional[datetime.date] = Field(
+        default=None, description="Delete the data on this date, e.g. when a course ends. Example: 2027-06-30."
+    )
+    keepForever: Optional[bool] = Field(default=None, description="true to never delete the data. Example: true.")
+
+    @model_validator(mode="after")
+    def check_one_choice(self) -> "SAMStorageLifecycle":
+        """
+        Check that the manifest makes exactly one of the three choices.
+
+        :returns: The lifecycle.
+        :raises SAMValidationError: If it makes none, or several.
+        """
+        choices = [self.deleteAfterDaysUnused is not None, self.deleteOn is not None, self.keepForever is True]
+        if choices.count(True) != 1:
+            raise SAMValidationError(
+                "lifecycle must say when the data is deleted, with exactly one of deleteAfterDaysUnused, deleteOn "
+                "and keepForever: true."
+            )
+        return self
+
+
+class SAMStoredDataStatus(AbstractSAMStatusBase):
+    """The status that a Database and a FileStore share.
+
+    Read only.
+    """
+
+    accountNumber: str = Field(description="The account number of the resource's owner. Read only.")
+    username: str = Field(description="The username of the resource's owner. Read only.")
+    state: str = Field(description="pending, ready, failed, or deleted, once its lifecycle has ended. Read only.")
+    stateReason: Optional[str] = Field(default=None, description="Why it can't be used, if it can't. Read only.")
+    limitBytes: int = Field(description="How many bytes it may hold. Read only.")
+    sizeBytes: int = Field(default=0, description="How many bytes it held when last measured. Read only.")
+    percentUsed: int = Field(default=0, description="How full it was when last measured, in percent. Read only.")
+    isFull: bool = Field(default=False, description="Whether it takes no more data until some is deleted. Read only.")
+    measuredAt: Optional[datetime.datetime] = Field(default=None, description="When it was last measured. Read only.")
+    lastUsedAt: Optional[datetime.datetime] = Field(default=None, description="When it was last used. Read only.")
+    deletesOn: Optional[datetime.date] = Field(
+        default=None, description="When its data will be deleted, as things stand, or empty for never. Read only."
+    )
+
+
+__all__ = ["SAMStorageLifecycle", "SAMStoredDataStatus"]

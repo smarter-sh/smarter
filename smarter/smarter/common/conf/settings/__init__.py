@@ -62,6 +62,7 @@ from .platform import (
 )
 from .project import ProjectSettings
 from .security import SecuritySettings
+from .storage import StorageSettings
 from .tasks import TaskSettings
 
 logger = logging.getSmarterLogger(__name__)
@@ -81,6 +82,7 @@ class Settings(
     LLMSettings,
     ProjectSettings,
     SecuritySettings,
+    StorageSettings,
     TaskSettings,
     BaseSettings,
 ):

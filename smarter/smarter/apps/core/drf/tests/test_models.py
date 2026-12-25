@@ -5,12 +5,14 @@ from unittest.mock import patch
 
 from django.utils import timezone
 
+from smarter.apps.core.account.models import Account, UserProfile
 from smarter.apps.core.account.tests.factories import (
     admin_user_factory,
     factory_account_teardown,
     mortal_user_factory,
 )
 from smarter.apps.core.drf.models import LAST_USED_RESOLUTION, SmarterAuthToken
+from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -41,21 +43,50 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
 
         super().tearDownClass()
 
-    def test_save_only_staff(self):
-        self.auth_token.user.is_staff = False
-        self.auth_token.user.is_superuser = False
-        with self.assertRaises(Exception):
-            self.auth_token.save()
+    def test_any_user_may_have_a_key(self):
+        """A key may belong to a user who administers nothing, and acts in one of their own accounts only."""
+        user, _, user_profile = mortal_user_factory(account=self.account)
+        self.addCleanup(user.delete)
+        api_key, _ = SmarterAuthToken.objects.create(user=user, user_profile=user_profile, name="mortal_key")
+        self.assertTrue(api_key.is_active)
+        with self.assertRaisesRegex(SmarterBusinessRuleViolationError, "not another user's"):
+            SmarterAuthToken.objects.create(user=user, user_profile=self.user_profile, name="mortal_key_2")
+        with self.assertRaisesRegex(SmarterBusinessRuleViolationError, "needs its owner's profile"):
+            SmarterAuthToken.objects.create(user=user, name="mortal_key_3")
 
-    def test_save_for_an_account_admin(self):
-        """A key may belong to a user who isn't staff, if their profile administers the key's account."""
-        self.auth_token.user.is_staff = False
-        self.auth_token.user.is_superuser = False
-        self.auth_token.user_profile.is_account_admin = True
-        self.auth_token.save()
-        self.auth_token.user_profile.is_account_admin = False
-        with self.assertRaises(Exception):
-            self.auth_token.save()
+    def test_a_student_has_one_active_key(self):
+        """In a course's account, a key that becomes active deletes the user's others there, and nobody else's."""
+        course = Account.objects.create(company_name=f"test_course_{self.hash_suffix}", has_students=True)
+        self.addCleanup(course.delete)
+        user, _, other_profile = mortal_user_factory(account=self.account)
+        self.addCleanup(user.delete)
+        student = UserProfile.objects.create(user=user, account=course, name=user.username)
+        classmate, _, classmate_profile = mortal_user_factory(account=course)
+        self.addCleanup(classmate.delete)
+
+        def issue(profile, name, **kwargs):
+            api_key, _ = SmarterAuthToken.objects.create(user=profile.user, user_profile=profile, name=name, **kwargs)
+            return api_key
+
+        def names():
+            return set(SmarterAuthToken.objects.filter(user=user).values_list("name", flat=True))
+
+        issue(other_profile, "elsewhere")
+        issue(other_profile, "elsewhere_too")
+        issue(classmate_profile, "classmate")
+        issue(student, "first")
+        second = issue(student, "second")
+        self.assertEqual(names(), {"elsewhere", "elsewhere_too", "second"})
+        self.assertTrue(SmarterAuthToken.objects.filter(user=classmate).exists())
+
+        # an inactive key replaces nothing until it is activated, by a save as well as by activate().
+        third = issue(student, "third", is_active=False)
+        self.assertEqual(names(), {"elsewhere", "elsewhere_too", "second", "third"})
+        second.save()
+        self.assertIn("third", names())
+        third.is_active = True
+        third.save()
+        self.assertEqual(names(), {"elsewhere", "elsewhere_too", "third"})
 
     def test_save_converts_name_to_snake_case(self):
         """Test that a name is stored in snake_case, as get and describe both report it."""

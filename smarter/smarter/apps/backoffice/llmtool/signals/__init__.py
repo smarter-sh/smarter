@@ -8,8 +8,9 @@ that ``from smarter.apps.backoffice.llmtool.signals import plugin_called`` works
 - :mod:`.websearch`: WebsearchPlugin searches and page reads.
 - :mod:`.extension`: Smarter Extensions: installation, and calls to their tools.
 - :mod:`.approvals`: tool calls that wait for an approver: the request, and how it was decided.
-- :mod:`.sql`, :mod:`.api`, :mod:`.image_search`, :mod:`.file_library` and :mod:`.skill`: the request lifecycle
-  signals of each plugin kind's tool calls. See :mod:`smarter.apps.backoffice.llmtool.plugin.request`.
+- :mod:`.sql`, :mod:`.api`, :mod:`.image_search`, :mod:`~smarter.apps.backoffice.llmtool.signals.file_library` and
+  :mod:`.skill`: the request lifecycle signals of each plugin kind's tool calls. See
+  :mod:`smarter.apps.backoffice.llmtool.plugin.request`.
 """
 
 from .api import (

@@ -8,7 +8,8 @@ Stock is a different question. For an operator who runs Microsoft Dynamics, SAP 
 Catalog and the inventory are separate systems, kept by different people, and stock changes minute by minute, per
 location, with reservations and lead times that no flag in a menu can hold. So the Catalog never holds a quantity in
 stock. Instead, every check of the cart goes through these functions, when a line is added or changed
-(:mod:`.pricing`), when an item is looked up (:mod:`.search`), and again at checkout (:func:`.lines.recheck`), and an
+(:mod:`~smarter.apps.frontoffice.catalog.cart.pricing`), when an item is looked up
+(:mod:`~smarter.apps.frontoffice.catalog.cart.search`), and again at checkout (:func:`.lines.recheck`), and an
 inventory, when Smarter has one, answers here, without a change to the cart, the order Interview or the Catalog's
 loading.
 """
