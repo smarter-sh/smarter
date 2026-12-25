@@ -18,6 +18,12 @@ from typing import Literal, Optional
 from pydantic import Field, SecretStr, model_validator
 from pydantic.json_schema import models_json_schema
 
+from smarter.apps.backoffice.orchestrator.contract.models import (
+    OrchestratorApiRunStatus,
+)
+from smarter.apps.backoffice.orchestrator.models import OrchestrationRun
+from smarter.apps.backoffice.orchestrator.plan import PlanStepStatus
+from smarter.apps.backoffice.orchestrator.supervisor import plan_of
 from smarter.apps.backoffice.provider.models import get_cached_active_provider_for_user
 from smarter.apps.core.account.models import User
 from smarter.apps.core.drf.cli_commands import (
@@ -26,10 +32,14 @@ from smarter.apps.core.drf.cli_commands import (
     cli_configure_command,
     cli_environment_flag,
 )
+from smarter.apps.frontoffice.appbuilder.architecture.tree import AppArchitecture
 from smarter.apps.frontoffice.appbuilder.assistant.base import ManifestResult
 from smarter.apps.frontoffice.appbuilder.assistant.tools import MAXIMUM_APPLIED
-from smarter.apps.frontoffice.appbuilder.const import DESIGN_PATH
+from smarter.apps.frontoffice.appbuilder.const import ARCHITECTURE_PATH, DESIGN_PATH
 from smarter.apps.frontoffice.appbuilder.contract_base import AppBuilderModel
+from smarter.apps.frontoffice.appbuilder.deboard.differences import AppDifference
+from smarter.apps.frontoffice.appbuilder.deboard.removal import AppRemovedItem
+from smarter.apps.frontoffice.appbuilder.deboard.state import DeboardPack, PackStep
 from smarter.apps.frontoffice.appbuilder.folder.channel import connection_of
 from smarter.apps.frontoffice.appbuilder.folder.contract import GitState
 from smarter.apps.frontoffice.appbuilder.folder.git import GitCommand
@@ -50,6 +60,7 @@ from smarter.apps.frontoffice.appbuilder.models.app_secret import (
 from smarter.apps.frontoffice.appbuilder.projects import explains_git, worked_on_at
 from smarter.apps.frontoffice.appbuilder.repositories import slug_of
 from smarter.apps.frontoffice.appbuilder.secrets import saved_names
+from smarter.apps.frontoffice.appbuilder.team import latest_run, member_label
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
@@ -333,6 +344,57 @@ class AppChat(AppBuilderModel):
     api_url: str = Field(..., description="The path of the chat api of App Builder's LLMClient.")
     session_key: str = Field(..., description="The key of the project's own chat session.")
     llm: AppLlm
+    history_key: int = Field(
+        ...,
+        description="Changes when App Builder wrote in the conversation by itself, e.g. to report what its team did, or one of "
+        "its team went to work. The page then reads the conversation again.",
+    )
+    is_reporting: bool = Field(..., description="Whether App Builder writes in the conversation by itself now.")
+
+
+class AppTeamStep(AppBuilderModel):
+    """One step of the team's plan."""
+
+    key: str = Field(..., description="The step's own name in the plan.")
+    title: str = Field(..., description="What it does, in a few words.")
+    member: str = Field(..., description="Who does it, e.g. writer.")
+    status: PlanStepStatus
+    seconds: Optional[int] = Field(..., description="How long it took, or null until it has finished.")
+
+
+class AppTeamRun(AppBuilderModel):
+    """The last run of App Builder's team, which builds the app in the background."""
+
+    id: int
+    status: OrchestratorApiRunStatus
+    steps: list[AppTeamStep] = Field(..., description="Its plan, which is empty until the planner has written it.")
+    question: str = Field(..., description="What it asks the person, while its status is waiting, or empty.")
+    error: str = Field(..., description="Why it failed, or empty.")
+    started_at: Optional[datetime]
+    completed_at: Optional[datetime]
+
+    @classmethod
+    def from_model(cls, run: OrchestrationRun) -> "AppTeamRun":
+        """
+        Return a run as the page shows it.
+
+        :param run: The run.
+        :returns: The run, without what the members told each other.
+        """
+        steps = []
+        for step in plan_of(run).steps:
+            member = member_label(step.llmclient)
+            row = AppTeamStep(key=step.key, title=step.title, member=member, status=step.status, seconds=step.seconds)
+            steps.append(row)
+        return cls(
+            id=run.pk,
+            status=run.status,  # type: ignore[arg-type]
+            steps=steps,
+            question=run.question,
+            error=run.error_message or "",
+            started_at=run.started_at,
+            completed_at=run.completed_at,
+        )
 
 
 class AppGitChange(AppBuilderModel):
@@ -431,6 +493,9 @@ class AppProjectDetail(AppBuilderModel):
 
     project: AppProjectItem
     chat: AppChat
+    architecture_path: str = Field(
+        ..., description="The path of the picture that the page shows as the live architecture."
+    )
     design_path: str = Field(..., description="The design document's path in the app's repository.")
     design: str = Field(..., description="The design document, as markdown, or empty until App Builder writes it.")
     records: list[AppRecordItem] = Field(..., description="The active requirements, decisions and notes, oldest first.")
@@ -438,6 +503,7 @@ class AppProjectDetail(AppBuilderModel):
     manifests: list[AppManifestItem] = Field(..., description="The app's manifests, by path.")
     secrets: list[AppSecretItem] = Field(..., description="The Secrets that the app needs, oldest first.")
     folder: AppFolder
+    team: Optional[AppTeamRun] = Field(..., description="The team's last run, or null if there was none.")
     explains_git: bool = Field(
         ...,
         description="Whether the page explains git and GitHub: the person hasn't made another app lately.",
@@ -465,9 +531,11 @@ class AppProjectDetail(AppBuilderModel):
             manifest = AppManifestItem.from_model(file)
             if manifest is not None:
                 manifests.append(manifest)
+        run = latest_run(project.prompt_id)  # type: ignore[attr-defined]
         return cls(
             project=AppProjectItem.from_model(project),
             chat=chat,
+            architecture_path=ARCHITECTURE_PATH,
             design_path=DESIGN_PATH,
             design=content,
             records=records,
@@ -475,6 +543,7 @@ class AppProjectDetail(AppBuilderModel):
             manifests=manifests,
             secrets=secret_items(project),
             folder=AppFolder.from_project(project),
+            team=AppTeamRun.from_model(run) if run is not None else None,
             explains_git=explains_git(project),
         )
 
@@ -512,6 +581,62 @@ def secret_items(project: AppProject) -> list[AppSecretItem]:
     return items
 
 
+class AppDeboard(AppBuilderModel):
+    """How far the file is with which a person takes their app out of Smarter."""
+
+    status: Literal["none", "waiting", "running", "ready", "failed"]
+    step: PackStep = Field(..., description="What the worker is doing, or empty.")
+    problem: str = Field(..., description="Why it failed, if the person can put it right, or empty.")
+    made_at: Optional[datetime] = Field(
+        ..., description="When the copy was begun. What was saved since isn't in the file."
+    )
+    has_link: bool = Field(..., description="Whether the file can be downloaded: its link works for an hour.")
+    is_downloaded: bool = Field(..., description="Whether the person downloaded it, so that they may remove the app.")
+    file_name: str
+    size_bytes: int
+    differences: list[AppDifference] = Field(..., description="What the repository and the platform disagree on.")
+    databases: list[str] = Field(..., description="The Databases whose data is in the file, e.g. Database clinic.")
+    file_stores: list[str] = Field(..., description="The FileStores whose files are in the file.")
+    left_out: list[str] = Field(..., description="The Databases and FileStores that hold no data.")
+
+    @classmethod
+    def from_pack(cls, pack: Optional[DeboardPack]) -> "AppDeboard":
+        """
+        Return a project's file as the page shows it, without its link.
+
+        :param pack: The file, or None if there is none.
+        :returns: The file.
+        """
+        if pack is None:
+            pack = DeboardPack(pack_id="")
+        return cls(
+            status=pack.status if pack.pack_id else "none",
+            step=pack.step,
+            problem=pack.problem,
+            made_at=pack.made_at,
+            has_link=pack.has_link,
+            is_downloaded=pack.is_downloaded,
+            file_name=pack.file_name,
+            size_bytes=pack.size_bytes,
+            differences=pack.differences,
+            databases=pack.databases,
+            file_stores=pack.file_stores,
+            left_out=pack.left_out,
+        )
+
+
+class AppDeboardDownload(AppBuilderModel):
+    """The link that downloads the file."""
+
+    url: str
+
+
+class AppRemovalResult(AppBuilderModel):
+    """What became of removing an app from the platform."""
+
+    results: list[AppRemovedItem]
+
+
 class AppProjectNameRequest(AppBuilderModel):
     """The body of a request to create or rename a project."""
 
@@ -538,6 +663,11 @@ RESPONSE_MODELS: tuple[type[AppBuilderModel], ...] = (
     AppFolder,
     AppGitRequest,
     AppGitResult,
+    AppDeboard,
+    AppArchitecture,
+    AppTeamRun,
+    AppDeboardDownload,
+    AppRemovalResult,
 )
 """The models whose JSON the api sends or reads, each a definition of the schema."""
 
@@ -561,14 +691,19 @@ def contract_schema_json() -> str:
 
 
 __all__ = [
+    "AppTeamRun",
+    "AppTeamStep",
     "RESPONSE_MODELS",
     "SCHEMA_ID",
     "SCHEMA_PATH",
     "AppApplyItem",
     "AppApplyRequest",
     "AppApplyResult",
+    "AppArchitecture",
     "AppBuilderModel",
     "AppChat",
+    "AppDeboard",
+    "AppDeboardDownload",
     "AppFileContent",
     "AppFileItem",
     "AppFileRequest",
@@ -586,6 +721,7 @@ __all__ = [
     "AppProjectStatus",
     "AppRecordItem",
     "AppRecordKind",
+    "AppRemovalResult",
     "AppSecretItem",
     "AppSecretRequest",
     "contract_schema",

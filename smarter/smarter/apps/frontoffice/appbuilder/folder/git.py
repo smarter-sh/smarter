@@ -11,6 +11,11 @@ from typing import Literal
 from django.utils.translation import gettext
 
 from smarter.apps.frontoffice.appbuilder.assistant.folder import ConnectedFolder
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_git_failed,
+    app_git_initiated,
+    app_git_succeeded,
+)
 
 from .contract import OperationResult
 
@@ -83,9 +88,9 @@ def refusal_of(result: OperationResult) -> str:
     return ""
 
 
-def run_git(folder: ConnectedFolder, command: GitCommand, message: str) -> GitOutcome:
+def run_commands(folder: ConnectedFolder, command: GitCommand, message: str) -> GitOutcome:
     """
-    Run one of the page's commands.
+    Run the command lines of one of the page's commands, up to the first that fails.
 
     :param folder: The person's folder.
     :param command: The command.
@@ -103,6 +108,22 @@ def run_git(folder: ConnectedFolder, command: GitCommand, message: str) -> GitOu
         if refusal:
             return GitOutcome(succeeded=False, message=refusal, output="\n".join(outputs).strip())
     return GitOutcome(succeeded=True, output="\n".join(outputs).strip())
+
+
+def run_git(folder: ConnectedFolder, command: GitCommand, message: str) -> GitOutcome:
+    """
+    Run one of the page's commands, and announce how it goes.
+
+    :param folder: The person's folder.
+    :param command: The command.
+    :param message: The commit's message.
+    :returns: What became of it.
+    """
+    app_git_initiated.send(sender=run_git, project_id=folder.project_id, command=command)
+    outcome = run_commands(folder, command, message)
+    signal = app_git_succeeded if outcome.succeeded else app_git_failed
+    signal.send(sender=run_git, project_id=folder.project_id, command=command)
+    return outcome
 
 
 __all__ = ["GitCommand", "GitOutcome", "run_git"]

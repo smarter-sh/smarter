@@ -20,7 +20,7 @@ Python SDK, and are re-exported here:
   - ``smarter_message_id``, on each of the LLM's messages, which names it in a person's feedback
     (:func:`message_id_of`, :func:`identified`);
   - ``smarter_sent_at``, on every message, when it was added to the thread, which Smarter Chat displays
-    (:func:`marked`);
+    (:func:`marked`, :func:`sent_at_of`);
   - ``smarter_usage``, on each of the LLM's messages that calls tools, the token counts of the model call that wrote
     it, with which a call that waited for the person is charged in the request that runs it (:func:`with_usage`,
     :func:`calling_message_usage`);
@@ -39,6 +39,7 @@ turns a thread into the messages that are sent to an LLM provider.
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Optional, Union, cast
 
 from django.utils import timezone
@@ -550,6 +551,51 @@ def compaction_of(message: SmarterThreadMessage) -> Optional[Mapping[str, object
     return record
 
 
+def with_source(message: SmarterThreadMessage, source: str) -> SmarterThreadMessage:
+    """
+    Return a copy of a user message that the platform sent, or of a note, with what wrote it.
+
+    :param message: The message.
+    :param source: The source, e.g. ``team``. See :mod:`smarter.apps.backoffice.prompt.turns`.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_SOURCE_KEY] = source
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def with_sent_at(message: SmarterThreadMessage, sent_at: datetime) -> SmarterThreadMessage:
+    """
+    Return a copy of a message with the time when it was added to the conversation.
+
+    :param message: The message.
+    :param sent_at: The time.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_SENT_AT_KEY] = sent_at.isoformat(timespec="seconds")
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def sent_at_of(message: SmarterThreadMessage) -> Optional[datetime]:
+    """
+    Return when a message was added to the conversation.
+
+    :param message: The message.
+    :returns: The time, or None for a message that was saved before Smarter kept it.
+    """
+    fields = cast(Mapping[str, object], message)
+    sent_at = fields.get(OpenAIMessageKeys.SMARTER_SENT_AT_KEY)
+    if not isinstance(sent_at, str):
+        return None
+    try:
+        return datetime.fromisoformat(sent_at)
+    except ValueError:
+        return None
+
+
 def with_attachments(
     message: SmarterThreadMessage, attachments: Sequence[Mapping[str, object]]
 ) -> SmarterThreadMessage:
@@ -618,6 +664,7 @@ __all__ = [
     "note_message",
     "pending_tool_calls",
     "role_of",
+    "sent_at_of",
     "tool_call_id_of",
     "tool_calls_of",
     "tool_result_message",
@@ -625,6 +672,8 @@ __all__ = [
     "tool_rounds_since_user",
     "with_arguments",
     "with_attachments",
+    "with_sent_at",
+    "with_source",
     "with_compaction",
     "with_context_size",
     "with_tool_call",

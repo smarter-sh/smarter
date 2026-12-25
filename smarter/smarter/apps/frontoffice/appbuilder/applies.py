@@ -11,6 +11,7 @@ from .assistant.base import ManifestResult
 from .assistant.context import ProjectContext, ProjectFile
 from .assistant.files import FileTools
 from .models import AppProject
+from .signals import app_apply_refused
 
 
 def conflict_message(tools: FileTools, file: ProjectFile) -> str:
@@ -68,6 +69,7 @@ def apply_project(project: AppProject, paths: list[str]) -> list[ManifestResult]
         return []
     messages = {path: conflict_message(tools, file) for path, file in manifests.items()}
     if any(messages.values()):
+        app_apply_refused.send(sender=apply_project, project_id=project.pk)
         return [refused(path, file, messages[path]) for path, file in manifests.items()]
     results = tools.apply_and_record(list(manifests))
     return results

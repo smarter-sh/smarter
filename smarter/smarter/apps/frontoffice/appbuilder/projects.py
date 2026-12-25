@@ -19,8 +19,6 @@ from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientRequests
 from smarter.apps.frontoffice.llmclient.prompting import new_session
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .const import (
     APP_BUILDER_LLMCLIENT_NAME,
@@ -29,8 +27,14 @@ from .const import (
     GIT_REMINDER_DAYS,
 )
 from .models import AppProject, AppRecord
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
+from .signals import (
+    app_created,
+    app_deleted,
+    app_renamed,
+    app_session_forgotten,
+    app_session_started,
+)
+from .team import end_runs
 
 
 def app_builder_llmclient() -> Optional[LLMClient]:
@@ -114,15 +118,11 @@ def create_project(user_profile: UserProfile, name: str = "") -> AppProject:
     :param name: The app's name, or empty until it has one.
     :returns: The project.
     """
-    # pylint: disable=import-outside-toplevel
-    from .tasks.queue import queue_generate_app_repository
-
     project_name = name.strip()
     if not project_name:
         project_name = gettext(DEFAULT_PROJECT_NAME)
     project = AppProject.objects.create(user_profile=user_profile, name=project_name)
-    queue_generate_app_repository(project.pk)
-    logger.info("created project %s", project.pk)
+    app_created.send(sender=create_project, project_id=project.pk)
     return project
 
 
@@ -135,12 +135,9 @@ def rename_project(project: AppProject, name: str) -> None:
     :param project: The project.
     :param name: The app's new name.
     """
-    # pylint: disable=import-outside-toplevel
-    from .tasks.queue import queue_generate_app_repository
-
     project.name = name
     project.save()
-    queue_generate_app_repository(project.pk)
+    app_renamed.send(sender=rename_project, project_id=project.pk)
 
 
 def open_session(project: AppProject, llmclient: LLMClient, url: str) -> Prompt:
@@ -156,14 +153,17 @@ def open_session(project: AppProject, llmclient: LLMClient, url: str) -> Prompt:
     """
     if project.prompt is not None:
         return project.prompt
+    is_new = False
     with transaction.atomic():
         locked = AppProject.objects.select_for_update().get(pk=project.pk)
         if locked.prompt is None:
             session = new_session(llmclient, url, APP_BUILDER_USER_AGENT, is_permanent=True)
             locked.prompt = session
             locked.save()
-            logger.info("project %s: started session %s", project.pk, session.pk)
+            is_new = True
         project.prompt = locked.prompt
+    if is_new:
+        app_session_started.send(sender=open_session, project_id=project.pk, prompt_id=locked.prompt.pk)
     return locked.prompt
 
 
@@ -172,15 +172,18 @@ def delete_session(session: Prompt) -> None:
     Delete a conversation for good, with every copy of its messages that the platform's history has.
 
     The messages, the tool calls and the rest of the session are deleted with its row. The history of the LLMClient's
-    requests and that of the plugin selectors hold messages too, and know the session by its key only.
+    requests and that of the plugin selectors hold messages too, and know the session by its key only. The team's runs
+    end, and are deleted with their members' own conversations.
 
     :param session: The conversation's chat session.
     """
-    session_key = session.session_key
+    sessions = [session, *end_runs(session)]
+    session_keys = [each.session_key for each in sessions]
     with transaction.atomic():
-        LLMClientRequests.objects.filter(session_key=session_key).delete()
-        PluginSelectorHistory.objects.filter(session_key=session_key).delete()
-        session.delete()
+        LLMClientRequests.objects.filter(session_key__in=session_keys).delete()
+        PluginSelectorHistory.objects.filter(session_key__in=session_keys).delete()
+        for each in sessions:
+            each.delete()
 
 
 def forget_session(project: AppProject) -> None:
@@ -203,7 +206,7 @@ def forget_session(project: AppProject) -> None:
     project.prompt = None
     # its messages are gone, so the project's own time says that the person worked on it now.
     project.save()
-    logger.info("project %s: deleted session %s", project.pk, session_id)
+    app_session_forgotten.send(sender=forget_session, project_id=project.pk, prompt_id=session_id)
 
 
 def delete_project(project: AppProject) -> None:
@@ -218,7 +221,7 @@ def delete_project(project: AppProject) -> None:
         project.delete()
         if session is not None:
             delete_session(session)
-    logger.info("deleted project %s", project_id)
+    app_deleted.send(sender=delete_project, project_id=project_id)
 
 
 __all__ = [

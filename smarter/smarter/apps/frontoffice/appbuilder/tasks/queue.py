@@ -9,8 +9,10 @@ anywhere else (ADR-030, rule 10). Each is queued once the current transaction co
 import datetime
 from typing import Optional
 
+from celery import Task, current_task
 from django.db import transaction
 
+from .deboard import build_app_deboard_pack
 from .projects import (
     delete_app_file,
     describe_app_project,
@@ -22,6 +24,32 @@ from .projects import (
     withdraw_app_record,
 )
 from .repositories import generate_app_repository
+
+
+def save(task: Task, *args: object) -> None:
+    """
+    Have a worker save something, or save it at once in a worker.
+
+    A member of App Builder's team runs in a worker, and the next step of its run may read what it wrote a moment later.
+
+    :param task: The task that saves it.
+    :param args: The task's arguments.
+    """
+    # Celery's current_task is false outside of a task.
+    if current_task:
+        transaction.on_commit(lambda: task(*args))
+        return
+    transaction.on_commit(lambda: task.delay(*args))
+
+
+def queue_build_app_deboard_pack(project_id: int, pack_id: str) -> None:
+    """
+    Queue :func:`~smarter.apps.frontoffice.appbuilder.tasks.deboard.build_app_deboard_pack`, which makes a project's file.
+
+    :param project_id: The project's id.
+    :param pack_id: The file's id.
+    """
+    transaction.on_commit(lambda: build_app_deboard_pack.delay(project_id, pack_id))
 
 
 def queue_generate_app_repository(project_id: int) -> None:
@@ -56,7 +84,7 @@ def queue_save_app_file(
     :param is_in_folder: Whether the connected folder has this version already.
     """
     written = written_at.isoformat()
-    transaction.on_commit(lambda: save_app_file.delay(project_id, path, content, written, kind, name, is_in_folder))
+    save(save_app_file, project_id, path, content, written, kind, name, is_in_folder)
 
 
 def queue_delete_app_file(
@@ -71,7 +99,7 @@ def queue_delete_app_file(
     :param is_in_folder: Whether it was deleted from the connected folder already.
     """
     written = written_at.isoformat()
-    transaction.on_commit(lambda: delete_app_file.delay(project_id, path, written, is_in_folder))
+    save(delete_app_file, project_id, path, written, is_in_folder)
 
 
 def queue_save_app_folder_files(
@@ -120,7 +148,7 @@ def queue_save_app_secret(project_id: int, name: str, description: str) -> None:
     :param name: The Secret's name.
     :param description: What it is for.
     """
-    transaction.on_commit(lambda: save_app_secret.delay(project_id, name, description))
+    save(save_app_secret, project_id, name, description)
 
 
 def queue_save_app_record(project_id: int, key: str, kind: str, text: str, reason: str) -> None:
@@ -133,7 +161,7 @@ def queue_save_app_record(project_id: int, key: str, kind: str, text: str, reaso
     :param text: What is required, or was decided.
     :param reason: Why, or empty.
     """
-    transaction.on_commit(lambda: save_app_record.delay(project_id, key, kind, text, reason))
+    save(save_app_record, project_id, key, kind, text, reason)
 
 
 def queue_withdraw_app_record(project_id: int, key: str, reason: str) -> None:
@@ -144,7 +172,7 @@ def queue_withdraw_app_record(project_id: int, key: str, reason: str) -> None:
     :param key: The record's key in its project.
     :param reason: Why it no longer holds.
     """
-    transaction.on_commit(lambda: withdraw_app_record.delay(project_id, key, reason))
+    save(withdraw_app_record, project_id, key, reason)
 
 
 def queue_describe_app_project(project_id: int, name: str, description: str) -> None:
@@ -159,6 +187,7 @@ def queue_describe_app_project(project_id: int, name: str, description: str) -> 
 
 
 __all__ = [
+    "queue_build_app_deboard_pack",
     "queue_delete_app_file",
     "queue_describe_app_project",
     "queue_generate_app_repository",

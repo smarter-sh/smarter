@@ -135,6 +135,9 @@ Backups
 
 Every database is backed up each night, and before each script. Smarter keeps those backups for 30 days.
 
+To take a complete SQL dump of a database with you, use **Deboard** on its app's page in
+:doc:`App Builder </smarter-framework/smarter-app-builder>`.
+
 Technical Reference
 -------------------
 

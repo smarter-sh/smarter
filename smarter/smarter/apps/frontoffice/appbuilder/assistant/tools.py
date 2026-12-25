@@ -46,6 +46,9 @@ RUN_COMMAND = f"{FUNCTION_NAME_PREFIX}run_command"
 KEEP_VERSION = f"{FUNCTION_NAME_PREFIX}keep_version"
 RUN_DATABASE_SCRIPT = f"{FUNCTION_NAME_PREFIX}run_database_script"
 DATABASE_STATUS = f"{FUNCTION_NAME_PREFIX}database_status"
+START_TEAM = f"{FUNCTION_NAME_PREFIX}start_team"
+ANSWER_TEAM = f"{FUNCTION_NAME_PREFIX}answer_team"
+CANCEL_TEAM = f"{FUNCTION_NAME_PREFIX}cancel_team"
 
 MANIFEST_PATH_DESCRIPTION = (
     "The manifest's path, e.g. src/frontoffice/llm-clients/clinic-front-desk.yaml. The README.md of src/core/, "
@@ -246,6 +249,27 @@ class DatabaseStatusArguments(ToolArguments):
     database: str = Field(description="The Database's name, as its manifest has it.")
 
 
+class StartTeamArguments(ToolArguments):
+    """What the team is to do."""
+
+    objective: str = Field(
+        min_length=1,
+        max_length=8_000,
+        description="What the team is to build or change, which parts of the app it covers, what is settled that the "
+        "design doesn't say yet, and how it will know that it is done.",
+    )
+
+
+class AnswerTeamArguments(ToolArguments):
+    """The answer to the team's question."""
+
+    answer: str = Field(min_length=1, max_length=8_000, description="What the person decided, and why if they said.")
+
+
+class CancelTeamArguments(ToolArguments):
+    """Nothing: a project has one run at a time."""
+
+
 class RunDatabaseScriptArguments(TextArguments):
     """The script to run in the app's database.
 
@@ -389,6 +413,18 @@ TOOLS: dict[str, tuple[type[BaseModel], str]] = {
         "Says whether one of the app's databases is ready, the name of the SqlConnection that its SqlPlugins use, how full "
         "it is, and what became of each script.",
     ),
+    START_TEAM: (
+        StartTeamArguments,
+        "Starts your team on this app, in the background: a planner, writers, a researcher and a reviewer, who work from "
+        "docs/Design.md and write the app's manifests. Up to three of them work at once. You go on talking to the person "
+        "meanwhile, and are told when the team is done or needs an answer. It is for a whole app or a large change.",
+    ),
+    ANSWER_TEAM: (AnswerTeamArguments, "Answers the question that your team waits for, so that it goes on."),
+    CANCEL_TEAM: (
+        CancelTeamArguments,
+        "Cancels your team's run. What it has written stays. Call it only if the person asks you to stop, or if what "
+        "they want has changed so much that the work is of no use.",
+    ),
 }
 """Each tool's function name, the model of its arguments, and what the LLM reads about it."""
 
@@ -441,4 +477,7 @@ def display_names() -> dict[str, str]:
         KEEP_VERSION: gettext("Keeping one version of a file"),
         RUN_DATABASE_SCRIPT: gettext("Changing the app's database"),
         DATABASE_STATUS: gettext("Looking at the app's database"),
+        START_TEAM: gettext("Starting the team"),
+        ANSWER_TEAM: gettext("Answering the team"),
+        CANCEL_TEAM: gettext("Stopping the team"),
     }

@@ -278,9 +278,9 @@ class LLMSettings(BaseModel):
     """
 
     app_appbuilder_template_version: str = Field(
-        "v1.1.0",
+        "v1.2.0",
         description="The release of the template of the App Builder projects' repositories, as a git tag or commit.",
-        examples=["v1.1.0"],
+        examples=["v1.2.0"],
         title="App Builder Repository Template Version",
     )
     """
@@ -289,7 +289,7 @@ class LLMSettings(BaseModel):
     Set it with ``SMARTER_APP_APPBUILDER_TEMPLATE_VERSION``.
 
     :type: str
-    :default: ``"v1.1.0"``
+    :default: ``"v1.2.0"``
     """
 
     @before_field_validator(

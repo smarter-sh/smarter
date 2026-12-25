@@ -11,7 +11,7 @@ What the person says about their app is private, so nothing here logs it.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Optional, Union
 
 from django.utils import timezone
@@ -42,19 +42,24 @@ from .databases import DatabaseTools
 from .files import FileTools
 from .history import search_history
 from .references import ReferenceTools
+from .teamwork import TeamTools
 from .tools import (
     ALL_TOOLS,
     APPLY,
+    CANCEL_TEAM,
     DELETE_MANIFEST,
     EDIT_DESIGN,
     EDIT_MANIFEST,
     KEEP_VERSION,
     RUN_COMMAND,
     RUN_DATABASE_SCRIPT,
+    START_TEAM,
     TOOLS,
     WRITE_DESIGN,
     WRITE_MANIFEST,
+    AnswerTeamArguments,
     ApplyArguments,
+    CancelTeamArguments,
     DatabaseStatusArguments,
     DeleteManifestArguments,
     DescribeArguments,
@@ -72,6 +77,7 @@ from .tools import (
     RunDatabaseScriptArguments,
     SearchHistoryArguments,
     SearchReferencesArguments,
+    StartTeamArguments,
     WithdrawArguments,
     WriteDesignArguments,
     WriteManifestArguments,
@@ -82,6 +88,15 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 ANY_MANIFEST = "src/frontoffice/llm-clients/any.yaml"
 """A path that stands for every manifest's, for a call whose arguments aren't known yet."""
+
+ATTENDED_TOOLS = frozenset((APPLY, RUN_DATABASE_SCRIPT, RUN_COMMAND, KEEP_VERSION, START_TEAM, CANCEL_TEAM))
+"""The tools that App Builder uses only while the person is there, because they allowed the call or asked for it."""
+
+ASK_FIRST = (
+    "The person must allow this, and isn't here to be asked, so it wasn't done. Say in your answer what should be done and "
+    "why, so that they can decide."
+)
+"""What the LLM is told of a call that would ask a person who isn't there."""
 
 WRITTEN_PATHS = {
     WRITE_DESIGN: DESIGN_PATH,
@@ -99,16 +114,22 @@ class AppBuilderToolkit:
     The App Builder tools of one prompt, for one project.
 
     :param context: The project, as the prompt reads and changes it.
+    :param allowed: The names of the tools that a member of the team has, or None for App Builder itself, which has all.
+    :param is_alone: Whether nobody reads the answer as it is written, so that no call can ask the person: a member's
+        prompt, or a report that Smarter had App Builder write.
     """
 
     tool_rounds = TOOL_ROUNDS
     """See :class:`~smarter.apps.backoffice.llmtool.toolkit.NeedsToolRounds`."""
 
-    def __init__(self, context: ProjectContext):
+    def __init__(self, context: ProjectContext, allowed: Optional[Collection[str]] = None, is_alone: bool = False):
         self.context = context
+        self.allowed = allowed
+        self.is_alone = is_alone
         self.files = FileTools(context)
         self.databases = DatabaseTools(context, self.files)
         self.references = ReferenceTools()
+        self.team = TeamTools(context)
         self.is_always = False
         """Whether the person agreed for good to the command that runs next."""
 
@@ -122,8 +143,21 @@ class AppBuilderToolkit:
         tools = []
         available = TOOLS if self.context.folder is None else ALL_TOOLS
         for name, (model, description) in available.items():
+            if not self.offers(name):
+                continue
             tools.append(function_tool(name, description, model))
         return tools
+
+    def offers(self, function_name: str) -> bool:
+        """
+        Return whether this prompt may use a tool.
+
+        :param function_name: The tool's function name.
+        :returns: True if a member's list has it, or for App Builder itself, unless the person must be there for it.
+        """
+        if self.allowed is not None:
+            return function_name in self.allowed
+        return not (self.is_alone and function_name in ATTENDED_TOOLS)
 
     def owns(self, function_name: str) -> bool:
         """
@@ -154,7 +188,19 @@ class AppBuilderToolkit:
 
     def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
-        Return who must agree to a call before it runs.
+        Return who must agree to a call before it runs, or nobody while the person isn't there: :meth:`call` refuses it.
+
+        :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
+        :returns: Whether the person must allow it.
+        """
+        if self.is_alone:
+            return ToolWait.NONE
+        return self.needs(function_name, arguments)
+
+    def needs(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
+        """
+        Return who must agree to a call.
 
         The person allows each apply and each database script, because it changes the platform or their data. A script for
         a database that doesn't exist is refused without asking them. A tool that writes in the project waits for them
@@ -264,8 +310,8 @@ class AppBuilderToolkit:
         :returns: What the tool tells the LLM.
         """
         entry = ALL_TOOLS.get(function_name)
-        if entry is None:
-            return invalid(f"{function_name} is not an App Builder tool.")
+        if entry is None or not self.offers(function_name):
+            return invalid(f"{function_name} is not one of your tools.")
         model, _ = entry
         try:
             request = model.model_validate(arguments_of(arguments))
@@ -273,6 +319,8 @@ class AppBuilderToolkit:
             return invalid("; ".join(validation_errors(e)))
         except ValueError as e:
             return invalid(str(e))
+        if self.is_alone and self.needs(function_name, request.model_dump(mode="json")) != ToolWait.NONE:
+            return invalid(ASK_FIRST)
         logger.debug("project %s: %s", self.context.project_id, function_name)
         return self.run(request)
 
@@ -304,6 +352,9 @@ class AppBuilderToolkit:
             RunDatabaseScriptArguments: self.databases.run_script,
             DatabaseStatusArguments: self.databases.status,
             RunCommandArguments: self.run_command,
+            StartTeamArguments: self.team.start,
+            AnswerTeamArguments: self.team.answer,
+            CancelTeamArguments: self.team.cancel,
             KeepVersionArguments: self.files.keep_version,
         }
         return handlers[type(request)](request)

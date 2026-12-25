@@ -31,6 +31,23 @@ def make_settings(**kwargs) -> Settings:
     return Settings(**kwargs)
 
 
+def user_warnings(caught: list[warnings.WarningMessage]) -> list[str]:
+    """
+    Return the messages of the ``UserWarning`` entries among the caught warnings.
+
+    The settings warn with ``UserWarning``. Python adds a ``ResourceWarning`` of its own whenever it happens to collect a
+    socket that an earlier test left open, which says nothing about the settings.
+
+    :param caught: What ``warnings.catch_warnings(record=True)`` recorded.
+    :returns: The messages.
+    """
+    messages = []
+    for entry in caught:
+        if issubclass(entry.category, UserWarning):
+            messages.append(str(entry.message))
+    return messages
+
+
 class TestSettingsEnvironments(SmarterTestBase):
     """Test the environment-dependent domains, urls and names."""
 
@@ -149,7 +166,7 @@ class TestSettingsValidators(SmarterTestBase):
             fernet_key = security.generated_fernet_encryption_key()
         self.assertTrue(secret_key.get_secret_value())
         self.assertEqual(len(fernet_key.get_secret_value()), 44)
-        self.assertEqual(caught, [])
+        self.assertEqual(user_warnings(caught), [])
 
     def test_beat_generates_its_keys_quietly(self):
         """Celery Beat is never given the keys (ADR-038), so it generates both without a warning (issue #1237)."""
@@ -168,7 +185,7 @@ class TestSettingsValidators(SmarterTestBase):
             fernet_key = security.generated_fernet_encryption_key()
         self.assertTrue(secret_key.get_secret_value())
         self.assertEqual(len(fernet_key.get_secret_value()), 44)
-        self.assertEqual(caught, [])
+        self.assertEqual(user_warnings(caught), [])
 
     def test_the_api_warns_about_its_missing_keys(self):
         """The api is given both keys, so it warns when either is missing."""

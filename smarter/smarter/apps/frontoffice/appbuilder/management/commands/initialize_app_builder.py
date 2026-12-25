@@ -2,7 +2,7 @@
 Apply the manifests of the resources that Smarter App Builder is made of (ADR-052).
 
 They are in this repository, in ``smarter/apps/frontoffice/appbuilder/data/manifests/``: App Builder's LLMClient, the
-MCPClient with which it reads Smarter's documentation, and its Guardrails. ``manage.py initialize_platform`` runs this
+MCPClient with which it reads Smarter's documentation, its web search, and its Guardrails. ``manage.py initialize_platform`` runs this
 command, for the Smarter admin, whose resources every account may use.
 """
 
@@ -12,6 +12,11 @@ from smarter.apps.backoffice.api.repositories.loader import RepositoryLoader
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.annotation.validation import AnnotationsMap
 from smarter.apps.frontoffice.appbuilder.const import MANIFESTS_FOLDER
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_builder_initialization_failed,
+    app_builder_initialization_initiated,
+    app_builder_initialization_succeeded,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 
@@ -60,10 +65,12 @@ class Command(RepositoryLoader):
         :raises CommandError: If the user isn't of the Smarter account, or a manifest failed to apply.
         """
         self.handle_begin()
+        app_builder_initialization_initiated.send(sender=self.__class__)
         username = options["username"]
         profiles = UserProfile.objects.select_related("user", "account")
         owner = profiles.filter(user__username=username, account__account_number=SMARTER_ACCOUNT_NUMBER).first()
         if owner is None:
+            app_builder_initialization_failed.send(sender=self.__class__, count=0)
             message = f"User {username} does not belong to account {SMARTER_ACCOUNT_NUMBER}."
             self.handle_completed_failure(msg=message)
             raise CommandError(message)
@@ -72,7 +79,9 @@ class Command(RepositoryLoader):
         manifests = self.find_manifests(MANIFESTS_FOLDER)
         failed = self.apply_manifests(manifests, owner)
         if failed:
+            app_builder_initialization_failed.send(sender=self.__class__, count=len(failed))
             message = "App Builder's manifests failed to apply:\n" + "\n".join(failed)
             self.handle_completed_failure(msg=message)
             raise CommandError(message)
+        app_builder_initialization_succeeded.send(sender=self.__class__, count=len(manifests))
         self.handle_completed_success()

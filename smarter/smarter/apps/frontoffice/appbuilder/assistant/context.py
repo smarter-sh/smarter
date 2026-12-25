@@ -27,6 +27,7 @@ from smarter.apps.frontoffice.appbuilder.models.app_file import (
 )
 from smarter.apps.frontoffice.appbuilder.projects import explains_git
 from smarter.apps.frontoffice.appbuilder.secrets import saved_names
+from smarter.apps.frontoffice.appbuilder.team import latest_run, run_text
 
 from .extensions import NO_EXTENSIONS, extensions_text
 from .folder import NO_FOLDER, ConnectedFolder
@@ -141,6 +142,9 @@ class ProjectContext:
     explains_git: bool = False
     """Whether to explain git and GitHub to the person."""
 
+    team: str = ""
+    """The state of the team's last run."""
+
     last_write: datetime.datetime = field(default_factory=timezone.now)
     """When the prompt last wrote a file."""
 
@@ -180,6 +184,7 @@ class ProjectContext:
             extensions=extensions_text(project.user_profile.account),
             folder=ConnectedFolder.of_project(project.pk),
             explains_git=explains_git(project),
+            team=run_text(latest_run(prompt_id)),
         )
         return context
 
@@ -313,15 +318,23 @@ class ProjectContext:
             return f"{TEMPLATE_DESIGN}\n\n{file.content}"
         return file.content
 
-    def instructions(self) -> str:
+    def instructions(self, is_member: bool = False) -> str:
         """
         Return the project's part of the system prompt.
 
+        :param is_member: Whether it is for a member of the team, who doesn't talk to the person.
         :returns: The text, which starts with :data:`PROJECT_MARKER`.
         """
         requirements = self.records_text(AppRecord.Kind.REQUIREMENT)
         decisions = self.records_text(AppRecord.Kind.DECISION)
         notes = self.records_text(AppRecord.Kind.NOTE)
+        conversation = [
+            f"## Git and GitHub\n\n{EXPLAIN_GIT if self.explains_git else GIT_IS_KNOWN}",
+            f"## The person's folder\n\n{self.folder.instructions() if self.folder else NO_FOLDER}",
+            f"## Your team\n\n{self.team}",
+        ]
+        if is_member:
+            conversation = []
         parts = [
             PROJECT_MARKER,
             f"Name: {self.name}",
@@ -329,8 +342,7 @@ class ProjectContext:
             self.guidance.instructions(),
             index_text(),
             f"## Smarter Extensions on this platform\n\n{self.extensions}",
-            f"## Git and GitHub\n\n{EXPLAIN_GIT if self.explains_git else GIT_IS_KNOWN}",
-            f"## The person's folder\n\n{self.folder.instructions() if self.folder else NO_FOLDER}",
+            *conversation,
             f"## Requirements\n\n{requirements}",
             f"## Decisions\n\n{decisions}",
             f"## Your own notes\n\n{notes}",

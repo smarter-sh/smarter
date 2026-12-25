@@ -5,6 +5,7 @@ It runs when a project is created, so that App Builder has the project's guidanc
 the app gets its name, which the files mention.
 """
 
+from celery import current_task
 from django.db import transaction
 from django.utils import timezone
 
@@ -12,11 +13,20 @@ from smarter.apps.frontoffice.appbuilder.const import TASK_NAME_PREFIX
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.models.app_file import content_digest
 from smarter.apps.frontoffice.appbuilder.repositories import answers_of, generate_files
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_manifests_changed,
+    app_repository_failed,
+    app_repository_initiated,
+    app_repository_succeeded,
+)
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
 from .projects import QUEUE, lock_project
+
+MAXIMUM_RETRIES = 3
+"""How often a generation that failed is tried again, e.g. because GitHub couldn't be reached."""
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 
@@ -54,12 +64,36 @@ def save_generated_files(project: AppProject, files: dict[str, str]) -> None:
             file.delete()
 
 
+def generate_and_save(project: AppProject) -> int:
+    """
+    Generate a project's repository, and save its files.
+
+    :param project: The project, as it was when the generation started.
+    :returns: How many files the repository has, or 0 if the project was deleted or renamed meanwhile, so that nothing was
+        saved.
+    :raises cookiecutter.exceptions.CookiecutterException: If the template can't be read, or refuses an answer.
+    """
+    project_id = project.pk
+    answers = answers_of(project)
+    generated = generate_files(answers)
+    with transaction.atomic():
+        locked = lock_project(project_id)
+        if locked is None:
+            return 0
+        if answers_of(locked) != answers:
+            logger.debug("project %s was renamed meanwhile: a later task generates its repository", project_id)
+            return 0
+        save_generated_files(locked, generated)
+        app_manifests_changed.send(sender=generate_and_save, project_id=project_id, project=locked)
+    return len(generated)
+
+
 @app.task(
     name=f"{TASK_NAME_PREFIX}.generate_app_repository",
     queue=QUEUE,
     autoretry_for=(Exception,),
     retry_backoff=True,
-    max_retries=3,
+    max_retries=MAXIMUM_RETRIES,
 )
 def generate_app_repository(project_id: int) -> bool:
     """
@@ -79,19 +113,28 @@ def generate_app_repository(project_id: int) -> bool:
     is_generated = files.exclude(generated_digest="").exists()
     if is_generated and files.exclude(kind="").exists():
         logger.debug("project %s has manifests: its repository keeps its name", project_id)
+        with transaction.atomic():
+            named = lock_project(project_id)
+            if named is not None:
+                # the picture shows the app's name.
+                app_manifests_changed.send(sender=generate_app_repository, project_id=project_id, project=named)
         return False
-    answers = answers_of(project)
-    generated = generate_files(answers)
-    with transaction.atomic():
-        locked = lock_project(project_id)
-        if locked is None:
-            return False
-        if answers_of(locked) != answers:
-            logger.debug("project %s was renamed meanwhile: a later task generates its repository", project_id)
-            return False
-        save_generated_files(locked, generated)
-    logger.info("project %s: generated its repository, %s files", project_id, len(generated))
-    return True
+    app_repository_initiated.send(sender=generate_app_repository, project_id=project_id)
+    try:
+        count = generate_and_save(project)
+    except Exception as e:
+        # Celery retries a task that a worker runs, but not one that is called as a function.
+        request = current_task.request
+        will_retry = not request.called_directly and request.retries < MAXIMUM_RETRIES
+        app_repository_failed.send(
+            sender=generate_app_repository,
+            project_id=project_id,
+            error=type(e).__name__,
+            will_retry=will_retry,
+        )
+        raise
+    app_repository_succeeded.send(sender=generate_app_repository, project_id=project_id, count=count)
+    return count > 0
 
 
 __all__ = ["generate_app_repository", "save_generated_files"]

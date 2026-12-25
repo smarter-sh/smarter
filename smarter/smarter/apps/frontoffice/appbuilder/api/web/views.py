@@ -15,10 +15,26 @@ from django.urls import reverse
 from django.utils.translation import gettext
 from pydantic import ValidationError
 
+from smarter.apps.backoffice.orchestrator.notes import run_notes
+from smarter.apps.backoffice.orchestrator.supervisor import cancel_run
+from smarter.apps.backoffice.prompt.turns import (
+    is_answering_platform,
+    platform_turns,
+)
 from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
 from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.frontoffice.appbuilder.applies import apply_project
+from smarter.apps.frontoffice.appbuilder.architecture.tree import ArchitectureTree
 from smarter.apps.frontoffice.appbuilder.assistant.folder import ConnectedFolder
+from smarter.apps.frontoffice.appbuilder.deboard.removal import (
+    RemovalRefusedError,
+    remove_app,
+)
+from smarter.apps.frontoffice.appbuilder.deboard.state import (
+    begin_pack,
+    mark_downloaded,
+    pack_of,
+)
 from smarter.apps.frontoffice.appbuilder.folder.git import run_git
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.projects import (
@@ -32,6 +48,13 @@ from smarter.apps.frontoffice.appbuilder.projects import (
     rename_project,
 )
 from smarter.apps.frontoffice.appbuilder.secrets import save_secret
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_team_cancelled,
+)
+from smarter.apps.frontoffice.appbuilder.tasks.queue import (
+    queue_build_app_deboard_pack,
+)
+from smarter.apps.frontoffice.appbuilder.team import latest_run
 from smarter.apps.frontoffice.llmclient.api.v1.urls import LLMClientApiV1ReverseViews
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -42,6 +65,8 @@ from .contract import (
     AppApplyResult,
     AppBuilderModel,
     AppChat,
+    AppDeboard,
+    AppDeboardDownload,
     AppFileContent,
     AppFileRequest,
     AppGitRequest,
@@ -52,8 +77,10 @@ from .contract import (
     AppProjectItem,
     AppProjectNameRequest,
     AppProjectPage,
+    AppRemovalResult,
     AppSecretItem,
     AppSecretRequest,
+    AppTeamRun,
     project_rows,
 )
 
@@ -198,6 +225,8 @@ class AppProjectDetailApiView(AppBuilderApiView):
             api_url=api_url,
             session_key=session.session_key,
             llm=AppLlm.from_llmclient(llmclient, project.user_profile.user),
+            history_key=platform_turns(session.pk) + len(run_notes(session.pk)),
+            is_reporting=is_answering_platform(session.pk),
         )
         return model_response(AppProjectDetail.from_project(project, chat))
 
@@ -241,6 +270,20 @@ class AppFileApiView(AppBuilderApiView):
         if file is None:
             return error_response(gettext("This file doesn't exist."), HTTPStatus.NOT_FOUND)
         return model_response(AppFileContent(path=file.path, content=file.content))
+
+
+class AppArchitectureApiView(AppBuilderApiView):
+    """Show what an app is built from, and runs on: ``POST /api/web/appbuilder/projects/<hashed_id>/architecture/``."""
+
+    def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
+        """
+        Return the app's architecture as it is now.
+
+        :param request: The request.
+        :param project: The project.
+        :returns: An :class:`~smarter.apps.frontoffice.appbuilder.architecture.tree.AppArchitecture`.
+        """
+        return model_response(ArchitectureTree(project).architecture())
 
 
 class AppSecretSaveApiView(AppBuilderApiView):
@@ -318,6 +361,95 @@ class AppGitApiView(AppBuilderApiView):
         return model_response(AppGitResult(succeeded=outcome.succeeded, message=outcome.message, output=outcome.output))
 
 
+class AppDeboardApiView(AppBuilderApiView):
+    """How far an app's download is: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/``."""
+
+    def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
+        """
+        Return how far the file is with which the user takes their app out of Smarter.
+
+        :param request: The request.
+        :param project: The project.
+        :returns: An :class:`AppDeboard`, whose status is ``none`` until the user prepares one.
+        """
+        return model_response(AppDeboard.from_pack(pack_of(project.pk)))
+
+
+class AppDeboardPrepareApiView(AppBuilderApiView):
+    """Prepare an app's download: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/prepare/``."""
+
+    def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
+        """
+        Begin a new file, which a worker makes, unless it is making one already.
+
+        :param request: The request.
+        :param project: The project.
+        :returns: The :class:`AppDeboard`, with status ``202``.
+        """
+        pack, is_new = begin_pack(project.pk)
+        if is_new:
+            queue_build_app_deboard_pack(project.pk, pack.pack_id)
+        return model_response(AppDeboard.from_pack(pack), HTTPStatus.ACCEPTED)
+
+
+class AppDeboardDownloadApiView(AppBuilderApiView):
+    """Download an app: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/download/``."""
+
+    def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
+        """
+        Return the file's link, and remember that the user has it, after which they may remove the app.
+
+        :param request: The request.
+        :param project: The project.
+        :returns: An :class:`AppDeboardDownload`; ``409`` if there is no file, or its link expired.
+        """
+        pack = pack_of(project.pk)
+        if pack is None or not pack.has_link:
+            message = gettext("This download has expired. Please prepare it again.")
+            return error_response(message, HTTPStatus.CONFLICT)
+        mark_downloaded(project.pk, pack)
+        return model_response(AppDeboardDownload(url=pack.url))
+
+
+class AppRemoveApiView(AppBuilderApiView):
+    """Remove an app from Smarter: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/remove/``."""
+
+    def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
+        """
+        Delete the resources that the app made, as the user, once they have downloaded it.
+
+        :param request: The request.
+        :param project: The project.
+        :returns: An :class:`AppRemovalResult`, also when a resource was kept; ``409`` if the user hasn't downloaded the app
+            as it is now.
+        """
+        try:
+            results = remove_app(project)
+        except RemovalRefusedError:
+            message = gettext("Please download your app first, so that nothing is lost.")
+            return error_response(message, HTTPStatus.CONFLICT)
+        return model_response(AppRemovalResult(results=results))
+
+
+class AppTeamCancelApiView(AppBuilderApiView):
+    """Stop the team: ``POST /api/web/appbuilder/projects/<hashed_id>/team/cancel/``."""
+
+    def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
+        """
+        Cancel the run of App Builder's team, which keeps the files that it has written.
+
+        :param request: The request.
+        :param project: The project.
+        :returns: The :class:`AppTeamRun`, or ``409`` if the team isn't at work.
+        """
+        run = latest_run(project.prompt_id)  # type: ignore[attr-defined]
+        if run is None or not cancel_run(run.pk):
+            return error_response(gettext("The team isn't at work on this app."), HTTPStatus.CONFLICT)
+        app_team_cancelled.send(sender=self.__class__, project_id=project.pk, run_id=run.pk)
+        run.refresh_from_db()
+        return model_response(AppTeamRun.from_model(run))
+
+
 class AppSessionForgetApiView(AppBuilderApiView):
     """Delete a project's conversation: ``POST /api/web/appbuilder/projects/<hashed_id>/forget/``."""
 
@@ -353,6 +485,9 @@ class AppProjectDeleteApiView(AppBuilderApiView):
 __all__ = [
     "AppApplyApiView",
     "AppBuilderApiView",
+    "AppDeboardApiView",
+    "AppDeboardDownloadApiView",
+    "AppDeboardPrepareApiView",
     "AppFileApiView",
     "AppGitApiView",
     "AppProjectCreateApiView",
@@ -360,6 +495,8 @@ __all__ = [
     "AppProjectDetailApiView",
     "AppProjectListApiView",
     "AppProjectRenameApiView",
+    "AppRemoveApiView",
     "AppSecretSaveApiView",
     "AppSessionForgetApiView",
+    "AppTeamCancelApiView",
 ]

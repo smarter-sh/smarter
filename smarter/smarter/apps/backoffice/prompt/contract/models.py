@@ -271,7 +271,8 @@ class PromptChatApiMessage(PromptChatApiModel):
         default=None,
         description=(
             "What wrote a smarter note, which Smarter Chat displays in a style of its own: interview, for the notes "
-            "of the LLMClient's Interview. The platform's own notes have none."
+            "of the LLMClient's Interview, or team, for those that say which LLMClient of a run that the conversation "
+            "started went to work. The platform's own notes have none."
         ),
     )
     smarter_attachments: Optional[list[PromptChatApiAttachment]] = Field(

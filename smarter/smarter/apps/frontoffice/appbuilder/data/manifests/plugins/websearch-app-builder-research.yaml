@@ -1,0 +1,39 @@
+# App Builder's web search: it searches the web with the Brave Search API, and reads the pages that it finds or that the
+# person links to. With it, App Builder learns about the person's field, their website, and the api of a service that the
+# app will use.
+# Documentation: https://docs.smarter.sh/adr/052-app-builder.html
+#
+# Prerequisite: a Smarter Secret named brave_search_api_key, which manage.py initialize_platform makes from
+# SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY. Reading a page takes no key.
+apiVersion: smarter.sh/v1
+kind: WebsearchPlugin
+metadata:
+  name: app_builder_research
+  pluginClass: websearch
+  description: Searches the web and reads its pages, to learn about a person's field, their website, and the services that their app will use.
+  version: 1.0.0
+  tags:
+    - app-builder
+    - websearch
+  annotations:
+    smarter.sh/websearch/use-case: research for the design of an app
+spec:
+  selector:
+    directive: always
+  prompt:
+    provider: openai
+    systemRole: You can search the web and read its pages.
+    model: gpt-6-luna
+    temperature: 1.0
+    maxTokens: 4096
+  websearchData:
+    search:
+      provider: brave
+      apiKey: brave_search_api_key
+      maxResults: 5
+      safeSearch: moderate
+    fetch:
+      maxCharacters: 20000
+      respectRobotsTxt: true
+    timeout: 15
+    cacheTtl: 3600

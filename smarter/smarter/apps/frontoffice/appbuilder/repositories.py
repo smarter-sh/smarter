@@ -67,10 +67,15 @@ def prefix_of(name: str) -> str:
     Return the prefix of the names of an app's resources, e.g. ``clinic_front_desk`` for "Clinic front desk".
 
     :param name: The app's name.
-    :returns: The prefix, without the underscore that follows it.
+    :returns: The prefix, without the underscore that follows it. A long name is cut between two of its words.
     """
     prefix = slug_of(name).replace("-", "_")
-    return prefix[:MAXIMUM_PREFIX_LENGTH].strip("_")
+    if len(prefix) <= MAXIMUM_PREFIX_LENGTH:
+        return prefix
+    # one more character than fits, so that a word that ends exactly at the limit is kept whole.
+    start = prefix[: MAXIMUM_PREFIX_LENGTH + 1]
+    whole_words = start.rpartition("_")[0]
+    return whole_words or prefix[:MAXIMUM_PREFIX_LENGTH]
 
 
 def answers_of(project: AppProject) -> dict[str, str]:

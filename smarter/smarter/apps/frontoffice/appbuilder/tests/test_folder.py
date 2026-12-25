@@ -20,6 +20,7 @@ from smarter.apps.frontoffice.appbuilder.assistant.folder import ConnectedFolder
 from smarter.apps.frontoffice.appbuilder.assistant.permissions import PermissionRules
 from smarter.apps.frontoffice.appbuilder.assistant.toolkit import AppBuilderToolkit
 from smarter.apps.frontoffice.appbuilder.const import (
+    ARCHITECTURE_PATH,
     DESIGN_PATH,
     GUIDANCE_PATH,
     PERMISSIONS_PATH,
@@ -202,7 +203,9 @@ class TestFolder(TestAppProjectBase):
         self.sync(broken, send={MANIFEST_PATH: "kind: ["})
         self.assertEqual(AppFile.objects.get(project=self.project, path=MANIFEST_PATH).name, "clinic_secrets")
         answer = self.sync(broken)
-        self.assertEqual((answer["write"], answer["delete"], answer["send"], answer["conflicts"]), ([], [], [], []))
+        # the picture that Smarter drew from the manifest is the one file that the folder doesn't have yet.
+        self.assertEqual([file["path"] for file in answer["write"]], [ARCHITECTURE_PATH])
+        self.assertEqual((answer["delete"], answer["send"], answer["conflicts"]), ([], [], []))
 
     def test_files_that_do_not_belong_to_the_project(self):
         """Neither a path that leaves the folder nor a private file is kept."""
@@ -238,6 +241,9 @@ class TestFolder(TestAppProjectBase):
             ("a.md", ProjectSide("1", ""), "1", "none"),
             (PERMISSIONS_PATH, ProjectSide("2", "1"), "1", "to_project"),
             (PERMISSIONS_PATH, ProjectSide("1", ""), "", "to_folder"),
+            (ARCHITECTURE_PATH, ProjectSide("1", "1"), "2", "to_folder"),
+            (ARCHITECTURE_PATH, ProjectSide("1", "1"), "", "to_folder"),
+            (ARCHITECTURE_PATH, ProjectSide("", ""), "2", "to_project"),
         ]
         for path, side, folder_digest, expected in cases:
             with self.subTest(path=path, side=side, folder=folder_digest):

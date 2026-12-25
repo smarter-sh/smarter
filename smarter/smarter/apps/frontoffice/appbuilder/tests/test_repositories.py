@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from smarter.apps.frontoffice.appbuilder import repositories
-from smarter.apps.frontoffice.appbuilder.const import DESIGN_PATH
+from smarter.apps.frontoffice.appbuilder.const import ARCHITECTURE_PATH, DESIGN_PATH
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.tasks import repositories as tasks
 from smarter.lib import json
@@ -67,7 +67,13 @@ class TestRepositories(TestAppProjectBase):
         self.app_builder_tasks["generate_app_repository"].delay.assert_called_once_with(project.pk)
         self.assertTrue(tasks.generate_app_repository(project.pk))
         files = self.paths(project)
-        expected = ["CLAUDE.md", DESIGN_PATH, "skills/clinic-assistant-development/SKILL.md", "src/core/.gitkeep"]
+        expected = [
+            "CLAUDE.md",
+            ARCHITECTURE_PATH,
+            DESIGN_PATH,
+            "skills/clinic-assistant-development/SKILL.md",
+            "src/core/.gitkeep",
+        ]
         self.assertEqual(sorted(files), sorted(expected))
         self.assertTrue(files["CLAUDE.md"].startswith("# Clinic assistant: "))
 
@@ -104,6 +110,19 @@ class TestRepositories(TestAppProjectBase):
             tasks, "generate_files", side_effect=lambda _: AppProject.objects.get(pk=project.pk).delete()
         ):
             self.assertFalse(tasks.generate_app_repository(project.pk))
+
+    def test_prefixes(self):
+        """The names of an app's resources start with whole words of its name."""
+        cases = {
+            "Clinic front desk": "clinic_front_desk",
+            "Clinic Reception and Visit Letters": "clinic_reception_and_visit",
+            "Clinic reception and the visits": "clinic_reception_and_the",
+            "Reception desk for the clinics x": "reception_desk_for_the_clinics",
+            "x" * 40: "x" * 30,
+        }
+        for name, prefix in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(repositories.prefix_of(name), prefix)
 
     def test_slugs(self):
         """Every slug is one that the template accepts."""

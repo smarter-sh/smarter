@@ -21,6 +21,11 @@ from smarter.apps.frontoffice.appbuilder.folder.contract import (
 )
 from smarter.apps.frontoffice.appbuilder.folder.sync import NO_FILE
 from smarter.apps.frontoffice.appbuilder.models.app_file import content_digest
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_folder_operation_failed,
+    app_folder_operation_initiated,
+    app_folder_operation_succeeded,
+)
 
 from .permissions import Decision
 
@@ -66,10 +71,18 @@ class ConnectedFolder:
         :param operation: The operation.
         :returns: What became of it.
         """
+        event = {"project_id": self.project_id, "operation_id": operation.id, "kind": operation.kind}
+        app_folder_operation_initiated.send(sender=self.__class__, **event)
         try:
-            return run_operation(self.project_id, operation)
+            result = run_operation(self.project_id, operation)
         except FolderNotConnectedError:
-            return OperationResult(status="failed", message=NOT_CONNECTED)
+            result = OperationResult(status="failed", message=NOT_CONNECTED)
+        # only a command has an exit code, which is 0 if it succeeded.
+        if result.status == "done" and not result.exit_code:
+            app_folder_operation_succeeded.send(sender=self.__class__, **event)
+        else:
+            app_folder_operation_failed.send(sender=self.__class__, status=result.status, **event)
+        return result
 
     def write(self, path: str, content: str, expected: Optional[str]) -> OperationResult:
         """

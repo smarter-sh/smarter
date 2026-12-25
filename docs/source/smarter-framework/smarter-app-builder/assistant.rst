@@ -25,3 +25,13 @@ The Assistant
     :members:
     :undoc-members:
     :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.appbuilder.assistant.teamwork
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.appbuilder.team
+    :members:
+    :undoc-members:
+    :show-inheritance:

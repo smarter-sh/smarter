@@ -10,3 +10,8 @@ Celery Tasks
     :members:
     :undoc-members:
     :show-inheritance:
+
+.. automodule:: smarter.apps.frontoffice.appbuilder.tasks.deboard
+    :members:
+    :undoc-members:
+    :show-inheritance:

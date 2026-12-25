@@ -500,7 +500,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
                 )
             )
         test_values: list[TestValue] = []
-        orm_test_values = self.plugin_data.test_values if self.plugin_data else []
+        # a manifest may leave testValues out, which the ORM saves as null.
+        orm_test_values = self.plugin_data.test_values if self.plugin_data else None
+        if orm_test_values is None:
+            orm_test_values = []
         if not isinstance(orm_test_values, list):
             raise SAMPluginBrokerError(
                 f"{self.formatted_class_name} plugin_data_orm2pydantic() expected test_values to be a list for {self.kind} {self.plugin_meta.name} but got {type(orm_test_values)}: {orm_test_values}",
@@ -527,6 +530,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
             )
         self._api_data = ApiData(
             endpoint=self.plugin_data.endpoint if self.plugin_data else "",
+            method=self.plugin_data.method if self.plugin_data else "GET",
             urlParams=self.plugin_data.url_params if self.plugin_data else None,  # type: ignore
             headers=self.plugin_data.headers if self.plugin_data else None,  # type: ignore
             body=self.plugin_data.body if self.plugin_data else None,

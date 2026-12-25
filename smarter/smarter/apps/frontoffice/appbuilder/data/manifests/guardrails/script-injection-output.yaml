@@ -10,6 +10,7 @@ metadata:
   - security
   - xss
   - html
+  - app-builder
   annotations:
     smarter.sh/guardrail/builtin: 'true'
 spec:

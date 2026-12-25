@@ -43,7 +43,48 @@ permission it then applies them to the platform, and gives you the link of the a
 button at the top of the page, does the same whenever you want it: it lists what will be created or changed, applies it once you
 agree, and says what became of each part. The number on it says how many parts wait to be applied.
 
+App Builder searches the web when that makes its advice better, e.g. to read your organization's website, or the documentation
+of a service that the app will use, and links to what it read. It also draws: the design has a picture of how the app's
+parts connect, and you can ask for a drawing of anything else, such as a conversation's steps or a database's tables.
+
 App Builder names the app once it knows what the app is for, and you can rename it at any time.
+
+The App's Architecture
+~~~~~~~~~~~~~~~~~~~~~~
+
+Beside ``Design.md``, in the ``docs`` folder, ``ARCHITECTURE.svg`` draws what the app is built from. Each resource is
+beneath the one that uses it: an LLMClient, then its Provider, its Guardrails, its tools, and the Secrets and Connections
+that those need. Smarter draws the picture again whenever a manifest changes, so it always agrees with them, and anyone
+who reads the app's repository on GitHub sees it there.
+
+Opened in App Builder, the same file is a live diagram, with what the platform has of each resource now:
+
+- **Planned**: its manifest is written, and hasn't been applied.
+- **Applied**: the platform has it as its manifest says.
+- **Changed**: its manifest changed since it was applied. Apply it again to bring the platform up to date.
+- **Left over**: its manifest was deleted, and the resource is still on the platform.
+- **Not found**: something in the app names it, and the platform has no such resource that you can use.
+
+The diagram also shows what Smarter makes for the app. Beneath a deployed LLMClient are its DNS record, its TLS
+certificate and its Kubernetes ingress, so you can follow a deployment, which takes a few minutes. Beneath a
+:doc:`Database </smarter-resources/smarter-database>` or a :doc:`FileStore </smarter-resources/smarter-file-store>` is the
+storage that holds its data, and how full it is. Choose a resource to open its manifest page.
+
+App Builder's Team
+~~~~~~~~~~~~~~~~~~
+
+App Builder makes a small change itself, while you watch. For a large job, such as writing every manifest of a new app, it calls
+in a team that works in the background: a planner, who divides the work into steps, a writer for the manifests, a researcher who
+reads documentation, and a reviewer who checks the result against the design. The plan is shown above the message box, with who
+does each step and how far it is.
+
+The conversation says who begins what, e.g. *App Builder Researcher is reading the weather api's documentation*.
+You can go on talking to App Builder meanwhile, or close the page and come back. When the team needs an answer that only you
+have, App Builder asks you in the conversation. When it has finished, App Builder tells you what was made, what wasn't, and why.
+**Stop the team** ends the work at any time, and what it has written so far stays.
+
+The team only writes the app's files. Applying them to the platform, and running a command in your folder, need your agreement,
+so App Builder does those itself, with you.
 
 Git and GitHub
 ~~~~~~~~~~~~~~
@@ -117,6 +158,27 @@ you may mean.
 **Forget** deletes the app's conversation for good, with App Builder's notes, and starts a new one. The app's files, design, requirements and decisions
 stay. **Delete** removes the app with everything in it. Neither one undoes what was applied to the platform.
 
+Taking an App Out of Smarter
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Your app and its data are yours, and **Deboard** hands them over, in three steps:
+
+1. **Your files on GitHub.** It tells you what GitHub doesn't have yet: files that aren't committed, commits that aren't
+   pushed, a folder that isn't linked to a repository. GitHub also has your app's history, which the download doesn't.
+2. **One download.** Smarter prepares a zip file with every file of the app's repository, a complete SQL dump of each
+   :doc:`Database </smarter-resources/smarter-database>` that the app has, and every file of each
+   :doc:`FileStore </smarter-resources/smarter-file-store>`. It compares the app's files with the platform on the way, and
+   lists what somebody changed or deleted since the app was applied, e.g. in the web console. A README in the file repeats the
+   list, names the Secrets that the app needs, and says how to load the data elsewhere. The values of the Secrets stay in
+   Smarter. The link works for an hour, and the file is deleted after a day.
+3. **Removing the app.** Once you have downloaded it, you may delete everything that the app made on the platform. Smarter deletes
+   each resource after those that use it, as ``smarter delete`` does, and keeps one that something else uses, and tells you what
+   uses it. A final backup of the databases and files is kept for 30 days. The Secrets that you entered stay, and so does the
+   app's page, from which you can apply it again.
+
+What your app saves after the download was made isn't in it, so stop using the app first, or prepare the download again just
+before you remove it.
+
 .. note::
 
    Never write a password or an API key in the conversation. App Builder's LLMClient has
@@ -133,7 +195,7 @@ Forgetting a conversation, or deleting its app, removes it from the web console 
 entries of its prompts stay for as long as the operator keeps the journal.
 
 Each message is a prompt to an LLM, and like every other prompt in the web console it is charged to the signed-in user,
-under the same :doc:`budgets </smarter-resources/smarter-budget>`.
+under the same :doc:`budgets </smarter-resources/smarter-budget>`. So is each step of App Builder's team.
 
 Settings
 --------
@@ -164,8 +226,9 @@ user of the owner's account or a superuser, is walked through it. Everybody else
      - Days to keep an app that nobody works on. ``0`` keeps every app.
 
 App Builder is itself a Smarter application: an :doc:`LLMClient </smarter-resources/smarter-llmclient>` named
-``smarter_app_builder``, an :doc:`MCPClient </smarter-resources/smarter-mcpclient>` for the documentation, and three
-Guardrails. ``manage.py initialize_platform`` applies their manifests. After you change the provider or the model,
+``smarter_app_builder``, an :doc:`MCPClient </smarter-resources/smarter-mcpclient>` for the documentation, a
+:doc:`WebsearchPlugin </smarter-resources/smarter-llmtool>` and three Guardrails. Its team is an
+:doc:`Orchestrator </smarter-resources/smarter-orchestrator>` named ``app_builder_team``, with an LLMClient for each member. ``manage.py initialize_platform`` applies their manifests. After you change the provider or the model,
 apply them again:
 
 .. code-block:: console
@@ -181,8 +244,11 @@ Technical Reference
    :maxdepth: 1
 
    smarter-app-builder/models
+   smarter-app-builder/architecture
    smarter-app-builder/assistant
    smarter-app-builder/api
    smarter-app-builder/folder
    smarter-app-builder/tasks
+   smarter-app-builder/signals
+   smarter-app-builder/deboard
    smarter-app-builder/management

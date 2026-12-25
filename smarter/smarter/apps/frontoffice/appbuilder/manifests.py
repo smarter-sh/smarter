@@ -20,7 +20,7 @@ from smarter.apps.backoffice.guardrail.manifest.enum import SAMGuardrailDetector
 from smarter.apps.backoffice.guardrail.services.strategies.detectors import detect
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import MetaDataWithOwnershipModel, UserProfile
-from smarter.apps.core.platform.sam.kinds import SAMKinds
+from smarter.apps.core.platform.sam.kinds import SAMKinds, kind_of_instance
 from smarter.lib.django.http.serializers import is_sensitive_body_key
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.typing import SmarterDictType
@@ -190,16 +190,56 @@ def check_manifest(path: str, content: str) -> ManifestIdentity:
     return identity
 
 
-def existing_owner(user_profile: UserProfile, identity: ManifestIdentity) -> Optional[UserProfile]:
+def resources_in_reach(user_profile: UserProfile, identity: ManifestIdentity) -> list[MetaDataWithOwnershipModel]:
     """
-    Return who owns a resource that has a manifest's kind and name already, where applying the manifest would find it.
+    Return the resources of a kind's model that have a name, and that a person's manifests may name.
 
     An apply looks among the person's resources, then their account administrator's, then the platform's. So does this,
     among everyone of the account.
 
     :param user_profile: The person.
+    :param identity: The kind and the name.
+    :returns: The resources, the person's own first, then their account's. The plugins of every kind are rows of one model,
+        as are the connections, so one may be of another kind.
+    """
+    broker_class = Brokers.get_broker(identity.kind)
+    if broker_class is None:
+        return []
+    model = broker_class.ORMMetaModelClass
+    if not issubclass(model, MetaDataWithOwnershipModel):
+        return []
+    in_reach = Q(user_profile__account=user_profile.account) | Q(
+        user_profile__account=smarter_cached_objects.smarter_account
+    )
+    rows = model.objects.filter(in_reach, name=identity.name).select_related("user_profile__user")
+
+    def distance(resource: MetaDataWithOwnershipModel) -> int:
+        if resource.user_profile == user_profile:
+            return 0
+        return 1 if resource.user_profile.account == user_profile.account else 2
+
+    return sorted(rows, key=distance)
+
+
+def existing_owner(user_profile: UserProfile, identity: ManifestIdentity) -> Optional[UserProfile]:
+    """
+    Return who owns a resource that has a manifest's kind and name already, where applying the manifest would find it.
+
+    :param user_profile: The person.
     :param identity: The manifest's kind and name.
     :returns: The owner, the person themselves first, or None if the name is free, or nobody owns the kind's resources.
+    """
+    resources = resources_in_reach(user_profile, identity)
+    return resources[0].user_profile if resources else None
+
+
+def own_resource(user_profile: UserProfile, identity: ManifestIdentity) -> Optional[MetaDataWithOwnershipModel]:
+    """
+    Return a person's own resource of a manifest's kind and name.
+
+    :param user_profile: The person.
+    :param identity: The manifest's kind and name.
+    :returns: The resource, or None if they have none, or nobody owns the kind's resources, e.g. a Budget.
     """
     broker_class = Brokers.get_broker(identity.kind)
     if broker_class is None:
@@ -207,14 +247,11 @@ def existing_owner(user_profile: UserProfile, identity: ManifestIdentity) -> Opt
     model = broker_class.ORMMetaModelClass
     if not issubclass(model, MetaDataWithOwnershipModel):
         return None
-    platform_account = smarter_cached_objects.smarter_account
-    in_reach = Q(user_profile__account=user_profile.account) | Q(user_profile__account=platform_account)
-    owners = []
-    for resource in model.objects.filter(in_reach, name=identity.name).select_related("user_profile"):
-        if resource.user_profile == user_profile:
-            return user_profile
-        owners.append(resource.user_profile)
-    return owners[0] if owners else None
+    resource = model.objects.filter(user_profile=user_profile, name=identity.name).first()
+    # the plugins of every kind are rows of one model, as are the connections.
+    if resource is None or kind_of_instance(resource) != identity.kind:
+        return None
+    return resource
 
 
 __all__ = [
@@ -225,4 +262,6 @@ __all__ = [
     "check_manifest",
     "credential_field",
     "existing_owner",
+    "own_resource",
+    "resources_in_reach",
 ]

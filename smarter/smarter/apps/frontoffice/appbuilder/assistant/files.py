@@ -15,6 +15,16 @@ from smarter.apps.frontoffice.appbuilder.manifests import (
     existing_owner,
 )
 from smarter.apps.frontoffice.appbuilder.models.app_file import content_digest
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_apply_failed,
+    app_apply_initiated,
+    app_apply_refused,
+    app_apply_succeeded,
+    app_manifest_applied,
+    app_manifest_apply_failed,
+    app_manifest_refused,
+    app_manifest_validated,
+)
 from smarter.apps.frontoffice.appbuilder.tasks.queue import (
     queue_delete_app_file,
     queue_save_app_apply,
@@ -199,11 +209,16 @@ class FileTools:
         try:
             identity = check_manifest(path, content)
         except ManifestRefusedError as e:
+            app_manifest_refused.send(sender=self.__class__, project_id=context.project_id)
             return invalid(str(e))
+        app_manifest_validated.send(sender=self.__class__, project_id=context.project_id, kind=identity.kind)
         other = self.other_path(path, identity)
         if other is not None:
             return invalid(f"path: {other} declares {identity.kind} {identity.name} already. Change that one.")
-        return self.put(path, content, identity.kind, identity.name)
+        result = self.put(path, content, identity.kind, identity.name)
+        if result.status == "saved":
+            result.message = f"Smarter checked it: it is a valid {identity.kind}."
+        return result
 
     def delete(self, request: DeleteManifestArguments) -> AppToolResult:
         """
@@ -402,6 +417,10 @@ class FileTools:
         queue_save_app_apply(
             context.project_id, applied.path, file.content, file.written_at, file.kind, file.name, file.apply_error
         )
+        signal = app_manifest_applied if applied.status == APPLIED else app_manifest_apply_failed
+        signal.send(
+            sender=self.__class__, project_id=context.project_id, path=applied.path, kind=file.kind, name=file.name
+        )
         return ManifestResult.model_validate(
             {
                 "path": applied.path,
@@ -422,6 +441,7 @@ class FileTools:
         """
         problems = self.problems(request)
         if problems:
+            app_apply_refused.send(sender=self.__class__, project_id=self.context.project_id)
             return invalid("; ".join(problems))
         results = self.apply_and_record(request.manifests)
         is_applied = all(result.status == APPLIED for result in results)
@@ -435,12 +455,23 @@ class FileTools:
         :returns: What became of each one, in the order in which they were applied.
         """
         context = self.context
+        project_id = context.project_id
         contents = {path: context.files[path].content for path in paths}
-        applied_manifests = apply_manifests(context.user_profile, contents)
+        app_apply_initiated.send(sender=self.__class__, project_id=project_id, count=len(contents))
+        try:
+            applied_manifests = apply_manifests(context.user_profile, contents)
+        except Exception:
+            app_apply_failed.send(sender=self.__class__, project_id=project_id, count=len(contents))
+            raise
         results = []
         for applied in applied_manifests:
             result = self.record_apply(applied)
             results.append(result)
+        failed = [result for result in results if result.status != APPLIED]
+        if failed:
+            app_apply_failed.send(sender=self.__class__, project_id=project_id, count=len(failed))
+        else:
+            app_apply_succeeded.send(sender=self.__class__, project_id=project_id, count=len(results))
         return results
 
 

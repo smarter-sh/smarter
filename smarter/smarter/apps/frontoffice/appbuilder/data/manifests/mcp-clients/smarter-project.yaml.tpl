@@ -25,6 +25,7 @@ metadata:
   description: Searches and reads the documentation, https://docs.smarter.sh, the source code of every GitHub repository of The Smarter Project, and the blog, https://blog.smarter.sh.
   version: 1.1.0
   tags:
+    - app-builder
     - smarter
     - documentation
     - github

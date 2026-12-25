@@ -9333,6 +9333,47 @@
         "title": "OrchestratorApiOrchestrator",
         "type": "object"
       },
+      "OrchestratorApiPlanStep": {
+        "additionalProperties": false,
+        "description": "One step of the plan that a ``supervisor``'s planner wrote.",
+        "properties": {
+          "after": {
+            "description": "The keys of the steps that it builds on.",
+            "items": {
+              "type": "string"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "key": {
+            "description": "The step's own name in the plan.",
+            "title": "Key",
+            "type": "string"
+          },
+          "llmclient": {
+            "description": "The name of the LLMClient that does it.",
+            "title": "Llmclient",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStepStatus",
+            "description": "What became of it."
+          },
+          "title": {
+            "description": "What the step does, in a few words.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "llmclient",
+          "status"
+        ],
+        "title": "OrchestratorApiPlanStep",
+        "type": "object"
+      },
       "OrchestratorApiRun": {
         "additionalProperties": false,
         "description": "A run of an Orchestrator: an attempt at an objective, its status, its steps and its result (ADR-037).\n\nA run starts ``pending``, and a Celery task executes it, so a client polls it until its status is final:\n``succeeded``, ``failed``, ``cancelled`` or ``max_iterations_exceeded``.",
@@ -9399,6 +9440,20 @@
             "title": "Orchestrator",
             "type": "integer"
           },
+          "plan": {
+            "description": "The plan that a supervisor's planner wrote, or empty.",
+            "items": {
+              "$ref": "#/components/schemas/OrchestratorApiPlanStep"
+            },
+            "title": "Plan",
+            "type": "array"
+          },
+          "question": {
+            "default": "",
+            "description": "What a waiting run asks the person who started it, or empty.",
+            "title": "Question",
+            "type": "string"
+          },
           "result": {
             "anyOf": [
               {
@@ -9443,6 +9498,7 @@
             "enum": [
               "pending",
               "running",
+              "waiting",
               "succeeded",
               "failed",
               "cancelled",
@@ -9508,7 +9564,7 @@
               }
             ],
             "default": null,
-            "description": "When the step ended.",
+            "description": "When the step started.",
             "title": "Createdat"
           },
           "errorMessage": {
@@ -9551,6 +9607,7 @@
           "status": {
             "description": "OrchestrationStep.status.",
             "enum": [
+              "running",
               "succeeded",
               "failed",
               "skipped"
@@ -9682,6 +9739,18 @@
           "escalated"
         ],
         "title": "PipelineDisposition",
+        "type": "string"
+      },
+      "PlanStepStatus": {
+        "description": "What became of a plan's step.",
+        "enum": [
+          "planned",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ],
+        "title": "PlanStepStatus",
         "type": "string"
       },
       "PluginApiPluginMeta": {
@@ -12175,7 +12244,7 @@
               }
             ],
             "default": null,
-            "description": "What wrote a smarter note, which Smarter Chat displays in a style of its own: interview, for the notes of the LLMClient's Interview. The platform's own notes have none.",
+            "description": "What wrote a smarter note, which Smarter Chat displays in a style of its own: interview, for the notes of the LLMClient's Interview, or team, for those that say which LLMClient of a run that the conversation started went to work. The platform's own notes have none.",
             "title": "Smarter Source"
           },
           "tool_call_id": {

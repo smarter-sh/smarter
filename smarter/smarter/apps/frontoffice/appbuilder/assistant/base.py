@@ -34,7 +34,9 @@ class ManifestResult(BaseModel):
 class AppToolResult(BaseModel):
     """What an App Builder tool tells the LLM."""
 
-    status: Literal["saved", "found", "invalid", "applied", "failed", "ran"] = Field(description="What happened.")
+    status: Literal["saved", "found", "invalid", "applied", "failed", "ran", "started"] = Field(
+        description="What happened."
+    )
     message: str = Field(default="", description="What to correct, or to know, or the keys of what was recorded.")
     matches: Optional[list[JsonValue]] = Field(default=None, description="The messages or the apps that were found.")
     content: Optional[str] = Field(default=None, description="The file that was read.")

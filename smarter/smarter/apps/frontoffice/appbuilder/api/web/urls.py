@@ -10,6 +10,10 @@ These are mounted at ``/api/web/appbuilder/`` while ``smarter_settings.app_appbu
 - ``projects/<hashed_id>/secrets/save/``: save the value of a Secret that the app needs.
 - ``projects/<hashed_id>/apply/``: apply its manifests to the platform.
 - ``projects/<hashed_id>/git/``: commit, push or pull in its folder on the user's computer.
+- ``projects/<hashed_id>/deboard/``: how far the file is with which the user takes the app out of Smarter.
+- ``projects/<hashed_id>/deboard/prepare/``: make that file.
+- ``projects/<hashed_id>/deboard/download/``: the link that downloads it.
+- ``projects/<hashed_id>/deboard/remove/``: delete the app's resources from the platform, once it was downloaded.
 - ``projects/<hashed_id>/forget/``: delete its conversation, and keep the app.
 - ``projects/<hashed_id>/rename/`` and ``projects/<hashed_id>/delete/``.
 
@@ -25,6 +29,10 @@ from smarter.common.utils import to_snake_case
 
 from .views import (
     AppApplyApiView,
+    AppArchitectureApiView,
+    AppDeboardApiView,
+    AppDeboardDownloadApiView,
+    AppDeboardPrepareApiView,
     AppFileApiView,
     AppGitApiView,
     AppProjectCreateApiView,
@@ -32,8 +40,10 @@ from .views import (
     AppProjectDetailApiView,
     AppProjectListApiView,
     AppProjectRenameApiView,
+    AppRemoveApiView,
     AppSecretSaveApiView,
     AppSessionForgetApiView,
+    AppTeamCancelApiView,
 )
 
 app_name = namespace
@@ -59,9 +69,15 @@ class AppBuilderApiWebReverseNames:
     detail = to_snake_case(AppProjectDetailApiView.__name__)
     rename = to_snake_case(AppProjectRenameApiView.__name__)
     file = to_snake_case(AppFileApiView.__name__)
+    architecture = to_snake_case(AppArchitectureApiView.__name__)
     save_secret = to_snake_case(AppSecretSaveApiView.__name__)
     apply = to_snake_case(AppApplyApiView.__name__)
     git = to_snake_case(AppGitApiView.__name__)
+    deboard = to_snake_case(AppDeboardApiView.__name__)
+    deboard_prepare = to_snake_case(AppDeboardPrepareApiView.__name__)
+    deboard_download = to_snake_case(AppDeboardDownloadApiView.__name__)
+    remove = to_snake_case(AppRemoveApiView.__name__)
+    team_cancel = to_snake_case(AppTeamCancelApiView.__name__)
     forget = to_snake_case(AppSessionForgetApiView.__name__)
     delete = to_snake_case(AppProjectDeleteApiView.__name__)
 
@@ -76,12 +92,38 @@ urlpatterns = [
     ),
     path("projects/<str:hashed_id>/file/", AppFileApiView.as_view(), name=AppBuilderApiWebReverseNames.file),
     path(
+        "projects/<str:hashed_id>/architecture/",
+        AppArchitectureApiView.as_view(),
+        name=AppBuilderApiWebReverseNames.architecture,
+    ),
+    path(
         "projects/<str:hashed_id>/secrets/save/",
         AppSecretSaveApiView.as_view(),
         name=AppBuilderApiWebReverseNames.save_secret,
     ),
     path("projects/<str:hashed_id>/apply/", AppApplyApiView.as_view(), name=AppBuilderApiWebReverseNames.apply),
     path("projects/<str:hashed_id>/git/", AppGitApiView.as_view(), name=AppBuilderApiWebReverseNames.git),
+    path("projects/<str:hashed_id>/deboard/", AppDeboardApiView.as_view(), name=AppBuilderApiWebReverseNames.deboard),
+    path(
+        "projects/<str:hashed_id>/deboard/prepare/",
+        AppDeboardPrepareApiView.as_view(),
+        name=AppBuilderApiWebReverseNames.deboard_prepare,
+    ),
+    path(
+        "projects/<str:hashed_id>/deboard/download/",
+        AppDeboardDownloadApiView.as_view(),
+        name=AppBuilderApiWebReverseNames.deboard_download,
+    ),
+    path(
+        "projects/<str:hashed_id>/deboard/remove/",
+        AppRemoveApiView.as_view(),
+        name=AppBuilderApiWebReverseNames.remove,
+    ),
+    path(
+        "projects/<str:hashed_id>/team/cancel/",
+        AppTeamCancelApiView.as_view(),
+        name=AppBuilderApiWebReverseNames.team_cancel,
+    ),
     path(
         "projects/<str:hashed_id>/forget/", AppSessionForgetApiView.as_view(), name=AppBuilderApiWebReverseNames.forget
     ),

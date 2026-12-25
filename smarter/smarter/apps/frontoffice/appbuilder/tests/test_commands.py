@@ -7,14 +7,19 @@ from unittest.mock import patch
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from smarter.apps.backoffice.orchestrator import runtime
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.management.tests.base import CommandTestBase
+from smarter.apps.frontoffice.appbuilder.assistant.toolkit import ATTENDED_TOOLS
+from smarter.apps.frontoffice.appbuilder.assistant.tools import TOOLS
 from smarter.apps.frontoffice.appbuilder.const import APP_BUILDER_LLMCLIENT_NAME
 from smarter.apps.frontoffice.appbuilder.management.commands import (
     export_app_builder_schema,
     initialize_app_builder,
 )
 from smarter.apps.frontoffice.appbuilder.projects import app_builder_llmclient
+from smarter.apps.frontoffice.appbuilder.team import team_orchestrator
+from smarter.apps.frontoffice.llmclient.models import LLMClientPlugin
 from smarter.common.conf import smarter_settings
 
 
@@ -32,6 +37,22 @@ class TestAppBuilderCommands(CommandTestBase):
         self.assertEqual(llmclient.provider, smarter_settings.app_appbuilder_provider)
         self.assertEqual(llmclient.default_model, smarter_settings.app_appbuilder_model)
         self.assertFalse(llmclient.deployed)
+        plugins = LLMClientPlugin.objects.filter(llmclient=llmclient)
+        self.assertEqual([item.plugin_meta.name for item in plugins], ["app_builder_research"])
+        team = team_orchestrator()
+        assert team is not None
+        runtime.check_may_run(team, self.non_admin_user)
+        plan = runtime.plan_run(team)
+        assert plan.coordinator is not None
+        self.assertEqual(plan.coordinator.llmclient.name, "app_builder_planner")
+        members = [harness.llmclient.name for harness in plan.participants]
+        self.assertEqual(members, ["app_builder_writer", "app_builder_researcher", "app_builder_reviewer"])
+        for harness in plan.all():
+            self.assertEqual(harness.llmclient.default_model, smarter_settings.app_appbuilder_model)
+            tools = set(harness.config["tools"])
+            self.assertTrue(tools)
+            # every tool exists, and none of them needs the person.
+            self.assertLessEqual(tools, set(TOOLS) - ATTENDED_TOOLS)
 
     def test_a_user_of_another_account(self):
         with self.assertRaises(CommandError):

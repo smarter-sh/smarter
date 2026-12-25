@@ -97,6 +97,28 @@ def write_dump(database_name: str, option_file: Path, path: Path) -> None:
         raise AppStorageError("the backup was cut short")
 
 
+def dump(database_name: str, username: str, password: str, path: Path) -> bool:
+    """
+    Write a compressed dump of a database to a file, unless it holds nothing.
+
+    :param database_name: The database's name on the server.
+    :param username: The person's login.
+    :param password: Its password.
+    :param path: The file to write.
+    :returns: False if the database has no tables, so that there is nothing to keep.
+    :raises AppStorageError: If the dump can't be made.
+    """
+    if not server.table_names(username, password, database_name):
+        return False
+    with tempfile.TemporaryDirectory(prefix="app-database-") as folder_name:
+        option_file = Path(folder_name) / "client.cnf"
+        # only this user may read the password.
+        option_file.touch(mode=0o600)
+        option_file.write_text(option_file_text(username, password), encoding="utf-8")
+        write_dump(database_name, option_file, path)
+    return True
+
+
 def back_up(database_name: str, username: str, password: str, prefix: str = BACKUP_PREFIX) -> str:
     """
     Back up a database to the private bucket.
@@ -109,21 +131,15 @@ def back_up(database_name: str, username: str, password: str, prefix: str = BACK
     :raises AppStorageError: If the backup can't be made.
     :raises StorageServiceError: If it can't be saved.
     """
-    if not server.table_names(username, password, database_name):
-        return ""
     written_at = timezone.now().strftime("%Y%m%dT%H%M%S")
     key = f"{prefix}/{database_name}/{written_at}.sql.gz"
     with tempfile.TemporaryDirectory(prefix="app-database-") as folder_name:
-        folder = Path(folder_name)
-        option_file = folder / "client.cnf"
-        # only this user may read the password.
-        option_file.touch(mode=0o600)
-        option_file.write_text(option_file_text(username, password), encoding="utf-8")
-        path = folder / "dump.sql.gz"
-        write_dump(database_name, option_file, path)
+        path = Path(folder_name) / "dump.sql.gz"
+        if not dump(database_name, username, password, path):
+            return ""
         infrastructure.storage.put_file(key, path, "application/gzip")
     logger.info("backed up app database %s", database_name)
     return key
 
 
-__all__ = ["back_up"]
+__all__ = ["back_up", "dump"]

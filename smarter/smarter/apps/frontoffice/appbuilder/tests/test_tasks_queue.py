@@ -35,6 +35,7 @@ class TestAppBuilderTasks(QueueConventionTests, TestAppProjectBase):
     queued_task_names = {
         name: f"{PREFIX}{name}"
         for name in (
+            "build_app_deboard_pack",
             "delete_app_file",
             "describe_app_project",
             "generate_app_repository",

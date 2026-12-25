@@ -44,6 +44,11 @@ from smarter.apps.frontoffice.appbuilder.folder.contract import (
 from smarter.apps.frontoffice.appbuilder.folder.sync import connect_folder, sync_folder
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.projects import project_of
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_folder_connected,
+    app_folder_disconnected,
+    app_folder_refused,
+)
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -137,6 +142,7 @@ class AppConnectApiView(FolderApiView[ConnectRequest]):
         :raises FolderRefusedError: If the cli is older or newer than the platform's contract.
         """
         if message.contract_version != CONTRACT_VERSION:
+            app_folder_refused.send(sender=self.__class__, project_id=project.pk)
             text = "This version of the smarter cli can't work with this platform. Update the cli, then try again."
             raise FolderRefusedError(FolderError(error=text, code="update_cli"), HTTPStatus.UPGRADE_REQUIRED)
         is_new_folder = connect_folder(project, message.folder_id, message.folder_name)
@@ -148,6 +154,7 @@ class AppConnectApiView(FolderApiView[ConnectRequest]):
             client_version=message.client_version,
         )
         save_connection(project.pk, connection)
+        app_folder_connected.send(sender=self.__class__, project_id=project.pk, is_new=is_new_folder)
         files = AppFile.objects.filter(project=project, is_deleted=False).count()
         return ConnectResponse(
             connection_id=connection.connection_id, project_name=project.name, files=files, is_new_folder=is_new_folder
@@ -268,6 +275,7 @@ class AppDisconnectApiView(ConnectedApiView[ConnectedRequest]):
         :returns: That it was accepted.
         """
         end_connection(project.pk, connection.connection_id)
+        app_folder_disconnected.send(sender=self.__class__, project_id=project.pk)
         return FolderAccepted()
 
 

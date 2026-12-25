@@ -55,6 +55,11 @@ app.conf.beat_schedule = {
         "schedule": timedelta(hours=1),
         "options": OPERATIONAL,
     },
+    "fail-lost-orchestration-runs": {
+        "task": "smarter.apps.orchestrator.tasks.fail_lost_orchestration_runs",
+        "schedule": timedelta(minutes=10),
+        "options": OPERATIONAL,
+    },
     "charge-llmhost-computes": {
         "task": "smarter.apps.llmhost.tasks.charge_llmhost_computes",
         "schedule": timedelta(hours=1),

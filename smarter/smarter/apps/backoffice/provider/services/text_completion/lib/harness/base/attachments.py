@@ -25,6 +25,7 @@ from smarter.apps.backoffice.llmtool.attachments.view import (
     without_images,
 )
 from smarter.apps.backoffice.prompt.models import Prompt, PromptMedia
+from smarter.apps.backoffice.prompt.turns import current_source
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -32,6 +33,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     SmarterThreadMessage,
     attachments_of,
     with_attachments,
+    with_source,
 )
 from smarter.apps.backoffice.provider.services.text_completion.utils import (
     get_request_body,
@@ -113,6 +115,9 @@ class AttachmentsMixin(ProviderState):
         :returns: The message: a text, or, with files, a list of parts.
         """
         if not self.attachments:
+            source = current_source()
+            if source:
+                return with_source(user_message(text), source)
             return user_message(text)
         earlier = 0
         for message in thread:

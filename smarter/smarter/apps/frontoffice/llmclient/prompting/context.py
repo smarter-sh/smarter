@@ -10,6 +10,7 @@ from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.backoffice.mcpserver.services.acting_user import acting_user
 from smarter.apps.backoffice.prompt.content_choices import content_choices_context
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.turns import answering
 from smarter.apps.backoffice.visitor.memories import (
     load_visitor_memories,
     visitor_memories_context,
@@ -27,6 +28,7 @@ def prompt_context(
     acting: Optional[object] = None,
     end_user: Optional[EndUser] = None,
     shows_content_choices: bool = False,
+    source: str = "",
 ) -> Generator[None]:
     """
     Run a prompt of a session, for the length of the block, with what its LLM's tools learn about it.
@@ -55,6 +57,8 @@ def prompt_context(
     :param acting: The user who sent the prompt, or None for nobody in particular.
     :param end_user: The chat's signed-in end user, or None for an anonymous session.
     :param shows_content_choices: Whether the session's client can display the LLM's questions.
+    :param source: What of the platform sent the prompt, e.g. ``team``, or empty for a person's. See
+        :mod:`smarter.apps.backoffice.prompt.turns`.
     :yields: Nothing.
     """
     llmclient = session.llmclient
@@ -62,6 +66,7 @@ def prompt_context(
     visitor_profile = load_visitor_profile(session)
     visitor_memories = load_visitor_memories(session)
     with (
+        answering(session.pk, source),
         journal_resource(locator),
         acting_user(acting),
         end_user_context(end_user),

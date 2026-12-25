@@ -29,6 +29,15 @@ from smarter.apps.frontoffice.appbuilder.models import (
 )
 from smarter.apps.frontoffice.appbuilder.models.app_file import content_digest
 from smarter.apps.frontoffice.appbuilder.projects import delete_project
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_file_deleted,
+    app_file_saved,
+    app_manifests_changed,
+    app_record_saved,
+    app_record_withdrawn,
+    app_renamed,
+    app_secret_requested,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
@@ -96,8 +105,12 @@ def write_file(project_id: int, path: str, written_at: str, **fields: Union[str,
         file.apply_error = ""
         file.written_at = written
         file.save()
+        if MANIFEST_PATH.fullmatch(path) is not None:
+            app_manifests_changed.send(sender=write_file, project_id=project.pk, project=project)
         # saves its updated_at, by which the projects are listed.
         project.save()
+    signal = app_file_deleted if file.is_deleted else app_file_saved
+    signal.send(sender=write_file, project_id=project_id, file_id=file.pk)
     return True
 
 
@@ -187,6 +200,7 @@ def save_app_folder_files(
     :raises SmarterValueError: If ``written_at`` isn't a date and time.
     """
     written = moment(written_at)
+    changed: list[AppFile] = []
     with transaction.atomic():
         project = lock_project(project_id)
         if project is None or project.folder_id != folder_id:
@@ -204,6 +218,7 @@ def save_app_folder_files(
             file.apply_error = ""
             set_identity(file)
             file.save()
+            changed.append(file)
         for path, digest in agreed.items():
             row = rows.get(path)
             if row is None:
@@ -212,8 +227,12 @@ def save_app_folder_files(
             if own_digest == digest:
                 AppFile.objects.filter(pk=row.pk).update(synced_digest=digest)
         if contents:
+            app_manifests_changed.send(sender=save_app_folder_files, project_id=project.pk, project=project)
             # saves its updated_at, by which the projects are listed.
             project.save()
+    for file in changed:
+        signal = app_file_deleted if file.is_deleted else app_file_saved
+        signal.send(sender=save_app_folder_files, project_id=project_id, file_id=file.pk)
     return True
 
 
@@ -247,9 +266,11 @@ def save_app_apply(
         project = lock_project(project_id)
         if project is None:
             return False
-        AppFile.objects.update_or_create(
+        _, is_new = AppFile.objects.update_or_create(
             project=project, path=path, defaults=changes, create_defaults={**changes, **manifest}
         )
+        if is_new:
+            app_manifests_changed.send(sender=save_app_apply, project_id=project.pk, project=project)
         project.save()
     return True
 
@@ -270,6 +291,7 @@ def save_app_secret(project_id: int, name: str, description: str) -> bool:
             return False
         AppSecret.objects.update_or_create(project=project, name=name, defaults={"description": description})
         project.save()
+    app_secret_requested.send(sender=save_app_secret, project_id=project_id, name=name)
     return True
 
 
@@ -294,6 +316,7 @@ def save_app_record(project_id: int, key: str, kind: str, text: str, reason: str
             project=project, key=key, defaults={"kind": kind, "text": text, "reason": reason}
         )
         project.save()
+    app_record_saved.send(sender=save_app_record, project_id=project_id, kind=kind)
     return True
 
 
@@ -322,6 +345,7 @@ def withdraw_app_record(project_id: int, key: str, reason: str) -> bool:
             create_defaults={**changes, "kind": AppRecord.Kind.DECISION, "text": ""},
         )
         project.save()
+    app_record_withdrawn.send(sender=withdraw_app_record, project_id=project_id)
     return True
 
 
@@ -335,9 +359,6 @@ def describe_app_project(project_id: int, name: str, description: str) -> bool:
     :param description: What it does, in a sentence or two.
     :returns: True if it was saved.
     """
-    # pylint: disable=import-outside-toplevel
-    from .queue import queue_generate_app_repository
-
     with transaction.atomic():
         project = lock_project(project_id)
         if project is None:
@@ -345,8 +366,7 @@ def describe_app_project(project_id: int, name: str, description: str) -> bool:
         project.name = name
         project.description = description
         project.save()
-        # the repository's files mention both.
-        queue_generate_app_repository(project_id)
+    app_renamed.send(sender=describe_app_project, project_id=project_id)
     return True
 
 

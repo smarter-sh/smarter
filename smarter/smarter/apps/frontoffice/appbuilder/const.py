@@ -22,11 +22,20 @@ TASK_NAME_PREFIX = "smarter.apps.appbuilder.tasks"
 APP_BUILDER_LLMCLIENT_NAME = "smarter_app_builder"
 """The name of App Builder's LLMClient, which the Smarter admin owns."""
 
+APP_BUILDER_TEAM_NAME = "app_builder_team"
+"""The name of the Orchestrator of App Builder's team, which the Smarter admin owns."""
+
+TEAM_MEMBER_PREFIX = "app_builder_"
+"""The start of the name of each LLMClient of the team, e.g. ``app_builder_writer``."""
+
 APP_BUILDER_USER_AGENT = "smarter-app-builder"
 """The user agent of a project's chat session, which says what opened it."""
 
 DESIGN_PATH = "docs/Design.md"
 """The path of an app's design document, in its project and in its repository."""
+
+ARCHITECTURE_PATH = "docs/ARCHITECTURE.svg"
+"""The path of the picture of what an app is built from, which Smarter draws from its manifests."""
 
 GUIDANCE_PATH = "CLAUDE.md"
 """The path of the file that tells an AI agent how to work in the app's repository."""

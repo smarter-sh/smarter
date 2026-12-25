@@ -91,7 +91,7 @@ class TestAppBuilderToolkit(TestAppBuilderQueuedTasksMixin):
         """The LLM learns what to correct, and nothing is queued."""
         tools = toolkit.AppBuilderToolkit(context("a a"))
         calls: list[tuple[str, Union[str, SmarterDictType], str]] = [
-            ("smarter_app_unknown", {}, "not an App Builder tool"),
+            ("smarter_app_unknown", {}, "not one of your tools"),
             (tools_module.DESCRIBE, {"name": ""}, "name"),
             (tools_module.DESCRIBE, "{not json", ""),
             (tools_module.RECORD, {"records": []}, "records"),

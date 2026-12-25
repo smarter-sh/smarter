@@ -14,6 +14,9 @@ from smarter.apps.backoffice.storage import scripts
 from smarter.apps.backoffice.storage.exceptions import AppStorageRefusedError
 from smarter.apps.backoffice.storage.models import Database, DatabaseScript
 from smarter.apps.core.platform.sam.kinds import SAMKinds
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_database_script_approved,
+)
 from smarter.lib.typing import SmarterDictType
 
 from .base import AppToolResult, invalid
@@ -134,6 +137,8 @@ class DatabaseTools:
             scripts.approve(script.pk, self.context.user_profile.user, request.sql)
         except AppStorageRefusedError as e:
             return invalid(str(e))
+        project_id = self.context.project_id
+        app_database_script_approved.send(sender=self.__class__, project_id=project_id, script_id=script.pk)
         return self.outcome(script, path)
 
     def is_ready(self, database: Database) -> bool:

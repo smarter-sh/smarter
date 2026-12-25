@@ -80,6 +80,21 @@ def clean_path(path: str) -> str:
     return cleaned
 
 
+def files_in(folder: str) -> list[RemoteFile]:
+    """
+    List the files in a FileStore's folder, whatever the FileStore's status is.
+
+    :param folder: The FileStore's folder.
+    :returns: The files, by their paths inside the folder.
+    """
+    prefix = f"{folder}/"
+    files = []
+    for stored in infrastructure.storage.list_objects(prefix):
+        path = stored.key.removeprefix(prefix)
+        files.append(RemoteFile(key=path, size=stored.size, last_modified=stored.last_modified))
+    return files
+
+
 def list_files(file_store: FileStore) -> list[RemoteFile]:
     """
     List a FileStore's files, by their paths inside it.
@@ -88,12 +103,7 @@ def list_files(file_store: FileStore) -> list[RemoteFile]:
     :returns: The files.
     :raises AppStorageRefusedError: If the FileStore can't be used.
     """
-    folder = f"{ready_folder(file_store)}/"
-    files = []
-    for stored in infrastructure.storage.list_objects(folder):
-        path = stored.key.removeprefix(folder)
-        files.append(RemoteFile(key=path, size=stored.size, last_modified=stored.last_modified))
-    return files
+    return files_in(ready_folder(file_store))
 
 
 def keep_a_copy(folder: str, path: str) -> None:
@@ -195,6 +205,7 @@ __all__ = [
     "clean_path",
     "delete_file",
     "download_url",
+    "files_in",
     "folder_of",
     "folder_size",
     "list_files",

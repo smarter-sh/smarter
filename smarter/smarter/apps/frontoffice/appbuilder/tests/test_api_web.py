@@ -244,9 +244,14 @@ class TestAppBuilderApi(TestAppProjectBase):
         for name in (
             Names.detail,
             Names.file,
+            Names.architecture,
             Names.rename,
             Names.save_secret,
             Names.apply,
+            Names.deboard,
+            Names.deboard_prepare,
+            Names.deboard_download,
+            Names.remove,
             Names.forget,
             Names.delete,
         ):

@@ -19,6 +19,7 @@ from smarter.apps.backoffice.llmtool.approvals.requests import (
 from smarter.apps.backoffice.llmtool.models import (
     PluginSelectorHistory,
 )
+from smarter.apps.backoffice.orchestrator.notes import with_run_notes
 from smarter.apps.backoffice.prompt.content_choices import content_choice_from_model
 from smarter.apps.backoffice.prompt.contract.builders import (
     PromptChatApiError,
@@ -61,6 +62,7 @@ from smarter.apps.backoffice.prompt.models import (
     Prompt,
 )
 from smarter.apps.backoffice.prompt.signals import prompt_config_invoked
+from smarter.apps.backoffice.prompt.turns import is_from_platform
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     displayed,
@@ -631,8 +633,16 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         chat_helper = self.session.chat_helper
         session_key = self.session.session_key
         messages = chat_helper.prompt_history if chat_helper is not None else []
-        # a message with files shows what the person wrote, without the files' text.
-        shown = [displayed(message) for message in messages or []]
+        shown = []
+        for message in messages or []:
+            # the platform sent it, e.g. to have App Builder report what its team did: no person wrote it.
+            if is_from_platform(message):  # type: ignore[arg-type]
+                continue
+            # a message with files shows what the person wrote, without the files' text.
+            shown.append(displayed(message))
+        if self.session.prompt is not None:
+            # who works in the background on what the conversation asked for, e.g. App Builder's team.
+            shown = with_run_notes(self.session.prompt.pk, shown)
         history = PromptChatApiHistory(
             chat_history=shown,  # type: ignore[arg-type]
             feedback=self.chat_feedback(),

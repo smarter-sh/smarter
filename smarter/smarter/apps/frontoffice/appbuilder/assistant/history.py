@@ -5,9 +5,12 @@ The LLM reads the newest part of a long conversation as it was written, and a su
 words from before that, it searches for them.
 """
 
+from typing import cast
+
 from pydantic import BaseModel, Field
 
 from smarter.apps.backoffice.prompt.thread import load_thread
+from smarter.apps.backoffice.prompt.turns import is_from_platform
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
@@ -15,6 +18,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 )
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
+from smarter.lib.typing import SmarterDictType
 
 MAXIMUM_MATCHES = 8
 """The most messages that a search returns."""
@@ -68,7 +72,7 @@ def search_thread(thread: list[SmarterThreadMessage], query: str) -> list[Histor
     scored = []
     for index, message in enumerate(thread):
         role = role_of(message)
-        if role not in SPOKEN_ROLES:
+        if role not in SPOKEN_ROLES or is_from_platform(cast(SmarterDictType, message)):
             continue
         text = content_text(content_of(message))
         lowered = text.lower()

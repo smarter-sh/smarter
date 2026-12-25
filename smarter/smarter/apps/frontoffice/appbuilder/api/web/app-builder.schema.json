@@ -87,6 +87,181 @@
       "title": "AppApplyResult",
       "type": "object"
     },
+    "AppArchitecture": {
+      "additionalProperties": false,
+      "description": "What an app is built from, and what it runs on.",
+      "properties": {
+        "tree": {
+          "$ref": "#/$defs/AppArchitectureNode",
+          "description": "The app, and beneath it its resources."
+        }
+      },
+      "required": [
+        "tree"
+      ],
+      "title": "AppArchitecture",
+      "type": "object"
+    },
+    "AppArchitectureNode": {
+      "additionalProperties": false,
+      "description": "A resource of the app, or something that Smarter makes for one, with what it uses.",
+      "properties": {
+        "children": {
+          "description": "What it uses.",
+          "items": {
+            "$ref": "#/$defs/AppArchitectureNode"
+          },
+          "title": "Children",
+          "type": "array"
+        },
+        "detailUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The api of its detail, or null.",
+          "title": "Detailurl"
+        },
+        "icon": {
+          "description": "The kind's icon, a Keen Icons name without its ki- prefix.",
+          "title": "Icon",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The SAM kind, or App, Extension, or what Smarter makes, e.g. DNS record.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limitBytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How much it may hold, or null.",
+          "title": "Limitbytes"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its name, or null if it has none, or the person may not read it.",
+          "title": "Name"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who owns it, or null.",
+          "title": "Owner"
+        },
+        "readable": {
+          "default": true,
+          "description": "Whether the person may read it.",
+          "title": "Readable",
+          "type": "boolean"
+        },
+        "recordLocator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Its record locator, or null before it is applied.",
+          "title": "Recordlocator"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "planned",
+                "modified",
+                "applied",
+                "leftover",
+                "missing",
+                "pending",
+                "ready",
+                "failed",
+                "deleted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the platform has of it, or null for a resource that isn't the app's own.",
+          "title": "Status"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Its page in the web console, or null.",
+          "title": "Url"
+        },
+        "usedBytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How much the storage held when last measured, or null.",
+          "title": "Usedbytes"
+        }
+      },
+      "required": [
+        "kind",
+        "icon",
+        "name",
+        "owner",
+        "recordLocator",
+        "url",
+        "detailUrl",
+        "readable",
+        "status",
+        "usedBytes",
+        "limitBytes",
+        "children"
+      ],
+      "title": "AppArchitectureNode",
+      "type": "object"
+    },
     "AppChat": {
       "additionalProperties": false,
       "description": "What the page's Smarter Chat needs to continue the project's conversation.",
@@ -95,6 +270,16 @@
           "description": "The path of the chat api of App Builder's LLMClient.",
           "title": "Apiurl",
           "type": "string"
+        },
+        "historyKey": {
+          "description": "Changes when App Builder wrote in the conversation by itself, e.g. to report what its team did, or one of its team went to work. The page then reads the conversation again.",
+          "title": "Historykey",
+          "type": "integer"
+        },
+        "isReporting": {
+          "description": "Whether App Builder writes in the conversation by itself now.",
+          "title": "Isreporting",
+          "type": "boolean"
         },
         "llm": {
           "$ref": "#/$defs/AppLlm"
@@ -108,9 +293,187 @@
       "required": [
         "apiUrl",
         "sessionKey",
-        "llm"
+        "llm",
+        "historyKey",
+        "isReporting"
       ],
       "title": "AppChat",
+      "type": "object"
+    },
+    "AppDeboard": {
+      "additionalProperties": false,
+      "description": "How far the file is with which a person takes their app out of Smarter.",
+      "properties": {
+        "databases": {
+          "description": "The Databases whose data is in the file, e.g. Database clinic.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Databases",
+          "type": "array"
+        },
+        "differences": {
+          "description": "What the repository and the platform disagree on.",
+          "items": {
+            "$ref": "#/$defs/AppDifference"
+          },
+          "title": "Differences",
+          "type": "array"
+        },
+        "fileName": {
+          "title": "Filename",
+          "type": "string"
+        },
+        "fileStores": {
+          "description": "The FileStores whose files are in the file.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Filestores",
+          "type": "array"
+        },
+        "hasLink": {
+          "description": "Whether the file can be downloaded: its link works for an hour.",
+          "title": "Haslink",
+          "type": "boolean"
+        },
+        "isDownloaded": {
+          "description": "Whether the person downloaded it, so that they may remove the app.",
+          "title": "Isdownloaded",
+          "type": "boolean"
+        },
+        "leftOut": {
+          "description": "The Databases and FileStores that hold no data.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Leftout",
+          "type": "array"
+        },
+        "madeAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the copy was begun. What was saved since isn't in the file.",
+          "title": "Madeat"
+        },
+        "problem": {
+          "description": "Why it failed, if the person can put it right, or empty.",
+          "title": "Problem",
+          "type": "string"
+        },
+        "sizeBytes": {
+          "title": "Sizebytes",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "none",
+            "waiting",
+            "running",
+            "ready",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "step": {
+          "description": "What the worker is doing, or empty.",
+          "enum": [
+            "",
+            "comparing",
+            "databases",
+            "files",
+            "saving"
+          ],
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "step",
+        "problem",
+        "madeAt",
+        "hasLink",
+        "isDownloaded",
+        "fileName",
+        "sizeBytes",
+        "differences",
+        "databases",
+        "fileStores",
+        "leftOut"
+      ],
+      "title": "AppDeboard",
+      "type": "object"
+    },
+    "AppDeboardDownload": {
+      "additionalProperties": false,
+      "description": "The link that downloads the file.",
+      "properties": {
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "AppDeboardDownload",
+      "type": "object"
+    },
+    "AppDifference": {
+      "additionalProperties": false,
+      "description": "A manifest that differs from its resource.",
+      "properties": {
+        "fields": {
+          "description": "The manifest's fields that the platform has another value of, never the values.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "description": "The manifest's path in the app's repository.",
+          "title": "Path",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "new",
+            "modified",
+            "deleted",
+            "missing",
+            "changed",
+            "unknown"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "path",
+        "kind",
+        "name",
+        "fields"
+      ],
+      "title": "AppDifference",
       "type": "object"
     },
     "AppFileContent": {
@@ -471,6 +834,11 @@
       "additionalProperties": false,
       "description": "A project, with its conversation and everything that App Builder wrote.",
       "properties": {
+        "architecturePath": {
+          "description": "The path of the picture that the page shows as the live architecture.",
+          "title": "Architecturepath",
+          "type": "string"
+        },
         "chat": {
           "$ref": "#/$defs/AppChat"
         },
@@ -526,11 +894,23 @@
           },
           "title": "Secrets",
           "type": "array"
+        },
+        "team": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AppTeamRun"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The team's last run, or null if there was none."
         }
       },
       "required": [
         "project",
         "chat",
+        "architecturePath",
         "designPath",
         "design",
         "records",
@@ -538,6 +918,7 @@
         "manifests",
         "secrets",
         "folder",
+        "team",
         "explainsGit"
       ],
       "title": "AppProjectDetail",
@@ -733,6 +1114,65 @@
       "title": "AppRecordItem",
       "type": "object"
     },
+    "AppRemovalResult": {
+      "additionalProperties": false,
+      "description": "What became of removing an app from the platform.",
+      "properties": {
+        "results": {
+          "items": {
+            "$ref": "#/$defs/AppRemovedItem"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "title": "AppRemovalResult",
+      "type": "object"
+    },
+    "AppRemovedItem": {
+      "additionalProperties": false,
+      "description": "What became of deleting one resource.",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "description": "Why it was kept, or empty.",
+          "title": "Message",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "deleted",
+            "kept"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "name",
+        "status",
+        "message"
+      ],
+      "title": "AppRemovedItem",
+      "type": "object"
+    },
     "AppSecretItem": {
       "additionalProperties": false,
       "description": "A Secret that the app needs.\n\nIts value is never sent to the page.",
@@ -785,6 +1225,139 @@
       ],
       "title": "AppSecretRequest",
       "type": "object"
+    },
+    "AppTeamRun": {
+      "additionalProperties": false,
+      "description": "The last run of App Builder's team, which builds the app in the background.",
+      "properties": {
+        "completedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Completedat"
+        },
+        "error": {
+          "description": "Why it failed, or empty.",
+          "title": "Error",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "question": {
+          "description": "What it asks the person, while its status is waiting, or empty.",
+          "title": "Question",
+          "type": "string"
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Startedat"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "running",
+            "waiting",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "max_iterations_exceeded"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "steps": {
+          "description": "Its plan, which is empty until the planner has written it.",
+          "items": {
+            "$ref": "#/$defs/AppTeamStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "steps",
+        "question",
+        "error",
+        "startedAt",
+        "completedAt"
+      ],
+      "title": "AppTeamRun",
+      "type": "object"
+    },
+    "AppTeamStep": {
+      "additionalProperties": false,
+      "description": "One step of the team's plan.",
+      "properties": {
+        "key": {
+          "description": "The step's own name in the plan.",
+          "title": "Key",
+          "type": "string"
+        },
+        "member": {
+          "description": "Who does it, e.g. writer.",
+          "title": "Member",
+          "type": "string"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long it took, or null until it has finished.",
+          "title": "Seconds"
+        },
+        "status": {
+          "$ref": "#/$defs/PlanStepStatus"
+        },
+        "title": {
+          "description": "What it does, in a few words.",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "member",
+        "status",
+        "seconds"
+      ],
+      "title": "AppTeamStep",
+      "type": "object"
+    },
+    "PlanStepStatus": {
+      "description": "What became of a plan's step.",
+      "enum": [
+        "planned",
+        "running",
+        "succeeded",
+        "failed",
+        "cancelled"
+      ],
+      "title": "PlanStepStatus",
+      "type": "string"
     }
   },
   "$id": "https://smarter.sh/schemas/app-builder.schema.json",

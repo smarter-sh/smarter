@@ -10,12 +10,9 @@ from typing import Optional
 
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.secret.models import Secret
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import AppProject, AppSecret
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
+from .signals import app_secret_saved
 
 
 def saved_names(user_profile: UserProfile, names: Iterable[str]) -> set[str]:
@@ -51,7 +48,7 @@ def save_secret(project: AppProject, name: str, value: str) -> Optional[AppSecre
     # the expiry was the old value's.
     secret.expires_at = None
     secret.save()
-    logger.info("project %s: saved Secret id %s", project.pk, secret.pk)
+    app_secret_saved.send(sender=save_secret, project_id=project.pk, secret_id=secret.pk)
     return requested
 
 

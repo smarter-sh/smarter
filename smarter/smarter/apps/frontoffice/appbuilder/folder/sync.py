@@ -12,16 +12,19 @@ from typing import Literal, Optional
 from django.db import transaction
 from django.utils import timezone
 
-from smarter.apps.frontoffice.appbuilder.const import PERMISSIONS_PATH
+from smarter.apps.frontoffice.appbuilder.const import (
+    ARCHITECTURE_PATH,
+    PERMISSIONS_PATH,
+)
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.models.app_file import content_digest
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.apps.frontoffice.appbuilder.signals import (
+    app_folder_conflicted,
+    app_folder_synced,
+)
 
 from .channel import FolderConnection, save_connection
 from .contract import FileToDelete, FileToWrite, SyncRequest, SyncResponse
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
 NO_FILE = ""
 """The digest of a file that a side doesn't have."""
@@ -86,6 +89,9 @@ def difference_of(path: str, project: ProjectSide, folder_digest: str) -> Differ
     if path == PERMISSIONS_PATH and folder_digest != NO_FILE:
         # the person's own computer always decides what may happen on it.
         return "to_project"
+    if path == ARCHITECTURE_PATH and project.digest != NO_FILE:
+        # Smarter draws it from the manifests, so its own is always the right one.
+        return "to_folder"
     if folder_digest == project.synced_digest:
         return "to_folder"
     if project.digest == project.synced_digest:
@@ -152,7 +158,6 @@ def connect_folder(project: AppProject, folder_id: str, folder_name: str) -> boo
         AppProject.objects.filter(pk=project.pk).update(folder_id=folder_id, folder_name=folder_name)
     project.folder_id = folder_id
     project.folder_name = folder_name
-    logger.info("project %s: connected to folder %s", project.pk, folder_id)
     return is_new
 
 
@@ -219,8 +224,15 @@ def sync_folder(project: AppProject, connection: FolderConnection, request: Sync
     connection.is_synced = not write and not delete and not send
     connection.rules = request.rules
     connection.git = request.git
+    new_conflicts = set(plan.conflicts) - set(connection.conflicts)
     connection.conflicts = plan.conflicts
     save_connection(project.pk, connection)
+    # the cli compares the folder every few seconds, and mostly finds nothing to exchange.
+    sent = len(write) + len(delete)
+    if saved or sent:
+        app_folder_synced.send(sender=sync_folder, project_id=project.pk, received=len(saved), sent=sent)
+    if new_conflicts:
+        app_folder_conflicted.send(sender=sync_folder, project_id=project.pk, count=len(new_conflicts))
     return SyncResponse(write=write, delete=delete, send=send, conflicts=plan.conflicts)
 
 
