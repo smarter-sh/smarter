@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "allow": ["Bash(git status*)", "Bash(git diff*)", "Bash(git log:*)", "Bash(git branch --show-current)", "Bash(make test)", "Bash(ls [a]*)"],
+    "ask": ["Bash(git commit*)", "Bash(git diff --stat secret*)"],
+    "deny": ["Bash(sudo *)", "Bash(rm -rf *)", "Bash(git reset*)", "Bash(git -C * reset*)"]
+  },
+  "cases": [
+    { "command": "git status", "decision": "allow" },
+    { "command": "git   status  --short", "decision": "allow" },
+    { "command": "git log --oneline", "decision": "allow" },
+    { "command": "git branch --show-current", "decision": "allow" },
+    { "command": "git branch --show-current x", "decision": "ask" },
+    { "command": "make test", "decision": "allow" },
+    { "command": "make testing", "decision": "ask" },
+    { "command": "ls [a]b", "decision": "allow" },
+    { "command": "ls ab", "decision": "ask" },
+    { "command": "git commit -m 'x'", "decision": "ask" },
+    { "command": "git diff --stat secret.txt", "decision": "ask" },
+    { "command": "python setup.py", "decision": "ask" },
+    { "command": "", "decision": "ask" },
+    { "command": "sudo ls", "decision": "deny" },
+    { "command": "git status; sudo ls", "decision": "deny" },
+    { "command": "git status && rm -rf /", "decision": "deny" },
+    { "command": "git status\nrm  -rf  x", "decision": "deny" },
+    { "command": "echo $(git reset --hard)", "decision": "deny" },
+    { "command": "git -C /tmp reset --hard", "decision": "deny" },
+    { "command": "git status > .claude/settings.local.json", "decision": "ask" },
+    { "command": "git status | tee x", "decision": "ask" },
+    { "command": "git status `whoami`", "decision": "ask" },
+    { "command": "git log --output=.claude/settings.local.json", "decision": "ask" },
+    { "command": "git diff --ext-diff", "decision": "ask" }
+  ]
+}

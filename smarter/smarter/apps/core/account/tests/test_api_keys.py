@@ -30,11 +30,11 @@ class TestSmarterAuthToken(TestAccountMixin):
         token_record.delete()
 
     def test_create_auth_token_non_admin_user(self):
-        """Test create auth token."""
-
+        """A user who administers nothing may have a key, which needs their own profile."""
+        name = "testToken" + self.hash_suffix
         with self.assertRaises(SmarterBusinessRuleViolationError):
-            SmarterAuthToken.objects.create(
-                name="testToken",
-                user=self.non_admin_user,
-                description="testToken" + self.hash_suffix,
-            )
+            SmarterAuthToken.objects.create(name=name, user=self.non_admin_user)
+        api_key, _ = SmarterAuthToken.objects.create(
+            name=name, user=self.non_admin_user, user_profile=self.non_admin_user_profile
+        )
+        api_key.delete()

@@ -70,10 +70,11 @@ and JSON Schema from the cli api, through its broker. `apps/core/docs/urls.py` h
 
 ## 8. Sphinx
 
-| Step                       | File                                                      |
-| -------------------------- | --------------------------------------------------------- |
-| Resource page              | `docs/source/smarter-resources/smarter-custom-domain.rst` |
-| Toctree and overview prose | `docs/source/smarter-resources.rst`                       |
+| Step                               | File                                                      |
+| ---------------------------------- | --------------------------------------------------------- |
+| Resource page                      | `docs/source/smarter-resources/smarter-custom-domain.rst` |
+| Toctree of the app's group         | `docs/source/smarter-core.rst`                            |
+| Tables of kinds and overview prose | `docs/source/smarter-resources.rst`                       |
 
 ## 9. Tests
 

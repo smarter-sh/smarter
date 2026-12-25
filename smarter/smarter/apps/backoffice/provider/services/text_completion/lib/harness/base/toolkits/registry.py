@@ -11,7 +11,11 @@ from collections.abc import Iterable
 from typing import Optional
 
 from smarter.apps.backoffice.llmtool.plugin.toolkit import PluginToolkit
-from smarter.apps.backoffice.llmtool.toolkit import Toolkit, WithdrawsTools
+from smarter.apps.backoffice.llmtool.toolkit import (
+    NeedsToolRounds,
+    Toolkit,
+    WithdrawsTools,
+)
 from smarter.apps.backoffice.llmtool.toolkit_loaders import ToolkitLoader
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiContentChoice,
@@ -32,6 +36,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     role_of,
     with_content,
 )
+from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
@@ -171,6 +176,19 @@ class ToolkitRegistryMixin(GuardrailsMixin):
             llm_tools_withdrawn.send(
                 sender=self.withdraw_tools_after_results, prompt=self.prompt, function_names=withdrawn
             )
+
+    def most_tool_rounds(self) -> int:
+        """
+        Return the most requests of this prompt that offer the LLM its tools.
+
+        :returns: ``smarter_settings.max_tool_rounds``, or more if one of the prompt's toolkits is a
+            :class:`~smarter.apps.backoffice.llmtool.toolkit.NeedsToolRounds` that needs more.
+        """
+        most = smarter_settings.max_tool_rounds
+        for toolkit in self.offered_toolkits.values():
+            if isinstance(toolkit, NeedsToolRounds):
+                most = max(most, toolkit.tool_rounds)
+        return most
 
     def toolkit_named(self, name: str) -> Optional[Toolkit]:
         """

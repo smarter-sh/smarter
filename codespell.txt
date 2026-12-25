@@ -10,3 +10,4 @@ afterall
 manifiesto
 # a Redis command (SMOVE), a method of django-redis's DefaultClient.
 smove
+caf

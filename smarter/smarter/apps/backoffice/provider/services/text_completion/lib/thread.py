@@ -12,13 +12,15 @@ Python SDK, and are re-exported here:
   :class:`~smarter_types.messages.SmarterErrorMessageParam`, built by :func:`note_message`.
 - the ``name`` of a tool message, the tool that Smarter Chat displays:
   :class:`~smarter_types.messages.SmarterToolMessageParam`.
-- five bookkeeping fields, which only this module reads or writes, and which
+- seven bookkeeping fields, which only this module reads or writes, and which
   :func:`without_bookkeeping` removes:
 
   - ``smarter_is_new``, on every message, which says whether the message was added by the current prompt
     (:func:`is_new`, :func:`marked`);
   - ``smarter_message_id``, on each of the LLM's messages, which names it in a person's feedback
     (:func:`message_id_of`, :func:`identified`);
+  - ``smarter_sent_at``, on every message, when it was added to the thread, which Smarter Chat displays
+    (:func:`marked`, :func:`sent_at_of`);
   - ``smarter_usage``, on each of the LLM's messages that calls tools, the token counts of the model call that wrote
     it, with which a call that waited for the person is charged in the request that runs it (:func:`with_usage`,
     :func:`calling_message_usage`);
@@ -26,19 +28,24 @@ Python SDK, and are re-exported here:
     the prompt tokens that the provider counted, from which the harness learns how many characters a token of the
     conversation holds (:func:`with_context_size`, :func:`context_size_of`);
   - ``smarter_compaction``, on the note that announces a compaction of a long conversation, the record of what the
-    requests send in place of its older messages (:func:`with_compaction`, :func:`compaction_of`).
+    requests send in place of its older messages (:func:`with_compaction`, :func:`compaction_of`);
+  - ``smarter_attachments``, on a person's message, the files that they attached to it, which Smarter Chat displays
+    in place of the message's parts (:func:`with_attachments`, :func:`attachments_of`, :func:`displayed`).
 
 :func:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.messages.provider_messages`
 turns a thread into the messages that are sent to an LLM provider.
 """
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Optional, Union, cast
 
+from django.utils import timezone
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
+    ChatCompletionContentPartParam,
     ChatCompletionMessageToolCallParam,
     ChatCompletionMessageToolCallUnionParam,
     ChatCompletionToolMessageParam,
@@ -58,7 +65,7 @@ from smarter_types.messages import (
 
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import MessageContent, tool_message
+from smarter.lib.openai.messages import MessageContent, content_texts, tool_message
 
 
 def note_message(
@@ -312,22 +319,28 @@ def marked(message: SmarterThreadMessage, new: bool) -> SmarterThreadMessage:
     """
     Return a copy of a message, marked as added by the current prompt, or not.
 
+    A message that the current prompt adds also gets the time, which it keeps from then on.
+
     :param message: The message.
     :param new: Whether it was added by the current prompt.
     :returns: The copy.
     """
     fields = dict(cast(Mapping[str, object], message))
     fields[OpenAIMessageKeys.SMARTER_IS_NEW_KEY] = new
+    if new and not fields.get(OpenAIMessageKeys.SMARTER_SENT_AT_KEY):
+        fields[OpenAIMessageKeys.SMARTER_SENT_AT_KEY] = timezone.now().isoformat(timespec="seconds")
     copy = cast(SmarterThreadMessage, fields)
     return copy
 
 
-def with_content(message: SmarterThreadMessage, content: str) -> SmarterThreadMessage:
+def with_content(
+    message: SmarterThreadMessage, content: Union[str, list[ChatCompletionContentPartParam]]
+) -> SmarterThreadMessage:
     """
-    Return a copy of a message with another text as its content, e.g. redacted, or with instructions added.
+    Return a copy of a message with another content, e.g. redacted, with instructions added, or without its images.
 
     :param message: The message.
-    :param content: The new content.
+    :param content: The new content: a text, or a list of parts.
     :returns: The copy.
     """
     fields = dict(cast(Mapping[str, object], message))
@@ -438,9 +451,11 @@ def without_bookkeeping(message: SmarterThreadMessage) -> SmarterThreadMessage:
     fields = dict(cast(Mapping[str, object], message))
     fields.pop(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, None)
     fields.pop(OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY, None)
+    fields.pop(OpenAIMessageKeys.SMARTER_SENT_AT_KEY, None)
     fields.pop(OpenAIMessageKeys.SMARTER_USAGE_KEY, None)
     fields.pop(OpenAIMessageKeys.SMARTER_CONTEXT_KEY, None)
     fields.pop(OpenAIMessageKeys.SMARTER_COMPACTION_KEY, None)
+    fields.pop(OpenAIMessageKeys.SMARTER_ATTACHMENTS_KEY, None)
     copy = cast(SmarterThreadMessage, fields)
     return copy
 
@@ -536,17 +551,112 @@ def compaction_of(message: SmarterThreadMessage) -> Optional[Mapping[str, object
     return record
 
 
+def with_source(message: SmarterThreadMessage, source: str) -> SmarterThreadMessage:
+    """
+    Return a copy of a user message that the platform sent, or of a note, with what wrote it.
+
+    :param message: The message.
+    :param source: The source, e.g. ``team``. See :mod:`smarter.apps.backoffice.prompt.turns`.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_SOURCE_KEY] = source
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def with_sent_at(message: SmarterThreadMessage, sent_at: datetime) -> SmarterThreadMessage:
+    """
+    Return a copy of a message with the time when it was added to the conversation.
+
+    :param message: The message.
+    :param sent_at: The time.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_SENT_AT_KEY] = sent_at.isoformat(timespec="seconds")
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def sent_at_of(message: SmarterThreadMessage) -> Optional[datetime]:
+    """
+    Return when a message was added to the conversation.
+
+    :param message: The message.
+    :returns: The time, or None for a message that was saved before Smarter kept it.
+    """
+    fields = cast(Mapping[str, object], message)
+    sent_at = fields.get(OpenAIMessageKeys.SMARTER_SENT_AT_KEY)
+    if not isinstance(sent_at, str):
+        return None
+    try:
+        return datetime.fromisoformat(sent_at)
+    except ValueError:
+        return None
+
+
+def with_attachments(
+    message: SmarterThreadMessage, attachments: Sequence[Mapping[str, object]]
+) -> SmarterThreadMessage:
+    """
+    Return a copy of a person's message with the files that they attached to it.
+
+    :param message: The message.
+    :param attachments: The files, as JSON: each a
+        :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiAttachment` dumped with ``mode="json"``.
+    :returns: The copy.
+    """
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_ATTACHMENTS_KEY] = [dict(attachment) for attachment in attachments]
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def attachments_of(message: SmarterThreadMessage) -> list[Mapping[str, object]]:
+    """
+    Return the files that a person attached to a message, as :func:`with_attachments` kept them.
+
+    :param message: The message.
+    :returns: The files, or an empty list.
+    """
+    fields = cast(Mapping[str, object], message)
+    attachments = fields.get(OpenAIMessageKeys.SMARTER_ATTACHMENTS_KEY)
+    if not isinstance(attachments, list):
+        return []
+    files = [attachment for attachment in attachments if isinstance(attachment, Mapping)]
+    return files
+
+
+def displayed(message: SmarterThreadMessage) -> SmarterThreadMessage:
+    """
+    Return a message as Smarter Chat displays it: what the person wrote, without the text and images of their files.
+
+    :param message: The message.
+    :returns: A copy whose content is the message's first text, for a message with files, or any other message as it is.
+    """
+    content = content_of(message)
+    if not attachments_of(message) or isinstance(content, str):
+        return message
+    texts = content_texts(content)
+    written = texts[0] if texts else ""
+    copy = with_content(message, written)
+    return copy
+
+
 __all__ = [
     "ContextSize",
     "SmarterErrorMessageParam",
     "SmarterNoteMessageParam",
     "SmarterThreadMessage",
     "SmarterToolMessageParam",
+    "attachments_of",
     "calling_message_id",
     "calling_message_usage",
     "compaction_of",
     "content_of",
     "context_size_of",
+    "displayed",
     "identified",
     "is_new",
     "marked",
@@ -554,12 +664,16 @@ __all__ = [
     "note_message",
     "pending_tool_calls",
     "role_of",
+    "sent_at_of",
     "tool_call_id_of",
     "tool_calls_of",
     "tool_result_message",
     "tool_results_since_user",
     "tool_rounds_since_user",
     "with_arguments",
+    "with_attachments",
+    "with_sent_at",
+    "with_source",
     "with_compaction",
     "with_context_size",
     "with_tool_call",

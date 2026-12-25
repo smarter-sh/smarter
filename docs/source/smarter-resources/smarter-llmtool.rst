@@ -1,8 +1,83 @@
-Smarter LLMTool Plugin
-======================
+Smarter LLMTool
+===============
 
 Overview
 --------
+
+An LLM by itself can only write text. What it can do beyond that, such as look up an order, read a web page or draw a
+picture, it does by calling a tool: a function that the application offers it, with a description of what the function is
+for. The LLM decides when to call it, and the application runs it and returns the answer. See
+:doc:`llmtool/how-tools-work`.
+
+LLMTool is the Django app, ``smarter.apps.backoffice.llmtool``, that gives Smarter's LLMs their tools, and more kinds of
+resource meet here than anywhere else on the platform. A query of your database, a skill written in markdown, the tools of
+an MCP server and a question for another LLMClient have little in common, and each has a manifest of its own. The LLM sees
+them all in the same way, as functions that it can call. So Smarter can treat them all in the same way too: each call is
+checked against its budget, and can be made to wait until a person agrees to it.
+
+.. figure:: /_static/llmtool-kinds.svg
+   :alt: The LLM of an LLMClient calls a function, and LLMTool answers it. Below are the kinds of resource that give the
+         LLM a tool, in three groups. The LLMTool app's own are Plugin, SqlPlugin, ApiPlugin, SkillPlugin,
+         WebsearchPlugin, ImageSearchPlugin and FileLibraryPlugin, and the Extensions, which are installed rather than
+         declared. The kinds of other apps that become tools are MCPClient, Vectorsearch, LLMClient, and Interview with
+         its Catalog. The kinds that the tools use are SqlConnection, ApiConnection, Vectorstore and Secret.
+   :width: 100%
+   :class: img-bottom-margin
+
+The Kinds of Tool
+-----------------
+
+The app's own seven kinds are the **plugins**. Each is a manifest, and the kind says where the answer comes from:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Kind
+     - What the LLM gets
+   * - :doc:`Plugin <llmtool/plugin/static>`
+     - Facts that you write in the manifest itself
+   * - :doc:`SqlPlugin <llmtool/plugin/sql>`
+     - The result of a query of your database, through a :doc:`SqlConnection <connection/resources/sql>`
+   * - :doc:`ApiPlugin <llmtool/plugin/api>`
+     - The response of a web API, through an :doc:`ApiConnection <connection/resources/api>`
+   * - :doc:`SkillPlugin <llmtool/plugin/skill>`
+     - Instructions for a task, in Anthropic's Skills format, which it reads when it needs them
+   * - :doc:`WebsearchPlugin <llmtool/plugin/websearch>`
+     - Web pages, with their sources
+   * - :doc:`ImageSearchPlugin <llmtool/plugin/image-search>`
+     - Images from the web
+   * - :doc:`FileLibraryPlugin <llmtool/plugin/file-library>`
+     - Images, slides and documents from your own storage
+
+When no plugin fits, an :doc:`Extension </smarter-framework/smarter-extensions>` is a tool written in Python. You install it
+from the extension registry, so it has no manifest and isn't a SAM kind.
+
+Four kinds of tool come from resources that belong to other apps:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Kind
+     - What the LLM gets
+   * - :doc:`MCPClient <smarter-mcpclient>`
+     - The tools of an MCP server
+   * - :doc:`Vectorsearch <smarter-vectorsearch>`
+     - Passages from the documents of a :doc:`Vectorstore <smarter-vectorstore>`
+   * - :doc:`LLMClient <smarter-llmclient>`
+     - The answer of another LLMClient, asked as an :doc:`agent <llmtool/agents>`
+   * - :doc:`Interview <smarter-interview>`
+     - The cart of an order, with the items and prices of a :doc:`Catalog <smarter-catalog>`
+
+An LLMClient's manifest can also turn on tools that Smarter answers itself: :doc:`actions <llmtool/actions>`, which send an
+email or post to Slack, and :doc:`media <llmtool/media>`, which draws images and reads text aloud.
+
+Behind all of them is one interface, the :doc:`toolkit <llmtool/toolkit>`. A new kind of tool is a new toolkit, and the code
+that runs a prompt stays as it is.
+
+Plugins
+-------
 
 LLMTool Plugins ("plugins") provide a `declarative <https://en.wikipedia.org/wiki/Declarative_programming>`__
 `yaml <https://en.wikipedia.org/wiki/YAML>`__

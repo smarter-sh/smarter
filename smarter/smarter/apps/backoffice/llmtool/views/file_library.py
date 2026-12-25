@@ -41,9 +41,11 @@ from smarter.apps.backoffice.llmtool.plugin.file.file_library import (
     SmarterFileLibraryPluginError,
 )
 from smarter.apps.backoffice.prompt.models import FileEvent, Prompt
+from smarter.apps.backoffice.storage.exceptions import AppStorageRefusedError
 from smarter.apps.core.infrastructure.exceptions import (
     InfrastructureNotReadyError,
     RemoteStorageServiceError,
+    StorageServiceError,
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -54,6 +56,8 @@ UNAVAILABLE = "This file is not available right now."
 """The answer when the storage can't make a url, or the drive can't send the file."""
 
 OPEN_ERRORS = (
+    AppStorageRefusedError,
+    StorageServiceError,
     RemoteStorageServiceError,
     InfrastructureNotReadyError,
     SmarterFileLibraryPluginError,

@@ -276,6 +276,21 @@ class TestPurgePromptHistory(TestAccountMixin):
         self.assertGreaterEqual(deleted["Prompt"], 2)
         self.assertFalse(Prompt.objects.filter(pk__in=[prompt.pk, empty.pk]).exists())
 
+    def test_permanent_session(self):
+        """A permanent session, such as an App Builder project's, keeps every row at any age."""
+        prompt = self.session(KEEP_DAYS + 2)
+        Prompt.objects.filter(pk=prompt.pk).update(is_permanent=True)
+        message = self.message(prompt, KEEP_DAYS + 1)
+        tool_call = self.tool_call(prompt, KEEP_DAYS + 1)
+        plugin_usage = self.plugin_usage(prompt, KEEP_DAYS + 1)
+
+        purge_prompt_history(days=KEEP_DAYS)
+
+        self.assertTrue(Prompt.objects.filter(pk=prompt.pk).exists())
+        self.assertEqual(self.ids(PromptMessage.objects.filter(prompt=prompt)), {message.pk})
+        self.assertEqual(self.ids(PromptToolCall.objects.filter(prompt=prompt)), {tool_call.pk})
+        self.assertEqual(self.ids(PromptPluginUsage.objects.filter(prompt=prompt)), {plugin_usage.pk})
+
     def test_feedback(self):
         """A vote is deleted at the same age as its session's other rows, and a recent one keeps the session."""
         prompt = self.session(KEEP_DAYS + 2)

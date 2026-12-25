@@ -47,7 +47,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib import logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import content_text, reply, user_message
+from smarter.lib.openai.messages import content_text, content_texts, reply, user_message
 from smarter.lib.typing import SmarterDictType
 
 from . import (
@@ -174,15 +174,16 @@ class GuardrailsMixin(SmarterHarnessBase):
         """
         Set the prompt's input text to the last user message's, after the input guardrails changed it.
 
-        Nothing changes if the last user message's content is not text.
+        Of a message with attached files, the first text is what the person wrote.
 
         :param messages: The conversation's messages, as the guardrails returned them.
         """
         for message in reversed(messages):
             if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY:
                 content = content_of(message)
-                if isinstance(content, str):
-                    self._set_input_text(content)
+                texts = content_texts(content)
+                if texts:
+                    self._set_input_text(texts[0])
                 break
 
     def _replace_blocked_user_message(self, messages: list[SmarterThreadMessage]) -> None:

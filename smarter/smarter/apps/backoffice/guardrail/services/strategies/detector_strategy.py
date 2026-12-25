@@ -14,8 +14,8 @@ from .detectors import DETECTORS, VIEW_DETECTORS, detect
 class DetectorStrategy(BaseGuardrailStrategy):
     """Match a text segment with built-in, validated detectors.
 
-    See :mod:`.detectors`. ``nested_encoding`` reads the segment's decoded views instead of matching a pattern, so
-    it works whether or not the Guardrail normalizes.
+    See :mod:`~smarter.apps.backoffice.guardrail.services.strategies.detectors`. ``nested_encoding`` reads the segment's
+    decoded views instead of matching a pattern, so it works whether or not the Guardrail normalizes.
     """
 
     def evaluate(self, *, segment, guardrail, context: StrategyContext) -> StrategyMatch:

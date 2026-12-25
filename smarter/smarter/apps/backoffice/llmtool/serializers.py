@@ -445,6 +445,7 @@ class PluginFileLibrarySerializer(SmarterCamelCaseSerializer):
             "oauth_client_id",
             "oauth_client_secret_secret_name",
             "service_account_key_secret_name",
+            "access",
             "selection",
             "extensions",
             "content_types",
@@ -564,6 +565,7 @@ class PluginSqlSerializer(SmarterCamelCaseSerializer):
             "description",
             "parameters",
             "sql_query",
+            "access",
             "test_values",
             "limit",
         ]

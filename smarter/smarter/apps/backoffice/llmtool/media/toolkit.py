@@ -350,11 +350,12 @@ class MediaToolkit:
             return SPEECH_RESOURCE_NAME
         return None
 
-    def waits_for(self, function_name: str) -> ToolWait:
+    def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a call before it runs: nobody, unless the LLMClient's approval settings name it.
 
         :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`.
         """
         return ToolWait.NONE

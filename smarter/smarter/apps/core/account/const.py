@@ -13,6 +13,9 @@ Translated where it is shown.
 SLACK_INVITATION_EMAIL_DELAY = timedelta(days=2)
 """How long after its welcome email an account contact is sent the Slack invitation email."""
 
+DEFAULT_API_KEY_WEEKS = 8
+"""How long a student's API key works, unless ``create_user --api_key_weeks`` says otherwise: about as long as a course."""
+
 MAX_NEW_ACCOUNTS = 50
 """The most accounts that one request of the web console's Add New Account page may check or create."""
 

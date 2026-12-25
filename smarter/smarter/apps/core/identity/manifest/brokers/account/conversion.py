@@ -113,6 +113,7 @@ class AccountBrokerConversion(AccountBrokerIdentity):
                 parent=self.related_account_number(self.brokered_account.parent_id),  # type: ignore[attr-defined]
                 shareScope=self.related_account_number(self.brokered_account.share_scope_id),  # type: ignore[attr-defined]
                 useSharedResources=self.brokered_account.use_shared_resources,
+                hasStudents=self.brokered_account.has_students,
             )
             self._manifest = SAMAccount(
                 apiVersion=self.api_version,

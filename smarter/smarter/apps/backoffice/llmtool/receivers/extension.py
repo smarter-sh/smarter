@@ -19,6 +19,7 @@ from ..signals.extension import (
     extension_uninstalled,
     extension_upgraded,
 )
+from .utils import argument_lengths
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.RECEIVER_LOGGING, SmarterWaffleSwitches.EXTENSION_LOGGING]
@@ -110,14 +111,14 @@ def handle_extension_tool_called(sender, slug: str, version: str, tool_name: str
     :param slug: The extension's slug.
     :param version: The extension's version.
     :param tool_name: The tool's name.
-    :param arguments: The arguments that the LLM called the tool with.
+    :param arguments: The arguments that the LLM called the tool with, whose names and lengths are logged.
     """
     logger.info(
         "%s %s %s arguments: %s",
         slug,
         version,
         tool_name,
-        arguments,
+        argument_lengths(arguments),
     )
 
 

@@ -6,8 +6,8 @@ User Management
 A user has one of four roles, each of which can do more than the one before it:
 
 .. figure:: /_static/user-roles.svg
-   :alt: A grid of what each role can do. Everyone manages their own resources and uses those shared with them. An
-         account admin also manages everyone's resources, and creates API keys, in one account. Staff do so in every
+   :alt: A grid of what each role can do. Everyone manages their own resources and API keys, and uses what is
+         shared with them. An account admin also manages everyone's resources and API keys in one account. Staff do so in every
          account that they belong to, and also add and change users there, change and add accounts under their own, and
          open the Django admin site. Superusers do all of this everywhere, and only they create budgets, manage
          Providers and Vectorstores, and make someone a superuser.
@@ -81,6 +81,45 @@ text, and is never sent to an existing user.
 Without ``--password``, a new user gets a random password. The command doesn't print it, because its
 output usually ends up in deployment logs. Add
 ``--show_password`` to print it, or set another with ``manage.py changepassword <username>``.
+
+.. _students:
+
+Students
+--------
+
+A course needs one more step than any other account: each student works from their own computer, with the
+:doc:`smarter command-line interface </smarter-framework/smarter-cli>`, which signs in with an API key. Mark the course's
+account as one that has students, and Smarter issues and delivers the keys as you add the class. Turn on **Has students**
+in the Django admin, set ``hasStudents: true`` in the account's :doc:`manifest </smarter-resources/account/resources/account>`,
+or create the account with it:
+
+.. code-block:: bash
+
+   python manage.py create_account --company_name "Introduction to AI" --has_students
+
+Every user of the account is then a student, its administrators included. Whenever ``create_user`` runs for one of them,
+from a terminal or from :ref:`The Add New User page <add-users-page>`, it issues a new API key and emails it to them in
+their language. The email has the key, the steps to install the command on macOS, Windows and Linux, and a command, with
+the key already in it, that sets it up. A new student's welcome email tells them to expect it.
+
+.. code-block:: bash
+
+   python manage.py create_user \
+     --account_number "####-####-####" \
+     --username "student" \
+     --email "student@example.com" \
+     --first_name "New" \
+     --last_name "Student" \
+     --api_key_weeks 12
+
+A key works for eight weeks, or for as many as ``--api_key_weeks`` says. A student has one active key in the account at a
+time: issuing a new one, by any means, deletes the one before it. So a student who loses their key, or whose course
+runs longer than planned, needs only the same command again, with ``--keep_existing`` to leave everything else about them
+as it is. Their keys in other accounts are untouched.
+
+The keys travel by :doc:`SMTP email </smarter-framework/technologies/smtp>`, so configure it first. Smarter keeps only a
+digest of each key, and logs which key was emailed to which user, by their ids, never the key itself. A user added with
+``--test`` gets neither a key nor an email.
 
 .. _users-page:
 

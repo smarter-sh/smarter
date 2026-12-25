@@ -1086,21 +1086,25 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
     @classmethod
     def dependents(cls, instance: SqlConnection) -> SAMDependents:
-        """Return the SqlPlugins that use a SqlConnection.
+        """Return the SqlPlugins that use a SqlConnection, and the Database that it was made for.
 
         :param instance: The SqlConnection.
         :type instance: SqlConnection
-        :return: The SqlPlugins whose ``spec.connection`` is the SqlConnection.
+        :return: The SqlPlugins whose ``spec.connection`` is the SqlConnection, and the Database.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.llmtool.models import PluginDataSql, PluginMeta
+        from smarter.apps.backoffice.storage.models import Database
         from smarter.apps.core.platform.sam.kinds import SAMKinds
 
         plugins = PluginMeta.objects.filter(
             id__in=PluginDataSql.objects.filter(connection=instance).values("plugin_id")
         )
-        return [(SAMKinds.SQL_PLUGIN.value, plugins)]
+        return [
+            (SAMKinds.SQL_PLUGIN.value, plugins),
+            (SAMKinds.DATABASE.value, Database.objects.filter(connection=instance)),
+        ]
 
     @classmethod
     def references(cls, instance: SqlConnection) -> SAMDependents:

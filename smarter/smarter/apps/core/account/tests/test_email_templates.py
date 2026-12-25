@@ -11,6 +11,7 @@ from smarter.apps.core.account.models import (
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 TEMPLATES = (
+    "account/email/api-key.html",
     "account/email/data-export.html",
     "account/email/slack-invitation.html",
     "account/email/welcome.html",
@@ -30,6 +31,7 @@ class TestEmailTemplates(SmarterTestBase):
         super().setUpClass()
         context = welcome_email_context(first_name="jane")
         context.update(contact_email_context(first_name="jane", email="jane@example.com"))
+        context["api_key"] = {"token": "0" * 64, "configure_command": f"smarter configure {LINK}"}
         context["data_export"] = {"url": LINK, "manifest_count": 2, "failed_count": 0, "size": "1.0 KB", "hours": 24}
         context["password_reset"] = {"url": LINK}
         context["account_activation"] = {"url": LINK}
@@ -62,6 +64,6 @@ class TestEmailTemplates(SmarterTestBase):
 
     def test_links_reach_the_email(self):
         """The email's own link is in it."""
-        for template in TEMPLATES[:1] + TEMPLATES[3:]:
+        for template in TEMPLATES[:2] + TEMPLATES[4:]:
             with self.subTest(template=template):
                 self.assertIn(LINK, self.rendered[template])

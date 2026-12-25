@@ -1,0 +1,269 @@
+{% load i18n smarter_email %}{% get_current_language as LANGUAGE_CODE %}{% comment %}
+  The email that brings a student their API key, and shows them how to install the smarter command-line tool
+  and save the key in it. See smarter.apps.core.drf.student_keys. Mail clients strip <style> blocks, scripts and
+  external stylesheets, so the layout is tables with inline styles, and the images are PNGs, which
+  scripts/api_key_email_images.py draws. Every value in the images is made up. It is about the student's own
+  account, so it has no unsubscribe link. Each command is one line, so that it can be pasted in any shell.
+  Context: branding, environment_platform_domain, first_name, api_key (token, account_number, account_name,
+  expires_at, configure_command, environment_flag).
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light only" />
+  <title>{% translate "Your Smarter API key" %}</title>
+</head>
+
+<body style="margin:0; padding:0; background-color:#D5D9E2; font-family:Arial,Helvetica,sans-serif; color:#3F4254">
+  <table role="presentation" align="center" border="0" cellpadding="0" cellspacing="0" width="100%"
+    style="border-collapse:collapse; background-color:#D5D9E2">
+    <tr>
+      <td align="center" style="padding:40px 10px">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600"
+          style="border-collapse:separate; width:100%; max-width:600px; background-color:#FFFFFF; border-radius:24px; overflow:hidden">
+
+          <!-- logo -->
+          <tr>
+            <td align="center" style="padding:36px 40px 28px 40px">
+              <a href="{{ environment_platform_domain }}" rel="noopener" target="_blank">
+                <img alt="{{ branding.smarter_product_name }}" height="60"
+                  src="{% smarter_logo_url %}" style="height:60px; border:0" />
+              </a>
+            </td>
+          </tr>
+
+          <!-- hero -->
+          <tr>
+            <td align="center" style="background-color:#1E1E2D; padding:40px 40px 36px 40px; text-align:center">
+              <p style="margin:0 0 14px 0; color:#FFFFFF; font-size:30px; font-weight:700; line-height:1.25">
+                {% translate "Your API key is here" %}</p>
+              <p style="margin:0; color:#B5B5C3; font-size:15px; line-height:1.6">
+                {% blocktranslate with course=api_key.account_name trimmed %}For {{ course }}. Setting it up takes about five minutes.{% endblocktranslate %}</p>
+            </td>
+          </tr>
+
+          <!-- illustration -->
+          <tr>
+            <td align="center" style="padding:32px 40px 8px 40px">
+              <img alt="{% translate "Three steps: install the smarter command, save your key in it, and check that it works." %}" width="520"
+                src="{% absolute_static 'assets/media/email/api-key-steps.png' %}"
+                style="width:100%; max-width:520px; height:auto; border:0" />
+            </td>
+          </tr>
+
+          <!-- greeting -->
+          <tr>
+            <td style="padding:24px 50px 8px 50px; font-size:15px; line-height:1.6; color:#3F4254">
+              <p style="margin:0 0 16px 0; color:#181C32; font-size:18px; font-weight:600">{% if first_name %}{% blocktranslate trimmed %}Hi {{ first_name }},{% endblocktranslate %}{% else %}{% translate "Hi," %}{% endif %}</p>
+              <p style="margin:0">
+                {% blocktranslate with product_name=branding.smarter_product_name trimmed %}
+                  This is your own API key for {{ product_name }}. It lets the <strong>smarter</strong> command, a small
+                  program that you install on your computer, work with {{ product_name }} as you. The three steps below
+                  install the command, save your key in it, and check that everything works.
+                {% endblocktranslate %}</p>
+            </td>
+          </tr>
+
+          <!-- the key -->
+          <tr>
+            <td style="padding:16px 40px 8px 40px">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"
+                style="border-collapse:separate; background-color:#F5F8FA; border-radius:16px">
+                <tr>
+                  <td style="padding:22px 24px; font-size:14px; line-height:1.6; color:#3F4254">
+                    <p style="margin:0 0 10px 0; color:#181C32; font-size:16px; font-weight:600">{% translate "Your API key" %}</p>
+                    <p style="margin:0 0 12px 0; padding:12px 16px; background-color:#FFFFFF; border:1px dashed #F1416C; border-radius:8px; color:#181C32; font-size:14px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">{{ api_key.token }}</p>
+                    <p style="margin:0 0 4px 0">{% blocktranslate with account_number=api_key.account_number trimmed %}Account number: <strong>{{ account_number }}</strong>{% endblocktranslate %}</p>
+                    <p style="margin:0 0 12px 0">{% blocktranslate with date=api_key.expires_at|date:"DATE_FORMAT" trimmed %}Works until: <strong>{{ date }}</strong>{% endblocktranslate %}</p>
+                    <p style="margin:0">
+                      {% blocktranslate trimmed %}
+                        <strong>Treat it like a password.</strong> Anyone who has it can use Smarter as you, so don't share
+                        it, post it, or save it in a file that others can read, such as a GitHub repository.
+                      {% endblocktranslate %}</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- step 1 -->
+          <tr>
+            <td style="padding:28px 50px 0 50px">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" width="32" height="32"
+                    style="width:32px; height:32px; background-color:#F1416C; border-radius:16px; color:#FFFFFF; font-size:16px; font-weight:700">1</td>
+                  <td style="padding-left:12px; color:#181C32; font-size:18px; font-weight:600">{% translate "Install the smarter command" %}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 50px 12px 50px; font-size:14px; line-height:1.6; color:#3F4254">
+              <p style="margin:0">{% translate "Find your computer's system below, paste its commands one at a time, and press Enter after each." %}</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 40px 8px 40px">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"
+                style="border-collapse:separate; background-color:#F5F8FA; border-radius:16px">
+                <tr>
+                  <td style="padding:20px 24px; border-bottom:1px dashed #E4E6EF; font-size:13px; line-height:1.6; color:#5E6278">
+                    <p style="margin:0 0 6px 0; color:#181C32; font-size:14px; font-weight:600">macOS</p>
+                    <p style="margin:0 0 10px 0">
+                      {% blocktranslate trimmed %}
+                        Open <strong>Terminal</strong>: press Command and Space, type Terminal, and press Enter. These
+                        commands use <a href="https://brew.sh/" rel="noopener" target="_blank">Homebrew</a>, so install it
+                        first if you don't have it.
+                      {% endblocktranslate %}</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">brew tap smarter-sh/tap https://github.com/smarter-sh/homebrew-tap</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">brew trust smarter-sh/tap</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">brew install smarter</p>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:20px 24px; border-bottom:1px dashed #E4E6EF; font-size:13px; line-height:1.6; color:#5E6278">
+                    <p style="margin:0 0 6px 0; color:#181C32; font-size:14px; font-weight:600">Windows</p>
+                    <p style="margin:0 0 10px 0">
+                      {% blocktranslate trimmed %}
+                        Open <strong>PowerShell</strong> as an administrator: press the Windows key, type PowerShell, and
+                        choose Run as administrator. This command uses
+                        <a href="https://chocolatey.org/install" rel="noopener" target="_blank">Chocolatey</a>, so install
+                        it first if you don't have it.
+                      {% endblocktranslate %}</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">choco install smarter</p>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:20px 24px; font-size:13px; line-height:1.6; color:#5E6278">
+                    <p style="margin:0 0 6px 0; color:#181C32; font-size:14px; font-weight:600">Linux (Ubuntu)</p>
+                    <p style="margin:0 0 10px 0">
+                      {% blocktranslate trimmed %}
+                        Open <strong>Terminal</strong>: press Ctrl, Alt and T together.
+                      {% endblocktranslate %}</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">sudo add-apt-repository ppa:lpm0073/smarter-cli</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">sudo apt-get update</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">sudo apt-get install smarter-cli</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 50px 8px 50px; font-size:14px; line-height:1.6; color:#3F4254">
+              <p style="margin:0 0 10px 0">{% translate "Then ask the command for help. If it answers with a list of commands, it is installed:" %}</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">smarter --help</p>
+              <p style="margin:0; font-size:13px; color:#7E8299">
+                {% blocktranslate trimmed %}
+                  For other ways to install it, see <a href="https://smarter.sh/cli/" rel="noopener" target="_blank">smarter.sh/cli</a>.
+                {% endblocktranslate %}</p>
+            </td>
+          </tr>
+
+          <!-- step 2 -->
+          <tr>
+            <td style="padding:28px 50px 0 50px">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" width="32" height="32"
+                    style="width:32px; height:32px; background-color:#F1416C; border-radius:16px; color:#FFFFFF; font-size:16px; font-weight:700">2</td>
+                  <td style="padding-left:12px; color:#181C32; font-size:18px; font-weight:600">{% translate "Save your key" %}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 50px 10px 50px; font-size:14px; line-height:1.6; color:#3F4254">
+              <p style="margin:0 0 10px 0">{% translate "Copy this whole command, which already has your key in it, paste it in the same window, and press Enter:" %}</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">{{ api_key.configure_command }}</p>
+              <p style="margin:12px 0 0 0">{% translate "The command repeats each value that it saves, and hides the key. It looks like this, with your own values:" %}</p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:4px 50px 8px 50px">
+              <img alt="{% translate "A terminal window after smarter configure, which confirms each value and shows the API key as asterisks." %}" width="500" src="{% absolute_static 'assets/media/email/api-key-configure.png' %}"
+                style="width:100%; max-width:500px; height:auto; border:0; border-radius:8px" />
+            </td>
+          </tr>
+
+          <!-- step 3 -->
+          <tr>
+            <td style="padding:28px 50px 0 50px">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" width="32" height="32"
+                    style="width:32px; height:32px; background-color:#F1416C; border-radius:16px; color:#FFFFFF; font-size:16px; font-weight:700">3</td>
+                  <td style="padding-left:12px; color:#181C32; font-size:18px; font-weight:600">{% translate "Check that it works" %}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 50px 10px 50px; font-size:14px; line-height:1.6; color:#3F4254">
+              <p style="margin:0 0 10px 0">{% translate "Ask Smarter who you are:" %}</p>
+                    <p style="margin:0 0 6px 0; padding:12px 16px; background-color:#1E1E2D; border-radius:8px; color:#E4E6EF; font-size:13px; line-height:1.6; font-family:Menlo,Consolas,'Courier New',monospace; word-break:break-all">smarter whoami{{ api_key.environment_flag }}</p>
+              <p style="margin:12px 0 0 0">{% translate "It answers with your own name and account. When you see them, you're ready:" %}</p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:4px 50px 8px 50px">
+              <img alt="{% translate "A terminal window after smarter whoami, which shows the user's name, email address and account." %}" width="500" src="{% absolute_static 'assets/media/email/api-key-whoami.png' %}"
+                style="width:100%; max-width:500px; height:auto; border:0; border-radius:8px" />
+            </td>
+          </tr>
+
+          <!-- if something goes wrong -->
+          <tr>
+            <td style="padding:20px 40px 8px 40px">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"
+                style="border-collapse:separate; background-color:#F5F8FA; border-radius:16px">
+                <tr>
+                  <td style="padding:22px 24px; font-size:14px; line-height:1.6; color:#3F4254">
+                    <p style="margin:0 0 8px 0; color:#181C32; font-size:16px; font-weight:600">{% translate "If something goes wrong" %}</p>
+                    <p style="margin:0 0 8px 0">{% translate "<strong>The command isn't found.</strong> Close the window, open a new one, and try again." %}</p>
+                    <p style="margin:0 0 8px 0">
+                      {% blocktranslate trimmed %}
+                        <strong>The key is refused.</strong> Copy the command in step 2 again, from its first word to its
+                        last character. If you have had more than one of these emails, use the newest: each new key replaces
+                        the one before it.
+                      {% endblocktranslate %}</p>
+                    <p style="margin:0">
+                      {% blocktranslate with support_email=branding.support_email trimmed %}
+                        <strong>You lost the key, or someone else saw it.</strong> Ask your instructor for a new one, or write to
+                        <a href="mailto:{{ support_email }}" style="font-weight:600">{{ support_email }}</a>. The old one stops
+                        working as soon as the new one is sent.
+                      {% endblocktranslate %}</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- next -->
+          <tr>
+            <td style="padding:20px 50px 8px 50px; font-size:14px; line-height:1.6; color:#3F4254">
+              <p style="margin:0">
+                {% blocktranslate trimmed %}
+                  To learn what else the command does, read
+                  <a href="https://docs.smarter.sh/smarter-framework/smarter-cli.html" rel="noopener" target="_blank">its documentation</a>.
+                {% endblocktranslate %}</p>
+            </td>
+          </tr>
+
+          <!-- footer -->
+          <tr>
+            <td align="center"
+              style="font-size:12px; padding:20px 30px 30px 30px; text-align:center; font-weight:500; color:#A1A5B7; font-family:Arial,Helvetica,sans-serif">
+              <p style="margin:0">{% blocktranslate with product_name=branding.smarter_product_name trimmed %}{{ product_name }} is free, open source software, licensed under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noopener" target="_blank">GNU AGPL v3</a>.{% endblocktranslate %}</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+
+</html>

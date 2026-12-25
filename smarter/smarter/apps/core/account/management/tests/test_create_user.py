@@ -3,12 +3,17 @@
 The new user's password email is never sent: the infrastructure email service is patched.
 """
 
+import re
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.management.base import CommandError
+from django.utils import timezone
+from knox import crypto
 
 from smarter.apps.core.account.models import Account, AccountContact, UserProfile
+from smarter.apps.core.drf.models import SmarterAuthToken
 
 from .base import CommandTestBase
 
@@ -165,7 +170,7 @@ class TestCreateUser(CommandTestBase):
         """Test that the language is the user's preference, and the new account contact is welcomed in it."""
         with patch.object(AccountContact, "send_welcome_email") as send:
             self.create(language="es")
-        send.assert_called_once_with(language="es", password_emailed=False)
+        send.assert_called_once_with(language="es", password_emailed=False, api_key_emailed=False)
         self.assertTrue(AccountContact.objects.get(account=self.account, email=self.email).welcomed)
         self.assertEqual(UserProfile.objects.get(user__username=self.username).language, "es")
 
@@ -222,3 +227,108 @@ class TestCreateUser(CommandTestBase):
         kwargs = self.infrastructure.email.send_email.call_args.kwargs
         self.assertEqual(kwargs["subject"], "Your Smarter user account has been created")
         self.assertIn("Password: secret\n", kwargs["body"])
+
+
+class TestCreateStudent(CommandTestBase):
+    """A user of a course's account is issued an API key, by email, each time that the command runs."""
+
+    def setUp(self):
+        super().setUp()
+        self.course = Account.objects.create(company_name=self.unique("test_course"), has_students=True)
+        self.addCleanup(self.course.delete)
+        self.username = self.unique("test_student")
+        self.email = f"{self.username}@example.com"
+        self.addCleanup(User.objects.filter(username=self.username).delete)
+        patcher = patch("smarter.apps.core.drf.student_keys.infrastructure")
+        self.key_emails = patcher.start().email.send_email
+        self.addCleanup(patcher.stop)
+        # the welcome email, and the password's.
+        patcher = patch("smarter.apps.core.account.models.account_contact.infrastructure")
+        self.contact_emails = patcher.start().email.send_email
+        self.addCleanup(patcher.stop)
+
+    def create(self, account=None, **overrides):
+        options = {
+            "account_number": (account or self.course).account_number,
+            "username": self.username,
+            "email": self.email,
+            "first_name": "Test",
+            "last_name": "Student",
+            "send_password_email": False,
+        }
+        options.update(overrides)
+        return self.run_command("create_user", **options)
+
+    def keys(self):
+        return SmarterAuthToken.objects.filter(user__username=self.username)
+
+    def emailed_key(self) -> str:
+        """The key in the newest email, which is in it alone and in the command that saves it."""
+        kwargs = self.key_emails.call_args.kwargs
+        found = set(re.findall(r"\b[0-9a-f]{64}\b", kwargs["body"]))
+        self.assertEqual(len(found), 1)
+        return found.pop()
+
+    def test_new_student(self):
+        """Test the key, its email and the welcome email of a new student, and that the key is logged nowhere."""
+        with self.assertLogs("smarter", level="DEBUG") as logs:
+            output = self.create()
+        api_key = self.keys().get()
+        self.assertEqual(api_key.user_profile.account, self.course)
+        weeks = (api_key.expiry - timezone.now()) / timedelta(weeks=1)
+        self.assertAlmostEqual(weeks, 8, delta=0.01)
+
+        self.key_emails.assert_called_once()
+        kwargs = self.key_emails.call_args.kwargs
+        self.assertEqual((kwargs["to"], kwargs["html"], kwargs["bcc_admin"]), (self.email, True, False))
+        token = self.emailed_key()
+        self.assertEqual(api_key.digest, crypto.hash_token(token))
+        self.assertIn(f"--account_number {self.course.account_number} --api_key {token}", kwargs["body"])
+
+        logged = "\n".join(logs.output)
+        self.assertIn(f"emailed API key {api_key.key_id} to user {api_key.user.pk}", logged)
+        self.assertNotIn(token, logged + output)
+        self.assertIn(str(api_key.key_id), output)
+        self.assertIn("a separate email with your own API key", self.contact_emails.call_args.kwargs["body"])
+
+    def test_existing_student_gets_a_new_key(self):
+        """Test that each run, with and without --keep_existing, replaces the key and emails the new one."""
+        self.create()
+        digests = {self.keys().get().digest}
+        for options in ({"api_key_weeks": 2}, {"keep_existing": True}):
+            with self.subTest(options=options):
+                self.create(**options)
+                digests.add(self.keys().get().digest)
+        self.assertEqual(len(digests), 3)
+        self.assertEqual(self.key_emails.call_count, 3)
+
+    def test_weeks(self):
+        self.create(api_key_weeks=2)
+        weeks = (self.keys().get().expiry - timezone.now()) / timedelta(weeks=1)
+        self.assertAlmostEqual(weeks, 2, delta=0.01)
+        with self.assertRaisesRegex(CommandError, "must be 1 or more"):
+            self.create(api_key_weeks=0)
+
+    def test_a_member_of_another_account_joins_the_course(self):
+        """Test that --keep_existing issues a key to a user who joins the course, as the Add New User page does."""
+        self.create(account=self.account)
+        self.assertFalse(self.keys().exists())
+        self.key_emails.assert_not_called()
+        self.assertNotIn("your own API key", self.contact_emails.call_args.kwargs["body"])
+        self.create(keep_existing=True)
+        self.assertEqual(self.keys().get().user_profile.account, self.course)
+        self.key_emails.assert_called_once()
+
+    def test_a_tests_user_gets_no_key(self):
+        self.create(test=True)
+        self.assertFalse(self.keys().exists())
+        self.key_emails.assert_not_called()
+
+    def test_a_failed_email_keeps_the_student(self):
+        """Test that an SMTP failure is logged without its text, which may quote the email, and undoes nothing."""
+        self.key_emails.side_effect = RuntimeError("quoted email")
+        with self.assertLogs("smarter", level="ERROR") as logs:
+            self.create()
+        self.assertTrue(self.keys().exists())
+        self.assertIn("could not email API key", logs.output[0])
+        self.assertNotIn("quoted email", "".join(logs.output))

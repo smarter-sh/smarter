@@ -22,3 +22,11 @@ Executing a Run
     :members:
     :undoc-members:
     :show-inheritance:
+
+Reporting a Run
+---------------
+
+.. automodule:: smarter.apps.backoffice.orchestrator.tasks.report
+    :members:
+    :undoc-members:
+    :show-inheritance:

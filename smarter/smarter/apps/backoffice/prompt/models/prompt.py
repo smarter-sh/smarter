@@ -51,6 +51,10 @@ class Prompt(MetaDataWithOwnershipModel):
         "visitor.Visitor", on_delete=models.SET_NULL, null=True, blank=True, related_name="prompts"
     )
 
+    #: Whether the history purge leaves the session alone, for an app that keeps its conversations itself, and deletes
+    #: them with whatever they belong to. See :func:`smarter.apps.backoffice.prompt.tasks.history.purge_prompt_history`.
+    is_permanent = models.BooleanField(default=False)
+
     @property
     def is_billable_resource(self) -> bool:
         """

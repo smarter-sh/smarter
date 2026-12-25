@@ -281,8 +281,8 @@ class TestApiKeyManagerApi(TestAccountMixin):
         self.assertEqual(self.client.post(url).status_code, HTTPStatus.NOT_FOUND)
         self.assertEqual(self.client.delete(url).status_code, HTTPStatus.NOT_FOUND)
 
-    def test_only_administrators_issue_keys(self):
-        """A user who doesn't administer their account may not issue a key, and can't manage others' keys."""
+    def test_any_user_issues_their_own_keys(self):
+        """A user who doesn't administer their account issues and manages their own keys, and no one else's."""
         user, account, user_profile = mortal_user_factory()
         self.addCleanup(factory_account_teardown, user=user, account=account, user_profile=user_profile)
         client = Client()
@@ -290,8 +290,8 @@ class TestApiKeyManagerApi(TestAccountMixin):
         self.addCleanup(client.logout)
         body = json.dumps({"name": "mgr_mortal"})
         response = client.post(web_url(WebNames.keys), data=body, content_type="application/json")
-        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        self.assertEqual(response.status_code, HTTPStatus.CREATED)
         listed = ApiKeyList.model_validate(client.get(web_url(WebNames.keys)).json())
-        self.assertFalse(listed.can_create)
-        for item in listed.objects:
-            self.assertFalse(item.can_manage)
+        self.assertTrue(listed.can_create)
+        managed = [item.name for item in listed.objects if item.can_manage]
+        self.assertEqual(managed, ["mgr_mortal"])

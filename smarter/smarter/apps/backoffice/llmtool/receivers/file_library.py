@@ -15,7 +15,7 @@ from smarter.apps.backoffice.llmtool.signals.file_library import (
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-from .utils import response_characters
+from .utils import argument_lengths, response_characters
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.RECEIVER_LOGGING])
 
@@ -29,12 +29,12 @@ def handle_file_library_plugin_request_started(sender, plugin: PluginBase, funct
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
-    :param function_args: The arguments that the LLM called the tool with.
+    :param function_args: The arguments that the LLM called the tool with, whose names and lengths are logged.
     """
     logger.info(
         "%s function_args: %s",
         plugin.name,
-        function_args,
+        argument_lengths(function_args),
     )
 
 

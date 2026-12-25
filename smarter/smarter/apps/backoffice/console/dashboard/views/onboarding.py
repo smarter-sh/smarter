@@ -3,8 +3,8 @@
 API view for the web console's onboarding hints, which the React package ``@smarter/onboarding`` shows.
 
 An onboarding hint points a new user to where to go next: a spotlight on the sidebar's LLM Clients
-link, then on the Get Weather LLMClient, then a guided tour of the Prompt Engineer's Workbench. Each
-shows by itself until the user has done something with it, which ``onboarding/seen/`` records, as an
+link, then on the Get Weather LLMClient, then a guided tour of the Prompt Engineer's Workbench. App Builder has
+a tour of its own. Each shows by itself until the user has done something with it, which ``onboarding/seen/`` records, as an
 :class:`~smarter.apps.backoffice.console.models.OnboardingHint`. Each page learns which hints the user has
 seen from the console's session (``GET /api/web/session/``), which lists them, so that a hint needs no
 request before it shows.

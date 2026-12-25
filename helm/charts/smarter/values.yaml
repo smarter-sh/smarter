@@ -225,6 +225,9 @@ env:
   # tasks use too.
   SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE: "infrastructure_celery_task_queue"
 
+  # appbuilder: Smarter App Builder, the assistant with which people build an app in a conversation.
+  SMARTER_APP_APPBUILDER_ENABLE: true
+
   # catalog: what a business sells, for order Interviews.
   SMARTER_APP_CATALOG_ENABLE: true
 
@@ -271,6 +274,9 @@ env:
 
   SMARTER_APP_PROXY_ENABLE: true
   SMARTER_APP_SECRET_ENABLE: true
+
+  # storage: the databases and file stores of users' apps.
+  SMARTER_APP_STORAGE_ENABLE: true
   SMARTER_APP_VECTORSEARCH_ENABLE: true
 
   # vectorstore: the managed vector databases, which manage.py initialize_vectorstore_providers

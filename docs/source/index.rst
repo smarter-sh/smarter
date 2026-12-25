@@ -50,8 +50,14 @@ help you find what you need:
 - :doc:`Resources <smarter-resources>` has one page for each kind of resource that a manifest can
   declare, such as an LLMClient, a Plugin or a Guardrail: what it is for, a complete example
   manifest, and its technical reference.
-- The :doc:`Developer Framework <smarter-framework>` is for programmers: the APIs, SDKs and
-  integrations, extending Smarter with your own tools, and developing Smarter itself.
+- Smarter's own apps are in three groups, and so are their pages. The :doc:`Front Office <smarter-frontoffice>` is what
+  people use, starting with the LLMClient. The :doc:`Back Office <smarter-backoffice>` is the machinery behind it: models,
+  tools, data and guardrails. The :doc:`Core <smarter-core>` is the foundation of both: users, accounts, permissions,
+  budgets and the journal.
+- The :doc:`Development Framework <smarter-framework>` is for programmers who build on Smarter: the API and CLI,
+  OpenAPI, the SDKs, Smarter Chat, the integrations for WordPress, Drupal and other sites, and extensibility.
+- :doc:`Developing Smarter <smarter-development>` is for contributors to Smarter itself: its architecture, the developer
+  guides and the reference of its Python code.
 - The :doc:`Instructor Guide <smarter-instructor>` and the
   :doc:`Free Course Catalog <smarter-instructors/example-courses/index>` are for trainers,
   teachers and the people who run a training program.
@@ -111,8 +117,12 @@ Learn how Smarter itself is developed, and how you can contribute:
    :caption: Smarter Docs
 
    smarter-platform
-   smarter-resources
    smarter-framework
+   smarter-resources
+   smarter-frontoffice
+   smarter-backoffice
+   smarter-core
+   smarter-development
    adr
    contributors
 

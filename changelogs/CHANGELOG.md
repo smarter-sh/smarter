@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.13.0](https://github.com/smarter-sh/smarter/compare/v1.12.0...v1.13.0) (2026-12-25)
+
+### ⚠ BREAKING CHANGES
+
+* existing resources become private on upgrade, except Proxies and the Smarter account's resources. Owners must add sharing: shared under spec, and apply the manifest again, for each resource that colleagues use, including Secrets, Connections and Plugins that colleagues' resources depend on. Add the same line to the manifest of any shared Proxy before applying it again, or it becomes private and colleagues' API keys stop working with it.
+
+* Alpha - App Builder, Databases and FileStores, chat attachments, docs by app group ([#1338](https://github.com/smarter-sh/smarter/issues/1338)) ([71dc52d](https://github.com/smarter-sh/smarter/commit/71dc52d5b8ba7aeb392f8933610870d2e1cfd2c9)), closes [#1322](https://github.com/smarter-sh/smarter/issues/1322) [#1325](https://github.com/smarter-sh/smarter/issues/1325) [#1325](https://github.com/smarter-sh/smarter/issues/1325) [#1329](https://github.com/smarter-sh/smarter/issues/1329) [#1328](https://github.com/smarter-sh/smarter/issues/1328) [#1327](https://github.com/smarter-sh/smarter/issues/1327) [#1330](https://github.com/smarter-sh/smarter/issues/1330) [#1330](https://github.com/smarter-sh/smarter/issues/1330) [#1330](https://github.com/smarter-sh/smarter/issues/1330) [#1330](https://github.com/smarter-sh/smarter/issues/1330) [#1330](https://github.com/smarter-sh/smarter/issues/1330) [#1118](https://github.com/smarter-sh/smarter/issues/1118) [#1330](https://github.com/smarter-sh/smarter/issues/1330) [#1330](https://github.com/smarter-sh/smarter/issues/1330) [#1323](https://github.com/smarter-sh/smarter/issues/1323) [#1323](https://github.com/smarter-sh/smarter/issues/1323) [#1333](https://github.com/smarter-sh/smarter/issues/1333) [#1331](https://github.com/smarter-sh/smarter/issues/1331) [#1337](https://github.com/smarter-sh/smarter/issues/1337) [#1336](https://github.com/smarter-sh/smarter/issues/1336)
+
 ## [1.12.0](https://github.com/smarter-sh/smarter/compare/v1.11.4...v1.12.0) (2026-12-24)
 
 ### ⚠ BREAKING CHANGES

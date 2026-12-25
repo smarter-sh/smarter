@@ -61,6 +61,9 @@ own, or, for an administrator of the account, the account's. Another account's S
 included, is used only through a shared resource that holds it, such as IT's Connection, and never sent to a url of
 the department's choosing. Only a superuser may apply an Account manifest.
 
+With ``hasStudents: true``, the account is a course's, and each user added to it is emailed an API key of their own. It
+is ``false`` when omitted. See :ref:`Students <students>`.
+
 Each account can have its own administrators. A member whose profile in an account is marked
 ``is_account_admin`` manages every resource in that account, and nothing in the other accounts that they belong
 to: the head of a department administers the department, without becoming an administrator of the company. Unlike

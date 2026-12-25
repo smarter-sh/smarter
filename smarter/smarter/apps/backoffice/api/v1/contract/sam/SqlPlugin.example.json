@@ -35,6 +35,7 @@
     },
     "sharing": null,
     "sqlData": {
+      "access": "read",
       "limit": 10,
       "parameters": [
         {

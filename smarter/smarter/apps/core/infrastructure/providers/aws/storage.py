@@ -15,6 +15,8 @@ of an hour. So a url is signed with credentials fetched for it (:meth:`S3Storage
 which have their whole lifetime left (issue #1102).
 """
 
+from collections.abc import Iterator
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 import boto3
@@ -23,7 +25,7 @@ from botocore.credentials import RefreshableCredentials
 
 from smarter.common.conf import smarter_settings
 
-from ...services.storage import StorageService
+from ...services.storage import StorageObject, StorageService
 
 if TYPE_CHECKING:
     from .provider import AWSProvider
@@ -135,6 +137,22 @@ class S3StorageService(StorageService):
 
     def _delete_object(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=key)
+
+    def _put_file(self, key: str, path: Path, content_type: str) -> None:
+        # upload_file() sends a large file in parts.
+        options = {"ContentType": content_type, "ServerSideEncryption": "AES256"}
+        self.client.upload_file(str(path), self.bucket, key, ExtraArgs=options)
+
+    def _list_objects(self, prefix: str) -> Iterator[StorageObject]:
+        # S3 lists a thousand objects at a time.
+        pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix)
+        for page in pages:
+            for item in page.get("Contents", []):
+                yield StorageObject(key=item["Key"], size=item["Size"], last_modified=item["LastModified"])
+
+    def _copy_object(self, key: str, new_key: str) -> None:
+        source = {"Bucket": self.bucket, "Key": key}
+        self.client.copy_object(CopySource=source, Bucket=self.bucket, Key=new_key, ServerSideEncryption="AES256")
 
 
 __all__ = ["S3StorageService"]

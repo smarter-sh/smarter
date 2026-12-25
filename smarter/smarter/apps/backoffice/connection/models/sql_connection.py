@@ -10,7 +10,11 @@ from django.db import DatabaseError, models
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.db.utils import ConnectionHandler
 
-from smarter.apps.backoffice.connection.execution import SqlToolCall, SshTunnelSettings
+from smarter.apps.backoffice.connection.execution import (
+    SqlChange,
+    SqlToolCall,
+    SshTunnelSettings,
+)
 from smarter.apps.backoffice.connection.manifest.models.sql_connection.enum import (
     DbEngines,
     DBMSAuthenticationMethods,
@@ -663,11 +667,12 @@ class SqlConnection(ConnectionBase):
             self._tunnel.close()
             self._tunnel = None
 
-    def tool_call(self, sql: str) -> SqlToolCall:
+    def tool_call(self, sql: str, writes: bool = False) -> SqlToolCall:
         """
         Resolve a query into a :class:`~smarter.apps.backoffice.connection.execution.SqlToolCall`, for the tool runner.
 
         :param sql: The final SQL.
+        :param writes: Whether it changes rows.
         :returns: The call, with the database's password, and the SSH tunnel's, decrypted.
         :raises SmarterValueError: If the connection uses SSH, but has no SSH server.
         """
@@ -684,24 +689,26 @@ class SqlConnection(ConnectionBase):
             options=self.db_options,
             ssh=self.ssh_tunnel_settings(),
             sql=sql,
+            writes=writes,
             timeout=self.timeout or self.DBMS_DEFAULT_TIMEOUT,
         )
         return call
 
-    def run_sql(self, sql: str) -> Optional[ToolCallResult]:
+    def run_sql(self, sql: str, writes: bool = False) -> Optional[ToolCallResult]:
         """
         Run SQL with the tool runner, and report with signals whether the database was reached.
 
         Sets :attr:`connected`.
 
         :param sql: The final SQL.
+        :param writes: Whether it changes rows.
         :returns: The result, the query's rows or the database's error, or None if the database
             couldn't be reached or refused the login.
         """
         self.connected = None
         sql_connection_attempted.send(sender=self.__class__, connection=self)
         try:
-            call = self.tool_call(sql)
+            call = self.tool_call(sql, writes)
         except SmarterValueError as e:
             self.connected = False
             sql_connection_failed.send(sender=self.__class__, connection=self, error=str(e))
@@ -761,6 +768,33 @@ class SqlConnection(ConnectionBase):
             return False
         sql_connection_query_success.send(sender=self.__class__, connection=self, sql=loggable_sql, limit=limit)
         return str(result.value)
+
+    def execute_change(self, sql: str) -> SqlChange:
+        """
+        Execute one statement that inserts, updates or deletes rows, once, and return how many.
+
+        Unlike :meth:`execute_query`, it returns the database's error, because the LLM must not tell a person that
+        something was saved when it wasn't.
+
+        :param sql: The statement, with its values already escaped.
+        :returns: The number of rows, or the error.
+        """
+        result = self.run_sql(sql, writes=True)
+        if result is None:
+            return SqlChange(
+                error="The database didn't answer, so it isn't known whether the change was made. Look before trying again."
+            )
+        # the receivers log the statement, which must not name the user of an authenticated chat session.
+        loggable_sql = redact_user_id(sql)
+        sql_connection_query_attempted.send(sender=self.__class__, connection=self, sql=loggable_sql, limit=None)
+        if result.is_error:
+            error = redact_user_id(str(result.value))
+            sql_connection_query_failed.send(
+                sender=self.__class__, connection=self, sql=loggable_sql, limit=None, error=error
+            )
+            return SqlChange(error=error)
+        sql_connection_query_success.send(sender=self.__class__, connection=self, sql=loggable_sql, limit=None)
+        return SqlChange.model_validate_json(str(result.value))
 
     def test_proxy(self) -> bool:
         """

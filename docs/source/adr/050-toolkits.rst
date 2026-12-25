@@ -21,7 +21,9 @@ Decision
 1. **A toolkit answers every question about its functions.** ``smarter.apps.backoffice.llmtool.toolkit.Toolkit`` is a
    structural protocol: the tools it offers, whether it ``owns`` a function, the function's display name and resource,
    who must agree to a call (``waits_for``), which resource's budget applies, the answer, and whether the answer may be
-   cached. Each kind of tool has one toolkit, in the app that owns the resource.
+   cached. Each kind of tool has one toolkit, in the app that owns the resource. What only some toolkits need is a small
+   protocol of its own beside it, e.g. ``NeedsToolRounds`` for one whose work takes more rounds of tool calls than
+   ``SMARTER_MAX_TOOL_ROUNDS`` allows a prompt.
 2. **A toolkit is loaded by a loader in its own app.** A loader is a function that takes the prompt's harness, as a
    ``ToolkitHost``, and returns the prompt's toolkit, or None. ``smarter.apps.backoffice.llmtool.toolkit_loaders``
    lists the loaders by dotted path, in the order in which their tools are offered. ``ToolkitHost`` names everything

@@ -359,6 +359,16 @@
     "SqlData": {
       "description": "Smarter API - generic API Connection class.",
       "properties": {
+        "access": {
+          "default": "read",
+          "description": "Whether the query reads rows (read) or changes them (write). A write is one INSERT, UPDATE, DELETE or REPLACE statement. The LLM is told how many rows it changed, or why it failed.",
+          "enum": [
+            "read",
+            "write"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
         "limit": {
           "anyOf": [
             {

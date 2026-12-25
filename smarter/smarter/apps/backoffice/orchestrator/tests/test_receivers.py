@@ -9,21 +9,25 @@ from smarter.apps.backoffice.orchestrator.signals import (
     orchestration_run_finished,
     orchestration_run_queued,
     orchestration_run_started,
-    orchestration_step_finished,
+    orchestration_run_waiting,
+    orchestration_step_failed,
+    orchestration_step_started,
+    orchestration_step_succeeded,
     orchestrator_called,
 )
-from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 from smarter.lib.unittest.receivers import ReceiversTestMixin
 
+from .base_classes import TestOrchestratorQueuedTasksMixin
 
-class TestOrchestratorReceiversArguments(ReceiversTestMixin, SmarterTestBase):
+
+class TestOrchestratorReceiversArguments(ReceiversTestMixin, TestOrchestratorQueuedTasksMixin):
     """Call each receiver of the orchestrator app with mock arguments."""
 
     receivers_module = receivers
 
 
-class TestOrchestratorReceivers(SmarterTestBase):
+class TestOrchestratorReceivers(TestOrchestratorQueuedTasksMixin):
     """Test that each signal of a run's lifecycle is logged once, at its level, without the run's objective."""
 
     def setUp(self):
@@ -34,6 +38,7 @@ class TestOrchestratorReceivers(SmarterTestBase):
             pk=42,
             orchestrator=self.orchestrator,
             orchestrator_id=7,
+            prompt_id=None,
             objective="a private objective",
             status="succeeded",
             iteration_count=3,
@@ -57,19 +62,35 @@ class TestOrchestratorReceivers(SmarterTestBase):
         self.assertIn("started run 42 of orchestrator 7, strategy sequential", info)
         self.assertNotIn("a private objective", self.capture.text())
 
-    def test_step_succeeded(self):
-        orchestration_step_finished.send(
-            sender=self.__class__, run=self.orchestration_run, step=self.step(OrchestrationStep.StepStatus.SUCCEEDED)
-        )
-        self.assertIn("step 2 of run 42 succeeded, llmclient writer", self.capture.text(logging.INFO))
+    def test_a_steps_start_and_success(self):
+        step = self.step(OrchestrationStep.StepStatus.RUNNING)
+        orchestration_step_started.send(sender=self.__class__, run=self.orchestration_run, step=step)
+        orchestration_step_succeeded.send(sender=self.__class__, run=self.orchestration_run, step=step)
+        info = self.capture.text(logging.INFO)
+        self.assertIn("step 2 of run 42 started, llmclient writer", info)
+        self.assertIn("step 2 of run 42 succeeded, llmclient writer", info)
 
     def test_step_failed_is_a_warning_without_its_error(self):
-        orchestration_step_finished.send(
-            sender=self.__class__, run=self.orchestration_run, step=self.step(OrchestrationStep.StepStatus.FAILED)
-        )
+        step = self.step(OrchestrationStep.StepStatus.FAILED)
+        orchestration_step_failed.send(sender=self.__class__, run=self.orchestration_run, step=step)
         self.assertIn("step 2 of run 42 failed, llmclient writer", self.capture.text(logging.WARNING))
         self.assertNotIn("the provider said something", self.capture.text())
 
     def test_finished(self):
         orchestration_run_finished.send(sender=self.__class__, run=self.orchestration_run)
         self.assertIn("run 42 succeeded after 3 steps", self.capture.text(logging.INFO))
+        self.assertEqual(self.orchestrator_calls("report_orchestration_run"), [])
+
+    def test_a_conversations_run_is_reported(self):
+        """The person hears of it in their chat when it asks something or ends, but not when they cancelled it."""
+        self.orchestration_run.prompt_id = 5
+        for signal, status, expected in (
+            (orchestration_run_waiting, "waiting", 1),
+            (orchestration_run_finished, "failed", 1),
+            (orchestration_run_finished, "cancelled", 0),
+        ):
+            with self.subTest(status=status):
+                self.forget_orchestrator_tasks()
+                self.orchestration_run.status = status
+                signal.send(sender=self.__class__, run=self.orchestration_run)
+                self.assertEqual(len(self.orchestrator_calls("report_orchestration_run")), expected)

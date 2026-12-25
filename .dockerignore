@@ -79,3 +79,8 @@ yarn-error.log
 
 # Compiled message catalogs: the Dockerfile compiles the committed .po files.
 **/locale/**/*.mo
+
+# The docs' pictures, and the clone of example-manifests that a docs build makes: the image has the
+# docs' text only, which App Builder reads.
+docs/source/_static/
+docs/source/_example-manifests/

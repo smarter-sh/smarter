@@ -51,7 +51,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 )
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json, logging
-from smarter.lib.typing import required
+from smarter.lib.typing import SmarterDictType, required
 
 from .const import should_log
 from .content_choices import ContentChoicesMixin
@@ -67,7 +67,7 @@ class ApprovalsMixin(ContentChoicesMixin):
     See the module's docstring.
     """
 
-    def tool_waits_for(self, function_name: str) -> ToolWait:
+    def tool_waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
         Return who must agree to a call of a function before it runs.
 
@@ -76,10 +76,11 @@ class ApprovalsMixin(ContentChoicesMixin):
         e.g. a cart's, which no resource offers, never wait for an approver.
 
         :param function_name: The function that the LLM called.
+        :param arguments: The call's arguments, or None if they aren't known yet.
         :returns: Nobody, the person in the chat, or an approver.
         """
         dispatcher = self.tool_dispatcher()
-        waits_for = dispatcher.waits_for(function_name)
+        waits_for = dispatcher.waits_for(function_name, arguments)
         if waits_for == ToolWait.APPROVER:
             return waits_for
         resource_name = dispatcher.resource_name(function_name)

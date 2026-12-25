@@ -19,6 +19,7 @@ from smarter.apps.backoffice.llmtool.approvals.requests import (
 from smarter.apps.backoffice.llmtool.models import (
     PluginSelectorHistory,
 )
+from smarter.apps.backoffice.orchestrator.notes import with_run_notes
 from smarter.apps.backoffice.prompt.content_choices import content_choice_from_model
 from smarter.apps.backoffice.prompt.contract.builders import (
     PromptChatApiError,
@@ -61,8 +62,10 @@ from smarter.apps.backoffice.prompt.models import (
     Prompt,
 )
 from smarter.apps.backoffice.prompt.signals import prompt_config_invoked
+from smarter.apps.backoffice.prompt.turns import is_from_platform
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
+    displayed,
     pending_tool_calls,
 )
 from smarter.apps.backoffice.visitor.visitors import link_visitor
@@ -450,6 +453,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         llmclient["url_llmclient"] = self.prompt_url(llmclient.get("url_llmclient"))
         llmclient["feedback"] = self.feedback_settings()
         llmclient["app_microphone"] = self.has_microphone()
+        llmclient["app_attachments"] = self.takes_attachments()
 
         return PromptChatApiConfig(
             contract=CHAT_CONTRACT_V2,
@@ -485,6 +489,19 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         if settings is None:
             return False
         return settings.transcription is not None
+
+    def takes_attachments(self) -> bool:
+        """
+        Whether the person can attach files, which the attachment api prepares for the LLM.
+
+        :returns: True if the LLMClient's manifest has ``spec.config.media.attachments``.
+        """
+        if self.llmclient is None:
+            return False
+        settings = self.llmclient.media_settings()
+        if settings is None:
+            return False
+        return settings.attachments is not None
 
     def feedback_settings(self) -> PromptChatApiFeedbackSettings:
         """
@@ -616,8 +633,18 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         chat_helper = self.session.chat_helper
         session_key = self.session.session_key
         messages = chat_helper.prompt_history if chat_helper is not None else []
+        shown = []
+        for message in messages or []:
+            # the platform sent it, e.g. to have App Builder report what its team did: no person wrote it.
+            if is_from_platform(message):  # type: ignore[arg-type]
+                continue
+            # a message with files shows what the person wrote, without the files' text.
+            shown.append(displayed(message))
+        if self.session.prompt is not None:
+            # who works in the background on what the conversation asked for, e.g. App Builder's team.
+            shown = with_run_notes(self.session.prompt.pk, shown)
         history = PromptChatApiHistory(
-            chat_history=messages or [],  # type: ignore[arg-type]
+            chat_history=shown,  # type: ignore[arg-type]
             feedback=self.chat_feedback(),
             content_choices=self.chat_content_choices(messages or []),  # type: ignore[arg-type]
             interview=self.chat_interview(),
