@@ -207,6 +207,7 @@ adapts to them.
        passingScore: 70      # percent of the points
        showAnswers: atEnd    # or afterEach, or never
        maxAttempts: 3        # without it, any number
+       requireSignIn: true   # or false, the default
        timeLimitMinutes: 20  # without it, no limit
      steps:
        - name: lists
@@ -230,8 +231,16 @@ adapts to them.
          points: 2
 
 At the end, the person sees their score, whether they passed, and, unless ``showAnswers`` is ``never``, the right
-answers. ``maxAttempts`` counts the attempts of each signed-in person, and an anonymous person can start the quiz again
-in a new chat session. When ``timeLimitMinutes`` runs out, the next message ends the quiz: the step that waited scores
+answers.
+
+``maxAttempts`` counts the attempts of each signed-in person. An anonymous person can start the quiz again in a new chat
+session, because Smarter can't tell who they are. For a quiz that counts toward a grade, set ``requireSignIn: true``: the
+quiz then asks an anonymous person to sign in instead of starting, so the limit holds for everyone who takes it. The
+LLMClient must accept signed-in users: set the ``mode`` of its ``authentication`` to ``optional`` or ``required``, as
+:doc:`Smarter LLMClient <smarter-llmclient>` describes. A chat in the workbench is an anonymous session, so to try the
+questions there, apply the quiz without ``requireSignIn`` first.
+
+When ``timeLimitMinutes`` runs out, the next message ends the quiz: the step that waited scores
 nothing, and the score counts only the steps that the person was asked. The tokens of the LLM's grading are charged to the chat's prompt, as an ordinary reply's are.
 
 Orders, Bookings and Other Modes

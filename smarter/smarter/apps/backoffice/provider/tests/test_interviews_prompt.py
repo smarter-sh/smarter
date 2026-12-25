@@ -35,6 +35,9 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.
     NO_ATTEMPTS_LEFT_TEXT,
     InterviewTurn,
 )
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.modes import (
+    SIGN_IN_TO_TAKE_QUIZ_TEXT,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     api as api_module,
 )
@@ -384,6 +387,31 @@ class TestInterviewsPrompt(InterviewPromptTestBase):
         _, turn = self.send("Start")
         self.assertEqual(self.reply_text(turn), NO_ATTEMPTS_LEFT_TEXT)
         self.assertFalse(InterviewSession.objects.filter(prompt=self.prompt).exists())
+
+    def test_a_quiz_that_requires_sign_in(self):
+        """An anonymous person is asked to sign in, and a signed-in one may take the quiz (issue #1320)."""
+        self.use_quiz(requireSignIn=True, maxAttempts=1)
+        _, turn = self.send("Start")
+        self.assertEqual(self.reply_text(turn), SIGN_IN_TO_TAKE_QUIZ_TEXT)
+        self.assertFalse(InterviewSession.objects.filter(prompt=self.prompt).exists())
+        self.assertFalse(ContentChoice.objects.filter(prompt=self.prompt).exists())
+
+        self.prompt = self.new_prompt(end_user="user-hash")
+        self.thread = []
+        self.send("Start")
+        self.assertEqual(self.session_run().attempt, 1)
+
+        # the limit then holds in every other session of the same person.
+        self.prompt = self.new_prompt(end_user="user-hash")
+        self.thread = []
+        _, turn = self.send("Start")
+        self.assertEqual(self.reply_text(turn), NO_ATTEMPTS_LEFT_TEXT)
+
+    def test_an_anonymous_person_may_take_a_quiz_by_default(self):
+        """Without requireSignIn, an anonymous person may take a quiz that has maxAttempts."""
+        self.use_quiz(maxAttempts=1)
+        self.send("Start")
+        self.assertEqual(self.session_run().attempt, 1)
 
     def test_attempts_are_counted(self):
         self.use_quiz(maxAttempts=3)

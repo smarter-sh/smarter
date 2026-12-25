@@ -53,7 +53,10 @@ class Interview(MetaDataWithOwnershipModel):
     quiz = models.JSONField(
         blank=True,
         null=True,
-        help_text="The rules of a quiz: passingScore, showAnswers, maxAttempts and timeLimitMinutes. Null for a survey.",
+        help_text=(
+            "The rules of a quiz: passingScore, showAnswers, maxAttempts, requireSignIn and timeLimitMinutes. "
+            "Null for a survey."
+        ),
     )
     order = models.JSONField(
         blank=True, null=True, help_text="The currency of an order, or its Catalog's name. Null for any other mode."

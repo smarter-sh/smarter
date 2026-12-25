@@ -61,6 +61,9 @@ logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 SIGN_IN_TO_ATTEST_TEXT = "Please sign in to sign this attestation: it records who agreed to it."
 """What an attestation says to a person in an anonymous session."""
 
+SIGN_IN_TO_TAKE_QUIZ_TEXT = "Please sign in to take this quiz."
+"""What a quiz with ``requireSignIn`` says to a person in an anonymous session."""
+
 ALREADY_VOTED_TEXT = "You have voted in this poll already."
 """What a poll says to a signed-in person who voted in it before."""
 
@@ -87,9 +90,13 @@ class InterviewModesMixin(InterviewFieldsMixin):
 
         :param interview: The Interview.
         :param prompt: The chat session.
-        :returns: What to tell them: an attestation needs a signed-in person, and a poll takes one vote from each.
-            Empty if they may start it.
+        :returns: What to tell them: an attestation, and a quiz with ``requireSignIn``, need a signed-in person, and
+            a poll takes one vote from each. Empty if they may start it.
         """
+        if interview.mode == SAMInterviewMode.QUIZ.value:
+            requires_sign_in = interview.quiz_settings.get("requireSignIn", False)
+            if requires_sign_in and not prompt.end_user:
+                return SIGN_IN_TO_TAKE_QUIZ_TEXT
         if interview.mode == SAMInterviewMode.ATTESTATION.value and not prompt.end_user:
             return SIGN_IN_TO_ATTEST_TEXT
         if interview.mode == SAMInterviewMode.POLL.value:
@@ -280,6 +287,7 @@ __all__ = [
     "ALREADY_VOTED_TEXT",
     "InterviewModesMixin",
     "SIGN_IN_TO_ATTEST_TEXT",
+    "SIGN_IN_TO_TAKE_QUIZ_TEXT",
     "SUBMIT_CALL_ID",
     "SUBMIT_TOOL_MISSING_TEXT",
     "failures_text",
