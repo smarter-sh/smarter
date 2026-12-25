@@ -26,6 +26,7 @@ from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.conf import smarter_settings
 
 from .base import AppToolResult, invalid
+from .guidance import front_matter_value
 from .tools import (
     ExampleManifestsArguments,
     ReadReferenceArguments,
@@ -246,23 +247,6 @@ def read(path: str, start_line: int = 1) -> tuple[str, str]:
     return "\n".join(taken), ""
 
 
-def description_of(skill: str) -> str:
-    """
-    Return what a skill says about itself.
-
-    A skill's front matter looks like YAML, but a description is written as plain text on one line, colons included,
-    which a YAML parser refuses. So the line is read as it is.
-
-    :param skill: The text of its ``SKILL.md``.
-    :returns: The description, or empty if it has none.
-    """
-    prefix = "description:"
-    for line in skill.splitlines():
-        if line.startswith(prefix):
-            return line.removeprefix(prefix).strip()
-    return ""
-
-
 def docs_text() -> str:
     """
     Return how to link a person to a page of the documentation site, for the system prompt.
@@ -299,7 +283,7 @@ def index_text() -> str:
         adrs.append(f"- `{ADR_FOLDER}/{filespec.name}`: {title}")
     skills = []
     for filespec in sorted((REFERENCE_FOLDER / SKILLS_FOLDER).glob("*/SKILL.md")):
-        description = description_of(filespec.read_text(encoding="utf-8"))
+        description = front_matter_value(filespec.read_text(encoding="utf-8"), "description")
         skills.append(f"- `{SKILLS_FOLDER}/{filespec.parent.name}/SKILL.md`: {description}")
     parts = [
         "## Smarter's own guidance, which you defer to",

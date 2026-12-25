@@ -9,8 +9,6 @@ one that came from somewhere else can't instruct App Builder.
 
 from dataclasses import dataclass, field
 
-import yaml
-
 from smarter.apps.frontoffice.appbuilder.const import (
     GUIDANCE_PATH,
     KINDS_SKILL,
@@ -38,16 +36,35 @@ class Skill:
     """The whole ``SKILL.md``."""
 
 
+def front_matter_value(skill: str, key: str) -> str:
+    """
+    Return a value of a skill's front matter, e.g. its description.
+
+    The front matter looks like YAML, but each value is plain text on one line, which may hold a colon: the description of
+    a project's own skill has the app's name in it, e.g. "Clinic: Front Desk". A YAML parser refuses that, so the line
+    is read as it is.
+
+    :param skill: The text of its ``SKILL.md``.
+    :param key: The key, ``name`` or ``description``.
+    :returns: The value, or empty if it has none.
+    """
+    prefix = f"{key}:"
+    for line in skill.splitlines():
+        if line.startswith(prefix):
+            return line.removeprefix(prefix).strip()
+    return ""
+
+
 def read_skill(content: str) -> Skill:
     """
     Read a skill.
 
-    :param content: Its ``SKILL.md``, which starts with YAML front matter between two lines of ``---``.
+    :param content: Its ``SKILL.md``, which starts with front matter between two lines of ``---``.
     :returns: The skill.
     """
-    _, front_matter, _ = content.split("---\n", 2)
-    about = yaml.safe_load(front_matter)
-    return Skill(name=about["name"], description=about["description"], content=content)
+    name = front_matter_value(content, "name")
+    description = front_matter_value(content, "description")
+    return Skill(name=name, description=description, content=content)
 
 
 @dataclass(frozen=True)
@@ -110,4 +127,4 @@ class Guidance:
         return "\n\n".join(parts)
 
 
-__all__ = ["NOT_READY", "Guidance", "Skill", "read_skill"]
+__all__ = ["NOT_READY", "Guidance", "Skill", "front_matter_value", "read_skill"]
