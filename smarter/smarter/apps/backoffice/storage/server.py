@@ -44,6 +44,9 @@ CONNECT_TIMEOUT = 10
 STATEMENT_TIMEOUT = 120
 """How long to wait for a statement's result, in seconds."""
 
+SCRIPT_TIMEOUT = 600
+"""How long to wait for one statement of an SQL script, in seconds."""
+
 PASSWORD_BYTES = 24
 """The random bytes of a generated password, which make 32 characters."""
 
@@ -79,30 +82,43 @@ def server_host() -> str:
     return smarter_settings.app_storage_database_host or smarter_settings.subsystem_sql_host
 
 
+def server_port() -> int:
+    """
+    Return the TCP port of the server that holds the apps' databases.
+
+    :returns: The port.
+    """
+    return smarter_settings.app_storage_database_port or smarter_settings.subsystem_sql_port
+
+
 @contextmanager
-def connect(username: str, password: str, database: str = "") -> Iterator[Connection]:
+def connect(
+    username: str, password: str, database: str = "", timeout: int = STATEMENT_TIMEOUT, client_flag: int = 0
+) -> Iterator[Connection]:
     """
     Connect to the server, and disconnect afterwards.
 
     :param username: The login.
     :param password: Its password.
     :param database: The database to use, or empty for none.
+    :param timeout: How long to wait for a statement's result, in seconds.
+    :param client_flag: More of the client's capabilities, e.g. ``CLIENT.MULTI_STATEMENTS``.
     :returns: The connection, whose every statement is saved at once.
     :raises AppStorageError: If the server can't be reached, or refuses the login or a statement.
     """
     try:
         connection = pymysql.connect(
             host=server_host(),
-            port=smarter_settings.app_storage_database_port or smarter_settings.subsystem_sql_port,
+            port=server_port(),
             user=username,
             password=password,
             database=database or None,
             charset="utf8mb4",
             autocommit=True,
             connect_timeout=CONNECT_TIMEOUT,
-            read_timeout=STATEMENT_TIMEOUT,
-            write_timeout=STATEMENT_TIMEOUT,
-            client_flag=CLIENT.MULTI_RESULTS,
+            read_timeout=timeout,
+            write_timeout=timeout,
+            client_flag=CLIENT.MULTI_RESULTS | client_flag,
         )
     except pymysql.MySQLError as e:
         raise AppStorageError(f"could not connect to the app database server: {error_text(e)}") from e
@@ -280,6 +296,45 @@ def database_sizes() -> dict[str, int]:
     return sizes
 
 
+def table_names(username: str, password: str, database: str) -> list[str]:
+    """
+    Return the names of a database's tables and views.
+
+    :param username: The login.
+    :param password: Its password.
+    :param database: The database.
+    :returns: The names.
+    :raises AppStorageError: If the server refuses.
+    """
+    with connect(username, password, database) as connection, connection.cursor() as cursor:
+        cursor.execute("SHOW TABLES")
+        rows = cursor.fetchall()
+    return [str(row[0]) for row in rows]
+
+
+def run_script(username: str, password: str, database: str, sql: str) -> None:
+    """
+    Run the statements of an SQL script, in order, until one fails.
+
+    The server separates the statements, so a script may define a trigger, whose body has semicolons in it. MariaDB
+    saves each change to a table's structure at once, so what ran before a statement that fails stays done.
+
+    :param username: The login, whose rights are all that the script has.
+    :param password: Its password.
+    :param database: The database.
+    :param sql: The script.
+    :raises AppStorageError: If a statement fails, with what the server said.
+    """
+    with (
+        connect(username, password, database, SCRIPT_TIMEOUT, CLIENT.MULTI_STATEMENTS) as connection,
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(sql)
+        # each statement has a result of its own, and an error is raised when its result is read.
+        while cursor.nextset():
+            pass
+
+
 __all__ = [
     "AppDatabaseLogins",
     "close_database",
@@ -289,5 +344,8 @@ __all__ = [
     "drop_database",
     "install",
     "open_database",
+    "run_script",
     "server_host",
+    "server_port",
+    "table_names",
 ]

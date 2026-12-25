@@ -94,7 +94,7 @@ class TestAppBuilderTasks(QueueConventionTests, TestAppProjectBase):
         project = self.new_project()
         start = timezone.now()
         times = [(start + datetime.timedelta(seconds=second)).isoformat() for second in range(3)]
-        path = "src/frontoffice/guardrails/a.yaml"
+        path = "src/backoffice/guardrails/a.yaml"
         identity = ("Guardrail", "clinic_a")
 
         def state():

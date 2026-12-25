@@ -45,7 +45,7 @@ RULES = {
     "env": {},
 }
 
-PATH = "src/frontoffice/guardrails/clinic-secrets.yaml"
+PATH = "src/backoffice/guardrails/clinic-secrets.yaml"
 
 
 class TestFileTools(TestAppProjectBase):

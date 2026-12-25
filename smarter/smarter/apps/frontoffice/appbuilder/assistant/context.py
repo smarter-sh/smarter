@@ -32,6 +32,7 @@ from .extensions import NO_EXTENSIONS, extensions_text
 from .folder import NO_FOLDER, ConnectedFolder
 from .guidance import NOT_READY, Guidance
 from .permissions import Decision, FileTool
+from .references import index_text
 
 PROJECT_MARKER = "# The project that you are working on"
 """The heading of the project's part of the system prompt, which each prompt replaces."""
@@ -326,6 +327,7 @@ class ProjectContext:
             f"Name: {self.name}",
             f"Description: {self.description or '(None yet.)'}",
             self.guidance.instructions(),
+            index_text(),
             f"## Smarter Extensions on this platform\n\n{self.extensions}",
             f"## Git and GitHub\n\n{EXPLAIN_GIT if self.explains_git else GIT_IS_KNOWN}",
             f"## The person's folder\n\n{self.folder.instructions() if self.folder else NO_FOLDER}",
@@ -336,7 +338,7 @@ class ProjectContext:
             f"## Secrets that you asked for\n\n{self.secrets_text()}",
             f"## {DESIGN_PATH}, as it is now\n\n{self.design_text()}",
         ]
-        return "\n\n".join(parts)
+        return "\n\n".join(part for part in parts if part)
 
 
 __all__ = [

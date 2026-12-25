@@ -61,7 +61,8 @@ def plain_text(content: bytes, name: str = "") -> Optional[str]:
     Return the text of a file that is text, as long as it may be.
 
     :param content: The file's bytes.
-    :param name: The file's name. A long SQL file loses most of its rows: see :mod:`.sql`.
+    :param name: The file's name. A long SQL file loses most of its rows: see
+        :mod:`smarter.apps.backoffice.llmtool.attachments.sql`.
     :returns: The text, or None if the file isn't text.
     """
     text = decoded(content)

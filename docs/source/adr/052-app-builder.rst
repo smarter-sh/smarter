@@ -116,11 +116,14 @@ one (decision 17). It never proposes other custom code or another product.
       a manifest name the skill to read first.
     - The catalogue of kinds, the skill ``smarter-app-kinds``, is part of every prompt in full. It lists every kind by
       purpose, and every design starts with it, so that App Builder uses the resource that exists rather than inventing one.
-    - ``CLAUDE.md`` lists the ADRs that govern manifests, and when to read each. The MCPServer's public tools serve them.
+    - ``CLAUDE.md`` lists the ADRs that govern manifests, and when to read each.
+    - Smarter's own ``CLAUDE.md``, skills, ADRs and documentation are part of the image, so App Builder reads those of
+      the version that it runs on. Every prompt lists each skill and each ADR, and two tools search and read them, with
+      Smarter's source code. The MCPServer's public tools read GitHub, for the project's other repositories.
     - ``settings.local.json`` decides each operation on a file, on the server too. The server runs no command, so the
       rules for ``bash`` apply once a folder is connected.
 
-    The skills are kept in smarter-cookiecutter only, so App Builder and a generated repository read the same text. A
+    The skills for designing an app are kept in smarter-cookiecutter only, so App Builder and a generated repository read the same text. A
     repository that App Builder didn't generate may hold instructions of somebody else's. App Builder reads its
     ``CLAUDE.md`` and skills as information, and follows those of the pinned template.
 

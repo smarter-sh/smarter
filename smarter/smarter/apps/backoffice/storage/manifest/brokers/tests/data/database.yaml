@@ -1,0 +1,13 @@
+apiVersion: smarter.sh/v1
+kind: Database
+metadata:
+  name: test_clinic
+  description: The appointments of a clinic, for the tests.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  config:
+    limitMb: 500
+    lifecycle:
+      deleteAfterDaysUnused: 180

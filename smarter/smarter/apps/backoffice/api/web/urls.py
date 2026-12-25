@@ -43,6 +43,8 @@ from smarter.apps.backoffice.provider.api.web import urls as provider_web_urls
 from smarter.apps.backoffice.provider.const import namespace as provider_namespace
 from smarter.apps.backoffice.proxy.api.web import urls as proxy_web_urls
 from smarter.apps.backoffice.proxy.const import namespace as proxy_namespace
+from smarter.apps.backoffice.storage.api.web import urls as storage_web_urls
+from smarter.apps.backoffice.storage.const import namespace as storage_namespace
 from smarter.apps.backoffice.vectorsearch.api.web import urls as vectorsearch_web_urls
 from smarter.apps.backoffice.vectorsearch.const import (
     namespace as vectorsearch_namespace,
@@ -133,6 +135,7 @@ SAM_APP_WEB_API_URLS: list[SamAppUrls] = [
     SamAppUrls("app_provider_enable", "Provider", f"{provider_namespace}/", provider_web_urls, provider_namespace),
     SamAppUrls("app_proxy_enable", "Proxy", f"{proxy_namespace}/", proxy_web_urls, proxy_namespace),
     SamAppUrls("app_secret_enable", "Secret", f"{secret_namespace}/", secret_web_urls, secret_namespace),
+    SamAppUrls("app_storage_enable", "Storage", f"{storage_namespace}/", storage_web_urls, storage_namespace),
     SamAppUrls(
         "app_vectorsearch_enable",
         "VectorSearch",

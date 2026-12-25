@@ -31,7 +31,7 @@ include .env
 # workspace, published to npm as @smarter.sh/ui-chat.
 
 
-.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract guardrail-reports-contract interview-reports-contract experiment-report-contract llmhost-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract tool-call-approvals-contract app-builder-contract llmclient-deployment-contract llmclient-architecture-contract resource-diagrams-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
+.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract guardrail-reports-contract interview-reports-contract experiment-report-contract llmhost-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract tool-call-approvals-contract app-builder-contract app-storage-contract llmclient-deployment-contract llmclient-architecture-contract resource-diagrams-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
 	terraform-init terraform-plan terraform-apply \
 	docker-check docker-init docker-shell docker-build docker-run docker-test docker-prune \
 	docker-build-for-react \
@@ -528,6 +528,13 @@ APP_BUILDER_CONTRACT_SCHEMA := smarter/apps/frontoffice/appbuilder/api/web/app-b
 app-builder-contract: ## Regenerate the App Builder page api contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_app_builder_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(APP_BUILDER_CONTRACT_SCHEMA) smarter/$(APP_BUILDER_CONTRACT_SCHEMA)
+
+# Regenerate the contract of the web console's Databases page from its Pydantic models, in the smarter-api
+# container. smarter-console copies it into the console with its make contracts.
+APP_STORAGE_CONTRACT_SCHEMA := smarter/apps/backoffice/storage/app-storage.schema.json
+app-storage-contract: ## Regenerate the Databases page api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_app_storage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(APP_STORAGE_CONTRACT_SCHEMA) smarter/$(APP_STORAGE_CONTRACT_SCHEMA)
 
 # Regenerate the web console's API key manager api contract from its Pydantic models, in the smarter-api
 # container. smarter-console copies it into @smarter/common with its make contracts.

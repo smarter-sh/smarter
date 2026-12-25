@@ -49,7 +49,7 @@ from .base_classes import GUARDRAIL, TestAppProjectBase
 
 COMMANDS_PATH = Path(__file__).parent.parent / "data" / "command-permissions.json"
 FOLDER_ID = "a" * 32
-MANIFEST_PATH = "src/frontoffice/guardrails/clinic-secrets.yaml"
+MANIFEST_PATH = "src/backoffice/guardrails/clinic-secrets.yaml"
 RULES = {
     "allow": ["Read(./**)", "Edit(./**)", "Bash(git status*)"],
     "ask": ["Bash(git push*)"],
@@ -319,7 +319,7 @@ class TestFolder(TestAppProjectBase):
         """The folder's tools are offered only while a folder is connected."""
         without = AppBuilderToolkit(ProjectContext.from_project(self.project, 1))
         self.assertNotIn(tools.RUN_COMMAND, json.dumps(without.tools))
-        self.assertIn("No folder is connected", without.context.instructions())
+        self.assertIn("No folder is connected, and you don't need one to work.", without.context.instructions())
         self.assertIn("no longer", without.call(tools.RUN_COMMAND, {"command": "ls", "purpose": "x"}).message)
         toolkit = self.toolkit([DESIGN_PATH])
         self.assertIn(tools.RUN_COMMAND, json.dumps(toolkit.tools))

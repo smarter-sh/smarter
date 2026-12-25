@@ -88,6 +88,7 @@ from smarter.apps.backoffice.orchestrator.urls import OrchestratorReverseNames
 from smarter.apps.backoffice.prompt.urls import PromptReverseNames
 from smarter.apps.backoffice.provider.urls import ProviderReverseNames
 from smarter.apps.backoffice.proxy.urls import ProxyReverseNames
+from smarter.apps.backoffice.storage.urls import StorageReverseNames
 from smarter.apps.backoffice.vectorsearch.urls import VectorsearchReverseNames
 from smarter.apps.backoffice.vectorstore.urls import VectorstoreReverseNames
 from smarter.apps.core.account.caching import get_cached_avatar_url
@@ -210,6 +211,8 @@ def sidebar_context() -> SmarterDictType:
         ("guardrails", "app_guardrail_enable", (GuardrailReverseNames.namespace, GuardrailReverseNames.listview)),
         ("secrets", "app_secret_enable", (SecretReverseNames.namespace, SecretReverseNames.listview)),
         ("interviews", "app_interview_enable", (InterviewReverseNames.namespace, InterviewReverseNames.listview)),
+        ("databases", "app_storage_enable", (StorageReverseNames.namespace, StorageReverseNames.database_listview)),
+        ("file_stores", "app_storage_enable", (StorageReverseNames.namespace, StorageReverseNames.file_store_listview)),
         ("catalogs", "app_catalog_enable", (CatalogReverseNames.namespace, CatalogReverseNames.listview)),
         (
             "vectorsearches",

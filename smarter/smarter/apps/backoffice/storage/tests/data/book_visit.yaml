@@ -1,0 +1,31 @@
+apiVersion: smarter.sh/v1
+kind: SqlPlugin
+metadata:
+  name: test_book_visit
+  description: Book a visit to the clinic.
+  version: 1.0.0
+  pluginClass: sql
+  tags: [test]
+  annotations: {}
+spec:
+  selector:
+    directive: always
+  prompt:
+    provider: openai
+    systemRole: You keep a clinic's appointments.
+    model: gpt-6-luna
+    temperature: 1.0
+    maxTokens: 256
+  connection: test_clinic
+  sqlData:
+    access: write
+    sqlQuery: INSERT INTO visits (patient) VALUES ({patient})
+    parameters:
+      - name: patient
+        type: string
+        description: The patient's name.
+        required: true
+    testValues:
+      - name: patient
+        value: Ada
+    limit: 10

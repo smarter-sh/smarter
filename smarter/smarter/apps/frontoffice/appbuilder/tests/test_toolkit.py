@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
 
-from smarter.apps.backoffice.llmtool.toolkit import ToolWait
+from smarter.apps.backoffice.llmtool.toolkit import NeedsToolRounds, ToolWait
 from smarter.apps.backoffice.mcpserver.services.acting_user import acting_user
 from smarter.apps.backoffice.prompt.models import PromptMessage
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
@@ -33,6 +33,7 @@ from smarter.apps.frontoffice.appbuilder.const import (
 )
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppRecord
 from smarter.apps.frontoffice.appbuilder.projects import create_project
+from smarter.common.conf import smarter_settings
 from smarter.lib.openai.messages import (
     assistant_message,
     system_message,
@@ -66,7 +67,7 @@ class TestAppBuilderToolkit(TestAppBuilderQueuedTasksMixin):
     def test_toolkit_protocol(self):
         """Every tool has a name that people read, costs nothing and is never cached.
 
-        Only an apply waits for the person.
+        An apply and a database script wait for the person.
         """
         tools = toolkit.AppBuilderToolkit(context())
         names = [tool["function"]["name"] for tool in tools.tools]
@@ -77,10 +78,14 @@ class TestAppBuilderToolkit(TestAppBuilderQueuedTasksMixin):
                 self.assertNotEqual(tools.display_name(name), name)
                 self.assertIsNone(tools.resource_name(name))
                 self.assertIsNone(tools.budget_resource(name))
-                expected = ToolWait.USER if name == tools_module.APPLY else ToolWait.NONE
+                waits = name in (tools_module.APPLY, tools_module.RUN_DATABASE_SCRIPT)
+                expected = ToolWait.USER if waits else ToolWait.NONE
                 self.assertEqual(tools.waits_for(name), expected)
                 self.assertFalse(tools.cacheable(name, MagicMock()))
         self.assertFalse(tools.owns("smarter_memory_remember"))
+        # it writes whole apps, which takes more rounds of tool calls than a chat's question.
+        self.assertIsInstance(tools, NeedsToolRounds)
+        self.assertGreater(tools.tool_rounds, smarter_settings.max_tool_rounds)
 
     def test_invalid_calls(self):
         """The LLM learns what to correct, and nothing is queued."""
@@ -112,9 +117,19 @@ class TestAppBuilderToolkit(TestAppBuilderQueuedTasksMixin):
     def test_describe(self):
         tools = toolkit.AppBuilderToolkit(context())
         answer = tools.answer(tools_module.DESCRIBE, {"name": " Vet line ", "description": "Answers owners."})
-        self.assertEqual(answer.output, {"status": "saved", "message": ""})
+        message = str(answer.output)
+        # the prompt's own guidance still has the earlier name.
+        self.assertIn("start with vet_line_", message)
+        self.assertIn("vet-line.example/", message)
         self.assertEqual(self.queued("describe_app_project"), [(PROJECT_ID, "Vet line", "Answers owners.")])
         self.assertIn("Name: Vet line", tools.context.instructions())
+
+    def test_describe_an_app_with_manifests(self):
+        """Its resources keep their names, because their repository does."""
+        tools = toolkit.AppBuilderToolkit(context())
+        tools.context.write("src/core/secrets/a.yaml", "kind: Secret", "Secret", "clinic_key")
+        result = tools.call(tools_module.DESCRIBE, {"name": "Vet line", "description": "Answers owners."})
+        self.assertIn("keep the names", result.message)
 
     def test_writes_of_one_prompt_are_in_order(self):
         """An edit reads what the write before it wrote, and each is saved with a later time."""

@@ -62,6 +62,17 @@ def slug_of(name: str) -> str:
     return slug[:MAXIMUM_SLUG_LENGTH].strip("-")
 
 
+def prefix_of(name: str) -> str:
+    """
+    Return the prefix of the names of an app's resources, e.g. ``clinic_front_desk`` for "Clinic front desk".
+
+    :param name: The app's name.
+    :returns: The prefix, without the underscore that follows it.
+    """
+    prefix = slug_of(name).replace("-", "_")
+    return prefix[:MAXIMUM_PREFIX_LENGTH].strip("_")
+
+
 def answers_of(project: AppProject) -> dict[str, str]:
     """
     Return the answers to the template's questions for a project.
@@ -72,7 +83,7 @@ def answers_of(project: AppProject) -> dict[str, str]:
     :returns: The answers, by question.
     """
     slug = slug_of(project.name)
-    prefix = slug.replace("-", "_")[:MAXIMUM_PREFIX_LENGTH].strip("_")
+    prefix = prefix_of(project.name)
     name = plain_answer(project.name) or slug
     organization = plain_answer(project.user_profile.account.company_name) or name
     answers = {
@@ -81,7 +92,6 @@ def answers_of(project: AppProject) -> dict[str, str]:
         "repository_name": slug,
         "resource_prefix": prefix,
         "organization_name": organization,
-        "backoffice_departments": "",
     }
     description = plain_answer(project.description)
     if description:

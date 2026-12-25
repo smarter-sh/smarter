@@ -46,12 +46,13 @@ $$
 
 CREATE OR REPLACE PROCEDURE close_app_database(IN app_name VARCHAR(64))
 BEGIN
-    -- stops both logins from adding data. They can still read it, and delete it to make room.
+    -- stops both logins from adding data. They can still read it, and delete it to make room. The owner keeps the
+    -- right to triggers, without which a backup can't read them.
     DECLARE pattern VARCHAR(128);
     CALL check_app_name(app_name);
     SET pattern = REPLACE(app_name, '_', '\\_');
     CALL run_statement(CONCAT(
-        'REVOKE INSERT, UPDATE, CREATE, ALTER, INDEX, TRIGGER, CREATE TEMPORARY TABLES ON `', pattern,
+        'REVOKE INSERT, UPDATE, CREATE, ALTER, INDEX, CREATE TEMPORARY TABLES ON `', pattern,
         '`.* FROM ''', app_name, '_owner''@''%'''
     ));
     CALL run_statement(CONCAT(

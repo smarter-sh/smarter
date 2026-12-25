@@ -131,6 +131,22 @@ app.conf.beat_schedule = {
         "schedule": timedelta(minutes=5),
         "options": OPERATIONAL,
     },
+    # the databases and files of users' apps: how full they are, whose time has come, and their nightly backup.
+    "measure-app-storage": {
+        "task": "smarter.apps.storage.tasks.measure_storage",
+        "schedule": timedelta(hours=1),
+        "options": OPERATIONAL,
+    },
+    "check-app-storage-lifecycles": {
+        "task": "smarter.apps.storage.tasks.check_storage_lifecycles",
+        "schedule": crontab(hour=6, minute=30),
+        "options": OPERATIONAL,
+    },
+    "backup-app-databases": {
+        "task": "smarter.apps.storage.tasks.backup_databases",
+        "schedule": crontab(hour=3, minute=15),
+        "options": OPERATIONAL,
+    },
     # a request for approval of a tool call that nobody decided in time is denied, and its prompt finishes.
     "expire-tool-call-approvals": {
         "task": "smarter.apps.llmtool.tasks.expire_tool_call_approvals",

@@ -206,6 +206,18 @@ class RemembersConsent(Protocol):
         ...
 
 
+@runtime_checkable
+class NeedsToolRounds(Protocol):
+    """
+    A toolkit whose work takes more rounds of tool calls than ``smarter_settings.max_tool_rounds`` allows a prompt.
+
+    E.g. App Builder reads references and then writes an app's files, each round building on the last one's results.
+    """
+
+    tool_rounds: int
+    """The most requests of one prompt that offer the LLM its tools, while the prompt has this toolkit."""
+
+
 class ToolkitHost(Protocol):
     """
     What a toolkit's loader may use of the prompt's harness.
@@ -273,6 +285,7 @@ class ToolkitHost(Protocol):
 
 
 __all__ = [
+    "NeedsToolRounds",
     "RemembersConsent",
     "SignedInOnlyTools",
     "ToolCallAnswer",

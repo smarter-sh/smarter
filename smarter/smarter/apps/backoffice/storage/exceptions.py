@@ -10,4 +10,11 @@ class AppStorageError(SmarterException):
     """
 
 
-__all__ = ["AppStorageError"]
+class AppStorageRefusedError(AppStorageError):
+    """What was asked can't be done as things stand, and trying again won't help.
+
+    Its message is written for the person who asked.
+    """
+
+
+__all__ = ["AppStorageError", "AppStorageRefusedError"]

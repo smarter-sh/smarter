@@ -274,6 +274,9 @@ env:
 
   SMARTER_APP_PROXY_ENABLE: true
   SMARTER_APP_SECRET_ENABLE: true
+
+  # storage: the databases and file stores of users' apps.
+  SMARTER_APP_STORAGE_ENABLE: true
   SMARTER_APP_VECTORSEARCH_ENABLE: true
 
   # vectorstore: the managed vector databases, which manage.py initialize_vectorstore_providers

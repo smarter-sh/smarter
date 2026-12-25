@@ -5,7 +5,7 @@ Smarter answers them itself, in the prompt. Each changes the prompt's copy of th
 (:class:`~smarter.apps.frontoffice.appbuilder.assistant.context.ProjectContext`), and queues the change for a worker to
 save (:mod:`smarter.apps.frontoffice.appbuilder.tasks.queue`). The design, the requirements and the decisions are here;
 the skills, the manifests and the Secrets are in :mod:`~smarter.apps.frontoffice.appbuilder.assistant.files`. Only an apply
-changes anything outside the project, so it waits for the person to allow it.
+and a database's script change anything outside the project, so they wait for the person to allow them.
 
 What the person says about their app is private, so nothing here logs it.
 """
@@ -18,8 +18,13 @@ from django.utils import timezone
 from pydantic import BaseModel, JsonValue, ValidationError
 
 from smarter.apps.backoffice.llmtool.toolkit import ToolCallAnswer, ToolWait
-from smarter.apps.frontoffice.appbuilder.const import DESIGN_PATH, MAXIMUM_FILE_LENGTH
+from smarter.apps.frontoffice.appbuilder.const import (
+    DESIGN_PATH,
+    MAXIMUM_FILE_LENGTH,
+    TOOL_ROUNDS,
+)
 from smarter.apps.frontoffice.appbuilder.models.app_record import KEY_LENGTH
+from smarter.apps.frontoffice.appbuilder.repositories import prefix_of, slug_of
 from smarter.apps.frontoffice.appbuilder.tasks.queue import (
     queue_describe_app_project,
     queue_save_app_record,
@@ -33,8 +38,10 @@ from smarter.lib.typing import SmarterDictType
 from .apps import apps_of
 from .base import AppToolResult, edited_text, invalid
 from .context import ProjectContext, ProjectRecord
+from .databases import DatabaseTools
 from .files import FileTools
 from .history import search_history
+from .references import ReferenceTools
 from .tools import (
     ALL_TOOLS,
     APPLY,
@@ -43,22 +50,28 @@ from .tools import (
     EDIT_MANIFEST,
     KEEP_VERSION,
     RUN_COMMAND,
+    RUN_DATABASE_SCRIPT,
     TOOLS,
     WRITE_DESIGN,
     WRITE_MANIFEST,
     ApplyArguments,
+    DatabaseStatusArguments,
     DeleteManifestArguments,
     DescribeArguments,
     EditDesignArguments,
     EditManifestArguments,
+    ExampleManifestsArguments,
     KeepVersionArguments,
     ListAppsArguments,
     OpenSkillArguments,
     ReadFileArguments,
+    ReadReferenceArguments,
     RecordArguments,
     RequestSecretArguments,
     RunCommandArguments,
+    RunDatabaseScriptArguments,
     SearchHistoryArguments,
+    SearchReferencesArguments,
     WithdrawArguments,
     WriteDesignArguments,
     WriteManifestArguments,
@@ -88,9 +101,14 @@ class AppBuilderToolkit:
     :param context: The project, as the prompt reads and changes it.
     """
 
+    tool_rounds = TOOL_ROUNDS
+    """See :class:`~smarter.apps.backoffice.llmtool.toolkit.NeedsToolRounds`."""
+
     def __init__(self, context: ProjectContext):
         self.context = context
         self.files = FileTools(context)
+        self.databases = DatabaseTools(context, self.files)
+        self.references = ReferenceTools()
         self.is_always = False
         """Whether the person agreed for good to the command that runs next."""
 
@@ -138,7 +156,8 @@ class AppBuilderToolkit:
         """
         Return who must agree to a call before it runs.
 
-        The person allows each apply, because it changes the platform. A tool that writes in the project waits for them
+        The person allows each apply and each database script, because it changes the platform or their data. A script for
+        a database that doesn't exist is refused without asking them. A tool that writes in the project waits for them
         only if the project's permissions say to ask about the files that it writes.
 
         :param function_name: The function that the LLM called.
@@ -146,6 +165,11 @@ class AppBuilderToolkit:
         :returns: Whether the person must allow it.
         """
         if function_name == APPLY:
+            return ToolWait.USER
+        if function_name == RUN_DATABASE_SCRIPT:
+            name = (arguments or {}).get("database")
+            if isinstance(name, str) and not self.databases.must_ask(name):
+                return ToolWait.NONE
             return ToolWait.USER
         if function_name == RUN_COMMAND:
             return self.command_waits_for(arguments)
@@ -269,11 +293,16 @@ class AppBuilderToolkit:
             ListAppsArguments: self.list_apps,
             OpenSkillArguments: self.files.open_skill,
             ReadFileArguments: self.files.read,
+            ExampleManifestsArguments: self.references.examples,
+            SearchReferencesArguments: self.references.search,
+            ReadReferenceArguments: self.references.read,
             WriteManifestArguments: self.files.write,
             EditManifestArguments: self.files.edit,
             DeleteManifestArguments: self.files.delete,
             RequestSecretArguments: self.files.request_secret,
             ApplyArguments: self.files.apply,
+            RunDatabaseScriptArguments: self.databases.run_script,
+            DatabaseStatusArguments: self.databases.status,
             RunCommandArguments: self.run_command,
             KeepVersionArguments: self.files.keep_version,
         }
@@ -289,7 +318,14 @@ class AppBuilderToolkit:
         self.context.name = request.name
         self.context.description = request.description
         queue_describe_app_project(self.context.project_id, request.name, request.description)
-        return AppToolResult(status="saved")
+        if self.context.manifests:
+            return AppToolResult(status="saved", message="The manifests that exist keep the names that they have.")
+        # the guidance in this prompt was generated with the app's earlier name, and a worker is generating it again.
+        message = (
+            f"From now on, the names of the app's resources start with {prefix_of(request.name)}_, and its annotations with "
+            f"{slug_of(request.name)}.example/. This replaces the prefixes that the guidance in this prompt gives."
+        )
+        return AppToolResult(status="saved", message=message)
 
     def write_design(self, request: WriteDesignArguments) -> AppToolResult:
         """

@@ -3736,9 +3736,9 @@ six==1.17.0 \
     --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274 \
     --hash=sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81
     # via python-dateutil
-smarter-types==0.11.0 \
-    --hash=sha256:37cc0b55eac3a3b301457a0a54a2df78d2d94e484991df69c825f8457612c892 \
-    --hash=sha256:659721d00da6ab0ee744a99e30c534f680ef5b833d2af2baf82705a2f8da4d79
+smarter-types==0.12.0 \
+    --hash=sha256:b3a2111794adda4b87164bc4fd3b36bf353d8d536f6f88196e50b79c7d7e4040 \
+    --hash=sha256:ca8a44594f361e4e094b27c4af5d22f1f8a98b040ca3bad3486832a7f01004dc
     # via -r smarter/requirements/in/base.in
 sniffio==1.3.1 \
     --hash=sha256:2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2 \

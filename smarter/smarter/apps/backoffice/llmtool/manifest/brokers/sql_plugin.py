@@ -520,6 +520,7 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
             )
         self._sql_data = SqlData(
             sqlQuery=self.plugin_data.sql_query if self.plugin_data else "",
+            access="write" if self.plugin_data and self.plugin_data.writes else "read",
             parameters=parameters,
             testValues=test_values,
             limit=self.plugin_data.limit if self.plugin_data else 0,

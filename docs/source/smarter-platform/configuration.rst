@@ -185,6 +185,8 @@ students see only the resources that it teaches. Every flag defaults to true.
      - Proxy
    * - ``SMARTER_APP_SECRET_ENABLE``
      - Secret
+   * - ``SMARTER_APP_STORAGE_ENABLE``
+     - Database, FileStore
    * - ``SMARTER_APP_VECTORSEARCH_ENABLE``
      - Vectorsearch
    * - ``SMARTER_APP_VECTORSTORE_ENABLE``

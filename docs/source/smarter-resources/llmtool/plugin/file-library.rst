@@ -13,6 +13,9 @@ A FileLibraryPlugin reads an Amazon S3 bucket, optionally behind a CloudFront di
 platform's own bucket (`Files in the platform's own bucket`_), or a folder of a cloud drive, such as Dropbox, OneDrive
 or Google Drive (`Files in a cloud drive`_).
 
+The files that an app makes for itself are the exception. They live in a FileStore, which Smarter keeps, and a plugin can
+save and delete them too (`An app's own files`_).
+
 How it works
 ------------
 
@@ -144,6 +147,32 @@ A platform operator puts the files in the bucket, under ``stackademy/``, e.g. wi
 .. code-block:: console
 
    aws s3 sync data/files/ s3://<your platform's bucket>/stackademy/
+
+An app's own files
+------------------
+
+Some files have no other home: the forms that an app fills in, the notes that it takes, the reports that it writes. A
+FileStore holds them, in a private folder that Smarter keeps for the app. It is the only source that a plugin can change
+as well as read:
+
+.. code-block:: yaml
+
+    fileLibraryData:
+      source:
+        fileStore:
+          name: clinic_documents   # a FileStore of yours
+          access: write            # read (the default), write or delete
+      filters:
+        extensions: [txt, csv]     # the kinds of files that may be saved
+
+Each plugin does one thing. ``read`` finds files and links to them, as every other source does. ``write`` saves a text
+file, in place of the one that has the same path, if any. ``delete`` deletes a file. An app that needs all three has
+three plugins, so an LLMClient can let the first two run at once and require an approver for the third, with
+``spec.config.approval.tools``.
+
+The LLM is told what happened, or why nothing did. A file that would take the FileStore over its limit is refused, and so
+is one that the filters don't permit. Smarter keeps a copy of each file that is replaced or deleted for a month, so
+that an administrator can bring it back.
 
 Files in a cloud drive
 ----------------------

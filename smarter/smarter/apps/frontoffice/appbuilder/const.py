@@ -46,6 +46,12 @@ PERMISSIONS_PATH = ".claude/settings.local.json"
 MAXIMUM_FILE_LENGTH = 60_000
 """The most characters of one of a project's files."""
 
+TOOL_ROUNDS = 40
+"""The most rounds of tool calls in one of App Builder's answers.
+
+It reads skills, schemas and files, writes a design and its manifests, and corrects what the checks refuse.
+"""
+
 DEFAULT_PROJECT_NAME = gettext_noop("Untitled app")
 """The name of a project until the person, or App Builder, names it."""
 

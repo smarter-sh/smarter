@@ -19,7 +19,6 @@ QUESTIONS = {
     "resource_prefix": "acme",
     "organization_name": "Acme Corp",
     "project_description": "An app.",
-    "backoffice_departments": "it",
 }
 
 
@@ -56,7 +55,7 @@ class TestRepositories(TestAppProjectBase):
         settings = patcher.start()
         cls.addClassCleanup(patcher.stop)
         settings.app_appbuilder_template = cls.folder.name
-        settings.app_appbuilder_template_version = "v1.0.0"
+        settings.app_appbuilder_template_version = "v1.1.0"
 
     def paths(self, project: AppProject) -> dict[str, str]:
         """The project's files, by path."""

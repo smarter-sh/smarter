@@ -172,6 +172,21 @@ class TestDockerResources(unittest.TestCase):
         self.assertIn("Docker has 16 CPUs and 47.2 GiB of memory: room for 9 shards.", output.getvalue())
 
 
+class TestDump(unittest.TestCase):
+    """The copy of the local database loads into a server that has none of the local one's procedures."""
+
+    def test_leaves_out_the_grants_on_procedures(self):
+        user = b"CREATE USER `smarter_app_storage`@`%`;\n"
+        grant = b"GRANT EXECUTE ON PROCEDURE `smarter_app_storage`.`drop_app_database` TO `smarter_app_storage`@`%`;\n"
+        # a row may hold bytes that are not text.
+        row = b"INSERT INTO `journal` VALUES ('GRANT EXECUTE ON PROCEDURE \xc6');\n"
+        with tempfile.TemporaryDirectory() as folder:
+            dump = Path(folder) / "dump.sql"
+            dump.write_bytes(user + grant + row)
+            run_test_shards.without_procedure_grants(dump)
+            self.assertEqual(dump.read_bytes(), user + row)
+
+
 class TestMain(unittest.TestCase):
     """Main() stops every stack it started, and fails when a step fails."""
 

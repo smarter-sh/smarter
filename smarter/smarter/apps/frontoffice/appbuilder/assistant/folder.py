@@ -174,7 +174,9 @@ class ConnectedFolder:
 
 
 NO_FOLDER = (
-    "No folder is connected, so you can't run commands, commit or push. The app is safe on the platform meanwhile. If the "
+    "No folder is connected, and you don't need one to work. Your tools write the design, the manifests and the SQL "
+    "scripts to the app on the platform, where the person sees them at once and can apply them. Never ask for a folder "
+    "before you write. Only commands, commits and pushes need one. If the "
     "person wants its files on their computer or on GitHub, tell them to click Connect a folder, the blue button at the top of "
     "the page. It opens a guide of six steps for macOS and Windows, which starts with a terminal window and ends with "
     "smarter app connect. The guide has every command, so send them there rather than writing commands of your own.\n\n"

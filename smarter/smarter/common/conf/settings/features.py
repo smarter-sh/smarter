@@ -297,6 +297,17 @@ class FeatureSettings(BaseModel):
     :default: True unless ``SMARTER_APP_SECRET_ENABLE`` is false.
     """
 
+    app_storage_enable: bool = Field(
+        True,
+        description="True if apps may have databases and file stores. Set with SMARTER_APP_STORAGE_ENABLE.",
+        title="Enable Storage",
+    )
+    """True if the web console serves the Databases and FileStores pages, under ``/storage/``.
+
+    :type: bool
+    :default: True unless ``SMARTER_APP_STORAGE_ENABLE`` is false.
+    """
+
     app_vectorsearch_enable: bool = Field(
         True,
         description="True if the web console serves the VectorSearch pages. Set with SMARTER_APP_VECTORSEARCH_ENABLE.",
@@ -363,6 +374,7 @@ class FeatureSettings(BaseModel):
         "app_provider_enable",
         "app_proxy_enable",
         "app_secret_enable",
+        "app_storage_enable",
         "app_vectorsearch_enable",
         "app_vectorstore_enable",
     )

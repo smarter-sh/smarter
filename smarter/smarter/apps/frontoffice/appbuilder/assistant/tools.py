@@ -1,6 +1,6 @@
 """The tools of App Builder's LLM: their names, their arguments, and what the LLM and the person read about each."""
 
-from typing import Literal
+from typing import Literal, Optional
 
 from django.utils.translation import gettext
 from pydantic import BaseModel, Field
@@ -34,6 +34,9 @@ SEARCH_HISTORY = f"{FUNCTION_NAME_PREFIX}search_history"
 LIST_APPS = f"{FUNCTION_NAME_PREFIX}list_apps"
 OPEN_SKILL = f"{FUNCTION_NAME_PREFIX}open_skill"
 READ_FILE = f"{FUNCTION_NAME_PREFIX}read_file"
+SEARCH_REFERENCES = f"{FUNCTION_NAME_PREFIX}search_references"
+READ_REFERENCE = f"{FUNCTION_NAME_PREFIX}read_reference"
+EXAMPLE_MANIFESTS = f"{FUNCTION_NAME_PREFIX}example_manifests"
 WRITE_MANIFEST = f"{FUNCTION_NAME_PREFIX}write_manifest"
 EDIT_MANIFEST = f"{FUNCTION_NAME_PREFIX}edit_manifest"
 DELETE_MANIFEST = f"{FUNCTION_NAME_PREFIX}delete_manifest"
@@ -41,6 +44,8 @@ REQUEST_SECRET = f"{FUNCTION_NAME_PREFIX}request_secret"
 APPLY = f"{FUNCTION_NAME_PREFIX}apply"
 RUN_COMMAND = f"{FUNCTION_NAME_PREFIX}run_command"
 KEEP_VERSION = f"{FUNCTION_NAME_PREFIX}keep_version"
+RUN_DATABASE_SCRIPT = f"{FUNCTION_NAME_PREFIX}run_database_script"
+DATABASE_STATUS = f"{FUNCTION_NAME_PREFIX}database_status"
 
 MANIFEST_PATH_DESCRIPTION = (
     "The manifest's path, e.g. src/frontoffice/llm-clients/clinic-front-desk.yaml. The README.md of src/core/, "
@@ -136,6 +141,34 @@ class OpenSkillArguments(ToolArguments):
     name: str = Field(description="The skill's name, e.g. smarter-app-architecture.")
 
 
+class SearchReferencesArguments(ToolArguments):
+    """What to look for in Smarter's own files."""
+
+    query: str = Field(min_length=2, max_length=200, description="A few words, e.g. FileStore write access.")
+    folder: str = Field(
+        default="",
+        description="Search only this folder, e.g. docs/source/smarter-resources, skills, or smarter/smarter/apps. "
+        "Leave it out to search them all.",
+    )
+
+
+class ReadReferenceArguments(ToolArguments):
+    """One of Smarter's own files, or a folder of them."""
+
+    path: str = Field(description="Its path in Smarter's repository, e.g. docs/source/adr/054-app-storage.rst.")
+    startLine: int = Field(default=1, ge=1, description="The first line to read, for a file that is read in parts.")
+
+
+class ExampleManifestsArguments(ToolArguments):
+    """The kinds whose examples to read."""
+
+    kinds: list[str] = Field(
+        min_length=1,
+        max_length=30,
+        description="Every kind that you are about to write, together, e.g. Database, SqlPlugin and LLMClient.",
+    )
+
+
 class PathArguments(ToolArguments):
     """One of the project's files."""
 
@@ -207,6 +240,40 @@ class ApplyArguments(ToolArguments):
     )
 
 
+class DatabaseStatusArguments(ToolArguments):
+    """The database to look at."""
+
+    database: str = Field(description="The Database's name, as its manifest has it.")
+
+
+class RunDatabaseScriptArguments(TextArguments):
+    """The script to run in the app's database.
+
+    The person reads all of it before they decide.
+    """
+
+    purpose: str = Field(
+        min_length=1,
+        max_length=500,
+        description="What the script does to their data, in one or two plain sentences for the person. Say so if it "
+        "deletes anything.",
+    )
+    database: str = Field(description="The Database's name, as its manifest has it.")
+    name: str = Field(
+        min_length=1, max_length=80, description="What the script does, in a few words, e.g. create appointments."
+    )
+    sql: str = Field(
+        min_length=1,
+        max_length=MAXIMUM_FILE_LENGTH,
+        description="The whole script: MariaDB statements, separated by semicolons, with a comment on what each does.",
+    )
+    number: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description="The number of a script that failed, to run this one in its place. Leave it out for a new script.",
+    )
+
+
 class RunCommandArguments(ToolArguments):
     """The command to run on the person's computer.
 
@@ -273,11 +340,25 @@ TOOLS: dict[str, tuple[type[BaseModel], str]] = {
         "it is about, and follow it.",
     ),
     READ_FILE: (ReadFileArguments, "Reads one of the project's files, e.g. a manifest before you change it."),
+    SEARCH_REFERENCES: (
+        SearchReferencesArguments,
+        "Searches Smarter's own skills, ADRs, documentation and source code, of the version that runs here. Prefer it to "
+        "any other source about Smarter.",
+    ),
+    READ_REFERENCE: (
+        ReadReferenceArguments,
+        "Reads one of Smarter's own skills, ADRs, pages of documentation or source files, or lists a folder of them.",
+    ),
+    EXAMPLE_MANIFESTS: (
+        ExampleManifestsArguments,
+        "Returns a complete example manifest of each kind, which Smarter's own code writes: it is valid on this platform, "
+        "and its values show what a good one looks like. Start each manifest that you write from its kind's example.",
+    ),
     WRITE_MANIFEST: (
         WriteManifestArguments,
         "Writes a manifest from the start, replacing any that the path has, and checks it as the platform would. The "
         "person sees it beside this chat at once. Nothing changes on the platform until it is applied. First open the "
-        "skill for its kind, and get the kind's schema.",
+        "skill for its kind, and get the kind's example. Its schema has every other field.",
     ),
     EDIT_MANIFEST: (EditManifestArguments, "Replaces one passage of a manifest, and checks the manifest."),
     DELETE_MANIFEST: (
@@ -294,6 +375,19 @@ TOOLS: dict[str, tuple[type[BaseModel], str]] = {
         ApplyArguments,
         "Applies manifests to the platform, as the person, in the order of their dependencies. Smarter asks the person "
         "to allow it first, so don't ask them yourself. Every Secret that the manifests name must be saved before.",
+    ),
+    RUN_DATABASE_SCRIPT: (
+        RunDatabaseScriptArguments,
+        "Runs an SQL script in the app's own database: it creates or changes tables, or loads or corrects data. Apply the "
+        "Database's manifest first. Smarter shows the person the script and asks them to allow it, so don't ask them "
+        "yourself. It backs the database up, runs the script once, and keeps it in the app's repository. A script that ran "
+        "can't be changed: write a new one. If one fails, MariaDB keeps the tables that it had already created or "
+        "changed, so use IF NOT EXISTS and IF EXISTS.",
+    ),
+    DATABASE_STATUS: (
+        DatabaseStatusArguments,
+        "Says whether one of the app's databases is ready, the name of the SqlConnection that its SqlPlugins use, how full "
+        "it is, and what became of each script.",
     ),
 }
 """Each tool's function name, the model of its arguments, and what the LLM reads about it."""
@@ -335,6 +429,9 @@ def display_names() -> dict[str, str]:
         LIST_APPS: gettext("Looking through your apps"),
         OPEN_SKILL: gettext("Reading how to do this well"),
         READ_FILE: gettext("Reading a file"),
+        EXAMPLE_MANIFESTS: gettext("Reading example manifests"),
+        SEARCH_REFERENCES: gettext("Searching Smarter's documentation"),
+        READ_REFERENCE: gettext("Reading Smarter's documentation"),
         WRITE_MANIFEST: gettext("Writing a manifest"),
         EDIT_MANIFEST: gettext("Changing a manifest"),
         DELETE_MANIFEST: gettext("Deleting a manifest"),
@@ -342,4 +439,6 @@ def display_names() -> dict[str, str]:
         APPLY: gettext("Applying the app to the platform"),
         RUN_COMMAND: gettext("Running a command on your computer"),
         KEEP_VERSION: gettext("Keeping one version of a file"),
+        RUN_DATABASE_SCRIPT: gettext("Changing the app's database"),
+        DATABASE_STATUS: gettext("Looking at the app's database"),
     }

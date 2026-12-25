@@ -494,6 +494,12 @@
           "title": "Serverlogs",
           "type": "boolean"
         },
+        "storage": {
+          "default": false,
+          "description": "Whether the Databases and FileStores pages exist.",
+          "title": "Storage",
+          "type": "boolean"
+        },
         "terminal": {
           "description": "Whether the Terminal page exists for this user, a superuser.",
           "title": "Terminal",
@@ -516,6 +522,7 @@
         "guardrail",
         "interview",
         "catalog",
+        "storage",
         "llmclient",
         "llmhost",
         "llmtool",
@@ -848,6 +855,19 @@
           "title": "Dashboard",
           "type": "string"
         },
+        "databases": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The Databases list, while storage is enabled.",
+          "title": "Databases"
+        },
         "exampleManifests": {
           "description": "The example manifests.",
           "title": "Examplemanifests",
@@ -864,6 +884,19 @@
           ],
           "description": "The Extensions console, while LLMTools are enabled.",
           "title": "Extensions"
+        },
+        "fileStores": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The FileStores list, while storage is enabled.",
+          "title": "Filestores"
         },
         "guardrails": {
           "anyOf": [
@@ -1118,6 +1151,8 @@
         "secrets",
         "interviews",
         "catalogs",
+        "databases",
+        "fileStores",
         "appBuilder",
         "exampleManifests",
         "openapi",

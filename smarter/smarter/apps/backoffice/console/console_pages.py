@@ -94,6 +94,8 @@ def console_paths() -> Mapping[str, ConsolePath]:
     from smarter.apps.backoffice.provider.urls import ProviderReverseNames
     from smarter.apps.backoffice.proxy.models import Proxy
     from smarter.apps.backoffice.proxy.urls import ProxyReverseNames
+    from smarter.apps.backoffice.storage.models import Database, FileStore
+    from smarter.apps.backoffice.storage.urls import StorageReverseNames
     from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
     from smarter.apps.backoffice.vectorsearch.urls import VectorsearchReverseNames
     from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
@@ -130,7 +132,9 @@ def console_paths() -> Mapping[str, ConsolePath]:
         ApiConnection: by_hashed_id(ConnectionReverseNames.namespace, ConnectionReverseNames.api_detailview),
         Budget: by_hashed_id(BudgetReverseNames.namespace, BudgetReverseNames.detailview),
         Catalog: by_hashed_id(CatalogReverseNames.namespace, CatalogReverseNames.detailview),
+        Database: by_hashed_id(StorageReverseNames.namespace, StorageReverseNames.database_detailview),
         Extension: extension_path,
+        FileStore: by_hashed_id(StorageReverseNames.namespace, StorageReverseNames.file_store_detailview),
         Guardrail: by_hashed_id(GuardrailReverseNames.namespace, GuardrailReverseNames.detailview),
         Interview: by_hashed_id(InterviewReverseNames.namespace, InterviewReverseNames.detailview),
         LLMClient: by_hashed_id(PromptReverseNames.namespace, PromptReverseNames.manifest_by_hashed_id),

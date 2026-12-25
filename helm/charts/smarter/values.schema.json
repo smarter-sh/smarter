@@ -163,6 +163,7 @@
         "SMARTER_APP_PROVIDER_ENABLE": { "type": "boolean" },
         "SMARTER_APP_PROXY_ENABLE": { "type": "boolean" },
         "SMARTER_APP_SECRET_ENABLE": { "type": "boolean" },
+        "SMARTER_APP_STORAGE_ENABLE": { "type": "boolean" },
         "SMARTER_APP_VECTORSEARCH_ENABLE": { "type": "boolean" },
         "SMARTER_APP_VECTORSTORE_ENABLE": { "type": "boolean" },
         "SMARTER_APP_VECTORSTORE_QDRANT_CLOUD_URL": { "type": "string" },

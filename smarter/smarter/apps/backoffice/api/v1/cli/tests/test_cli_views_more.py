@@ -38,6 +38,13 @@ class TestBrokersLookups(ApiV1CliTestBase):
 class TestSchemaAndExampleManifestViews(ApiV1CliTestBase):
     """Get and post the json schema and example manifest of every kind."""
 
+    def setUp(self):
+        super().setUp()
+        # four anonymous requests for each kind, within a minute, would otherwise reach the anonymous rate limit.
+        self.enterContext(
+            patch("smarter.lib.django.throttling.SmarterAnonRateThrottle.allow_request", return_value=True)
+        )
+
     def url(self, name: str, kind: str) -> str:
         return reverse(ApiV1CliReverseViews.namespace + name, kwargs={"kind": kind})
 
@@ -79,14 +86,12 @@ class TestSchemaAndExampleManifestViews(ApiV1CliTestBase):
         )
         client = Client()
         views = (ApiV1CliReverseViews.example_manifest, ApiV1CliReverseViews.json_schema)
-        # two anonymous requests per kind would otherwise reach the anonymous rate limit.
-        with patch("smarter.lib.django.throttling.SmarterAnonRateThrottle.allow_request", return_value=True):
-            for kind in kinds:
-                for view in views:
-                    with self.subTest(kind=kind, view=view):
-                        with self.assertNoLogs("smarter.apps", level="WARNING"):
-                            response = client.post(self.url(view, kind))
-                        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
+        for kind in kinds:
+            for view in views:
+                with self.subTest(kind=kind, view=view):
+                    with self.assertNoLogs("smarter.apps", level="WARNING"):
+                        response = client.post(self.url(view, kind))
+                    self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
 
     def test_smarter_auth_token_writes_no_warning(self):
         """
@@ -100,13 +105,11 @@ class TestSchemaAndExampleManifestViews(ApiV1CliTestBase):
         client = Client()
         views = (ApiV1CliReverseViews.example_manifest, ApiV1CliReverseViews.json_schema)
         broker_logger = "smarter.apps.core.drf.manifest.brokers.auth_token"
-        # two anonymous requests would otherwise reach the anonymous rate limit.
-        with patch("smarter.lib.django.throttling.SmarterAnonRateThrottle.allow_request", return_value=True):
-            for view in views:
-                with self.subTest(view=view):
-                    with self.assertNoLogs(broker_logger, level="WARNING"):
-                        response = client.post(self.url(view, "SmarterAuthToken"))
-                    self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
+        for view in views:
+            with self.subTest(view=view):
+                with self.assertNoLogs(broker_logger, level="WARNING"):
+                    response = client.post(self.url(view, "SmarterAuthToken"))
+                self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
 
     def test_unsupported_kind(self):
         """Test that an unsupported kind in the url is a 400 that names it, and parses the url only once (#954)."""
