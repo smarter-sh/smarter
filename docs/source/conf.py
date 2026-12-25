@@ -298,6 +298,7 @@ MOVED_PAGES = {
     "smarter-framework/smarter-shopify": "smarter-framework/smarter-integrations/smarter-shopify",
     "smarter-framework/smarter-gtm": "smarter-framework/smarter-integrations/smarter-gtm",
     "smarter-framework/smarter-docs-sites": "smarter-framework/smarter-integrations/smarter-docs-sites",
+    "smarter-framework/developer-reference/lib/django/signals": "smarter-framework/django-signals",
     "smarter-framework/guides/developer-setup": "smarter-platform/installation/developer-installation",
 }
 

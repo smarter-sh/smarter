@@ -46,6 +46,16 @@ Model Context Protocol. An **MCPClient** is a SAM manifest that connects to one 
 server, and Smarter offers its tools to the LLM and calls them on that server. No code is
 written, and none of it runs on Smarter. See :doc:`../smarter-resources/smarter-mcpclient`.
 
+Your own Django app can go further, and act on what happens inside the platform. Smarter sends a **Django signal** when
+an LLMClient is deployed, a plugin is called, a budget is exceeded, and at hundreds of other events, and your app connects a
+receiver to those it cares about. See :doc:`django-signals`.
+
+.. toctree::
+   :maxdepth: 1
+
+   smarter-extensions
+   django-signals
+
 Plugins, Extensions and MCP Servers Compared
 --------------------------------------------
 

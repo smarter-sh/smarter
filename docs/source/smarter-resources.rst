@@ -100,29 +100,74 @@ toward different parts of the stack, without needing to understand the whole thi
 - **DevOps engineers** work in the Access & Governance layer, provisioning :doc:`smarter-resources/smarter-secret` and :doc:`smarter-resources/smarter-llmhost` infrastructure through the :doc:`Smarter CLI <smarter-platform/system-administration/tools/cli>`, :doc:`GitHub Actions <smarter-framework/developer-reference/devops/ci-cd>`, and `Kubernetes <https://artifacthub.io/packages/helm/project-smarter/smarter>`_.
 - **Cloud engineers** work alongside DevOps in Access & Governance and Model Connectivity, using Smarter's :doc:`infrastructure services <smarter-framework/technologies/infrastructure>`, on :doc:`AWS <smarter-framework/technologies/aws>` and :doc:`Kubernetes <smarter-framework/technologies/kubernetes>`, to scale self-hosted infrastructure.
 
+Every Kind of Resource
+----------------------
 
-.. toctree::
-   :maxdepth: 1
-   :caption: Technical Reference
+Each kind has a page with its purpose, an example manifest and its technical reference. In the sidebar, the pages are in the
+same three groups as Smarter's source code.
 
-   smarter-resources/smarter-account
-   smarter-resources/smarter-authtoken
-   smarter-resources/smarter-budget
-   smarter-resources/smarter-catalog
-   smarter-resources/smarter-connection
-   smarter-resources/smarter-custom-domain
-   smarter-resources/smarter-database
-   smarter-resources/smarter-file-store
-   smarter-resources/smarter-guardrail
-   smarter-resources/smarter-interview
-   smarter-resources/smarter-llmclient
-   smarter-resources/smarter-llmhost
-   smarter-resources/smarter-mcpclient
-   smarter-resources/smarter-orchestrator
-   smarter-resources/smarter-llmtool
-   smarter-resources/smarter-prompt
-   smarter-resources/smarter-provider
-   smarter-resources/smarter-proxy
-   smarter-resources/smarter-secret
-   smarter-resources/smarter-vectorsearch
-   smarter-resources/smarter-vectorstore
+:doc:`Front Office <smarter-frontoffice>`
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :widths: 25 75
+
+   * - :doc:`LLMClient <smarter-resources/smarter-llmclient>`
+     - An AI application that people talk to
+   * - :doc:`Interview <smarter-resources/smarter-interview>`
+     - A conversation that follows a fixed set of questions
+   * - :doc:`Catalog <smarter-resources/smarter-catalog>`
+     - What a business sells, for taking orders
+
+
+:doc:`Back Office <smarter-backoffice>`
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :widths: 25 75
+
+   * - :doc:`Connection <smarter-resources/smarter-connection>`
+     - Access to a database or an API
+   * - :doc:`Database <smarter-resources/smarter-database>`
+     - Tables that an application keeps for itself
+   * - :doc:`FileStore <smarter-resources/smarter-file-store>`
+     - Files that an application keeps for itself
+   * - :doc:`Guardrail <smarter-resources/smarter-guardrail>`
+     - A rule for what goes to a model and what comes back
+   * - :doc:`LLMHost <smarter-resources/smarter-llmhost>`
+     - A model that you run yourself
+   * - :doc:`MCPClient <smarter-resources/smarter-mcpclient>`
+     - The tools of an MCP server
+   * - :doc:`Orchestrator <smarter-resources/smarter-orchestrator>`
+     - Several LLMClients that work on one objective
+   * - :doc:`LLMTool <smarter-resources/smarter-llmtool>`
+     - The tools that a model can call: ``Plugin``, ``SqlPlugin``, ``ApiPlugin``, ``SkillPlugin``, ``WebsearchPlugin``,
+       ``ImageSearchPlugin`` and ``FileLibraryPlugin``
+   * - :doc:`Prompt <smarter-resources/smarter-prompt>`
+     - A conversation and its history
+   * - :doc:`Provider <smarter-resources/smarter-provider>`
+     - A company's LLM API
+   * - :doc:`Proxy <smarter-resources/smarter-proxy>`
+     - Governed access to a provider's own API
+   * - :doc:`Vectorsearch <smarter-resources/smarter-vectorsearch>`
+     - A search of a Vectorstore, as a tool
+   * - :doc:`Vectorstore <smarter-resources/smarter-vectorstore>`
+     - Documents that can be searched by meaning
+
+
+:doc:`Core <smarter-core>`
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :widths: 25 75
+
+   * - :doc:`Account and User <smarter-resources/smarter-account>`
+     - Who uses the platform, and what they own
+   * - :doc:`Authtoken <smarter-resources/smarter-authtoken>`
+     - An API key
+   * - :doc:`Budget <smarter-resources/smarter-budget>`
+     - A limit on spending
+   * - :doc:`Custom Domain <smarter-resources/smarter-custom-domain>`
+     - Your own domain, for your LLMClients
+   * - :doc:`Secret <smarter-resources/smarter-secret>`
+     - A credential, stored encrypted

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Draw the pictures that explain guardrails, budgets, roles and custom domains to a new reader of the docs.
+Draw the pictures that explain guardrails, budgets, roles, custom domains and LLM tools to a new reader of the docs.
 
 Usage: resource-diagrams.py [output folder]   (default: docs/source/_static, from the repository root)
 
@@ -14,6 +14,9 @@ Each picture is one function, named after its file, and is true to the code that
 - user-roles.svg, in .../accounts-and-access/user-management.rst: what each role can do.
 - custom-domain-setup.svg, in smarter-resources/smarter-custom-domain.rst: who does what to set up a domain
   (smarter.apps.core.customdomain.tasks).
+- llmtool-kinds.svg, in smarter-resources/smarter-llmtool.rst: every SAM kind that gives an LLM a tool, and the kinds
+  that those use. The plugins are the kinds of LLMToolConfig.sam_brokers, and the others are the toolkits of
+  smarter.apps.backoffice.llmtool.toolkit_loaders.
 
 Keep them few-worded. Run the script, and render each result to check it:
 rsvg-convert -w 1200 <svg> -o <scratchpad>/<name>.png.
@@ -435,9 +438,123 @@ def custom_domain_setup():
     svg.save("custom-domain-setup")
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# LLM tools
+# ---------------------------------------------------------------------------------------------------------------
+deck.ICONS["search"] = '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>'
+deck.ICONS["image"] = (
+    '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 18l5-5 3 3 4-4 4 4"/>'
+)
+deck.ICONS["folder"] = (
+    '<path d="M3 6.5a1.5 1.5 0 0 1 1.5-1.5H9l2.5 3h8A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>'
+)
+deck.ICONS["book"] = '<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 8h6"/>'
+deck.ICONS["code"] = '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/>'
+deck.ICONS["file"] = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'
+deck.ICONS["cart"] = (
+    '<path d="M3 4h2.5l2.2 11h10l2-8H6.2"/><circle cx="9" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>'
+)
+
+KIND_WIDTH = 254
+KIND_HEIGHT = 154
+KIND_GAP = 28
+KIND_PITCH = KIND_HEIGHT + 20
+
+PLUGIN_KINDS = [
+    ("file", "Plugin", ["Facts that you write", "in its manifest"]),
+    ("database", "SqlPlugin", ["The answer to a", "database query"]),
+    ("link", "ApiPlugin", ["The answer of", "a web API"]),
+    ("book", "SkillPlugin", ["Instructions for a task,", "read when needed"]),
+    ("search", "WebsearchPlugin", ["Web pages, with", "their sources"]),
+    ("image", "ImageSearchPlugin", ["Images from", "the web"]),
+    ("folder", "FileLibraryPlugin", ["Files from your", "own storage"]),
+    ("code", "Extension", ["Python code from the", "extension registry"]),
+]
+TOOL_KINDS = [
+    ("plug", "MCPClient", ["The tools of an", "MCP server"]),
+    ("sparkle", "Vectorsearch", ["Passages from your", "documents"]),
+    ("chat", "LLMClient", ["Another LLMClient,", "asked as an agent"]),
+    ("cart", "Interview + Catalog", ["The cart of a", "customer's order"]),
+]
+SUPPORTING_KINDS = [
+    ("table", "SqlConnection", ["For SqlPlugin"]),
+    ("network", "ApiConnection", ["For ApiPlugin"]),
+    ("server", "Vectorstore", ["For Vectorsearch"]),
+    ("key", "Secret", ["API keys, passwords"]),
+]
+
+
+def kind_cards(svg, y, kinds, color, height=KIND_HEIGHT):
+    """Rows of four cards, one for each kind: its icon, its name, and what the LLM gets from it."""
+    for i, (icon, name, rows) in enumerate(kinds):
+        x = LEFT + (i % 4) * (KIND_WIDTH + KIND_GAP)
+        top = y + (i // 4) * KIND_PITCH
+        deck.card(svg, x, top, KIND_WIDTH, height, accent=color)
+        deck.chip(svg, x + 18, top + 16, icon, color)
+        if height == KIND_HEIGHT:
+            deck.text(svg, x + 20, top + 93, name, size=18, weight=700)
+            deck.lines(svg, x + 20, top + 115, rows, size=15, leading=18)
+        else:
+            deck.text(svg, x + 82, top + 38, name, size=18, weight=700)
+            deck.lines(svg, x + 82, top + 61, rows, size=15)
+
+
+def llmtool_kinds():
+    """The LLM, the llmtool app, and every kind of resource that gives the LLM a tool."""
+    svg = deck.canvas(
+        1200,
+        1334,
+        "The LLMTool app, and every kind of resource that gives an LLM a tool",
+        "LLMTool",
+        deck.AMBER,
+        "Many kinds of resource. One kind of tool.",
+        "Each one reaches the LLM as a function that it can call.",
+    )
+    y = 206
+    deck.card(svg, LEFT, y, 254, 126, tint=deck.PURPLE)
+    deck.chip(svg, LEFT + 20, y + 37, "sparkle", deck.PURPLE)
+    deck.text(svg, LEFT + 88, y + 59, "LLM", size=22, weight=700)
+    deck.text(svg, LEFT + 88, y + 84, "of your LLMClient", size=16, fill=deck.INK2)
+
+    deck.arrow(svg, f"M{LEFT + 260},{y + 44} H{LEFT + 438}", color=deck.PURPLE)
+    deck.text(svg, LEFT + 347, y + 33, "calls a function", size=16, fill=deck.INK2, anchor="middle")
+    deck.arrow(svg, f"M{LEFT + 438},{y + 86} H{LEFT + 260}")
+    deck.text(svg, LEFT + 347, y + 112, "gets the answer", size=16, fill=deck.INK2, anchor="middle")
+
+    hub = LEFT + 446
+    deck.card(svg, hub, y, WIDTH - 446, 126, tint=deck.AMBER)
+    deck.chip(svg, hub + 22, y + 37, "plug", deck.AMBER)
+    deck.text(svg, hub + 94, y + 43, "LLMTool", size=24, weight=700, fill=deck.AMBER)
+    deck.lines(
+        svg,
+        hub + 94,
+        y + 73,
+        [
+            "Offers the LLM its tools. Checks each call: does a person",
+            "have to agree, and is there a budget left for it?",
+        ],
+        size=17,
+        leading=25,
+        fill=deck.INK,
+    )
+
+    accounts.heading(
+        svg, 410, "1", "Plugins", "The LLMTool app's own seven kinds. An Extension is installed, not declared."
+    )
+    kind_cards(svg, 464, PLUGIN_KINDS, deck.AMBER)
+    accounts.heading(svg, 866, "2", "Kinds of other apps that become tools", "The LLM calls them in the same way.")
+    kind_cards(svg, 920, TOOL_KINDS, deck.BLUE)
+    accounts.heading(
+        svg, 1150, "3", "Kinds that the tools use", "They hold the addresses, the documents and the credentials."
+    )
+    kind_cards(svg, 1204, SUPPORTING_KINDS, deck.GREEN, height=84)
+    svg.save("llmtool-kinds")
+
+
 if __name__ == "__main__":
     os.makedirs(accounts.OUT_DIR, exist_ok=True)
     guardrail_pipeline()
     prompt_charges()
     user_roles()
     custom_domain_setup()
+    llmtool_kinds()

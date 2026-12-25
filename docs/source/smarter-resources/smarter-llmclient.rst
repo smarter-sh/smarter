@@ -937,7 +937,6 @@ Technical Reference
    llmclient/tasks
    llmclient/signals
    llmclient/urls
-   llmclient/visitor/visitor
    llmclient/utils
    llmclient/views
 
