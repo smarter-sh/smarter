@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.signals import (
+    llmclient_deploy_failed,
     llmclient_dns_failed,
     llmclient_dns_verification_initiated,
 )
@@ -79,6 +80,18 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
         call = self.apply_async.call_args
         return {**call.kwargs["kwargs"], "countdown": call.kwargs["countdown"]}
 
+    def deploy_failures(self) -> list[SmarterDictType]:
+        """Record the arguments of each llmclient_deploy_failed signal that the test sends."""
+        failures: list[SmarterDictType] = []
+
+        def handler(sender, **kwargs):
+            failures.append(kwargs)
+
+        # weak=False: the signal would otherwise drop this local function as soon as this method returns.
+        llmclient_deploy_failed.connect(handler, weak=False, dispatch_uid="test_deploy_failures")
+        self.addCleanup(llmclient_deploy_failed.disconnect, dispatch_uid="test_deploy_failures")
+        return failures
+
     def test_does_not_sleep(self):
         """Test that the module no longer sleeps: it schedules itself to check again instead."""
         self.assertFalse(hasattr(module, "time"))
@@ -104,6 +117,20 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
         self.assertEqual(
             self.refresh().tls_certificate_issuance_status, LLMClient.TlsCertificateIssuanceStatusChoices.FAILED
         )
+
+    def test_certificate_never_ready_says_why(self):
+        """Test that a failed certificate stage names the llmclient and the resources that were not ready (#1336)."""
+        failures = self.deploy_failures()
+        # the Ingress exists, but the Certificate was not issued, so its TLS Secret doesn't exist.
+        self.infrastructure.kubernetes.verify_ingress_resources.return_value = (True, False, False)
+        continue_default_api_deployment(
+            self.llmclient.pk, stage=STAGE_CERTIFICATE, attempt=CERTIFICATE_MAX_ATTEMPTS - 1
+        )
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["name"], self.llmclient.name)
+        reason = failures[0]["reason"]
+        self.assertIn("its Certificate, TLS Secret for", reason)
+        self.assertIn(f"after {CERTIFICATE_MAX_ATTEMPTS} checks", reason)
 
     def test_certificate_ready_then_domain_pending(self):
         """Test that an issued certificate goes on to the domain, which is checked again later if it does not resolve."""
@@ -165,6 +192,15 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
         llmclient = self.refresh()
         self.assertEqual(llmclient.dns_verification_status, LLMClient.DnsVerificationStatusChoices.FAILED)
 
+    def test_domain_missing_says_why(self):
+        """Test that a failed domain stage names the llmclient, and says that its domain doesn't resolve (#1336)."""
+        failures = self.deploy_failures()
+        with patch(f"{MODULE}.check_domain", return_value=DomainCheck.MISSING):
+            continue_default_api_deployment(self.llmclient.pk, stage=STAGE_DOMAIN)
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["name"], self.llmclient.name)
+        self.assertIn("doesn't resolve", failures[0]["reason"])
+
     def test_without_domain_verification(self):
         """Test that a deployment without domain verification is completed when its certificate is issued."""
         self.resources(ready=True)
@@ -213,6 +249,14 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
         continue_default_api_deployment(999999999, stage=STAGE_CERTIFICATE)
         self.infrastructure.kubernetes.verify_ingress_resources.assert_not_called()
         self.apply_async.assert_not_called()
+
+    def test_unknown_llmclient_says_why(self):
+        """Test that the continuation of an llmclient that was deleted says that it was not found (#1336)."""
+        failures = self.deploy_failures()
+        continue_default_api_deployment(999999999, stage=STAGE_CERTIFICATE)
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["llmclient_id"], 999999999)
+        self.assertEqual(failures[0]["reason"], "it was not found")
 
 
 class TestDeployDefaultApi(TestAccountMixin, TestLLMClientQueuedTasksMixin):
