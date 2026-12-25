@@ -1,5 +1,7 @@
 """Helpers of the llmtool signal receivers."""
 
+from typing import Any
+
 from smarter.lib import json
 
 
@@ -10,3 +12,24 @@ def response_characters(response) -> int:
     if isinstance(response, str):
         return len(response)
     return len(json.dumps(response))
+
+
+def argument_lengths(arguments: Any) -> str:
+    """
+    Name the arguments of a tool call, each with the length of its value, for a log entry.
+
+    The values come from people's conversations, and one of them can be a whole file, so a log entry
+    describes them by their lengths, e.g. ``path (5 characters), content (600000 characters)``.
+
+    :param arguments: The arguments that the LLM called the tool with, by name.
+    :returns: The names and lengths, or ``none``.
+    """
+    if not arguments:
+        return "none"
+    if not isinstance(arguments, dict):
+        return f"{response_characters(arguments)} characters"
+    described = []
+    for name, value in arguments.items():
+        characters = response_characters(value)
+        described.append(f"{name} ({characters} characters)")
+    return ", ".join(described)

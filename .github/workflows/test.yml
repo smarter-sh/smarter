@@ -742,8 +742,12 @@ jobs:
       # SMARTER_TEST_SHARD picks the shard, and SMARTER_TEST_JUNIT_XML makes
       # the test runner also write the results as a JUnit XML report (see
       # smarter/smarter/tests/runner.py).
+      #
+      # The tests of a shard take 4 to 6 minutes. timeout-minutes stops the
+      # step after 20, and the shard then fails.
       #========================================================================
       - name: Run unit tests with coverage
+        timeout-minutes: 20
         shell: bash
         run: |
           docker exec \
