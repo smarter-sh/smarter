@@ -25,3 +25,19 @@ Streaming
     :members:
     :undoc-members:
     :show-inheritance:
+
+Server-Sent Events
+------------------
+
+A view that shows a browser what happens on the platform, as it happens, declares an
+:class:`~smarter.lib.django.http.event_stream.EventStreams`, which manages Redis, the open connections and their end.
+
+.. automodule:: smarter.lib.django.http.event_stream
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.lib.django.http.shutdown
+    :members:
+    :undoc-members:
+    :show-inheritance:

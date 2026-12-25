@@ -1,8 +1,8 @@
 """
-App Builder's team: the Orchestrator whose LLMClients build a whole app in the background (ADR-052, decision 8).
+App Builder's team: an Orchestrator whose LLMClients build an entire app in the background (ADR-052, decision 8).
 
-A project's conversation has one run at a time. The person who talks to App Builder pays for it, and it works in their
-project: its members read and write the project's files with App Builder's own tools
+A project's conversation can have only one unfinished run at a time. A run is charged to the project's owner. Its
+members work on the project's files, using App Builder's own tools
 (:mod:`~smarter.apps.frontoffice.appbuilder.assistant.toolkit_loader`).
 """
 
@@ -34,14 +34,19 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class TeamRefusedError(Exception):
-    """A run that can't start, with why, as the LLM reads it."""
+    """Raised when a run cannot start.
+
+    The message explains the reason to the LLM.
+    """
 
 
 def team_orchestrator() -> Optional[Orchestrator]:
     """
-    Return the team, or None on a platform where ``manage.py initialize_app_builder`` hasn't run.
+    Return the Orchestrator that runs App Builder's team.
 
-    :returns: The Smarter admin's Orchestrator named :data:`~.const.APP_BUILDER_TEAM_NAME`.
+    :returns: The Smarter admin's Orchestrator named
+        :data:`~smarter.apps.frontoffice.appbuilder.const.APP_BUILDER_TEAM_NAME`, or None if ``manage.py
+        initialize_app_builder`` has not been run on this platform.
     """
     owner = smarter_cached_objects.smarter_admin_user_profile
     return Orchestrator.objects.filter(user_profile=owner, name=APP_BUILDER_TEAM_NAME).first()
@@ -49,10 +54,10 @@ def team_orchestrator() -> Optional[Orchestrator]:
 
 def latest_run(prompt_id: Optional[int]) -> Optional[OrchestrationRun]:
     """
-    Return the team's last run of a conversation.
+    Return the team's most recent run for a conversation.
 
-    :param prompt_id: The id of the project's chat session, or None.
-    :returns: The run, whatever became of it, or None if there was none.
+    :param prompt_id: The id of the project's chat session, or None if the project has no session.
+    :returns: The run, regardless of its status, or None if there is none.
     """
     if prompt_id is None:
         return None
@@ -62,23 +67,23 @@ def latest_run(prompt_id: Optional[int]) -> Optional[OrchestrationRun]:
 
 def is_unfinished(run: Optional[OrchestrationRun]) -> bool:
     """
-    Return whether a run is under way, or waits.
+    Return whether a run is pending, running or waiting for an answer.
 
     :param run: The run, or None.
-    :returns: False for None.
+    :returns: True if the run is unfinished, or False if it has ended or is None.
     """
     return run is not None and run.status in UNFINISHED
 
 
 def start_run(prompt: Prompt, user_profile: UserProfile, objective: str) -> OrchestrationRun:
     """
-    Start the team on a project.
+    Queue a run of the team for a project.
 
     :param prompt: The project's chat session.
-    :param user_profile: The project's person, who pays.
-    :param objective: What the team is to do.
-    :returns: The run, which a worker begins.
-    :raises TeamRefusedError: If the team works on the project already, or can't run.
+    :param user_profile: The project's owner, who is charged for the run.
+    :param objective: The task that the team must accomplish.
+    :returns: The run, which a worker executes.
+    :raises TeamRefusedError: If the project already has an unfinished run, or the team cannot run.
     """
     if is_unfinished(latest_run(prompt.pk)):
         raise TeamRefusedError("Your team is still at work on this app. Wait for it, or cancel its run first.")
@@ -95,20 +100,20 @@ def start_run(prompt: Prompt, user_profile: UserProfile, objective: str) -> Orch
 
 def member_label(llmclient_name: str) -> str:
     """
-    Return what the team calls one of its members.
+    Return the short name of a team member.
 
     :param llmclient_name: The LLMClient's name, e.g. ``app_builder_writer``.
-    :returns: The label, e.g. ``writer``.
+    :returns: The name without :data:`~smarter.apps.frontoffice.appbuilder.const.TEAM_MEMBER_PREFIX`, e.g. ``writer``.
     """
     return llmclient_name.removeprefix(TEAM_MEMBER_PREFIX)
 
 
 def run_text(run: Optional[OrchestrationRun]) -> str:
     """
-    Return the state of the team's last run, as App Builder's LLM reads it in every prompt.
+    Describe the state of the team's most recent run, for inclusion in App Builder's prompts.
 
-    :param run: The run, or None.
-    :returns: Its status, its plan, and its question or result.
+    :param run: The run, or None if there is none.
+    :returns: The run's status and objective, its plan, and its pending question, result or error message.
     """
     if run is None:
         return "It hasn't worked on this app yet."
@@ -130,10 +135,11 @@ def run_text(run: Optional[OrchestrationRun]) -> str:
 
 def end_runs(session: Prompt) -> list[Prompt]:
     """
-    Cancel the team's work on a conversation that is about to be deleted, and return what it leaves behind.
+    Cancel the team's unfinished runs for a conversation that is about to be deleted.
 
     :param session: The project's chat session.
-    :returns: The members' own chat sessions, which hold parts of the conversation.
+    :returns: The chat sessions of the runs' members, which contain parts of the conversation, and which the caller must
+        delete.
     """
     for run in OrchestrationRun.objects.filter(prompt=session, status__in=UNFINISHED):
         cancel_run(run.pk)

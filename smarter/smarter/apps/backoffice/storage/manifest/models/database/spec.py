@@ -1,6 +1,8 @@
 """
 Smarter API Manifest - Database.spec.
 
+The spec defines the size limit and the lifecycle of an app's database, for example:
+
 .. code-block:: yaml
 
     spec:
@@ -25,7 +27,7 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMDatabaseSpecConfig(BaseModel):
-    """How much an app's database may hold, and when it is deleted."""
+    """The configuration of a Database: its size limit and its lifecycle."""
 
     model_config = ConfigDict(extra="forbid")
 

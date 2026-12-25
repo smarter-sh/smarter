@@ -1,13 +1,13 @@
 """
-URL configuration of the api of ``smarter app connect``.
+URL configuration of the ``smarter app connect`` API.
 
-These are mounted at ``/api/v1/cli/app/`` while ``smarter_settings.app_appbuilder_enable`` is true:
+These routes are mounted at ``/api/v1/cli/app/`` when ``smarter_settings.app_appbuilder_enable`` is true:
 
-- ``connect/``: connect a folder to one of the api key's user's projects.
-- ``sync/``: compare the folder with the project.
-- ``next/``: wait for the next thing to do in the folder.
-- ``result/``: say what became of it.
-- ``disconnect/``: end the connection.
+- ``connect/``: connect a folder to a project owned by the API key's user.
+- ``sync/``: synchronize the folder with the project.
+- ``next/``: long-poll for the next operation to perform in the folder.
+- ``result/``: submit the result of an operation.
+- ``disconnect/``: close the connection.
 """
 
 from django.urls import path
@@ -26,7 +26,7 @@ app_name = "appbuilder_cli"
 
 
 class AppBuilderCliReverseNames:
-    """Reverse view names of the api of ``smarter app connect``."""
+    """Reverse view names of the ``smarter app connect`` API."""
 
     namespace = f"api:v1:{app_name}"
 

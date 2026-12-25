@@ -1,8 +1,9 @@
 """
-Apply a project's manifests when the person asks for it themselves, with the page's Apply command.
+Apply a project's manifests on behalf of the user, for the Apply command of the project page.
 
-It is the apply of App Builder's own tool (:class:`~smarter.apps.frontoffice.appbuilder.assistant.files.FileTools`), with
-the same checks and records. Its messages are for the person, in their language, while the tool's are for the LLM.
+This performs the same checks, and records the same results, as App Builder's own apply tool
+(:class:`~smarter.apps.frontoffice.appbuilder.assistant.files.FileTools`). The two differ in their messages: these are
+addressed to the user and translated, whereas the tool's are addressed to the LLM.
 """
 
 from django.utils.translation import gettext
@@ -16,11 +17,11 @@ from .signals import app_apply_refused
 
 def conflict_message(tools: FileTools, file: ProjectFile) -> str:
     """
-    Return why a manifest can't be applied: it would replace a resource that this app didn't make.
+    Return an error message if applying a manifest would replace a resource that this app did not create.
 
     :param tools: The project's file tools.
     :param file: The manifest.
-    :returns: What the person is told, or empty if it can be applied.
+    :returns: The message for the user, or an empty string if there is no conflict.
     """
     owner = tools.conflict_owner(file)
     if owner is None:
@@ -35,12 +36,13 @@ def conflict_message(tools: FileTools, file: ProjectFile) -> str:
 
 def refused(path: str, file: ProjectFile, message: str) -> ManifestResult:
     """
-    Return the result of a manifest that wasn't applied.
+    Return the result of a manifest that was not applied.
 
-    :param path: Its path.
+    :param path: The manifest's path.
     :param file: The manifest.
-    :param message: Why it can't be applied, or empty if only the others can't.
-    :returns: The result: ``failed``, or ``skipped`` without a message.
+    :param message: The reason that the manifest cannot be applied, or an empty string if it was skipped only because of
+        a conflict in another manifest.
+    :returns: A result with the status ``failed``, or ``skipped`` if there is no message.
     """
     if message:
         return ManifestResult(path=path, kind=file.kind, name=file.name, status="failed", message=message)
@@ -49,15 +51,16 @@ def refused(path: str, file: ProjectFile, message: str) -> ManifestResult:
 
 def apply_project(project: AppProject, paths: list[str]) -> list[ManifestResult]:
     """
-    Apply manifests of a project, as the person who asked for it, in their account.
+    Apply manifests of a project, as the project's owner and in their account.
 
-    If one of them would replace a resource that this app didn't make, none is applied, because the others may need it.
+    If any manifest would replace a resource that this app did not create, none of them is applied, because the others
+    may depend on it.
 
     :param project: The project.
-    :param paths: The manifests' paths. One that the project no longer has is left out.
-    :returns: What became of each manifest.
+    :param paths: The paths of the manifests. Paths that are no longer in the project are ignored.
+    :returns: The result of each manifest.
     """
-    # the context reads the same rows as a prompt does. An app whose conversation never started has no session yet.
+    # the context reads the same rows as a prompt does. A project has no chat session until its conversation starts.
     prompt_id = project.prompt.pk if project.prompt is not None else 0
     context = ProjectContext.from_project(project, prompt_id)
     tools = FileTools(context)

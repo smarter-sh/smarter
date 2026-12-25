@@ -1,16 +1,17 @@
 """
-The attached images that each request shows the LLM.
+Select the attached images to include in each request to the LLM, and embed their data.
 
-A conversation is sent to the LLM again with every request, and an image costs its tokens each time. So a request shows
-the images of the person's last :data:`~.const.RECENT_USER_MESSAGES` messages, and a short note in place of the older
-ones (:func:`older_images_as_notes`). The LLM can open one of those again with its tool, and the image follows the tool's
-result (:func:`with_opened_images`), because the providers accept images in a person's message only.
+Every request to the LLM contains the whole conversation, and incurs the token cost of its images again. A request
+therefore includes only the images of the last :data:`~.const.RECENT_USER_MESSAGES` user messages, and replaces older
+ones with a short note (:func:`older_images_as_notes`). The LLM can reopen an older image with the
+``smarter_attachment_open`` tool. The image is then sent in a user message that follows the tool's result
+(:func:`with_opened_images`), because providers accept images only in user messages.
 
-The thread holds a link to each image. :func:`with_image_data` replaces the links with the images themselves just before
-a request is sent, because a provider can't open a link to a private installation. Redis keeps an image for an hour, since
-every request of a prompt sends it again.
+The conversation's thread stores a link to each image rather than its data. :func:`with_image_data` replaces the links
+with the image data immediately before a request is sent, because a provider cannot fetch a link from a private
+installation. The data is cached in Redis for :data:`IMAGE_CACHE_SECONDS`, since every request of a prompt resends it.
 
-Each function returns new messages, and leaves the thread as it is.
+The functions that transform messages return new lists, and never modify the thread.
 """
 
 import base64
@@ -49,11 +50,14 @@ from .const import (
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 
 IMAGE_CACHE_SECONDS = 3600
-"""How long an image stays in Redis, for the conversation's next requests, whichever pod answers them."""
+"""The time, in seconds, for which an image's data is cached in Redis.
+
+The cache is shared by all pods, so it serves the conversation's later requests regardless of which pod handles them.
+"""
 
 
 class OpenedAttachment(BaseModel):
-    """What :data:`~.const.OPEN_ATTACHMENT` answers."""
+    """The result of a call to the :data:`~.const.OPEN_ATTACHMENT` tool."""
 
     status: str = Field(description="opened, or invalid.")
     attachment: int = Field(default=0, description="The attachment's number.")
@@ -67,10 +71,10 @@ class OpenedAttachment(BaseModel):
 
 def image_part(url: str) -> ChatCompletionContentPartImageParam:
     """
-    Return an image part of a message's content.
+    Create an image content part.
 
-    :param url: The image's url: a link, or a data url.
-    :returns: The part.
+    :param url: The image's url: either a link or a data url.
+    :returns: The content part.
     """
     part = ChatCompletionContentPartImageParam(type="image_url", image_url={"url": url})
     return part
@@ -78,10 +82,10 @@ def image_part(url: str) -> ChatCompletionContentPartImageParam:
 
 def image_url_of(part: object) -> str:
     """
-    Return the url of a content part.
+    Return the url of an image content part.
 
-    :param part: The part.
-    :returns: An image part's url, or an empty string for any other part.
+    :param part: A content part of any type.
+    :returns: The url, or an empty string if the part is not an image.
     """
     if not isinstance(part, dict) or part.get("type") != "image_url":
         return ""
@@ -93,10 +97,10 @@ def image_url_of(part: object) -> str:
 
 def has_images(messages: Sequence[object]) -> bool:
     """
-    Return whether a request shows the LLM an image.
+    Return whether any of a request's messages contains an image.
 
     :param messages: The request's messages.
-    :returns: True if a message has an image part.
+    :returns: True if at least one message has an image content part.
     """
     for message in messages:
         content = content_of(cast(SmarterThreadMessage, message))
@@ -110,11 +114,11 @@ def has_images(messages: Sequence[object]) -> bool:
 
 def with_images_replaced(message: SmarterThreadMessage, text: str) -> SmarterThreadMessage:
     """
-    Return a message with a text in place of each of its images.
+    Replace each image in a message with a text.
 
     :param message: The message.
-    :param text: The text.
-    :returns: A copy, or the message itself if it has no images.
+    :param text: The replacement text.
+    :returns: A modified copy, or the original message if it contains no images.
     """
     content = content_of(message)
     if not isinstance(content, list):
@@ -134,13 +138,13 @@ def with_images_replaced(message: SmarterThreadMessage, text: str) -> SmarterThr
 
 def recent_start(messages: Sequence[SmarterThreadMessage]) -> int:
     """
-    Return where the person's last :data:`~.const.RECENT_USER_MESSAGES` messages begin.
+    Return the index at which the last :data:`~.const.RECENT_USER_MESSAGES` user messages begin.
 
     :param messages: The conversation's messages.
-    :returns: The index of the oldest of them, or 0 for a conversation with fewer.
+    :returns: The index of the oldest of those user messages, or 0 if the conversation has fewer.
     """
     seen = 0
-    # range(len(messages) - 1, -1, -1) counts down from the last message's index to 0, the first's.
+    # range(len(messages) - 1, -1, -1) iterates backward, from the last index to 0.
     for index in range(len(messages) - 1, -1, -1):
         if role_of(messages[index]) != OpenAIMessageKeys.USER_MESSAGE_KEY:
             continue
@@ -152,10 +156,10 @@ def recent_start(messages: Sequence[SmarterThreadMessage]) -> int:
 
 def older_images_as_notes(messages: Sequence[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
     """
-    Return a conversation with a note in place of each image of its older messages.
+    Replace the images of a conversation's older messages with a note.
 
     :param messages: The conversation's messages.
-    :returns: The messages, of which only the recent ones show their images.
+    :returns: The messages, of which only those from :func:`recent_start` onward retain their images.
     """
     start = recent_start(messages)
     retval: list[SmarterThreadMessage] = []
@@ -168,10 +172,10 @@ def older_images_as_notes(messages: Sequence[SmarterThreadMessage]) -> list[Smar
 
 def opened_attachment_of(message: SmarterThreadMessage) -> Union[OpenedAttachment, None]:
     """
-    Return the attachment that a tool's result opened.
+    Parse the result of a call to the :data:`~.const.OPEN_ATTACHMENT` tool.
 
-    :param message: A message of the conversation.
-    :returns: The answer of :data:`~.const.OPEN_ATTACHMENT`, or None for any other message.
+    :param message: Any message of the conversation.
+    :returns: The opened attachment, or None if the message is not a result of that tool or can no longer be parsed.
     """
     if role_of(message) != OpenAIMessageKeys.TOOL_MESSAGE_KEY:
         return None
@@ -180,17 +184,17 @@ def opened_attachment_of(message: SmarterThreadMessage) -> Union[OpenedAttachmen
     try:
         opened = OpenedAttachment.model_validate_json(content_text(content_of(message)))
     except ValidationError:
-        # a compaction, or a guardrail, may have replaced the result with a text.
+        # compaction or a guardrail may have replaced the result with plain text.
         return None
     return opened
 
 
 def opened_images_message(opened: Sequence[OpenedAttachment]) -> SmarterThreadMessage:
     """
-    Return the message that shows the LLM the images that it opened.
+    Create the message that presents reopened images to the LLM.
 
-    :param opened: The attachments, each with its images.
-    :returns: A person's message, whose text says that Smarter sent it.
+    :param opened: The opened attachments, each with its images.
+    :returns: A user message, whose text states that Smarter, rather than the user, is providing the images.
     """
     parts: list[ChatCompletionContentPartParam] = []
     for attachment in opened:
@@ -203,17 +207,19 @@ def opened_images_message(opened: Sequence[OpenedAttachment]) -> SmarterThreadMe
 
 def with_opened_images(messages: Sequence[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
     """
-    Return a conversation in which the images that the LLM opened follow the results of its tool calls.
+    Insert the images that the LLM reopened after the results of the corresponding tool calls.
 
-    :param messages: The conversation's messages, of which every tool call is followed by its result.
-    :returns: The messages. Images that were opened before the person's recent messages are left out.
+    Images that were opened before the most recent user messages (:func:`recent_start`) are omitted.
+
+    :param messages: The conversation's messages, in which every tool call is followed by its result.
+    :returns: The messages, including the inserted user messages.
     """
     start = recent_start(messages)
     retval: list[SmarterThreadMessage] = []
     waiting: list[OpenedAttachment] = []
     for index, message in enumerate(messages):
         if waiting and role_of(message) != OpenAIMessageKeys.TOOL_MESSAGE_KEY:
-            # the last result of the round is in, and nothing may stand between two results.
+            # insert the images only after the round's last tool result, because no message may separate the results.
             retval.append(opened_images_message(waiting))
             waiting = []
         retval.append(message)
@@ -230,14 +236,14 @@ def with_opened_images(messages: Sequence[SmarterThreadMessage]) -> list[Smarter
 @cache_results(timeout=IMAGE_CACHE_SECONDS)
 def stored_data_url(media_id: int) -> str:
     """
-    Return an attached image as a data url, from the storage or the cache.
+    Return an attached image as a data url, from the cache or from storage.
 
-    A file's contents never change. Deleting its row removes it from the cache
-    (:func:`~smarter.apps.backoffice.prompt.receivers.handle_prompt_media_deleted`). An error isn't cached.
+    An image's contents never change, so a cached value cannot become stale. Deleting the image's row invalidates its
+    cache entry (:func:`~smarter.apps.backoffice.prompt.receivers.handle_prompt_media_deleted`). Errors are not cached.
 
-    :param media_id: The id of the image's :class:`~smarter.apps.backoffice.prompt.models.PromptMedia`.
-    :returns: e.g. ``data:image/png;base64,iVBORw0KGgo...``.
-    :raises StorageServiceError: If the storage can't read it.
+    :param media_id: The id of the image's :class:`~smarter.apps.backoffice.prompt.models.PromptMedia` row.
+    :returns: The data url, e.g. ``data:image/png;base64,iVBORw0KGgo...``.
+    :raises StorageServiceError: If the image cannot be read from storage.
     """
     media = PromptMedia.objects.only("object_key", "content_type").get(pk=media_id)
     content = infrastructure.storage.get_object(media.object_key)
@@ -247,17 +253,17 @@ def stored_data_url(media_id: int) -> str:
 
 def data_url_of(url: str) -> str:
     """
-    Return an attached image as a data url, from its link.
+    Convert the link to an attached image to a data url.
 
-    :param url: The link, ``.../chat-media/<token>.<extension>``.
+    :param url: The link, in the format ``.../chat-media/<token>.<extension>``.
     :returns: The data url.
-    :raises LookupError: If the link names no image.
-    :raises StorageServiceError: If the storage can't read it.
+    :raises LookupError: If the link does not refer to an existing image.
+    :raises StorageServiceError: If the image cannot be read from storage.
     """
     filename = url.rsplit("/", 1)[-1]
     token = filename.split(".", 1)[0]
     images = PromptMedia.objects.filter(token=token, kind=PromptMedia.Kinds.IMAGE)
-    # the id, rather than the token, is the cache's key, because the cache's log shows its keys.
+    # key the cache by id rather than by token, because cache keys are logged and the token is secret.
     media_id = images.values_list("pk", flat=True).first()
     if media_id is None:
         raise LookupError("The link names no image.")
@@ -266,10 +272,12 @@ def data_url_of(url: str) -> str:
 
 def with_image_data(messages: Sequence[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
     """
-    Return a request's messages with each of Smarter's links to an image replaced by the image.
+    Replace each link to an attached image with the image's data.
+
+    Images from other sources are left unchanged.
 
     :param messages: The request's messages.
-    :returns: The messages, with a text in place of an image that can't be loaded.
+    :returns: The messages. An image that cannot be loaded is replaced with :data:`~.const.UNAVAILABLE_IMAGE_TEXT`.
     """
     retval: list[SmarterThreadMessage] = []
     for message in messages:
@@ -286,7 +294,7 @@ def with_image_data(messages: Sequence[SmarterThreadMessage]) -> list[SmarterThr
             try:
                 parts.append(image_part(data_url_of(url)))
             except Exception as e:  # pylint: disable=broad-exception-caught
-                # the storage may be down: the LLM answers without the image, rather than not at all.
+                # if storage is unavailable, send the request without the image, rather than fail the prompt.
                 logger.warning("an attached image can't be loaded: %s", type(e).__name__)
                 parts.append(text_part(UNAVAILABLE_IMAGE_TEXT))
         retval.append(with_content(message, parts))
@@ -295,7 +303,7 @@ def with_image_data(messages: Sequence[SmarterThreadMessage]) -> list[SmarterThr
 
 def without_images(messages: Sequence[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
     """
-    Return a request's messages for a model that can't read images.
+    Replace every image in a request, for a model that does not accept image input.
 
     :param messages: The request's messages.
     :returns: The messages, with :data:`~.const.UNREADABLE_IMAGE_TEXT` in place of each image.

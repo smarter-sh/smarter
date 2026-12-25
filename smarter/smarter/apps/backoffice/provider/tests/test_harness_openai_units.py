@@ -971,6 +971,18 @@ class TestSmarterHarnessUnits(SmarterTestBase):
         self.assertEqual(requested.call_args.kwargs["tool_name"], "Calculator")
         self.assertEqual(responded.call_args.kwargs["tool_name"], "Calculator")
 
+    def test_tool_signals_carry_the_prompt(self):
+        """Who receives a tool call's signals can tell which prompt it belongs to."""
+        with (
+            patch.object(tool_calls.llm_tool_requested, "send") as requested,
+            patch.object(tool_calls.llm_tool_responded, "send") as responded,
+        ):
+            self.extension_toolkit("2")
+            self.process("ext_calculator_calculator")
+        for signal in (requested, responded):
+            self.assertIn("prompt", signal.call_args.kwargs)
+            self.assertIs(signal.call_args.kwargs["prompt"], self.client.prompt)
+
     def test_unrecognized_function(self):
         with self.assertRaises(SmarterConfigurationError):
             self.process("not_a_function")

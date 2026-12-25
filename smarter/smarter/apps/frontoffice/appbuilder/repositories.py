@@ -1,11 +1,11 @@
 """
-The repository of a project, which smarter-cookiecutter generates (ADR-052).
+Generate a project's repository with smarter-cookiecutter (ADR-052).
 
-A project has the files of a real repository from its start: ``CLAUDE.md``, the Agent Skills in ``skills/``, the rules of
-what an AI agent may do, ``docs/Design.md`` and the folders of ``src/``. App Builder works from them, as Claude Code does
-in a clone, and they are the files that the person gets when they connect a folder.
+From its creation, a project has the files of a real repository: ``CLAUDE.md``, the Agent Skills in ``skills/``, the
+permission rules for AI agents, ``docs/Design.md`` and the directories of ``src/``. App Builder works from these files,
+just as Claude Code does in a clone, and the user receives the same files on connecting a folder.
 
-The template is a pinned release, because its hooks are Python code that runs in the worker.
+The template is pinned to a release, because its hooks are Python code that is executed in the worker.
 """
 
 import tempfile
@@ -24,24 +24,27 @@ from .models import AppProject
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 
 MAXIMUM_SLUG_LENGTH = 50
-"""The most characters of a repository's name."""
+"""The maximum length of a repository's name, in characters."""
 
 MAXIMUM_PREFIX_LENGTH = 30
-"""The most characters of the prefix of the resources' names, which the template checks."""
+"""The maximum length, in characters, of the prefix of resource names, which the template enforces."""
 
 BRACES = str.maketrans("", "", "{}")
-"""What :func:`plain_answer` removes from an answer: every brace."""
+"""A translation table that removes braces from text.
+
+See :func:`plain_answer`.
+"""
 
 
 def plain_answer(text: str) -> str:
     """
-    Return a text that is safe as one of the template's answers.
+    Sanitize text for use as the value of a template variable.
 
-    Cookiecutter renders each answer as a Jinja template, so an app that somebody named ``{{ ... }}`` would run their
-    code in the worker. Every Jinja expression, statement and comment starts with a brace, so none is left in.
+    Cookiecutter renders each value as a Jinja template, so an app named ``{{ ... }}`` could execute arbitrary code in
+    the worker. Every Jinja expression, statement and comment starts with a brace, so removing all braces prevents this.
 
-    :param text: What a person, or App Builder, wrote.
-    :returns: The text in one line, without braces.
+    :param text: Text that a user, or App Builder, wrote.
+    :returns: The text on a single line, without braces.
     """
     without_braces = text.translate(BRACES)
     return " ".join(without_braces.split())
@@ -49,12 +52,12 @@ def plain_answer(text: str) -> str:
 
 def slug_of(name: str) -> str:
     """
-    Return the repository's name for an app, e.g. ``clinic-front-desk`` for "Clinic front desk".
+    Return the repository name for an app, e.g. ``clinic-front-desk`` for "Clinic front desk".
 
     :param name: The app's name, in any language.
-    :returns: Words of ASCII letters and digits, separated by hyphens, the first of which starts with a letter.
+    :returns: Words of ASCII letters and digits, separated by hyphens, starting with a letter.
     """
-    # slugify drops every character that isn't ASCII, and keeps underscores.
+    # slugify removes non-ASCII characters, but keeps underscores.
     words = slugify(name).replace("_", " ").replace("-", " ").split()
     slug = "-".join(words)
     if not slug or not slug[0].isalpha():
@@ -64,15 +67,16 @@ def slug_of(name: str) -> str:
 
 def prefix_of(name: str) -> str:
     """
-    Return the prefix of the names of an app's resources, e.g. ``clinic_front_desk`` for "Clinic front desk".
+    Return the prefix for the names of an app's resources, e.g. ``clinic_front_desk`` for "Clinic front desk".
 
     :param name: The app's name.
-    :returns: The prefix, without the underscore that follows it. A long name is cut between two of its words.
+    :returns: The prefix, without a trailing underscore. A prefix that is too long is truncated at a word boundary if
+        possible.
     """
     prefix = slug_of(name).replace("-", "_")
     if len(prefix) <= MAXIMUM_PREFIX_LENGTH:
         return prefix
-    # one more character than fits, so that a word that ends exactly at the limit is kept whole.
+    # include one additional character, so that a word that ends exactly at the limit is not dropped.
     start = prefix[: MAXIMUM_PREFIX_LENGTH + 1]
     whole_words = start.rpartition("_")[0]
     return whole_words or prefix[:MAXIMUM_PREFIX_LENGTH]
@@ -80,12 +84,12 @@ def prefix_of(name: str) -> str:
 
 def answers_of(project: AppProject) -> dict[str, str]:
     """
-    Return the answers to the template's questions for a project.
+    Return the values of the template's variables for a project.
 
-    The template has a default for each other one.
+    Variables that are not included use the template's defaults.
 
     :param project: The project.
-    :returns: The answers, by question.
+    :returns: The values, by the name of the variable.
     """
     slug = slug_of(project.name)
     prefix = prefix_of(project.name)
@@ -106,11 +110,11 @@ def answers_of(project: AppProject) -> dict[str, str]:
 
 def read_files(root: Path) -> dict[str, str]:
     """
-    Read a generated repository's files.
+    Read the files of a generated repository.
 
-    :param root: The repository.
-    :returns: Each file's text, by its path in the repository. ``.claude/skills`` is a link to ``skills/``, or a copy of
-        it, so its files are left out.
+    :param root: The root directory of the repository.
+    :returns: The text of each file, by its path in the repository. ``.claude/skills`` is excluded, because it is a
+        symbolic link to ``skills/``, or a copy of it.
     """
     files = {}
     for filespec in sorted(root.rglob("*")):
@@ -125,14 +129,15 @@ def generate_files(answers: dict[str, str]) -> dict[str, str]:
     """
     Generate a repository from the pinned release of the template.
 
-    :param answers: The answers to the template's questions.
-    :returns: Each file's text, by its path in the repository.
-    :raises cookiecutter.exceptions.CookiecutterException: If the template can't be read, or refuses an answer.
+    :param answers: The values of the template's variables, by name.
+    :returns: The text of each file, by its path in the repository.
+    :raises cookiecutter.exceptions.CookiecutterException: If the template cannot be retrieved, or rejects a value.
     """
     with tempfile.TemporaryDirectory(prefix="app-builder-") as folder:
         work = Path(folder)
         output = work / "output"
-        # Cookiecutter keeps its clones and the last answers in the home folder, which a pod can't write to.
+        # by default, Cookiecutter stores its clones and the last values in the home directory, which is read-only in a
+        # pod.
         config = {"cookiecutters_dir": str(work / "templates"), "replay_dir": str(work / "replay")}
         config_file = work / "config.yaml"
         config_file.write_text(yaml.safe_dump(config), encoding="utf-8")

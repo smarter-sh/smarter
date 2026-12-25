@@ -35,6 +35,7 @@ from .signals import (
     llm_tool_responded,
     llm_tool_rounds_exhausted,
     llm_tools_withdrawn,
+    platform_turn_changed,
     prompt_cache_hit,
     prompt_cache_stored,
     prompt_config_invoked,
@@ -739,6 +740,19 @@ def handle_llm_tools_withdrawn(sender, prompt: Optional[Prompt], function_names:
     :param kwargs: Other signal arguments, unused.
     """
     logger.info("prompt %s: withdrew %s", prompt_id(prompt), ", ".join(function_names))
+
+
+@receiver(platform_turn_changed, dispatch_uid="platform_turn_changed")
+def handle_platform_turn_changed(sender, session_id: int, is_answering: bool, **kwargs):
+    """
+    Log, at DEBUG, that a prompt of the platform's started or ended in a chat session.
+
+    :param sender: What sent the signal.
+    :param session_id: The id of the session's Prompt.
+    :param is_answering: Whether it started.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.debug("prompt %s: the platform's own prompt %s", session_id, "started" if is_answering else "ended")
 
 
 @receiver(side_by_side_offered, dispatch_uid="side_by_side_offered")

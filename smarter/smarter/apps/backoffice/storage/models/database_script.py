@@ -1,4 +1,9 @@
-"""The DatabaseScript model: one numbered SQL script that changes an app's database (ADR-054)."""
+"""
+The DatabaseScript model, a numbered SQL script that changes the structure of an app's database (ADR-054).
+
+The scripts of a Database are its migration history. The functions that create, approve and run them are in
+:mod:`smarter.apps.backoffice.storage.scripts`.
+"""
 
 from django.conf import settings
 from django.db import models
@@ -10,10 +15,11 @@ from .database import Database
 
 class DatabaseScript(TimestampedModel):
     """
-    One of the numbered SQL scripts that made a Database what it is.
+    A numbered SQL script that defines or changes the structure of a Database.
 
-    App Builder writes it, the person approves it, and a worker runs it once. A script that has run is never changed:
-    a later change to the database is a new script.
+    App Builder writes the script, the Database's owner approves it, and a Celery worker runs it. Once a script has run
+    successfully it is immutable, and any further change to the database requires a new script. A script that failed can
+    be rewritten, and must then be approved again.
     """
 
     # pylint: disable=C0115
@@ -25,7 +31,7 @@ class DatabaseScript(TimestampedModel):
         ]
 
     class StatusChoices(models.TextChoices):
-        """What has become of the script."""
+        """The stages of a script's life, from proposal to completion."""
 
         PROPOSED = "proposed", "Waits for approval"
         APPROVED = "approved", "Waits to run"
@@ -53,12 +59,12 @@ class DatabaseScript(TimestampedModel):
         max_length=255, blank=True, default="", help_text="Where the private bucket holds the backup taken before it."
     )
 
-    #: The foreign key's column, which Django adds. Declared for type checkers.
+    #: The column of the ``database`` foreign key, which Django creates. Declared here for type checkers.
     database_id: int
 
     @property
     def file_name(self) -> str:
-        """The script's file name in the app's repository, e.g. ``001-create-appointments.sql``."""
+        """The name of the script's file in the app's repository, e.g. ``001-create-appointments.sql``."""
         words = self.name.replace("_", "-")
         return f"{self.number:03d}-{words}.sql"
 

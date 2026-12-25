@@ -1,5 +1,12 @@
 # pylint: disable=W0718
-"""What the brokers of the Database and FileStore manifests share (ADR-054)."""
+"""
+Shared implementation of the brokers for Database and FileStore manifests (ADR-054).
+
+The two kinds have the same configuration, a size limit and a lifecycle, and the same life span: applying a manifest
+provisions the storage, and deleting the resource deletes its data. :class:`SAMStoredDataBroker` implements this common
+behavior. The concrete brokers, in the ``database`` and ``file_store`` modules of this package, declare their models and
+add the status fields and dependencies that are specific to their kind.
+"""
 
 import datetime
 from typing import Any, ClassVar, Generic, Optional, TypeVar
@@ -45,24 +52,24 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 MAX_RESULTS = 1000
 
 StoredT = TypeVar("StoredT", Database, FileStore)
-"""The model of the broker's kind."""
+"""The Django model of the broker's kind."""
 
 
 class SAMStoredDataBrokerError(SAMBrokerError):
-    """Base exception for the brokers of the Database and FileStore manifests."""
+    """Base exception for the brokers of Database and FileStore manifests."""
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """The heading of the error message."""
         return f"Smarter API {self.thing} Manifest Broker Error"
 
 
 def lifecycle_fields(lifecycle: SAMStorageLifecycle) -> SmarterDictType:
     """
-    Return the ORM fields of a manifest's lifecycle.
+    Convert the lifecycle of a manifest to the corresponding Django model fields.
 
     :param lifecycle: The manifest's ``spec.config.lifecycle``.
-    :returns: The fields.
+    :returns: The field values, keyed by field name.
     """
     if lifecycle.keepForever:
         choice = StoredData.LifecycleChoices.FOREVER
@@ -79,10 +86,10 @@ def lifecycle_fields(lifecycle: SAMStorageLifecycle) -> SmarterDictType:
 
 def manifest_lifecycle(stored: StoredData) -> SAMStorageLifecycle:
     """
-    Return the manifest's lifecycle of a Database or a FileStore.
+    Convert the lifecycle of a Database or FileStore to its manifest representation.
 
     :param stored: The resource.
-    :returns: The lifecycle.
+    :returns: The value for ``spec.config.lifecycle``.
     """
     keep_forever = True if stored.lifecycle == StoredData.LifecycleChoices.FOREVER else None
     return SAMStorageLifecycle(
@@ -92,20 +99,21 @@ def manifest_lifecycle(stored: StoredData) -> SAMStorageLifecycle:
 
 class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
     """
-    The ``smarter`` CLI commands of a kind of stored data: ``apply``, ``describe``, ``get`` and ``delete``.
+    Base class for the brokers of stored data, which implement the ``smarter`` CLI commands for their kind.
 
-    Applying a manifest saves its resource, and a worker creates what it needs. ``deploy`` and ``undeploy`` don't apply
-    to stored data.
+    It supports ``apply``, ``describe``, ``get`` and ``delete``. Applying a manifest saves the resource and provisions
+    its storage, which a Celery worker does in the case of a Database. ``deploy``, ``undeploy`` and ``prompt`` are not
+    applicable to stored data, and raise an error.
     """
 
     model: ClassVar[Any]
-    """The Django ORM model of the kind."""
+    """The Django model of the kind."""
 
     metadata_class: ClassVar[type[AbstractSAMMetadataBase]]
     """The Pydantic model of the manifest's metadata."""
 
     largest_limit_setting: ClassVar[str]
-    """The setting with the largest limit that a manifest may ask for."""
+    """The name of the setting that defines the maximum limit, in megabytes, that a manifest may request."""
 
     _manifest: Optional[AbstractSAMBase] = None
     _stored: Optional[StoredT] = None
@@ -117,18 +125,18 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         logger.debug("broker for %s %s is %s.", self.kind, self.name, self.ready_state)
 
     # -------------------------------------------------------------------------
-    # what each kind does its own way
+    # manifest construction, and a hook for subclasses
     # -------------------------------------------------------------------------
     def manifest_dict(
         self, metadata: AbstractSAMMetadataBase, spec: SmarterDictType, status: Optional[SmarterDictType]
     ) -> SmarterDictType:
         """
-        Return a manifest of the kind.
+        Build and validate a manifest of the broker's kind.
 
-        :param metadata: Its metadata.
-        :param spec: Its spec.
-        :param status: The fields of its status that both kinds have.
-        :returns: The manifest, as JSON's types.
+        :param metadata: The metadata.
+        :param spec: The spec.
+        :param status: The status fields, or None for a manifest without a status.
+        :returns: The validated manifest, as a dict.
         """
         model = self._pydantic_model.model_validate(
             {
@@ -143,19 +151,21 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
     def status_fields(self, stored: StoredT) -> SmarterDictType:
         """
-        Return the fields of the kind's status that the other kind doesn't have.
+        Return the status fields that are specific to the broker's kind.
+
+        Subclasses override this method to extend the status that both kinds share.
 
         :param stored: The resource.
-        :returns: The fields.
+        :returns: The fields, keyed by their names in the manifest. Empty by default.
         """
         return {}
 
     # -------------------------------------------------------------------------
-    # the broker's properties
+    # properties
     # -------------------------------------------------------------------------
     @property
     def ready(self) -> bool:
-        """A broker is ready if it has a manifest, or an account."""
+        """Whether the broker is ready, which requires that it has either a manifest or an account."""
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.llmtool.signals import broker_ready
 
@@ -170,9 +180,10 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
     @property
     def stored(self) -> Optional[StoredT]:
-        """The user's resource with the broker's name, if it exists.
+        """
+        The user's own resource with the broker's name, or None if it does not exist.
 
-        It is never created here: :meth:`apply` does that.
+        This property never creates the resource. Only :meth:`apply` does.
         """
         if self._stored:
             return self._stored
@@ -183,12 +194,12 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
     @property
     def formatted_class_name(self) -> str:
-        """The class name, for logging."""
+        """The class name, formatted for logging."""
         return self.formatted_text(f"{type(self).__name__}[{id(self)}]")
 
     @property
     def manifest(self) -> Any:
-        """The manifest, as a Pydantic model, from the client's manifest data."""
+        """The manifest, as a Pydantic model that is built from the manifest data, or None if there is none."""
         if self._manifest is None and self.manifest_data is not None:
             self._manifest = self._pydantic_model.model_validate(self.manifest_sections)
         return self._manifest
@@ -199,26 +210,32 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         return self.model
 
     # -------------------------------------------------------------------------
-    # from the manifest to the ORM, and back
+    # conversion between the manifest and the Django ORM
     # -------------------------------------------------------------------------
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the manifest into a dict of the model's fields.
+        Convert the manifest to a dict of Django model fields.
 
+        :returns: The field values, keyed by field name.
         :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         if not self.manifest:
             raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         config = self.manifest.spec.config
         retval = {**super().manifest_to_django_orm()}
-        # its own columns hold what the spec's config says.
+        # the model stores each value of spec.config in its own column.
         retval.pop("config", None)
         retval["limit_mb"] = config.limitMb
         retval.update(lifecycle_fields(config.lifecycle))
         return retval
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
-        """Convert the resource into a manifest dict, with its status."""
+        """
+        Convert the resource to a manifest dict, including its status.
+
+        :returns: The manifest, or None if the resource does not exist.
+        :raises SAMBrokerNotReadyError: If the broker has no account or user profile.
+        """
         if not self.account or not self.user_profile:
             raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
@@ -257,7 +274,7 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         return self.manifest_dict(metadata, spec, status)
 
     def cache_invalidations(self) -> None:
-        """Invalidate the cached resource, and the user's cached lists."""
+        """Invalidate the cached resource, and the user's cached lists of resources of this kind."""
         if self.stored:
             self.model.get_cached_object(pk=self.stored.pk, invalidate=True)
         if self.user_profile:
@@ -265,13 +282,13 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         return super().cache_invalidations()
 
     # -------------------------------------------------------------------------
-    # the commands
+    # CLI commands
     # -------------------------------------------------------------------------
     def example_status(self) -> SmarterDictType:
         """
-        Return the example manifest's status, whose values are made up.
+        Return placeholder status values for the example manifest.
 
-        :returns: The fields that both kinds have.
+        :returns: The required status fields that both kinds share.
         """
         now = timezone.now()
         return {
@@ -285,7 +302,12 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         }
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an example manifest of a clinic's app, whose data is deleted after six months without use."""
+        """
+        Return an example manifest.
+
+        The example describes the storage of a clinic's appointment booking app, whose data is deleted after 180 days
+        without use.
+        """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         name = f"example_{self.model._meta.db_table.removeprefix('storage_')}"
         metadata = self.metadata_class(
@@ -300,7 +322,11 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         return self.json_response_ok(command=command, data=data)
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the resources that the user may read, optionally filtered by name."""
+        """
+        Return the resources that the user has permission to read, optionally filtered by name.
+
+        At most :data:`MAX_RESULTS` resources are returned.
+        """
         command = SmarterJournalCliCommands(self.get.__name__)
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -332,14 +358,17 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
     def check_request(self, stored: Optional[StoredT], command: SmarterJournalCliCommands) -> None:
         """
-        Check what a manifest asks for against the platform's limits, and the calendar.
+        Validate the manifest's size limit and deletion date.
 
-        It is checked here, not by the manifest's model, so that a resource can still be described after the operator
-        lowers the largest limit, or its date has passed.
+        The limit must not exceed the platform's maximum, and a new deletion date must be in the future.
 
-        :param stored: The resource as it is, or None for a new one.
-        :param command: The command.
-        :raises SAMStoredDataBrokerError: If it asks for too much, or for a date that has passed.
+        These checks are made here, rather than in the manifest's Pydantic model, so that an existing resource can still
+        be described after the operator lowers the maximum limit, or after its deletion date has passed.
+
+        :param stored: The existing resource, or None if it is about to be created.
+        :param command: The command that is being processed.
+        :raises SAMStoredDataBrokerError: If the limit exceeds the platform's maximum, or the manifest sets a new
+            deletion date that is not in the future.
         """
         config = self.manifest.spec.config
         largest = getattr(smarter_settings, self.largest_limit_setting)
@@ -358,12 +387,18 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Create or update the resource from the manifest, and have what it needs created.
+        Create or update the resource from the manifest, and provision its storage.
+
+        Applying a manifest counts as a use of the data, so it restarts the inactivity period of the resource's
+        lifecycle, even if the manifest is unchanged.
 
         .. note::
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+            Tags are set separately from the other fields, because they are managed by a ``TaggableManager``.
+
+        :raises SAMBrokerNotReadyError: If the broker is not ready, or has no manifest.
+        :raises SAMStoredDataBrokerError: If the manifest's limit or deletion date is not valid, or the resource cannot
+            be saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
@@ -383,12 +418,12 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
             else:
                 changed_fields = self.assign_changed_fields(stored, data)
             if {"lifecycle", "unused_days", "delete_on"} & set(changed_fields):
-                # the notices that the owner had were about the old date.
+                # any notices already sent refer to the previous deletion date, so notify the owner again.
                 stored.notice_days = None
                 stored.notified_on = None
             changed = bool(changed_fields) or self.tags_changed(stored, tags)
             try:
-                # an unchanged resource is not saved again: see assign_changed_fields().
+                # save only if something changed. See assign_changed_fields().
                 if changed:
                     stored.save()
                     stored.tags.set(tags)
@@ -397,10 +432,11 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
                     f"Failed to apply {self.kind} {self.manifest.metadata.name}: {e}", thing=self.kind, command=command
                 ) from e
             provide(stored)
-            # applying the manifest counts as using the data, which postpones its deletion.
+            # applying the manifest counts as a use of the data, which restarts its inactivity period.
             queue_record_storage_use(str(self.kind), stored.pk)
             if "limit_mb" in changed_fields:
-                # a larger limit opens a full database again at once, rather than within the hour.
+                # measure now, rather than at the next hourly run, so that raising the limit of a full database
+                # reopens it immediately.
                 queue_measure_storage()
         self._stored = stored
         if changed:
@@ -408,7 +444,13 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         return self.json_response_ok(command=command, data=self.command_result())
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the resource as a manifest, with its status."""
+        """
+        Return the resource as a manifest, including its status.
+
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If there is no resource with this name that the user has permission to read.
+        :raises SAMStoredDataBrokerError: If the resource cannot be converted to a manifest.
+        """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
@@ -425,17 +467,22 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
     @memoized_dependencies
     def dependencies(self) -> list[SAMDependency]:
-        """Return brokers for the resources that use this one.
+        """
+        Return the brokers of the resources that depend on this one.
 
-        :return: A broker for each of :meth:`dependents`.
-        :rtype: list[SAMDependency]
+        :returns: A broker for each of :meth:`dependents`.
         """
         return self.dependency_brokers_for(self.stored)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete the resource and its data, of which a final backup is kept for a month.
+        """
+        Delete the resource and its data.
 
-        Refused while other resources use it.
+        The data is deleted asynchronously, and a final backup is retained for 30 days.
+
+        :raises SAMBrokerNotFoundError: If the resource does not exist.
+        :raises SAMBrokerDependenciesError: If other resources depend on it.
+        :raises SAMStoredDataBrokerError: If the resource cannot be deleted.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.stored:
@@ -453,10 +500,10 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
     def refuse(self, command_name: str) -> SmarterJournaledJsonResponse:
         """
-        Refuse a command that doesn't apply to stored data.
+        Reject a command that is not applicable to stored data.
 
-        :param command_name: The command.
-        :raises SAMBrokerNotImplementedError: always.
+        :param command_name: The name of the command.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(command_name)
         raise SAMBrokerNotImplementedError(
@@ -464,23 +511,33 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         )
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Refuse the ``prompt`` command: stored data cannot be prompted."""
+        """
+        Reject the ``prompt`` command, because stored data cannot be prompted.
+
+        :raises SAMBrokerNotImplementedError: Always.
+        """
         return self.refuse(self.prompt.__name__)
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Refuse the ``deploy`` command: applying the manifest creates the storage.
+        Reject the ``deploy`` command, because applying the manifest already provisions the storage.
 
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         return self.refuse(self.deploy.__name__)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Refuse the ``undeploy`` command: stored data is kept until its lifecycle ends, or it is deleted."""
+        """
+        Reject the ``undeploy`` command.
+
+        Stored data is retained until its lifecycle ends or the resource is deleted.
+
+        :raises SAMBrokerNotImplementedError: Always.
+        """
         return self.refuse(self.undeploy.__name__)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return a ``logs`` response whose logs are empty: stored data has none."""
+        """Return an empty ``logs`` response, because stored data has no logs."""
         return self.json_response_logs()
 
 

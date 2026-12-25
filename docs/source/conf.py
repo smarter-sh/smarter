@@ -361,7 +361,7 @@ html_theme_options = {
     # each page's sidebar opens only the section that the page is in. With False, Sphinx builds the
     # whole site's sidebar again for every page, which took most of the time of a full build.
     "collapse_navigation": True,
-    "navigation_depth": 4,
+    "navigation_depth": 5,
 }
 html_static_path = ["_static"]
 html_css_files = [

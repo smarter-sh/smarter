@@ -1,9 +1,9 @@
 """
-The attachment api: the files that a person attaches to a message in Smarter Chat.
+The attachment API, with which Smarter Chat uploads the files that a user attaches to a message.
 
-The chat uploads each file here as soon as the person picks, pastes or drops it. A worker prepares it for the LLM, and the
-chat asks here until it is ready, which it must be before the message is sent. The LLMClient's manifest turns it on with
-``spec.config.media.attachments``. See :mod:`smarter.apps.backoffice.llmtool.attachments`.
+The chat uploads each file as soon as the user picks, pastes or drops it. A worker prepares the file for the LLM, and
+the chat polls this API until the file is ready, which it must be before the message can be sent. The API is enabled by
+``spec.config.media.attachments`` in the LLMClient's manifest. See :mod:`smarter.apps.backoffice.llmtool.attachments`.
 """
 
 from typing import Union
@@ -37,33 +37,36 @@ from smarter.lib.typing import required
 from .prompt_feedback_view import PromptFeedbackView
 
 FILE_FIELD = "file"
-"""The field of the upload's form that has the file."""
+"""The name of the form field that contains the uploaded file."""
 
 
 class PromptAttachmentView(PromptFeedbackView):
     """
-    The attachment api: ``/attachments/`` on a deployed LLMClient's host, and.
+    The view of the attachment API, which uploads files, reports their status, and deletes them.
 
+    It is served at ``/attachments/`` on a deployed LLMClient's host, and at
     ``/api/v1/llm-clients/<hashed_id>/attachments/``.
 
-    It continues the chat session of the request's user as :class:`PromptFeedbackView` does, and never starts one. A form
-    uploads a file; its ``session_key`` is a query parameter. A JSON body asks which files are ready, or deletes one that the person
-    removed. The journal records an upload, without the file, and a removal. It doesn't record the chat's questions,
-    which it repeats every second or so.
+    Like :class:`PromptFeedbackView`, it requires an existing chat session that belongs to the request's user, and never
+    creates one. A ``multipart/form-data`` request uploads a file, and passes the ``session_key`` as a query parameter.
+    A JSON request either returns the status of files, or deletes a file that the user removed from the message.
+
+    Uploads, without the file's contents, and deletions are recorded in the journal. Status requests are not, because
+    the chat repeats them about once per second.
     """
 
     @property
     def is_forget_request(self) -> bool:
-        """An attachment is never a request to forget the visitor."""
+        """Always False, because this API does not handle requests to forget a visitor."""
         return False
 
     def config_response(  # type: ignore[override]
         self, request: HttpRequest
     ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse, JsonResponse]:
         """
-        Take a file, say which files are ready, or delete one.
+        Upload a file, return the status of files, or delete a file.
 
-        :param request: The request: a form with the file, or a JSON body that is a
+        :param request: The request, which contains either a form with the file, or a JSON body that conforms to
             :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiAttachmentRequest`.
         :returns: ``{"data": {"smarter_attachments": [<the files>]}}``, or an error response.
         """
@@ -83,7 +86,7 @@ class PromptAttachmentView(PromptFeedbackView):
         self, request: HttpRequest, attachments: list[PromptChatApiAttachment]
     ) -> SmarterJournaledJsonResponse:
         """
-        Return a journaled response with files.
+        Create a response that contains files, and that is recorded in the journal.
 
         :param request: The request.
         :param attachments: The files.
@@ -95,12 +98,12 @@ class PromptAttachmentView(PromptFeedbackView):
 
     def upload_response(self, request: HttpRequest, maximum: int) -> SmarterJournaledJsonResponse:
         """
-        Take a file, which a worker then prepares.
+        Upload a file, and queue its preparation.
 
-        :param request: The request, whose form has the file.
-        :param maximum: How many files the LLMClient accepts in a conversation.
-        :returns: The file, which is being processed.
-        :raises AttachmentError: If the file is refused.
+        :param request: The request, whose form contains the file in the field :data:`FILE_FIELD`.
+        :param maximum: The maximum number of files that the LLMClient accepts per conversation.
+        :returns: A response that contains the file, with the status ``processing``.
+        :raises AttachmentError: If the file is rejected.
         """
         prompt = required(required(self.session, "session").prompt, "prompt")
         attachment = upload_attachment(prompt.pk, request.FILES.get(FILE_FIELD), maximum)
@@ -110,16 +113,17 @@ class PromptAttachmentView(PromptFeedbackView):
         self, request: HttpRequest
     ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse, JsonResponse]:
         """
-        Say which files are ready, or delete the one that the person removed.
+        Return the status of the requested files, or delete a file that the user removed.
 
         :param request: The request.
-        :returns: The files that the chat asked about, none for a removal, or an error response.
-        :raises AttachmentError: If the file to delete was already sent.
+        :returns: A response that contains the requested files, or no files after a deletion, or an error response if
+            the request body is invalid.
+        :raises AttachmentError: If the file to delete has already been sent.
         """
         try:
             body = PromptChatApiAttachmentRequest.model_validate(self.data)
         except ValidationError as e:
-            # the fields that are wrong, without their values.
+            # report only the names of the invalid fields, not their values.
             fields = sorted({".".join(str(part) for part in error["loc"]) or "body" for error in e.errors()})
             message = f"The request is invalid. Check: {', '.join(fields)}."
             return self.error_response(request, PromptChatApiBadRequestError(message))

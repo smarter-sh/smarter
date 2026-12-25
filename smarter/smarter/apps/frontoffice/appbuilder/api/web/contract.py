@@ -1,12 +1,12 @@
 """
-The contract of the web console's App Builder page: the JSON of its api, as Pydantic models.
+Define the API contract of the web console's App Builder page, as Pydantic models.
 
-The page's api, :mod:`smarter.apps.frontoffice.appbuilder.api.web.views`, builds every response from these models, and
-reads every request body with them. The JSON is camelCase.
+The views in :mod:`smarter.apps.frontoffice.appbuilder.api.web.views` build every response from these models, and validate
+every request body against them. The JSON uses camelCase field names.
 
-``manage.py export_app_builder_schema`` writes the models' JSON Schema to ``app-builder.schema.json``, beside this module,
-from which the console generates its TypeScript types (``make app-builder-contract``). A test fails if the committed
-schema is out of date.
+``manage.py export_app_builder_schema`` exports the models' JSON Schema to ``app-builder.schema.json``, in the same directory
+as this module, and the web console generates its TypeScript types from that file (``make app-builder-contract``). A unit test
+fails if the committed schema is out of date.
 """
 
 import shlex
@@ -43,6 +43,7 @@ from smarter.apps.frontoffice.appbuilder.deboard.state import DeboardPack, PackS
 from smarter.apps.frontoffice.appbuilder.folder.channel import connection_of
 from smarter.apps.frontoffice.appbuilder.folder.contract import GitState
 from smarter.apps.frontoffice.appbuilder.folder.git import GitCommand
+from smarter.apps.frontoffice.appbuilder.live.contract import AppEvent
 from smarter.apps.frontoffice.appbuilder.models import (
     AppFile,
     AppProject,
@@ -72,15 +73,15 @@ SCHEMA_PATH = Path(__file__).parent / "app-builder.schema.json"
 SCHEMA_ID = smarter_schema_id("app-builder.schema.json")
 
 AppRecordKind = Literal["requirement", "decision", "note"]
-"""What a record is: :class:`AppRecord.Kind`'s values."""
+"""The kinds of record, which match the values of :class:`AppRecord.Kind`."""
 
 
 AppProjectStatus = Literal["designing", "new", "modified", "applied"]
-"""How far an app is: see :class:`AppProjectRow`."""
+"""The status of an app, as defined by :class:`AppProjectRow`."""
 
 
 class AppProjectItem(AppBuilderModel):
-    """A project, as the page lists it."""
+    """A project, as it appears in the App Builder page."""
 
     id: str = Field(..., description="The project's hashed id, by which the api and the page's url name it.")
     name: str
@@ -94,7 +95,7 @@ class AppProjectItem(AppBuilderModel):
     @classmethod
     def from_model(cls, project: AppProject) -> "AppProjectItem":
         """
-        Return a project as the page lists it.
+        Build the item from a project.
 
         :param project: The project.
         :returns: The item.
@@ -110,7 +111,7 @@ class AppProjectItem(AppBuilderModel):
 
 
 class AppProjectRow(AppProjectItem):
-    """A project, as a row of the list of the user's apps."""
+    """A project, as a row in the list of the user's apps."""
 
     manifests: int = Field(..., description="How many manifests the app has.")
     applied_manifests: int = Field(..., description="How many of them are on the platform as they are now.")
@@ -123,10 +124,10 @@ class AppProjectRow(AppProjectItem):
     @classmethod
     def from_project(cls, project: AppProject, states: list[ManifestState]) -> "AppProjectRow":
         """
-        Return a project as a row of the list.
+        Build the row from a project.
 
         :param project: The project.
-        :param states: The states of its manifests.
+        :param states: The statuses of the project's manifests.
         :returns: The row.
         """
         item = AppProjectItem.from_model(project)
@@ -144,10 +145,10 @@ class AppProjectRow(AppProjectItem):
 
 def project_rows(projects: Iterable[AppProject]) -> list[AppProjectRow]:
     """
-    Return projects as the rows of the list, with one query for the manifests of all of them.
+    Build the list's rows, retrieving the manifests of all of the projects in a single query.
 
     :param projects: The projects.
-    :returns: The rows, in the same order.
+    :returns: One row per project, in the same order.
     """
     listed = list(projects)
     states: dict[int, list[ManifestState]] = {project.pk: [] for project in listed}
@@ -159,13 +160,13 @@ def project_rows(projects: Iterable[AppProject]) -> list[AppProjectRow]:
 
 
 class AppProjectPage(AppBuilderModel):
-    """The signed-in user's projects, the one that they worked on last first."""
+    """The authenticated user's projects, ordered by most recent activity."""
 
     objects: list[AppProjectRow]
 
 
 class AppRecordItem(AppBuilderModel):
-    """An active requirement of the app, decision about it, or note of App Builder's."""
+    """An active requirement, decision or note recorded in the project."""
 
     key: str
     kind: AppRecordKind
@@ -175,7 +176,7 @@ class AppRecordItem(AppBuilderModel):
     @classmethod
     def from_model(cls, record: AppRecord) -> "AppRecordItem":
         """
-        Return a record as the page shows it.
+        Build the item from a record.
 
         :param record: The record.
         :returns: The item.
@@ -189,8 +190,9 @@ class AppRecordItem(AppBuilderModel):
 
 
 class AppManifestItem(AppBuilderModel):
-    """A manifest of the app, compared with the platform."""
+    """A manifest of the app, with its status relative to the resource on the platform."""
 
+    id: int = Field(..., description="Its file's id, which an AppEvent names.")
     path: str = Field(..., description="Its path in the app's repository.")
     kind: str
     name: str = Field(..., description="The resource's name.")
@@ -205,21 +207,27 @@ class AppManifestItem(AppBuilderModel):
     @classmethod
     def from_model(cls, file: AppFile) -> Optional["AppManifestItem"]:
         """
-        Return a manifest as the page shows it.
+        Build the item from a manifest's file.
 
-        :param file: The manifest's file.
-        :returns: The item, or None for one that was deleted before it was ever applied.
+        :param file: The file.
+        :returns: The item, or None if the manifest was deleted without ever having been applied.
         """
         state = file.state
         if state is None:
             return None
         return cls(
-            path=file.path, kind=file.kind, name=file.name, content=file.content, state=state, error=file.apply_error
+            id=file.pk,
+            path=file.path,
+            kind=file.kind,
+            name=file.name,
+            content=file.content,
+            state=state,
+            error=file.apply_error,
         )
 
 
 class AppApplyRequest(AppBuilderModel):
-    """The body of a request to apply some of the app's manifests."""
+    """The request body for applying a selection of the app's manifests."""
 
     manifests: list[str] = Field(
         ...,
@@ -230,7 +238,7 @@ class AppApplyRequest(AppBuilderModel):
 
 
 class AppApplyItem(AppBuilderModel):
-    """What became of applying one manifest."""
+    """The outcome of applying a single manifest."""
 
     path: str
     kind: str
@@ -242,7 +250,7 @@ class AppApplyItem(AppBuilderModel):
     @classmethod
     def from_result(cls, result: ManifestResult) -> "AppApplyItem":
         """
-        Return a result as the page shows it.
+        Build the item from the result of applying a manifest.
 
         :param result: The result.
         :returns: The item.
@@ -251,14 +259,15 @@ class AppApplyItem(AppBuilderModel):
 
 
 class AppApplyResult(AppBuilderModel):
-    """The answer to a request to apply manifests."""
+    """The response to a request to apply manifests."""
 
     results: list[AppApplyItem] = Field(..., description="In the order in which they were applied.")
 
 
 class AppFileItem(AppBuilderModel):
-    """A file of the app's repository, as the page's file tree lists it."""
+    """A file in the app's repository, as it appears in the page's file tree."""
 
+    id: int = Field(..., description="Its id, which an AppEvent names.")
     path: str = Field(..., description="Its path in the app's repository, e.g. docs/Design.md.")
     state: Optional[ManifestState] = Field(
         ..., description="How a manifest compares with the platform: see AppManifestItem. Null for any other file."
@@ -266,22 +275,22 @@ class AppFileItem(AppBuilderModel):
 
 
 class AppFileRequest(AppBuilderModel):
-    """The body of a request to read one of the app's files."""
+    """The request body for reading one of the app's files."""
 
     path: str = Field(..., min_length=1, max_length=MAXIMUM_PATH_LENGTH)
 
 
 class AppFileContent(AppBuilderModel):
-    """One of the app's files, with its text."""
+    """A file in the app's repository, including its contents."""
 
     path: str
     content: str
 
 
 class AppSecretItem(AppBuilderModel):
-    """A Secret that the app needs.
+    """A Secret that the app requires.
 
-    Its value is never sent to the page.
+    The value of the Secret is never included.
     """
 
     name: str
@@ -290,15 +299,15 @@ class AppSecretItem(AppBuilderModel):
 
 
 class AppSecretRequest(AppBuilderModel):
-    """The body of a request to save a Secret's value."""
+    """The request body for saving the value of a Secret."""
 
     name: str = Field(..., max_length=MAXIMUM_SECRET_NAME_LENGTH)
-    # named "secret", because the platform redacts a field of this name wherever it writes a request's body.
+    # named "secret" because the platform redacts any field with this name when it logs a request body.
     secret: SecretStr = Field(..., min_length=1, max_length=10_000, description="The value, which is saved encrypted.")
 
 
 class AppLlm(AppBuilderModel):
-    """Which LLM answers in App Builder's chat, and who may choose another: it is the same one for everybody."""
+    """The LLM that powers App Builder's chat, which is configured once for the whole platform."""
 
     provider: str = Field(..., description="The Provider's name, e.g. openai.")
     provider_owner: str = Field(
@@ -316,11 +325,11 @@ class AppLlm(AppBuilderModel):
     @classmethod
     def from_llmclient(cls, llmclient: LLMClient, user: User) -> "AppLlm":
         """
-        Return the LLM that answers a person.
+        Return the LLM that responds to a user's prompts.
 
         :param llmclient: App Builder's LLMClient.
-        :param user: The person, for whom a prompt looks up the Provider in the same way.
-        :returns: The LLM. Its manifest's page is given only to those whom the manifest's broker lets change it.
+        :param user: The user, on whose behalf the Provider is resolved, as it is for a prompt.
+        :returns: The LLM. The URL of the manifest's page is included only if the user is permitted to edit it.
         """
         name = llmclient.provider or ""
         provider = get_cached_active_provider_for_user(name, user.username)
@@ -339,7 +348,7 @@ class AppLlm(AppBuilderModel):
 
 
 class AppChat(AppBuilderModel):
-    """What the page's Smarter Chat needs to continue the project's conversation."""
+    """The configuration that Smarter Chat requires to resume the project's conversation."""
 
     api_url: str = Field(..., description="The path of the chat api of App Builder's LLMClient.")
     session_key: str = Field(..., description="The key of the project's own chat session.")
@@ -353,7 +362,7 @@ class AppChat(AppBuilderModel):
 
 
 class AppTeamStep(AppBuilderModel):
-    """One step of the team's plan."""
+    """A step in the team's plan."""
 
     key: str = Field(..., description="The step's own name in the plan.")
     title: str = Field(..., description="What it does, in a few words.")
@@ -363,7 +372,7 @@ class AppTeamStep(AppBuilderModel):
 
 
 class AppTeamRun(AppBuilderModel):
-    """The last run of App Builder's team, which builds the app in the background."""
+    """The most recent run of App Builder's team, which works in the background."""
 
     id: int
     status: OrchestratorApiRunStatus
@@ -376,10 +385,10 @@ class AppTeamRun(AppBuilderModel):
     @classmethod
     def from_model(cls, run: OrchestrationRun) -> "AppTeamRun":
         """
-        Return a run as the page shows it.
+        Build the item from an orchestration run.
 
         :param run: The run.
-        :returns: The run, without what the members told each other.
+        :returns: The item, which omits the messages that the team's members exchanged.
         """
         steps = []
         for step in plan_of(run).steps:
@@ -398,14 +407,14 @@ class AppTeamRun(AppBuilderModel):
 
 
 class AppGitChange(AppBuilderModel):
-    """A file of the folder that differs from the last commit."""
+    """A file in the connected folder that has uncommitted changes."""
 
     path: str
     code: str = Field(..., description="git's own letters for it, e.g. M, A, D or ??.")
 
 
 class AppFolder(AppBuilderModel):
-    """The person's folder, on their own computer."""
+    """The state of the folder on the user's computer that is connected to the project."""
 
     is_connected: bool = Field(..., description="Whether smarter app connect runs there now.")
     name: str = Field(..., description="The folder's name, or that of the last one, or empty if there never was one.")
@@ -426,10 +435,10 @@ class AppFolder(AppBuilderModel):
     @classmethod
     def from_project(cls, project: AppProject) -> "AppFolder":
         """
-        Return a project's folder.
+        Build the item from a project's connected folder.
 
         :param project: The project.
-        :returns: The folder as the page shows it.
+        :returns: The state of the folder.
         """
         connection = connection_of(project.pk)
         git = connection.git if connection is not None else GitState()
@@ -452,17 +461,17 @@ class AppFolder(AppBuilderModel):
 
 def connect_command(project: AppProject) -> str:
     """
-    Return the command that connects a folder to a project.
+    Return the CLI command that connects a local folder to a project.
 
     :param project: The project.
-    :returns: The command, with the last folder's name, or one made of the app's.
+    :returns: The command, with the name of the folder that was last connected, or one derived from the app's name.
     """
     folder = project.folder_name or slug_of(project.name)
     return f"smarter app connect {shlex.quote(folder)} --project {project.hashed_id}{cli_environment_flag()}"
 
 
 class AppGitRequest(AppBuilderModel):
-    """The body of a request to run git in the person's folder."""
+    """The request body for running a git command in the connected folder."""
 
     command: GitCommand
     message: str = Field(default="", max_length=1_000, description="What the commit is about.")
@@ -470,10 +479,10 @@ class AppGitRequest(AppBuilderModel):
     @model_validator(mode="after")
     def commit_needs_message(self) -> "AppGitRequest":
         """
-        Refuse a commit without a message.
+        Verify that a commit has a message.
 
-        :returns: The request.
-        :raises ValueError: If there is none.
+        :returns: The validated request.
+        :raises ValueError: If the command is ``commit`` and the message is empty.
         """
         if self.command == "commit" and not self.message.strip():
             raise ValueError("a commit needs a message")
@@ -481,7 +490,7 @@ class AppGitRequest(AppBuilderModel):
 
 
 class AppGitResult(AppBuilderModel):
-    """What became of it."""
+    """The outcome of a git command."""
 
     succeeded: bool
     message: str = Field(..., description="Why it didn't succeed, or empty.")
@@ -489,7 +498,7 @@ class AppGitResult(AppBuilderModel):
 
 
 class AppProjectDetail(AppBuilderModel):
-    """A project, with its conversation and everything that App Builder wrote."""
+    """A project in full, with its conversation, its files and everything that App Builder has recorded."""
 
     project: AppProjectItem
     chat: AppChat
@@ -512,14 +521,14 @@ class AppProjectDetail(AppBuilderModel):
     @classmethod
     def from_project(cls, project: AppProject, chat: AppChat) -> "AppProjectDetail":
         """
-        Read a project from the database.
+        Build the response from a project.
 
         :param project: The project.
-        :param chat: What continues its conversation.
-        :returns: The project as the page shows it.
+        :param chat: The configuration of the project's chat session.
+        :returns: The project in full.
         """
         design = AppFile.objects.filter(project=project, path=DESIGN_PATH).first()
-        # the template's own document says nothing about the app yet.
+        # the template's placeholder document does not describe the app yet.
         has_design = design is not None and not design.is_as_generated
         content = design.content if design is not None and has_design else ""
         active = AppRecord.objects.filter(project=project, status=AppRecord.Status.ACTIVE)
@@ -550,27 +559,27 @@ class AppProjectDetail(AppBuilderModel):
 
 def file_items(project: AppProject) -> list[AppFileItem]:
     """
-    Return the files of a project's repository, as the page's file tree lists them.
+    Return the files of a project's repository, for the page's file tree.
 
     :param project: The project.
-    :returns: The items, by path, without their text. A manifest that was deleted is among them while its resource is
-        still on the platform.
+    :returns: The files, ordered by path, without their contents. A deleted manifest is included for as long as its
+        resource remains on the platform.
     """
     items = []
     for file in AppFile.objects.filter(project=project).order_by("path"):
         state = file.state if file.kind else None
         if file.is_deleted and state is None:
             continue
-        items.append(AppFileItem(path=file.path, state=state))
+        items.append(AppFileItem(id=file.pk, path=file.path, state=state))
     return items
 
 
 def secret_items(project: AppProject) -> list[AppSecretItem]:
     """
-    Return the Secrets that a project's app needs, as the page shows them.
+    Return the Secrets that a project's app requires.
 
     :param project: The project.
-    :returns: The items, in the order in which App Builder asked for them.
+    :returns: The Secrets, in the order in which App Builder requested them.
     """
     requested = list(AppSecret.objects.filter(project=project).order_by("pk"))
     saved = saved_names(project.user_profile, [secret.name for secret in requested])
@@ -582,7 +591,7 @@ def secret_items(project: AppProject) -> list[AppSecretItem]:
 
 
 class AppDeboard(AppBuilderModel):
-    """How far the file is with which a person takes their app out of Smarter."""
+    """The status of the archive with which a user exports an app from Smarter."""
 
     status: Literal["none", "waiting", "running", "ready", "failed"]
     step: PackStep = Field(..., description="What the worker is doing, or empty.")
@@ -602,10 +611,10 @@ class AppDeboard(AppBuilderModel):
     @classmethod
     def from_pack(cls, pack: Optional[DeboardPack]) -> "AppDeboard":
         """
-        Return a project's file as the page shows it, without its link.
+        Build the item from a project's archive, without its download link.
 
-        :param pack: The file, or None if there is none.
-        :returns: The file.
+        :param pack: The archive, or None if none has been requested.
+        :returns: The status of the archive.
         """
         if pack is None:
             pack = DeboardPack(pack_id="")
@@ -626,25 +635,25 @@ class AppDeboard(AppBuilderModel):
 
 
 class AppDeboardDownload(AppBuilderModel):
-    """The link that downloads the file."""
+    """The link for downloading the archive."""
 
     url: str
 
 
 class AppRemovalResult(AppBuilderModel):
-    """What became of removing an app from the platform."""
+    """The outcome of removing an app's resources from the platform."""
 
     results: list[AppRemovedItem]
 
 
 class AppProjectNameRequest(AppBuilderModel):
-    """The body of a request to create or rename a project."""
+    """The request body for creating or renaming a project."""
 
     name: str = Field(default="", max_length=MAXIMUM_NAME_LENGTH, description="The app's name.")
 
 
 class AppProjectDeleted(AppBuilderModel):
-    """The answer to a request to delete a project."""
+    """The response to a request to delete a project."""
 
     id: str
 
@@ -668,12 +677,13 @@ RESPONSE_MODELS: tuple[type[AppBuilderModel], ...] = (
     AppTeamRun,
     AppDeboardDownload,
     AppRemovalResult,
+    AppEvent,
 )
-"""The models whose JSON the api sends or reads, each a definition of the schema."""
+"""The request and response models that the published JSON Schema defines."""
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """Return the contract's JSON Schema (draft 2020-12), with one definition in ``$defs`` for each model."""
     _, schema = models_json_schema(
         [(model, "serialization") for model in RESPONSE_MODELS],
         title="Smarter App Builder api contract",
@@ -686,7 +696,7 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``app-builder.schema.json``."""
+    """Return the contract's JSON Schema, serialized as the contents of ``app-builder.schema.json``."""
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 
@@ -704,6 +714,7 @@ __all__ = [
     "AppChat",
     "AppDeboard",
     "AppDeboardDownload",
+    "AppEvent",
     "AppFileContent",
     "AppFileItem",
     "AppFileRequest",

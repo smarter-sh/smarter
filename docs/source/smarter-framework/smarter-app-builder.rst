@@ -76,7 +76,7 @@ App Builder's Team
 App Builder makes a small change itself, while you watch. For a large job, such as writing every manifest of a new app, it calls
 in a team that works in the background: a planner, who divides the work into steps, a writer for the manifests, a researcher who
 reads documentation, and a reviewer who checks the result against the design. The plan is shown above the message box, with who
-does each step and how far it is.
+does each step, how far it is, and what they are doing at the moment.
 
 The conversation says who begins what, e.g. *App Builder Researcher is reading the weather api's documentation*.
 You can go on talking to App Builder meanwhile, or close the page and come back. When the team needs an answer that only you
@@ -238,7 +238,12 @@ apply them again:
 App Builder searches the web with the Brave Search API, whose key is the Secret ``brave_search_api_key``. Until that Secret
 exists, App Builder reads the web pages that you link to, and the same command adds the search once it does.
 
-See :doc:`ADR-052: App Builder </adr/052-app-builder>` for the reasons behind its design.
+While an app is open, the page shows each change as it happens: a file that App Builder has just written lights up in the
+list, and **Apply** marks each part as soon as it is on the platform. The server streams these events to the browser with
+Server-Sent Events. If a proxy in front of the platform holds the stream back, the page reads the app every few seconds instead.
+
+See :doc:`ADR-052: App Builder </adr/052-app-builder>` for the reasons behind its design, and
+:doc:`ADR-055: Live Events </adr/055-live-events>` for how the page follows an app.
 
 Technical Reference
 -------------------

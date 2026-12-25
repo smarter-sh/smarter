@@ -1,7 +1,8 @@
 """
-The page's Commit, Push and Pull commands, which run git in the person's connected folder.
+The project page's Commit, Push and Pull commands, which run git in the user's connected folder.
 
-The person's click is their agreement, so the cli isn't told to ask them again. A rule that denies the command still does.
+Clicking a command counts as the user's approval, so the CLI does not request it again. A ``deny`` rule in the project's
+permissions still takes precedence.
 """
 
 import shlex
@@ -20,30 +21,30 @@ from smarter.apps.frontoffice.appbuilder.signals import (
 from .contract import OperationResult
 
 GitCommand = Literal["commit", "push", "pull"]
-"""What the person may ask for."""
+"""The git commands that the page offers."""
 
 
 @dataclass(frozen=True)
 class GitOutcome:
-    """What became of a command."""
+    """The outcome of a git command."""
 
     succeeded: bool
     message: str = ""
-    """Why it didn't, in the person's language, or empty."""
+    """The reason for a failure, translated for the user, or an empty string."""
     output: str = ""
-    """What git printed."""
+    """The output of git."""
 
 
 def commands_of(command: GitCommand, message: str) -> list[str]:
     """
-    Return the command lines of one of the page's commands.
+    Return the command lines that implement one of the page's commands.
 
     :param command: The page's command.
-    :param message: The commit's message.
-    :returns: The command lines, in order.
+    :param message: The commit message, which only ``commit`` uses.
+    :returns: The command lines, in order of execution.
     """
     if command == "commit":
-        # quote() makes the message one word of the shell's, whatever it holds.
+        # quote() escapes the message as a single shell argument, which prevents command injection.
         return ["git add --all", f"git commit --message {shlex.quote(message)}"]
     if command == "push":
         return ["git push --set-upstream origin HEAD"]
@@ -52,11 +53,11 @@ def commands_of(command: GitCommand, message: str) -> list[str]:
 
 def problem_of(folder: ConnectedFolder, command: GitCommand) -> str:
     """
-    Return why a command can't run now.
+    Check the preconditions of a command, based on the last reported state of the repository.
 
-    :param folder: The person's folder.
-    :param command: The command.
-    :returns: What the person is told, or empty.
+    :param folder: The user's folder.
+    :param command: The page's command.
+    :returns: A message for the user if the command cannot run, or an empty string.
     """
     git = folder.connection.git
     if command == "commit":
@@ -72,10 +73,10 @@ def problem_of(folder: ConnectedFolder, command: GitCommand) -> str:
 
 def refusal_of(result: OperationResult) -> str:
     """
-    Return why a command line didn't succeed.
+    Return an error message if a command line did not succeed.
 
-    :param result: What the cli said.
-    :returns: What the person is told, or empty if it succeeded.
+    :param result: The result that the CLI returned.
+    :returns: A message for the user, or an empty string if the command line succeeded.
     """
     if result.status == "denied":
         return gettext("The rules on your computer don't allow this command.")
@@ -90,12 +91,12 @@ def refusal_of(result: OperationResult) -> str:
 
 def run_commands(folder: ConnectedFolder, command: GitCommand, message: str) -> GitOutcome:
     """
-    Run the command lines of one of the page's commands, up to the first that fails.
+    Run the command lines of one of the page's commands, stopping at the first failure.
 
-    :param folder: The person's folder.
-    :param command: The command.
-    :param message: The commit's message.
-    :returns: What became of it.
+    :param folder: The user's folder.
+    :param command: The page's command.
+    :param message: The commit message.
+    :returns: The outcome.
     """
     problem = problem_of(folder, command)
     if problem:
@@ -112,12 +113,12 @@ def run_commands(folder: ConnectedFolder, command: GitCommand, message: str) -> 
 
 def run_git(folder: ConnectedFolder, command: GitCommand, message: str) -> GitOutcome:
     """
-    Run one of the page's commands, and announce how it goes.
+    Run one of the page's commands, and send signals when it starts and when it succeeds or fails.
 
-    :param folder: The person's folder.
-    :param command: The command.
-    :param message: The commit's message.
-    :returns: What became of it.
+    :param folder: The user's folder.
+    :param command: The page's command.
+    :param message: The commit message.
+    :returns: The outcome.
     """
     app_git_initiated.send(sender=run_git, project_id=folder.project_id, command=command)
     outcome = run_commands(folder, command, message)

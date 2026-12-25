@@ -1,14 +1,14 @@
 """
-The files that a person attaches to a prompt's message.
+Include a user's attached files in the messages and requests that a harness sends to the LLM.
 
-The chat uploads each file before the message is sent, and the prompt's request names them, in ``smarter_attachments``. The
-harness reads them, and writes them into the person's message: the text of each document, and a link to each image
-(:mod:`smarter.apps.backoffice.llmtool.attachments`). The input Guardrails then screen the documents' text with the message,
-though not what an image shows.
+The chat uploads files before the message is sent, and the prompt's request references them by token in
+``smarter_attachments``. The harness loads the files and adds them to the user's message: the text of each document, and
+a link to each image (:mod:`smarter.apps.backoffice.llmtool.attachments`). The input Guardrails therefore screen the
+text of documents together with the message, but not the contents of images.
 
-Just before each request is sent, :meth:`AttachmentsMixin.with_attached_images` replaces the links with the images. A
-model that can't read images rejects them, and gets a text in their place that asks it to tell the person
-(:meth:`AttachmentsMixin.retry_without_images`).
+Immediately before each request is sent, :meth:`AttachmentsMixin.with_attached_images` replaces the links with the image
+data. If the model does not accept images and rejects the request, :meth:`AttachmentsMixin.retry_without_images` has it
+sent again with a text in place of each image, which instructs the LLM to inform the user.
 """
 
 from collections.abc import Sequence
@@ -61,30 +61,37 @@ REJECTIONS_OF_IMAGES = (
     HTTPStatus.UNPROCESSABLE_ENTITY.value,
     HTTPStatus.INTERNAL_SERVER_ERROR.value,
 )
-"""The statuses with which providers reject a request's images.
+"""The HTTP statuses with which providers reject a request that contains images.
 
-Some self-hosted servers answer with a 500.
+Status 500 is included because some self-hosted servers return it in this case.
 """
 
 IMAGE_WORDS = ("image", "vision", "multimodal", "multi-modal")
-"""The words of which such a rejection's message has one, in lower case."""
+"""Lowercase keywords that identify a provider's error message as a rejection of images.
+
+A message that contains at least one of them is treated as such a rejection.
+"""
 
 
 class AttachmentsMixin(ProviderState):
-    """Write the person's files into their message, and send their images to a model that reads them."""
+    """A harness mixin that adds attached files to the user's message, and image data to the LLM's requests."""
 
     attachments: Sequence[PromptMedia] = ()
-    """The files that the current prompt sends."""
+    """The files attached to the current prompt's message."""
 
     images_rejected: bool = False
-    """Whether the prompt's model rejected an image, so that its later requests are sent without them."""
+    """Whether the model has rejected an image during this prompt.
+
+    If so, all further requests of the prompt are sent without images.
+    """
 
     def requested_attachments(self) -> list[PromptMedia]:
         """
-        Return the files that the request names, in its ``smarter_attachments``.
+        Load the files that the request references in ``smarter_attachments``.
 
-        :returns: Their rows, or an empty list.
-        :raises SmarterValueError: If the LLMClient takes no files, the list is malformed, or a file isn't ready.
+        :returns: The files' rows, or an empty list if the request references none.
+        :raises SmarterValueError: If attachments are not enabled for the LLMClient, the list is malformed, or a file is
+            not ready.
         """
         if not self.data:
             return []
@@ -108,11 +115,12 @@ class AttachmentsMixin(ProviderState):
 
     def person_message(self, text: str, thread: Sequence[SmarterThreadMessage] = ()) -> SmarterThreadMessage:
         """
-        Return the person's message, with the files that they attached.
+        Create the user's message, including any attached files and, for a platform prompt, its source.
 
-        :param text: What they wrote.
-        :param thread: The conversation so far, whose files are numbered first.
-        :returns: The message: a text, or, with files, a list of parts.
+        :param text: The text of the message.
+        :param thread: The conversation so far. The numbering of the new files continues from the files that it
+            contains.
+        :returns: The message. Its content is a string, or a list of content parts if files are attached.
         """
         if not self.attachments:
             source = current_source()
@@ -128,10 +136,12 @@ class AttachmentsMixin(ProviderState):
 
     def with_attached_images(self, completions_kwargs: SmarterDictType) -> SmarterDictType:
         """
-        Return a request with its images, in place of Smarter's links to them.
+        Return a request in which each link to an attached image is replaced with the image's data.
+
+        If the model has already rejected images during this prompt, each image is replaced with a text instead.
 
         :param completions_kwargs: The request.
-        :returns: A copy with the images, or the request itself if it shows none.
+        :returns: A modified copy, or the original request if it contains no images.
         """
         messages = completions_kwargs.get(_InternalKeys.MESSAGES_KEY) or []
         if not has_images(messages):
@@ -145,11 +155,15 @@ class AttachmentsMixin(ProviderState):
 
     def retry_without_images(self, rejection: ProviderRejection, completions_kwargs: SmarterDictType) -> bool:
         """
-        Send a request without its images again, if its model rejected them.
+        Determine whether a rejected request should be sent again without its images.
+
+        If so, :attr:`images_rejected` is set, which causes :meth:`with_attached_images` to omit the images, and the
+        ``llm_request_retried`` signal is sent. The caller is responsible for sending the request again.
 
         :param rejection: The provider's rejection.
         :param completions_kwargs: The rejected request.
-        :returns: Whether the request may be sent again.
+        :returns: True if the provider rejected the request because of its images, and they have not been omitted
+            already.
         """
         if self.images_rejected or rejection.status_code not in REJECTIONS_OF_IMAGES:
             return False

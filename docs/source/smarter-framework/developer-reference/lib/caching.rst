@@ -119,3 +119,4 @@ message whose LLM called a tool that can't be cached, or failed, isn't either. S
    caching/exceptions
    caching/hooks
    caching/tool-results
+   caching/broadcast

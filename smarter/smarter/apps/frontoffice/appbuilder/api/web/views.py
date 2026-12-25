@@ -2,15 +2,16 @@
 """
 Views of the web console's App Builder page api: the signed-in user's projects.
 
-Each is a POST, as the console's other apis are. A project belongs to one person, whatever their role in the account: anyone
+Each is a POST, as the console's other apis are, except the stream of a project's events. A project belongs to one person, whatever their role in the account: anyone
 else, a superuser included, gets a 404, as for a project that doesn't exist. The conversation itself goes through the chat
 api of App Builder's LLMClient.
 """
 
 from http import HTTPStatus
-from typing import Optional
+from typing import Optional, cast
 
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http.response import HttpResponseBase
 from django.urls import reverse
 from django.utils.translation import gettext
 from pydantic import ValidationError
@@ -36,6 +37,7 @@ from smarter.apps.frontoffice.appbuilder.deboard.state import (
     pack_of,
 )
 from smarter.apps.frontoffice.appbuilder.folder.git import run_git
+from smarter.apps.frontoffice.appbuilder.live.contract import project_events
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.projects import (
     app_builder_llmclient,
@@ -109,6 +111,15 @@ def model_response(model: AppBuilderModel, status: HTTPStatus = HTTPStatus.OK) -
     return JsonResponse(model.to_json(), status=status)
 
 
+def not_signed_in() -> JsonResponse:
+    """
+    Return the answer to somebody without a session.
+
+    :returns: The response.
+    """
+    return error_response("Not signed in.", HTTPStatus.UNAUTHORIZED)
+
+
 class AppBuilderApiView(SmarterAuthenticatedWebView):
     """The base class of the App Builder api's views, which finds the signed-in user, and their project."""
 
@@ -125,7 +136,7 @@ class AppBuilderApiView(SmarterAuthenticatedWebView):
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User):
-            return error_response("Not signed in.", HTTPStatus.UNAUTHORIZED)
+            return not_signed_in()
         if not hashed_id:
             return self.answer(request, user)
         project = project_of(user, hashed_id)
@@ -284,6 +295,47 @@ class AppArchitectureApiView(AppBuilderApiView):
         :returns: An :class:`~smarter.apps.frontoffice.appbuilder.architecture.tree.AppArchitecture`.
         """
         return model_response(ArchitectureTree(project).architecture())
+
+
+class AppEventsApiView(SmarterAuthenticatedWebView):
+    """
+    Send what happens to a project, as it happens: ``GET /api/web/appbuilder/projects/<hashed_id>/events/``.
+
+    It is the one GET of this api, because that is all that a browser's ``EventSource`` sends. It changes nothing.
+    """
+
+    http_method_names = ["get"]
+
+    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
+        """
+        Refuse somebody without a session, rather than send an ``EventSource`` to the login page.
+
+        :param request: The request.
+        :param args: Passed to the view.
+        :param kwargs: Passed to the view.
+        :returns: The view's response, or ``401``.
+        """
+        if not request.user.is_authenticated:
+            return not_signed_in()
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request: HttpRequest, *args, hashed_id: str = "", **kwargs) -> HttpResponse:
+        """
+        Open the stream of one of the signed-in user's own projects.
+
+        :param request: The request.
+        :param hashed_id: The project's hashed id.
+        :returns: The stream, whose data is an :class:`~smarter.apps.frontoffice.appbuilder.live.contract.AppEvent`; ``401``
+            if not signed in; ``404`` for a project that the user doesn't have; ``503`` if the server has too many streams.
+        """
+        user = get_resolved_user(request.user)
+        if not isinstance(user, User):
+            return not_signed_in()
+        project = project_of(user, hashed_id)
+        if project is None:
+            return error_response(gettext("This project doesn't exist."), HTTPStatus.NOT_FOUND)
+        # a StreamingHttpResponse isn't an HttpResponse, but Django serves any HttpResponseBase.
+        return cast(HttpResponse, project_events.response(str(project.pk)))
 
 
 class AppSecretSaveApiView(AppBuilderApiView):
@@ -488,6 +540,7 @@ __all__ = [
     "AppDeboardApiView",
     "AppDeboardDownloadApiView",
     "AppDeboardPrepareApiView",
+    "AppEventsApiView",
     "AppFileApiView",
     "AppGitApiView",
     "AppProjectCreateApiView",

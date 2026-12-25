@@ -1,27 +1,36 @@
-"""What App Builder's tools have in common: the form of their arguments, and of what they tell the LLM."""
+"""
+Common definitions for App Builder's tools: the base classes of their arguments, and the result that they return.
+
+Each tool validates the LLM's arguments with a Pydantic model that is derived from :class:`ToolArguments` or
+:class:`TextArguments`, and returns an :class:`AppToolResult`.
+"""
 
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 FUNCTION_NAME_PREFIX = "smarter_app_"
-"""The prefix of the App Builder tools' function names."""
+"""The prefix of the function names of App Builder's tools."""
 
 
 class ToolArguments(BaseModel):
-    """The base class of the tools' arguments, which refuses one that a tool doesn't have."""
+    """The base class of the tools' argument models, which rejects unknown arguments and strips whitespace."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class TextArguments(BaseModel):
-    """The base class of the arguments of a tool that writes a file, whose white space is part of the file."""
+    """
+    The base class of the argument models of tools that write file content.
+
+    Unlike :class:`ToolArguments`, it preserves leading and trailing whitespace, which is significant in a file.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
 
 class ManifestResult(BaseModel):
-    """What became of applying one manifest."""
+    """The outcome of applying a manifest."""
 
     path: str
     kind: str
@@ -32,7 +41,7 @@ class ManifestResult(BaseModel):
 
 
 class AppToolResult(BaseModel):
-    """What an App Builder tool tells the LLM."""
+    """The result of a tool call, as returned to the LLM."""
 
     status: Literal["saved", "found", "invalid", "applied", "failed", "ran", "started"] = Field(
         description="What happened."
@@ -46,9 +55,9 @@ class AppToolResult(BaseModel):
 
 def invalid(message: str) -> AppToolResult:
     """
-    Return what a tool tells the LLM when it did nothing.
+    Create the result of a tool call that was rejected, and that had no effect.
 
-    :param message: What to correct.
+    :param message: The reason, and what the LLM should correct.
     :returns: The result.
     """
     return AppToolResult(status="invalid", message=message)
@@ -56,13 +65,14 @@ def invalid(message: str) -> AppToolResult:
 
 def edited_text(path: str, text: str, old_text: str, new_text: str) -> tuple[Optional[str], str]:
     """
-    Replace the one occurrence of a passage in a file.
+    Replace the only occurrence of a passage in a text.
 
-    :param path: The file's path, for the message.
-    :param text: The file's text.
-    :param old_text: The passage.
-    :param new_text: What to put in its place.
-    :returns: The new text and an empty message, or None and what to correct, unless the passage occurs exactly once.
+    :param path: The file's path, for use in error messages.
+    :param text: The file's current text.
+    :param old_text: The passage to replace.
+    :param new_text: The replacement.
+    :returns: The new text and an empty message. If the passage does not occur exactly once, None and an error message
+        for the LLM.
     """
     count = text.count(old_text)
     if count == 0:

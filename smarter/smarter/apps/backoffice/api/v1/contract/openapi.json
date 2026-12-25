@@ -2340,7 +2340,7 @@
       },
       "ConnectRequest": {
         "additionalProperties": false,
-        "description": "Connect a folder to a project.",
+        "description": "A request to connect a folder to a project.",
         "properties": {
           "clientVersion": {
             "description": "The cli's own version.",
@@ -2393,7 +2393,7 @@
       },
       "ConnectResponse": {
         "additionalProperties": false,
-        "description": "The folder is connected, in place of any other that the project had.",
+        "description": "Confirmation that the folder is connected, replacing any previous connection of the project.",
         "properties": {
           "connectionId": {
             "title": "Connectionid",
@@ -2425,7 +2425,7 @@
       },
       "ConnectedRequest": {
         "additionalProperties": false,
-        "description": "What every request of a connected cli names.",
+        "description": "Base class of the requests of a connected CLI, which also identify the connection.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -3882,7 +3882,7 @@
       },
       "FileToDelete": {
         "additionalProperties": false,
-        "description": "A file to delete from the folder.",
+        "description": "A file that the CLI must delete from the folder.",
         "properties": {
           "expectedDigest": {
             "description": "Delete it only if the file has this digest.",
@@ -3903,7 +3903,7 @@
       },
       "FileToWrite": {
         "additionalProperties": false,
-        "description": "A file to write in the folder.",
+        "description": "A file that the CLI must write to the folder.",
         "properties": {
           "content": {
             "maxLength": 60000,
@@ -3932,7 +3932,7 @@
       },
       "FolderAccepted": {
         "additionalProperties": false,
-        "description": "The answer to a request that has nothing to return.",
+        "description": "An acknowledgement of a request that returns no data.",
         "properties": {
           "accepted": {
             "const": true,
@@ -3946,7 +3946,7 @@
       },
       "FolderError": {
         "additionalProperties": false,
-        "description": "The answer to a request that failed.",
+        "description": "The response to a request that was rejected.",
         "properties": {
           "code": {
             "description": "invalid: the request is wrong. not_found: the person has no such project. expired: this folder was gone for too long: connect it again. replaced: another folder was connected since. update_cli: the cli is too old.",
@@ -3974,7 +3974,7 @@
       },
       "FolderFile": {
         "additionalProperties": false,
-        "description": "A file, with its text.",
+        "description": "A file and its text.",
         "properties": {
           "content": {
             "maxLength": 60000,
@@ -4020,7 +4020,7 @@
       },
       "GitState": {
         "additionalProperties": false,
-        "description": "The folder's git repository.",
+        "description": "The state of the folder's git repository.",
         "properties": {
           "ahead": {
             "default": 0,
@@ -8977,7 +8977,7 @@
       },
       "NextResponse": {
         "additionalProperties": false,
-        "description": "What to do next, or nothing: the cli then asks again.",
+        "description": "The next operation, or null if there is none yet, in which case the CLI polls again.",
         "properties": {
           "operation": {
             "anyOf": [
@@ -8998,7 +8998,7 @@
       },
       "Operation": {
         "additionalProperties": false,
-        "description": "What the cli is asked to do in the folder.",
+        "description": "An operation for the CLI to perform in the folder.",
         "properties": {
           "command": {
             "default": "",
@@ -9074,7 +9074,7 @@
       },
       "OperationResult": {
         "additionalProperties": false,
-        "description": "What became of an operation.",
+        "description": "The outcome of an operation.",
         "properties": {
           "content": {
             "anyOf": [
@@ -9701,7 +9701,7 @@
         "type": "string"
       },
       "PermissionRules": {
-        "description": "The ``permissions`` of the file. Claude Code has other settings there, which App Builder doesn't use.",
+        "description": "The ``permissions`` object of the settings file.\n\nClaude Code defines further settings, which App Builder ignores.",
         "properties": {
           "allow": {
             "items": {
@@ -9742,7 +9742,7 @@
         "type": "string"
       },
       "PlanStepStatus": {
-        "description": "What became of a plan's step.",
+        "description": "The status of a step in a plan.",
         "enum": [
           "planned",
           "running",
@@ -15335,7 +15335,7 @@
       },
       "ResultRequest": {
         "additionalProperties": false,
-        "description": "The answer to an operation.",
+        "description": "A request that submits the result of an operation.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -17627,7 +17627,7 @@
       },
       "SAMDatabaseSpecConfig": {
         "additionalProperties": false,
-        "description": "How much an app's database may hold, and when it is deleted.",
+        "description": "The configuration of a Database: its size limit and its lifecycle.",
         "properties": {
           "lifecycle": {
             "$ref": "#/components/schemas/SAMStorageLifecycle",
@@ -17655,7 +17655,7 @@
         "type": "object"
       },
       "SAMDatabaseStatus": {
-        "description": "Smarter API Database Manifest - Status class.\n\nRead only. It names the Secret that holds the owner's password, and never shows a password.",
+        "description": "Smarter API Database Manifest - Status class.\n\nRead only. It includes the name of the Secret that holds the owner's password, but never a password itself.",
         "properties": {
           "accountNumber": {
             "description": "The account number of the resource's owner. Read only.",
@@ -17884,7 +17884,7 @@
       },
       "SAMDatabaseStatusScript": {
         "additionalProperties": false,
-        "description": "One of the numbered SQL scripts that made the database what it is.\n\nRead only.",
+        "description": "A numbered SQL script that defines or changes the structure of the database.\n\nRead only.",
         "properties": {
           "error": {
             "anyOf": [
@@ -18332,7 +18332,7 @@
       },
       "SAMFileStoreSpecConfig": {
         "additionalProperties": false,
-        "description": "How much space an app's files may take up, and when they are deleted.",
+        "description": "The configuration of a FileStore: its size limit and its lifecycle.",
         "properties": {
           "lifecycle": {
             "$ref": "#/components/schemas/SAMStorageLifecycle",
@@ -27237,7 +27237,7 @@
       },
       "SAMStorageLifecycle": {
         "additionalProperties": false,
-        "description": "When Smarter deletes the stored data.\n\nIt has no default, so that whoever makes the app decides. The owner is emailed 30 and 7 days before a deletion, and\na final backup is kept for 30 days after it.",
+        "description": "The lifecycle of the stored data, which determines when Smarter deletes it.\n\nThere is no default, so that the retention of data is always a deliberate decision by the app's author. The owner is\nnotified by email 30 days and 7 days before a deletion, and a final backup is retained for 30 days after it.",
         "properties": {
           "deleteAfterDaysUnused": {
             "anyOf": [
@@ -29168,7 +29168,7 @@
       },
       "SyncRequest": {
         "additionalProperties": false,
-        "description": "What the folder has now.",
+        "description": "The current state of the folder.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -29226,7 +29226,7 @@
       },
       "SyncResponse": {
         "additionalProperties": false,
-        "description": "What to change in the folder, and what to send.",
+        "description": "The changes that the CLI must make to the folder, and the files that it must send.",
         "properties": {
           "conflicts": {
             "description": "The paths of the files that changed on both sides, which App Builder asks the person about.",

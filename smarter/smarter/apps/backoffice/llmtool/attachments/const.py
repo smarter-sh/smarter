@@ -1,82 +1,94 @@
-"""Limits, names and messages of the files that a person attaches to a chat message."""
+"""Limits, identifiers and message texts for chat attachments."""
 
 MAX_RECORDING_BYTES = 25 * 1024 * 1024
-"""The largest recording that the transcription models take."""
+"""The maximum size of a recording, in bytes, that the transcription models accept."""
 
 MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024
-"""The largest file that a person may attach, 50 MiB."""
+"""The maximum size of an attached file, in bytes (50 MiB)."""
 
 MAX_ATTACHMENTS_PER_MESSAGE = 10
-"""The most files of one message."""
+"""The maximum number of files attached to a single message."""
 
 MAX_IMAGE_PIXELS = 60_000_000
-"""The most pixels of an image that the worker opens, about a 60 megapixel photo.
+"""The maximum number of pixels in an image that the worker opens, equivalent to a 60-megapixel photo.
 
-A small file can hold an image of any size, so this is checked before the image is decoded.
+A small file can encode an arbitrarily large image, so this limit is checked before the image is decoded.
 """
 
 MAX_IMAGE_SIDE = 2_000
-"""The longest side of an image that the LLM reads, in pixels.
+"""The maximum length, in pixels, of the longer side of an image sent to the LLM.
 
-The providers shrink larger ones themselves, and Anthropic's api refuses them in a request with many images.
+Providers downscale larger images themselves, and Anthropic's API rejects them in a request that contains many images.
 """
 
 MAX_PNG_BYTES = 1_500_000
-"""The largest image that is kept as a PNG, whose text stays sharp.
+"""The maximum size, in bytes, of an image that is stored as a PNG, which keeps text sharp.
 
-A larger one is saved as a JPEG.
+An image that exceeds this limit is stored as a JPEG instead.
 """
 
 JPEG_QUALITY = 85
-"""The quality of a JPEG, from 1 to 95."""
+"""The JPEG encoder's quality setting, on Pillow's scale of 1 to 95."""
 
 MAX_SCANNED_PAGES = 10
-"""The most pages of a scanned PDF that the LLM sees, each as an image."""
+"""The maximum number of pages of a scanned PDF that are sent to the LLM, each as an image."""
 
 MAX_PDF_PAGES = 1_000
-"""The most pages of a PDF whose text is read."""
+"""The maximum number of pages of a PDF from which text is extracted."""
 
 MAX_DOCUMENT_CHARACTERS = 1_000_000
-"""The most characters of a document's text that are kept."""
+"""The maximum number of characters of a document's text that are stored.
+
+The remainder is discarded.
+"""
 
 DOCUMENT_PART_CHARACTERS = 60_000
-"""The characters of a document that the LLM reads at once: with the message, and at each opening of the file."""
+"""The number of characters in each part of a document's text.
+
+The LLM receives the first part with the message, and one further part each time that it opens the file.
+"""
 
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
-"""The most bytes that an Office or OpenDocument file, which is a zip archive, may hold once it is unzipped."""
+"""The maximum uncompressed size, in bytes, of an Office or OpenDocument file, which is a zip archive.
+
+A file that exceeds this limit is rejected.
+"""
 
 MAX_NAME_LENGTH = 200
-"""The most characters of a file's name that are kept."""
+"""The maximum length of a stored file name, in characters.
+
+Longer names are truncated.
+"""
 
 RECENT_USER_MESSAGES = 3
-"""How many of the person's messages, counted from the newest, still show their images to the LLM.
+"""The number of most recent user messages whose images are included in each request to the LLM.
 
-Every request sends its images again, and pays for them again.
+Every request resends its images, and incurs their token cost again.
 """
 
 ACCEPTED_KINDS = "Attach an image, a recording, a PDF, a Word, Excel or PowerPoint file, an OpenDocument file, an email, or a text file."
-"""What the person reads about a file of any other kind."""
+"""The sentence, shown to the user when a file's type is not supported, that lists the supported types."""
 
 UPLOAD_KEY_PREFIX = "chat-uploads"
-"""The folder of the storage that holds an upload until the worker has prepared it."""
+"""The storage folder that holds an upload until the worker has prepared it."""
 
 MEDIA_PATH = "/chat-media/"
-"""The path of a file's link, which tells a link of Smarter's from any other url."""
+"""The url path of an attachment's link, which distinguishes Smarter's own links from other urls."""
 
 OPEN_ATTACHMENT = "smarter_attachment_open"
-"""The tool with which the LLM opens an earlier attachment again."""
+"""The name of the tool with which the LLM reopens an earlier attachment."""
 
 OLD_IMAGE_TEXT = f"[This image is no longer shown. {OPEN_ATTACHMENT} shows it again, by the attachment's number.]"
-"""What the LLM reads in place of an image of an older message."""
+"""The text sent to the LLM in place of an image from an older message."""
 
 UNAVAILABLE_IMAGE_TEXT = "[This image can't be loaded right now. Tell the person.]"
-"""What the LLM reads in place of an image that the storage can't return."""
+"""The text sent to the LLM in place of an image that cannot be retrieved from storage."""
 
 UNREADABLE_IMAGE_TEXT = (
     "[The person attached an image here, but this model can't read images. Tell them so, and ask them to describe "
     "it, or to paste its text.]"
 )
-"""What the LLM reads in place of an image that its model rejected."""
+"""The text sent to the LLM in place of an image, after its model has rejected image input."""
 
 
 __all__ = [

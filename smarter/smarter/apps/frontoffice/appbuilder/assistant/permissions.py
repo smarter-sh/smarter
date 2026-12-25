@@ -1,8 +1,9 @@
 """
-What an AI agent may do in a project, as its ``.claude/settings.local.json`` says.
+The permission rules of a project, as defined in its ``.claude/settings.local.json``.
 
-Claude Code reads the same file in a clone of the repository. On the platform App Builder runs no command, so here the
-file decides which of the project's files it may read and write. Its rules for ``Bash`` apply once a folder is connected.
+Claude Code enforces the same file in a clone of the repository. This module evaluates the ``Read`` and ``Edit`` rules,
+which determine the project files that App Builder may access. The platform itself never runs commands, so the ``Bash``
+rules apply only while a folder is connected (:mod:`smarter.apps.frontoffice.appbuilder.folder.commands`).
 """
 
 import re
@@ -20,12 +21,16 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 Decision = Literal["allow", "ask", "deny"]
 FileTool = Literal["Read", "Edit"]
 
-# a tool's name, then a pattern in parentheses: "Edit(skills/**)" gives "Edit" and "skills/**".
+# group 1 is the tool's name, and group 2 is the pattern in parentheses: "Edit" and "skills/**" in "Edit(skills/**)".
 RULE = re.compile(r"^(\w+)\((.*)\)$")
 
 
 class PermissionRules(BaseModel):
-    """The ``permissions`` of the file. Claude Code has other settings there, which App Builder doesn't use."""
+    """
+    The ``permissions`` object of the settings file.
+
+    Claude Code defines further settings, which App Builder ignores.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -35,7 +40,7 @@ class PermissionRules(BaseModel):
 
 
 class PermissionSettings(BaseModel):
-    """The file."""
+    """The settings file."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -44,12 +49,13 @@ class PermissionSettings(BaseModel):
 
 def matches(rule: str, tool: FileTool, path: str) -> bool:
     """
-    Return whether a rule is about a file.
+    Return whether a rule applies to an operation on a file.
 
-    :param rule: The rule, e.g. ``Edit(skills/**)``, or ``Edit`` for every file.
-    :param tool: What would be done with the file.
+    :param rule: The rule, e.g. ``Edit(skills/**)``, or ``Edit`` alone, which applies to every file.
+    :param tool: The operation.
     :param path: The file's path in the repository.
-    :returns: True if the rule names the tool, and its pattern, in the form of a ``.gitignore``'s, matches the path.
+    :returns: True if the rule is for the given operation and its pattern, which uses ``.gitignore`` syntax, matches the
+        path.
     """
     if rule == tool:
         return True
@@ -63,17 +69,18 @@ def matches(rule: str, tool: FileTool, path: str) -> bool:
 
 @dataclass(frozen=True)
 class Permissions:
-    """The rules of one project."""
+    """The permission rules of a project."""
 
     rules: PermissionRules = field(default_factory=PermissionRules)
 
     @classmethod
     def from_json(cls, text: str) -> "Permissions":
         """
-        Read the rules from the file's text.
+        Parse the permission rules.
 
-        :param text: The text of ``.claude/settings.local.json``, or empty.
-        :returns: The rules. Without a valid file there are none, and everything is asked.
+        :param text: The text of ``.claude/settings.local.json``, or an empty string if the file does not exist.
+        :returns: The rules. If the file is missing or invalid, there are none, so every operation requires the user's
+            approval.
         """
         if not text:
             return cls()
@@ -86,11 +93,13 @@ class Permissions:
 
     def decide(self, tool: FileTool, path: str) -> Decision:
         """
-        Return what the rules say of a file. As in Claude Code, ``deny`` outranks ``ask``, which outranks ``allow``.
+        Evaluate the rules for an operation on a file.
 
-        :param tool: ``Read`` or ``Edit``, which covers writing and deleting.
+        As in Claude Code, ``deny`` takes precedence over ``ask``, which takes precedence over ``allow``.
+
+        :param tool: The operation: ``Read``, or ``Edit``, which also covers creating and deleting files.
         :param path: The file's path in the repository.
-        :returns: The decision, which is ``ask`` for whatever no rule names.
+        :returns: The decision, which is ``ask`` if no rule applies.
         """
         if any(matches(rule, tool, path) for rule in self.rules.deny):
             return "deny"

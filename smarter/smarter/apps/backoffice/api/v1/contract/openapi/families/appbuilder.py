@@ -1,4 +1,9 @@
-"""The routes of ``smarter app connect``, under ``/api/v1/cli/app/`` (ADR-052)."""
+"""
+The OpenAPI documentation of the routes that ``smarter app connect`` calls, under ``/api/v1/cli/app/`` (ADR-052).
+
+The cli command connects a folder on the user's computer to an App Builder project. The request and response models are
+those of :mod:`smarter.apps.frontoffice.appbuilder.folder.contract`.
+"""
 
 from smarter.apps.backoffice.api.v1.contract.models import OpenApiPathItem
 from smarter.apps.backoffice.api.v1.contract.openapi.builders import (
@@ -27,7 +32,7 @@ APP_BUILDER = ApiFamily(
     tag_name=namespace,
     mount="cli/app",
 )
-"""The family of ``smarter app connect``."""
+"""The API family of the ``smarter app connect`` routes."""
 
 OPERATIONS = (
     (
@@ -63,14 +68,14 @@ OPERATIONS = (
     ),
     ("disconnect", "Disconnect a folder", "End the connection.", ConnectedRequest, FolderAccepted),
 )
-"""Each route's name, its summary, its description, and the models of its request and its response."""
+"""The name, summary, description, request model and response model of each route."""
 
 
 def appbuilder_paths() -> dict[str, OpenApiPathItem]:
     """
-    The routes of ``smarter app connect``, relative to the server's ``/api/v1``.
+    Return the OpenAPI path items of the ``smarter app connect`` routes.
 
-    :returns: The paths, e.g. ``{"/cli/app/connect/": ...}``.
+    :returns: The path items, keyed by path relative to the server's ``/api/v1``, e.g. ``{"/cli/app/connect/": ...}``.
     """
     paths = {}
     for name, summary, description, request, response in OPERATIONS:

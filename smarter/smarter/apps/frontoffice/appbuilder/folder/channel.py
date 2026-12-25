@@ -1,10 +1,12 @@
 """
-The messages between App Builder and a connected folder's cli, in Redis.
+Message queues between App Builder and the CLI of a connected folder, using Redis.
 
-A prompt puts an operation in the connection's queue and waits for its result. The cli's request for its next operation
-waits for that queue. Nothing here is a record: the conversation has every operation and its output, so each key expires
-by itself. If Redis restarts, an operation that was on its way is lost, and the prompt is told that it doesn't know what
-became of it.
+A prompt adds an operation to the connection's queue, then blocks until its result arrives. The CLI retrieves operations
+by long polling. Every key has an expiry, because the conversation keeps the permanent record of each operation and its
+output.
+
+If Redis loses its data while an operation is in progress, the operation's outcome is unknown, and the result reported
+to the prompt says so.
 """
 
 import time
@@ -25,33 +27,42 @@ from .contract import GitState, Operation, OperationResult
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 
 KEY_PREFIX = "smarter:appbuilder"
-"""The start of each key's name."""
+"""The prefix of all of App Builder's Redis keys."""
 
 CONNECTION_SECONDS = 75
-"""How long a connection lasts after the cli's last request.
+"""The time, in seconds, after the CLI's last request at which a connection expires.
 
-The cli sends one at least every 25 seconds.
+The CLI sends a request at least every 25 seconds.
 """
 
 POLL_SECONDS = 24
-"""How long the cli's request for its next operation waits, below the 30 seconds that a proxy may allow a request."""
+"""The timeout, in seconds, of a long poll for the next operation.
+
+It is below 30 seconds, a common request timeout of proxies.
+"""
 
 WAIT_SECONDS = 4
-"""How long one command waits in Redis, below the cache's own socket timeout of 5 seconds."""
+"""The timeout, in seconds, of each blocking Redis command.
+
+It is below the cache's socket timeout of 5 seconds. :func:`wait_for` repeats the command for longer waits.
+"""
 
 RESULT_SECONDS = 300
-"""How long a result is kept for the prompt that waits for it."""
+"""The lifetime, in seconds, of a queued operation and of a stored result."""
 
 ANSWER_SECONDS = 15
-"""How much longer than the operation itself a prompt waits, for the messages to travel."""
+"""The time, in seconds, that a prompt waits for a result in addition to the operation's own timeout.
+
+It allows for the transmission of the operation and its result.
+"""
 
 
 class FolderNotConnectedError(Exception):
-    """The project has no connected folder, or the cli stopped."""
+    """Raised when the project has no connected folder, e.g. because the CLI has stopped."""
 
 
 class FolderConnection(AppBuilderModel):
-    """A connected folder, as the cli last described it."""
+    """The state of a connected folder, as last reported by the CLI."""
 
     connection_id: str
     folder_id: str
@@ -66,9 +77,9 @@ class FolderConnection(AppBuilderModel):
 
 def redis() -> Redis:
     """
-    Return the Redis connection of Django's default cache.
+    Return the Redis client of Django's default cache.
 
-    :returns: The connection.
+    :returns: The client.
     """
     connection: Redis = get_redis_connection("default")
     return connection
@@ -76,7 +87,7 @@ def redis() -> Redis:
 
 def connection_key(project_id: int) -> str:
     """
-    Return the key of a project's connection.
+    Return the Redis key of a project's connection.
 
     :param project_id: The project's id.
     :returns: The key.
@@ -86,7 +97,7 @@ def connection_key(project_id: int) -> str:
 
 def queue_key(connection_id: str) -> str:
     """
-    Return the key of the operations that wait for a connection's cli.
+    Return the Redis key of a connection's queue of pending operations.
 
     :param connection_id: The connection's id.
     :returns: The key.
@@ -96,7 +107,7 @@ def queue_key(connection_id: str) -> str:
 
 def result_key(operation_id: str) -> str:
     """
-    Return the key of an operation's result.
+    Return the Redis key of an operation's result.
 
     :param operation_id: The operation's id.
     :returns: The key.
@@ -106,16 +117,16 @@ def result_key(operation_id: str) -> str:
 
 def new_id() -> str:
     """
-    Return an id that nobody can guess.
+    Return a random, unguessable id.
 
-    :returns: 32 hexadecimal characters.
+    :returns: A version 4 UUID, as 32 hexadecimal characters.
     """
     return uuid.uuid4().hex
 
 
 def save_connection(project_id: int, connection: FolderConnection) -> None:
     """
-    Save a project's connection, for :data:`CONNECTION_SECONDS` more.
+    Save a project's connection, and reset its expiry to :data:`CONNECTION_SECONDS`.
 
     :param project_id: The project's id.
     :param connection: The connection.
@@ -128,7 +139,7 @@ def connection_of(project_id: int) -> Optional[FolderConnection]:
     Return a project's connection.
 
     :param project_id: The project's id.
-    :returns: The connection, or None if no cli is connected.
+    :returns: The connection, or None if no CLI is connected or the saved connection cannot be parsed.
     """
     saved = redis().get(connection_key(project_id))
     if saved is None:
@@ -136,14 +147,14 @@ def connection_of(project_id: int) -> Optional[FolderConnection]:
     try:
         return FolderConnection.model_validate_json(saved)  # type: ignore[arg-type]
     except ValidationError:
-        # another release of the platform wrote it. The cli connects again.
+        # the connection was saved by a different release of the platform. The CLI must reconnect.
         logger.warning("project %s: its connection can't be read", project_id)
         return None
 
 
 def keep_connection(project_id: int) -> None:
     """
-    Keep a project's connection for :data:`CONNECTION_SECONDS` more, because its cli sent a request.
+    Reset the expiry of a project's connection to :data:`CONNECTION_SECONDS`, in response to a request from its CLI.
 
     :param project_id: The project's id.
     """
@@ -152,7 +163,7 @@ def keep_connection(project_id: int) -> None:
 
 def end_connection(project_id: int, connection_id: str) -> None:
     """
-    End a project's connection.
+    Delete a project's connection and its queue of pending operations.
 
     :param project_id: The project's id.
     :param connection_id: The connection's id.
@@ -162,20 +173,20 @@ def end_connection(project_id: int, connection_id: str) -> None:
 
 def wait_for(key: str, seconds: float) -> Optional[bytes]:
     """
-    Wait for the first message of a list, and take it.
+    Remove and return the first message of a Redis list, waiting for one if the list is empty.
 
-    :param key: The list's key.
-    :param seconds: How long to wait.
-    :returns: The message, or None if none came.
+    :param key: The key of the list.
+    :param seconds: The maximum time to wait, in seconds.
+    :returns: The message, or None if the wait timed out.
     """
     deadline = time.monotonic() + seconds
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return None
-        # Redis reads a timeout of 0 as forever.
+        # Redis interprets a timeout of 0 as no timeout.
         wait = max(1, min(WAIT_SECONDS, round(remaining)))
-        # BLPOP answers with the list's key and the message, or None.
+        # BLPOP returns the list's key and the message, or None if it timed out.
         popped = redis().blpop([key], timeout=wait)
         if popped:
             message: bytes = popped[1]  # type: ignore[index,assignment]
@@ -184,12 +195,12 @@ def wait_for(key: str, seconds: float) -> Optional[bytes]:
 
 def next_operation(project_id: int, connection_id: str, seconds: float = POLL_SECONDS) -> Optional[Operation]:
     """
-    Wait for the next operation of a connection.
+    Wait for a connection's next operation, and keep the connection alive.
 
     :param project_id: The project's id.
     :param connection_id: The connection's id.
-    :param seconds: How long to wait.
-    :returns: The operation, or None if there is none yet.
+    :param seconds: The maximum time to wait, in seconds.
+    :returns: The operation, or None if the wait timed out.
     """
     keep_connection(project_id)
     message = wait_for(queue_key(connection_id), seconds)
@@ -201,7 +212,7 @@ def next_operation(project_id: int, connection_id: str, seconds: float = POLL_SE
 
 def save_result(operation_id: str, result: OperationResult) -> None:
     """
-    Give an operation's result to the prompt that waits for it.
+    Store an operation's result, which unblocks the prompt that is waiting for it.
 
     :param operation_id: The operation's id.
     :param result: The result.
@@ -215,12 +226,12 @@ def save_result(operation_id: str, result: OperationResult) -> None:
 
 def run_operation(project_id: int, operation: Operation) -> OperationResult:
     """
-    Ask a project's cli to do something in the folder, and wait for what became of it.
+    Send an operation to a project's CLI, and wait for its result.
 
     :param project_id: The project's id.
     :param operation: The operation.
-    :returns: The result. Its status is ``failed`` if the cli didn't answer in time.
-    :raises FolderNotConnectedError: If no cli is connected.
+    :returns: The result, whose status is ``failed`` if the CLI did not respond in time.
+    :raises FolderNotConnectedError: If no CLI is connected.
     """
     connection = connection_of(project_id)
     if connection is None:
@@ -235,7 +246,7 @@ def run_operation(project_id: int, operation: Operation) -> OperationResult:
     answer = wait_for(result_key(operation.id), operation.timeout_seconds + ANSWER_SECONDS)
     if answer is not None:
         return OperationResult.model_validate_json(answer)
-    # LREM returns how many it removed: one that is still in the queue never reached the cli.
+    # LREM returns the number of removed elements. If the operation was still queued, the CLI never received it.
     removed = redis().lrem(queue, 1, message)
     if removed:
         return OperationResult(status="failed", message="The person's computer didn't answer, so nothing was done.")

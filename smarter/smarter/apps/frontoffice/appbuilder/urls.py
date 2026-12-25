@@ -1,10 +1,10 @@
 """
-Django URL patterns of App Builder's web console pages.
+URL configuration of App Builder's web console pages.
 
-- ``/app-builder/``
-- ``/app-builder/<hashed_id>/``
+- ``/app-builder/``: the user's projects.
+- ``/app-builder/<hashed_id>/``: a single project.
 
-They are mounted while ``smarter_settings.app_appbuilder_enable`` is true. The api that they call is at
+The pages are mounted when ``smarter_settings.app_appbuilder_enable`` is true. The API that they call is served under
 ``/api/web/appbuilder/`` (:mod:`smarter.apps.frontoffice.appbuilder.api.web.urls`).
 """
 

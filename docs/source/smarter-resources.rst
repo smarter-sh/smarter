@@ -100,6 +100,14 @@ toward different parts of the stack, without needing to understand the whole thi
 - **DevOps engineers** work in the Access & Governance layer, provisioning :doc:`smarter-resources/smarter-secret` and :doc:`smarter-resources/smarter-llmhost` infrastructure through the :doc:`Smarter CLI <smarter-platform/system-administration/tools/cli>`, :doc:`GitHub Actions <smarter-framework/developer-reference/devops/ci-cd>`, and `Kubernetes <https://artifacthub.io/packages/helm/project-smarter/smarter>`_.
 - **Cloud engineers** work alongside DevOps in Access & Governance and Model Connectivity, using Smarter's :doc:`infrastructure services <smarter-framework/technologies/infrastructure>`, on :doc:`AWS <smarter-framework/technologies/aws>` and :doc:`Kubernetes <smarter-framework/technologies/kubernetes>`, to scale self-hosted infrastructure.
 
+.. toctree::
+   :hidden:
+   :maxdepth: 1
+
+   smarter-frontoffice
+   smarter-backoffice
+   smarter-core
+
 Every Kind of Resource
 ----------------------
 

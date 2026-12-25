@@ -1,9 +1,12 @@
 """
-The tree of an app's resources, as its manifests describe it.
+Build the tree of an app's resources from its manifests.
 
-A manifest names the resources that it uses, e.g. an LLMClient its plugins, and :data:`REFERENCES` says in which fields. The
-tree's root is the app, and beneath it are the resources that no other resource of the app names. The platform isn't asked,
-so the tree is the same for everybody who has the manifests.
+A manifest refers to the resources that it uses by name, as an LLMClient refers to its plugins. :data:`REFERENCES`
+defines which fields of each kind hold such references. The root of the tree is the app, and its children are the
+resources that no other resource of the app refers to.
+
+The tree is derived from the manifests alone, without consulting the platform, so the same manifests always produce the
+same tree.
 """
 
 from collections.abc import Iterable, Iterator
@@ -21,31 +24,35 @@ from smarter.apps.frontoffice.appbuilder.manifests import (
 from smarter.lib.typing import SmarterDictType
 
 APP_KIND = "App"
-"""The kind of the tree's root, the app itself, which isn't a SAM kind."""
+"""The pseudo-kind of the root node, which represents the app.
+
+It is not a SAM kind.
+"""
 
 EXTENSION_KIND = "Extension"
-"""The kind of an Extension, which isn't a SAM kind either."""
+"""The pseudo-kind of a Smarter Extension, which is not a SAM kind either."""
 
 DNS_KIND = "DNS record"
 TLS_KIND = "TLS certificate"
 INGRESS_KIND = "Kubernetes ingress"
 
 DEPLOYMENT_KINDS = (DNS_KIND, TLS_KIND, INGRESS_KIND)
-"""What Smarter makes to serve a deployed LLMClient at an address of its own."""
+"""The infrastructure that Smarter creates to serve a deployed LLMClient on its own hostname."""
 
 MARIADB_KIND = "MariaDB database"
-"""What a Database's data is in."""
+"""The infrastructure that stores the data of a Database."""
 
 S3_KIND = "S3 folder"
-"""What a FileStore's files are in."""
+"""The infrastructure that stores the files of a FileStore."""
 
 STORAGE_KINDS = {SAMKinds.DATABASE.value: MARIADB_KIND, SAMKinds.FILE_STORE.value: S3_KIND}
-"""What Smarter makes for each kind that holds an app's own data."""
+"""The storage infrastructure that Smarter creates for each kind that holds an app's own data."""
 
 MAXIMUM_NODES = 500
-"""The most nodes of a tree.
+"""The number of declared resources after which the tree is no longer expanded.
 
-A resource appears beneath each one that uses it, so a few manifests could make very many.
+A resource appears once beneath each resource that uses it, so a small number of manifests can produce a very large
+tree. Beyond this limit, resources are added as leaves.
 """
 
 SECRET = (SAMKinds.SECRET.value,)
@@ -88,7 +95,7 @@ REFERENCES: dict[str, dict[str, tuple[str, ...]]] = {
     SAMKinds.STATIC_PLUGIN.value: PLUGIN_REFERENCES,
     SAMKinds.SKILL_PLUGIN.value: PLUGIN_REFERENCES,
     SAMKinds.API_PLUGIN.value: {**PLUGIN_REFERENCES, "connection": API_CONNECTION},
-    # a Database makes an SqlConnection of its own name, which the plugin names.
+    # Smarter creates an SqlConnection of the same name for each Database, so a plugin's connection may be either.
     SAMKinds.SQL_PLUGIN.value: {
         **PLUGIN_REFERENCES,
         "connection": (SAMKinds.SQL_CONNECTION.value, SAMKinds.DATABASE.value),
@@ -129,17 +136,16 @@ REFERENCES: dict[str, dict[str, tuple[str, ...]]] = {
         "network.apiKeySecret": SECRET,
     },
 }
-"""
-The fields of each kind's ``spec`` that name other resources, and the kinds that the name may be of.
+"""The fields of each kind's ``spec`` that refer to other resources, and the kinds that each field may refer to.
 
-A path crosses lists: ``config.harnesses.llmClientName`` is that field of each harness. The kinds that aren't here name no
-other resource.
+A path traverses lists implicitly: ``config.harnesses.llmClientName`` is that field of every item in
+``config.harnesses``. Kinds that are not listed here refer to no other resources.
 """
 
 
 @dataclass(frozen=True)
 class Reference:
-    """A resource that a manifest names: its name, and the kinds that the field may name."""
+    """A reference from a manifest to another resource: its name, and the kinds that the field may refer to."""
 
     kinds: tuple[str, ...]
     name: str
@@ -147,38 +153,42 @@ class Reference:
 
 @dataclass(frozen=True)
 class PlannedManifest:
-    """A manifest of the app, as far as the tree needs it."""
+    """The properties of a manifest that are needed to build the tree."""
 
     path: str
     identity: ManifestIdentity
     references: tuple[Reference, ...] = ()
     is_deployed: bool = False
-    """Whether it is an LLMClient that the manifest says to deploy."""
+    """Whether the manifest is that of an LLMClient that is to be deployed."""
 
     domain_name: str = ""
-    """A CustomDomain's domain, by which an LLMClient names it, or empty."""
+    """The domain name that a CustomDomain manifest declares, or an empty string for any other kind.
+
+    LLMClients refer to a CustomDomain by its domain name rather than by its resource name.
+    """
 
 
 @dataclass
 class PlanNode:
-    """A node of the tree."""
+    """A node of the resource tree."""
 
     kinds: tuple[str, ...]
-    """Its kind, or the kinds that it may be of, if the app has no manifest of it."""
+    """The resource's kind or, if the app does not declare the resource, every kind that it may be."""
 
     name: str
-    """Its name, or empty for what Smarter makes, e.g. a DNS record."""
+    """The resource's name, or an empty string for infrastructure that Smarter creates, such as a DNS record."""
 
     path: str = ""
-    """Its manifest's path, or empty for a resource that the app uses without declaring it."""
+    """The path of the resource's manifest, or an empty string if the app does not declare the resource."""
 
     children: list["PlanNode"] = field(default_factory=list)
 
     @property
     def kind(self) -> str:
-        """Its kind.
+        """
+        The kind to display.
 
-        One of the kinds of plugin, before it is known which, is a ``Plugin``.
+        For a plugin that the app does not declare, whose exact kind is therefore unknown, it is the generic ``Plugin``.
         """
         if self.kinds == PLUGINS:
             return SAMKinds.STATIC_PLUGIN.value
@@ -187,11 +197,11 @@ class PlanNode:
 
 def values_at(value: Optional[JsonValue], keys: list[str]) -> Iterator[str]:
     """
-    Yield the names at a path of a manifest's ``spec``.
+    Yield the resource names at a given path within a manifest's ``spec``.
 
     :param value: The ``spec``, or a part of it.
-    :param keys: The keys that lead from there to the names.
-    :returns: The names, without empty ones. Anything else that is there is ignored.
+    :param keys: The remaining keys of the path, relative to ``value``.
+    :yields: The names. Empty strings, and values that are not strings, are ignored.
     """
     if isinstance(value, list):
         for item in value:
@@ -204,13 +214,13 @@ def values_at(value: Optional[JsonValue], keys: list[str]) -> Iterator[str]:
 
 def references_of(kind: str, spec: JsonValue) -> tuple[Reference, ...]:
     """
-    Return the resources that a manifest names, each once.
+    Return the distinct resources that a manifest refers to.
 
     :param kind: The manifest's kind.
-    :param spec: Its ``spec``.
-    :returns: The resources, in the order of :data:`REFERENCES`.
+    :param spec: The manifest's ``spec``.
+    :returns: The references, without duplicates, in the order of :data:`REFERENCES`.
     """
-    # a dict keeps the order, which a set doesn't.
+    # a dict removes duplicates and, unlike a set, preserves insertion order.
     found: dict[Reference, None] = {}
     for path, kinds in REFERENCES.get(kind, {}).items():
         for name in values_at(spec, path.split(".")):
@@ -220,11 +230,11 @@ def references_of(kind: str, spec: JsonValue) -> tuple[Reference, ...]:
 
 def says_deployed(kind: str, spec: JsonValue) -> bool:
     """
-    Return whether a manifest is an LLMClient's, and says to deploy it.
+    Return whether a manifest declares an LLMClient that is to be deployed.
 
     :param kind: The manifest's kind.
-    :param spec: Its ``spec``.
-    :returns: True if it does.
+    :param spec: The manifest's ``spec``.
+    :returns: True if the kind is ``LLMClient`` and ``spec.config.prompt.deployed`` is true.
     """
     value = spec
     for key in ("config", "prompt", "deployed"):
@@ -236,13 +246,13 @@ def says_deployed(kind: str, spec: JsonValue) -> bool:
 
 def planned_manifest(path: str, identity: ManifestIdentity, content: str) -> PlannedManifest:
     """
-    Read a manifest.
+    Parse a manifest, and extract the properties that are needed to build the tree.
 
-    :param path: Its path in the app's repository.
-    :param identity: Its kind and name, as the project knows them.
-    :param content: Its text.
-    :returns: The manifest. One that can't be read, e.g. while the person is changing it in their editor, names no other
-        resource.
+    :param path: The manifest's path in the app's repository.
+    :param identity: The manifest's kind and name, as recorded in the project.
+    :param content: The manifest's YAML.
+    :returns: The parsed manifest. If the YAML is invalid, for example because the user is still editing the file, the
+        result has no references.
     """
     try:
         manifest: SmarterDictType = parse(content)
@@ -262,14 +272,14 @@ def planned_manifest(path: str, identity: ManifestIdentity, content: str) -> Pla
 
 
 class AppPlan:
-    """Builds the tree of an app from its manifests."""
+    """Builds an app's resource tree from its manifests."""
 
     def __init__(self, name: str, manifests: Iterable[PlannedManifest]):
         """
-        Remember the manifests.
+        Index the manifests by identity and by domain name.
 
         :param name: The app's name.
-        :param manifests: Its manifests.
+        :param manifests: The app's manifests.
         """
         self.name = name
         self.manifests = {manifest.identity: manifest for manifest in manifests}
@@ -280,10 +290,10 @@ class AppPlan:
 
     def declared(self, reference: Reference) -> Optional[PlannedManifest]:
         """
-        Return the app's own manifest of a resource that one of its manifests names.
+        Resolve a reference to a manifest of the app.
 
-        :param reference: The reference.
-        :returns: The manifest, or None if the app declares no such resource.
+        :param reference: The reference to resolve.
+        :returns: The manifest that declares the resource, or None if the app does not declare it.
         """
         for kind in reference.kinds:
             manifest = self.manifests.get(ManifestIdentity(kind=kind, name=reference.name))
@@ -295,12 +305,13 @@ class AppPlan:
 
     def node(self, manifest: PlannedManifest, ancestors: frozenset[ManifestIdentity] = frozenset()) -> PlanNode:
         """
-        Return a manifest's node, with the nodes of what its resource uses.
+        Build the subtree of a declared resource.
 
-        :param manifest: The manifest.
-        :param ancestors: The resources above it in the tree. One of them that is named again is a leaf, so that two
-            LLMClients that ask each other end the tree.
-        :returns: The node.
+        :param manifest: The resource's manifest.
+        :param ancestors: The identities of the resource's ancestors in the tree. A resource that is among its own
+            ancestors becomes a leaf, so that circular references, such as two LLMClients that call each other,
+            terminate.
+        :returns: The resource's node, with its descendants.
         """
         identity = manifest.identity
         node = PlanNode(kinds=(identity.kind,), name=identity.name, path=manifest.path)
@@ -323,10 +334,11 @@ class AppPlan:
 
     def top_manifests(self) -> list[PlannedManifest]:
         """
-        Return the manifests that are directly beneath the app.
+        Return the manifests of the resources directly beneath the root.
 
-        :returns: Those that no other manifest names, by path. Of resources that name each other in a circle, which nothing
-            else names, the first is among them, so that every manifest is in the tree.
+        :returns: The manifests that no other manifest refers to, sorted by path. If a group of resources is reachable
+            only through a circular reference, the first of them by path is included, so that every manifest appears in
+            the tree.
         """
         uses: dict[ManifestIdentity, list[PlannedManifest]] = {}
         named: set[ManifestIdentity] = set()
@@ -352,9 +364,9 @@ class AppPlan:
 
     def tree(self) -> PlanNode:
         """
-        Return the app's tree.
+        Build the app's resource tree.
 
-        :returns: The root, the app, whose children are what a person uses it through.
+        :returns: The root node, which represents the app.
         """
         children = [self.node(manifest) for manifest in self.top_manifests()]
         return PlanNode(kinds=(APP_KIND,), name=self.name, children=children)

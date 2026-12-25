@@ -227,7 +227,9 @@ class ToolCallsMixin(PromptCacheMixin):
                 f"{self.formatted_class_name}: tool_call must be a ChatCompletionMessageToolCall, got {type(tool_call)}. This is a bug."
             )
         tool_name = self.tool_display_name(tool_call.function.name)
-        llm_tool_requested.send(sender=self.process_tool_call, tool_call=tool_call.model_dump(), tool_name=tool_name)
+        llm_tool_requested.send(
+            sender=self.process_tool_call, prompt=self.prompt, tool_call=tool_call.model_dump(), tool_name=tool_name
+        )
         if not tool_call:
             raise SmarterValueError(f"{self.formatted_class_name}: tool_call is required")
         serialized_tool_call: SmarterDictType = {}
@@ -300,6 +302,7 @@ class ToolCallsMixin(PromptCacheMixin):
         )
         llm_tool_responded.send(
             sender=self.process_tool_call,
+            prompt=self.prompt,
             tool_call=tool_call.model_dump(),
             tool_response=function_response,
             tool_name=tool_name,

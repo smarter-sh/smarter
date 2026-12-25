@@ -1,11 +1,13 @@
 """
-Smarter's own skills, architecture decision records, documentation and source code, which App Builder defers to.
+Access to Smarter's own skills, architecture decision records (ADRs), documentation and source code.
 
-They are the files that an AI agent has in a clone of Smarter's repository, ``CLAUDE.md`` included. The Dockerfile
-copies them into the image, so App Builder reads those of the version that it runs on, and not those of another branch or
-release. Each prompt lists every skill and every ADR, and two tools search and read the files, the source code too.
+These are the files that an AI agent would have in a clone of Smarter's repository, including its ``CLAUDE.md``, and App
+Builder treats them as authoritative. The Dockerfile copies them into the image, so App Builder always reads the files
+of the version that is running, rather than those of another branch or release. The system prompt lists every skill and
+every ADR, and the LLM searches and reads the files with tools. A further tool returns the example manifest of each
+kind.
 
-A path is the file's in the repository, e.g. ``docs/source/adr/054-app-storage.rst``.
+Paths are relative to the root of Smarter's repository, e.g. ``docs/source/adr/054-app-storage.rst``.
 """
 
 import re
@@ -34,13 +36,16 @@ from .tools import (
 )
 
 HOME: Path = Path(settings.BASE_DIR).parent.parent
-"""The folder of the image that holds Smarter's code, ``smarter/``, and the files below."""
+"""The directory in the image that contains Smarter's source code, ``smarter/``, and the reference files."""
 
 REFERENCE_FOLDER = HOME / "reference"
-"""Where the Dockerfile puts ``CLAUDE.md``, ``skills/`` and ``docs/source/``."""
+"""The directory to which the Dockerfile copies ``CLAUDE.md``, ``skills/`` and ``docs/source/``."""
 
 SOURCE_FOLDERS = ("smarter/smarter/apps", "smarter/smarter/common", "smarter/smarter/lib")
-"""The source code that may be read: that of the public repository."""
+"""The source code directories that may be read.
+
+Their contents are public, in Smarter's repository.
+"""
 
 DOCS_FOLDER = "docs/source"
 ADR_FOLDER = "docs/source/adr"
@@ -78,37 +83,37 @@ KIND_PAGES = {
     SAMKinds.CATALOG.value: "smarter-catalog",
     SAMKinds.ORCHESTRATOR.value: "smarter-orchestrator",
 }
-"""The documentation page of each kind, in :data:`RESOURCES_FOLDER`.
+"""The documentation page of each kind, relative to :data:`RESOURCES_FOLDER` and without its extension.
 
-Related kinds may share one.
+Related kinds may share a page.
 """
 
 SKILLS_FOLDER = "skills"
 GUIDANCE_PATH = "CLAUDE.md"
 
 SUFFIXES = {".json", ".md", ".py", ".rst", ".sh", ".tpl", ".yaml", ".yml"}
-"""The text files that may be read, by their suffix."""
+"""The file name extensions of the text files that may be read."""
 
 MAXIMUM_RESULT = 40_000
-"""The most characters that one read returns.
+"""The maximum number of characters that a single read returns.
 
-A longer file is read in parts.
+A longer file must be read in several parts.
 """
 
 MAXIMUM_MATCHES = 20
-"""The most files that a search returns."""
+"""The maximum number of files that a search returns."""
 
 MAXIMUM_LINE = 240
-"""The most characters of a matching line that a search shows."""
+"""The maximum number of characters to include from a matching line."""
 
 
 class UnknownReferenceError(ValueError):
-    """A path that is none of the reference files."""
+    """Raised when a path does not identify a readable reference file or folder."""
 
 
 @dataclass(frozen=True)
 class ReferenceMatch:
-    """A file that a search found."""
+    """A file that matches a search, with its most relevant line."""
 
     path: str
     score: int
@@ -118,18 +123,19 @@ class ReferenceMatch:
 
 def filespec_of(path: str) -> Path:
     """
-    Return where the image has a reference file or folder.
+    Resolve a repository path to a location in the image.
 
-    :param path: Its path in Smarter's repository.
-    :returns: The file or folder, which exists.
-    :raises UnknownReferenceError: If the path isn't one of the reference files, or there is no such file.
+    :param path: The path in Smarter's repository.
+    :returns: The location of the file or folder, which is guaranteed to exist.
+    :raises UnknownReferenceError: If the path does not exist, is outside of the reference folders, contains a hidden
+        file or folder, or is not a text file.
     """
     clean = path.strip().strip("/")
     is_source = any(clean == folder or clean.startswith(f"{folder}/") for folder in SOURCE_FOLDERS)
     root = HOME if is_source else REFERENCE_FOLDER
     filespec = (root / clean).resolve()
     allowed = [HOME / folder for folder in SOURCE_FOLDERS] if is_source else [REFERENCE_FOLDER]
-    # resolve() follows ".." and links, so a path that leaves these folders is refused here.
+    # resolve() has expanded ".." and symbolic links, so this rejects any path that escapes the allowed folders.
     is_inside = any(filespec.is_relative_to(folder.resolve()) for folder in allowed)
     is_hidden = any(part.startswith(".") for part in Path(clean).parts)
     if not is_inside or is_hidden or not filespec.exists():
@@ -141,11 +147,11 @@ def filespec_of(path: str) -> Path:
 
 def files_in(folder: str) -> Iterator[tuple[str, Path]]:
     """
-    Find the reference files in a folder and its subfolders.
+    Yield the reference files in a folder, recursively.
 
-    :param folder: The folder's path in Smarter's repository, or empty for every reference file.
-    :returns: Each file's path in the repository, and where the image has it.
-    :raises UnknownReferenceError: If there is no such folder.
+    :param folder: The folder's path in Smarter's repository, or an empty string for all reference files.
+    :yields: Each file's path in the repository, and its location in the image.
+    :raises UnknownReferenceError: If the folder does not exist.
     """
     folders = [folder]
     if not folder:
@@ -164,19 +170,21 @@ def files_in(folder: str) -> Iterator[tuple[str, Path]]:
 
 def match_of(path: str, text: str, words: list[str]) -> ReferenceMatch | None:
     """
-    Compare a file with the words of a search.
+    Score a file against the words of a search.
 
     :param path: The file's path.
-    :param text: Its text.
-    :param words: The words, in lower case.
-    :returns: The file with its best line, or None if it has none of the words.
+    :param text: The file's text.
+    :param words: The search terms, in lower case.
+    :returns: The match, with the line that contains the most search terms, or None if neither the path nor the text
+        contains any.
     """
     score = 0
     lower_path = path.lower()
     lower_text = text.lower()
     for word in words:
         count = lower_text.count(word)
-        # a file that has every word beats one that repeats a single word, and a word in the path counts most.
+        # repetitions count for at most 10 points, so that a file that contains more of the search terms ranks above one
+        # that merely repeats a single term. A match in the path carries the most weight.
         score += min(count, 10)
         if count:
             score += 20
@@ -199,12 +207,12 @@ def match_of(path: str, text: str, words: list[str]) -> ReferenceMatch | None:
 
 def search(query: str, folder: str = "") -> list[ReferenceMatch]:
     """
-    Search the reference files for words.
+    Search the reference files.
 
-    :param query: The words.
-    :param folder: The folder to search, or empty for all of them.
-    :returns: The files that match best, the best first.
-    :raises UnknownReferenceError: If there is no such folder.
+    :param query: The words to search for.
+    :param folder: The folder to search, or an empty string for all reference files.
+    :returns: The best matches, at most :data:`MAXIMUM_MATCHES`, in descending order of relevance.
+    :raises UnknownReferenceError: If the folder does not exist.
     """
     words = list(dict.fromkeys(re.findall(r"\w+", query.lower())))
     matches = []
@@ -219,12 +227,13 @@ def search(query: str, folder: str = "") -> list[ReferenceMatch]:
 
 def read(path: str, start_line: int = 1) -> tuple[str, str]:
     """
-    Read a reference file, or list a folder.
+    Read a reference file, or list the contents of a folder.
 
-    :param path: Its path in Smarter's repository.
-    :param start_line: The first line to read, counted from 1.
-    :returns: The text, and a note that says where the next part starts, or empty if this is the end.
-    :raises UnknownReferenceError: If there is no such file.
+    :param path: The path in Smarter's repository.
+    :param start_line: The first line to return, counting from 1. It is ignored for a folder.
+    :returns: The text, and a note for the LLM. The note states the line at which to continue if the text was truncated,
+        or that the path is a folder. Otherwise it is empty.
+    :raises UnknownReferenceError: If the path is not a readable reference file or folder.
     """
     filespec = filespec_of(path)
     if filespec.is_dir():
@@ -249,11 +258,11 @@ def read(path: str, start_line: int = 1) -> tuple[str, str]:
 
 def docs_text() -> str:
     """
-    Return how to link a person to a page of the documentation site, for the system prompt.
+    Compose the system prompt's instructions for linking to the documentation site.
 
-    The site is built from ``docs/source/``, so a page's address follows from its file.
+    The site is built from ``docs/source/``, so the URL of a page can be derived from the path of its source file.
 
-    :returns: The site's address, with an example.
+    :returns: The site's URL, an example of a link, and the documentation page of each kind.
     """
     site = str(smarter_settings.platform_branding_docs_url).rstrip("/")
     pages = [f"- {kind}: `{RESOURCES_FOLDER}/{page}.rst`" for kind, page in KIND_PAGES.items()]
@@ -269,11 +278,12 @@ def docs_text() -> str:
 @lru_cache(maxsize=1)
 def index_text() -> str:
     """
-    Return the list of Smarter's skills and ADRs, for the system prompt.
+    Compose the system prompt's index of Smarter's skills and ADRs.
 
-    The files are part of the image, so the list never changes while the process runs.
+    The result is cached for the lifetime of the process, because the files are part of the image and never change.
 
-    :returns: Each one's path with what it is about, or empty if the image has no reference files.
+    :returns: The path of each ADR and skill, with its title or description, or an empty string if the image does not
+        contain the reference files.
     """
     if not (REFERENCE_FOLDER / GUIDANCE_PATH).is_file():
         return ""
@@ -301,12 +311,13 @@ def index_text() -> str:
 
 def example_manifests(names: list[str]) -> tuple[str, list[str]]:
     """
-    Return the example manifests of kinds, as their brokers' ``example_manifest()`` write them.
+    Return the example manifests of the given kinds, as generated by their brokers' ``example_manifest()``.
 
-    They are committed with the api's contract, whose tests check that each is its broker's, and valid.
+    The examples are part of the API contract that is committed to the repository. The contract's tests verify that each
+    example is valid, and that it matches its broker's output.
 
-    :param names: The kinds, in any case.
-    :returns: The manifests, as YAML documents, and the names that aren't kinds.
+    :param names: The names of the kinds, which are not case-sensitive.
+    :returns: The manifests, as a multi-document YAML string, and the names that do not match any kind.
     """
     documents = []
     unknown = []
@@ -320,14 +331,14 @@ def example_manifests(names: list[str]) -> tuple[str, list[str]]:
 
 
 class ReferenceTools:
-    """The tools that search and read Smarter's own files, and its example manifests."""
+    """The tools that search and read Smarter's own files, and that return example manifests."""
 
     def examples(self, request: ExampleManifestsArguments) -> AppToolResult:
         """
-        Return the example manifests of kinds.
+        Return the example manifests of the requested kinds.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM, with the manifests.
+        :returns: The tool result, with the manifests. Unknown kinds are reported in its message.
         """
         content, unknown = example_manifests(request.kinds)
         message = ""
@@ -342,7 +353,7 @@ class ReferenceTools:
         Search the reference files.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM, with the files that were found.
+        :returns: The tool result, with the path, line number and text of each match.
         """
         try:
             found = search(request.query, request.folder)
@@ -353,10 +364,10 @@ class ReferenceTools:
 
     def read(self, request: ReadReferenceArguments) -> AppToolResult:
         """
-        Read a reference file, or list a folder.
+        Read a reference file, or list the contents of a folder.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM, with the text.
+        :returns: The tool result, with the file's text or the folder's contents.
         """
         try:
             content, message = read(request.path, request.startLine)

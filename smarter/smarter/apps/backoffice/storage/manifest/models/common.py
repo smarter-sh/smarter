@@ -1,4 +1,9 @@
-"""What the Database and FileStore manifests have in common: a limit, a lifecycle, and how full the storage is."""
+"""
+Pydantic models shared by the Database and FileStore manifests.
+
+They define the lifecycle, which every manifest must specify, and the read-only status that reports the state, size and
+scheduled deletion of the stored data.
+"""
 
 import datetime
 from typing import Optional
@@ -12,10 +17,10 @@ from smarter.lib.manifest.exceptions import SAMValidationError
 
 class SAMStorageLifecycle(BaseModel):
     """
-    When Smarter deletes the stored data.
+    The lifecycle of the stored data, which determines when Smarter deletes it.
 
-    It has no default, so that whoever makes the app decides. The owner is emailed 30 and 7 days before a deletion, and
-    a final backup is kept for 30 days after it.
+    There is no default, so that the retention of data is always a deliberate decision by the app's author. The owner is
+    notified by email 30 days and 7 days before a deletion, and a final backup is retained for 30 days after it.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -36,10 +41,10 @@ class SAMStorageLifecycle(BaseModel):
     @model_validator(mode="after")
     def check_one_choice(self) -> "SAMStorageLifecycle":
         """
-        Check that the manifest makes exactly one of the three choices.
+        Validate that the manifest specifies exactly one of the three lifecycle options.
 
         :returns: The lifecycle.
-        :raises SAMValidationError: If it makes none, or several.
+        :raises SAMValidationError: If it specifies none of them, or more than one.
         """
         choices = [self.deleteAfterDaysUnused is not None, self.deleteOn is not None, self.keepForever is True]
         if choices.count(True) != 1:
@@ -51,7 +56,8 @@ class SAMStorageLifecycle(BaseModel):
 
 
 class SAMStoredDataStatus(AbstractSAMStatusBase):
-    """The status that a Database and a FileStore share.
+    """
+    The status fields that Databases and FileStores have in common.
 
     Read only.
     """

@@ -12,8 +12,44 @@ chat_response_failure = Signal()
 
 llm_provider_initialized = Signal()
 llm_tool_presented = Signal()
+
 llm_tool_requested = Signal()
+"""
+Signal sent when the LLM calls a tool, before the harness runs it.
+
+Arguments:
+    prompt (Prompt): The prompt, or None.
+    tool_call (dict): The LLM's tool call, whose arguments come from the conversation, so they are private to its person.
+    tool_name (str): The tool's name as people know it, e.g. a plugin's.
+
+Example::
+
+    llm_tool_requested.send(
+        sender=self.process_tool_call, prompt=self.prompt, tool_call=tool_call.model_dump(), tool_name="stackademy_sql"
+    )
+"""
+
 llm_tool_responded = Signal()
+"""
+Signal sent when a tool that the LLM called has answered.
+
+Arguments:
+    prompt (Prompt): The prompt, or None.
+    tool_call (dict): The LLM's tool call, as in :data:`llm_tool_requested`.
+    tool_response (str): What the LLM is given, which is as private as the arguments.
+    tool_name (str): The tool's name as people know it.
+
+Example::
+
+    llm_tool_responded.send(
+        sender=self.process_tool_call,
+        prompt=self.prompt,
+        tool_call=tool_call.model_dump(),
+        tool_response=function_response,
+        tool_name="stackademy_sql",
+    )
+"""
+
 llm_tool_confirmation_requested = Signal()
 llm_tool_confirmation_answered = Signal()
 
@@ -93,6 +129,21 @@ Arguments:
 Example::
 
     prompt_cache_stored.send(sender=self.handle_prompt_cache_store, prompt=self.prompt)
+"""
+
+platform_turn_changed = Signal()
+"""
+Signal sent when a prompt that the platform itself sent starts or ends in a chat session.
+
+E.g. App Builder's, to report what its team did.
+
+Arguments:
+    session_id (int): The id of the session's Prompt.
+    is_answering (bool): True when it starts, False when it has ended.
+
+Example::
+
+    platform_turn_changed.send(sender=answering, session_id=session_id, is_answering=True)
 """
 
 interview_turn_answered = Signal()

@@ -1,6 +1,8 @@
 """
 Smarter API Manifest - FileStore.spec.
 
+The spec defines the size limit and the lifecycle of an app's file storage, for example:
+
 .. code-block:: yaml
 
     spec:
@@ -25,7 +27,7 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMFileStoreSpecConfig(BaseModel):
-    """How much space an app's files may take up, and when they are deleted."""
+    """The configuration of a FileStore: its size limit and its lifecycle."""
 
     model_config = ConfigDict(extra="forbid")
 

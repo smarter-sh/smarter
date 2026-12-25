@@ -1,10 +1,13 @@
 """
-An app's architecture as the web console shows it: the plan of its manifests, with what the platform has of it now.
+Build the architecture tree that the web console displays, with the platform status of each resource.
 
-It is the tree of an LLMClient's Architecture tab (:mod:`smarter.apps.backoffice.console.dependency_tree`), for a whole app,
-with a status for each resource. Beside them are the DNS records, the certificates and the ingresses of the LLMClients that
-are deployed, and what holds the app's data. Their states are those that Smarter's own workers recorded, so showing the
-tree asks neither the cluster nor the cloud.
+The tree extends the dependency tree of an LLMClient's Architecture tab
+(:mod:`smarter.apps.backoffice.console.dependency_tree`) to an entire app, and adds a status to each resource that the
+app declares. It also includes the infrastructure behind those resources: the DNS record, TLS certificate and Kubernetes
+ingress of each deployed LLMClient, and the storage of each Database and FileStore.
+
+The status of the infrastructure is read from the database, where Smarter's workers record it. Building the tree
+therefore sends no requests to the Kubernetes cluster or to the cloud provider.
 """
 
 from typing import Literal, Optional
@@ -49,15 +52,19 @@ from .plan import (
 ArchitectureStatus = Literal[
     "planned", "modified", "applied", "leftover", "missing", "pending", "ready", "failed", "deleted"
 ]
-"""
-What the platform has of a node.
+"""The status of a node on the platform.
 
-- ``planned``: nothing yet: its manifest was never applied.
-- ``modified``: it was applied, and its manifest changed since.
-- ``applied``: it is on the platform as its manifest says.
-- ``leftover``: its manifest was deleted, and it is still on the platform.
-- ``missing``: a manifest names it, or it was applied, and the platform has no such resource.
-- ``pending``, ``ready``, ``failed`` and ``deleted``: how far what Smarter makes for a resource is, e.g. a DNS record.
+A resource that the app declares has one of these statuses:
+
+- ``planned``: its manifest has never been applied.
+- ``modified``: its manifest has changed since it was last applied.
+- ``applied``: its manifest has not changed since it was last applied.
+- ``leftover``: its manifest was deleted, but the resource still exists on the platform.
+- ``missing``: its manifest was applied, but the resource no longer exists on the platform. A resource that the app uses
+  without declaring it is also ``missing`` if it does not exist.
+
+Infrastructure that Smarter creates, such as a DNS record, is ``planned`` until its resource exists, and then
+``pending``, ``ready``, ``failed`` or ``deleted``.
 """
 
 ICONS = {
@@ -68,11 +75,14 @@ ICONS = {
     MARIADB_KIND: "data",
     S3_KIND: "folder",
 }
-"""The icons of the kinds that aren't SAM's, as :func:`~smarter.apps.core.platform.sam.kinds.sam_kind_icon` names them."""
+"""The icons of the node kinds that are not SAM kinds.
+
+Each is a Keen Icons name, as returned by :func:`~smarter.apps.core.platform.sam.kinds.sam_kind_icon` for SAM kinds.
+"""
 
 
 class AppArchitectureNode(AppBuilderModel):
-    """A resource of the app, or something that Smarter makes for one, with what it uses."""
+    """A resource of the app, or an item of infrastructure that Smarter creates for one, with its dependencies."""
 
     kind: str = Field(..., description="The SAM kind, or App, Extension, or what Smarter makes, e.g. DNS record.")
     icon: str = Field(..., description="The kind's icon, a Keen Icons name without its ki- prefix.")
@@ -96,11 +106,11 @@ class AppArchitectureNode(AppBuilderModel):
         cls, node: SAMDependencyTreeNode, status: Optional[ArchitectureStatus] = None
     ) -> "AppArchitectureNode":
         """
-        Return a node of a resource's dependency tree.
+        Convert a node of a resource's dependency tree, including its descendants.
 
-        :param node: The node.
-        :param status: The node's status. Those beneath it have none.
-        :returns: The node, with those beneath it.
+        :param node: The node to convert.
+        :param status: The status to assign to the node. Its descendants are assigned none.
+        :returns: The converted node.
         """
         return cls(
             kind=node.kind,
@@ -117,7 +127,7 @@ class AppArchitectureNode(AppBuilderModel):
 
 
 class AppArchitecture(AppBuilderModel):
-    """What an app is built from, and what it runs on."""
+    """The architecture of an app: its resources, and the infrastructure that they run on."""
 
     tree: AppArchitectureNode = Field(..., description="The app, and beneath it its resources.")
 
@@ -126,18 +136,18 @@ DNS_STATUS: dict[Optional[str], ArchitectureStatus] = {
     LLMClient.DnsVerificationStatusChoices.VERIFIED.value: "ready",
     LLMClient.DnsVerificationStatusChoices.FAILED.value: "failed",
 }
-"""A DNS record's status, by what the deployment recorded.
+"""Maps an LLMClient's DNS verification status to the status of its DNS record's node.
 
-Any other is ``pending``.
+Any status that is not listed maps to ``pending``.
 """
 
 TLS_STATUS: dict[Optional[str], ArchitectureStatus] = {
     LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED.value: "ready",
     LLMClient.TlsCertificateIssuanceStatusChoices.FAILED.value: "failed",
 }
-"""A certificate's status, by what the deployment recorded.
+"""Maps an LLMClient's certificate issuance status to the status of its TLS certificate's node.
 
-Any other is ``pending``.
+Any status that is not listed maps to ``pending``.
 """
 
 STORAGE_STATUS: dict[str, ArchitectureStatus] = {
@@ -146,16 +156,16 @@ STORAGE_STATUS: dict[str, ArchitectureStatus] = {
     Database.StatusChoices.FAILED.value: "failed",
     Database.StatusChoices.DELETED.value: "deleted",
 }
-"""The status of what holds an app's data, by the Database's or the FileStore's own."""
+"""Maps the status of a Database or FileStore to the status of its storage's node."""
 
 
 def made_node(kind: str, name: Optional[str], status: ArchitectureStatus) -> AppArchitectureNode:
     """
-    Return the node of something that Smarter makes for a resource.
+    Create the node of an item of infrastructure that Smarter creates for a resource.
 
-    :param kind: What it is, e.g. ``DNS record``.
-    :param name: Its name, or None while it has none.
-    :param status: Its status.
+    :param kind: The kind of infrastructure, e.g. ``DNS record``.
+    :param name: The name to display, or None if it has not been assigned one yet.
+    :param status: The node's status.
     :returns: The node.
     """
     return AppArchitectureNode(kind=kind, icon=ICONS[kind], name=name, status=status)
@@ -163,15 +173,16 @@ def made_node(kind: str, name: Optional[str], status: ArchitectureStatus) -> App
 
 def deployment_nodes(llmclient: Optional[LLMClient]) -> list[AppArchitectureNode]:
     """
-    Return what serves an LLMClient at an address of its own.
+    Create the nodes of the infrastructure that serves an LLMClient on its own hostname.
 
-    :param llmclient: The LLMClient, or None if it isn't on the platform yet.
-    :returns: Its DNS record, its certificate and its ingress.
+    :param llmclient: The LLMClient, or None if it does not exist on the platform yet.
+    :returns: The nodes of its DNS record, TLS certificate and ingress. All are ``planned`` until the LLMClient is
+        deployed.
     """
     if llmclient is None or not llmclient.deployed:
         return [made_node(kind, None, "planned") for kind in DEPLOYMENT_KINDS]
     certificate = llmclient.tls_certificate_issuance_status
-    # the cluster requests the certificate for the ingress, so one that was requested says that there is an ingress.
+    # the certificate is requested on behalf of the ingress, so a requested certificate implies that the ingress exists.
     has_ingress = certificate in (
         LLMClient.TlsCertificateIssuanceStatusChoices.REQUESTED.value,
         LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED.value,
@@ -186,11 +197,11 @@ def deployment_nodes(llmclient: Optional[LLMClient]) -> list[AppArchitectureNode
 
 def storage_node(kind: str, stored: Optional[Database | FileStore]) -> AppArchitectureNode:
     """
-    Return what holds the data of a Database or a FileStore.
+    Create the node of the storage behind a Database or a FileStore.
 
-    :param kind: What it is: :data:`~.plan.MARIADB_KIND` or :data:`~.plan.S3_KIND`.
-    :param stored: The Database or the FileStore, or None if it isn't on the platform yet.
-    :returns: The node, with how full it is.
+    :param kind: The kind of storage: :data:`~.plan.MARIADB_KIND` or :data:`~.plan.S3_KIND`.
+    :param stored: The Database or FileStore, or None if it does not exist on the platform yet.
+    :returns: The node, which includes the storage's usage and limit once it is ready.
     """
     if stored is None:
         return made_node(kind, None, "planned")
@@ -203,11 +214,11 @@ def storage_node(kind: str, stored: Optional[Database | FileStore]) -> AppArchit
 
 
 class ArchitectureTree:
-    """Builds a project's tree, as its person sees it."""
+    """Builds a project's architecture tree, subject to the read permissions of the project's owner."""
 
     def __init__(self, project: AppProject):
         """
-        Read the project's manifests.
+        Load the project's manifests.
 
         :param project: The project.
         """
@@ -219,10 +230,10 @@ class ArchitectureTree:
 
     def platform_resource(self, node: PlanNode) -> Optional[models.Model]:
         """
-        Find a resource that the app uses without declaring it.
+        Find a resource that the app uses but does not declare.
 
-        :param node: Its node in the plan.
-        :returns: The resource that applying the app would find, or None.
+        :param node: The resource's node in the plan.
+        :returns: The resource that the reference would resolve to if the app were applied, or None if there is none.
         """
         if node.kind == EXTENSION_KIND:
             return Extension.objects.filter(slug=node.name).first()
@@ -237,10 +248,13 @@ class ArchitectureTree:
 
     def used_node(self, node: PlanNode) -> AppArchitectureNode:
         """
-        Return the node of a resource that the app uses without declaring it, e.g. a Provider or a Secret.
+        Return the node of a resource that the app uses but does not declare, such as a Provider or a Secret.
 
-        :param node: Its node in the plan.
-        :returns: The node, with what the resource uses in turn, or a ``missing`` one if there is no such resource.
+        Nodes are cached, because several resources may use the same one.
+
+        :param node: The resource's node in the plan.
+        :returns: The node, with the resource's own dependencies. Its status is ``missing`` if the resource does not
+            exist.
         """
         key = (node.kinds, node.name)
         found = self.used.get(key)
@@ -257,10 +271,10 @@ class ArchitectureTree:
 
     def own_node(self, file: AppFile) -> tuple[AppArchitectureNode, Optional[models.Model]]:
         """
-        Return the node of a resource that the app declares, without what it uses.
+        Create the node of a resource that the app declares, without its dependencies.
 
-        :param file: Its manifest.
-        :returns: The node, and the resource if the app applied it and it is on the platform.
+        :param file: The resource's manifest.
+        :returns: The node, and the resource itself, or None if the app has not applied it or it no longer exists.
         """
         resource = None
         if file.applied_digest:
@@ -277,10 +291,10 @@ class ArchitectureTree:
 
     def node(self, plan: PlanNode) -> AppArchitectureNode:
         """
-        Return the node of a resource of the plan, with what it uses.
+        Convert a node of the plan, including its descendants.
 
-        :param plan: Its node in the plan.
-        :returns: The node.
+        :param plan: The node in the plan.
+        :returns: The node, with the current status of the resource.
         """
         if not plan.path:
             return self.used_node(plan)
@@ -295,7 +309,7 @@ class ArchitectureTree:
             else:
                 node.children.append(self.node(child))
         if isinstance(resource, Database):
-            # Smarter made its SqlConnection and its Secret, which no manifest names.
+            # Smarter creates the Database's SqlConnection and Secret, so no manifest of the app refers to them.
             made = self.dependencies.node(plan.kind, resource, readable=True)
             node.children.extend(AppArchitectureNode.from_dependency(child) for child in made.children)
         llmclient = resource if isinstance(resource, LLMClient) else None
@@ -305,9 +319,9 @@ class ArchitectureTree:
 
     def leftovers(self) -> list[AppArchitectureNode]:
         """
-        Return the resources whose manifests were deleted, and that are still on the platform.
+        Return the resources that still exist on the platform although their manifests were deleted.
 
-        :returns: Their nodes, by the manifests' paths.
+        :returns: The nodes, sorted by the path of the deleted manifest.
         """
         nodes = []
         for path in sorted(self.files):
@@ -320,9 +334,9 @@ class ArchitectureTree:
 
     def architecture(self) -> AppArchitecture:
         """
-        Return the app's architecture.
+        Build the app's architecture.
 
-        :returns: The tree, whose root is the app.
+        :returns: The architecture, whose tree has the app as its root.
         """
         plan = plan_of_project(self.project).tree()
         children = [self.node(child) for child in plan.children if not child.path or child.path in self.files]

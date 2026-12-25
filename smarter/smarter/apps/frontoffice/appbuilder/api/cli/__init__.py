@@ -1,1 +1,1 @@
-"""The api of ``smarter app connect``, at ``/api/v1/cli/app/``."""
+"""The API of ``smarter app connect``, served under ``/api/v1/cli/app/``."""

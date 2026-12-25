@@ -1,12 +1,13 @@
 """
-Signals of the App Builder app: everything that happens to a person's app, from its first message to its removal.
+Signals that the App Builder app sends throughout the lifecycle of a user's app, from its creation to its removal.
 
-An operation that can fail has three: ``_initiated`` when it starts, then either ``_succeeded`` or ``_failed``. Each carries
-``project_id``, the id of the app's ``AppProject``, and what its docstring lists. None carries what is private to the person:
-a file's text, a Secret's value, a link, or an error's message, which may quote any of them.
+An operation that can fail has three signals: ``_initiated`` when it starts, followed by either ``_succeeded`` or
+``_failed``. Every signal has a ``project_id`` argument, the id of the ``AppProject``, in addition to the arguments
+that its documentation lists. No signal includes the user's private data, such as the contents of a file, the value of
+a Secret, a download link, or the message of an exception, which may quote any of these.
 
-App Builder's own receivers (:mod:`smarter.apps.frontoffice.appbuilder.receivers`) log each one, generate the repository of an
-app that is created or renamed, and draw its architecture when its manifests change.
+The receivers in :mod:`smarter.apps.frontoffice.appbuilder.receivers` log every signal, regenerate the repository of
+an app that is created or renamed, and redraw the architecture diagram of an app whose manifests change.
 
 Example::
 
@@ -20,11 +21,11 @@ Example::
 
 from django.dispatch import Signal
 
-# An app.
+# The lifecycle of an app.
 
 app_created = Signal()
 """
-Sent when a person starts an app.
+Sent when a user creates an app.
 
 Arguments:
     project_id (int): The app's id.
@@ -36,7 +37,7 @@ Example::
 
 app_renamed = Signal()
 """
-Sent when an app gets another name or description, from the person or from App Builder.
+Sent when the user or App Builder changes the name or description of an app.
 
 Arguments:
     project_id (int): The app's id.
@@ -48,9 +49,9 @@ Example::
 
 app_deleted = Signal()
 """
-Sent when an app was deleted, with its files and its conversation.
+Sent after an app is deleted, along with its files and its conversation.
 
-``project_id`` is the id that it had.
+The app's row no longer exists, so ``project_id`` is the id that it had.
 
 Arguments:
     project_id (int): The app's id.
@@ -62,7 +63,7 @@ Example::
 
 app_session_started = Signal()
 """
-Sent when an app's conversation starts.
+Sent when an app's chat session is created.
 
 Arguments:
     project_id (int): The app's id.
@@ -75,11 +76,11 @@ Example::
 
 app_session_forgotten = Signal()
 """
-Sent when a person deleted an app's conversation, and kept the app.
+Sent after a user deletes an app's conversation while keeping the app.
 
 Arguments:
     project_id (int): The app's id.
-    prompt_id (int): The id that the chat session had.
+    prompt_id (int): The id of the deleted chat session.
 
 Example::
 
@@ -90,7 +91,7 @@ Example::
 
 app_repository_initiated = Signal()
 """
-Sent when a worker starts to generate an app's repository.
+Sent when a worker begins to generate an app's repository.
 
 Arguments:
     project_id (int): The app's id.
@@ -102,11 +103,11 @@ Example::
 
 app_repository_succeeded = Signal()
 """
-Sent when an app's repository was generated, and its files are saved.
+Sent after an app's repository is generated and its files are saved.
 
 Arguments:
     project_id (int): The app's id.
-    count (int): How many files it has.
+    count (int): The number of files in the repository.
 
 Example::
 
@@ -115,12 +116,12 @@ Example::
 
 app_repository_failed = Signal()
 """
-Sent when an attempt to generate an app's repository failed.
+Sent when an attempt to generate an app's repository fails.
 
 Arguments:
     project_id (int): The app's id.
-    error (str): The exception's class.
-    will_retry (bool): Whether Celery tries again.
+    error (str): The name of the exception's class.
+    will_retry (bool): True if Celery will retry the task.
 
 Example::
 
@@ -133,11 +134,11 @@ Example::
 
 app_file_saved = Signal()
 """
-Sent when a file of an app was saved, whoever wrote it.
+Sent when a file of an app is saved, whether the user, App Builder or the platform wrote it.
 
 Arguments:
     project_id (int): The app's id.
-    file_id (int): The ``AppFile``'s id.
+    file_id (int): The id of the ``AppFile``.
 
 Example::
 
@@ -146,11 +147,11 @@ Example::
 
 app_file_deleted = Signal()
 """
-Sent when a file of an app was deleted.
+Sent when a file of an app is marked as deleted.
 
 Arguments:
     project_id (int): The app's id.
-    file_id (int): The ``AppFile``'s id, whose row stays.
+    file_id (int): The id of the ``AppFile``, whose row is retained.
 
 Example::
 
@@ -159,14 +160,13 @@ Example::
 
 app_manifests_changed = Signal()
 """
-Sent when an app's manifests, or the name that its picture shows, changed.
+Sent when an app's manifests change, or the app's name, which its architecture diagram displays.
 
-It is sent in the transaction that saves
-them.
+It is sent within the transaction that saves the change.
 
 Arguments:
     project_id (int): The app's id.
-    project (AppProject): The app, whose row is locked.
+    project (AppProject): The app, whose database row is locked by the current transaction.
 
 Example::
 
@@ -175,7 +175,7 @@ Example::
 
 app_architecture_drawn = Signal()
 """
-Sent when the picture of an app's architecture changed.
+Sent when an app's architecture diagram changes.
 
 Arguments:
     project_id (int): The app's id.
@@ -187,11 +187,11 @@ Example::
 
 app_manifest_validated = Signal()
 """
-Sent when a manifest that App Builder wrote is valid.
+Sent when a manifest that App Builder wrote passes validation.
 
 Arguments:
     project_id (int): The app's id.
-    kind (str): Its kind.
+    kind (str): The SAM kind of the manifest.
 
 Example::
 
@@ -200,9 +200,9 @@ Example::
 
 app_manifest_refused = Signal()
 """
-Sent when a manifest that App Builder wrote isn't valid, so it wasn't saved.
+Sent when a manifest that App Builder wrote fails validation, and is therefore not saved.
 
-App Builder corrects it.
+The validation errors are returned to the LLM, which corrects the manifest.
 
 Arguments:
     project_id (int): The app's id.
@@ -216,11 +216,11 @@ Example::
 
 app_apply_initiated = Signal()
 """
-Sent when App Builder, or the person with the page's command, starts to apply manifests.
+Sent before manifests are applied, either by App Builder or with the page's Apply command.
 
 Arguments:
     project_id (int): The app's id.
-    count (int): How many manifests.
+    count (int): The number of manifests.
 
 Example::
 
@@ -229,11 +229,11 @@ Example::
 
 app_apply_succeeded = Signal()
 """
-Sent when every manifest was applied.
+Sent when every manifest of an apply operation is applied successfully.
 
 Arguments:
     project_id (int): The app's id.
-    count (int): How many manifests.
+    count (int): The number of manifests.
 
 Example::
 
@@ -242,13 +242,13 @@ Example::
 
 app_apply_failed = Signal()
 """
-Sent when a manifest, or several, failed to apply.
+Sent when one or more manifests of an apply operation fail.
 
-Those that didn't need them were applied.
+Manifests that do not depend on those that failed are still applied.
 
 Arguments:
     project_id (int): The app's id.
-    count (int): How many manifests weren't applied.
+    count (int): The number of manifests that were not applied.
 
 Example::
 
@@ -257,7 +257,9 @@ Example::
 
 app_apply_refused = Signal()
 """
-Sent when nothing was applied, because a manifest would replace a resource that the app didn't make, or is missing.
+Sent when an apply operation is rejected before any manifest is applied.
+
+This occurs when a manifest does not exist, or would replace a resource that the app did not create.
 
 Arguments:
     project_id (int): The app's id.
@@ -269,13 +271,13 @@ Example::
 
 app_manifest_applied = Signal()
 """
-Sent when one manifest was applied.
+Sent when a single manifest is applied successfully.
 
 Arguments:
     project_id (int): The app's id.
-    path (str): Its path in the repository.
-    kind (str): Its kind.
-    name (str): Its name.
+    path (str): The path of the manifest in the app's repository.
+    kind (str): The SAM kind of the manifest.
+    name (str): The name of the resource that the manifest declares.
 
 Example::
 
@@ -284,24 +286,38 @@ Example::
 
 app_manifest_apply_failed = Signal()
 """
-Sent when one manifest wasn't applied.
+Sent when a single manifest fails to apply.
 
 Arguments:
     project_id (int): The app's id.
-    path (str): Its path in the repository.
-    kind (str): Its kind.
-    name (str): Its name.
+    path (str): The path of the manifest in the app's repository.
+    kind (str): The SAM kind of the manifest.
+    name (str): The name of the resource that the manifest declares.
 
 Example::
 
     app_manifest_apply_failed.send(sender=FileTools, project_id=project.pk, path=path, kind=kind, name=name)
 """
 
-# What App Builder learns.
+app_apply_recorded = Signal()
+"""
+Sent when a worker has saved the outcome of applying a manifest.
+
+Arguments:
+    project_id (int): The app's id.
+    file_id (int): The id of the manifest's ``AppFile``.
+    is_applied (bool): True if the manifest was applied successfully.
+
+Example::
+
+    app_apply_recorded.send(sender=save_app_apply, project_id=project.pk, file_id=file.pk, is_applied=True)
+"""
+
+# Secrets, requirements, decisions and notes.
 
 app_secret_requested = Signal()
 """
-Sent when App Builder asks the person for a Secret.
+Sent when App Builder requests a Secret from the user.
 
 Arguments:
     project_id (int): The app's id.
@@ -314,7 +330,9 @@ Example::
 
 app_secret_saved = Signal()
 """
-Sent when the person entered a Secret's value, which no signal carries.
+Sent when the user saves the value of a Secret.
+
+The value itself is never included in a signal.
 
 Arguments:
     project_id (int): The app's id.
@@ -327,11 +345,11 @@ Example::
 
 app_record_saved = Signal()
 """
-Sent when a requirement, a decision or a note was saved.
+Sent when a requirement, decision or note is saved.
 
 Arguments:
     project_id (int): The app's id.
-    kind (str): Which of them it is.
+    kind (str): The kind of record: requirement, decision or note.
 
 Example::
 
@@ -340,7 +358,7 @@ Example::
 
 app_record_withdrawn = Signal()
 """
-Sent when a requirement, a decision or a note no longer holds.
+Sent when a requirement, decision or note is withdrawn.
 
 Arguments:
     project_id (int): The app's id.
@@ -354,11 +372,11 @@ Example::
 
 app_folder_connected = Signal()
 """
-Sent when the smarter cli connects a folder.
+Sent when the Smarter CLI connects a local folder to an app.
 
 Arguments:
     project_id (int): The app's id.
-    is_new (bool): Whether the app wasn't last connected to this folder.
+    is_new (bool): True if this is not the folder that the app was last connected to.
 
 Example::
 
@@ -367,7 +385,7 @@ Example::
 
 app_folder_refused = Signal()
 """
-Sent when a folder can't be connected, because its cli is older or newer than the platform's contract.
+Sent when a connection is rejected because the CLI and the platform implement different contract versions.
 
 Arguments:
     project_id (int): The app's id.
@@ -379,9 +397,9 @@ Example::
 
 app_folder_disconnected = Signal()
 """
-Sent when the cli ends its connection.
+Sent when the CLI closes its connection.
 
-One that is simply lost expires by itself, and sends nothing.
+A connection that is lost expires without sending this signal.
 
 Arguments:
     project_id (int): The app's id.
@@ -393,25 +411,37 @@ Example::
 
 app_folder_synced = Signal()
 """
-Sent when the folder and the app exchange files.
+Sent when files are synchronized between the local folder and the app.
 
 Arguments:
     project_id (int): The app's id.
-    received (int): How many files the folder changed.
-    sent (int): How many files the app changed.
+    received (int): The number of files copied from the folder to the app.
+    sent (int): The number of files copied from the app to the folder.
 
 Example::
 
     app_folder_synced.send(sender=sync_folder, project_id=project.pk, received=received, sent=sent)
 """
 
-app_folder_conflicted = Signal()
+app_folder_changed = Signal()
 """
-Sent when files changed on both sides, so that App Builder asks the person which version to keep.
+Sent when the state of the connected folder changes: its git status, its conflicts, or whether it is synchronized.
 
 Arguments:
     project_id (int): The app's id.
-    count (int): How many files.
+
+Example::
+
+    app_folder_changed.send(sender=sync_folder, project_id=project.pk)
+"""
+
+app_folder_conflicted = Signal()
+"""
+Sent when files have changed in both the folder and the app, so the user must choose which version to keep.
+
+Arguments:
+    project_id (int): The app's id.
+    count (int): The number of files in conflict.
 
 Example::
 
@@ -420,12 +450,12 @@ Example::
 
 app_folder_operation_initiated = Signal()
 """
-Sent when the cli is asked to read, write or delete a file, or to run a command.
+Sent when the CLI is instructed to read, write or delete a file, or to run a command.
 
 Arguments:
     project_id (int): The app's id.
     operation_id (str): The operation's id.
-    kind (str): What is to be done.
+    kind (str): The type of operation.
 
 Example::
 
@@ -436,12 +466,12 @@ Example::
 
 app_folder_operation_succeeded = Signal()
 """
-Sent when the cli did it.
+Sent when the CLI completes an operation successfully.
 
 Arguments:
     project_id (int): The app's id.
     operation_id (str): The operation's id.
-    kind (str): What was done.
+    kind (str): The type of operation.
 
 Example::
 
@@ -452,13 +482,14 @@ Example::
 
 app_folder_operation_failed = Signal()
 """
-Sent when the cli didn't do it, or the command failed.
+Sent when the CLI does not perform an operation, or when a command returns an error.
 
 Arguments:
     project_id (int): The app's id.
     operation_id (str): The operation's id.
-    kind (str): What was to be done.
-    status (str): Why not, e.g. ``denied`` by the person's rules, or ``done`` for a command that failed.
+    kind (str): The type of operation.
+    status (str): The operation's final status, e.g. ``denied`` if the user's permission rules prohibit it, or ``done``
+        for a command that ran and returned an error.
 
 Example::
 
@@ -469,7 +500,7 @@ Example::
 
 app_git_initiated = Signal()
 """
-Sent when the person chooses Commit, Push or Pull.
+Sent when the user selects Commit, Push or Pull.
 
 Arguments:
     project_id (int): The app's id.
@@ -482,7 +513,7 @@ Example::
 
 app_git_succeeded = Signal()
 """
-Sent when git did it.
+Sent when a git command succeeds.
 
 Arguments:
     project_id (int): The app's id.
@@ -495,7 +526,7 @@ Example::
 
 app_git_failed = Signal()
 """
-Sent when git didn't do it.
+Sent when a git command fails or cannot be run.
 
 Arguments:
     project_id (int): The app's id.
@@ -506,7 +537,7 @@ Example::
     app_git_failed.send(sender=run_git, project_id=project.pk, command=command)
 """
 
-# App Builder's team. The Orchestrator's own signals say how its run goes on.
+# App Builder's team. The Orchestrator's own signals report the progress of its run.
 
 app_team_started = Signal()
 """
@@ -514,7 +545,7 @@ Sent when App Builder starts its team.
 
 Arguments:
     project_id (int): The app's id.
-    run_id (int): The ``OrchestrationRun``'s id.
+    run_id (int): The id of the ``OrchestrationRun``.
 
 Example::
 
@@ -523,7 +554,7 @@ Example::
 
 app_team_refused = Signal()
 """
-Sent when the team can't start.
+Sent when the team cannot be started.
 
 Arguments:
     project_id (int): The app's id.
@@ -535,11 +566,11 @@ Example::
 
 app_team_answered = Signal()
 """
-Sent when the team gets the answer to its question.
+Sent when the user's answer to the team's question is submitted.
 
 Arguments:
     project_id (int): The app's id.
-    run_id (int): The ``OrchestrationRun``'s id.
+    run_id (int): The id of the ``OrchestrationRun``.
 
 Example::
 
@@ -548,11 +579,11 @@ Example::
 
 app_team_cancelled = Signal()
 """
-Sent when the person, or App Builder for them, stops the team.
+Sent when the team is stopped, either by the user or by App Builder on the user's behalf.
 
 Arguments:
     project_id (int): The app's id.
-    run_id (int): The ``OrchestrationRun``'s id.
+    run_id (int): The id of the ``OrchestrationRun``.
 
 Example::
 
@@ -563,26 +594,26 @@ Example::
 
 app_database_script_approved = Signal()
 """
-Sent when a worker is to run an SQL script, which the person has read and allowed.
+Sent when the user approves an SQL script, which a worker then runs.
 
 Arguments:
     project_id (int): The app's id.
-    script_id (int): The ``DatabaseScript``'s id, whose status says how it went.
+    script_id (int): The id of the ``DatabaseScript``, whose status records the outcome.
 
 Example::
 
     app_database_script_approved.send(sender=DatabaseTools, project_id=project.pk, script_id=script_id)
 """
 
-# Taking an app out of Smarter.
+# Exporting an app and removing it from the platform (Deboard).
 
 app_deboard_initiated = Signal()
 """
-Sent when the person asks for the file that holds their app.
+Sent when the user requests a downloadable archive of an app.
 
 Arguments:
     project_id (int): The app's id.
-    pack_id (str): The file's id.
+    pack_id (str): The id of the archive.
 
 Example::
 
@@ -591,12 +622,12 @@ Example::
 
 app_deboard_succeeded = Signal()
 """
-Sent when a worker made the file.
+Sent when a worker has built the archive.
 
 Arguments:
     project_id (int): The app's id.
-    pack_id (str): The file's id.
-    size_bytes (int): Its size.
+    pack_id (str): The id of the archive.
+    size_bytes (int): The size of the archive, in bytes.
 
 Example::
 
@@ -607,12 +638,12 @@ Example::
 
 app_deboard_failed = Signal()
 """
-Sent when a worker couldn't make the file.
+Sent when a worker fails to build the archive.
 
 Arguments:
     project_id (int): The app's id.
-    pack_id (str): The file's id.
-    error (str): The exception's class.
+    pack_id (str): The id of the archive.
+    error (str): The name of the exception's class.
 
 Example::
 
@@ -621,11 +652,13 @@ Example::
 
 app_deboard_downloaded = Signal()
 """
-Sent when the person gets the file's link, which no signal carries.
+Sent when the user obtains the archive's download link.
+
+The link itself is never included in a signal.
 
 Arguments:
     project_id (int): The app's id.
-    pack_id (str): The file's id.
+    pack_id (str): The id of the archive.
 
 Example::
 
@@ -634,7 +667,7 @@ Example::
 
 app_removal_initiated = Signal()
 """
-Sent when the person has the resources that the app made deleted.
+Sent when the user begins to delete the resources that an app created on the platform.
 
 Arguments:
     project_id (int): The app's id.
@@ -646,11 +679,11 @@ Example::
 
 app_removal_succeeded = Signal()
 """
-Sent when every resource that the app made is gone.
+Sent when all of the resources that an app created have been deleted.
 
 Arguments:
     project_id (int): The app's id.
-    count (int): How many were deleted.
+    count (int): The number of resources that were deleted.
 
 Example::
 
@@ -659,22 +692,22 @@ Example::
 
 app_removal_failed = Signal()
 """
-Sent when resources were kept, because something else uses them, or because the app wasn't downloaded.
+Sent when resources are not deleted, because others depend on them or because the app was not downloaded first.
 
 Arguments:
     project_id (int): The app's id.
-    count (int): How many were kept.
+    count (int): The number of resources that were not deleted.
 
 Example::
 
     app_removal_failed.send(sender=remove_app, project_id=project.pk, count=count)
 """
 
-# Setting App Builder up on a platform. These have no ``project_id``.
+# Initializing App Builder on a platform. These signals have no ``project_id`` argument.
 
 app_builder_initialization_initiated = Signal()
 """
-Sent when ``manage.py initialize_app_builder`` starts to apply App Builder's own manifests.
+Sent when ``manage.py initialize_app_builder`` begins to apply App Builder's own manifests.
 
 Example::
 
@@ -683,10 +716,10 @@ Example::
 
 app_builder_initialization_succeeded = Signal()
 """
-Sent when App Builder is ready to use.
+Sent when App Builder's own manifests have been applied, and it is ready for use.
 
 Arguments:
-    count (int): How many manifests were applied.
+    count (int): The number of manifests that were applied.
 
 Example::
 
@@ -695,10 +728,10 @@ Example::
 
 app_builder_initialization_failed = Signal()
 """
-Sent when App Builder's own manifests failed to apply.
+Sent when one or more of App Builder's own manifests fail to apply.
 
 Arguments:
-    count (int): How many failed, or 0 if none was tried.
+    count (int): The number of manifests that failed, or 0 if none were attempted.
 
 Example::
 
@@ -708,6 +741,7 @@ Example::
 __all__ = [
     "app_apply_failed",
     "app_apply_initiated",
+    "app_apply_recorded",
     "app_apply_refused",
     "app_apply_succeeded",
     "app_architecture_drawn",
@@ -723,6 +757,7 @@ __all__ = [
     "app_deleted",
     "app_file_deleted",
     "app_file_saved",
+    "app_folder_changed",
     "app_folder_conflicted",
     "app_folder_connected",
     "app_folder_disconnected",

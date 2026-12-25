@@ -9,6 +9,32 @@ Docstrings do two jobs: they explain the code to developers, and Sphinx autodoc
 renders them as the API reference on docs.smarter.sh. Write for a reader who is
 new to Smarter, and possibly to Django.
 
+## Register: professional technical English
+
+Write as Django's and Python's own documentation is written: precise, idiomatic and
+grammatical, with the standard term for each concept. A reader who is new to Smarter needs the
+concept explained, not its vocabulary avoided. The user rejected a whole module as reading like
+"a 12-year old" learning English, because it replaced standard terms with childish paraphrases.
+
+| Don't write                                            | Write                                                                 |
+| ------------------------------------------------------ | --------------------------------------------------------------------- |
+| How long one wait for a message lasts.                 | The timeout, in seconds, of each read from the Redis subscription.    |
+| The most messages that wait for one listener.          | The maximum number of undelivered messages a listener may accumulate. |
+| A Redis that vanished without a word / Redis is away   | A connection that was dropped without being closed / unavailable      |
+| Send a message to whoever listens to a channel.        | Publish a message to a channel.                                       |
+| What became of applying one manifest.                  | The outcome of applying a manifest.                                   |
+| True if Redis took it, whether or not anybody listens. | True if Redis accepted it, regardless of whether it has subscribers.  |
+| Refuse somebody without a session.                     | Return `401` for an unauthenticated request.                          |
+| The manifest's file's id.                              | The id of the manifest's file.                                        |
+| Which the page hears of / which the server is told     | Forwarded to the page / which the server receives                     |
+
+- Name the concept: timeout, interval, limit, queue, subscriber, outcome, idempotent, retry, payload.
+- No personification and no folksy metaphor. Software doesn't ask, tell, hear, look or say.
+- No stacked possessives, no dangling "so", "too" or "e.g." fragments, no riddles that need the code to decode.
+- For a constant: what it controls, its unit, and the consequence of reaching it.
+- For a parameter: more than its name restated. Say what it identifies, its format, or what passing it does.
+- Before you finish, reread each docstring on its own: would it pass review in Django's source?
+
 ## Style: reStructuredText field lists
 
 The codebase uses reST fields (about 1,850 `:param:` uses), not Google style

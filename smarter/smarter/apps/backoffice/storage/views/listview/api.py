@@ -1,8 +1,8 @@
 """
-The Database and FileStore lists' apis: one page of a list, and the clone, rename and delete actions of its rows.
+API endpoints for the web console's Database and FileStore lists.
 
-They are routed in the web console's api, at ``/api/web/storage/`` (:mod:`smarter.apps.backoffice.storage.api.web.urls`),
-and the console's lists call them.
+For each kind, one endpoint returns a page of the list, and three others clone, rename and delete a resource. They are
+routed under ``/api/web/storage/`` (:mod:`smarter.apps.backoffice.storage.api.web.urls`).
 """
 
 from typing import TYPE_CHECKING, Any
@@ -33,20 +33,24 @@ if TYPE_CHECKING:
     from smarter.apps.core.account.models import UserProfile
 
 SORT_FIELDS = {**DEFAULT_SORT_FIELDS, "sizeBytes": "size_bytes", "lastUsedAt": "last_used_at", "status": "status"}
-"""The columns that both lists may be sorted by, and the fields that sort them."""
+"""The sortable columns of both lists, mapped to the model fields by which they are sorted."""
 
 
 class StoredDataCloneView(SmarterListApiCloneView):
-    """Clone a Database or a FileStore: its limit and its lifecycle, never its data."""
+    """
+    Clone a Database or FileStore.
+
+    The clone has the same size limit and lifecycle as the original, but none of its data.
+    """
 
     def clone_row(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> models.Model:
         """
-        Copy the resource, and have what the copy needs created.
+        Clone the resource, and provision new, empty storage for the clone.
 
-        :param user_profile: The clone's owner.
-        :param row: The resource.
-        :param new_name: The clone's name.
-        :returns: The clone, which is empty.
+        :param user_profile: The owner of the clone.
+        :param row: The resource to clone.
+        :param new_name: The name of the clone.
+        :returns: The clone.
         """
         with transaction.atomic():
             clone: Any = super().clone_row(user_profile, row, new_name)
@@ -55,7 +59,7 @@ class StoredDataCloneView(SmarterListApiCloneView):
 
 
 class StoredDataDeleteView(SmarterListApiDeleteView):
-    """Delete a Database or a FileStore, unless other resources use it."""
+    """Delete a Database or FileStore, unless other resources depend on it."""
 
     broker_class: Any
 
@@ -63,11 +67,11 @@ class StoredDataDeleteView(SmarterListApiDeleteView):
         """
         Delete the resource.
 
-        A worker then deletes its data, after a final backup.
+        Its data is deleted asynchronously by a Celery worker, after a final backup.
 
         :param row: The resource.
-        :returns: The message that confirms it.
-        :raises SmarterListActionRefusedError: If other resources use it.
+        :returns: The confirmation message.
+        :raises SmarterListActionRefusedError: If other resources depend on it.
         """
         names = []
         for kind, dependents in self.broker_class.dependents(row):
@@ -82,7 +86,7 @@ class StoredDataDeleteView(SmarterListApiDeleteView):
 
 
 class DatabaseListApiView(SmarterListApiView):
-    """Return one page of the Databases that the user owns, that are shared with them, or both."""
+    """Return a page of the Databases that the user owns, that are shared with the user, or both."""
 
     model = Database
     serializer_class = DatabaseSerializer
@@ -93,7 +97,7 @@ class DatabaseListApiView(SmarterListApiView):
 
 
 class DatabaseListApiActionMixin(SmarterListApiActionView):
-    """The Database list's resource, for its clone, rename and delete apis."""
+    """Configuration shared by the clone, rename and delete endpoints for Databases."""
 
     model = Database
     serializer_class = DatabaseSerializer
@@ -102,22 +106,23 @@ class DatabaseListApiActionMixin(SmarterListApiActionView):
 
 
 class DatabaseListApiCloneView(DatabaseListApiActionMixin, StoredDataCloneView):
-    """Make a new, empty Database with the limit and the lifecycle of one that the user may read."""
+    """Create an empty Database with the size limit and lifecycle of one that the user has permission to read."""
 
 
 class DatabaseListApiDeleteView(DatabaseListApiActionMixin, StoredDataDeleteView):
-    """Delete a Database that the user owns, and its data."""
+    """Delete a Database that the user owns, together with its data."""
 
 
 class DatabaseListApiRenameView(DatabaseListApiActionMixin, SmarterListApiRenameView):
-    """Rename a Database that the user owns.
+    """
+    Rename a Database that the user owns.
 
-    Its data stays where it is.
+    The database on the server is neither renamed nor moved.
     """
 
 
 class FileStoreListApiView(SmarterListApiView):
-    """Return one page of the FileStores that the user owns, that are shared with them, or both."""
+    """Return a page of the FileStores that the user owns, that are shared with the user, or both."""
 
     model = FileStore
     serializer_class = FileStoreSerializer
@@ -127,7 +132,7 @@ class FileStoreListApiView(SmarterListApiView):
 
 
 class FileStoreListApiActionMixin(SmarterListApiActionView):
-    """The FileStore list's resource, for its clone, rename and delete apis."""
+    """Configuration shared by the clone, rename and delete endpoints for FileStores."""
 
     model = FileStore
     serializer_class = FileStoreSerializer
@@ -136,15 +141,16 @@ class FileStoreListApiActionMixin(SmarterListApiActionView):
 
 
 class FileStoreListApiCloneView(FileStoreListApiActionMixin, StoredDataCloneView):
-    """Make a new, empty FileStore with the limit and the lifecycle of one that the user may read."""
+    """Create an empty FileStore with the size limit and lifecycle of one that the user has permission to read."""
 
 
 class FileStoreListApiDeleteView(FileStoreListApiActionMixin, StoredDataDeleteView):
-    """Delete a FileStore that the user owns, and its data."""
+    """Delete a FileStore that the user owns, together with its files."""
 
 
 class FileStoreListApiRenameView(FileStoreListApiActionMixin, SmarterListApiRenameView):
-    """Rename a FileStore that the user owns.
+    """
+    Rename a FileStore that the user owns.
 
-    Its data stays where it is.
+    The files are not moved.
     """
