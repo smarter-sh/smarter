@@ -32,6 +32,8 @@ from .chat import CHAT_TAG, chat_paths
 from .cli import CLI_TAGS, cli_paths
 from .families import (
     ACCOUNTS,
+    APP_BUILDER,
+    APP_BUILDER_PROJECTS,
     EXTENSIONS,
     GUARDRAILS,
     HISTORY,
@@ -48,7 +50,7 @@ from .families import (
     VECTORSTORES,
 )
 from .families.account import USAGE_TAG, account_paths, usage_paths
-from .families.appbuilder import appbuilder_paths
+from .families.appbuilder import appbuilder_paths, appbuilder_project_paths
 from .families.extension import extension_paths
 from .families.guardrail import guardrail_paths
 from .families.history import history_paths
@@ -128,6 +130,8 @@ def openapi_document() -> OpenApiDocument:
             VECTORSEARCHES.openapi_tag(),
             USAGE_TAG,
             EXTENSIONS.openapi_tag(),
+            APP_BUILDER_PROJECTS.openapi_tag(),
+            APP_BUILDER.openapi_tag(),
         ],
         paths=merge_paths(
             cli_paths(),
@@ -145,6 +149,7 @@ def openapi_document() -> OpenApiDocument:
             history_paths(),
             journal_paths(),
             orchestrator_paths(),
+            appbuilder_project_paths(),
             appbuilder_paths(),
             vectorsearch_paths(),
             usage_paths(),

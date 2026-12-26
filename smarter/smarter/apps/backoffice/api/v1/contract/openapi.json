@@ -959,6 +959,684 @@
         "title": "ApiData",
         "type": "object"
       },
+      "AppApplyItem": {
+        "additionalProperties": false,
+        "description": "The outcome of applying a single manifest.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "description": "Why it was skipped or failed, or empty.",
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where the person tries an LLMClient, in the workbench, or empty.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "kind",
+          "name",
+          "status",
+          "message",
+          "url"
+        ],
+        "title": "AppApplyItem",
+        "type": "object"
+      },
+      "AppApplyRequest": {
+        "additionalProperties": false,
+        "description": "The request body for applying a selection of the app's manifests.",
+        "properties": {
+          "manifests": {
+            "description": "The paths of the manifests that the person agreed to apply, in any order.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Manifests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "manifests"
+        ],
+        "title": "AppApplyRequest",
+        "type": "object"
+      },
+      "AppApplyResult": {
+        "additionalProperties": false,
+        "description": "The response to a request to apply manifests.",
+        "properties": {
+          "results": {
+            "description": "In the order in which they were applied.",
+            "items": {
+              "$ref": "#/components/schemas/AppApplyItem"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "AppApplyResult",
+        "type": "object"
+      },
+      "AppBuilderApiChat": {
+        "additionalProperties": false,
+        "description": "The project's conversation, which a client continues with the chat API.",
+        "properties": {
+          "apiPath": {
+            "description": "The path of the chat API of App Builder's LLMClient, e.g. /api/v1/llm-clients/rMTAwx/. Append config/ or prompt/ to it, and authenticate with the same API key.",
+            "title": "Apipath",
+            "type": "string"
+          },
+          "historyKey": {
+            "description": "Changes when App Builder, or its team, adds to the conversation without a prompt from the user. Read the conversation again when it does.",
+            "title": "Historykey",
+            "type": "integer"
+          },
+          "isReporting": {
+            "description": "Whether App Builder is writing in the conversation without a prompt from the user.",
+            "title": "Isreporting",
+            "type": "boolean"
+          },
+          "sessionKey": {
+            "description": "The key of the project's own chat session.",
+            "title": "Sessionkey",
+            "type": "string"
+          }
+        },
+        "required": [
+          "apiPath",
+          "sessionKey",
+          "historyKey",
+          "isReporting"
+        ],
+        "title": "AppBuilderApiChat",
+        "type": "object"
+      },
+      "AppBuilderApiFolder": {
+        "additionalProperties": false,
+        "description": "The folder on the user's computer that smarter app connect connects to the project.",
+        "properties": {
+          "computer": {
+            "description": "The name of the computer, or empty while no folder is connected.",
+            "title": "Computer",
+            "type": "string"
+          },
+          "conflicts": {
+            "description": "The paths of the files that changed both there and on the platform.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "isConnected": {
+            "title": "Isconnected",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name of the folder that was connected last, or empty if there was none.",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "isConnected",
+          "name",
+          "computer",
+          "conflicts"
+        ],
+        "title": "AppBuilderApiFolder",
+        "type": "object"
+      },
+      "AppBuilderApiManifest": {
+        "additionalProperties": false,
+        "description": "A manifest of the app, with its status relative to the resource on the platform.",
+        "properties": {
+          "error": {
+            "description": "Why the last attempt to apply it failed, or empty.",
+            "title": "Error",
+            "type": "string"
+          },
+          "id": {
+            "description": "The id of its file, to which an event refers.",
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "description": "The resource's name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "description": "Its path in the app's repository.",
+            "title": "Path",
+            "type": "string"
+          },
+          "state": {
+            "description": "new: never applied. modified: changed since it was applied. applied: as it was applied. deleted: gone from the app, while its resource is still on the platform.",
+            "enum": [
+              "new",
+              "modified",
+              "applied",
+              "deleted"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "kind",
+          "name",
+          "state",
+          "error"
+        ],
+        "title": "AppBuilderApiManifest",
+        "type": "object"
+      },
+      "AppBuilderApiProject": {
+        "additionalProperties": false,
+        "description": "An App Builder project.",
+        "properties": {
+          "consolePath": {
+            "description": "The path of the project's page in the platform's web console.",
+            "title": "Consolepath",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "description": {
+            "description": "What the app does, or empty until App Builder has learned it.",
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "description": "The project's hashed id.",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "description": "designing: no manifests yet. new: none was ever applied. modified: something changed since the app was applied. applied: the platform has the app as it is now.",
+            "enum": [
+              "designing",
+              "new",
+              "modified",
+              "applied"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "When something in the project last changed.",
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "workedOnAt": {
+            "description": "The time of the conversation's last message, or of a later change to the project.",
+            "format": "date-time",
+            "title": "Workedonat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "workedOnAt",
+          "consolePath"
+        ],
+        "title": "AppBuilderApiProject",
+        "type": "object"
+      },
+      "AppBuilderApiProjectDetail": {
+        "additionalProperties": false,
+        "description": "An App Builder project, with the state of its conversation, files, Secrets, folder and team.",
+        "properties": {
+          "chat": {
+            "$ref": "#/components/schemas/AppBuilderApiChat"
+          },
+          "designPath": {
+            "description": "The path of the design document in the app's repository.",
+            "title": "Designpath",
+            "type": "string"
+          },
+          "files": {
+            "description": "The files of the app's repository, by path.",
+            "items": {
+              "$ref": "#/components/schemas/AppFileItem"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "folder": {
+            "$ref": "#/components/schemas/AppBuilderApiFolder"
+          },
+          "manifests": {
+            "description": "The app's manifests, by path.",
+            "items": {
+              "$ref": "#/components/schemas/AppBuilderApiManifest"
+            },
+            "title": "Manifests",
+            "type": "array"
+          },
+          "project": {
+            "$ref": "#/components/schemas/AppBuilderApiProject"
+          },
+          "secrets": {
+            "description": "The Secrets that the app requires, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/AppSecretItem"
+            },
+            "title": "Secrets",
+            "type": "array"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppTeamRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most recent run of App Builder's team, or null."
+          }
+        },
+        "required": [
+          "project",
+          "chat",
+          "designPath",
+          "files",
+          "manifests",
+          "secrets",
+          "folder",
+          "team"
+        ],
+        "title": "AppBuilderApiProjectDetail",
+        "type": "object"
+      },
+      "AppEvent": {
+        "additionalProperties": false,
+        "description": "A notification that part of an App Builder project has changed.\n\nAn event identifies what to reload through the API, which remains the authoritative source. It contains only\nidentifiers and statuses, and never private content such as names, paths, messages or error text.",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reading",
+                  "researching",
+                  "writing",
+                  "designing",
+                  "checking",
+                  "working"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What they do with it, or null.",
+            "title": "Activity"
+          },
+          "fileId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The id of the file or the manifest, for one that changed by itself, or null.",
+            "title": "Fileid"
+          },
+          "kind": {
+            "description": "The part of the app that changed.",
+            "enum": [
+              "app",
+              "files",
+              "manifest",
+              "records",
+              "secrets",
+              "folder",
+              "team",
+              "activity",
+              "chat",
+              "deboard",
+              "architecture"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "member": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who of the team uses a tool, e.g. writer, or null.",
+            "title": "Member"
+          },
+          "status": {
+            "description": "What happened to it.",
+            "enum": [
+              "changed",
+              "started",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status"
+        ],
+        "title": "AppEvent",
+        "type": "object"
+      },
+      "AppFileContent": {
+        "additionalProperties": false,
+        "description": "A file in the app's repository, including its contents.",
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "AppFileContent",
+        "type": "object"
+      },
+      "AppFileItem": {
+        "additionalProperties": false,
+        "description": "A file in the app's repository, as it appears in the page's file tree.",
+        "properties": {
+          "id": {
+            "description": "Its id, which an AppEvent names.",
+            "title": "Id",
+            "type": "integer"
+          },
+          "path": {
+            "description": "Its path in the app's repository, e.g. docs/Design.md.",
+            "title": "Path",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "modified",
+                  "applied",
+                  "deleted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How a manifest compares with the platform: see AppManifestItem. Null for any other file.",
+            "title": "State"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "state"
+        ],
+        "title": "AppFileItem",
+        "type": "object"
+      },
+      "AppProjectNameRequest": {
+        "additionalProperties": false,
+        "description": "The request body for creating or renaming a project.",
+        "properties": {
+          "name": {
+            "default": "",
+            "description": "The app's name.",
+            "maxLength": 100,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "AppProjectNameRequest",
+        "type": "object"
+      },
+      "AppSecretItem": {
+        "additionalProperties": false,
+        "description": "A Secret that the app requires.\n\nThe value of the Secret is never included.",
+        "properties": {
+          "description": {
+            "description": "What it is for, and where the person finds it.",
+            "title": "Description",
+            "type": "string"
+          },
+          "isSaved": {
+            "description": "Whether the person has a Secret of this name.",
+            "title": "Issaved",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "isSaved"
+        ],
+        "title": "AppSecretItem",
+        "type": "object"
+      },
+      "AppSecretRequest": {
+        "additionalProperties": false,
+        "description": "The request body for saving the value of a Secret.",
+        "properties": {
+          "name": {
+            "maxLength": 50,
+            "title": "Name",
+            "type": "string"
+          },
+          "secret": {
+            "description": "The value, which is saved encrypted.",
+            "format": "password",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Secret",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "name",
+          "secret"
+        ],
+        "title": "AppSecretRequest",
+        "type": "object"
+      },
+      "AppTeamRun": {
+        "additionalProperties": false,
+        "description": "The most recent run of App Builder's team, which works in the background.",
+        "properties": {
+          "completedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completedat"
+          },
+          "error": {
+            "description": "Why it failed, or empty.",
+            "title": "Error",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "question": {
+            "description": "What it asks the person, while its status is waiting, or empty.",
+            "title": "Question",
+            "type": "string"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "waiting",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "max_iterations_exceeded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Its plan, which is empty until the planner has written it.",
+            "items": {
+              "$ref": "#/components/schemas/AppTeamStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "steps",
+          "question",
+          "error",
+          "startedAt",
+          "completedAt"
+        ],
+        "title": "AppTeamRun",
+        "type": "object"
+      },
+      "AppTeamStep": {
+        "additionalProperties": false,
+        "description": "A step in the team's plan.",
+        "properties": {
+          "key": {
+            "description": "The step's own name in the plan.",
+            "title": "Key",
+            "type": "string"
+          },
+          "member": {
+            "description": "Who does it, e.g. writer.",
+            "title": "Member",
+            "type": "string"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How long it took, or null until it has finished.",
+            "title": "Seconds"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStepStatus"
+          },
+          "title": {
+            "description": "What it does, in a few words.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "member",
+          "status",
+          "seconds"
+        ],
+        "title": "AppTeamStep",
+        "type": "object"
+      },
       "AvailabilityRequest": {
         "additionalProperties": false,
         "description": "A request to change which accounts may use an extension.",
@@ -31572,6 +32250,429 @@
         ]
       }
     },
+    "/app-builder/": {
+      "get": {
+        "description": "The user's projects, most recently active first. Requires an api key. A project is private to the user who created it: for anybody else, a superuser included, it does not exist.",
+        "operationId": "appbuilder_project_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppBuilderApiProject"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The list."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 404 for a row that does not exist, or that the user may not read."
+          }
+        },
+        "summary": "List App Builder projects",
+        "tags": [
+          "app-builder"
+        ]
+      },
+      "post": {
+        "description": "Create a project in the api key's account. App Builder chooses the name if it is empty. Requires an api key.",
+        "operationId": "appbuilder_project_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppProjectNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppBuilderApiProject"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Create an App Builder project",
+        "tags": [
+          "app-builder"
+        ]
+      }
+    },
+    "/app-builder/{id}/": {
+      "get": {
+        "description": "A project, with the state of its conversation, files, Secrets, folder and team. Its chat session is started if it has none. Continue the conversation with the chat api at chat.apiPath, which the user is charged for. Requires an api key. A project is private to the user who created it: for anybody else, a superuser included, it does not exist.",
+        "operationId": "appbuilder_project_retrieve",
+        "parameters": [
+          {
+            "description": "The project's hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppBuilderApiProjectDetail"
+                }
+              }
+            },
+            "description": "The row."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 404 for a row that does not exist, or that the user may not read."
+          }
+        },
+        "summary": "An App Builder project",
+        "tags": [
+          "app-builder"
+        ]
+      }
+    },
+    "/app-builder/{id}/apply/": {
+      "post": {
+        "description": "Create or update the resources of the selected manifests, as the user. The response has the outcome of each, also if one failed. Requires an api key. A project is private to the user who created it: for anybody else, a superuser included, it does not exist.",
+        "operationId": "appbuilder_project_apply",
+        "parameters": [
+          {
+            "description": "The project's hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppApplyResult"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Apply an app's manifests",
+        "tags": [
+          "app-builder"
+        ]
+      }
+    },
+    "/app-builder/{id}/events/": {
+      "get": {
+        "description": "Receive a notification of each change to the project while it happens. An event says what to read again, and contains only ids and statuses. A server with too many open streams answers 503. Requires an api key. A project is private to the user who created it: for anybody else, a superuser included, it does not exist.",
+        "operationId": "appbuilder_project_events",
+        "parameters": [
+          {
+            "description": "The project's hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "description": "Server-Sent Events: retry, then a ready event once the subscription is active, a message event per change, and keepalive comments. The stream ends after a while: open it again. Each event's data is JSON.",
+                  "type": "string"
+                },
+                "x-smarter-events": {
+                  "message": {
+                    "$ref": "#/components/schemas/AppEvent"
+                  }
+                }
+              }
+            },
+            "description": "The stream."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 404 for a row that does not exist, or that the user may not read."
+          }
+        },
+        "summary": "Stream the events of an App Builder project",
+        "tags": [
+          "app-builder"
+        ]
+      }
+    },
+    "/app-builder/{id}/file/": {
+      "get": {
+        "description": "The text of a file as the platform has it. Requires an api key. A project is private to the user who created it: for anybody else, a superuser included, it does not exist.",
+        "operationId": "appbuilder_project_file",
+        "parameters": [
+          {
+            "description": "The project's hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's path, e.g. docs/Design.md.",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppFileContent"
+                }
+              }
+            },
+            "description": "The row."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 404 for a row that does not exist, or that the user may not read."
+          }
+        },
+        "summary": "Read a file of an App Builder project",
+        "tags": [
+          "app-builder"
+        ]
+      }
+    },
+    "/app-builder/{id}/rename/": {
+      "post": {
+        "description": "Change the app's name. Requires an api key. A project is private to the user who created it: for anybody else, a superuser included, it does not exist.",
+        "operationId": "appbuilder_project_rename",
+        "parameters": [
+          {
+            "description": "The project's hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppProjectNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppBuilderApiProject"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Rename an App Builder project",
+        "tags": [
+          "app-builder"
+        ]
+      }
+    },
+    "/app-builder/{id}/secrets/": {
+      "post": {
+        "description": "Save the value, encrypted, in a Secret of the user's. The value is never returned. A Secret that App Builder hasn't requested gets 404. Requires an api key. A project is private to the user who created it: for anybody else, a superuser included, it does not exist.",
+        "operationId": "appbuilder_project_save_secret",
+        "parameters": [
+          {
+            "description": "The project's hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSecretItem"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Save a Secret that an app requires",
+        "tags": [
+          "app-builder"
+        ]
+      }
+    },
+    "/app-builder/{id}/team/cancel/": {
+      "post": {
+        "description": "Stop the team, and keep the files that it has written. 409 if it has no active run. Requires an api key. A project is private to the user who created it: for anybody else, a superuser included, it does not exist.",
+        "operationId": "appbuilder_project_cancel_team",
+        "parameters": [
+          {
+            "description": "The project's hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppTeamRun"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an invalid request, or 404 for a row that the user may not read or own."
+          }
+        },
+        "summary": "Cancel the run of App Builder's team",
+        "tags": [
+          "app-builder"
+        ]
+      }
+    },
     "/cli/app/connect/": {
       "post": {
         "description": "Connect a folder to one of the user's projects, in place of any other. A cli that knows another version of this contract gets 426, and a project that isn't the user's 404. Requires an api key.",
@@ -37028,6 +38129,14 @@
     {
       "description": "The extensions: what every user's account may use, and their management by superusers.",
       "name": "extensions"
+    },
+    {
+      "description": "The user's App Builder projects: an application that App Builder designs with them in a conversation.",
+      "name": "app-builder"
+    },
+    {
+      "description": "How smarter app connect connects a folder on a person's computer to one of their App Builder projects.",
+      "name": "appbuilder"
     }
   ]
 }

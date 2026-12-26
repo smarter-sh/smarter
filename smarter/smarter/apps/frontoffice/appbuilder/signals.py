@@ -587,7 +587,7 @@ Arguments:
 
 Example::
 
-    app_team_cancelled.send(sender=TeamTools, project_id=project.pk, run_id=run_id)
+    app_team_cancelled.send(sender=cancel_latest_run, project_id=project.pk, run_id=run_id)
 """
 
 # An app's own database.

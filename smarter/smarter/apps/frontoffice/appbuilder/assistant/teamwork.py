@@ -7,18 +7,16 @@ The team is an Orchestrator that builds the app in the background (:mod:`smarter
 from smarter.apps.backoffice.orchestrator.supervisor import (
     RunNotWaitingError,
     answer_run,
-    cancel_run,
 )
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.frontoffice.appbuilder.signals import (
     app_team_answered,
-    app_team_cancelled,
     app_team_refused,
     app_team_started,
 )
 from smarter.apps.frontoffice.appbuilder.team import (
     TeamRefusedError,
-    is_unfinished,
+    cancel_latest_run,
     latest_run,
     start_run,
 )
@@ -87,10 +85,9 @@ class TeamTools:
         :param request: The tool's arguments, of which there are none.
         :returns: The tool result.
         """
-        run = latest_run(self.context.prompt_id)
-        if run is None or not is_unfinished(run) or not cancel_run(run.pk):
+        run = cancel_latest_run(self.context.project_id, self.context.prompt_id)
+        if run is None:
             return invalid(NO_RUN)
-        app_team_cancelled.send(sender=self.__class__, project_id=self.context.project_id, run_id=run.pk)
         return AppToolResult(status="saved", message="The run is cancelled. The files that it wrote are still there.")
 
 

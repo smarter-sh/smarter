@@ -3,7 +3,7 @@ ADR-057: App Builder Works in VS Code Through a Versioned API
 
 Status
 ------
-Proposed.
+Accepted.
 
 Context
 -------

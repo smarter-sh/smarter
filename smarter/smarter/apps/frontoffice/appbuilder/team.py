@@ -29,6 +29,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .const import APP_BUILDER_TEAM_NAME, TEAM_MEMBER_PREFIX
+from .signals import app_team_cancelled
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ORCHESTRATOR])
 
@@ -98,6 +99,24 @@ def start_run(prompt: Prompt, user_profile: UserProfile, objective: str) -> Orch
     return queue_execute_orchestration_run(orchestrator, user_profile, objective, prompt=prompt)
 
 
+def cancel_latest_run(project_id: int, prompt_id: Optional[int]) -> Optional[OrchestrationRun]:
+    """
+    Cancel the team's active run in a project, and keep the files that it has written.
+
+    This sends the ``app_team_cancelled`` signal.
+
+    :param project_id: The project's id.
+    :param prompt_id: The id of the project's chat session, or None if the project has no session.
+    :returns: The cancelled run, or None if the team has no active run.
+    """
+    run = latest_run(prompt_id)
+    if run is None or not cancel_run(run.pk):
+        return None
+    app_team_cancelled.send(sender=cancel_latest_run, project_id=project_id, run_id=run.pk)
+    run.refresh_from_db()
+    return run
+
+
 def member_label(llmclient_name: str) -> str:
     """
     Return the short name of a team member.
@@ -149,6 +168,7 @@ def end_runs(session: Prompt) -> list[Prompt]:
 
 __all__ = [
     "TeamRefusedError",
+    "cancel_latest_run",
     "end_runs",
     "is_unfinished",
     "latest_run",

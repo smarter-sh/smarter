@@ -133,6 +133,9 @@ kept, and App Builder asks you which one to use.
 Then **Commit**, **Push** and **Pull** work, with the name and the GitHub account that git has on your computer. The bar at the
 bottom shows the branch, and how much is left to commit, push and pull.
 
+If you work in VS Code, the :doc:`Smarter extension </smarter-framework/vs-code-extension>` puts the conversation in its
+sidebar and connects the folder for you, without a terminal.
+
 Your computer decides what App Builder may do there. The rules are in the folder's ``.claude/settings.local.json``, the file that
 Claude Code reads too, and only you change them:
 
@@ -252,6 +255,11 @@ While an app is open, the page shows each change as it happens: a file that App 
 list, and **Apply** marks each part as soon as it is on the platform. The server streams these events to the browser with
 Server-Sent Events. If a proxy in front of the platform holds the stream back, the page reads the app every few seconds instead.
 
+Programs work with App Builder through its API, ``/api/v1/app-builder/``, with an API key. It lists and creates apps, reads
+their files and their progress, saves the Secrets that they need, applies their manifests, and streams their events. The
+conversation itself uses the :doc:`chat API </smarter-framework/smarter-api/chat>`. As in the web console, an app is private to
+the person who made it. The :doc:`API contract </smarter-framework/smarter-api/api-contract>` describes every operation.
+
 See :doc:`ADR-052: App Builder </adr/052-app-builder>` for the reasons behind its design, and
 :doc:`ADR-055: Live Events </adr/055-live-events>` for how the page follows an app.
 
@@ -264,6 +272,7 @@ Technical Reference
    smarter-app-builder/models
    smarter-app-builder/architecture
    smarter-app-builder/assistant
+   smarter-app-builder/public-api
    smarter-app-builder/api
    smarter-app-builder/folder
    smarter-app-builder/tasks

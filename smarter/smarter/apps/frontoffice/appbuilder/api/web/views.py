@@ -12,21 +12,15 @@ from typing import Optional, cast
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.http.response import HttpResponseBase
-from django.urls import reverse
 from django.utils.translation import gettext
 from pydantic import ValidationError
 
-from smarter.apps.backoffice.orchestrator.notes import run_notes
-from smarter.apps.backoffice.orchestrator.supervisor import cancel_run
-from smarter.apps.backoffice.prompt.turns import (
-    is_answering_platform,
-    platform_turns,
-)
 from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
 from smarter.apps.core.account.views.base import SmarterAuthenticatedWebView
 from smarter.apps.frontoffice.appbuilder.applies import apply_project
 from smarter.apps.frontoffice.appbuilder.architecture.tree import ArchitectureTree
 from smarter.apps.frontoffice.appbuilder.assistant.folder import ConnectedFolder
+from smarter.apps.frontoffice.appbuilder.chats import open_chat
 from smarter.apps.frontoffice.appbuilder.deboard.removal import (
     RemovalRefusedError,
     remove_app,
@@ -40,24 +34,18 @@ from smarter.apps.frontoffice.appbuilder.folder.git import run_git
 from smarter.apps.frontoffice.appbuilder.live.contract import project_events
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.projects import (
-    app_builder_llmclient,
     create_project,
     delete_project,
     forget_session,
-    open_session,
     project_of,
     projects_of,
     rename_project,
 )
 from smarter.apps.frontoffice.appbuilder.secrets import save_secret
-from smarter.apps.frontoffice.appbuilder.signals import (
-    app_team_cancelled,
-)
 from smarter.apps.frontoffice.appbuilder.tasks.queue import (
     queue_build_app_deboard_pack,
 )
-from smarter.apps.frontoffice.appbuilder.team import latest_run
-from smarter.apps.frontoffice.llmclient.api.v1.urls import LLMClientApiV1ReverseViews
+from smarter.apps.frontoffice.appbuilder.team import cancel_latest_run
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -224,20 +212,16 @@ class AppProjectDetailApiView(AppBuilderApiView):
         :param project: The project.
         :returns: An :class:`AppProjectDetail`; ``503`` on a platform whose operator hasn't initialized App Builder.
         """
-        llmclient = app_builder_llmclient()
-        if llmclient is None:
-            logger.error("App Builder has no LLMClient. Run manage.py initialize_app_builder.")
+        opened = open_chat(project, request)
+        if opened is None:
             message = gettext("App Builder isn't set up on this platform yet. Please ask its administrator.")
             return error_response(message, HTTPStatus.SERVICE_UNAVAILABLE)
-        name = f"{LLMClientApiV1ReverseViews.namespace}:{LLMClientApiV1ReverseViews.llmclient_view_by_hashed_id}"
-        api_url = reverse(name, kwargs={"hashed_id": llmclient.hashed_id})
-        session = open_session(project, llmclient, request.build_absolute_uri(api_url))
         chat = AppChat(
-            api_url=api_url,
-            session_key=session.session_key,
-            llm=AppLlm.from_llmclient(llmclient, project.user_profile.user),
-            history_key=platform_turns(session.pk) + len(run_notes(session.pk)),
-            is_reporting=is_answering_platform(session.pk),
+            api_url=opened.api_path,
+            session_key=opened.session_key,
+            llm=AppLlm.from_llmclient(opened.llmclient, project.user_profile.user),
+            history_key=opened.history_key,
+            is_reporting=opened.is_reporting,
         )
         return model_response(AppProjectDetail.from_project(project, chat))
 
@@ -494,11 +478,9 @@ class AppTeamCancelApiView(AppBuilderApiView):
         :param project: The project.
         :returns: The :class:`AppTeamRun`, or ``409`` if the team isn't at work.
         """
-        run = latest_run(project.prompt_id)  # type: ignore[attr-defined]
-        if run is None or not cancel_run(run.pk):
+        run = cancel_latest_run(project.pk, project.prompt_id)  # type: ignore[attr-defined]
+        if run is None:
             return error_response(gettext("The team isn't at work on this app."), HTTPStatus.CONFLICT)
-        app_team_cancelled.send(sender=self.__class__, project_id=project.pk, run_id=run.pk)
-        run.refresh_from_db()
         return model_response(AppTeamRun.from_model(run))
 
 

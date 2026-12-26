@@ -110,6 +110,7 @@ is a single request to the platform's cli api, ``/api/v1/cli/``.
 - **app connect** connects a folder on your computer to a project of
   :doc:`Smarter App Builder </smarter-framework/smarter-app-builder>`, and runs until you press Ctrl-C:
   ``smarter app connect <folder> --project <id>``. The project's page shows the whole command.
+  With ``--json_lines``, a program such as an editor runs it, and reads one JSON object per line.
 - **resources** lists every resource kind of the platform.
 - **status**, **version** and **whoami** report on the platform, the cli and
   the owner of the configured api key.

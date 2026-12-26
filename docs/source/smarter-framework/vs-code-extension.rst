@@ -1,7 +1,8 @@
 VS Code Extension
 =================
 
-The Smarter Manifest extension for `Visual Studio Code <https://code.visualstudio.com/>`__ is the
+The Smarter extension for `Visual Studio Code <https://code.visualstudio.com/>`__ puts
+:doc:`App Builder <smarter-app-builder>` in the sidebar, where you design an AI app in a conversation, and is the
 editor for :doc:`Smarter manifests <smarter-manifests>`. It checks a manifest as you type, completes
 and explains its keys, fixes common mistakes, and validates, applies and deploys it on your Smarter
 platform, without leaving the editor. It does for Smarter's YAML what the Kubernetes and Red Hat YAML
@@ -11,7 +12,7 @@ extensions do for Kubernetes manifests, and it adds the :doc:`Smarter CLI <smart
 
    code --install-extension Querium.smarter-manifest
 
-Or search the Extensions view for **Smarter Manifest**. The extension is on the
+Or search the Extensions view for **Smarter**, by Querium. It needs VS Code 1.106 or later. The extension is on the
 `Visual Studio Marketplace <https://marketplace.visualstudio.com/items?itemName=Querium.smarter-manifest>`__,
 and its source is `github.com/smarter-sh/smarter-vscode-yaml <https://github.com/smarter-sh/smarter-vscode-yaml>`__.
 
@@ -56,6 +57,24 @@ no other setup.
 
 What It Does
 ------------
+
+App Builder in the sidebar
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Run **Smarter: Open App Builder**, and describe the app that you want. :doc:`App Builder <smarter-app-builder>` designs it
+with you and writes its manifests, in the right sidebar, beside your files. Your apps are the same ones as in the web
+console, so a conversation that you start in one goes on in the other.
+
+- **Connect a folder** to have the app's files on your computer. The extension runs the :doc:`Smarter CLI <smarter-cli>`,
+  which must be installed, in place of the terminal that you would otherwise keep open. App Builder runs a command there
+  only if a rule in the folder's ``.claude/settings.local.json`` allows it, or you do in the conversation.
+- The sidebar shows the plan of App Builder's team and its progress, the app's design document, and each manifest's state on
+  your platform. **Apply** creates or updates the app's resources, after you confirm.
+- You enter a Secret that the app needs in an input box of VS Code's. It is saved encrypted on your platform, and App
+  Builder never sees it.
+
+In a workspace that you don't trust, in VS Code's Restricted Mode, you can talk with App Builder, but it connects no folder.
+The app's architecture, and deleting an app, are in the web console: **Open App Builder in Web Console** takes you there.
 
 Validation as you type
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -252,6 +271,9 @@ Settings
    * - ``smarterYaml.codeLens``
      - ``true``
      - Show the Validate, Apply, Compare and documentation links above each manifest.
+   * - ``smarterYaml.cliPath``
+     - ``smarter``
+     - The path of the Smarter CLI, with which App Builder connects a folder. A workspace can't change it.
    * - ``smarterYaml.requestTimeout``
      - ``10000``
      - How long to wait for the platform, in milliseconds.
@@ -277,6 +299,8 @@ Troubleshooting
   Schemas**.
 - **"Authentication failed"**: the API key isn't valid for this platform. Run **Smarter: Set API
   Key...**, and check the platform in the status bar.
+- **App Builder isn't offered**: your platform needs a version of Smarter that has it, and its administrator can turn it off.
+- **"The smarter cli isn't installed"**: install it, or set ``smarterYaml.cliPath`` to its path.
 - **No errors are shown** in a YAML file: check that its first lines are ``apiVersion: smarter.sh/v1``
   and a ``kind``.
 
