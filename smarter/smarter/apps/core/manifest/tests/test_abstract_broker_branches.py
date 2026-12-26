@@ -54,7 +54,14 @@ def lookups(*outcomes):
 
 
 class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
-    """Test AbstractBroker's error and fallback branches."""
+    """
+    Test how AbstractBroker handles failed lookups, invalid values and dependencies that can't be described.
+
+    A failed lookup yields no instance, a missing name or resource isn't logged as a warning, and an error in one
+    dependency doesn't prevent ``describe()``. The hooks that a subclass must implement raise. :meth:`fresh_broker`
+    returns a SAMGuardrailBroker without a cached ORM instance, and the failures are produced by patching its properties
+    or ``Guardrail.get_cached_object``.
+    """
 
     def setUp(self):
         super().setUp()

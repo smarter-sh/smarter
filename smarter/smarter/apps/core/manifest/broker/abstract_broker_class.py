@@ -1,5 +1,49 @@
 # pylint: disable=C0302
-"""Smarter API Manifest Abstract Broker class."""
+"""
+The abstract broker: how one kind of Smarter resource responds to the commands of the Smarter CLI.
+
+Smarter has many kinds of resource, and one set of commands for all of them: ``smarter apply``, ``describe``, ``get``,
+``delete``, ``deploy``, ``undeploy`` and ``logs``. The view that receives a command knows nothing about the resource.
+It finds the broker of the resource's kind, and calls the method that is named after the command. The broker converts
+between the three representations of the resource: the manifest that the client sent, the Pydantic model that validates
+the manifest, and the Django ORM row that stores the resource. See ADR-024.
+
+**What it provides**
+
+- **The base class**: :class:`AbstractBroker`, which each kind's broker inherits. It resolves the request's user, loads
+  and validates the manifest, finds the resource in the database, and builds the responses.
+- **Dependencies**: :meth:`AbstractBroker.dependents` states which resources use a resource. Smarter refuses to delete
+  a resource while there are any. :data:`SAMDependency` and :data:`SAMDependents` are the types involved, and
+  :func:`memoized_dependencies`, :func:`dependents_exist`, :func:`rows_with_pk` and :func:`rows_that_find` help to
+  implement the method.
+- **A placeholder**: :class:`BrokerNotImplemented`, for a kind that has no broker.
+
+**How it works**
+
+For example, a user runs ``smarter apply -f guardrail.yaml``, and the CLI sends the manifest to ``/api/v1/cli/apply/``:
+
+1. The view reads the manifest's ``kind``, and :func:`smarter.apps.core.platform.sam.registry.get_broker` returns the
+   class ``SAMGuardrailBroker``.
+2. The view creates the broker with the request, the user and the parsed manifest.
+   :meth:`AbstractBroker.manifest_data_setter` rejects a manifest that has unknown keys, such as a misspelled one, and
+   the broker's :attr:`~AbstractBroker.manifest` validates the rest with the Pydantic model.
+3. The view calls the broker's ``apply()``. :meth:`AbstractBroker.manifest_to_django_orm` converts the manifest to the
+   fields of the ``Guardrail`` model, and :meth:`AbstractBroker.assign_changed_fields` sets those that differ. The
+   broker saves the row only if something changed.
+4. :meth:`AbstractBroker.json_response_ok` returns the response, which is also recorded in the Smarter Journal with the
+   resource's record locator.
+
+Later, the user runs ``smarter delete guardrail redact_card_numbers``. The broker calls
+:meth:`AbstractBroker.verify_no_dependencies` first. If an LLMClient still uses the Guardrail, the method raises
+:class:`~smarter.lib.manifest.broker.error_classes.SAMBrokerDependenciesError`, which names the LLMClient, and nothing
+is deleted.
+
+**Errors**
+
+A broker raises a subclass of :class:`~smarter.lib.manifest.broker.error_classes.SAMBrokerError`, and the CLI's views
+convert it to a response with the matching HTTP status. A command that a kind does not support raises
+:class:`~smarter.lib.manifest.broker.error_classes.SAMBrokerNotImplementedError`.
+"""
 
 import contextlib
 import traceback
@@ -116,10 +160,10 @@ An enum's members are fixed, so the set is built once.
 # pylint: disable=W0613
 def should_log(level: int) -> bool:
     """
-    Return True if the ``MANIFEST_LOGGING`` waffle switch is on, for the module's waffle-switched logger.
+    Return whether this module logs, which it does while the ``MANIFEST_LOGGING`` waffle switch is on.
 
-    :param level: The log level. Not used: the switch turns every level on or off.
-    :returns: Whether the switch is on.
+    :param level: The log level, which is ignored, because the switch applies to every level.
+    :returns: True if the switch is on.
     """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.MANIFEST_LOGGING)
 
@@ -128,24 +172,23 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 def memoized_dependencies(func: Callable[..., List["SAMDependency"]]) -> Callable[..., List["SAMDependency"]]:
-    """Memoize a broker's :meth:`AbstractBroker.dependencies` for the life of the broker instance.
+    """
+    Memoize a broker's :meth:`AbstractBroker.dependencies` for the lifetime of the broker.
 
-    The dependencies are queried, and their brokers built, once per broker instance.
-    :meth:`AbstractBroker.verify_no_dependencies` clears the memo before it checks, so that
-    a delete always sees the current dependencies.
-
-    Example:
+    Finding the dependencies takes queries, and building a broker for each takes more, so the decorated method runs at
+    most once per broker. :meth:`AbstractBroker.dependency_references`, which the check before a deletion uses, bypasses
+    the memoized value and always reads the current dependencies.
 
     .. code-block:: python
 
-        class SAMGuardrailBroker(AbstractBroker):
+        class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
 
             @memoized_dependencies
-            def dependencies(self) -> List[AbstractBroker]:
-                ...
+            def dependencies(self) -> List[SAMDependency]:
+                return self.dependency_brokers_for(self.guardrail)
 
     :param func: The broker's ``dependencies()`` method.
-    :return: The memoized method.
+    :returns: The memoized method.
     """
 
     # pylint: disable=W0212
@@ -159,15 +202,18 @@ def memoized_dependencies(func: Callable[..., List["SAMDependency"]]) -> Callabl
 
 
 class SAMDependencyReference:
-    """The kind, name and owner of a dependent resource whose broker could not be initialized.
+    """
+    A resource that depends on another, identified by its kind, name and owner, without a broker.
 
-    :meth:`AbstractBroker.dependency_broker` returns one when a dependent resource's broker
-    raises during initialization, for example a plugin whose stored model was later removed
-    from the list of valid models. It keeps the dependency visible, so that
-    :meth:`AbstractBroker.verify_no_dependencies` still refuses to delete the resource it
-    depends on, and ``describe`` still lists it in ``status.dependencies``.
+    It takes the place of a broker in a list of dependencies in two cases:
 
-    Example:
+    - :meth:`AbstractBroker.dependency_references` returns one for each dependent resource, because its callers need
+      only the kind, name and owner, and building a broker is much slower.
+    - :meth:`AbstractBroker.dependency_broker` returns one when the dependent resource's broker cannot be created, for
+      example for a plugin whose stored model has since been removed from the list of valid models.
+
+    In the second case the reference keeps the dependency visible. Smarter still refuses to delete the resource that is
+    in use, and ``describe`` still lists the dependent resource in ``status.dependencies``.
 
     .. code-block:: python
 
@@ -186,7 +232,7 @@ class SAMDependencyReference:
 
     @property
     def account(self) -> Optional[Account]:
-        """The account of the resource's owner, if it has one."""
+        """The account of the resource's owner, or None if the resource has no owner."""
         return self.user_profile.account if self.user_profile else None
 
     def __repr__(self) -> str:
@@ -207,13 +253,14 @@ plugin's PluginMeta does. See :meth:`AbstractBroker.dependents`.
 
 
 def dependents_exist(rows: Iterable[models.Model]) -> bool:
-    """Return True if there is at least one row, reading no more of them than that.
+    """
+    Return whether there is at least one row, reading as few rows as possible.
 
-    A QuerySet is asked with one ``EXISTS`` query, and any other iterable is read up to its
-    first item, so a generator that filters rows in Python stops at the first match.
+    A QuerySet is checked with one ``EXISTS`` query. Any other iterable is read up to its first item, so a generator
+    that filters rows in Python stops at the first match.
 
     :param rows: The rows of one kind, from :meth:`AbstractBroker.dependents`.
-    :return: Whether there is at least one row.
+    :returns: True if there is a row.
     """
     if isinstance(rows, models.QuerySet):
         return rows.exists()
@@ -225,15 +272,15 @@ RowT = TypeVar("RowT", bound=models.Model)
 
 
 def rows_with_pk(manager: "models.Manager[RowT]", pk: Optional[int]) -> "models.QuerySet[RowT]":
-    """Return the row with a primary key, as a QuerySet, or an empty QuerySet if the key is None.
+    """
+    Return the row that has a primary key, as a QuerySet.
 
-    A broker's :meth:`AbstractBroker.references` uses it for a nullable foreign key, e.g.
-    ``rows_with_pk(Secret.objects, llmhost.api_key_secret_id)``. Unlike a filter on the reverse
-    relation, it also works for an unsaved instance.
+    A broker's :meth:`AbstractBroker.references` uses it for a nullable foreign key, e.g. ``rows_with_pk(Secret.objects,
+    llmhost.api_key_secret_id)``. Unlike a filter on the reverse relation, it also works for an unsaved instance.
 
     :param manager: The model's manager, e.g. ``Secret.objects``.
     :param pk: The primary key, e.g. a foreign key's id, or None.
-    :return: A QuerySet of the row, or an empty QuerySet.
+    :returns: A QuerySet with the row, or an empty QuerySet if the key is None or there is no such row.
     """
     if pk is None:
         return manager.none()
@@ -244,17 +291,18 @@ def rows_with_pk(manager: "models.Manager[RowT]", pk: Optional[int]) -> "models.
 def rows_that_find(
     rows: Iterable[RowT], instance: models.Model, find: Callable[[RowT], Optional[models.Model]]
 ) -> Iterator[RowT]:
-    """Yield the rows whose reference by name finds a resource.
+    """
+    Yield the rows whose reference by name resolves to a particular resource.
 
-    A manifest names some resources without a foreign key, e.g. a Catalog names the plugin that it is loaded from.
-    Several accounts may have a resource of that name, so a row that holds the name only depends on the one that
-    is found for the row's owner. A broker's :meth:`AbstractBroker.dependents` uses it for such references, with the
-    same lookup that Smarter uses when it reads the resource.
+    Some manifests refer to a resource by name, without a foreign key. For example, a Catalog names the plugin that it
+    is loaded from. Several accounts may have a resource of that name, so a row depends on this one only if the name
+    resolves to it for the row's own owner. A broker's :meth:`AbstractBroker.dependents` uses this function for such
+    references, with the same lookup that Smarter uses when it reads the resource.
 
-    :param rows: The rows that hold the resource's name.
+    :param rows: The rows that contain the resource's name.
     :param instance: The resource, e.g. a Secret.
-    :param find: Returns the resource that a row finds by that name, or None.
-    :return: The rows that find ``instance``.
+    :param find: A function that returns the resource to which a row's reference resolves, or None.
+    :returns: An iterator over the rows that resolve to ``instance``.
     """
     for row in rows:
         found = find(row)
@@ -281,31 +329,42 @@ def first_arg_of_type(args: Iterable[object], types: Union[type, Tuple[type, ...
 
 class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     """
-    Abstract base class for the Smarter Broker Model.
+    The base class of the brokers: the object that carries out the CLI's commands for one resource of one kind.
 
-    This class defines the core broker service pattern for the Smarter API, and is the
-    foundation for all concrete Broker implementations. Brokers are responsible for
-    processing Smarter YAML manifests, initializing Pydantic models, and brokering
-    the correct implementation class for CLI and API operations.
+    A broker is created for each request, by the CLI API's view, for the resource that the command names. Other code
+    creates one directly to work with a resource as the CLI does:
 
-    **Responsibilities:**
+    .. code-block:: python
 
-    - Load, partially validate, and parse a Smarter API YAML manifest, sufficient to
-      initialize a Pydantic model.
-    - Implement the broker service pattern for the underlying object.
-    - Initialize the corresponding Pydantic models.
-    - Instantiate the underlying Python object for the resource.
+        broker = SAMGuardrailBroker(request, name="redact_card_numbers", kind="Guardrail", user_profile=user_profile)
+        response = broker.describe(request)
 
-    The broker pattern provides generic services for manifest operations, including:
-    ``get``, ``post``, ``put``, ``delete``, and ``patch``.
+    It is initialized from the first of these that is available: a manifest, the path of a manifest file, or the
+    resource's name, with which it finds the row in the database.
 
-    Subclasses must implement the abstract methods to provide resource-specific
-    logic for CLI and API commands such as ``apply``, ``describe``, ``delete``,
-    ``deploy``, ``example_manifest``, ``get``, ``logs``, and ``undeploy``.
+    **Writing a broker**
 
-    A broker names its Django ORM models as type arguments, the model of its resource and the
-    model that holds the resource's name and owner, e.g. ``AbstractBroker[Secret, Secret]``, or
-    ``AbstractBroker[PluginDataBase, PluginMeta]`` for a plugin.
+    A subclass states its Django ORM models as type arguments: the model of its resource, and the model that holds the
+    resource's name and owner. For most kinds the two are the same, as in ``AbstractBroker[Secret, Secret]``. A plugin's
+    are different: ``AbstractBroker[PluginDataBase, PluginMeta]``. It then provides:
+
+    - **The models**: :attr:`ORMModelClass`, :attr:`ORMMetaModelClass`, :attr:`SerializerClass` and :attr:`manifest`,
+      which validates :attr:`manifest_sections` with the kind's Pydantic model.
+    - **The commands**: :meth:`apply`, :meth:`describe`, :meth:`get`, :meth:`delete`, :meth:`deploy`, :meth:`undeploy`,
+      :meth:`logs`, :meth:`prompt` and :meth:`example_manifest`. One that the kind does not support raises
+      :class:`~smarter.lib.manifest.broker.error_classes.SAMBrokerNotImplementedError`. A kind that can be deployed also
+      sets :attr:`deployable`.
+    - **The relations to other resources**: :meth:`dependents`, :meth:`references` and :meth:`dependencies`.
+
+    **What a subclass can use**
+
+    - **To convert**: :meth:`manifest_to_django_orm`, :meth:`assign_changed_fields` and :meth:`tags_changed`.
+    - **To authorize**: :meth:`verify_ownership`, :meth:`constrain_to_superuser` and :meth:`verify_no_dependencies`.
+    - **To find resources**: :attr:`orm_instance`, :meth:`readable_by_name` and :meth:`filter_by_annotation_selector`.
+    - **To respond**: :meth:`json_response_ok` and the ``json_response_err_*`` methods, which journal the response.
+
+    A broker is true (``bool(broker)``) if it is :attr:`ready`, that is, if it has something to work with. Two brokers
+    are equal if they have the same account, kind and name.
     """
 
     _api_version: str = SmarterApiVersions.V1
@@ -540,29 +599,27 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     # a property, not SmarterHelperMixin's classproperty, so that the name has the instance's id.
     @property
     def formatted_class_name(self) -> str:  # type: ignore[override]  # pylint: disable=arguments-renamed
-        """Return the AbstractBroker's formatted class name, with the instance's id.
-
-        :return: The formatted class name of the AbstractBroker.
-        """
+        """The name ``AbstractBroker`` with the instance's id, formatted for log messages."""
         return self.formatted_text(f"{__name__}.{AbstractBroker.__name__}[{id(self)}]")
 
     @property
     def is_ready_abstract_broker(self) -> bool:
-        """Return True if the AbstractBroker is ready for operations.
+        """
+        Whether the broker has something to work with.
 
-        An AbstractBroker is considered ready, and stays ready, if any of these is true:
+        The broker is ready, and stays ready, once any of these is true:
 
         - The request is for an example manifest.
         - The request is for a JSON schema.
         - A manifest is loaded.
-        - The client's manifest data has an apiVersion, kind, metadata and spec.
-        - An ORM meta instance was found.
+        - The client's manifest data has an ``apiVersion``, ``kind``, ``metadata`` and ``spec``.
+        - The ORM meta instance was found.
 
-        Every reason why a broker is not ready is logged at DEBUG. A broker that is not ready is
-        normal for a command that needs no single resource, e.g. ``get`` (a list). A command that
-        does need one fails with :class:`SAMBrokerNotReadyError`, which the cli view logs.
+        Every reason that a broker is not ready is logged at DEBUG. It is normal for a command that concerns no single
+        resource, such as ``get``, which returns a list. A command that does need a resource fails with
+        :class:`~smarter.lib.manifest.broker.error_classes.SAMBrokerNotReadyError`, which the CLI's view logs.
 
-        :return: True if the AbstractBroker is ready for operations.
+        :returns: True if the broker is ready.
         """
         if self._is_ready_abstract_broker:
             return self._is_ready_abstract_broker
@@ -633,21 +690,21 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @property
     def abstract_broker_ready_state(self) -> str:
-        """Return a string representation of the AbstractBroker's ready state.
-
-        :return: "READY" if the AbstractBroker is ready, otherwise "NOT_READY".
-        """
+        """The state of :attr:`is_ready_abstract_broker`, formatted for log messages."""
         if self.is_ready_abstract_broker:
             return self.formatted_state_ready
         return self.formatted_state_not_ready
 
     @property
     def ready(self) -> bool:
-        """Return True if the broker is ready for operations.
+        """
+        Whether the broker can process commands.
 
-        A broker is considered ready if it has a valid manifest loaded.
+        Both the request, as :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin` resolves it, and
+        :attr:`is_ready_abstract_broker` must be ready. Once true, the value is kept. Subclasses extend it with their
+        own conditions.
 
-        :return: True if the broker is ready for operations.
+        :returns: True if the broker is ready.
         """
         if self._ready:
             return self._ready
@@ -663,34 +720,26 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @property
     def ready_state(self) -> str:
-        """Return a string representation of the broker's ready state.
-
-        :return: "READY" if the broker is ready, otherwise "NOT_READY".
-        """
+        """The state of :attr:`ready`, formatted for log messages."""
         if self.ready:
             return self.formatted_state_ready
         return self.formatted_state_not_ready
 
     @property
     def request(self) -> Optional[HttpRequest]:
-        """Return the request object.
-
-        :return: The request object.
-        """
+        """The request that the broker processes, or None if it was created without one."""
         return self.smarter_request
 
     # a property, not SmarterRequestMixin's cached_property, because it also reads a PreparedRequest.
     @property
     def params(self) -> Optional[QueryDict]:  # type: ignore[override]
         """
-        Return the query parameters from the url of the request.
+        The query parameters of the request's URL.
 
-        There are two scenarios to consider:
+        The request is normally a Django ``HttpRequest``. The parameters of a :class:`requests.PreparedRequest` are
+        parsed from its URL, and only the first value of a repeated parameter is kept.
 
-        1. the request is a Django HttpRequest object (the expected case)
-        2. the request is a Python PreparedRequest object (the edge case)
-
-        :return: The query parameters from the url of the request.
+        :returns: The query parameters, which are empty if there is no request.
         """
         if isinstance(self.request, PreparedRequest):
             query = urlparse(self.request.url).query
@@ -711,10 +760,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @property
     def uri(self) -> Optional[str]:
-        """Return the full uri of the request.
-
-        :return: The full uri of the request.
-        """
+        """The full URL of the request, including its query string, or None if there is no request."""
         if not self.request:
             return None
 
@@ -731,27 +777,31 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @property
     def created(self) -> bool:
-        """Return True if the broker was created successfully.
+        """
+        Whether a manifest was set on the broker with :meth:`manifest_setter`.
 
-        :return: True if the broker was created successfully.
+        It says nothing about whether the resource exists in the database.
+
+        :returns: True if the broker has a manifest that was set.
         """
         return self._created
 
     @property
     def is_valid(self) -> bool:
         """
-        True if the broker has a manifest, complete manifest data, or an ORM instance.
+        Whether the broker was initialized from something: a manifest, complete manifest data, or an ORM instance.
 
-        :returns: Whether the broker was initialized from any of them.
+        :returns: True if it has any of them.
         """
         return self._validated
 
     @property
     def thing(self) -> SmarterJournalThings:
         """
-        The Smarter Journal Thing for this broker.
+        The broker's kind, as the Smarter Journal names it in ``SAMJournal.thing``.
 
-        :return: The Smarter Journal Thing for this broker.
+        :returns: The journal's member for :attr:`kind`.
+        :raises ValueError: If the broker has no kind.
         """
         if not self._thing:
             self._thing = SmarterJournalThings(self.kind)
@@ -759,22 +809,15 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @property
     def kind(self) -> Optional[str]:
-        """
-        The kind of manifest.
-
-        :return: The kind of manifest.
-        """
+        """The SAM kind of the broker's resource, e.g. ``Guardrail``, or None if it is not set."""
         return self._kind
 
     def kind_setter(self, value: Optional[str]) -> None:
         """
-        Set the kind of manifest.
+        Set the SAM kind of the broker's resource.
 
-        Validates that the kind is a valid SmarterJournalThings value. None is ignored, with a
-        warning, because a kind cannot be unset.
-
-        :param value: The kind of manifest to set.
-        :raises SmarterValueError: If the kind is not valid.
+        :param value: The kind, e.g. ``Guardrail``. None is ignored, with a warning, because a kind cannot be unset.
+        :raises SmarterValueError: If the value is not a string, or is not one of the kinds in ``SmarterJournalThings``.
         """
         if value is None:
             logger.warning(
@@ -793,21 +836,20 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @property
     def name(self) -> Optional[str]:
         """
-        The name of the resource that this broker manages, its manifest's ``metadata.name``.
+        The name of the broker's resource, which is the ``metadata.name`` of its manifest.
 
-        The name is looked up once, and kept: from the manifest, if it is a Pydantic model, else
-        from the manifest data's metadata, else from the request's ``name`` query parameter. A
-        name that cannot be found is logged at debug level, since some commands, e.g.
-        ``json-schema``, need no name, and those that do fail with their own error.
+        Together with the user profile, the name identifies the resource in the database. It is looked up once, and then
+        kept, from the first of these sources that has it:
 
-        The name is essential for database queries and model lookups, together with the user profile.
+        1. the name that the broker was created with, or that was set since;
+        2. the manifest, if it is a Pydantic model;
+        3. the metadata of the client's manifest data;
+        4. the request's ``name`` query parameter.
 
-        :returns: The name of the resource, or ``None`` if the name is not set or cannot be determined.
+        A missing name is logged at DEBUG only. Some commands, such as ``json-schema``, need no name, and those that do
+        fail with an error of their own.
 
-        .. note::
-
-            The name property is a critical identifier used throughout the broker to ensure correct
-            mapping between manifest data and persistent application state.
+        :returns: The name, or None if there is none.
         """
         if self._name:
             return self._name
@@ -835,10 +877,11 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         """
         Return the ``sharing`` field to save for the manifest's ``spec.sharing``.
 
-        A manifest that leaves it out means the default, which is private, whatever the resource's sharing was:
-        see :meth:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel.default_sharing`.
+        A manifest that omits it means the default, regardless of the resource's current sharing. The default is
+        private, except for the Smarter account's own resources. See
+        :meth:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel.default_sharing`.
 
-        :returns: ``{"sharing": <value>}``, or an empty dict for a kind that can't be shared, e.g. an Account.
+        :returns: ``{"sharing": <value>}``, or an empty dict for a kind that cannot be shared, e.g. an Account.
         """
         if not isinstance(self.manifest, AbstractSAMBase) or self.user_profile is None:
             return {}
@@ -851,22 +894,16 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the Smarter API manifest metadata into a dictionary for creating or updating the resource's Django ORM model.
+        Convert the manifest's metadata to the fields of the resource's Django ORM model.
 
-        This method extracts all relevant metadata from the loaded manifest
-        and transforms it into a dictionary format compatible with Django ORM operations. The manifest's configuration
-        is first dumped and converted from camelCase to snake_case to match Django's field naming conventions.
+        The keys are converted from camelCase to snake_case. The keys of the annotations are the user's own data, so
+        they are kept as they are. A subclass calls this method first, and then adds the fields of its ``spec``. The
+        result is suitable for creating the row, or for :meth:`assign_changed_fields` to update it.
 
-        The resulting dictionary includes the account, name, description, and version fields from the manifest metadata.
-        This dictionary is intended to be used to supplement the model spec when instantiating or updating the ORM model instance in the database.
-
-        If the manifest is not loaded or is invalid, an exception is raised to indicate that the broker is not ready
-        to perform the transformation.
-
-        :returns: A dictionary containing the user profile and all metadata fields, to create or update the Django ORM model.
-
+        :returns: The metadata's fields, the ``user_profile`` that owns the resource, and ``sharing`` if the kind has
+            it.
         :raises SAMBrokerNotReadyError: If the manifest is not loaded, or the broker has no user profile.
-        :raises SAMBrokerError: If the manifest metadata cannot be converted to a dictionary.
+        :raises SAMBrokerError: If the metadata cannot be converted to a dict.
         """
         if not isinstance(self.manifest, AbstractSAMBase):
             raise SAMBrokerNotReadyError(f"{self.kind} {self.name} not found", thing=self.kind)
@@ -919,19 +956,16 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @property
     def api_version(self) -> str:
-        """
-        The API version of the manifest.
-
-        :return: The API version of the manifest.
-        """
+        """The version of the manifest's format, e.g. ``smarter.sh/v1``."""
         return self._api_version
 
     @api_version.setter
     def api_version(self, value: str) -> None:
         """
-        Set the API version of the manifest.
+        Set the version of the manifest's format.
 
-        :param value: The API version to set.
+        :param value: The version, e.g. ``smarter.sh/v1``.
+        :raises SmarterValueError: If the value is not a string.
         """
         if not isinstance(value, str):
             raise SmarterValueError("api_version must be a string")
@@ -1073,11 +1107,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @property
     @abstractmethod
     def SerializerClass(self) -> Type[ModelSerializer]:
-        """
-        Return the serializer class for the broker.
-
-        :return: The serializer class definition for the broker.
-        """
+        """The Django REST Framework serializer of the resource, with which ``get`` lists the resources."""
         raise SAMBrokerNotImplementedError(message="", thing=self.thing, command=None)
 
     ORMMetaModelClass: ClassVar[Type[models.Model]]
@@ -1092,11 +1122,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @property
     @abstractmethod
     def ORMModelClass(self) -> Type[ModelT]:
-        """
-        Return the Django ORM model class for the broker.
-
-        :return: The Django ORM model class definition for the broker.
-        """
+        """The Django ORM model of the broker's resource, e.g. ``Guardrail``."""
         raise SAMBrokerNotImplementedError(
             message="Subclasses must implement the ModelClass", thing=self.thing, command=None
         )
@@ -1104,29 +1130,25 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @property
     def orm_meta_instance(self) -> Optional[MetaModelT]:
         """
-        Return the Django ORM meta model instance for the broker.
+        The Django ORM row that holds the resource's name and owner, or None if it was not found.
 
-        It is the instance that :meth:`orm_meta_instance_setter` found, by the broker's name and
-        user profile, or None. For simple relational models, the ORM meta class is the same
-        as the ORM class, and the meta instance is the same as the ORM instance.
-
-        This property is used for resolving more complex ORM relationships where
-        the name and user_profile fields are stored in a parent Django model.
+        :meth:`orm_meta_instance_setter` finds it, by the broker's name and user profile. For most kinds it is the same
+        row as :attr:`orm_instance`. The two differ for a kind that keeps its name and owner in a parent model, such as
+        a plugin, whose meta instance is its ``PluginMeta``.
         """
         return self._orm_meta_instance
 
     def orm_meta_instance_setter(self) -> None:
         """
-        Initialize the ORM metadata for the broker instance.
+        Find the row that holds the resource's name and owner, and keep it for :attr:`orm_meta_instance`.
 
-        This method attempts to initialize the ORM metadata by querying the
-        ORMMetaModelClass using the broker's name and user_profile, then the account admin's
-        user profile, then the Smarter admin's. If the ORM metadata is successfully retrieved,
-        it is stored in the ``_orm_meta_instance`` attribute. If none is found, or an error occurs,
-        ``_orm_meta_instance`` stays None. Multiple matches and unexpected errors are logged.
+        The row is looked up in :attr:`ORMMetaModelClass` by name, for each owner in the order of
+        :meth:`owner_user_profiles`. If that model is also :attr:`ORMModelClass` and the ORM instance is already known,
+        the instance is used without a query. If the broker has no name or user profile, the method does nothing.
+        Without a match, :attr:`orm_meta_instance` is None.
 
-        Nothing is done without a name and a user profile. If the meta model class is the ORM
-        model class, and the ORM instance is already known, it is used instead of a query.
+        :raises SAMBrokerNotImplementedError: If the model does not inherit from ``MetaDataModel``, in which case the
+            subclass must override this method.
         """
         if not self._name or not self._user_profile:
             return
@@ -1151,12 +1173,12 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def owner_user_profiles(self) -> Iterator[Optional[UserProfile]]:
         """
-        Yield the user profiles that may own the broker's resource, in the order they are tried.
+        Yield the user profiles that may own the broker's resource, in the order in which to try them.
 
-        They are the broker's user profile, the account admin's, and the Smarter admin's. Each one is
-        looked up only when the one before it didn't own the resource.
+        They are the broker's user profile, that of the account's administrator, and that of the Smarter administrator.
+        Each is looked up only if the resource does not belong to the one before it.
 
-        :returns: An iterator of the user profiles.
+        :returns: An iterator over the user profiles.
         """
         yield self.user_profile
         account_admin_user = get_cached_admin_user_for_account(account=self.account)  # type: ignore
@@ -1166,15 +1188,15 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def get_owned_object(self, model_class: Type[OwnedModelT], caller: str) -> Optional[OwnedModelT]:
         """
-        Return the row of ``model_class`` that has the broker's name, owned by the first owner that has one.
+        Return the row that has the broker's name, from the first owner that has one.
 
-        The owners are tried in the order of :meth:`owner_user_profiles`. A row that isn't found is
-        expected, e.g. for a manifest applied for the first time. Another owner's private row counts
-        as not found. Several rows for one owner, or an unexpected error, are logged, and end the search.
+        The owners are tried in the order of :meth:`owner_user_profiles`. A row of another owner that the user may not
+        see, such as a private one, is skipped. Finding no row is expected, for example when a manifest is applied for
+        the first time. Several rows for one owner, or an unexpected error, are logged as errors, and end the search.
 
-        :param model_class: The model to look the row up in.
+        :param model_class: The model in which to look up the row.
         :param caller: The calling method's name, for log messages.
-        :returns: The row, or None.
+        :returns: The row, or None if there is none or the search failed.
         """
         for user_profile in self.owner_user_profiles():
             try:
@@ -1214,19 +1236,16 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @property
     def orm_instance(self) -> Optional[ModelT]:
         """
-        Return the Django ORM model instance for the broker.
+        The Django ORM row of the broker's resource, or None if the resource does not exist.
 
-        There are
-        multiple strategies to retrieve the ORM instance:
+        The row is looked up once, and then kept. If :attr:`orm_meta_instance` is a row of the same model, it is used.
+        Otherwise the row is looked up by the broker's name, for each owner in the order of :meth:`owner_user_profiles`:
+        the user, the account's administrator, and the Smarter administrator. A broker without a name or a user profile
+        has no row.
 
-        1. If the instance is already cached in self._orm_instance, return it.
-        2. If the broker is not ready or the name is not set, log a warning and return None.
-        3. Attempt to retrieve the ORM instance using the user_profile and name.
-           If not found, attempt to retrieve using the admin user_profile for the account.
-           If still not found, attempt to retrieve using the Smarter platform admin user_profile.
-        4. Cache the retrieved instance for future access.
-
-        :return: The Django ORM model instance for the broker.
+        :returns: The row, or None.
+        :raises SAMBrokerNotImplementedError: If the model does not inherit from ``MetaDataModel``, in which case the
+            subclass must override this property.
         """
         if self._orm_instance:
             return self._orm_instance
@@ -1266,31 +1285,35 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @property
     def SAMModelClass(self) -> Type[AbstractSAMBase]:
-        """
-        Return the SAM (Smarter Api Manifest) model class for the broker.
-
-        :return: The Pydantic model class definition for the broker.
-        """
+        """The Pydantic model that validates the kind's manifests."""
         return self._pydantic_model
 
     @property
     @abstractmethod
     def manifest(self) -> Optional[Union[AbstractSAMBase, SmarterDictType]]:
         """
-        The Pydantic model representing the manifest.
+        The resource's manifest, as the kind's Pydantic model.
 
-        If the manifest has not been initialized yet, this property builds it from
-        :attr:`manifest_sections`, the client's manifest data, or else from the ORM.
+        A subclass builds it on first access, from :attr:`manifest_sections` if the client sent a manifest, or else from
+        the ORM row.
 
-        :return: The Pydantic model representing the manifest.
+        :returns: The manifest, or None if there is neither.
         """
         raise SAMBrokerNotImplementedError("Subclasses must implement the manifest property.")
 
     def manifest_setter(self, value: Optional[Union[AbstractSAMBase, SmarterDictType]]) -> None:
         """
-        Set the manifest for the broker and override all AbstractBroker model properties based on the manifest data.
+        Set the broker's manifest.
 
-        :param value: The manifest to set, either as a Pydantic model or a dictionary.
+        A Pydantic model also sets the broker's API version, name and kind. A dict becomes the client's manifest data,
+        and is validated with the Pydantic model immediately, so that an invalid manifest fails here, as the client's
+        error.
+
+        :param value: The manifest, as a Pydantic model or a dict, or None to unset it.
+        :raises SmarterValueError: If a dict lacks a section, or has another ``apiVersion`` than the broker.
+        :raises SAMBrokerError: If the manifest's kind is not the broker's kind.
+        :raises SAMValidationError: If the manifest is invalid, or has unknown keys. Pydantic may raise its own
+            ``ValidationError`` instead.
         """
         if value is None:
             self._manifest = None
@@ -1330,10 +1353,10 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @property
     def known_name(self) -> Optional[str]:
         """
-        The broker's name, as far as it is known without building its manifest.
+        The broker's name, as far as it is known without building the manifest.
 
-        Readiness messages are logged while a broker initializes, after it has the manifest data's
-        name but before :attr:`name` is set. This keeps them from reporting no name.
+        Log messages use it while the broker initializes, when the manifest data already contains the name but
+        :attr:`name` is not set yet.
 
         :returns: The name, from the broker, its manifest or its manifest data, or None.
         """
@@ -1348,14 +1371,12 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def send_broker_ready(self, signal: Signal) -> None:
         """
-        Send a ``broker_ready`` signal, once per broker.
+        Send a ``broker_ready`` signal, at most once per broker.
 
-        Brokers send it from their ``ready`` property, which is read many times while a manifest
-        is applied. Each send was logged, so one apply logged that its broker was ready four to six
-        times.
+        Brokers call it from their ``ready`` property, which is read many times while a manifest is applied. The limit
+        prevents the receivers from logging the same event each time.
 
         :param signal: The app's ``broker_ready`` signal.
-        :returns: None
         """
         if self._broker_ready_sent:
             return
@@ -1379,7 +1400,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @staticmethod
     def tags_changed(instance: models.Model, tags: list[str]) -> bool:
         """
-        Whether the tags of an ORM instance differ from the manifest's.
+        Return whether the tags of an ORM instance differ from the manifest's.
 
         See :func:`smarter.lib.django.models.utils.tags_changed`.
 
@@ -1393,7 +1414,13 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     # Abstract Methods
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Handle broker specific cache invalidation logic."""
+        """
+        Invalidate every cached value that a change to the resource makes stale.
+
+        This implementation sends the ``cache_invalidate`` signal, with the resource's user profile. A subclass
+        overrides the method to invalidate its kind's own caches, and calls this one last, because the receivers of the
+        signal may read those caches.
+        """
 
         # This should be the very last thing that happens. This Django
         # signal will potentially trigger a wide variety of cache invalidations
@@ -1405,28 +1432,17 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @abstractmethod
     def apply(self, request: HttpRequest, *args, **kwargs) -> Optional[SmarterJournaledJsonResponse]:
         """
-        Apply a manifest, which works like an upsert operation.
+        Create the manifest's resource, or update it if it already exists.
 
-        This abstract method should be implemented by subclasses to provide
-        the logic for applying a manifest to create or update a resource.
+        The command follows ``kubectl apply``: applying the same manifest again changes nothing. The resource is
+        identified by the manifest's name and the user, so a manifest with a new name creates another resource.
 
-        Designed
-        around the Kubernetes ``kubectl apply`` command.
-
-        This method processes a Smarter YAML manifest and either creates or updates
-        the corresponding resource, depending on whether it already exists.
-
-        Example manifest metadata::
-
-            metadata:
-                description: new description
-                name: test71d12b8212b628df
-                version: 1.0.0
-
-        :param request: The HTTP request object.
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse if implemented, otherwise None.
+        :returns: The journaled response, whose data is :meth:`command_result`.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMBrokerNotImplementedError: If the kind cannot be applied.
         """
         raise SAMBrokerNotImplementedError(
             message="apply() not implemented", thing=self.thing, command=SmarterJournalCliCommands.APPLY
@@ -1435,15 +1451,13 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     @abstractmethod
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Invoke a prompt operation.
+        Send a prompt to the resource.
 
-        This abstract method should be implemented by subclasses to provide
-        prompt-based interactions with the broker resource.
-
-        :param request: The HTTP request object.
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the prompt response.
+        :returns: The journaled response, with the reply.
+        :raises SAMBrokerNotImplementedError: If the kind cannot be prompted.
         """
         raise SAMBrokerNotImplementedError(
             message="prompt() not implemented", thing=self.thing, command=SmarterJournalCliCommands.PROMPT
@@ -1451,12 +1465,15 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @abstractmethod
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Describe a resource.
+        """
+        Return an existing resource as a manifest, including its ``status``.
 
-        :param request: The HTTP request object.
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the description of the resource.
+        :returns: The journaled response, whose data is the manifest.
+        :raises SAMBrokerNotFoundError: If the user has no such resource, and may read none of that name.
+        :raises SAMBrokerNotImplementedError: If the kind cannot be described.
         """
         raise SAMBrokerNotImplementedError(
             message="describe() not implemented", thing=self.thing, command=SmarterJournalCliCommands.DESCRIBE
@@ -1464,18 +1481,15 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @abstractmethod
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the resources that depend on this resource.
+        """
+        Return a broker for each resource that depends on this resource.
 
-        A resource depends on this resource when it refers to it, so that deleting this resource
-        would break it, or would delete it too. For example, an LLMClient that lists a Guardrail
-        in its ``spec.guardrails`` depends on that Guardrail. The dependents are queried from the
-        Django ORM, and may belong to other users. :meth:`verify_no_dependencies` uses them to
-        refuse to delete a resource that is still in use.
+        A resource depends on this one if it refers to it, so that deleting this resource would break the other, or
+        delete it too. For example, an LLMClient that lists a Guardrail in its ``spec.guardrails`` depends on that
+        Guardrail. The dependent resources may belong to other users.
 
-        A broker usually implements it as ``return self.dependency_brokers_for(<its ORM instance>)``,
-        so that it agrees with :meth:`dependents`, which says which resources those are.
-
-        Example:
+        A subclass usually returns ``self.dependency_brokers_for(<its ORM instance>)``, so that the result agrees with
+        :meth:`dependents`, and decorates the method with :func:`memoized_dependencies`.
 
         .. code-block:: python
 
@@ -1484,25 +1498,22 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
                 print(dependency.kind, dependency.name)
             # LLMClient smarter_example
 
-        :return: A broker for each resource that depends on this resource, or an empty list. See
-            :meth:`dependency_broker` for the :class:`SAMDependencyReference` it returns in place of a
-            broker that fails to initialize.
+        :returns: A broker for each dependent resource, or an empty list. A :class:`SAMDependencyReference` replaces a
+            broker that cannot be created. See :meth:`dependency_broker`.
         """
         raise SAMBrokerNotImplementedError(message="dependencies() not implemented", thing=self.thing)
 
     @classmethod
     def dependents(cls, instance: MetaModelT) -> SAMDependents:
-        """Return the resources that depend on a resource, as Django ORM rows, without building brokers.
+        """
+        Return the rows of the resources that depend on a resource, without building brokers.
 
-        This is the one place where a broker says which resources refer to its kind of resource.
-        :meth:`dependencies` builds a broker for each of these rows, and :meth:`has_dependents`
-        only asks whether there are any, which is much cheaper: a resource list page asks it for
-        every row that it shows, as that row's ``canDelete``.
+        This is the one place where a broker states which resources refer to its kind of resource. :meth:`dependencies`
+        builds a broker for each of these rows. :meth:`has_dependents` only checks whether there are any, which is much
+        faster: the resource lists call it for every row that they show, to decide whether the row can be deleted.
 
-        Return lazy QuerySets where possible, so that :meth:`has_dependents` can ask each with
-        one ``EXISTS`` query. Rows that can only be filtered in Python may be a generator.
-
-        Example:
+        Return lazy QuerySets where possible, so that :meth:`has_dependents` can check each with one ``EXISTS`` query.
+        Rows that can only be filtered in Python may be a generator.
 
         .. code-block:: python
 
@@ -1514,27 +1525,26 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
                 return [(SAMKinds.LLM_CLIENT.value, llmclients)]
 
         :param instance: The resource's Django ORM instance, e.g. a Guardrail.
-        :return: The kinds and rows of the resources that depend on it, or an empty list.
-        :raises SAMBrokerNotImplementedError: If the broker does not implement it.
+        :returns: The kinds and rows of the resources that depend on it, or an empty list.
+        :raises SAMBrokerNotImplementedError: If the broker does not implement the method.
         """
         raise SAMBrokerNotImplementedError(message=f"{cls.__name__}.dependents() not implemented")
 
     @classmethod
     def has_dependents(cls, instance: MetaModelT) -> bool:
-        """Return True if any resource depends on a resource.
+        """
+        Return whether any resource depends on a resource.
 
-        It asks :meth:`dependents` whether there is at least one row, one kind at a time, and
-        stops at the first. It builds no brokers, so it costs a few ``EXISTS`` queries.
-
-        Example:
+        The method checks the kinds of :meth:`dependents` one at a time, and stops at the first that has a row. It
+        builds no brokers, so it costs only a few ``EXISTS`` queries.
 
         .. code-block:: python
 
             if SAMGuardrailBroker.has_dependents(guardrail):
-                print("an LLMClient uses this guardrail")
+                print("an LLMClient or a Proxy uses this guardrail")
 
         :param instance: The resource's Django ORM instance, e.g. a Guardrail.
-        :return: Whether any resource depends on it.
+        :returns: True if any resource depends on it.
         :raises SAMBrokerNotImplementedError: If the broker does not implement :meth:`dependents`.
         """
         for _, rows in cls.dependents(instance):
@@ -1544,16 +1554,13 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @classmethod
     def references(cls, instance: MetaModelT) -> SAMDependents:
-        """Return the resources that a resource uses, as Django ORM rows: the opposite of :meth:`dependents`.
+        """
+        Return the rows of the resources that a resource uses, the opposite of :meth:`dependents`.
 
-        A resource uses another when it refers to it, by name in its manifest or by a foreign key,
-        e.g. an LLMClient uses the Guardrails in its ``spec.guardrails``, and an SqlConnection uses
-        the Secret of its password. Each edge here is the same edge that the other kind's
-        :meth:`dependents` lists, seen from this end. :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree` follows them, recursively.
-
-        A kind of resource that uses no others returns an empty list.
-
-        Example:
+        A resource uses another if it refers to it, by name in its manifest or by a foreign key. For example, an
+        LLMClient uses the Guardrails in its ``spec.guardrails``, and an SqlConnection uses the Secret that holds its
+        password. Each relation that this method returns is also returned by :meth:`dependents` of the other kind.
+        :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree` follows the relations recursively.
 
         .. code-block:: python
 
@@ -1563,31 +1570,31 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
                 return [(SAMKinds.SECRET.value, secrets)]
 
         :param instance: The resource's Django ORM instance, e.g. an LLMClient.
-        :return: The kinds and rows of the resources that it uses, or an empty list. A kind of None
-            means that each row has its own kind, in its ``kind`` field, as a plugin's PluginMeta does.
-        :raises SAMBrokerNotImplementedError: If the broker does not implement it.
+        :returns: The kinds and rows of the resources that it uses, or an empty list. A kind of None means that each row
+            has a kind of its own, in its ``kind`` field, as a plugin's ``PluginMeta`` does.
+        :raises SAMBrokerNotImplementedError: If the broker does not implement the method.
         """
         raise SAMBrokerNotImplementedError(message=f"{cls.__name__}.references() not implemented")
 
     @property
     def dependency_tree_instance(self) -> Optional[models.Model]:
-        """The Django ORM instance that is the root of the resource's dependency tree, and that :meth:`references` takes.
+        """
+        The Django ORM row that is the root of the resource's dependency tree, and that :meth:`references` accepts.
 
-        :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree` builds the tree from it.
+        :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree` builds the tree from it. It is
+        :attr:`orm_instance`, unless the other kinds refer to a different row, as they do to a plugin's ``PluginMeta``.
 
-        It is :attr:`orm_instance`, unless a broker's ORM instance is not the row that the other kinds
-        refer to, e.g. a plugin's, whose rows are referred to by their PluginMeta.
-
-        :return: The instance, or None if the resource does not exist.
+        :returns: The row, or None if the resource does not exist.
         """
         return self.orm_instance
 
     def dependency_brokers_for(self, instance: Optional[MetaModelT]) -> List[SAMDependency]:
-        """Return a broker for each resource that depends on a resource, as :meth:`dependents` lists them.
+        """
+        Return a broker for each resource that depends on a resource, according to :meth:`dependents`.
 
         :param instance: The resource's Django ORM instance, or None if it does not exist.
-        :return: A broker, or a reference, for each resource that depends on it, or an empty list
-            if it does not exist. See :meth:`dependency_brokers`.
+        :returns: A broker, or a reference, for each dependent resource, or an empty list if the resource does not
+            exist. See :meth:`dependency_brokers`.
         """
         if instance is None:
             return []
@@ -1603,19 +1610,19 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         name: Optional[str] = None,
         user_profile: Optional[UserProfile] = None,
     ) -> SAMDependency:
-        """Return a broker for a resource that depends on this resource.
+        """
+        Return a broker for one resource that depends on this resource.
 
-        The broker is initialized from the ORM, for the resource's own owner, which may be
-        another user than this broker's. A broker can fail to initialize when the resource's
-        stored data no longer validates, e.g. a plugin whose model was removed from the list of
-        valid models. One broken dependent must not break the resource it depends on, so this
-        returns a :class:`SAMDependencyReference` with the resource's kind, name and owner instead.
+        The broker is initialized from the ORM for the dependent resource's own owner, who may be another user than this
+        broker's. Creating it fails if the stored data no longer validates, for example for a plugin whose model was
+        removed from the list of valid models. So that one broken resource does not break the resource it depends on,
+        the method then logs a warning, and returns a :class:`SAMDependencyReference` instead.
 
-        :param kind: The SAM kind of the resource, e.g. ``SAMKinds.LLM_CLIENT.value``.
-        :param instance: The resource's Django ORM instance. It has a ``user_profile``.
-        :param name: The resource's manifest name. Defaults to ``instance.name``.
-        :param user_profile: The resource's owner. Defaults to ``instance.user_profile``.
-        :return: A broker for the resource, or a reference to it if its broker fails to initialize.
+        :param kind: The SAM kind of the dependent resource, e.g. ``SAMKinds.LLM_CLIENT.value``.
+        :param instance: The dependent resource's Django ORM instance, which has a ``user_profile``.
+        :param name: The dependent resource's manifest name. Defaults to ``instance.name``.
+        :param user_profile: The dependent resource's owner. Defaults to ``instance.user_profile``.
+        :returns: A broker, or a reference if the broker cannot be created.
         :raises SAMBrokerInternalError: If no broker is registered for ``kind``.
         """
         broker_class = registry.get_broker(kind)
@@ -1638,12 +1645,14 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             return SAMDependencyReference(kind=kind, name=resource_name, user_profile=user_profile)
 
     def dependency_brokers(self, kind: Optional[str], instances: Iterable[models.Model]) -> List[SAMDependency]:
-        """Return a broker for each resource that depends on this resource.
+        """
+        Return a broker for each of several resources that depend on this resource.
 
-        :param kind: The SAM kind of the resources, e.g. ``SAMKinds.LLM_CLIENT.value``, or None if
-            each resource has its own kind in its ``kind`` field, as a plugin's PluginMeta does.
+        :param kind: The SAM kind of the resources, e.g. ``SAMKinds.LLM_CLIENT.value``, or None if each resource has a
+            kind of its own, in its ``kind`` field, as a plugin's ``PluginMeta`` does.
         :param instances: The resources' Django ORM instances.
-        :return: A broker, or a reference, for each resource, without duplicates. See :meth:`dependency_broker`.
+        :returns: A broker for each resource, without duplicates, or a reference if the broker cannot be created, or if
+            :meth:`dependency_references` is the caller. See :meth:`dependency_broker`.
         """
         unique = {instance.pk: instance for instance in instances}
         brokers: List[SAMDependency] = []
@@ -1665,16 +1674,19 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         return brokers
 
     def dependency_references(self) -> List[SAMDependency]:
-        """Return the kind, name and owner of each resource that depends on this resource, without building brokers.
+        """
+        Return the kind, name and owner of each resource that depends on this resource, without building brokers.
 
-        It is :meth:`dependencies`, with a :class:`SAMDependencyReference` in place of each broker, for
-        the callers that need only those, such as ``describe``'s ``status.dependencies`` and the check
-        before a delete. Building a broker per dependent costs its own lookups and logging, and a
-        built-in resource can have many dependents. The dependencies are queried afresh, and the
-        brokers that :meth:`dependencies` memoized, if any, are kept for it.
+        The result has the same resources as :meth:`dependencies`, but a :class:`SAMDependencyReference` in place of
+        each broker. It suits callers that need nothing else, such as the ``status.dependencies`` of ``describe``, and
+        the check before a deletion. A built-in resource can have many dependents, and each broker costs its own queries
+        and log entries.
 
-        :return: A reference for each resource that depends on this resource. A broker that builds
-            its dependencies without :meth:`dependency_brokers` returns brokers here too.
+        The dependencies are always read from the database. Those that :func:`memoized_dependencies` has stored are
+        neither used nor changed.
+
+        :returns: A reference for each dependent resource. A broker that builds its dependencies without
+            :meth:`dependency_brokers` returns brokers here too.
         """
         memoized = self._dependencies
         self._dependencies = None
@@ -1689,14 +1701,15 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     def verify_ownership(
         self, instance: Optional[MetaDataWithOwnershipModel], command: SmarterJournalCliCommands
     ) -> None:
-        """Raise unless the user may change a resource that already exists.
+        """
+        Raise an error unless the user may change a resource.
 
-        Any user may change the resources they own. An account's administrators may also change every
-        resource in their account, and superusers every resource. A broker that finds a resource among
-        those the user can read, which includes resources that other users own, calls this before it
-        changes or deletes it.
+        Users may change the resources that they own. An account's administrators may also change every resource in
+        their account, and superusers every resource. A broker that looks up a resource among all those that the user
+        can read, which include resources of other users, must call this method before it changes or deletes the
+        resource.
 
-        :param instance: The resource's row, or None if it doesn't exist yet, which anyone may create.
+        :param instance: The resource's row, or None if it doesn't exist yet, in which case anyone may create it.
         :param command: The command that is being processed.
         :raises SAMBrokerPermissionError: If the resource exists and the user may not change it.
 
@@ -1718,13 +1731,14 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         )
 
     def constrain_to_superuser(self, command: SmarterJournalCliCommands) -> None:
-        """Raise unless the user is a superuser.
+        """
+        Raise an error unless the user is a superuser.
 
-        A broker calls this before a command that changes, or shows, what belongs to the whole platform
-        rather than to one account, e.g. applying an Account, a User or a Provider.
+        A broker calls it before a command that changes, or reveals, what belongs to the entire platform rather than to
+        one account, e.g. applying an Account, a User or a Provider.
 
         :param command: The command that is being processed.
-        :raises SAMBrokerPermissionError: If the user isn't a superuser.
+        :raises SAMBrokerPermissionError: If the user is not a superuser.
         """
         user = self.user
         if isinstance(user, User) and user.is_superuser:
@@ -1736,12 +1750,14 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         )
 
     def verify_no_dependencies(self, command: Optional[SmarterJournalCliCommands] = None) -> None:
-        """Raise an error if other resources depend on this resource.
+        """
+        Raise an error if other resources depend on this resource.
 
-        Call this in :meth:`delete`, before deleting anything.
+        Call it in :meth:`delete`, before deleting anything. It reads the current dependencies, not the memoized ones.
+        The error names those that the user may read, and states only the number of the others.
 
         :param command: The command that is being processed.
-        :raises SAMBrokerDependenciesError: If :meth:`dependency_references` returns any.
+        :raises SAMBrokerDependenciesError: If any resource depends on this one.
         """
         # the current dependencies, not those memoized by @memoized_dependencies.
         dependencies = self.dependency_references()
@@ -1761,14 +1777,14 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             )
 
     def visible_dependencies(self, dependencies: Optional[List[SAMDependency]] = None) -> List[SAMDependency]:
-        """Return the dependencies that the authenticated user may read.
+        """
+        Return the dependencies that the user may read.
 
-        A dependency may belong to another account, e.g. an LLMClient that uses a built-in
-        Guardrail. Superusers may read every dependency. Other users may read those of their
-        own account.
+        A dependency may belong to another account, for example an LLMClient that uses a built-in Guardrail. Superusers
+        may read every dependency, and other users those of their own account.
 
         :param dependencies: The dependencies to filter. Defaults to :meth:`dependencies`.
-        :return: The dependencies that the authenticated user may read.
+        :returns: The dependencies that the user may read.
         """
         if dependencies is None:
             dependencies = self.dependencies()
@@ -1778,16 +1794,15 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         return visible
 
     def dependencies_status(self) -> List[SmarterDictType]:
-        """Return the ``status.dependencies`` of a manifest: the kind and name of each visible dependency.
-
-        Example:
+        """
+        Return the ``status.dependencies`` of a manifest: the kind and name of each dependency that the user may read.
 
         .. code-block:: python
 
             broker.dependencies_status()
             # [{"kind": "LLMClient", "name": "smarter_example"}]
 
-        :return: A dict with the ``kind`` and ``name`` of each dependency that the authenticated user may read.
+        :returns: A dict with the ``kind`` and ``name`` of each dependency, sorted by both.
         """
         dependencies = self.dependency_references()
         visible = self.visible_dependencies(dependencies)
@@ -1797,12 +1812,18 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @abstractmethod
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete a resource.
+        """
+        Delete the resource.
 
-        :param request: The HTTP request object.
+        An implementation calls :meth:`verify_no_dependencies` first.
+
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the result of the delete operation.
+        :returns: The journaled response.
+        :raises SAMBrokerNotFoundError: If the resource does not exist.
+        :raises SAMBrokerDependenciesError: If another resource uses it.
+        :raises SAMBrokerNotImplementedError: If the kind cannot be deleted.
         """
         raise SAMBrokerNotImplementedError(
             message="delete() not implemented", thing=self.thing, command=SmarterJournalCliCommands.DELETE
@@ -1810,12 +1831,16 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @abstractmethod
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Deploy a resource.
+        """
+        Deploy the resource, which makes it available for use.
 
-        :param request: The HTTP request object.
+        A subclass that implements it also sets :attr:`deployable`.
+
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the result of the deploy operation.
+        :returns: The journaled response.
+        :raises SAMBrokerNotImplementedError: If the kind cannot be deployed.
         """
         raise SAMBrokerNotImplementedError(
             message="deploy() not implemented", thing=self.thing, command=SmarterJournalCliCommands.DEPLOY
@@ -1823,12 +1848,13 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @abstractmethod
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Returns an example yaml manifest document for the kind of resource.
+        """
+        Return a complete example manifest of the kind, which users copy as a starting point.
 
-        :param request: The HTTP request object.
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the example manifest.
+        :returns: The journaled response, whose data is the manifest.
         """
         raise SAMBrokerNotImplementedError(
             message="example_manifest() not implemented",
@@ -1838,12 +1864,13 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @abstractmethod
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Get information about specified resources.
+        """
+        List the resources of the kind that the user may read.
 
-        :param request: The HTTP request object.
+        :param request: The request.
         :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the result of the get operation.
+        :param kwargs: The query parameters, e.g. ``name`` and ``annotation``, which filter the list.
+        :returns: The journaled response, with a row for each resource, and the titles of the columns.
         """
         raise SAMBrokerNotImplementedError(
             message="get() not implemented", thing=self.thing, command=SmarterJournalCliCommands.GET
@@ -1851,26 +1878,31 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @abstractmethod
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Get logs for a resource.
+        """
+        Return the resource's logs.
 
-        :param request: The HTTP request object.
+        A kind that keeps no logs returns an empty text, with :meth:`json_response_logs`.
+
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the logs for the resource.
+        :returns: The journaled response, whose data has the ``logs``.
+        :raises SAMBrokerNotImplementedError: If the kind's logs are not implemented.
         """
         raise SAMBrokerNotImplementedError(
             message="logs() not implemented", thing=self.thing, command=SmarterJournalCliCommands.LOGS
         )
 
     def documents(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """List, add or remove a resource's documents.
+        """
+        List, add or remove a resource's documents.
 
-        Only a kind that holds documents, a Vectorstore, implements it.
+        Only a kind that contains documents, a Vectorstore, implements it.
 
-        :param request: The HTTP request object, with any documents to add.
+        :param request: The request, with any documents to add.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse with the resource's documents.
+        :returns: The journaled response, with the resource's documents.
         :raises SAMBrokerNotImplementedError: For every other kind.
         """
         raise SAMBrokerNotImplementedError(
@@ -1879,24 +1911,30 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     @abstractmethod
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Undeploy a resource.
+        """
+        Take the resource out of service, without deleting it.
 
-        :param request: The HTTP request object.
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the result of the undeploy operation.
+        :returns: The journaled response.
+        :raises SAMBrokerNotImplementedError: If the kind cannot be undeployed.
         """
         raise SAMBrokerNotImplementedError(
             message="undeploy() not implemented", thing=self.thing, command=SmarterJournalCliCommands.UNDEPLOY
         )
 
     def schema(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the published JSON schema for the Pydantic model, with a link to the kind's documentation.
+        """
+        Return the JSON Schema of the kind's manifest, with a link to the kind's documentation.
 
-        :param request: The HTTP request object.
+        The schema comes from :func:`smarter.apps.core.platform.sam.schemas.manifest_schema`. The response is journaled
+        with the command ``example_manifest``.
+
+        :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: A SmarterJournaledJsonResponse containing the JSON schema.
+        :returns: The journaled response, whose data is the schema.
         """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
 
@@ -1959,6 +1997,14 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         error: Optional[SmarterDictType] = None,
         message: Optional[str] = None,
     ) -> SmarterDictType:
+        """
+        Return the body of a response, without the keys that have no value.
+
+        :param data: The command's result.
+        :param error: The error.
+        :param message: The message that the CLI displays.
+        :returns: A dict with ``data``, ``error`` and ``message``, each present only if it is not empty.
+        """
         retval: SmarterDictType = {}
         if data:
             retval[SmarterJournalApiResponseKeys.DATA] = data
@@ -1971,7 +2017,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def _request_or_raise(self, command: SmarterJournalCliCommands) -> HttpRequest:
         """
-        Return the broker's request, which every journaled json response needs, or raise an error if it has none.
+        Return the broker's request, which every journaled response requires.
 
         :param command: The command that was executed.
         :returns: The request.
@@ -1987,12 +2033,13 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def _error_without_exception(self, error_class: type, message: str) -> SmarterDictType:
         """
-        Return the ``error`` of a response for an error that the broker reports without raising it.
+        Return the ``error`` of a response for an error that the broker reports without raising an exception.
 
-        It has the same keys as the error of a response to a raised exception, without the stack trace,
-        args, cause and context, which only an exception has.
+        It has the same keys as the error of a raised exception. Those that only an exception can fill, such as the
+        stack trace, are None.
 
-        :param error_class: The class of the error, e.g. :class:`SAMBrokerNotFoundError`.
+        :param error_class: The class of the error, e.g.
+            :class:`~smarter.lib.manifest.broker.error_classes.SAMBrokerNotFoundError`.
         :param message: The error's description.
         :returns: The error.
         """
@@ -2009,14 +2056,15 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def json_response_logs(self, logs: str = "") -> SmarterJournaledJsonResponse:
         """
-        Return the success response of ``logs``, whose data is the contract's ``CliApiLogs``.
+        Return the successful response of ``logs``, whose data is the contract's ``CliApiLogs``.
 
-        Every ``logs`` response has ``data.logs``: a kind that keeps no logs passes nothing, and its
-        logs are an empty string. A kind whose logs are not implemented raises
-        :class:`SAMBrokerNotImplementedError` instead, a 501.
+        Every ``logs`` response has ``data.logs``. A kind that keeps no logs passes nothing, and its logs are an empty
+        string. A kind whose logs are not implemented raises
+        :class:`~smarter.lib.manifest.broker.error_classes.SAMBrokerNotImplementedError` instead, which is answered with
+        ``501``.
 
         :param logs: The resource's logs, as text.
-        :return: A SmarterJournaledJsonResponse whose data is ``{"logs": logs}``.
+        :returns: The journaled response, whose data is ``{"logs": logs}``.
         :raises SAMBrokerError: If the broker has no request.
         """
         command = SmarterJournalCliCommands.LOGS
@@ -2035,15 +2083,16 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def journal_resource_locator(self, command: Optional[SmarterJournalCliCommands]) -> str:
         """
-        The record locator of the resource that a command acts on, for its journal entry's ``resource_locator``.
+        Return the record locator of the resource that a command acts on, for ``SAMJournal.resource_locator``.
 
-        It is the broker's meta instance's, e.g. a plugin's ``PluginMeta``, else its ORM instance's, so that it is the
-        locator that the resource's charges, and its usage reports, use. It is kept once found, so that a ``delete``
-        that looked it up before deleting the resource still has it afterwards: the cli's delete view does.
+        The locator is that of the ORM meta instance, e.g. a plugin's ``PluginMeta``, or else of the ORM instance. The
+        charges and usage reports of the resource use the same one, so they can be joined with the journal. The locator
+        is kept once found. A caller that looks it up before a deletion, as the CLI's delete view does, can therefore
+        still journal the response afterwards.
 
         :param command: The command.
-        :returns: The locator, or empty for a command that acts on no single resource (e.g. ``get`` or
-            ``example_manifest``), or a resource that doesn't exist (yet).
+        :returns: The locator, or an empty string if the command concerns no single resource, such as ``get``, or the
+            resource does not exist.
         """
         if command not in self.JOURNAL_RESOURCE_COMMANDS:
             return ""
@@ -2069,12 +2118,17 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     def json_response_ok(
         self, command: SmarterJournalCliCommands, data: Optional[SmarterDictType] = None, message: Optional[str] = None
     ) -> SmarterJournaledJsonResponse:
-        """Return a common success response.
+        """
+        Return the response of a successful command, and journal it.
+
+        The response to ``describe`` gets the resource's ``status.dependencies`` here, if the data has a ``status``. If
+        they cannot be determined, a warning is logged, and the response omits them.
 
         :param command: The command that was executed.
-        :param data: The data to return in the response.
-        :param message: An optional message to include in the response.
-        :return: A SmarterJournaledJsonResponse containing the success response.
+        :param data: The command's result.
+        :param message: The message that the CLI displays. Defaults to one that is built from the kind, name and
+            command, e.g. ``Guardrail redact_card_numbers applied successfully``.
+        :returns: The journaled response, with status ``200``.
         :raises SAMBrokerError: If the broker has no request.
         """
         request = self._request_or_raise(command)
@@ -2112,10 +2166,11 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             )
 
     def json_response_err_readonly(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:
-        """Return a common read-only response.
+        """
+        Return the response to a command that would change a read-only resource, and journal it.
 
-        :param command: The command that was executed.
-        :return: A SmarterJournaledJsonResponse containing the read-only response.
+        :param command: The command that was refused.
+        :returns: The journaled response, with status ``405``.
         :raises SAMBrokerError: If the broker has no request.
         """
         request = self._request_or_raise(command)
@@ -2129,10 +2184,11 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             )
 
     def json_response_err_notimplemented(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:
-        """Return a common not implemented response.
+        """
+        Return the response to a command that the kind does not support, and journal it.
 
-        :param command: The command that was executed.
-        :return: A SmarterJournaledJsonResponse containing the not implemented response.
+        :param command: The command that was refused.
+        :returns: The journaled response, with status ``501``.
         :raises SAMBrokerError: If the broker has no request.
         """
         request = self._request_or_raise(command)
@@ -2145,10 +2201,11 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             )
 
     def json_response_err_notready(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:
-        """Return a common not ready response.
+        """
+        Return the response to a command that the broker lacks the information to execute, and journal it.
 
-        :param command: The command that was executed.
-        :return: A SmarterJournaledJsonResponse containing the not ready response.
+        :param command: The command that was refused.
+        :returns: The journaled response, with status ``400``.
         :raises SAMBrokerError: If the broker has no request.
         """
         request = self._request_or_raise(command)
@@ -2163,11 +2220,12 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     def json_response_err_notfound(
         self, command: SmarterJournalCliCommands, message: Optional[str] = None
     ) -> SmarterJournaledJsonResponse:
-        """Return a common not found response.
+        """
+        Return the response to a command for a resource that does not exist, and journal it.
 
-        :param command: The command that was executed.
-        :param message: An optional custom message to include in the response.
-        :return: A SmarterJournaledJsonResponse containing the not found response.
+        :param command: The command that was refused.
+        :param message: The message that the CLI displays. Defaults to one that names the resource.
+        :returns: The journaled response, with status ``404``.
         :raises SAMBrokerError: If the broker has no request.
         """
         request = self._request_or_raise(command)
@@ -2181,11 +2239,14 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def json_response_err(self, command: SmarterJournalCliCommands, e: Exception) -> SmarterJournaledJsonResponse:
         """
-        Return a structured error response that can be unpacked and rendered by the cli in a variety of formats.
+        Return the response to a command that failed with an unexpected exception, and journal it.
 
-        :param command: The command that was executed.
+        The error has the structure of every error of the CLI API, including the stack trace, which the CLI can display
+        in several formats.
+
+        :param command: The command that failed.
         :param e: The exception that was raised.
-        :return: A SmarterJournaledJsonResponse containing the error response.
+        :returns: The journaled response, with status ``500``.
         :raises SAMBrokerError: If the broker has no request.
         """
         request = self._request_or_raise(command)
@@ -2220,13 +2281,13 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     # pylint: disable=W0212
     def get_model_titles(self, serializer: ModelSerializer) -> Optional[list[dict[str, str]]]:
         """
-        For tabular output from get() implementations.
+        Return the names and types of a serializer's fields, from which the CLI builds the columns of a ``get`` table.
 
-        Returns a list of field names and types
-        from the Django model serializer.
+        The names are in camelCase, to match the keys of the items that :meth:`get` returns.
 
-        :param serializer: The Django model serializer instance.
-        :return: A list of field names and types.
+        :param serializer: An instance of the resource's serializer.
+        :returns: A dict with the ``name`` and the ``type`` of each field, e.g. ``{"name": "createdAt", "type":
+            "DateTimeField"}``.
         """
         fields_and_types: list[dict[str, str]] = []
         for field_name, field in serializer.fields.items():
@@ -2305,12 +2366,11 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         name: Optional[str] = None,
     ) -> Optional[MetaDataWithOwnershipModel]:
         """
-        Return the resource to describe: the user's own, or else one with this name that the user may read.
+        Return the resource to describe: the user's own, or else another one of that name that the user may read.
 
-        ``get`` lists every resource that the user may read, including the ones that are shared
-        with the account, e.g. built-in Guardrails. ``describe`` must find each of them by the
-        name that ``get`` returned. ``apply`` and ``delete`` must not: they act on the user's own
-        resource only.
+        ``get`` lists every resource that the user may read, including the shared ones, such as the built-in Guardrails,
+        and ``describe`` must find each of them by the name that ``get`` returned. Don't use this method for ``apply``
+        or ``delete``, which act only on the user's own resource.
 
         :param model_class: The resource's Django model.
         :param owned: The user's own resource of this name, if any.
@@ -2328,12 +2388,12 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def command_result(self) -> SmarterDictType:
         """
-        The ``data`` of the response to a command that changed the resource, e.g. apply.
+        Return the ``data`` of the response to a command that changed the resource, such as ``apply``.
 
-        It identifies the resource, and nothing else. Use :meth:`to_json` for logging only: it
-        includes the broker's request, authentication and cache key, which a client must not see.
+        It contains only what identifies the resource. Never return :meth:`to_json` to a client, because it includes the
+        broker's request, authentication and cache key.
 
-        :returns: The resource's api version, kind and name.
+        :returns: The resource's API version, kind and name.
         :raises SAMBrokerInternalError: If the broker has no kind.
         """
         if not self.kind:
@@ -2342,12 +2402,12 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def to_json(self) -> SmarterDictType:
         """
-        Serialize the broker instance to a dict, with its keys sorted, for logging.
+        Return the broker's state as a dict with sorted keys, for logging.
 
-        It includes the broker's internal state, e.g. its request, authentication and cache key,
-        so it is never returned to a client. See :meth:`command_result`.
+        It includes the broker's internal state, such as its request, authentication and cache key, so it must never be
+        returned to a client. Use :meth:`command_result` for that.
 
-        :return: A JSON-serializable dict representation of the broker instance.
+        :returns: The state, which can be serialized as JSON.
         """
         orm_instance_obj = None
         if self.orm_instance:
@@ -2389,14 +2449,11 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
     def log_abstract_broker_state(self) -> None:
         """
-        Log the current state of the AbstractBroker instance for debugging purposes.
+        Log the broker's state, at DEBUG.
 
-        A ready broker's state is logged at DEBUG, which is usually switched off, so it is built
-        only when it will be logged: it reads the broker's ready state and ORM instance, which
-        would otherwise cost every broker queries that its caller may never need. A broker that
-        is not ready is logged at DEBUG too: a command that needs no single resource, e.g. ``get``,
-        never makes it ready, and one that does fails with :class:`SAMBrokerNotReadyError`, which
-        the cli view logs.
+        The state includes the broker's readiness and its ORM instance, which cost queries, so it is computed only if
+        DEBUG messages are logged. A broker that is not ready is logged at DEBUG as well. See
+        :attr:`is_ready_abstract_broker`.
         """
         if not logger.should_log(logging.DEBUG):
             return
@@ -2419,7 +2476,14 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
 # pylint: disable=W0246
 class BrokerNotImplemented(AbstractBroker):
-    """An error class to proxy for a broker class that has not been implemented."""
+    """
+    A placeholder for the broker of a kind that has none.
+
+    It cannot be instantiated: the constructor always raises
+    :class:`~smarter.lib.manifest.broker.error_classes.SAMBrokerNotImplementedError`, whose message says that no broker
+    class exists for the kind. The caller therefore receives the same error as for a command that an existing broker
+    does not support. Each method delegates to :class:`AbstractBroker`, whose implementation raises the error too.
+    """
 
     # pylint: disable=W0231,R0913
     def __init__(

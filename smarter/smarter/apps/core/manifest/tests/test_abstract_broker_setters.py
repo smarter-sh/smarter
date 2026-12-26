@@ -1,4 +1,4 @@
-"""Test AbstractBroker's kind, manifest data, manifest and name setters, its params from a PreparedRequest, and file_path initialization."""
+"""Test AbstractBroker's setters, the params of a PreparedRequest, and initialization from a file."""
 
 import os
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -26,7 +26,13 @@ USER_MANIFEST = os.path.join(
 
 
 class TestAbstractBrokerSetters(TestSAMBrokerBaseClass):
-    """Test the AbstractBroker setters and initialization options, through SAMGuardrailBroker."""
+    """
+    Test which kinds, manifests and names AbstractBroker accepts, and where it reads a name from.
+
+    A manifest must be complete and match the broker's kind and apiVersion. The name comes from the broker, else its
+    manifest, else its manifest data. The broker under test is SAMGuardrailBroker, initialized from the guardrail app's
+    own test manifest.
+    """
 
     def setUp(self):
         super().setUp()
@@ -38,7 +44,7 @@ class TestAbstractBrokerSetters(TestSAMBrokerBaseClass):
         return SAMGuardrailBroker
 
     def test_kind_setter(self):
-        """Kind can't be unset, and must be a known kind."""
+        """The kind can't be unset, and must be a known kind."""
         broker = self.broker
         broker.kind_setter(None)  # type: ignore[arg-type]
         self.assertEqual(broker.kind, "Guardrail")
