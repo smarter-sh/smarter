@@ -106,7 +106,7 @@ The Back End
        with the provider's key added.
      - `apps/backoffice/provider/services/text_completion/lib/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib>`__
        (``chat_provider_base/``, ``openai_compatible_harness/``, ``protocols.py``),
-       `apps/backoffice/provider/services/text_completion/providers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/providers.py>`__,
+       `apps/backoffice/harness/providers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/harness/providers.py>`__,
        `apps/backoffice/proxy/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/proxy>`__
    * - 9. Conversations and multi-step prompts
      - Prompts and their history saved by a mixin of the handler, a first request and a second
@@ -115,7 +115,7 @@ The Back End
      - `apps/backoffice/prompt/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/models>`__
        (``prompt.py``, ``prompt_history.py``),
        `apps/backoffice/provider/services/text_completion/lib/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/mixins.py>`__,
-       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/harness/openai>`__
+       `apps/backoffice/harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/harness>`__
        (``prep_first_request()``, ``prep_second_request()``),
        `apps/backoffice/orchestrator/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/orchestrator/models>`__,
        :doc:`/smarter-resources/smarter-orchestrator`
@@ -141,9 +141,9 @@ Making the LLM Do Things
      - `apps/backoffice/llmtool/extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit.py>`__,
        `apps/backoffice/llmtool/extension/toolkit_loader.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit_loader.py>`__
        (``load_toolkit()``),
-       `harness/base/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/harness/base>`__
+       `harness/base/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/harness/base>`__
        (``process_tool_call()``),
-       `apps/backoffice/provider/services/text_completion/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/utils.py>`__
+       `apps/backoffice/harness/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/harness/utils.py>`__
        (``pair_tool_messages()``),
        `apps/backoffice/llmtool/plugin/database/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/database/>`__,
        `apps/backoffice/llmtool/plugin/api/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/api/>`__
@@ -157,7 +157,7 @@ Making the LLM Do Things
        added MCP servers.
      - `apps/backoffice/llmtool/plugin/base/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__
        (``customize_prompt()``),
-       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/harness/openai>`__
+       `apps/backoffice/harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/harness>`__
        (``openai_messages``, ``add_markdown_system_prompt()``, ``handle_plugin_selected()``,
        ``handle_mcp_clients()``),
        `apps/backoffice/mcpclient/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/toolkit.py>`__

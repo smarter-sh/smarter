@@ -1,7 +1,7 @@
 """
 Test that a prompt pauses before an MCP tool call that the user must allow, and continues with the user's answer.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.confirmations.ConfirmationsMixin`,
+This tests :class:`~smarter.apps.backoffice.harness.base.confirmations.ConfirmationsMixin`,
 with the test MCP server, without calling an LLM. The test server's ``add_numbers`` is not
 marked read-only, so it waits by default, and ``echo`` is, so it doesn't.
 """
@@ -19,27 +19,30 @@ from pydantic import SecretStr
 
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.backoffice.guardrail.services import GuardrailPipeline
+from smarter.apps.backoffice.harness.base.confirmations import (
+    DECLINED,
+    declined_text,
+)
+from smarter.apps.backoffice.harness.base.const import (
+    BLOCKED_TOOL_CALL_PLACEHOLDER,
+)
+from smarter.apps.backoffice.harness.harness import (
+    SmarterHarness,
+)
+from smarter.apps.backoffice.harness.signals import (
+    WAITS_FOR_USER,
+    llm_tool_confirmation_answered,
+    llm_tool_confirmation_requested,
+    prompt_paused,
+    prompt_resumed,
+)
 from smarter.apps.backoffice.llmtool.plugin.tests.base_classes import capture_signal
 from smarter.apps.backoffice.llmtool.toolkit_loaders import MCP, toolkit_loader
 from smarter.apps.backoffice.prompt.contract.builders import prompt_result_v2
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiToolDecision
 from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.backoffice.prompt.signals import (
-    llm_tool_confirmation_answered,
-    llm_tool_confirmation_requested,
-)
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
-    SmarterHarness,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.confirmations import (
-    DECLINED,
-    declined_text,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
-    BLOCKED_TOOL_CALL_PLACEHOLDER,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -223,9 +226,7 @@ class TestPromptConfirmations(MCPClientTestBase, TestPromptQueuedTasksMixin):
         provider = self.provider(thread)
         provider.prompting_user_profile = self.user_profile
         decision = PromptChatApiToolDecision(toolCallId="call_add", decision="allow")
-        target = (
-            "smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.charges.queue_create_charge"
-        )
+        target = "smarter.apps.backoffice.harness.base.charges.queue_create_charge"
         with mock_mcp_server(), mock.patch(target) as queue_create_charge:
             provider.first_iteration[_InternalKeys.REQUEST_KEY] = {}
             provider.first_iteration[_InternalKeys.RESPONSE_KEY] = {}
@@ -307,9 +308,15 @@ class TestPromptConfirmations(MCPClientTestBase, TestPromptQueuedTasksMixin):
         second = self.tool_call("call_second", "add_numbers", {"a": 4, "b": 5})
         provider = self.provider(self.paused_thread(first, second))
         decision = PromptChatApiToolDecision(toolCallId="call_first", decision="deny")
-        with mock.patch.object(SmarterHarness, "run_tool_rounds") as run_tool_rounds:
+        with (
+            mock.patch.object(SmarterHarness, "run_tool_rounds") as run_tool_rounds,
+            capture_signal(prompt_resumed) as resumed,
+            capture_signal(prompt_paused) as pauses,
+        ):
             provider.continue_prompt(decision)
         run_tool_rounds.assert_not_called()
+        self.assertEqual([event["decision"] for event in resumed], ["deny"])
+        self.assertEqual([event["waits_for"] for event in pauses], [WAITS_FOR_USER])
         self.assertEqual(required(provider.confirmation, "provider.confirmation").toolCallId, "call_second")
         response = provider.first_iteration[_InternalKeys.RESPONSE_KEY]
         self.assertEqual(response["id"], "confirmation_required")

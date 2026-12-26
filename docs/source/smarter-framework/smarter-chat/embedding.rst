@@ -384,6 +384,11 @@ Only ``apiUrl`` is required. The defaults suit a page that embeds one public LLM
      - ``null``
      - A function that returns your signed-in user's token, or ``null`` if nobody is signed in. See
        `Signed-in Users`_.
+   * - ``fetch``
+     - ``null``
+     - A function that sends every request of the chat, with the parameters and the result of the browser's
+       ``fetch()``, for a page that can't send them itself, e.g. a webview in an editor. Its host then adds the api
+       key, which the page never holds.
    * - ``profileConsent``
      - ``false``
      - Whether the visitor agreed to let the LLMClient learn what they like. See `Profiles`_.

@@ -576,6 +576,29 @@ class TestIngressResources(KubernetesTestBase):
         self.assertEqual(result, (True, False, True))
         self.assertEqual(sleep.call_count, 2)
 
+    def test_certificate_not_ready_logs_why(self):
+        """The log has cert-manager's reason and message for a certificate that is not issued (issue #1336)."""
+        self.kubectl.resources[("certificate", "app-tls")] = {
+            "kind": "Certificate",
+            "status": {
+                "conditions": [
+                    {"type": "Issuing", "status": "True", "reason": "Requested", "message": "Issuing a certificate"},
+                    {
+                        "type": "Ready",
+                        "status": "False",
+                        "reason": "DoesNotExist",
+                        "message": "Issuing certificate as Secret does not exist",
+                    },
+                ]
+            },
+        }
+        with self.assertLogs(MODULE, level="WARNING") as logs:
+            self.assertFalse(self.kubernetes.verify_certificate("app-tls", NAMESPACE))
+        output = "\n".join(logs.output)
+        self.assertIn(
+            "is not ready: False, reason: DoesNotExist, message: Issuing certificate as Secret does not exist", output
+        )
+
     def test_missing_resources(self):
         self.assertEqual(
             self.kubernetes.verify_ingress_resources("missing.example.com", NAMESPACE, max_attempts=1),

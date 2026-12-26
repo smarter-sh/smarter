@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import openai
 from anthropic.types import Message, TextBlock, Usage
 
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
     ANTHROPIC_MESSAGES,
     OPENAI_CHAT_COMPLETIONS,
 )
@@ -29,7 +29,7 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .data import IMAGE_URL
 
-OPENAI_API_MODULE = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api"
+OPENAI_API_MODULE = "smarter.apps.backoffice.provider.services.text_completion.apis.openai"
 
 
 class TestAnalystMessages(SmarterTestBase):

@@ -1,12 +1,16 @@
 """
-Smarter App Builder: the assistant that interviews a person and builds their Smarter app with them (ADR-052).
+Smarter App Builder: an assistant that interviews users about their requirements and builds AI applications (ADR-052).
 
-App Builder is made of Smarter's own resources: an LLMClient, its MCPClient and its Guardrails, whose manifests are in
-``data/manifests/`` and which ``manage.py initialize_app_builder`` applies as the Smarter admin's. This app adds what
-those resources can't hold:
+App Builder is composed of ordinary Smarter resources: LLMClients, an Orchestrator, an MCPClient, a WebsearchPlugin and
+Guardrails. Their manifests are in ``data/manifests/``, and ``manage.py initialize_app_builder`` applies them on behalf
+of the Smarter admin. This Django app provides what those resources cannot:
 
-- :mod:`~smarter.apps.frontoffice.appbuilder.models`: a person's projects, each with one permanent chat session, its
-  files, e.g. ``docs/Design.md``, and what was required and decided.
-- :mod:`~smarter.apps.frontoffice.appbuilder.assistant`: the tools with which the LLM writes them.
-- :mod:`~smarter.apps.frontoffice.appbuilder.api.web`: the console page's api.
+- :mod:`~smarter.apps.frontoffice.appbuilder.models`: the projects of each user. A project has one permanent chat
+  session, its files, such as ``docs/Design.md``, the recorded requirements and decisions, and the names of the Secrets
+  that it needs.
+- :mod:`~smarter.apps.frontoffice.appbuilder.assistant`: the tools with which the LLM reads and modifies a project.
+- :mod:`~smarter.apps.frontoffice.appbuilder.folder`: synchronization with a local folder on the user's computer.
+- :mod:`~smarter.apps.frontoffice.appbuilder.deboard`: exporting an app from Smarter, and removing it.
+- :mod:`~smarter.apps.frontoffice.appbuilder.api.web`: the API of the web console page.
+- :mod:`~smarter.apps.frontoffice.appbuilder.api.cli`: the API of ``smarter app connect``.
 """

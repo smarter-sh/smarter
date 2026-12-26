@@ -1,8 +1,12 @@
 """
-Create an app's database, with its Secrets and its SqlConnection, and delete it (ADR-054).
+Provision and delete app databases, together with their Secrets and SqlConnections (ADR-054).
 
-A worker creates the database when its manifest is applied. The two logins' passwords go in SAM Secrets of the person's,
-and the app's login in a SqlConnection, which SqlPlugins name.
+When a Database manifest is applied, a Celery worker calls :func:`provision`, which creates the database and its two
+logins. The password of each login is stored in a SAM Secret that belongs to the Database's owner. The app's login is
+also stored in a SqlConnection, which SqlPlugins reference in order to query the database.
+
+:func:`remove` deletes a database, after taking a final backup. The operations on the database server itself are
+implemented in :mod:`smarter.apps.backoffice.storage.server`.
 """
 
 import re
@@ -25,51 +29,56 @@ from .models import Database
 logger = logging.getSmarterLogger(__name__)
 
 MAX_NAME_LENGTH = 50
-"""The most characters that may follow ``app_`` in a database's name, which the stored procedures check too."""
+"""The maximum number of characters that may follow ``app_`` in the name of a database.
+
+The stored procedures enforce the same limit.
+"""
 
 
 def database_name_of(database: Database) -> str:
     """
-    Return the name on the server of a Database's database, e.g. ``app_123456789012_42_clinic_7``.
+    Return the name that a Database is given on the database server, e.g. ``app_123456789012_42_clinic_7``.
 
-    Whoever reads the server's list of databases sees whose each one is: its account's number, without the hyphens, and
-    its owner's user id. The user's name is left out, because it is often an email address. The Database's own name
-    follows, cut short if it is long, then its id, which makes the whole name unique.
+    The name consists of the owner's account number without its hyphens, the owner's user id, the normalized name of the
+    Database, truncated if necessary, and its primary key, which makes the name unique. An operator can therefore
+    identify the owner of each database from the server's list of databases. The username is omitted, because it is
+    often an email address.
 
-    :param database: The Database, which is saved.
-    :returns: The name.
+    :param database: The Database, which must already be saved.
+    :returns: The name of the database on the server.
     """
     user_profile = database.user_profile
     account_number = user_profile.account.account_number or ""
     account_digits = re.sub(r"[^0-9]", "", account_number)
     owner = f"{account_digits}_{user_profile.user.pk}".strip("_")
     database_id = str(database.pk)
-    # the two underscores separate the name from the owner before it and the id after it.
+    # reserve two characters for the underscores that separate the three parts.
     room = MAX_NAME_LENGTH - len(owner) - len(database_id) - 2
     words = re.sub(r"[^a-z0-9]+", "_", database.name.lower())
     words = words.strip("_")[:room].strip("_")
     parts = [owner, words, database_id]
-    # a name without a single letter or digit leaves no words.
+    # words is empty if the Database's name has no ASCII letters or digits.
     name = "_".join(part for part in parts if part)
     return f"{APP_DATABASE_PREFIX}{name}"
 
 
 def is_complete(database: Database) -> bool:
     """
-    Whether a Database is ready, and still has the Secret and the SqlConnection that were made for it.
+    Return whether a Database is fully provisioned.
 
     :param database: The Database.
-    :returns: True if there is nothing to create.
+    :returns: True if the Database is ready, and still has its SqlConnection and the Secret with its owner's password.
     """
     return database.is_ready and database.connection_id is not None and database.owner_password_id is not None
 
 
 def refuse_taken_names(database: Database) -> None:
     """
-    Refuse to create a database whose Secrets or SqlConnection have names that the person uses for something else.
+    Verify that the names of the Secrets and the SqlConnection to be created are not already in use.
 
     :param database: The Database.
-    :raises AppStorageRefusedError: If a name is taken, naming it.
+    :raises AppStorageRefusedError: If the owner already has a resource of the same kind with one of these names. The
+        message identifies the resource.
     """
     owner = database.user_profile
     names: list[tuple[type[Secret] | type[SqlConnection], str, str]] = []
@@ -88,14 +97,14 @@ def refuse_taken_names(database: Database) -> None:
 
 def save_password(database: Database, secret: Optional[Secret], name: str, description: str, password: str) -> Secret:
     """
-    Save one of the logins' passwords in a Secret of the person's.
+    Store the password of a database login in a Secret that belongs to the Database's owner.
 
     :param database: The Database.
-    :param secret: The Secret to update, or None for a new one.
-    :param name: The new Secret's name.
-    :param description: What the new Secret is for.
-    :param password: The password.
-    :returns: The Secret.
+    :param secret: The Secret to update, or None to create one.
+    :param name: The name of the Secret, if one is created.
+    :param description: The description of the Secret, if one is created.
+    :param password: The password to store.
+    :returns: The saved Secret.
     """
     if secret is None:
         secret = Secret(user_profile=database.user_profile, name=name, description=description)
@@ -107,12 +116,12 @@ def save_password(database: Database, secret: Optional[Secret], name: str, descr
 
 def save_connection(database: Database, logins: server.AppDatabaseLogins, password: Secret) -> SqlConnection:
     """
-    Save the SqlConnection with the app's login.
+    Create or update the SqlConnection that holds the app's login.
 
-    :param database: The Database, which has its name on the server.
-    :param logins: The database's logins.
-    :param password: The Secret with the app's password.
-    :returns: The SqlConnection.
+    :param database: The Database, whose ``database_name`` must be set.
+    :param logins: The logins of the database.
+    :param password: The Secret that holds the password of the app's login.
+    :returns: The saved SqlConnection.
     """
     connection = database.connection
     if connection is None:
@@ -134,17 +143,18 @@ def save_connection(database: Database, logins: server.AppDatabaseLogins, passwo
 
 def provision(database_id: int) -> Optional[Database]:
     """
-    Create a Database's database, its logins, their Secrets and the SqlConnection, unless it has them already.
+    Create the database of a Database, with its logins, Secrets and SqlConnection.
 
-    It is safe to run again, e.g. after it failed halfway: it then gives the logins new passwords.
+    A Database that is already complete is returned unchanged. The function is idempotent, so it can be retried after a
+    partial failure. In that case, the logins are assigned new passwords.
 
-    :param database_id: The Database's id.
-    :returns: The Database, or None if it was deleted since.
-    :raises AppStorageRefusedError: If a name that it needs is taken.
-    :raises AppStorageError: If the database server refuses.
+    :param database_id: The primary key of the Database.
+    :returns: The Database, or None if it no longer exists.
+    :raises AppStorageRefusedError: If the name of a required Secret or SqlConnection is already in use.
+    :raises AppStorageError: If the operation fails on the database server.
     """
     with transaction.atomic():
-        # locked, so that two workers never give the same logins different passwords.
+        # lock the row, so that concurrent workers cannot assign different passwords to the same logins.
         database = Database.objects.select_for_update().filter(pk=database_id).first()
         if database is None:
             return None
@@ -181,10 +191,10 @@ def provision(database_id: int) -> Optional[Database]:
 
 def record_failure(database_id: int, error: AppStorageError) -> None:
     """
-    Record why a Database couldn't be created, for its owner.
+    Set the status of a Database to failed, and record the reason, which is shown to its owner.
 
-    :param database_id: The Database's id.
-    :param error: What went wrong.
+    :param database_id: The primary key of the Database. Nothing is recorded if it no longer exists.
+    :param error: The error that prevented the database from being created.
     """
     database = Database.objects.filter(pk=database_id).first()
     if database is None:
@@ -196,11 +206,12 @@ def record_failure(database_id: int, error: AppStorageError) -> None:
 
 def owner_password_of(database: Database) -> str:
     """
-    Return the password of the person's login.
+    Return the password of the owner's database login.
 
     :param database: The Database.
-    :returns: The password, which is only for its owner, and for the commands that Smarter runs as them.
-    :raises AppStorageRefusedError: If its Secret is gone.
+    :returns: The password. It may be disclosed only to the owner, and used only for operations that Smarter performs on
+        the owner's behalf.
+    :raises AppStorageRefusedError: If the Secret that held the password no longer exists, or is empty.
     """
     secret = database.owner_password
     password = secret.get_secret(update_last_accessed=False) if secret is not None else None
@@ -213,14 +224,15 @@ def owner_password_of(database: Database) -> str:
 
 def remove(database_name: str) -> str:
     """
-    Delete a database from the server for good, after a final backup.
+    Permanently delete a database from the server, after taking a final backup.
 
-    The database isn't deleted when the backup fails. It gets a new owner's password for the backup, because the Secret
-    with the old one may be deleted already.
+    If the backup fails, the database is not deleted. The backup runs with a newly generated owner's password, because
+    the Secret that held the previous one may already have been deleted.
 
-    :param database_name: The database's name on the server. One that doesn't exist is not an error.
-    :returns: The key of the final backup, or empty if the database held nothing.
-    :raises AppStorageError: If the server refuses, or the backup fails.
+    :param database_name: The name of the database on the server. A database that does not exist is ignored.
+    :returns: The object key of the final backup, or an empty string if the database was empty or did not exist.
+    :raises AppStorageError: If the operation fails on the database server, or the dump fails.
+    :raises StorageServiceError: If the backup cannot be uploaded.
     """
     if database_name not in server.database_sizes():
         return ""

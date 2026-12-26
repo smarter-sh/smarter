@@ -15,21 +15,11 @@ from smarter.apps.backoffice.orchestrator.models import (
     OrchestrationRun,
     OrchestrationStep,
     Orchestrator,
-    OrchestratorHarness,
-)
-from smarter.apps.backoffice.orchestrator.models.orchestration_run import (
-    OrchestrationRunStatus,
-)
-from smarter.apps.backoffice.orchestrator.models.orchestrator import (
-    OrchestrationStrategy,
 )
 from smarter.apps.backoffice.orchestrator.plan import (
     OrchestrationPlan,
     OrchestrationPlanStep,
     PlanStepStatus,
-)
-from smarter.apps.backoffice.orchestrator.tests.base_classes import (
-    TestOrchestratorQueuedTasksMixin,
 )
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.turns import platform_turns
@@ -50,87 +40,12 @@ from smarter.apps.frontoffice.appbuilder.const import (
 )
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.tasks import queue
-from smarter.apps.frontoffice.llmclient.models import LLMClient
-from smarter.apps.frontoffice.llmclient.prompting import (
-    new_session,
-)
 
-from .base_classes import CHAT_URL, TestAppProjectBase
-
-STATUS = OrchestrationRunStatus
-WRITER_TOOLS = [tools_module.READ_FILE, tools_module.WRITE_MANIFEST, tools_module.EDIT_DESIGN]
+from .base_classes import WRITER_TOOLS, TestAppBuilderTeamBase
 
 
-class TestAppBuilderTeam(TestAppProjectBase, TestOrchestratorQueuedTasksMixin):
-    """A project whose person has App Builder's team build the app."""
-
-    members: list[LLMClient]
-    orchestrator: Orchestrator
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        cls.orchestrator = Orchestrator.objects.create(
-            name=APP_BUILDER_TEAM_NAME, user_profile=cls.user_profile, strategy=OrchestrationStrategy.SUPERVISOR
-        )
-        cls.members = []
-        for name, role in (("planner", "planner"), ("writer", "executor")):
-            member = LLMClient.objects.create(
-                name=f"app_builder_{name}", user_profile=cls.user_profile, sharing="shared", deployed=False
-            )
-            cls.members.append(member)
-            OrchestratorHarness.objects.create(
-                orchestrator=cls.orchestrator, llmclient=member, role=role, config={"tools": WRITER_TOOLS}
-            )
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.orchestrator.delete()
-            LLMClient.objects.filter(pk__in=[member.pk for member in cls.members]).delete()
-        finally:
-            super().tearDownClass()
-
-    def setUp(self):
-        super().setUp()
-        patcher = patch.object(team, "team_orchestrator", return_value=self.orchestrator)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.project = self.new_project()
-        design = {"content": "# Clinic", "written_at": timezone.now()}
-        AppFile.objects.update_or_create(project=self.project, path=DESIGN_PATH, defaults=design)
-
-    @property
-    def session(self) -> Prompt:
-        """The project's conversation."""
-        session = self.project.prompt
-        assert session is not None
-        return session
-
-    def tools(self, is_alone: bool = False) -> toolkit.AppBuilderToolkit:
-        """App Builder's own tools, in a prompt of the project's."""
-        context = ProjectContext.from_project(self.project, self.session.pk)
-        return toolkit.AppBuilderToolkit(context, is_alone=is_alone)
-
-    def started(self) -> OrchestrationRun:
-        """Start the team as App Builder does, and return its run, which a worker has begun."""
-        result = self.tools().call(tools_module.START_TEAM, {"objective": "Write every manifest."})
-        self.assertEqual(result.status, "started", result.message)
-        run = team.latest_run(self.session.pk)
-        assert run is not None
-        run.status = STATUS.RUNNING
-        run.save()
-        return run
-
-    def step_of(self, run: OrchestrationRun) -> OrchestrationStep:
-        """A step of the run, which the writer carries out now."""
-        member = self.members[1]
-        harness = OrchestratorHarness.objects.get(orchestrator=self.orchestrator, llmclient=member)
-        prompt = new_session(member, CHAT_URL, "test")
-        self.addCleanup(Prompt.objects.filter(pk=prompt.pk).delete)
-        return OrchestrationStep.objects.create(
-            run=run, harness=harness, prompt=prompt, sequence=1, status=OrchestrationStep.StepStatus.RUNNING
-        )
+class TestAppBuilderTeam(TestAppBuilderTeamBase):
+    """What App Builder and its team do for a project."""
 
     def load(self, prompt: Prompt, user: Optional[object] = None) -> tuple[Optional[toolkit.AppBuilderToolkit], str]:
         """Load the tools for a prompt, and return them with the instructions that the LLM got."""

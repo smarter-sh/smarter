@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="t d">
+<title id="t">An assistant that remembers people, with their consent</title>
+<desc id="d">On the first visit. The person: I'm studying for the May exam. The assistant: Good. Shall we begin with chapter one? Smarter remembers: Exam in May, they said so; Short answers, their likes show it. A month later. The person: Hello again. The assistant: Welcome back. How is your exam revision going? Only with consent: Your page asks them first. Forget me: Deletes it at once. 90 days by default: After the last visit, it goes.</desc>
+<rect width="1200" height="520" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">An assistant that remembers people, with their consent</text>
+<rect x="2" y="74" width="396" height="276" rx="18" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<path d="M2,124 v-32 a18,18 0 0 1 18,-18 h360 a18,18 0 0 1 18,18 v32 z" fill="#1C2A4A"/>
+<text x="24" y="107" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="start">First visit</text>
+<rect x="39" y="156" width="341" height="51" rx="18" fill="#2F6FE8"/>
+<text x="59" y="188" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">I'm studying for the May exam.</text>
+<rect x="20" y="221" width="242" height="78" rx="18" fill="#F3F6FA"/>
+<text x="40" y="253" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Good. Shall we begin</text>
+<text x="40" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">with chapter one?</text>
+<rect x="802" y="74" width="396" height="276" rx="18" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<path d="M802,124 v-32 a18,18 0 0 1 18,-18 h360 a18,18 0 0 1 18,18 v32 z" fill="#1C2A4A"/>
+<text x="824" y="107" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="start">A month later</text>
+<rect x="1017" y="156" width="163" height="51" rx="18" fill="#2F6FE8"/>
+<text x="1037" y="188" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Hello again.</text>
+<rect x="820" y="221" width="292" height="78" rx="18" fill="#F3F6FA"/>
+<text x="840" y="253" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Welcome back. How is your</text>
+<text x="840" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">exam revision going?</text>
+<polyline points="414,212 452,212" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M452,199 L466,212 L452,225 z" fill="#8FA3CC"/>
+<polyline points="734,212 772,212" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M772,199 L786,212 L772,225 z" fill="#8FA3CC"/>
+<rect x="480" y="83" width="240" height="258" rx="18" fill="#FFF1DE"/>
+<text x="600" y="121" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">What it keeps</text>
+<circle cx="520" cy="181" r="23" fill="#2F6FE8"/>
+<g transform="translate(506.2,167.2) scale(1.150)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="554" y="178" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Exam in May</text>
+<text x="554" y="202" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#5B6478" text-anchor="start">They said so</text>
+<circle cx="520" cy="273" r="23" fill="#14A39E"/>
+<g transform="translate(506.2,259.2) scale(1.150)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5.5-5.5 4 4L20 8.5M14.5 8H20.5V14"/></g>
+<text x="554" y="270" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Short answers</text>
+<text x="554" y="294" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#5B6478" text-anchor="start">Their likes show it</text>
+<rect x="0" y="386" width="1200" height="112" rx="18" fill="#1C2A4A"/>
+<circle cx="68" cy="442" r="28" fill="#F7931E"/>
+<g transform="translate(51.2,425.2) scale(1.400)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="112" y="436" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="start">Only with consent</text>
+<text x="112" y="464" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#C9D6EE" text-anchor="start">Your page asks them first</text>
+<circle cx="460" cy="442" r="28" fill="#F7931E"/>
+<g transform="translate(443.2,425.2) scale(1.400)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2"/></g>
+<text x="504" y="436" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="start">Forget me</text>
+<text x="504" y="464" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#C9D6EE" text-anchor="start">Deletes it at once</text>
+<circle cx="852" cy="442" r="28" fill="#F7931E"/>
+<g transform="translate(835.2,425.2) scale(1.400)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="896" y="436" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="start">90 days by default</text>
+<text x="896" y="464" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#C9D6EE" text-anchor="start">After the last visit, it goes</text>
+</svg>

@@ -65,3 +65,6 @@ See: `Michael Nygard’s ADRs <https://cognitect.com/blog/2011/11/15/documenting
    adr/052-app-builder
    adr/053-attachments
    adr/054-app-storage
+   adr/055-live-events
+   adr/056-harness-app
+   adr/057-app-builder-in-vscode

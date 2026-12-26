@@ -20,6 +20,7 @@
     "quiz": {
       "maxAttempts": 3,
       "passingScore": 70,
+      "requireSignIn": false,
       "showAnswers": "atEnd",
       "timeLimitMinutes": 20
     },

@@ -155,9 +155,9 @@ class ProviderApis(models.TextChoices):
     """
     The apis that a Provider may speak, each of which Smarter translates its requests into (ADR-045).
 
-    Each has a :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderApi`,
+    Each has a :class:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.ProviderApi`,
     found by its value in
-    :data:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.PROVIDER_APIS`.
+    :data:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.PROVIDER_APIS`.
     """
 
     OPENAI_CHAT_COMPLETIONS = "openai-chat-completions", "OpenAI Chat Completions"
@@ -344,12 +344,12 @@ class Provider(MetaDataWithOwnershipModel):
 
         The key is the production api key, when the environment holds one, or else the Provider's Secret. Each api
         authenticates its own way, e.g. OpenAI's with a bearer token, so the headers come from the Provider's
-        :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderApi`.
+        :class:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.ProviderApi`.
 
         :returns: The headers, or an empty dictionary when the Provider has no api key.
         """
         # pylint: disable=import-outside-toplevel
-        from .services.text_completion.lib.harness.base.api import (
+        from .services.text_completion.apis.base import (
             build_provider_api,
         )
 
@@ -728,7 +728,7 @@ class ProviderModel(TimestampedModel):
     #: The most tokens that one request and its answer may hold together, or null when Smarter doesn't know it.
     #: ``initialize_providers`` reads it from the vendor's model listing, when the vendor reports it, and the
     #: harness writes it when the model rejects a request as longer than its window. See
-    #: :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+    #: :mod:`smarter.apps.backoffice.harness.base.compaction`.
     #: Example: 200000
     context_window = models.PositiveIntegerField(blank=True, null=True, default=None)
 

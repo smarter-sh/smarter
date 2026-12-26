@@ -316,6 +316,9 @@ The other endpoints
      - The Prompt Engineer's Workbench's Manifest, Architecture and Deployment tabs, and the
        Deployment tab's api key actions. The workbench's chat reads its configuration from the
        public api, ``/api/v1/llm-clients/<hashed_id>/config/``, as Smarter Chat does on any page.
+   * - ``/api/web/appbuilder/projects/<hashed_id>/events/``
+     - What happens to an app while its owner has it open in App Builder, as Server-Sent Events. See
+       :doc:`ADR-055 </adr/055-live-events>`.
    * - ``/api/web/llmtool/extensions/``
      - The Extensions console: ``list/``, ``registry/``, ``check-updates/``, ``install/``,
        ``upload/`` and ``accounts/``, then each extension's ``<slug>/``, with its ``enable/``,

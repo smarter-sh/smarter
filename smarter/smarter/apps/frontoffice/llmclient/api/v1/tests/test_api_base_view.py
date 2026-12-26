@@ -66,7 +66,7 @@ from smarter.lib.openai.messages import assistant_message, system_message, user_
 from smarter.lib.typing import SmarterDictType
 
 MODULE = "smarter.apps.frontoffice.llmclient.api.v1.views.base"
-HARNESS = "smarter.apps.backoffice.provider.services.text_completion.providers.smarter_compatible_client"
+HARNESS = "smarter.apps.backoffice.harness.providers.smarter_compatible_client"
 
 
 VIEW_MODULE = "smarter.apps.frontoffice.llmclient.api.v1.views.base"

@@ -8,7 +8,7 @@ counts votes; and a field step of any mode checks the person's words against its
 it becomes the run's record, which Smarter saves and sends to the Interview's ``submit.tool``.
 
 Like :mod:`smarter.apps.frontoffice.interview.engine`, this package never calls the LLM.
-:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.modes.InterviewModesMixin`
+:class:`~smarter.apps.frontoffice.interview.runner.modes.InterviewModes`
 uses it to run the modes in a chat. Its modules, from the lowest to the one that reads all the others:
 
 - :mod:`~smarter.apps.frontoffice.interview.modes.const`: the words and patterns that read a person's answers.

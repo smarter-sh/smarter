@@ -5,6 +5,13 @@ Everything that happens on a Smarter platform begins with the same few questions
 belong to, and what may they do in it? What will it cost, and who pays? Which credential does the work need, and what
 record will there be that it happened? The core apps answer those questions once, for the whole platform.
 
+.. image:: /_static/landing/core.svg
+   :alt: An LLMClient, a Guardrail, a Proxy and any new kind of resource all stand on the core, which answers five
+         questions for each of them: who is asking (User, SmarterAuthToken), what may they do (Account), what may it
+         spend (Budget), which credential does it need (Secret), and what record is left (Journal).
+   :width: 100%
+   :class: img-bottom-margin
+
 They are the low-level foundation: users and accounts, sign-in and permissions, API keys and Secrets, budgets, the audit
 journal, and the services that reach the cloud. Their concern is identity, ownership and trust, whatever the resource. An
 LLMClient, a Guardrail and a Proxy are very different things, but each of them has an owner, is applied from a manifest and

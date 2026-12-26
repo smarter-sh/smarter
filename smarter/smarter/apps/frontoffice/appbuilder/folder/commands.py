@@ -1,17 +1,18 @@
 """
-What a project's permissions say of a command.
+Evaluate a shell command against a project's permission rules.
 
-The cli decides, from the file on the person's computer. The platform reads its copy of the rules the same way, only to
-know when to ask the person in the chat before it sends a command. ``data/command-permissions.json`` lists commands with
-the decision for each, and both sides' tests read it (the cli has a copy), so that the two agree.
+The CLI makes the authoritative decision, using the file on the user's computer. The platform applies the same algorithm
+to its copy of the rules, only to determine whether to request the user's approval in the chat before it sends a
+command. To keep the two implementations consistent, the tests of both use ``data/command-permissions.json``, which
+lists commands with their expected decisions. The CLI's repository contains a copy of that file.
 
-A rule is a pattern in parentheses, e.g. ``Bash(git status*)``, in which ``*`` stands for any text. Before it is
-compared, a command is taken apart where the shell would, so that ``git status; sudo ls`` is two commands:
+A rule is a pattern in parentheses, e.g. ``Bash(git status*)``, in which ``*`` matches any text. The command line is
+first split at shell operators, so that ``git status; sudo ls`` is evaluated as two commands:
 
-- it is denied if a rule denies any of them;
-- it is allowed without asking only if the rules allow it, and it is a single command, without any character with which
-  the shell would run or write something else;
-- otherwise the person is asked.
+- It is denied if any of its commands matches a ``deny`` rule.
+- It is allowed without approval only if it is a single command that matches an ``allow`` rule and no ``ask`` rule, and
+  contains neither shell operators nor git options that could write a file or run another program.
+- Otherwise, the user's approval is required.
 """
 
 import fnmatch
@@ -24,44 +25,44 @@ from smarter.apps.frontoffice.appbuilder.assistant.permissions import (
 )
 
 BASH = "Bash"
-"""The tool's name in the rules."""
+"""The name of the shell tool in permission rules."""
 
-# each of these ends a command, starts another one inside it, or writes its output to a file: ; & | < > ( ) { } ` $ and a
-# new line.
+# the operators ; & | < > ( ) { } ` $ and line breaks, which end a command, start a nested one, or redirect input or
+# output.
 SHELL_CHARACTERS = re.compile(r"[;&|<>(){}`$\n\r]")
-"""The characters with which one command line does more than one thing."""
+"""Matches the shell characters that chain commands, substitute their output, or redirect it."""
 
-# git's options that write a file, or run another program: --output, --ext-diff, --upload-pack, --exec and -c.
+# --output, --ext-diff, --textconv, --upload-pack, --exec, -c and -O.
 GIT_ESCAPES = re.compile(r"(?:^|\s)(?:--output|--ext-diff|--textconv|--upload-pack|--exec|-c|-O)")
-"""The options with which a git command that only reads could do something else."""
+"""Matches git options that can make an otherwise read-only git command write a file or run another program."""
 
 
 def pattern_matches(rule: str, command: str) -> bool:
     """
-    Return whether a rule is about a command.
+    Return whether a rule matches a command.
 
-    :param rule: The rule, e.g. ``Bash(git status*)``, or ``Bash`` for every command.
-    :param command: A single command.
-    :returns: True if the rule's pattern matches the whole command.
+    :param rule: The rule, e.g. ``Bash(git status*)``, or ``Bash``, which matches every command.
+    :param command: A single command, without shell operators.
+    :returns: True if the rule's pattern matches the entire command.
     """
     if rule == BASH:
         return True
     parts = RULE.match(rule)
     if parts is None or parts.group(1) != BASH:
         return False
-    # Claude Code also writes "git status:*" for "git status" and anything after it.
+    # Claude Code also accepts "git status:*", which matches "git status" followed by any text.
     pattern = parts.group(2).replace(":*", "*")
-    # fnmatch reads "[" and "?" as patterns too, and a rule means them as they are.
+    # escape "[" and "?", which are wildcards in fnmatch but literals in a rule.
     literal = pattern.replace("[", "[[]").replace("?", "[?]")
     return fnmatch.fnmatchcase(command, literal)
 
 
 def single_commands(command: str) -> list[str]:
     """
-    Take a command line apart where the shell would.
+    Split a command line into its individual commands, at shell operators.
 
     :param command: The command line.
-    :returns: Its commands, with their spaces made single.
+    :returns: The commands, with each run of whitespace replaced by a single space.
     """
     commands = []
     for part in SHELL_CHARACTERS.split(command):
@@ -73,10 +74,10 @@ def single_commands(command: str) -> list[str]:
 
 def is_plain(command: str) -> bool:
     """
-    Return whether a command line does one thing, which its first words say.
+    Return whether a command line is a single command without side effects that its leading words do not reveal.
 
     :param command: The command line.
-    :returns: False if the shell could do anything else with it.
+    :returns: False if it contains a character in :data:`SHELL_CHARACTERS` or an option in :data:`GIT_ESCAPES`.
     """
     if SHELL_CHARACTERS.search(command):
         return False
@@ -85,11 +86,11 @@ def is_plain(command: str) -> bool:
 
 def decide_command(rules: PermissionRules, command: str) -> Decision:
     """
-    Return what the rules say of a command.
+    Return the decision of the permission rules for a command line.
 
-    :param rules: The project's permissions.
+    :param rules: The project's permission rules.
     :param command: The command line.
-    :returns: The decision, which is ``ask`` for whatever no rule names.
+    :returns: The decision, which is ``ask`` if no rule matches.
     """
     commands = single_commands(command)
     for rule in rules.deny:

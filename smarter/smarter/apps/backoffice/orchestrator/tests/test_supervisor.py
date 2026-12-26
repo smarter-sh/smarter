@@ -10,6 +10,9 @@ from unittest.mock import patch
 
 from django.utils import timezone
 
+from smarter.apps.backoffice.harness.providers import (
+    smarter_compatible_client,
+)
 from smarter.apps.backoffice.orchestrator import runtime, supervisor
 from smarter.apps.backoffice.orchestrator.const import (
     LOST_RUN_MINUTES,
@@ -33,9 +36,6 @@ from smarter.apps.backoffice.orchestrator.tasks import execute
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
-)
-from smarter.apps.backoffice.provider.services.text_completion.providers import (
-    smarter_compatible_client,
 )
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.tests.base_classes import TestAccountQueuedTasksMixin

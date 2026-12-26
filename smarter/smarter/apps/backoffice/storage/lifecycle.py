@@ -1,10 +1,13 @@
 """
-Measure the apps' storage, and delete its data when its manifest says so (ADR-054).
+Enforce the size limits and the lifecycles of Databases and FileStores (ADR-054).
 
-- Every hour, each Database and FileStore is measured. One that is 80% full has its owner warned. A Database that is
-  full is closed to new data until there is room: its data can still be read and deleted.
-- Every day, the owner of data that will be deleted within 30 days is told, and told again 7 days before. Data is
-  deleted only a week or more after the second email was sent. A final backup is kept for 30 days.
+Two periodic Celery tasks drive this module:
+
+- Every hour, the size of each Database and FileStore is measured. The owner is warned when utilization reaches 80% of
+  the limit. A Database that reaches its limit is closed to new data until enough data has been deleted, or its limit is
+  raised. In the meantime, its data can still be read and deleted.
+- Every day, the owners of data that is scheduled for deletion are notified, 30 days and 7 days in advance. Data is
+  deleted no sooner than 7 days after the final notice was sent, and a final backup is retained for 30 days.
 """
 
 import datetime
@@ -29,20 +32,21 @@ from .models import Database, FileStore, StoredData
 logger = logging.getSmarterLogger(__name__)
 
 STORED_DATA: dict[str, type[Union[Database, FileStore]]] = {"Database": Database, "FileStore": FileStore}
-"""The models of stored data, by SAM kind."""
+"""The Django model of each kind of stored data, keyed by SAM kind."""
 
 USE_IS_RECORDED_EVERY = datetime.timedelta(days=1)
-"""How precisely the last use is recorded.
+"""The minimum interval between updates of ``last_used_at``.
 
-Data is kept for months, so a day is precise enough.
+Retention periods are measured in months, so a resolution of one day is sufficient, and avoids a database write for each
+use.
 """
 
 
 def kind_of(stored: StoredData) -> str:
     """
-    Return the SAM kind of stored data.
+    Return the SAM kind of a resource.
 
-    :param stored: The Database or the FileStore.
+    :param stored: The Database or FileStore.
     :returns: ``Database`` or ``FileStore``.
     """
     return type(stored).__name__
@@ -50,10 +54,12 @@ def kind_of(stored: StoredData) -> str:
 
 def update(stored: StoredData, **fields: object) -> None:
     """
-    Change some of a resource's fields, and nothing else, whoever else changes it at the same time.
+    Update individual fields of a resource, and invalidate the cached list views of its kind.
 
-    :param stored: The Database or the FileStore.
-    :param fields: The fields.
+    Only the given fields are written, so that concurrent changes to other fields are not overwritten.
+
+    :param stored: The Database or FileStore, which is also updated in memory.
+    :param fields: The new values, keyed by field name.
     """
     for name, value in fields.items():
         setattr(stored, name, value)
@@ -63,25 +69,30 @@ def update(stored: StoredData, **fields: object) -> None:
 
 def used_long_ago(now: datetime.datetime) -> Q:
     """
-    Return the condition that a resource's last use was recorded over a day ago, or never.
+    Return a filter for the resources whose ``last_used_at`` is due to be updated.
 
-    :param now: The time.
-    :returns: The condition.
+    :param now: The current time.
+    :returns: A condition that matches resources whose last use was recorded more than :data:`USE_IS_RECORDED_EVERY`
+        ago, or never.
     """
     return Q(last_used_at__isnull=True) | Q(last_used_at__lt=now - USE_IS_RECORDED_EVERY)
 
 
 def record_use(kind: str, pk: int) -> bool:
     """
-    Record that a Database or a FileStore is in use, which starts the count of days without use again.
+    Record that a Database or FileStore is in use, which restarts its inactivity period.
 
-    :param kind: Its SAM kind.
-    :param pk: Its id.
-    :returns: True if it was recorded, False if it was already recorded today, or it is gone.
+    If the resource is deleted after a period of inactivity, any deletion notices that were sent are also cleared,
+    because they no longer apply.
+
+    :param kind: The SAM kind of the resource.
+    :param pk: The primary key of the resource.
+    :returns: True if ``last_used_at`` was updated, or False if it was already updated within the past day, or the
+        resource no longer exists.
     """
     now = timezone.now()
     rows = STORED_DATA[kind].objects.filter(pk=pk).filter(used_long_ago(now))
-    # a notice of deletion no longer applies: the next one is counted from this use.
+    # clear any deletion notices, because the inactivity period restarts from this use.
     changed = rows.update(last_used_at=now)
     unused = STORED_DATA[kind].objects.filter(pk=pk, lifecycle=StoredData.LifecycleChoices.UNUSED)
     unused.exclude(notice_days=None).update(notice_days=None, notified_on=None)
@@ -89,15 +100,17 @@ def record_use(kind: str, pk: int) -> bool:
 
 
 # -------------------------------------------------------------------------
-# how full it is
+# size limits
 # -------------------------------------------------------------------------
 def open_or_close(stored: StoredData) -> None:
     """
-    Close a Database that is full to new data, or open one that has room again.
+    Update whether a resource is full, based on its latest measurement.
 
-    A FileStore needs neither: Smarter itself refuses a file that would not fit.
+    A Database that has reached its limit is closed to new data, and one that has fallen below its limit is reopened. A
+    FileStore requires neither, because Smarter rejects a file that would exceed the limit. The owner is notified when a
+    resource becomes full.
 
-    :param stored: The resource, just measured.
+    :param stored: The resource, which has just been measured.
     """
     is_full = stored.size_bytes >= stored.limit_bytes
     if is_full == stored.is_full:
@@ -114,9 +127,12 @@ def open_or_close(stored: StoredData) -> None:
 
 def warn(stored: StoredData) -> None:
     """
-    Tell the owner once that their storage is nearly full, and be ready to tell them again after there was room.
+    Warn the owner that their storage is nearly full.
 
-    :param stored: The resource, just measured.
+    The warning is sent once. It is reset when utilization falls below
+    :data:`~smarter.apps.backoffice.storage.const.WARNING_PERCENT`, so that the owner is warned again if it rises later.
+
+    :param stored: The resource, which has just been measured.
     """
     if stored.percent_used < WARNING_PERCENT:
         if stored.warned_at is not None:
@@ -130,10 +146,10 @@ def warn(stored: StoredData) -> None:
 
 def record_size(stored: StoredData, size: int) -> None:
     """
-    Record how much a resource holds, and act on it.
+    Record the measured size of a resource, then enforce its limit and warn its owner as necessary.
 
     :param stored: The resource.
-    :param size: The bytes.
+    :param size: The measured size, in bytes.
     """
     update(stored, size_bytes=size, measured_at=timezone.now())
     open_or_close(stored)
@@ -142,9 +158,11 @@ def record_size(stored: StoredData, size: int) -> None:
 
 def measure_databases() -> int:
     """
-    Measure every Database.
+    Measure every Database that is ready, and enforce its limit.
 
-    :returns: How many were measured.
+    An error in processing one Database is logged, and does not affect the others.
+
+    :returns: The number of Databases that were measured.
     """
     rows = list(Database.objects.filter(status=StoredData.StatusChoices.READY).select_related("user_profile__user"))
     if not rows:
@@ -159,7 +177,7 @@ def measure_databases() -> int:
         try:
             record_size(database, size)
             count += 1
-        # one database's trouble must not keep the others from being measured.
+        # an error in one database must not prevent the others from being measured.
         # pylint: disable=broad-except
         except Exception:
             logger.error("could not act on the size of Database %s", database.pk, exc_info=True)
@@ -168,9 +186,12 @@ def measure_databases() -> int:
 
 def measure_file_stores() -> int:
     """
-    Measure every FileStore.
+    Measure every FileStore that is ready, and update whether it is full.
 
-    :returns: How many were measured.
+    An error in processing one FileStore is logged, and does not affect the others. Nothing is measured if private
+    object storage is not available.
+
+    :returns: The number of FileStores that were measured.
     """
     rows = list(FileStore.objects.filter(status=StoredData.StatusChoices.READY).select_related("user_profile__user"))
     if not rows or not infrastructure.storage.ready:
@@ -181,7 +202,7 @@ def measure_file_stores() -> int:
             size = files.folder_size(str(file_store.folder))
             record_size(file_store, size)
             count += 1
-        # one file store's trouble must not keep the others from being measured.
+        # an error in one file store must not prevent the others from being measured.
         # pylint: disable=broad-except
         except Exception:
             logger.error("could not measure FileStore %s", file_store.pk, exc_info=True)
@@ -189,15 +210,15 @@ def measure_file_stores() -> int:
 
 
 # -------------------------------------------------------------------------
-# when it is deleted
+# deletion
 # -------------------------------------------------------------------------
 def notice_due(stored: StoredData, today: datetime.date) -> int:
     """
-    Return which notice of its deletion a resource's owner should get now.
+    Return which deletion notice, if any, is due to be sent to the owner of a resource.
 
     :param stored: The resource.
-    :param today: The date.
-    :returns: 30, 7, or 0 for none.
+    :param today: The current date.
+    :returns: The notice, identified by its number of days before the deletion: 30, 7, or 0 if none is due.
     """
     deletes_on = stored.deletes_on
     if deletes_on is None:
@@ -212,11 +233,11 @@ def notice_due(stored: StoredData, today: datetime.date) -> int:
 
 def is_due(stored: StoredData, today: datetime.date) -> bool:
     """
-    Whether the time has come to delete a resource's data.
+    Return whether the data of a resource is due for deletion.
 
     :param stored: The resource.
-    :param today: The date.
-    :returns: True if its owner had the final notice, a week ago or more, and its date has come.
+    :param today: The current date.
+    :returns: True if the final notice was sent at least 7 days ago, and the deletion date has been reached.
     """
     deletes_on = stored.deletes_on
     return stored.notice_days == FINAL_NOTICE_DAYS and deletes_on is not None and deletes_on <= today
@@ -224,16 +245,18 @@ def is_due(stored: StoredData, today: datetime.date) -> bool:
 
 def give_notice(stored: StoredData, days: int, today: datetime.date) -> bool:
     """
-    Email the owner that the data will be deleted, and record it only if the email was sent.
+    Notify the owner of a resource, by email, that its data is scheduled for deletion.
+
+    The notice is recorded only if the email is sent, so a failed notice is attempted again on the next run.
 
     :param stored: The resource.
-    :param days: Which notice it is.
-    :param today: The date.
-    :returns: True if it was sent.
+    :param days: Which notice to send, identified by its number of days before the deletion: 30 or 7.
+    :param today: The current date.
+    :returns: True if the email was sent.
     """
     notice_days_before = stored.notice_days
     notified_on_before = stored.notified_on
-    # set first, because the date that the email gives is never less than a week after a final notice.
+    # set these before writing the email, because stored.deletes_on depends on the date of the final notice.
     stored.notice_days = days
     stored.notified_on = today
     if not notices.send(stored, lambda: notices.deletion_ahead(stored)):
@@ -246,9 +269,9 @@ def give_notice(stored: StoredData, days: int, today: datetime.date) -> bool:
 
 def check_lifecycles() -> list[tuple[str, int]]:
     """
-    Give the notices of deletion that are due, and find the data whose time has come.
+    Send the deletion notices that are due, and find the resources whose data is due for deletion.
 
-    :returns: The kind and id of each resource whose data is to be deleted now.
+    :returns: The SAM kind and primary key of each resource whose data is due for deletion.
     """
     today = timezone.now().date()
     due = []
@@ -266,13 +289,15 @@ def check_lifecycles() -> list[tuple[str, int]]:
 
 def delete_data(kind: str, pk: int) -> bool:
     """
-    Delete a resource's data, because its lifecycle has ended, and keep the resource itself.
+    Delete the data of a resource whose lifecycle has ended, and retain the resource itself.
 
-    Applying its manifest again starts it anew, empty.
+    A final backup is taken first, and the owner is notified afterwards. Applying the resource's manifest again
+    provisions new, empty storage.
 
-    :param kind: The resource's SAM kind.
-    :param pk: Its id.
-    :returns: True if the data was deleted, False if its time has not come, e.g. because it was used since.
+    :param kind: The SAM kind of the resource.
+    :param pk: The primary key of the resource.
+    :returns: True if the data was deleted, or False if the resource no longer exists, is not ready, or is not due for
+        deletion, e.g. because it has since been used.
     """
     stored = STORED_DATA[kind].objects.select_related("user_profile__user").filter(pk=pk).first()
     if stored is None or not stored.is_ready or not is_due(stored, timezone.now().date()):
@@ -298,9 +323,11 @@ def delete_data(kind: str, pk: int) -> bool:
 
 def forget_final_backups() -> int:
     """
-    Forget the final backups that the private bucket has deleted by now.
+    Clear the references to final backups whose retention period has expired.
 
-    :returns: How many there were.
+    The backups themselves are deleted by the private bucket's lifecycle rule.
+
+    :returns: The number of references that were cleared.
     """
     before = timezone.now() - datetime.timedelta(days=FINAL_BACKUP_DAYS)
     count = 0

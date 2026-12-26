@@ -274,7 +274,7 @@ def provider_for(provider_name: str, user_profile: UserProfile):
     :returns: The Provider, or None if there is none.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.provider.services.text_completion.providers import (
+    from smarter.apps.backoffice.harness.providers import (
         smarter_compatible_client,
     )
     from smarter.common.exceptions import SmarterValueError

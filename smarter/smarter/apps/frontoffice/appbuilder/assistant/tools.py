@@ -1,4 +1,11 @@
-"""The tools of App Builder's LLM: their names, their arguments, and what the LLM and the person read about each."""
+"""
+The definitions of App Builder's tools: their function names, argument models, descriptions and progress messages.
+
+Much of the text in this module is sent to the LLM, which decides from it when and how to call each tool: the
+descriptions in :data:`TOOLS` and :data:`FOLDER_TOOLS`, the ``description`` of each field and, because Pydantic includes
+it in the JSON Schema, the docstring of each argument model. Changing any of them changes the LLM's instructions. The
+user sees only the progress messages, which :func:`display_names` returns.
+"""
 
 from typing import Literal, Optional
 
@@ -56,10 +63,10 @@ MANIFEST_PATH_DESCRIPTION = (
 )
 
 MAXIMUM_NEW_RECORDS = 20
-"""The most requirements, decisions and notes that one call records."""
+"""The maximum number of requirements, decisions and notes that a single call may record."""
 
 MAXIMUM_APPLIED = 100
-"""The most manifests that one call applies."""
+"""The maximum number of manifests that a single call may apply."""
 
 
 class DescribeArguments(ToolArguments):
@@ -173,7 +180,7 @@ class ExampleManifestsArguments(ToolArguments):
 
 
 class PathArguments(ToolArguments):
-    """One of the project's files."""
+    """The base class of the argument models of tools that operate on a project file."""
 
     path: str = Field(description="The file's path in the project, e.g. src/frontoffice/README.md.")
 
@@ -426,7 +433,7 @@ TOOLS: dict[str, tuple[type[BaseModel], str]] = {
         "they want has changed so much that the work is of no use.",
     ),
 }
-"""Each tool's function name, the model of its arguments, and what the LLM reads about it."""
+"""The argument model and the description of each tool that is always available, keyed by function name."""
 
 FOLDER_TOOLS: dict[str, tuple[type[BaseModel], str]] = {
     RUN_COMMAND: (
@@ -441,19 +448,20 @@ FOLDER_TOOLS: dict[str, tuple[type[BaseModel], str]] = {
         "other. Call it only once the person has said which one to keep.",
     ),
 }
-"""The tools that a prompt has while the person's folder is connected, in the form of :data:`TOOLS`."""
+"""The additional tools that are available while a folder is connected, in the same format as :data:`TOOLS`."""
 
 ALL_TOOLS = {**TOOLS, **FOLDER_TOOLS}
-"""Every tool."""
+"""All of App Builder's tools, whether or not a folder is connected."""
 
 
 def display_names() -> dict[str, str]:
     """
-    Return what the person reads while a tool runs, by the tool's function name.
+    Return the progress message to display while each tool runs, keyed by the tool's function name.
 
-    A function, so that the names are in the language of the request.
+    This is a function rather than a constant so that the messages are translated into the language of the current
+    request.
 
-    :returns: The names.
+    :returns: The localized messages.
     """
     return {
         DESCRIBE: gettext("Naming the app"),

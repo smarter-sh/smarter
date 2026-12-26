@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 672" width="1200" height="672" role="img" aria-labelledby="t d">
+<title id="t">The front office: where people meet your AI</title>
+<desc id="d">A chat window at four minutes past midnight. A person asks whether the pizzeria still takes orders, and the assistant takes the order, with its price. Beside it, what people do in the front office: Ask a question: At any hour, on your website or at an address of its own (LLMClient); Complete a task: A form, a quiz or a booking, one question at a time (Interview); Place an order: From what the business sells, with every price right (Catalog); Build an application: Describe what you need, in your own words (App Builder). The front office stands on the back office, and both stand on the core.</desc>
+<rect width="1200" height="672" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Where people meet your AI</text>
+<rect x="2" y="70" width="566" height="508" rx="20" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="4"/>
+<path d="M2,132 v-42 a20,20 0 0 1 20,-20 h526 a20,20 0 0 1 20,20 v42 z" fill="#1C2A4A"/>
+<text x="28" y="109" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="start">orders.example.com</text>
+<text x="542" y="109" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#C9D6EE" text-anchor="end">12:04 AM</text>
+<rect x="258" y="156" width="286" height="51" rx="18" fill="#2F6FE8"/>
+<text x="278" y="188" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Are you still taking orders?</text>
+<rect x="26" y="224" width="240" height="78" rx="18" fill="#F3F6FA"/>
+<text x="46" y="256" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Yes, until 2 AM.</text>
+<text x="46" y="283" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">What would you like?</text>
+<rect x="298" y="319" width="246" height="51" rx="18" fill="#2F6FE8"/>
+<text x="318" y="351" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Two large margheritas</text>
+<rect x="26" y="387" width="348" height="78" rx="18" fill="#F3F6FA"/>
+<text x="46" y="419" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Two large margheritas are $28.00.</text>
+<text x="46" y="446" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Shall I place the order?</text>
+<rect x="26" y="500" width="518" height="54" rx="27" fill="#FFFFFF" stroke="#C9D1DF" stroke-width="2"/>
+<text x="50" y="534" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Yes, please</text>
+<circle cx="517" cy="527" r="20" fill="#F7931E"/>
+<path d="M517,536 v-17 m-7,7 l7,-7 l7,7" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="708" cy="126" r="38" fill="#F7931E"/>
+<g transform="translate(685.2,103.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="772" y="100" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="start">Ask a question</text>
+<text x="772" y="130" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">At any hour, on your website</text>
+<text x="772" y="155" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">or at an address of its own</text>
+<text x="772" y="182" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">LLMClient</text>
+<circle cx="708" cy="256" r="38" fill="#14A39E"/>
+<g transform="translate(685.2,233.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="772" y="230" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="start">Complete a task</text>
+<text x="772" y="260" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">A form, a quiz or a booking,</text>
+<text x="772" y="285" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">one question at a time</text>
+<text x="772" y="312" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">Interview</text>
+<circle cx="708" cy="386" r="38" fill="#2F6FE8"/>
+<g transform="translate(685.2,363.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h3l2.5 11h9.5l2.5-8H7"/><circle cx="10" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></g>
+<text x="772" y="360" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="start">Place an order</text>
+<text x="772" y="390" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">From what the business sells,</text>
+<text x="772" y="415" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">with every price right</text>
+<text x="772" y="442" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">Catalog</text>
+<circle cx="708" cy="516" r="38" fill="#D9461E"/>
+<g transform="translate(685.2,493.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/></g>
+<text x="772" y="490" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="start">Build an application</text>
+<text x="772" y="520" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">Describe what you need,</text>
+<text x="772" y="545" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">in your own words</text>
+<text x="772" y="572" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">App Builder</text>
+<rect x="0" y="610" width="376" height="54" rx="27" fill="#F7931E"/>
+<text x="188.0" y="644" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" fill="#FFFFFF" text-anchor="middle"><tspan font-weight="700">Front Office</tspan><tspan dx="10">where people meet it</tspan></text>
+<rect x="412" y="610" width="376" height="54" rx="27" fill="#F3F6FA"/>
+<text x="600.0" y="644" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" fill="#1C2A4A" text-anchor="middle"><tspan font-weight="700">Back Office</tspan><tspan dx="10">does the work</tspan></text>
+<path d="M387,637 h13 m-6,-6 l6,6 l-6,6" fill="none" stroke="#5B6478" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="824" y="610" width="376" height="54" rx="27" fill="#F3F6FA"/>
+<text x="1012.0" y="644" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" fill="#1C2A4A" text-anchor="middle"><tspan font-weight="700">Core</tspan><tspan dx="10">decides what is allowed</tspan></text>
+<path d="M799,637 h13 m-6,-6 l6,6 l-6,6" fill="none" stroke="#5B6478" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

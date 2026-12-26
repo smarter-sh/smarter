@@ -1,8 +1,9 @@
 """
-The person's other apps, as App Builder's LLM reads them.
+List the user's other App Builder apps for the LLM.
 
-A person builds several apps, and rarely asks for one by its exact name: they say what it does, or when they last worked on
-it. The LLM reads what each app is, and offers the ones that fit as links, from which the person picks.
+Users often have several apps, and tend to refer to one by its purpose, or by when they last worked on it, rather than
+by its exact name. This module provides the LLM with a summary of each app, so that it can identify the likely matches
+and offer them to the user as links.
 """
 
 import datetime
@@ -24,14 +25,17 @@ from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
 
 MAXIMUM_APPS = 200
-"""The most apps that the LLM reads, those that the person worked on last."""
+"""The maximum number of apps to list.
+
+The most recently used apps take precedence.
+"""
 
 OPENING_LENGTH = 200
-"""The most characters of a person's first message that the LLM reads."""
+"""The maximum number of characters to include from the user's first message."""
 
 
 class AppSummary(BaseModel):
-    """One of the person's apps."""
+    """A summary of one of the user's apps."""
 
     name: str
     description: str = Field(description="What it does, or empty.")
@@ -44,10 +48,10 @@ class AppSummary(BaseModel):
 
 def opening_of(prompt: Optional[Prompt]) -> str:
     """
-    Return how the person began a conversation.
+    Return the beginning of the user's first message in a conversation.
 
-    :param prompt: Its chat session, or None for an app without one.
-    :returns: At most :data:`OPENING_LENGTH` characters of their first message, or empty.
+    :param prompt: The conversation's chat session, or None if the app does not have one.
+    :returns: At most :data:`OPENING_LENGTH` characters, or an empty string if there are no messages.
     """
     if prompt is None:
         return ""
@@ -63,21 +67,21 @@ def app_url(project: AppProject) -> str:
     """
     Return the path of an app's page in the web console.
 
-    :param project: The app.
+    :param project: The app's project.
     :returns: The path, e.g. ``/app-builder/rMTAwx/``.
     """
     name = f"{AppBuilderReverseNames.namespace}:{AppBuilderReverseNames.project}"
-    # App Builder's chat api may be served by another URLconf, which has none of the console's names.
+    # a request to App Builder's chat API may use a different URLconf, which does not include the console's URL names.
     return reverse(name, urlconf=settings.ROOT_URLCONF, kwargs={"hashed_id": project.hashed_id})
 
 
 def apps_of(user: User, current_project_id: int) -> list[JsonValue]:
     """
-    Return a person's apps, the one that they worked on last first.
+    Return a summary of each of a user's apps, starting with the most recently used.
 
-    :param user: The person.
-    :param current_project_id: The id of the app whose conversation asks.
-    :returns: An :class:`AppSummary` of each, as JSON.
+    :param user: The user.
+    :param current_project_id: The id of the project whose conversation requested the list.
+    :returns: The JSON representation of an :class:`AppSummary` for each app, at most :data:`MAXIMUM_APPS`.
     """
     apps: list[JsonValue] = []
     for project in projects_of(user).select_related("prompt")[:MAXIMUM_APPS]:

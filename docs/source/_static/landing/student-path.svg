@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 690" width="1200" height="690" role="img" aria-labelledby="t d">
+<title id="t">From a first class to live production, on the same software</title>
+<desc id="d">A rising line with five stages of a student's work: Laptop sandbox: Build a working AI app in the first class; Class instance: Work with classmates, in a shared account; Developer: Read, change and test the Python and React; Live production: Deploy on Kubernetes, for a real audience; Contributor: A reviewed pull request, for a portfolio. The manifests that students write in class run unchanged in production. For the instructor: 23 course designs, ready to teach; A budget per student, caps the cost of LLMs; An account per class, with a login for everyone; Free and open source, for you and your students.</desc>
+<rect width="1200" height="690" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">From a first class to live production, on the same software</text>
+<polyline points="125,316 362,269" fill="none" stroke="#F7931E" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="362,269 599,222" fill="none" stroke="#F2B705" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="599,222 836,175" fill="none" stroke="#14A39E" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="836,175 1073,128" fill="none" stroke="#2F6FE8" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="125" cy="316" r="46" fill="#FFFFFF"/>
+<circle cx="125" cy="316" r="39" fill="#F7931E"/>
+<g transform="translate(101.6,292.6) scale(1.950)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/></g>
+<text x="125" y="392" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">Laptop sandbox</text>
+<text x="125" y="421" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">Build a working AI app</text>
+<text x="125" y="446" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">in the first class</text>
+<circle cx="362" cy="269" r="46" fill="#FFFFFF"/>
+<circle cx="362" cy="269" r="39" fill="#F2B705"/>
+<g transform="translate(338.6,245.6) scale(1.950)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.5 2.5-6 6-6s6 2.5 6 6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.5c2 .8 3.5 2.8 3.5 5.5"/></g>
+<text x="362" y="345" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">Class instance</text>
+<text x="362" y="374" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">Work with classmates,</text>
+<text x="362" y="399" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">in a shared account</text>
+<circle cx="599" cy="222" r="46" fill="#FFFFFF"/>
+<circle cx="599" cy="222" r="39" fill="#14A39E"/>
+<g transform="translate(575.6,198.6) scale(1.950)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></g>
+<text x="599" y="298" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">Developer</text>
+<text x="599" y="327" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">Read, change and test</text>
+<text x="599" y="352" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">the Python and React</text>
+<circle cx="836" cy="175" r="46" fill="#FFFFFF"/>
+<circle cx="836" cy="175" r="39" fill="#2F6FE8"/>
+<g transform="translate(812.6,151.6) scale(1.950)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></g>
+<text x="836" y="251" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">Live production</text>
+<text x="836" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">Deploy on Kubernetes,</text>
+<text x="836" y="305" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">for a real audience</text>
+<circle cx="1073" cy="128" r="46" fill="#FFFFFF"/>
+<circle cx="1073" cy="128" r="39" fill="#1C2A4A"/>
+<g transform="translate(1049.6,104.6) scale(1.950)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8v8M18 10.5c0 4-6 3-11 6"/></g>
+<text x="1073" y="204" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">Contributor</text>
+<text x="1073" y="233" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">A reviewed pull request,</text>
+<text x="1073" y="258" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">for a portfolio</text>
+<rect x="0" y="474" width="1200" height="50" rx="25" fill="#F3F6FA"/>
+<text x="600" y="506" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="middle">The manifests that students write in class run unchanged in production</text>
+<rect x="0" y="544" width="1200" height="146" rx="18" fill="#1C2A4A"/>
+<text x="600" y="582" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="middle">For the instructor</text>
+<text x="155" y="624" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">23 course designs</text>
+<text x="155" y="654" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="middle">ready to teach</text>
+<text x="452" y="624" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">A budget per student</text>
+<text x="452" y="654" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="middle">caps the cost of LLMs</text>
+<rect x="303" y="604" width="1.5" height="56" fill="#4A5B80"/>
+<text x="749" y="624" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">An account per class</text>
+<text x="749" y="654" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="middle">with a login for everyone</text>
+<rect x="600" y="604" width="1.5" height="56" fill="#4A5B80"/>
+<text x="1046" y="624" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">Free and open source</text>
+<text x="1046" y="654" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="middle">for you and your students</text>
+<rect x="897" y="604" width="1.5" height="56" fill="#4A5B80"/>
+</svg>

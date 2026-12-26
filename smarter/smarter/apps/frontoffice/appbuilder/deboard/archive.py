@@ -1,15 +1,15 @@
 """
-The one file that takes an app out of Smarter: its repository, its Databases' SQL and its FileStores' files.
+Build the Deboard archive: a zip file that contains an app's repository, SQL dumps of its Databases, and its files.
 
 .. code-block:: text
 
     clinic-front-desk/
-      README.md                      what is here, what differs from the platform, and how to load it elsewhere
+      README.md                      the contents, differences from the platform, and how to load the data elsewhere
       repository/                    every file of the app's repository
-      databases/clinic.sql.gz        a whole SQL dump of each Database
+      databases/clinic.sql.gz        a complete SQL dump of each Database
       files/clinic_documents/...     every file of each FileStore
 
-A Secret is listed by its name. Its value stays in Smarter, encrypted.
+Secrets are listed in the README by name only. Their values are not exported.
 """
 
 import datetime
@@ -38,9 +38,9 @@ from .state import LINK_SECONDS, DeboardPack, PackStep
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 
 STORAGE_PREFIX = "data-exports/app-builder"
-"""The folder of the private bucket.
+"""The key prefix of Deboard archives in the private storage bucket.
 
-Private storage deletes what is under ``data-exports/`` after a day.
+Objects under ``data-exports/`` are deleted automatically after one day.
 """
 
 DIFFERENCE_TEXTS = {
@@ -51,15 +51,15 @@ DIFFERENCE_TEXTS = {
     "changed": "was changed on the platform since it was applied",
     "unknown": "could not be compared, because its resource can't be read",
 }
-"""What the README says about each state of a difference."""
+"""The README's description of each :data:`~smarter.apps.frontoffice.appbuilder.deboard.differences.DifferenceState`."""
 
 
 def difference_lines(differences: list[AppDifference]) -> list[str]:
     """
-    Return the README's list of what the repository and the platform disagree on.
+    Return the README section that lists the differences between the repository and the platform.
 
     :param differences: The differences.
-    :returns: The lines, as markdown.
+    :returns: The lines of the section, in Markdown.
     """
     if not differences:
         return ["The repository and the platform agreed when this file was made."]
@@ -75,10 +75,10 @@ def difference_lines(differences: list[AppDifference]) -> list[str]:
 
 def secret_lines(project: AppProject) -> list[str]:
     """
-    Return the README's list of the Secrets that the app needs, by name.
+    Return the README section that lists the names of the Secrets that the app requires.
 
     :param project: The project.
-    :returns: The lines, as markdown.
+    :returns: The lines of the section, in Markdown.
     """
     secrets = AppSecret.objects.filter(project=project).order_by("name")
     if not secrets:
@@ -94,10 +94,10 @@ def secret_lines(project: AppProject) -> list[str]:
 
 def data_lines(pack: DeboardPack) -> list[str]:
     """
-    Return the README's part about the data.
+    Return the README section that describes the exported data.
 
-    :param pack: The file, whose Databases and FileStores are known.
-    :returns: The lines, as markdown.
+    :param pack: The archive's state, after its Databases and FileStores have been added.
+    :returns: The lines of the section, in Markdown.
     """
     lines = []
     if pack.databases:
@@ -121,12 +121,12 @@ def data_lines(pack: DeboardPack) -> list[str]:
 
 def readme_text(project: AppProject, pack: DeboardPack, made_at: datetime.datetime) -> str:
     """
-    Return the README that explains the file.
+    Return the text of the archive's README.
 
     :param project: The project.
-    :param pack: The file.
-    :param made_at: When the copy of the data was begun.
-    :returns: The text, as markdown.
+    :param pack: The archive's state.
+    :param made_at: The time at which the export started.
+    :returns: The text, in Markdown.
     """
     made = made_at.strftime("%Y-%m-%d %H:%M UTC")
     lines = [
@@ -157,10 +157,10 @@ def readme_text(project: AppProject, pack: DeboardPack, made_at: datetime.dateti
 
 def add_repository(archive: zipfile.ZipFile, root: str, project: AppProject) -> None:
     """
-    Add the files of the app's repository.
+    Add the files of the app's repository to the archive.
 
     :param archive: The zip file.
-    :param root: The folder that everything is in.
+    :param root: The name of the archive's top-level directory.
     :param project: The project.
     """
     for file in AppFile.objects.filter(project=project, is_deleted=False).order_by("path"):
@@ -171,29 +171,29 @@ def add_databases(
     archive: zipfile.ZipFile, root: str, folder: Path, databases: list[Database], pack: DeboardPack
 ) -> None:
     """
-    Add an SQL dump of each Database.
+    Add an SQL dump of each Database to the archive.
 
     :param archive: The zip file.
-    :param root: The folder that everything is in.
-    :param folder: Where the dumps are written on the way.
+    :param root: The name of the archive's top-level directory.
+    :param folder: A temporary directory for the dumps.
     :param databases: The Databases.
-    :param pack: The file, which lists each one.
-    :raises AppStorageError: If a dump can't be made.
+    :param pack: The archive's state, in which each Database is recorded as exported or as empty.
+    :raises AppStorageError: If a database cannot be dumped.
     """
     if not databases:
-        # the platform's operator may not have set app databases up.
+        # return before querying the database server, which the platform's operator may not have configured.
         return
     existing = server.database_sizes()
     for database in databases:
         path = folder / f"{database.name}.sql.gz"
-        # the server knows best whether there is data: a Database whose last apply failed may still have its own.
+        # query the server rather than the Database's status: a Database whose last apply failed may still contain data.
         has_data = database.database_name in existing and dump(
             str(database.database_name), database.owner_username, owner_password_of(database), path
         )
         if not has_data:
             pack.left_out.append(stored_name(database))
             continue
-        # the dump is compressed already.
+        # the dump is already compressed.
         archive.write(path, f"{root}/databases/{path.name}", compress_type=zipfile.ZIP_STORED)
         path.unlink()
         pack.databases.append(stored_name(database))
@@ -201,16 +201,16 @@ def add_databases(
 
 def add_files(archive: zipfile.ZipFile, root: str, file_stores: list[FileStore], pack: DeboardPack) -> None:
     """
-    Add every file of each FileStore.
+    Add the files of each FileStore to the archive.
 
     :param archive: The zip file.
-    :param root: The folder that everything is in.
+    :param root: The name of the archive's top-level directory.
     :param file_stores: The FileStores.
-    :param pack: The file, which lists each one.
-    :raises StorageServiceError: If a file can't be read.
+    :param pack: The archive's state, in which each FileStore is recorded as exported or as empty.
+    :raises StorageServiceError: If a file cannot be read.
     """
     for file_store in file_stores:
-        # one that is being applied again is pending for a moment, and has its files all the same.
+        # don't check the status: a FileStore that is being reapplied is briefly pending, but still has its files.
         stored_files = files_in(file_store.folder) if file_store.folder else []
         if not stored_files:
             pack.left_out.append(stored_name(file_store))
@@ -223,12 +223,12 @@ def add_files(archive: zipfile.ZipFile, root: str, file_stores: list[FileStore],
 
 def build_pack(project: AppProject, pack: DeboardPack, report: Callable[[PackStep], None]) -> None:
     """
-    Make the file, save it in private storage, and sign its link.
+    Build the archive, upload it to private storage, and create a presigned download URL.
 
     :param project: The project.
-    :param pack: The file, which this fills in.
-    :param report: Called with each step as it begins.
-    :raises AppStorageError: If a Database can't be dumped.
+    :param pack: The archive's state, which this function updates in place.
+    :param report: A callback that is invoked at the start of each step.
+    :raises AppStorageError: If a database cannot be dumped.
     :raises StorageServiceError: If private storage fails.
     """
     made_at = timezone.now()
@@ -250,7 +250,7 @@ def build_pack(project: AppProject, pack: DeboardPack, report: Callable[[PackSte
             archive.writestr(f"{root}/README.md", readme_text(project, pack, made_at))
         report("saving")
         pack.size_bytes = path.stat().st_size
-        # the pack's id is random, so that the key can't be guessed.
+        # the random pack id makes the key impossible to guess.
         key = f"{STORAGE_PREFIX}/{project.pk}/{pack.pack_id}/{pack.file_name}"
         infrastructure.storage.put_file(key, path, "application/zip")
     pack.url = infrastructure.storage.presigned_url(key, expires_in=LINK_SECONDS, filename=pack.file_name)

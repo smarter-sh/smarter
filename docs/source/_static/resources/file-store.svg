@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 590" width="1200" height="590" role="img" aria-labelledby="t d">
+<title id="t">A folder for the files that your app writes</title>
+<desc id="d">The person: Please write up today's visit. The assistant: Rex: sprained paw, a week's rest. The person: Yes, save it. The assistant: Saved. The app's private folder now has a new file, visit-2026-12-22.md. Private: You need no cloud account of your own. A size limit: Smarter warns you at 80% full. Separate tools: To find files, to save and to delete them. An end date: You choose when the files are deleted.</desc>
+<rect width="1200" height="590" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">A folder for the files that your app writes</text>
+<rect x="2" y="70" width="466" height="346" rx="18" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<path d="M2,120 v-32 a18,18 0 0 1 18,-18 h430 a18,18 0 0 1 18,18 v32 z" fill="#1C2A4A"/>
+<text x="24" y="103" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="start">Clinic assistant</text>
+<rect x="109" y="140" width="341" height="51" rx="18" fill="#2F6FE8"/>
+<text x="129" y="172" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Please write up today's visit.</text>
+<rect x="20" y="205" width="371" height="51" rx="18" fill="#F3F6FA"/>
+<text x="40" y="237" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Rex: sprained paw, a week's rest.</text>
+<rect x="277" y="270" width="173" height="51" rx="18" fill="#2F6FE8"/>
+<text x="297" y="302" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Yes, save it.</text>
+<rect x="20" y="335" width="103" height="51" rx="18" fill="#F3F6FA"/>
+<text x="40" y="367" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Saved.</text>
+<polyline points="494,243 552,243" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M552,230 L566,243 L552,256 z" fill="#8FA3CC"/>
+<path d="M590,398 v-310 a16,16 0 0 1 16,-16 h180 l26,34 h370 a16,16 0 0 1 16,16 v276 a16,16 0 0 1 -16,16 h-576 a16,16 0 0 1 -16,-16 z" fill="#FFFFFF" stroke="#C9D1DF" stroke-width="3"/>
+<text x="626" y="152" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="21" font-weight="600" fill="#2558BF" xml:space="preserve">clinic_documents</text>
+<rect x="610" y="178" width="568" height="62" rx="10" fill="#F3F6FA"/>
+<circle cx="646" cy="209" r="20" fill="#8FA3CC"/>
+<g transform="translate(634.0,197.0) scale(1.000)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="682" y="216" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="400" fill="#1C2A4A" text-anchor="start">visit-2026-12-18.md</text>
+<rect x="610" y="252" width="568" height="62" rx="10" fill="#F3F6FA"/>
+<circle cx="646" cy="283" r="20" fill="#8FA3CC"/>
+<g transform="translate(634.0,271.0) scale(1.000)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="682" y="290" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="400" fill="#1C2A4A" text-anchor="start">visit-2026-12-19.md</text>
+<rect x="610" y="326" width="568" height="62" rx="10" fill="#FFF1DE"/>
+<circle cx="646" cy="357" r="20" fill="#F7931E"/>
+<g transform="translate(634.0,345.0) scale(1.000)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="682" y="364" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="start">visit-2026-12-22.md</text>
+<text x="1160" y="364" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="700" fill="#D9461E" text-anchor="end">new</text>
+<rect x="0" y="442" width="1200" height="148" rx="18" fill="#1C2A4A"/>
+<circle cx="54" cy="516" r="27" fill="#14A39E"/>
+<g transform="translate(37.8,499.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2"/></g>
+<text x="94" y="496" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Private</text>
+<text x="94" y="524" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9D6EE" text-anchor="start">You need no cloud</text>
+<text x="94" y="548" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9D6EE" text-anchor="start">account of your own</text>
+<circle cx="350" cy="516" r="27" fill="#F7931E"/>
+<g transform="translate(333.8,499.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.2"/></g>
+<text x="390" y="496" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">A size limit</text>
+<text x="390" y="524" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9D6EE" text-anchor="start">Smarter warns you</text>
+<text x="390" y="548" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9D6EE" text-anchor="start">at 80% full</text>
+<circle cx="646" cy="516" r="27" fill="#2F6FE8"/>
+<g transform="translate(629.8,499.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></g>
+<text x="686" y="496" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Separate tools</text>
+<text x="686" y="524" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9D6EE" text-anchor="start">To find files, to save</text>
+<text x="686" y="548" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9D6EE" text-anchor="start">and to delete them</text>
+<circle cx="942" cy="516" r="27" fill="#F2B705"/>
+<g transform="translate(925.8,499.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="982" y="496" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">An end date</text>
+<text x="982" y="524" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9D6EE" text-anchor="start">You choose when the</text>
+<text x="982" y="548" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9D6EE" text-anchor="start">files are deleted</text>
+</svg>

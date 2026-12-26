@@ -58,7 +58,8 @@ Consequences
 **Negative:**
 
 - ``ToolkitHost`` grows when a loader needs something new of the harness, and every harness must provide it.
-- The Interview's mixins still import the Interview app, whose cart toolkit they hold while a cart step waits.
+- The Interview's mixins still imported the Interview app, whose cart toolkit they hold while a cart step waits.
+  :doc:`ADR-056 <056-harness-app>` moved them there.
 
 Related ADRs
 ------------

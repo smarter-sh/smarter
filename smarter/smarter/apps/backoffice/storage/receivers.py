@@ -1,4 +1,9 @@
-"""Django signal receivers of the storage app."""
+"""
+Django signal receivers of the storage app.
+
+They remove the underlying storage when a Database or FileStore is deleted, and record the use of a resource when a
+plugin accesses it. The module also registers the models whose changes invalidate the cached list views.
+"""
 
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -23,7 +28,7 @@ from .tasks.queue import (
 
 logger = logging.getSmarterLogger(__name__)
 
-# the list views' cached pages are stale when a row changes. See smarter.apps.core.account.api.web.listview.
+# invalidate the cached list view pages when a row changes. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("Database", "storage.Database", "storage.DatabaseScript")
 connect_listview_cache("FileStore", "storage.FileStore")
 
@@ -31,7 +36,9 @@ connect_listview_cache("FileStore", "storage.FileStore")
 @receiver(post_delete, sender=Database, dispatch_uid="storage_database_deleted")
 def handle_database_deleted(sender, instance: Database, **kwargs) -> None:
     """
-    Delete what a deleted Database had, however it was deleted: its database, its SqlConnection and its Secrets.
+    Delete the resources that were provisioned for a Database, regardless of how the Database was deleted.
+
+    The SqlConnection and the Secrets are deleted immediately. The deletion of the database itself is queued.
 
     :param sender: The Database model.
     :param instance: The deleted Database.
@@ -51,7 +58,7 @@ def handle_database_deleted(sender, instance: Database, **kwargs) -> None:
 @receiver(post_delete, sender=FileStore, dispatch_uid="storage_file_store_deleted")
 def handle_file_store_deleted(sender, instance: FileStore, **kwargs) -> None:
     """
-    Remove the files of a deleted FileStore.
+    Queue the removal of the files of a deleted FileStore.
 
     :param sender: The FileStore model.
     :param instance: The deleted FileStore.
@@ -64,7 +71,9 @@ def handle_file_store_deleted(sender, instance: FileStore, **kwargs) -> None:
 @receiver(sql_plugin_responded, dispatch_uid="storage_sql_plugin_responded")
 def handle_sql_plugin_responded(sender, plugin, **kwargs) -> None:
     """
-    Record that a Database is in use, when a SqlPlugin that uses it answers the LLM.
+    Record the use of a Database when a SqlPlugin that is connected to it returns a response.
+
+    The update is queued only if the last use was recorded more than a day ago.
 
     :param sender: The plugin's class.
     :param plugin: The SqlPlugin.
@@ -81,7 +90,9 @@ def handle_sql_plugin_responded(sender, plugin, **kwargs) -> None:
 @receiver(file_library_plugin_responded, dispatch_uid="storage_file_library_plugin_responded")
 def handle_file_library_plugin_responded(sender, plugin, **kwargs) -> None:
     """
-    Record that a FileStore is in use, when a FileLibraryPlugin that uses it answers the LLM.
+    Record the use of a FileStore when a FileLibraryPlugin that is connected to it returns a response.
+
+    The update is queued only if the last use was recorded more than a day ago.
 
     :param sender: The plugin's class.
     :param plugin: The FileLibraryPlugin.

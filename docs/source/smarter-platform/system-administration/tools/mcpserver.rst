@@ -3,7 +3,18 @@ MCPServer
 
 The MCPServer, the Django app ``smarter.apps.backoffice.mcpserver``, gives AI agents tools for working
 with Smarter. Claude Code, an IDE, or a Smarter LLMClient connects to it as a `Model Context
-Protocol <https://modelcontextprotocol.io>`__ client, over Streamable HTTP, and calls its tools:
+Protocol <https://modelcontextprotocol.io>`__ client, over Streamable HTTP, and calls its tools.
+
+.. image:: /_static/resources/mcpserver.svg
+   :alt: On the left: Claude Code, in your terminal; Your editor, or any MCP client; Smarter assistants, built into
+         the platform. In the middle, MCPServer: Reads the current source; Links to what it found; Limits each
+         caller; Keeps staff tools apart. On the right: Search the docs, code and blog, too; Check a manifest, before
+         you apply it; Work on GitHub, issues, pull requests; Find a fault, for the platform's staff. An agent that
+         writes a manifest can look up the rules, then check its own work.
+   :width: 100%
+   :class: img-bottom-margin
+
+It has two sets of tools:
 
 - **Public tools**, for anyone. They answer questions about Smarter from its own source code,
   documentation and blog, check the manifests that an LLM writes against the platform's own

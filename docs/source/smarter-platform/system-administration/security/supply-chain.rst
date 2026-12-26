@@ -60,8 +60,8 @@ Where a malicious dependency would run
          in every application pod, where it reaches its pod's own Secret, IAM role and Kubernetes Role, which
          hold only what that kind of pod uses, and MariaDB and Redis. Hardened containers make it hard to
          persist, and Calico blocks other namespaces and unused ports, but outbound HTTPS to any address is
-         open until the egress proxy enforces, and DNS is a slower second way out. The tool worker and the
-         split of credentials by workload are in place; the egress proxy is built, and reports next.
+         open unless the egress proxy enforces its allowlist, and DNS is a slower second way out. The tool
+         worker, the split of credentials by workload and the egress proxy are in place.
 
 **At build time.** A Python package can run code when it is installed. The image's ``pip install``
 runs inside Docker's build, on GitHub's runners. That build doesn't receive the workflow's AWS
@@ -146,20 +146,23 @@ manifest author or the LLM move to a worker with no credentials, and every other
 is limited to known hosts. :doc:`ADR-038 </adr/038-tool-isolation-and-egress>` gives the design,
 the order of the work, and how far it has got.
 
-Outbound HTTPS is open to any address
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Outbound HTTPS is open unless you close it
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Unless smarter-infrastructure's ``close_direct_egress`` is ``true``, the application's pods may connect
 to any address on the internet on ports 443, 80, 587 and 3306. With it, they can only go through the
-egress proxy, which still allows any host while its action is ``report``.
-Most malicious packages send what they steal with an ordinary HTTPS request, so the network
-policies don't stop it. DNS lookups, which the pods need, are a second, slower way out.
+egress proxy, which still allows any host while its action is ``report``. smarter-sh's own deployment
+closes the direct way and sets the action to ``enforce``, so a request to a host that isn't on the
+allowlist is refused.
+
+This matters because most malicious packages send what they steal with an ordinary HTTPS request, which
+network policies alone don't stop. DNS lookups, which the pods need, remain a second, slower way out.
 
 The platform can't simply close port 443, because several features call hosts that a manifest
 author or the LLM chooses: API plugins, MCP clients, web search and LLM providers at custom
 endpoints.
 
-**Plan:**
+**How to close it:**
 
 - Move the features that call arbitrary hosts (API, SQL and web search plugins, MCP clients and
   Extensions) into a worker of their own, which holds no secrets other than the ones each call needs,
@@ -170,8 +173,8 @@ endpoints.
 - Limit the outbound traffic of every other pod to a list of known hosts (the LLM providers, AWS,
   GitHub), through an egress proxy in the cluster: Smokescreen,
   :doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy`. It is in the chart, off by default
-  (``egressProxy.enabled``). It first reports every host that the pods contact, for a week, and then
-  enforces its allowlist. DNS-aware network policies would do the same in the network, but Calico's
+  (``egressProxy.enabled``). Run it in report mode for a week, to see every host that your pods contact,
+  and then enforce its allowlist. DNS-aware network policies would do the same in the network, but Calico's
   open-source edition doesn't support them.
 - Close the direct way out, so that code can't ignore the proxy: ``close_direct_egress`` in
   smarter-infrastructure removes ports 443, 80, 587 and 3306 from the application's pods. The tool

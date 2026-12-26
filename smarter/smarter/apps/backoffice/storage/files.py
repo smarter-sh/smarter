@@ -1,8 +1,9 @@
 """
-An app's files, in a folder of the platform's private bucket of their own (ADR-054).
+Store the files of FileStores in the platform's private bucket (ADR-054).
 
-A FileStore's limit is checked here, before a file is saved. A file that is replaced or deleted is first copied to where
-deleted files are kept for a month, so an LLM's mistake can be undone.
+Each FileStore has its own folder in the bucket. Its size limit is enforced here, before a file is saved. A file that is
+about to be replaced or deleted is first copied to a separate location, where it is retained for 30 days, so that a
+mistake made by an LLM can be reversed.
 """
 
 import os
@@ -22,39 +23,40 @@ def folder_of(file_store: FileStore) -> str:
     """
     Return the folder of a FileStore in the private bucket, e.g. ``app-storage/files/7``.
 
-    :param file_store: The FileStore, which is saved.
-    :returns: The folder.
+    :param file_store: The FileStore, which must already be saved.
+    :returns: The key prefix of the folder, without a trailing slash.
     """
     return f"{FILES_PREFIX}/{file_store.pk}"
 
 
 def folder_size(folder: str) -> int:
     """
-    Return how many bytes the files of a folder take up.
+    Return the total size of the files in a folder.
 
-    :param folder: The folder.
-    :returns: The bytes.
+    :param folder: The key prefix of the folder.
+    :returns: The size, in bytes.
     """
     return sum(stored.size for stored in infrastructure.storage.list_objects(f"{folder}/"))
 
 
 def deleted_folder_of(folder: str) -> str:
     """
-    Return where the deleted files of a folder are kept for a month.
+    Return the folder in which the deleted files of a FileStore are retained for 30 days.
 
-    :param folder: The FileStore's folder, e.g. ``app-storage/files/7``.
-    :returns: The folder, e.g. ``app-storage/deleted/files/7``.
+    :param folder: The folder of the FileStore, e.g. ``app-storage/files/7``.
+    :returns: The corresponding folder for deleted files, e.g. ``app-storage/deleted/files/7``.
     """
     return f"{DELETED_PREFIX}/{folder.removeprefix('app-storage/')}"
 
 
 def ready_folder(file_store: FileStore) -> str:
     """
-    Return the folder of a FileStore that can be used.
+    Return the folder of a FileStore, after verifying that the FileStore is usable.
 
     :param file_store: The FileStore.
-    :returns: Its folder.
-    :raises AppStorageRefusedError: If it can't be used, e.g. its lifecycle ended and its files were deleted.
+    :returns: The key prefix of the folder.
+    :raises AppStorageRefusedError: If the FileStore is not ready, e.g. because its files were deleted at the end of its
+        lifecycle.
     """
     if not file_store.is_ready or not file_store.folder:
         raise AppStorageRefusedError(f"The file store {file_store.name} can't be used: it is {file_store.status}.")
@@ -63,11 +65,12 @@ def ready_folder(file_store: FileStore) -> str:
 
 def clean_path(path: str) -> str:
     """
-    Return a file's path inside its FileStore, once it is known to stay there.
+    Validate and normalize the path of a file, to prevent access outside its FileStore.
 
-    :param path: The path that the LLM gave, e.g. ``forms/visit-7.txt``.
-    :returns: The path, without a slash at its start.
-    :raises AppStorageRefusedError: If it isn't a plain path to a file.
+    :param path: The path provided by the LLM, e.g. ``forms/visit-7.txt``.
+    :returns: The path, without surrounding whitespace or a leading slash.
+    :raises AppStorageRefusedError: If the path is too long, or contains an empty, ``.`` or ``..`` segment, a backslash,
+        or a non-printable character.
     """
     cleaned = path.strip().removeprefix("/")
     parts = cleaned.split("/")
@@ -82,10 +85,10 @@ def clean_path(path: str) -> str:
 
 def files_in(folder: str) -> list[RemoteFile]:
     """
-    List the files in a FileStore's folder, whatever the FileStore's status is.
+    List the files in the folder of a FileStore, regardless of the FileStore's status.
 
-    :param folder: The FileStore's folder.
-    :returns: The files, by their paths inside the folder.
+    :param folder: The key prefix of the folder.
+    :returns: The files. The ``key`` of each is its path relative to the folder.
     """
     prefix = f"{folder}/"
     files = []
@@ -97,35 +100,38 @@ def files_in(folder: str) -> list[RemoteFile]:
 
 def list_files(file_store: FileStore) -> list[RemoteFile]:
     """
-    List a FileStore's files, by their paths inside it.
+    List the files in a FileStore.
 
     :param file_store: The FileStore.
-    :returns: The files.
-    :raises AppStorageRefusedError: If the FileStore can't be used.
+    :returns: The files. The ``key`` of each is its path relative to the FileStore's folder.
+    :raises AppStorageRefusedError: If the FileStore is not usable.
     """
     return files_in(ready_folder(file_store))
 
 
 def keep_a_copy(folder: str, path: str) -> None:
     """
-    Copy a file that is about to be replaced or deleted to where deleted files are kept for a month.
+    Copy a file to the folder for deleted files, before it is replaced or deleted.
 
-    :param folder: The FileStore's folder.
-    :param path: The file's path inside it.
+    The copy is retained for 30 days.
+
+    :param folder: The folder of the FileStore.
+    :param path: The path of the file, relative to the folder.
     """
     infrastructure.storage.copy_object(f"{folder}/{path}", f"{deleted_folder_of(folder)}/{path}")
 
 
 def save_file(file_store: FileStore, path: str, content: bytes, content_type: str) -> bool:
     """
-    Save a file in a FileStore, in place of the one that has its path, if any.
+    Save a file in a FileStore, replacing any existing file with the same path.
 
     :param file_store: The FileStore.
-    :param path: The file's path inside it.
-    :param content: What the file holds.
-    :param content_type: Its content type, e.g. ``text/plain``.
-    :returns: True if it replaced a file.
-    :raises AppStorageRefusedError: If the path isn't plain, the FileStore can't be used, or the file doesn't fit.
+    :param path: The path of the file, relative to the FileStore's folder.
+    :param content: The contents of the file.
+    :param content_type: The MIME type of the file, e.g. ``text/plain``.
+    :returns: True if an existing file was replaced.
+    :raises AppStorageRefusedError: If the path is invalid, the FileStore is not usable, or the file would exceed the
+        FileStore's size limit.
     """
     folder = ready_folder(file_store)
     path = clean_path(path)
@@ -148,11 +154,11 @@ def delete_file(file_store: FileStore, path: str) -> None:
     """
     Delete a file from a FileStore.
 
-    A copy is kept for a month.
+    A copy is retained for 30 days.
 
     :param file_store: The FileStore.
-    :param path: The file's path inside it.
-    :raises AppStorageRefusedError: If there is no such file, or the FileStore can't be used.
+    :param path: The path of the file, relative to the FileStore's folder.
+    :raises AppStorageRefusedError: If the path is invalid, the file does not exist, or the FileStore is not usable.
     """
     folder = ready_folder(file_store)
     path = clean_path(path)
@@ -165,13 +171,15 @@ def delete_file(file_store: FileStore, path: str) -> None:
 
 def download_url(file_store: FileStore, path: str, expires_in: int) -> str:
     """
-    Return a url that downloads one of a FileStore's files for a short time. It is a credential, so it is never logged.
+    Return a presigned URL for downloading a file from a FileStore.
+
+    The URL grants access to anyone who holds it until it expires, so it must never be logged.
 
     :param file_store: The FileStore.
-    :param path: The file's path inside it.
-    :param expires_in: How many seconds the url works.
-    :returns: The url.
-    :raises AppStorageRefusedError: If the path isn't plain, or the FileStore can't be used.
+    :param path: The path of the file, relative to the FileStore's folder.
+    :param expires_in: The lifetime of the URL, in seconds.
+    :returns: The presigned URL.
+    :raises AppStorageRefusedError: If the path is invalid, or the FileStore is not usable.
     """
     folder = ready_folder(file_store)
     path = clean_path(path)
@@ -181,12 +189,12 @@ def download_url(file_store: FileStore, path: str, expires_in: int) -> str:
 
 def remove(folder: str) -> str:
     """
-    Move a FileStore's files to where deleted files are kept for a month.
+    Move all of the files of a FileStore to the folder in which deleted files are retained for 30 days.
 
-    It is safe to run again, e.g. after it failed halfway.
+    The function is idempotent, so it can be retried after a partial failure.
 
-    :param folder: The FileStore's folder.
-    :returns: The folder that holds them now, or empty if there were no files.
+    :param folder: The folder of the FileStore.
+    :returns: The folder to which the files were moved, or an empty string if there were none.
     """
     storage = infrastructure.storage
     stored_files = list(storage.list_objects(f"{folder}/"))

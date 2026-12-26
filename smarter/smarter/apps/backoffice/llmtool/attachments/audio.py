@@ -1,9 +1,9 @@
 """
-Recognize the recordings that a person attaches, by their first bytes.
+Detect the format of attached recordings from their leading bytes.
 
-A recording is turned into text with the LLMClient's transcription model
-(:mod:`smarter.apps.backoffice.llmtool.media.transcription`), as what a person says into the chat's microphone is. A video
-is read the same way: the LLM gets what is said in it.
+A recording is converted to text by the LLMClient's transcription model
+(:mod:`smarter.apps.backoffice.llmtool.media.transcription`), which also transcribes speech from the chat's microphone.
+Videos are handled in the same way: the LLM receives a transcript of the audio track.
 """
 
 from typing import Optional
@@ -11,34 +11,34 @@ from typing import Optional
 from .exceptions import AttachmentError
 
 UNSUPPORTED_AUDIO = "This recording's format can't be read. Save it as MP3, M4A or WAV, then attach that."
-"""What the person reads about a recording that the transcription models don't take."""
+"""The error message shown to the user for a recording that the transcription models do not accept."""
 
 EBML_SIGNATURE = b"\x1a\x45\xdf\xa3"
-"""How a WebM file begins."""
+"""The leading bytes of a WebM file, which is an EBML document."""
 
 HEIF_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif", b"avis")
-"""The brands of a photo in the same container as MP4."""
+"""The brands that identify a HEIF or AVIF image, which uses the same container format as MP4."""
 
 UNSUPPORTED_SIGNATURES = (b"#!AMR", b"FORM", b"\x30\x26\xb2\x75", b"MThd", b"caff")
-"""How recordings in AMR, AIFF, WMA, MIDI and CAF begin."""
+"""The leading bytes of AMR, AIFF, WMA, MIDI and CAF files, none of which can be transcribed."""
 
 
 def frame_format(content: bytes) -> Optional[str]:
     """
     Return the format of a file that begins with an MPEG audio frame.
 
-    A frame begins with eleven bits that are all 1. The two bits after the version's name the layer, which is 0 for AAC
-    and never 0 for MP3.
+    A frame begins with an 11-bit sync word, in which every bit is 1, followed by a two-bit version and a two-bit layer.
+    The layer is 0 for AAC, and is never 0 for MP3.
 
-    :param content: The file's bytes.
-    :returns: ``mp3``, or None for any other file.
-    :raises AttachmentError: If it is raw AAC, which the transcription models don't take.
+    :param content: The file's contents.
+    :returns: ``mp3``, or None if the file does not begin with an MPEG audio frame.
+    :raises AttachmentError: If the file is raw AAC, which the transcription models do not accept.
     """
     if len(content) < 2 or content[0] != 0xFF:
         return None
     if content[1] & 0xE0 != 0xE0:
         return None
-    # 0xFE after 0xFF begins a text in UTF-16.
+    # 0xFF 0xFE is the byte order mark of a UTF-16 text file.
     if content[1] == 0xFE:
         return None
     if content[1] & 0x06 == 0:
@@ -50,11 +50,12 @@ def frame_format(content: bytes) -> Optional[str]:
 
 def audio_format(content: bytes) -> Optional[str]:
     """
-    Return the format of a recording, or a video.
+    Return the format of a recording or video.
 
-    :param content: The file's bytes.
-    :returns: Its extension, as the transcription api knows it, e.g. ``mp3``, or None if the file isn't a recording.
-    :raises AttachmentError: If it is a recording in a format that the transcription models don't take.
+    :param content: The file's contents.
+    :returns: The file extension by which the transcription API identifies the format, e.g. ``mp3``, or None if the file
+        is not a recording.
+    :raises AttachmentError: If the file is a recording in a format that the transcription models do not accept.
     """
     if content.startswith(b"RIFF") and content[8:12] == b"WAVE":
         return "wav"

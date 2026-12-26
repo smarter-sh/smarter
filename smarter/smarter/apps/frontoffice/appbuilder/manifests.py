@@ -1,8 +1,8 @@
 """
-The manifests of a person's app: what App Builder may write, and the platform's resources that they would replace.
+Validate the manifests that App Builder writes, and find the platform resources that they correspond to.
 
-A manifest is checked before it is saved, so that every manifest of a project can be read, names one resource of a kind
-that App Builder makes, passes its kind's own validation, and holds no credential.
+Every manifest is validated before it is saved. This guarantees that each manifest in a project can be parsed, declares
+a single resource of a kind that App Builder supports, passes the validation of its kind, and contains no credentials.
 """
 
 import re
@@ -28,16 +28,19 @@ from smarter.lib.typing import SmarterDictType
 from .const import MAXIMUM_FILE_LENGTH
 from .models.app_file import MAXIMUM_PATH_LENGTH
 
-# "src/", one of the repository's three folders, any number of subfolders, then the file. Every name is in lower case,
-# and starts with a letter or a digit, so that no path can leave the repository.
+# "src/", one of the repository's three directories, any number of subdirectories, then the file. Every name is in lower
+# case and starts with a letter or a digit, which prevents path traversal.
 MANIFEST_PATH = re.compile(r"^src/(?:core|backoffice|frontoffice)(?:/[a-z0-9][a-z0-9_-]*)+\.yaml$")
-"""The path of a manifest in an app's repository, e.g. ``src/frontoffice/llm-clients/clinic-front-desk.yaml``."""
+"""Matches the path of a manifest in an app's repository.
+
+For example, ``src/frontoffice/llm-clients/clinic-front-desk.yaml``.
+"""
 
 SNAKE_CASE = re.compile(SmarterValidator.VALID_SNAKE_CASE)
-"""The form of a resource's name.
+"""Matches a valid resource name.
 
-It is matched here, because :class:`~smarter.lib.django.validators.SmarterValidator`'s own check logs a value that it
-refuses, and this one may be a credential.
+The pattern is used directly, rather than through :class:`~smarter.lib.django.validators.SmarterValidator`, because the
+validator logs the values that it rejects, and these may be credentials.
 """
 
 REFUSED_KINDS: dict[str, str] = {
@@ -47,7 +50,7 @@ REFUSED_KINDS: dict[str, str] = {
     SAMKinds.USER.value: "An administrator manages users in the web console.",
     SAMKinds.PROMPT.value: "A Prompt is a chat session, which Smarter makes itself.",
 }
-"""The kinds that App Builder doesn't write, and what the LLM is told instead."""
+"""The kinds that App Builder does not write, with the explanation that is returned to the LLM."""
 
 CREDENTIAL_DETECTORS = [
     SAMGuardrailDetector.API_KEY.value,
@@ -55,25 +58,26 @@ CREDENTIAL_DETECTORS = [
     SAMGuardrailDetector.JWT.value,
     SAMGuardrailDetector.PRIVATE_KEY.value,
 ]
-"""The guardrails' detectors that recognize a credential by its form."""
+"""The guardrail detectors that recognize credentials by their format."""
 
 MAXIMUM_ERRORS = 20
-"""The most validation errors that the LLM reads at once."""
+"""The maximum number of validation errors that are returned to the LLM at once."""
 
 
 class ManifestRefusedError(Exception):
-    """A manifest can't be saved.
+    """
+    Raised when a manifest is not valid and cannot be saved.
 
-    Its message tells the LLM what to correct, and never repeats a credential.
+    The message tells the LLM what to correct, and never includes a credential.
 
-    It is a plain exception, because a :class:`~smarter.common.exceptions.SmarterValueError` logs its message, and what a
-    person builds is private.
+    This class does not extend :class:`~smarter.common.exceptions.SmarterValueError`, which logs its message, because
+    the content of a user's app is private.
     """
 
 
 @dataclass(frozen=True)
 class ManifestIdentity:
-    """Which resource a manifest declares."""
+    """The kind and name of the resource that a manifest declares."""
 
     kind: str
     name: str
@@ -81,14 +85,14 @@ class ManifestIdentity:
 
 def credential_field(value: JsonValue, path: str = "") -> Optional[str]:
     """
-    Return the first field that is named for a credential, and holds something other than a Secret's name.
+    Find the first credential field whose value is not the name of a Secret.
 
-    In a manifest, a field such as ``password`` or ``apiKey`` names the Secret that holds the credential, so its value is
-    in snake_case. Anything else there is probably the credential itself.
+    In a manifest, the value of a field such as ``password`` or ``apiKey`` is the name of the Secret that stores the
+    credential, in snake_case. Any other value is probably the credential itself.
 
     :param value: The manifest, or a part of it.
-    :param path: Where that part is, e.g. ``spec.connection``.
-    :returns: The field's path, or None. Its value is never returned.
+    :param path: The path of that part, e.g. ``spec.connection``.
+    :returns: The path of the field, or None if there is none. The value is never returned.
     """
     if isinstance(value, list):
         children = [(str(position), item) for position, item in enumerate(value)]
@@ -109,11 +113,11 @@ def credential_field(value: JsonValue, path: str = "") -> Optional[str]:
 
 def check_credentials(content: str, manifest: SmarterDictType) -> None:
     """
-    Refuse a manifest that holds a credential, without repeating it.
+    Verify that a manifest does not contain a credential.
 
-    :param content: The manifest's text, comments included.
-    :param manifest: The manifest.
-    :raises ManifestRefusedError: If it does, with where to look.
+    :param content: The manifest's text, including comments.
+    :param manifest: The parsed manifest.
+    :raises ManifestRefusedError: If it contains a credential. The message identifies the location, but not the value.
     """
     advice = "Ask for a Secret, and name it here."
     if detect(content, CREDENTIAL_DETECTORS):
@@ -125,11 +129,11 @@ def check_credentials(content: str, manifest: SmarterDictType) -> None:
 
 def identity_of(manifest: SmarterDictType) -> ManifestIdentity:
     """
-    Return which resource a manifest declares, if App Builder may write it.
+    Return the kind and name of a manifest, provided that App Builder supports them.
 
-    :param manifest: The manifest.
-    :returns: Its kind and name.
-    :raises ManifestRefusedError: If its kind is one of :data:`REFUSED_KINDS`, or its name isn't in snake_case.
+    :param manifest: The parsed manifest.
+    :returns: The kind and name.
+    :raises ManifestRefusedError: If the kind is one of :data:`REFUSED_KINDS`, or the name is not in snake_case.
     """
     kind = manifest.get("kind")
     refusal = REFUSED_KINDS.get(str(kind))
@@ -137,8 +141,8 @@ def identity_of(manifest: SmarterDictType) -> ManifestIdentity:
         raise ManifestRefusedError(f"kind: App Builder doesn't write a {kind}. {refusal}")
     metadata = manifest.get("metadata")
     name = metadata.get("name") if isinstance(metadata, dict) else None
-    # the name is checked here, because the platform converts one that isn't in snake_case, and the project would then
-    # know the resource by a name that it doesn't have.
+    # reject such a name here, because the platform would convert it to snake_case, and the project would then record a
+    # name that differs from the resource's.
     if not isinstance(name, str) or SNAKE_CASE.fullmatch(name) is None:
         raise ManifestRefusedError("metadata.name: it must be in snake_case, e.g. clinic_front_desk.")
     return ManifestIdentity(kind=str(kind), name=name)
@@ -146,11 +150,11 @@ def identity_of(manifest: SmarterDictType) -> ManifestIdentity:
 
 def parse(content: str) -> SmarterDictType:
     """
-    Parse a manifest's text.
+    Parse the text of a manifest.
 
     :param content: The text.
-    :returns: The manifest.
-    :raises ManifestRefusedError: If it isn't valid YAML, with the line, or isn't one YAML object.
+    :returns: The parsed manifest.
+    :raises ManifestRefusedError: If the text is not valid YAML, or is not a single YAML mapping.
     """
     try:
         manifest = yaml.safe_load(content)
@@ -163,12 +167,13 @@ def parse(content: str) -> SmarterDictType:
 
 def check_manifest(path: str, content: str) -> ManifestIdentity:
     """
-    Check a manifest before it is saved in a project.
+    Validate a manifest before it is saved in a project.
 
-    :param path: Its path in the app's repository.
-    :param content: Its text.
-    :returns: Its kind and name.
-    :raises ManifestRefusedError: If it can't be saved, with everything that the LLM needs to correct it.
+    :param path: The manifest's path in the app's repository.
+    :param content: The manifest's text.
+    :returns: The kind and name.
+    :raises ManifestRefusedError: If the manifest is not valid. The message contains the details that the LLM needs to
+        correct it.
     """
     if len(path) > MAXIMUM_PATH_LENGTH or MANIFEST_PATH.fullmatch(path) is None:
         raise ManifestRefusedError(
@@ -192,15 +197,17 @@ def check_manifest(path: str, content: str) -> ManifestIdentity:
 
 def resources_in_reach(user_profile: UserProfile, identity: ManifestIdentity) -> list[MetaDataWithOwnershipModel]:
     """
-    Return the resources of a kind's model that have a name, and that a person's manifests may name.
+    Return the resources with a manifest's name that are owned by the user's account or by the Smarter account.
 
-    An apply looks among the person's resources, then their account administrator's, then the platform's. So does this,
-    among everyone of the account.
+    When a manifest is applied, the platform looks up an existing resource first among the user's own resources, then
+    among those of the account's administrator, and finally among the platform's. This function is broader, because it
+    includes the resources of every user of the account.
 
-    :param user_profile: The person.
-    :param identity: The kind and the name.
-    :returns: The resources, the person's own first, then their account's. The plugins of every kind are rows of one model,
-        as are the connections, so one may be of another kind.
+    :param user_profile: The user.
+    :param identity: The kind and name.
+    :returns: The resources, ordered by proximity: the user's own first, then those of the account, then the platform's.
+        They may include resources of related kinds, because all kinds of plugin share one model, as do all kinds of
+        connection.
     """
     broker_class = Brokers.get_broker(identity.kind)
     if broker_class is None:
@@ -223,11 +230,12 @@ def resources_in_reach(user_profile: UserProfile, identity: ManifestIdentity) ->
 
 def existing_owner(user_profile: UserProfile, identity: ManifestIdentity) -> Optional[UserProfile]:
     """
-    Return who owns a resource that has a manifest's kind and name already, where applying the manifest would find it.
+    Return the owner of an existing resource that conflicts with a manifest's kind and name.
 
-    :param user_profile: The person.
+    :param user_profile: The user.
     :param identity: The manifest's kind and name.
-    :returns: The owner, the person themselves first, or None if the name is free, or nobody owns the kind's resources.
+    :returns: The owner of the closest match in :func:`resources_in_reach`, or None if the name is available or
+        resources of this kind have no owner.
     """
     resources = resources_in_reach(user_profile, identity)
     return resources[0].user_profile if resources else None
@@ -235,11 +243,12 @@ def existing_owner(user_profile: UserProfile, identity: ManifestIdentity) -> Opt
 
 def own_resource(user_profile: UserProfile, identity: ManifestIdentity) -> Optional[MetaDataWithOwnershipModel]:
     """
-    Return a person's own resource of a manifest's kind and name.
+    Return the user's own resource with a manifest's kind and name.
 
-    :param user_profile: The person.
+    :param user_profile: The user.
     :param identity: The manifest's kind and name.
-    :returns: The resource, or None if they have none, or nobody owns the kind's resources, e.g. a Budget.
+    :returns: The resource, or None if the user has no such resource or resources of this kind have no owner, e.g. a
+        Budget.
     """
     broker_class = Brokers.get_broker(identity.kind)
     if broker_class is None:
@@ -248,7 +257,7 @@ def own_resource(user_profile: UserProfile, identity: ManifestIdentity) -> Optio
     if not issubclass(model, MetaDataWithOwnershipModel):
         return None
     resource = model.objects.filter(user_profile=user_profile, name=identity.name).first()
-    # the plugins of every kind are rows of one model, as are the connections.
+    # all kinds of plugin share one model, as do all kinds of connection.
     if resource is None or kind_of_instance(resource) != identity.kind:
         return None
     return resource

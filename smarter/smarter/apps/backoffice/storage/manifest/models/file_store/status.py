@@ -12,7 +12,8 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMFileStoreStatus(SAMStoredDataStatus):
-    """Smarter API FileStore Manifest - Status class.
+    """
+    Smarter API FileStore Manifest - Status class.
 
     Read only.
     """

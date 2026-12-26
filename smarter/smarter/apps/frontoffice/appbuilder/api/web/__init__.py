@@ -1,7 +1,7 @@
 """
-The App Builder page's api, at ``/api/web/appbuilder/``.
+The API of the web console's App Builder page, mounted at ``/api/web/appbuilder/``.
 
-- :mod:`~smarter.apps.frontoffice.appbuilder.api.web.contract`: its JSON, as Pydantic models.
-- :mod:`~smarter.apps.frontoffice.appbuilder.api.web.views`: its views.
-- :mod:`~smarter.apps.frontoffice.appbuilder.api.web.urls`: its urls.
+- :mod:`~smarter.apps.frontoffice.appbuilder.api.web.contract` defines the requests and responses, as Pydantic models.
+- :mod:`~smarter.apps.frontoffice.appbuilder.api.web.views` implements the endpoints.
+- :mod:`~smarter.apps.frontoffice.appbuilder.api.web.urls` maps their URLs.
 """

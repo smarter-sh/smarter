@@ -1,8 +1,9 @@
 """
-Find out what an attached file is, from its contents, and prepare it for the LLM.
+Detect the type of an attached file from its contents, and prepare it for the LLM.
 
-The worker calls :func:`prepare_file`. A file's name and declared type come from the person's device, and can be wrong,
-so its first bytes decide. The name only says which kind of text a text file is.
+The Celery worker calls :func:`prepare_file`. A file's name and declared MIME type come from the user's device and may
+be wrong, so the type is determined from the contents, in most cases from the file signature: the leading bytes that
+identify a format. The name is used only to recognize a SQL file, which is otherwise indistinguishable from other text.
 """
 
 from collections.abc import Callable
@@ -21,30 +22,38 @@ from .pdf import pdf_page_images, pdf_reader, pdf_text
 from .text import decoded, joined, plain_text
 
 PDF_SIGNATURE = b"%PDF-"
-"""How a PDF begins.
+"""The signature of a PDF file.
 
-Some programs write a few bytes before it.
+Some programs write a few bytes before it, so it is not necessarily at the start of the file.
 """
 
 PDF_SIGNATURE_WITHIN = 1024
-"""How many of the first bytes may hold :data:`PDF_SIGNATURE`."""
+"""The number of leading bytes of a file that are searched for :data:`PDF_SIGNATURE`."""
 
 ZIP_SIGNATURE = b"PK\x03\x04"
-"""How a zip archive begins, which today's office documents are."""
+"""The signature of a zip archive, the container of current Office and OpenDocument formats."""
 
 OLD_OFFICE_SIGNATURE = b"\xd0\xcf\x11\xe0"
-"""How an Office file begins that was saved in the format from before 2007, or with a password."""
+"""The signature of a pre-2007 Office file, and of a password-protected file in a current Office format."""
 
 RTF_SIGNATURE = b"{\\rtf"
-"""How a rich text file begins."""
+"""The signature of a Rich Text Format (RTF) file."""
 
 Transcriber = Callable[[bytes, str], str]
-"""Turns a recording, of a format such as ``mp3``, into text, or raises an :class:`~.exceptions.AttachmentError`."""
+"""A function that transcribes a recording, given its contents and its format, e.g. ``mp3``.
+
+It raises an :class:`~.exceptions.AttachmentError` if the recording cannot be transcribed.
+"""
 
 
 @dataclass
 class PreparedFile:
-    """An attached file, as the LLM reads it: an image, a document's text, or the page images of a scanned PDF."""
+    """
+    An attached file in the form in which the LLM receives it.
+
+    Exactly one of its attributes is set: ``image`` for an image, ``text`` for a document or a recording, or ``pages``
+    for the page images of a scanned PDF.
+    """
 
     image: Optional[PreparedImage] = None
     text: str = ""
@@ -53,11 +62,11 @@ class PreparedFile:
 
 def prepare_pdf(content: bytes) -> PreparedFile:
     """
-    Prepare a PDF: its text, or its pages as images if it was scanned.
+    Prepare a PDF, as text, or as page images if it is scanned.
 
-    :param content: The file's bytes.
+    :param content: The file's contents.
     :returns: The prepared file.
-    :raises AttachmentError: If it can't be read.
+    :raises AttachmentError: If the PDF cannot be read, or yields neither text nor page images.
     """
     reader = pdf_reader(content)
     text = pdf_text(reader)
@@ -71,11 +80,11 @@ def prepare_pdf(content: bytes) -> PreparedFile:
 
 def rtf_text(content: bytes) -> str:
     """
-    Return the text of a rich text file.
+    Return the text of an RTF file.
 
-    :param content: The file's bytes.
+    :param content: The file's contents.
     :returns: The text, without its formatting.
-    :raises AttachmentError: If it can't be read.
+    :raises AttachmentError: If the file cannot be read.
     """
     source = decoded(content) or ""
     try:
@@ -87,12 +96,12 @@ def rtf_text(content: bytes) -> str:
 
 def document_text(content: bytes, name: str) -> str:
     """
-    Return the text of a file that is neither a PDF, an image nor a recording.
+    Return the text of a file that is not a PDF, an image or a recording.
 
-    :param content: The file's bytes.
-    :param name: The file's name.
+    :param content: The file's contents.
+    :param name: The file's name, by which :func:`~.text.plain_text` recognizes a SQL file.
     :returns: The text.
-    :raises AttachmentError: If the file can't be read, or has no text.
+    :raises AttachmentError: If the file's type is not supported, or the file cannot be read or contains no text.
     """
     if content.startswith(ZIP_SIGNATURE):
         text = archive_text(content)
@@ -116,11 +125,11 @@ def prepare_file(content: bytes, name: str, transcriber: Transcriber) -> Prepare
     """
     Prepare an attached file for the LLM.
 
-    :param content: The file's bytes.
+    :param content: The file's contents.
     :param name: The file's name.
-    :param transcriber: Turns a recording into text.
+    :param transcriber: The function that transcribes the file if it is a recording.
     :returns: The prepared file.
-    :raises AttachmentError: If the file can't be read, with the reason for the person.
+    :raises AttachmentError: If the file cannot be prepared. The message explains the reason to the user.
     """
     if PDF_SIGNATURE in content[:PDF_SIGNATURE_WITHIN]:
         return prepare_pdf(content)

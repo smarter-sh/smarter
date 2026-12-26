@@ -1,8 +1,8 @@
 """
-The search of a project's whole conversation, which its chat session keeps permanently.
+Full-text search of a project's conversation, which its chat session retains permanently.
 
-The LLM reads the newest part of a long conversation as it was written, and a summary of the rest (ADR-051). When it needs the person's own
-words from before that, it searches for them.
+In a long conversation, the LLM receives only the most recent messages verbatim, and a summary of the older ones
+(ADR-051). It uses this search to retrieve the exact wording of earlier messages.
 """
 
 from typing import cast
@@ -21,17 +21,17 @@ from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 
 MAXIMUM_MATCHES = 8
-"""The most messages that a search returns."""
+"""The maximum number of messages that a search returns."""
 
 EXCERPT_LENGTH = 1200
-"""The most characters of a message that a search returns."""
+"""The maximum number of characters that a search returns from each message."""
 
 SPOKEN_ROLES = (OpenAIMessageKeys.USER_MESSAGE_KEY, OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY)
-"""The roles of the messages that the person and App Builder wrote to each other."""
+"""The roles of the messages to search: those of the user and of App Builder, but not system or tool messages."""
 
 
 class HistoryMatch(BaseModel):
-    """A message of the conversation that a search found."""
+    """A message that matches a search."""
 
     position: int = Field(description="The message's place in the conversation, counting from 1.")
     role: str = Field(description="Who wrote it: user, the person, or assistant, you.")
@@ -40,11 +40,11 @@ class HistoryMatch(BaseModel):
 
 def excerpt(text: str, words: list[str]) -> str:
     """
-    Return a message's text, or the part of a long one around the first word that was found.
+    Return a message's text, or an excerpt of it if it is long.
 
     :param text: The message's text.
-    :param words: The words that were searched for, in lower case.
-    :returns: At most :data:`EXCERPT_LENGTH` characters.
+    :param words: The search terms, in lower case.
+    :returns: At most :data:`EXCERPT_LENGTH` characters, including the first occurrence of a search term.
     """
     if len(text) <= EXCERPT_LENGTH:
         return text
@@ -62,11 +62,14 @@ def excerpt(text: str, words: list[str]) -> str:
 
 def search_thread(thread: list[SmarterThreadMessage], query: str) -> list[HistoryMatch]:
     """
-    Return the messages of a conversation that hold the most words of a query.
+    Find the messages that contain the most words of a query.
 
-    :param thread: The conversation's messages, in order.
+    Messages are ranked by the number of query words that they contain and, where that is equal, by recency. The search
+    is case-insensitive. Messages that the platform sent in the user's role are excluded.
+
+    :param thread: The conversation's messages, in chronological order.
     :param query: The words to search for.
-    :returns: At most :data:`MAXIMUM_MATCHES` messages, in the order in which they were written.
+    :returns: The best matches, at most :data:`MAXIMUM_MATCHES`, in chronological order.
     """
     words = query.lower().split()
     scored = []
@@ -81,7 +84,7 @@ def search_thread(thread: list[SmarterThreadMessage], query: str) -> list[Histor
             continue
         match = HistoryMatch(position=index + 1, role=str(role), text=excerpt(text, words))
         scored.append((score, match))
-    # the best matches first, and of two that are equally good, the newer one.
+    # sort by score, then by recency, both in descending order.
     scored.sort(key=lambda item: (item[0], item[1].position), reverse=True)
     best = [match for _, match in scored[:MAXIMUM_MATCHES]]
     best.sort(key=lambda match: match.position)
@@ -90,11 +93,11 @@ def search_thread(thread: list[SmarterThreadMessage], query: str) -> list[Histor
 
 def search_history(prompt_id: int, query: str) -> list[HistoryMatch]:
     """
-    Search a project's whole conversation: see :func:`search_thread`.
+    Search a project's entire conversation, as described in :func:`search_thread`.
 
     :param prompt_id: The id of the project's chat session.
     :param query: The words to search for.
-    :returns: The messages that were found.
+    :returns: The best matches, in chronological order.
     """
     thread = load_thread(prompt_id)
     return search_thread(thread, query)

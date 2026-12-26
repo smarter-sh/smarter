@@ -134,7 +134,7 @@ class OpenAIMessageKeys:
     """The record of a compaction, on the note that announces it.
 
     It says what the requests send in place of the older messages of a long conversation. See
-    :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+    :mod:`smarter.apps.backoffice.harness.base.compaction`.
     """
 
     SMARTER_ATTACHMENTS_KEY: Final = "smarter_attachments"

@@ -1,7 +1,7 @@
 """
-Load App Builder's tools, for a prompt of one of its projects, or of a member of the team that works on one.
+Load App Builder's toolkit for a prompt of one of its projects, or for a prompt of a member of its team.
 
-:mod:`smarter.apps.backoffice.llmtool.toolkit_loaders` lists this loader (ADR-050).
+The loader is registered in :mod:`smarter.apps.backoffice.llmtool.toolkit_loaders` (ADR-050).
 """
 
 from typing import Optional
@@ -30,10 +30,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def member_step(prompt: Prompt) -> Optional[OrchestrationStep]:
     """
-    Return the step of the team's run that a member's prompt carries out.
+    Return the step of a team run that a member's prompt is carrying out.
 
     :param prompt: The member's chat session.
-    :returns: The step, or None for a prompt that no run of App Builder's team sent, e.g. one from the workbench.
+    :returns: The step, or None if the prompt does not belong to a run of App Builder's team, for example because it was
+        sent from the workbench.
     """
     steps = OrchestrationStep.objects.select_related("run__orchestrator", "harness")
     step = steps.filter(prompt=prompt, status=OrchestrationStep.StepStatus.RUNNING).order_by("-sequence").first()
@@ -47,10 +48,10 @@ def member_step(prompt: Prompt) -> Optional[OrchestrationStep]:
 
 def allowed_tools(step: OrchestrationStep) -> frozenset[str]:
     """
-    Return the tools that a member of the team has, which the Orchestrator's manifest lists.
+    Return the tools that a member of the team may use, as configured in the Orchestrator's manifest.
 
     :param step: The member's step.
-    :returns: The tools' function names, from ``tools`` in the harness's ``config``.
+    :returns: The function names listed under ``tools`` in the harness's ``config``.
     """
     config = step.harness.config or {}
     names = config.get("tools") or []
@@ -59,11 +60,12 @@ def allowed_tools(step: OrchestrationStep) -> frozenset[str]:
 
 def load_toolkit(host: ToolkitHost) -> Optional[AppBuilderToolkit]:
     """
-    Load App Builder's tools, and tell the LLM about the project, for a prompt that its owner sent.
+    Load App Builder's toolkit, and add the project's section to the system prompt.
 
     :param host: The prompt's harness.
-    :returns: The toolkit, or None for any other LLMClient, for a session that belongs to no project, for a person whose
-        project it isn't, and for a model that can't call tools.
+    :returns: The toolkit, or None if it does not apply: the LLMClient is neither App Builder nor a member of its team,
+        the session does not belong to a project, the user is not the project's owner, or the model does not support
+        tool calls.
     """
     prompt = host.prompt
     if prompt is None or prompt.llmclient is None:
@@ -81,7 +83,7 @@ def load_toolkit(host: ToolkitHost) -> Optional[AppBuilderToolkit]:
         step = member_step(prompt)
         if step is None:
             return None
-        # a member works in the project of the conversation that started the run.
+        # a member has its own chat session, so find the project through the conversation that started the run.
         session_id = required(step.run.prompt_id, "prompt_id")  # type: ignore[attr-defined]
         allowed = allowed_tools(step)
     project = AppProject.objects.select_related("user_profile").filter(prompt_id=session_id).first()

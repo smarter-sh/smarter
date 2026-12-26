@@ -5,11 +5,11 @@ import os
 import secrets
 from pathlib import Path
 
-from smarter.apps.backoffice.prompt.const import SMARTER_EXAMPLE_LLM_CLIENT_NAME
-from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.backoffice.provider.services.text_completion.providers import (
+from smarter.apps.backoffice.harness.providers import (
     smarter_compatible_client,
 )
+from smarter.apps.backoffice.prompt.const import SMARTER_EXAMPLE_LLM_CLIENT_NAME
+from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.core.account.caching import get_cached_admin_user_for_account
 from smarter.apps.core.account.models import Account, UserProfile
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientPlugin

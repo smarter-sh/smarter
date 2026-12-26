@@ -25,6 +25,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO_ROOT, "docs/source/_static/proxy")
 
 FONT = "Inter, 'Helvetica Neue', Lato, Arial, sans-serif"
+MONO = "SFMono-Regular, Menlo, Consolas, monospace"
 
 NAVY = "#1C2A4A"
 INK2 = "#5B6478"
@@ -46,6 +47,24 @@ ICONS = {
     "shield": '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
     "funnel": '<path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/>',
     "document": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+    "chat": '<path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/>',
+    "lock": '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2"/>',
+    "tree": '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/>'
+    '<rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
+    "database": '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'
+    '<path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+    "growth": '<path d="M4 17l5.5-5.5 4 4L20 8.5M14.5 8H20.5V14"/>',
+    "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',
+    "laptop": '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>',
+    "people": '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.5 2.5-6 6-6s6 2.5 6 6"/>'
+    '<path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.5c2 .8 3.5 2.8 3.5 5.5"/>',
+    "code": '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
+    "branch": '<circle cx="6" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>'
+    '<circle cx="18" cy="8" r="2.5"/><path d="M6 8v8M18 10.5c0 4-6 3-11 6"/>',
+    "cart": '<path d="M3 4h3l2.5 11h9.5l2.5-8H7"/><circle cx="10" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/>',
+    "chip": '<rect x="7" y="7" width="10" height="10" rx="1.5"/>'
+    '<path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
 }
 
 
@@ -80,6 +99,14 @@ def text(svg, x, y, s, size=16, weight=400, fill=NAVY, anchor="start"):
     svg.add(
         f'<text x="{x}" y="{y}" font-family="{FONT}" font-size="{size}" font-weight="{weight}" '
         f'fill="{fill}" text-anchor="{anchor}">{escape(s)}</text>'
+    )
+
+
+def mono(svg, x, y, s, size=16, fill="#2558BF"):
+    """One line of code, or of resource names."""
+    svg.add(
+        f'<text x="{x}" y="{y}" font-family="{MONO}" font-size="{size}" font-weight="600" fill="{fill}" '
+        f'xml:space="preserve">{escape(s)}</text>'
     )
 
 

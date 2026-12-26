@@ -2,7 +2,7 @@
   "$defs": {
     "DatabaseLogin": {
       "additionalProperties": false,
-      "description": "The person's own login to their database, for a client such as MySQL Workbench or DBeaver.\n\nOnly the Database's owner gets it. It is never given to an LLM, and never logged.",
+      "description": "The owner's login credentials for a database, for use with a client such as MySQL Workbench or DBeaver.\n\nThey are returned only to the Database's owner. They are never provided to an LLM, and never logged.",
       "properties": {
         "database": {
           "title": "Database",
@@ -37,7 +37,7 @@
     },
     "DatabaseScriptApproval": {
       "additionalProperties": false,
-      "description": "The body of an approval: the statements that the person read.",
+      "description": "The request body that approves a script.\n\nIt contains the SQL that the owner reviewed, so that the approval can be rejected if the script has changed since.",
       "properties": {
         "sql": {
           "title": "Sql",
@@ -52,7 +52,7 @@
     },
     "DatabaseScriptRow": {
       "additionalProperties": false,
-      "description": "One of a Database's numbered SQL scripts, which its owner reads before they approve it.",
+      "description": "A numbered SQL script of a Database, which the owner reviews before approving it.",
       "properties": {
         "approvedAt": {
           "anyOf": [
@@ -127,7 +127,7 @@
     },
     "DatabaseScripts": {
       "additionalProperties": false,
-      "description": "A Database's scripts, in the order in which they run.",
+      "description": "The SQL scripts of a Database, in execution order.",
       "properties": {
         "scripts": {
           "items": {

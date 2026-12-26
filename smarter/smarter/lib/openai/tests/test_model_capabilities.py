@@ -14,7 +14,7 @@ class TestModelCapabilities(SmarterTestBase):
     Test the capability table.
 
     That every model which Smarter offers is in the table is tested with the provider app's models, in
-    :class:`smarter.apps.backoffice.provider.tests.test_vendor_quirks.TestVendorProfiles`.
+    :class:`smarter.apps.backoffice.harness.tests.test_vendor_quirks.TestVendorProfiles`.
     """
 
     def test_accepts_tools(self):

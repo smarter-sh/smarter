@@ -1,12 +1,13 @@
 """
-Take a person's files, report whether they are ready, and build the message that they are sent with.
+Accept uploaded attachments, report their status, and build the messages that include them.
 
-The chat's attachment api (:class:`~smarter.apps.backoffice.prompt.views.detailviews.PromptAttachmentView`) uploads a file
-with :func:`upload_attachment`, and asks :func:`attachment_statuses` until the worker has prepared it. The prompt that
-sends the message names its files, which the harness reads with :func:`attachments_to_send`, and :func:`message_parts`
-writes them into the message.
+The chat's attachment API (:class:`~smarter.apps.backoffice.prompt.views.detailviews.PromptAttachmentView`) uploads a
+file with :func:`upload_attachment`, and polls :func:`attachment_statuses` until the worker has prepared it. The prompt
+that sends the message references its files by token. The harness loads them with :func:`attachments_to_send`, and
+:func:`message_parts` adds them to the message.
 
-A file is named by its token, the secret part of its link. A token is accepted only for a file of the same chat session.
+A file's token is the secret component of its link. A token is accepted only within the chat session to which the file
+was uploaded.
 """
 
 import math
@@ -79,22 +80,25 @@ FILE_KINDS = {
     "webm": "a recording",
     "mp4": "a video",
 }
-"""What the LLM reads that a file is, by its extension."""
+"""The description of each type of file that the LLM receives, keyed by file extension."""
 
 UNNAMED = "file"
-"""The name of a file that has none, e.g. a pasted image."""
+"""The name given to a file that was uploaded without one, such as a pasted image."""
 
 
 def clean_name(name: str) -> str:
     """
-    Return a file's name as Smarter keeps it.
+    Sanitize the name of an uploaded file.
 
-    :param name: The name, as the person's browser sent it.
-    :returns: The name without its folders, and without characters that would break a header or the LLM's text.
+    Directory components, control characters, and characters that could corrupt an HTTP header or the text sent to the
+    LLM are removed, and the result is truncated to :data:`~.const.MAX_NAME_LENGTH` characters.
+
+    :param name: The name, as sent by the user's browser.
+    :returns: The sanitized name, or :data:`UNNAMED` if nothing remains.
     """
-    # Windows separates folders with a backslash.
+    # Windows paths use backslashes as separators.
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
-    # \x00-\x1f are the control characters, such as a line break.
+    # \x00-\x1f and \x7f are control characters, such as line breaks.
     cleaned = re.sub(r'[\x00-\x1f\x7f"<>]', "", base).strip()
     stem, extension = os.path.splitext(cleaned)
     shortened = stem[: MAX_NAME_LENGTH - len(extension)] + extension
@@ -103,10 +107,10 @@ def clean_name(name: str) -> str:
 
 def extension_of(name: str) -> str:
     """
-    Return the extension that ends a file's link.
+    Return the extension to use in a file's link.
 
     :param name: The file's name.
-    :returns: At most eight lower-case letters and digits, or ``bin`` for a name without an extension.
+    :returns: The name's extension, reduced to at most eight lowercase letters and digits, or ``bin`` if it has none.
     """
     extension = os.path.splitext(name)[1].lower()
     letters = re.sub(r"[^a-z0-9]", "", extension)
@@ -115,10 +119,10 @@ def extension_of(name: str) -> str:
 
 def content_type_of(name: str) -> str:
     """
-    Return a document's MIME type, by its name.
+    Return the MIME type of a document, inferred from its name.
 
     :param name: The file's name.
-    :returns: The type, or ``application/octet-stream`` for an unknown one.
+    :returns: The MIME type, or ``application/octet-stream`` if it is unknown.
     """
     guessed, _ = mimetypes.guess_type(name)
     return guessed or "application/octet-stream"
@@ -126,22 +130,23 @@ def content_type_of(name: str) -> str:
 
 def upload_key(token: str) -> str:
     """
-    Return the key of an upload in the storage, before the worker has prepared it.
+    Return the storage key under which an upload is held until the worker has prepared it.
 
     :param token: The file's token.
-    :returns: e.g. ``chat-uploads/kV3...``.
+    :returns: The key, e.g. ``chat-uploads/kV3...``.
     """
     return f"{UPLOAD_KEY_PREFIX}/{token}"
 
 
 def attachment_of(row: PromptMedia) -> PromptChatApiAttachment:
     """
-    Return an attached file as the chat reads it.
+    Return the chat API's representation of an attached file.
 
     :param row: The file's row.
-    :returns: Its name, status and link.
+    :returns: The file's token, name, type, status, error, link, size and dimensions.
     """
-    # imported here: the module imports the LLMClient's manifest, which imports the harness that imports this one.
+    # imported here to avoid a circular import: the module imports the LLMClient's manifest, which imports the harness,
+    # which imports this module.
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.llmtool.media.files import media_url
 
@@ -164,11 +169,13 @@ def attachment_of(row: PromptMedia) -> PromptChatApiAttachment:
 
 def attachment_rows(prompt_id: int, tokens: Sequence[str]) -> dict[str, PromptMedia]:
     """
-    Return the attached files of a chat session that have been prepared, or have failed.
+    Return the rows of a chat session's attachments that the worker has finished processing.
 
-    :param prompt_id: The session's Prompt id.
+    A file has no row until it has been prepared or has failed. The rows' ``text`` is deferred, because it can be large.
+
+    :param prompt_id: The id of the chat session's Prompt.
     :param tokens: The files' tokens.
-    :returns: Each file's row, by its token, without its text.
+    :returns: The rows that exist, keyed by token.
     """
     rows = PromptMedia.objects.filter(prompt_id=prompt_id, is_attachment=True, document=None, token__in=tokens)
     found = {row.token: row for row in rows.defer("text")}
@@ -177,16 +184,16 @@ def attachment_rows(prompt_id: int, tokens: Sequence[str]) -> dict[str, PromptMe
 
 def upload_attachment(prompt_id: int, upload: Optional[UploadedFile], maximum: int) -> PromptChatApiAttachment:
     """
-    Save a file that the person attached, and queue its preparation.
+    Save an uploaded file to storage, and queue the task that prepares it.
 
-    :param prompt_id: The chat session's Prompt id.
-    :param upload: The uploaded file.
-    :param maximum: How many files the LLMClient accepts in a conversation.
-    :returns: The file, which is being processed.
-    :raises AttachmentError: If the file is missing, empty or too large, or the conversation has too many.
-    :raises StorageServiceError: If the storage refuses it.
+    :param prompt_id: The id of the chat session's Prompt.
+    :param upload: The uploaded file, or None if the request contained none.
+    :param maximum: The maximum number of files that the LLMClient accepts per conversation.
+    :returns: The file, with the status ``processing``.
+    :raises AttachmentError: If the file is missing, empty or too large, or the conversation has reached its maximum.
+    :raises StorageServiceError: If the file cannot be saved to storage.
     """
-    # imported here, because the queue imports the tasks, which import the prompt app's models.
+    # imported here to avoid a circular import: the queue imports the tasks, which import this module.
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.prompt.tasks.queue import (
         queue_prepare_prompt_attachment,
@@ -210,11 +217,11 @@ def upload_attachment(prompt_id: int, upload: Optional[UploadedFile], maximum: i
 
 def attachment_statuses(prompt_id: int, tokens: Sequence[str]) -> list[PromptChatApiAttachment]:
     """
-    Return the attached files that the chat asks about.
+    Return the current status of attached files.
 
-    :param prompt_id: The chat session's Prompt id.
+    :param prompt_id: The id of the chat session's Prompt.
     :param tokens: The files' tokens.
-    :returns: The files, in the same order. One without a row is still being processed.
+    :returns: The files, in the order of their tokens. A file that has no row is reported as ``processing``.
     """
     rows = attachment_rows(prompt_id, tokens)
     statuses = []
@@ -229,12 +236,12 @@ def attachment_statuses(prompt_id: int, tokens: Sequence[str]) -> list[PromptCha
 
 def remove_attachment(prompt_id: int, token: str, thread: Sequence[SmarterThreadMessage]) -> None:
     """
-    Delete a file that the person removed from their message before they sent it.
+    Delete a file that the user removed from a message before sending it.
 
-    :param prompt_id: The chat session's Prompt id.
+    :param prompt_id: The id of the chat session's Prompt.
     :param token: The file's token.
-    :param thread: The conversation's messages, whose files stay.
-    :raises AttachmentError: If the file was sent.
+    :param thread: The conversation's messages, whose attachments cannot be deleted.
+    :raises AttachmentError: If the file has already been sent.
     """
     for message in thread:
         for attachment in attachments_of(message):
@@ -245,14 +252,15 @@ def remove_attachment(prompt_id: int, token: str, thread: Sequence[SmarterThread
 
 def attachments_to_send(prompt_id: int, tokens: Sequence[str]) -> list[PromptMedia]:
     """
-    Return the files that the person sends with a message.
+    Return the files to include in a message that is being sent.
 
-    :param prompt_id: The chat session's Prompt id.
-    :param tokens: The files' tokens.
-    :returns: Their rows, in the same order.
-    :raises AttachmentError: If there are too many, or one isn't ready.
+    :param prompt_id: The id of the chat session's Prompt.
+    :param tokens: The files' tokens. Duplicates are ignored.
+    :returns: The files' rows, in the order of their tokens.
+    :raises AttachmentError: If there are more than :data:`~.const.MAX_ATTACHMENTS_PER_MESSAGE` files, or one is not
+        ready.
     """
-    # dict.fromkeys() keeps the order, and drops a token that is repeated.
+    # dict.fromkeys() removes duplicates and preserves the order.
     distinct = list(dict.fromkeys(tokens))
     if len(distinct) > MAX_ATTACHMENTS_PER_MESSAGE:
         raise AttachmentError(f"A message can have at most {MAX_ATTACHMENTS_PER_MESSAGE} files.")
@@ -268,10 +276,11 @@ def attachments_to_send(prompt_id: int, tokens: Sequence[str]) -> list[PromptMed
 
 def image_urls_of(row: PromptMedia) -> list[str]:
     """
-    Return the links of the images that the LLM sees of an attached file.
+    Return the links to the images that represent an attached file to the LLM.
 
     :param row: The file's row.
-    :returns: An image's link, or those of a scanned PDF's pages; none for a document with text.
+    :returns: The link to an image, the links to the page images of a scanned PDF, or an empty list for a document with
+        text.
     """
     # imported here: see attachment_of().
     # pylint: disable=import-outside-toplevel
@@ -287,22 +296,22 @@ def image_urls_of(row: PromptMedia) -> list[str]:
 
 def document_parts(text: str) -> int:
     """
-    Return how many parts a document's text has.
+    Return the number of parts into which a document's text is divided.
 
-    :param text: The text.
-    :returns: The number of parts of :data:`~.const.DOCUMENT_PART_CHARACTERS` characters.
+    :param text: The document's text.
+    :returns: The number of parts, each of at most :data:`~.const.DOCUMENT_PART_CHARACTERS` characters.
     """
-    # math.ceil() rounds up, so that the last, shorter part counts.
+    # math.ceil() rounds up, to count a final part that is shorter than the others.
     return math.ceil(len(text) / DOCUMENT_PART_CHARACTERS)
 
 
 def document_part(text: str, part: int) -> str:
     """
-    Return a part of a document's text.
+    Return one part of a document's text.
 
-    :param text: The text.
-    :param part: Which part, counting from 1.
-    :returns: The part's text.
+    :param text: The document's text.
+    :param part: The number of the part, starting at 1.
+    :returns: The text of the part.
     """
     start = (part - 1) * DOCUMENT_PART_CHARACTERS
     return text[start : start + DOCUMENT_PART_CHARACTERS]
@@ -310,11 +319,12 @@ def document_part(text: str, part: int) -> str:
 
 def attachment_parts(row: PromptMedia, number: int) -> list[ChatCompletionContentPartParam]:
     """
-    Return an attached file as the parts of the person's message.
+    Return the content parts that represent an attached file in the user's message.
 
     :param row: The file's row.
-    :param number: Its number in the conversation, by which the LLM opens it again.
-    :returns: A text that names the file, with a document's text, and the file's images.
+    :param number: The file's number within the conversation, by which the LLM can reopen it.
+    :returns: A text part that describes the file and contains the first part of a document's text, followed by the
+        file's images.
     """
     urls = image_urls_of(row)
     heading = f"\n\n[Attachment {number}: {row.name}"
@@ -337,12 +347,12 @@ def message_parts(
     text: str, rows: Sequence[PromptMedia], first_number: int
 ) -> tuple[list[ChatCompletionContentPartParam], list[PromptChatApiAttachment]]:
     """
-    Return a person's message with its attached files.
+    Build the content of a user message that has attachments.
 
-    :param text: What the person wrote, which is the first part.
-    :param rows: The files.
-    :param first_number: The number of the first file in the conversation.
-    :returns: The message's parts, for the LLM, and the files, for the chat to show.
+    :param text: The text that the user wrote, which becomes the first content part.
+    :param rows: The attached files' rows.
+    :param first_number: The number, within the conversation, to assign to the first file.
+    :returns: The message's content parts, for the LLM, and the numbered files, for the chat to display.
     """
     content: list[ChatCompletionContentPartParam] = [text_part(text)]
     shown = []

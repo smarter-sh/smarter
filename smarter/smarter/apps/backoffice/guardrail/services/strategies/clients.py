@@ -51,7 +51,7 @@ from smarter.lib.openai.model_quirks import DEFAULT_TEMPERATURE_ONLY_MODELS
 from smarter.lib.typing import SmarterDictType
 
 if TYPE_CHECKING:
-    from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+    from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
         ProviderApi,
     )
 
@@ -66,7 +66,7 @@ CLIENT_MAX_RETRIES = 1
 OPENAI_CHAT_COMPLETIONS = "openai-chat-completions"
 """The api of OpenAI's v1/chat/completions, the only one with embeddings and moderations: a Provider's default.
 
-It is :data:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.OPENAI_CHAT_COMPLETIONS`,
+It is :data:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.OPENAI_CHAT_COMPLETIONS`,
 which this module can't import at the top: the harness imports the guardrails, whose strategies import this module.
 """
 
@@ -319,7 +319,7 @@ class ProviderGuardrailClient:
     ):
         # the harness imports the guardrails, whose strategies import this module, so the harness's api is imported here.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+        from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
             build_provider_api,
         )
 
@@ -342,7 +342,7 @@ class ProviderGuardrailClient:
         :raises GuardrailConfigError: If the Provider speaks another api, which has no embeddings or moderations.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api import (
+        from smarter.apps.backoffice.provider.services.text_completion.apis.openai import (
             OpenAIChatCompletionsApi,
         )
 

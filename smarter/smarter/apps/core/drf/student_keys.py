@@ -1,12 +1,13 @@
 """
-Students' API keys: issue one, and email it with the instructions for the ``smarter`` command-line interface.
+Issue API keys to students, and email them with setup instructions for the ``smarter`` command-line interface.
 
-A student is any user of an :class:`~smarter.apps.core.account.models.Account` with ``has_students``, a course's
-account. ``manage.py create_user`` calls :func:`issue_student_api_key` for each of them, new or existing. The new key
-replaces their others in the account: see
-:meth:`~smarter.apps.core.drf.models.SmarterAuthToken.replace_student_keys`.
+A student is any user of an :class:`~smarter.apps.core.account.models.Account` whose ``has_students`` is set, which
+denotes the account of a course. ``manage.py create_user`` calls :func:`issue_student_api_key` for every such user,
+whether new or existing, except those with a test profile. The new key replaces the student's other keys in the account:
+see :meth:`~smarter.apps.core.drf.models.SmarterAuthToken.replace_student_keys`.
 
-The key itself is only ever in the email. It is never logged, printed or stored: Smarter keeps its digest.
+The plaintext key appears only in the email. It is never logged, printed or stored: the database contains only its
+digest.
 """
 
 from dataclasses import dataclass
@@ -34,18 +35,18 @@ from .models import SmarterAuthToken
 logger = logging.getSmarterLogger(__name__)
 
 API_KEY_EMAIL_TEMPLATE = "account/email/api-key.html"
-"""The template of the email that brings a student their key."""
+"""The template of the email that delivers an API key to a student."""
 
 
 @dataclass(frozen=True)
 class StudentApiKey:
     """
-    What the email says about a key.
+    The details of an API key that are included in the email.
 
-    :param token: The key itself, which nothing logs.
-    :param account_number: The number of the account that it acts in.
-    :param account_name: The account's name, which is the course's.
-    :param expires_at: When it stops working.
+    :param token: The plaintext key, which must never be logged.
+    :param account_number: The number of the account to which the key belongs.
+    :param account_name: The name of the account, which is that of the course.
+    :param expires_at: The date and time at which the key expires.
     """
 
     token: SecretStr
@@ -56,11 +57,11 @@ class StudentApiKey:
 
 def api_key_email_context(first_name: str, api_key: StudentApiKey) -> SmarterDictType:
     """
-    Return the context of the email's template.
+    Return the template context of the API key email.
 
     :param first_name: The student's first name, or an empty string.
-    :param api_key: The key.
-    :returns: The welcome email's context, plus the key and the commands that use it.
+    :param api_key: The API key's details.
+    :returns: The context of the welcome email, with the addition of the key's details and the command that saves it.
     """
     context = welcome_email_context(first_name=first_name)
     context["api_key"] = {
@@ -76,15 +77,15 @@ def api_key_email_context(first_name: str, api_key: StudentApiKey) -> SmarterDic
 
 def send_api_key_email(user_profile: UserProfile, key_id: str, api_key: StudentApiKey) -> bool:
     """
-    Email a student their key, in their language.
+    Email an API key to a student, in the student's preferred language.
 
-    The email holds a credential, so the platform's admin gets no blind copy. It is about the student's own account, so
-    it is sent whether or not they unsubscribed from the welcome emails. That it was sent is logged, with the ids of the
-    student and the key.
+    Because the email contains a credential, the platform's administrator does not receive a blind copy. Because it
+    concerns the student's own account, it is sent even if the student has unsubscribed from welcome emails. The outcome
+    is logged with the ids of the student and the key.
 
     :param user_profile: The student's profile in the course's account.
     :param key_id: The key's public id, for the log.
-    :param api_key: The key.
+    :param api_key: The API key's details.
     :returns: True if the email was sent.
     """
     user = user_profile.user
@@ -102,18 +103,19 @@ def send_api_key_email(user_profile: UserProfile, key_id: str, api_key: StudentA
 
 def deliver_api_key(user_profile: UserProfile, key_id: str, api_key: StudentApiKey) -> None:
     """
-    Send the email, and log a failure rather than raise it: the user and the key are saved already.
+    Send the API key email, logging any exception rather than raising it.
 
-    The student gets another key, and another email, when ``create_user`` is run again.
+    The user and the key have already been committed by the time that this is called. If the email fails, running
+    ``create_user`` again issues a new key and sends another email.
 
     :param user_profile: The student's profile in the course's account.
     :param key_id: The key's public id, for the log.
-    :param api_key: The key.
+    :param api_key: The API key's details.
     """
     try:
         send_api_key_email(user_profile, key_id, api_key)
-    # an SMTP server fails in many ways, and none of them should undo or hide the user that was just created.
-    # The exception's text may quote the email, which holds the key, so only its type is logged.
+    # email delivery can raise many exceptions, none of which should make the user's creation appear to have failed.
+    # Log only the exception's class, because its message may quote the email, which contains the key.
     # pylint: disable=broad-except
     except Exception as e:
         logger.error("could not email API key %s to user %s: %s", key_id, user_profile.user.pk, type(e).__name__)
@@ -121,13 +123,13 @@ def deliver_api_key(user_profile: UserProfile, key_id: str, api_key: StudentApiK
 
 def issue_student_api_key(user_profile: UserProfile, weeks: int = DEFAULT_API_KEY_WEEKS) -> SmarterAuthToken:
     """
-    Issue a student a new API key, which replaces their old one, and email it to them.
+    Issue a new API key to a student, replacing any others in the account, and email it to them.
 
-    The email is sent once the transaction commits, so that a student is never sent a key that was rolled back.
+    The email is sent only after the transaction commits, so that a student never receives a key that was rolled back.
 
     :param user_profile: The student's profile in the course's account.
-    :param weeks: How many weeks the key works.
-    :returns: The key's row, without its token.
+    :param weeks: The number of weeks for which the key is valid.
+    :returns: The new key's row, which does not contain the plaintext key.
     """
     user = user_profile.user
     account = user_profile.account

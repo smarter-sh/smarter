@@ -8,6 +8,14 @@ A Smarter **Database** gives an AI application a place to remember things: the a
 books, the orders that a shop's assistant takes. Applying its manifest creates a MariaDB database for that one app, with
 its own logins, a size limit, nightly backups and a date on which its data is deleted. It needs no database administrator.
 
+.. image:: /_static/resources/database.svg
+   :alt: The person: Is Friday at 10 free? The assistant: It is. What is your name? The person: Maria Lopez The
+         assistant: You're booked, Maria. The app's table of appointments now has a row for Friday at 10:00, Maria
+         Lopez. Its own database: Shared with no other application. A size limit: Smarter warns you at 80% full.
+         Nightly backups: Smarter makes them by itself. An end date: You choose when the data is deleted.
+   :width: 100%
+   :class: img-bottom-margin
+
 Data that you already keep somewhere stays there. A :doc:`SqlConnection <smarter-connection>` reaches an existing
 database, and a Database is for data that has no other home. An app's text files go in a :doc:`FileStore
 <smarter-file-store>`.

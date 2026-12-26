@@ -1,4 +1,8 @@
-"""The resources that an app made on the platform: those of the manifests that were applied, whatever became of them since."""
+"""
+Find the platform resources that belong to an app.
+
+A resource belongs to an app if the app applied its manifest, even if the manifest was later modified or deleted.
+"""
 
 from dataclasses import dataclass
 
@@ -11,7 +15,7 @@ from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 
 @dataclass(frozen=True)
 class AppResource:
-    """A resource that an app made, and the manifest that declares it."""
+    """A resource that an app created, and the manifest that declares it."""
 
     file: AppFile
     resource: MetaDataWithOwnershipModel
@@ -19,7 +23,7 @@ class AppResource:
 
 def applied_files(project: AppProject) -> list[AppFile]:
     """
-    Return the manifests that were applied, the deleted ones included, by path.
+    Return the manifests that were applied, including those since deleted from the project, ordered by path.
 
     :param project: The project.
     :returns: The manifests.
@@ -30,11 +34,11 @@ def applied_files(project: AppProject) -> list[AppFile]:
 
 def app_resources(project: AppProject) -> list[AppResource]:
     """
-    Return the resources that an app made, and that are still on the platform.
+    Return the resources that an app created and that still exist on the platform.
 
     :param project: The project.
-    :returns: The resources, by their manifests' paths. One that another person owns, or that this app never applied, isn't
-        among them.
+    :returns: The resources, ordered by the paths of their manifests. Resources that belong to another user, or that
+        this app never applied, are excluded.
     """
     resources = []
     for file in applied_files(project):
@@ -46,10 +50,10 @@ def app_resources(project: AppProject) -> list[AppResource]:
 
 def stored_data(resources: list[AppResource]) -> tuple[list[Database], list[FileStore]]:
     """
-    Return the resources that hold an app's data.
+    Return the resources that store an app's data.
 
     :param resources: The app's resources.
-    :returns: Its Databases, and its FileStores.
+    :returns: The Databases, and the FileStores.
     """
     databases = []
     file_stores = []
@@ -63,10 +67,10 @@ def stored_data(resources: list[AppResource]) -> tuple[list[Database], list[File
 
 def stored_names(resources: list[AppResource]) -> set[str]:
     """
-    Return the names of the resources that hold an app's data, as a download lists them.
+    Return the qualified names of the resources that store an app's data.
 
     :param resources: The app's resources.
-    :returns: The names, e.g. ``Database clinic``.
+    :returns: The names, in the format of :func:`stored_name`.
     """
     databases, file_stores = stored_data(resources)
     names = {stored_name(database) for database in databases}
@@ -76,10 +80,10 @@ def stored_names(resources: list[AppResource]) -> set[str]:
 
 def stored_name(stored: Database | FileStore) -> str:
     """
-    Return a name that a Database and a FileStore of one app can't share.
+    Return a name, qualified by kind, that distinguishes a Database from a FileStore of the same name.
 
     :param stored: The Database or FileStore.
-    :returns: Its kind and name, e.g. ``Database clinic``.
+    :returns: The kind and name, e.g. ``Database clinic``.
     """
     kind = SAMKinds.DATABASE.value if isinstance(stored, Database) else SAMKinds.FILE_STORE.value
     return f"{kind} {stored.name}"

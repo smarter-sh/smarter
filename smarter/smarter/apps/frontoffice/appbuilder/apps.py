@@ -18,4 +18,4 @@ class AppBuilderConfig(SmarterAppConfig):
 
     name = f"smarter.apps.frontoffice.{namespace}"
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))
-    ready_modules = ("receivers",)
+    ready_modules = ("receivers", "live.receivers")

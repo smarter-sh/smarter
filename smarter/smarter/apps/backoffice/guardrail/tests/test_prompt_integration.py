@@ -29,17 +29,17 @@ from pydantic import SecretStr
 
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.services import GuardrailBlockedError
-from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
-from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
-    BLOCKED_MESSAGE_PLACEHOLDER,
-    SmarterHarness,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
+from smarter.apps.backoffice.harness.base.const import (
     BLOCKED_TOOL_CALL_PLACEHOLDER,
     BLOCKED_TOOL_RESULT_PLACEHOLDER,
 )
+from smarter.apps.backoffice.harness.harness import (
+    BLOCKED_MESSAGE_PLACEHOLDER,
+    SmarterHarness,
+)
+from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
+from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
     role_of,
@@ -71,9 +71,7 @@ from .base_classes import (
 
 PROMPTS = get_test_data("prompts.yaml")
 SYSTEM_ROLE = "You are a helpful assistant."
-CREATE_PATCH = (
-    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.apis.openai.openai.chat.completions.create"
 JOURNAL_IS_ENABLED_PATCH = "smarter.apps.core.account.billing.model_calls.journal_is_enabled"
 JUDGE_PROVIDER_LOCATOR = "provider-test-prompt-integration"
 

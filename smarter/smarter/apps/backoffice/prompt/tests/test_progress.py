@@ -11,6 +11,12 @@ from unittest.mock import MagicMock, patch
 from django.http import HttpResponse, JsonResponse
 from django.test import RequestFactory
 
+from smarter.apps.backoffice.harness.signals import (
+    chat_plugin_called,
+    chat_request,
+    llm_tool_requested,
+    llm_tool_responded,
+)
 from smarter.apps.backoffice.mcpclient.signals import (
     mcpclient_tool_called,
     mcpclient_tool_failed,
@@ -20,12 +26,6 @@ from smarter.apps.backoffice.prompt.progress import events as progress_events
 from smarter.apps.backoffice.prompt.progress import executor as progress_executor
 from smarter.apps.backoffice.prompt.progress import receivers as progress_receivers
 from smarter.apps.backoffice.prompt.progress import stream as progress_stream
-from smarter.apps.backoffice.prompt.signals import (
-    chat_plugin_called,
-    chat_request,
-    llm_tool_requested,
-    llm_tool_responded,
-)
 from smarter.lib import json
 from smarter.lib.logging.redis_log_handler import request_id_context, user_id_context
 from smarter.lib.typing import SmarterDictType
