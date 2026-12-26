@@ -4,34 +4,51 @@
 The Smarter Project |smarter-version|
 =====================================
 
-The Smarter Project is a free, open-source platform for governing the AI that your organization already uses, and for
-building your own AI applications. An LLM is easy to call. The work lies in everything around it: deciding who may use
-it, what it may spend, which data it can reach and what it must never say, and keeping a record that will answer an
-auditor's questions years from now. Smarter does that work once, for every AI application you have, on infrastructure
-that you control. There are two flagship products, both built on the same enterprise-ready foundation:
+The Smarter Project is a free, open-source platform for securely running all of your organization's AI as one system, on
+:doc:`infrastructure that you control <smarter-platform/installation>`. At its heart is the
+:doc:`SAM architecture <smarter-framework/smarter-manifests>`. Everything in Smarter is a
+:doc:`SAM Resource <smarter-resources>`, seamlessly integrated application components that you use
+like building blocks, each declared with a
+:doc:`Smarter Manifest <smarter-framework/smarter-manifests/example-manifests>`. Apply a manifest, and Smarter
+immediately creates the resource, configures it, and integrates it to the other resources that it needs.
+Change a manifest, and Smarter updates the resource automatically. You focus on the business problem,
+and Smarter handles the plumbing. SAM Resources run the gamut from
+:doc:`AI models <smarter-resources/smarter-provider>` and :doc:`Agents <smarter-resources/smarter-orchestrator>` to
+:doc:`guardrails <smarter-resources/smarter-guardrail>`, :doc:`budgets <smarter-resources/smarter-budget>`,
+:doc:`organizational policies <smarter-platform/system-administration/accounts-and-access>` and a plethora of integrations
+to the :doc:`storage systems <smarter-resources/smarter-connection>` and
+:doc:`apps <smarter-resources/smarter-mcpclient>` that your organization uses most.
+Smarter is designed to be used by everyone in your organization, from analysts and product managers to platform engineers.
 
-**Smarter Proxy Service, for the AI that you already have.** Your teams are probably using OpenAI, Anthropic, Google
-Gemini and others today, each with its own account, its own keys and its own bill. The
-:doc:`Proxy <smarter-resources/smarter-proxy>` brings all of them under one roof, with budgets that stop spending at the
-limit, access control, guardrails on every prompt and answer, and reports of who uses what. It is easy to set up, because
-your applications stay as they are: each one gets a new address and a new key.
+**Your applications are ready for production from the moment you create them.** Creating a working prototype is
+often the easiest part of an AI
+application. Most of the real effort goes into making it secure, scalable, well governed and useful to the business.
+Some existing AI applications in your organizations might be wanting in some or all of these areas.
+Smarter provides a solid foundation for every application:
 
-**Smarter App Builder, for the AI that you aspire to build.** Tell :doc:`App Builder <smarter-framework/smarter-app-builder>`
-about the problem in your own words, as you would tell a consultant. It asks about your users, your data and your limits,
-recommends a design, and builds the application with you: one that can search the web, query your databases, call your
-APIs, use MCP servers and hand work to other AI agents. You bring the knowledge of your field, and no code.
+- **Security.** Smarter provides end-to-end security. See the
+  :doc:`security guide <smarter-platform/system-administration/security>`.
+- **Scalability.** Smarter scales automatically with demand. See
+  :doc:`operating at scale <smarter-platform/system-administration/operations/operating-at-scale>`.
+- **Governance.** Smarter enforces your policies on every request. See
+  :doc:`costs and auditing <smarter-platform/system-administration/costs-and-auditing>`.
+- **Features.** Smarter provides out-of-the-box features that organizations demand of an AI application. See
+  :doc:`resources <smarter-resources>`.
+- **Visibility.** Smarter gives you built-in reports that show who uses your AI, how much, and what it costs. See
+  :doc:`usage reports <smarter-platform/system-administration/costs-and-auditing/usage-reports>`.
 
-Beneath both is the same solid foundation. Everything in Smarter, from a
-:doc:`chatbot <smarter-resources/smarter-llmclient>` to a :doc:`budget <smarter-resources/smarter-budget>` to a
-:doc:`self-hosted LLM <smarter-resources/smarter-llmhost>`, is a :doc:`resource <smarter-resources>` described in a short,
-readable :doc:`YAML manifest <smarter-framework/smarter-manifests>`. App Builder writes these files for you, an analyst
-can read them, and an engineer can manage them with git. Whoever writes them, the same budgets,
-:doc:`guardrails <smarter-resources/smarter-guardrail>` and :doc:`audit trail <smarter-platform/system-administration/costs-and-auditing/smarter-journal>` apply.
+Smarter's flagship products
+----------------------------
 
-That also makes Smarter a complete **platform for teaching AI**. Students build working applications from the first hour,
-on the same platform that they can use at work, with
-:doc:`24 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate training, universities and
-bootcamps.
+**Smarter Proxy Service.** Gives you control of the AI that's already in your organization.
+:doc:`Proxy Service <smarter-resources/smarter-proxy>` is easy to set up, and it immediately brings every existing AI project
+under one secure roof, where you can see what each one does, who is behind it and what it costs, and control who has access
+to what. The projects keep running as before, but now they're subject to your policies and budgets.
+
+**Smarter App Builder.** Turns a conversation into a working application. Describe
+your idea to :doc:`App Builder <smarter-framework/smarter-app-builder>`, and it brings an expert's eye to it, raising the
+points that might never have occurred to you. Then it recommends a design, builds the application
+with you step by step, and guides you until it is live in production.
 
 New to Smarter?
 ---------------
@@ -88,8 +105,9 @@ help you find what you need:
 Teaching and training
 ---------------------
 
-Smarter gives a training program a real platform to teach on, and a library of courses to teach
-with, for every employee from non-programmers to platform engineers:
+Smarter is also a complete platform for teaching AI, for companies, universities and bootcamps. Students learn on the
+same platform that they can use at work, with 24 ready-to-teach courses for everyone from non-programmers to platform
+engineers:
 
 - **Courses:** :doc:`Free Course Catalog <smarter-instructors/example-courses/index>` | :doc:`Micro courses <smarter-instructors/example-courses/micro-courses>` | :doc:`Master classes <smarter-instructors/example-courses/master-classes>` | :doc:`Course formats <smarter-instructors/example-courses/micro-courses/course-formats>`
 - **Running a class:** :doc:`Instructor Guide <smarter-instructor>` | :doc:`Accounts for cohorts <smarter-resources/smarter-account>` | :doc:`Budgets for learners <smarter-resources/smarter-budget>`
@@ -115,6 +133,15 @@ Learn how Smarter itself is developed, and how you can contribute:
 .. toctree::
    :hidden:
    :maxdepth: 1
+   :caption: Smarter Docs
+
+   smarter-platform
+   smarter-framework
+   smarter-resources
+
+.. toctree::
+   :hidden:
+   :maxdepth: 1
    :caption: Teaching and Training
 
    smarter-instructor
@@ -127,15 +154,6 @@ Learn how Smarter itself is developed, and how you can contribute:
    :caption: Community
 
    slack
-
-.. toctree::
-   :hidden:
-   :maxdepth: 1
-   :caption: Smarter Docs
-
-   smarter-platform
-   smarter-framework
-   smarter-resources
 
 .. toctree::
    :hidden:
