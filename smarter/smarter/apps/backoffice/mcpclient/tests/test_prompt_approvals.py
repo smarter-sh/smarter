@@ -1,7 +1,7 @@
 """
 Test that a prompt stops before a tool call that an approver must allow, and that only the approver's decision runs it.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.approvals.ApprovalsMixin`
+This tests :class:`~smarter.apps.backoffice.harness.base.approvals.ApprovalsMixin`
 and its wiring into the confirmations and the lifecycle, with the test MCP server, without calling an LLM. The test
 MCPClient requires an approver for ``add_numbers``; its ``echo`` runs at once. The account's admin is the approver.
 """
@@ -18,6 +18,14 @@ from openai.types.chat.chat_completion_message_tool_call import (
 )
 from pydantic import SecretStr
 
+from smarter.apps.backoffice.harness.harness import (
+    SmarterHarness,
+)
+from smarter.apps.backoffice.harness.signals import (
+    ANSWERED_BY_APPROVAL,
+    prompt_answered_locally,
+    prompt_paused,
+)
 from smarter.apps.backoffice.llmtool.approvals.approvers import (
     denied_text,
     no_approver_text,
@@ -30,6 +38,7 @@ from smarter.apps.backoffice.llmtool.approvals.context import (
     approval_decision_context,
 )
 from smarter.apps.backoffice.llmtool.models import ToolCallApproval
+from smarter.apps.backoffice.llmtool.plugin.tests.base_classes import capture_signal
 from smarter.apps.backoffice.llmtool.tests.base_classes import (
     TestLLMToolQueuedTasksMixin,
 )
@@ -41,9 +50,6 @@ from smarter.apps.backoffice.prompt.contract.models import PromptChatApiToolDeci
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
-    SmarterHarness,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -302,9 +308,7 @@ class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin, TestPr
             completion_tokens=23,
             total_tokens=689,
         )
-        target = (
-            "smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.charges.queue_create_charge"
-        )
+        target = "smarter.apps.backoffice.harness.base.charges.queue_create_charge"
         with approval_decision_context(approved), mock_mcp_server(), mock.patch(target) as queue_create_charge:
             provider.first_iteration[_InternalKeys.REQUEST_KEY] = {}
             provider.first_iteration[_InternalKeys.RESPONSE_KEY] = {}
@@ -345,9 +349,14 @@ class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin, TestPr
         provider = self.provider(self.paused_thread(first, second))
         decision = PromptChatApiToolDecision(toolCallId="call_first", decision="deny")
         denied = ApprovalDecision(tool_call_id="call_first", status=ToolCallApproval.Status.DENIED, reason="")
-        with approval_decision_context(denied), mock.patch.object(SmarterHarness, "run_tool_rounds") as rounds:
+        with (
+            approval_decision_context(denied),
+            mock.patch.object(SmarterHarness, "run_tool_rounds") as rounds,
+            capture_signal(prompt_paused) as pauses,
+        ):
             provider.continue_prompt(decision)
         rounds.assert_not_called()
+        self.assertEqual([pause["waits_for"] for pause in pauses], [WAITS_FOR_APPROVER])
         confirmation = required(provider.confirmation, "provider.confirmation")
         self.assertEqual(confirmation.toolCallId, "call_second")
         self.assertEqual(confirmation.waitsFor, WAITS_FOR_APPROVER)
@@ -372,8 +381,12 @@ class TestPromptApprovals(MCPClientTestBase, TestLLMToolQueuedTasksMixin, TestPr
         add = self.tool_call("call_add", "add_numbers", {"a": 2, "b": 3})
         thread = self.paused_thread(add)
         provider = self.provider(thread)
-        with mock.patch.object(SmarterHarness, "prepare_waiting_prompt"):
+        with (
+            mock.patch.object(SmarterHarness, "prepare_waiting_prompt"),
+            capture_signal(prompt_answered_locally) as answers,
+        ):
             provider.answer_while_approval_waits(approval, None)
+        self.assertEqual([answer["answered_by"] for answer in answers], [ANSWERED_BY_APPROVAL])
         confirmation = required(provider.confirmation, "provider.confirmation")
         self.assertEqual(confirmation.toolCallId, "call_add")
         self.assertEqual(confirmation.waitsFor, WAITS_FOR_APPROVER)

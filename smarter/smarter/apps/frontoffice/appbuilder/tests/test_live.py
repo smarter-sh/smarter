@@ -10,6 +10,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from smarter.apps.backoffice.harness.signals import llm_tool_requested
 from smarter.apps.backoffice.orchestrator import signals as orchestrator_signals
 from smarter.apps.backoffice.orchestrator import supervisor
 from smarter.apps.backoffice.orchestrator.plan import (
@@ -17,7 +18,6 @@ from smarter.apps.backoffice.orchestrator.plan import (
     OrchestrationPlanStep,
 )
 from smarter.apps.backoffice.prompt import turns
-from smarter.apps.backoffice.prompt.signals import llm_tool_requested
 from smarter.apps.frontoffice.appbuilder import signals
 from smarter.apps.frontoffice.appbuilder.api.web.urls import (
     AppBuilderApiWebReverseNames as Names,

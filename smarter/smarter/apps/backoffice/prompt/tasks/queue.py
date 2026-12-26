@@ -69,7 +69,7 @@ def queue_create_prompt_tool_call_history(  # pylint: disable=too-many-arguments
     Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_tool_call_history`, which records a tool call of a prompt.
 
     The harness calls it for each tool call: see
-    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.tool_calls.ToolCallsMixin.handle_tool_called`.
+    :meth:`~smarter.apps.backoffice.harness.base.tool_calls.ToolCallsMixin.handle_tool_called`.
 
     :param prompt_id: The Prompt's id.
     :param plugin_meta_id: The id of the plugin that the tool belongs to, if any.
@@ -101,7 +101,7 @@ def queue_create_prompt_plugin_usage(prompt_id: int, plugin_id: Optional[int], i
     Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_plugin_usage`, which records that a prompt used a plugin.
 
     The harness calls it when a plugin answers a tool call: see
-    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.tool_calls.ToolCallsMixin.handle_plugin_called`.
+    :meth:`~smarter.apps.backoffice.harness.base.tool_calls.ToolCallsMixin.handle_plugin_called`.
 
     :param prompt_id: The Prompt's id.
     :param plugin_id: The plugin's id.
@@ -117,7 +117,7 @@ def queue_save_content_choice(row: "ContentChoice", interview: bool = False) -> 
     Queue :func:`~smarter.apps.backoffice.prompt.tasks.content_choices.save_content_choice`, which saves a question that a chat session asked.
 
     The harness calls it when it asks a question, which it keeps in memory for the rest of the prompt: see
-    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.content_choices.ContentChoicesMixin.pause_for_answer`.
+    :meth:`~smarter.apps.backoffice.harness.base.content_choices.ContentChoicesMixin.pause_for_answer`.
 
     :param row: The question, unsaved, with its prompt and its message id.
     :param interview: Whether the chat session's Interview run asked it, e.g. one of its steps.

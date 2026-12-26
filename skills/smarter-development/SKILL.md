@@ -51,11 +51,11 @@ Leaving out education is a wrong summary of the project, not a shorter one.
 
 The apps are in three groups, each a folder of `smarter/smarter/apps/`:
 
-| Group         | What belongs there                                                                                                      | Apps                                                                                                                                                     |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core`        | What every other app depends on, and the platform's own resources                                                       | account, annotation, customdomain, docs, drf, infrastructure, journal, platform, secret                                                                  |
-| `backoffice`  | The machinery behind an LLMClient (its tools, data, models, prompts, hosting), and the api and dashboard over all of it | api, connection, dashboard, guardrail, llmhost, llmtool, mcpclient, mcpserver, orchestrator, prompt, provider, proxy, vectorsearch, vectorstore, visitor |
-| `frontoffice` | The LLMClients that people use, and what they do with them; and `platform_admin`, which sets up the whole platform      | appbuilder, catalog, doodle, interview, llmclient, platform_admin                                                                                        |
+| Group         | What belongs there                                                                                                      | Apps                                                                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`        | What every other app depends on, and the platform's own resources                                                       | account, annotation, customdomain, docs, drf, infrastructure, journal, platform, secret                                                                           |
+| `backoffice`  | The machinery behind an LLMClient (its tools, data, models, prompts, hosting), and the api and dashboard over all of it | api, connection, dashboard, guardrail, harness, llmhost, llmtool, mcpclient, mcpserver, orchestrator, prompt, provider, proxy, vectorsearch, vectorstore, visitor |
+| `frontoffice` | The LLMClients that people use, and what they do with them; and `platform_admin`, which sets up the whole platform      | appbuilder, catalog, doodle, interview, llmclient, platform_admin                                                                                                 |
 
 A new app goes in the group it belongs to. Its label stays its own name (`llmclient`), so moving an app between groups
 changes no table or migration, and its Celery tasks keep the names they were given (see `TASK_NAME_PREFIX`).
@@ -415,7 +415,7 @@ and only inside functions.
   what may be cached and for how long. Don't write another one. Never cache a
   tool that writes, or whose result depends on who calls it.
 - **A conversation's first message** has its answer cached by
-  `provider/services/text_completion/lib/prompt_cache.py`, only when every tool
+  `apps/backoffice/harness/prompt_cache.py`, only when every tool
   it called is cacheable, as the `cacheable()` method of the tool's toolkit
   decides (the `Toolkit` protocol in `apps/backoffice/llmtool/toolkit.py`, asked
   through the base harness's `ToolCallDispatcher`). A new kind of tool is a new

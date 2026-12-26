@@ -81,12 +81,12 @@ Addresses and Dates
 The Harness
 -----------
 
-.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.modes
+.. automodule:: smarter.apps.frontoffice.interview.runner.modes
     :members:
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.fields
+.. automodule:: smarter.apps.frontoffice.interview.runner.fields
     :members:
     :undoc-members:
     :show-inheritance:

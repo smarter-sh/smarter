@@ -6,7 +6,7 @@ Interview's cart, and the memory of each visitor. Each kind has a toolkit, in th
 every toolkit answers the same questions about the functions that it owns: whether a function is its own, the name
 that people know it by and the name of the resource that offers it, whether a call waits for a person first, which
 resource's budget a call needs, the call's result, and whether that result may be cached. A harness asks those questions of the prompt's toolkits through
-:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.tools.ToolCallDispatcher`, so it
+:class:`~smarter.apps.backoffice.harness.base.tools.ToolCallDispatcher`, so it
 never needs to know one kind of tool from another (ADR-050).
 
 :class:`Toolkit` is a structural protocol: a toolkit doesn't subclass it, it has its methods. Each toolkit but the
@@ -66,7 +66,7 @@ class ToolWait(StrEnum):
     Who must agree to a tool call before it runs.
 
     The resource that offers a tool declares it, e.g. an MCPClient's ``requireConfirmation`` patterns. See
-    :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.confirmations.ConfirmationsMixin`.
+    :class:`~smarter.apps.backoffice.harness.base.confirmations.ConfirmationsMixin`.
     """
 
     NONE = "none"
@@ -223,7 +223,7 @@ class ToolkitHost(Protocol):
     What a toolkit's loader may use of the prompt's harness.
 
     Every harness provides it: see
-    :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.toolkits.ToolkitsMixin`.
+    :class:`~smarter.apps.backoffice.harness.base.toolkits.ToolkitsMixin`.
     """
 
     @property

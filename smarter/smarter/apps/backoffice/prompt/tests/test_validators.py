@@ -2,11 +2,7 @@
 
 import os
 
-from smarter.apps.backoffice.provider.services.text_completion.const import (
-    OpenAIEndPoint,
-    OpenAIObjectTypes,
-)
-from smarter.apps.backoffice.provider.services.text_completion.validators import (
+from smarter.apps.backoffice.harness.validators import (
     validate_completion_request,
     validate_endpoint,
     validate_max_completion_tokens,
@@ -14,6 +10,10 @@ from smarter.apps.backoffice.provider.services.text_completion.validators import
     validate_object_types,
     validate_request_body,
     validate_temperature,
+)
+from smarter.apps.backoffice.provider.services.text_completion.const import (
+    OpenAIEndPoint,
+    OpenAIObjectTypes,
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.unittest.base_classes import SmarterTestBase

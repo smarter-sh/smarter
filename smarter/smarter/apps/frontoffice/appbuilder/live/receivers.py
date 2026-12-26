@@ -19,16 +19,14 @@ from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import Signal
 
+from smarter.apps.backoffice.harness.signals import llm_tool_requested
 from smarter.apps.backoffice.orchestrator import signals as orchestrator_signals
 from smarter.apps.backoffice.orchestrator.models import (
     OrchestrationRun,
     OrchestrationStep,
 )
 from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.backoffice.prompt.signals import (
-    llm_tool_requested,
-    platform_turn_changed,
-)
+from smarter.apps.backoffice.prompt.signals import platform_turn_changed
 from smarter.apps.backoffice.storage.models import Database, DatabaseScript, FileStore
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.frontoffice.appbuilder import signals

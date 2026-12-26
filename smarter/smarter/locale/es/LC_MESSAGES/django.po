@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 21:43+0000\n"
+"POT-Creation-Date: 2026-12-26 00:28+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: Latin American Spanish\n"
@@ -96,6 +96,10 @@ msgstr "Escribe un texto de %(count)s caracteres como máximo."
 #: smarter/apps/backoffice/guardrail/const.py
 msgid "Guardrail"
 msgstr "Guardrail"
+
+#: smarter/apps/backoffice/harness/const.py
+msgid "Harness"
+msgstr "Harness"
 
 #: smarter/apps/backoffice/llmhost/const.py
 msgid "LLMHost"
@@ -2466,9 +2470,6 @@ msgstr "Cerrar"
 
 #~ msgid "LLM Host Compute"
 #~ msgstr "Cómputo de hosts LLM"
-
-#~ msgid "Harnesses"
-#~ msgstr "Arneses"
 
 #~ msgid "Tools"
 #~ msgstr "Herramientas"

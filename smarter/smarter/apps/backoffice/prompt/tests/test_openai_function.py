@@ -12,6 +12,15 @@ from unittest.mock import patch
 
 from django.test import Client, RequestFactory
 
+from smarter.apps.backoffice.harness.providers import (
+    smarter_compatible_client,
+)
+from smarter.apps.backoffice.harness.signals import (
+    chat_response,
+    chat_response_failure,
+    prompt_finished,
+    prompt_started,
+)
 from smarter.apps.backoffice.llmtool.manifest.controller import PluginController
 from smarter.apps.backoffice.llmtool.nlp import does_refer_to
 from smarter.apps.backoffice.llmtool.signals import plugin_called, plugin_selected
@@ -20,16 +29,7 @@ from smarter.apps.backoffice.prompt.models import (
     PromptMessage,
     PromptPluginUsage,
 )
-from smarter.apps.backoffice.prompt.signals import (
-    chat_response,
-    chat_response_failure,
-    prompt_finished,
-    prompt_started,
-)
 from smarter.apps.backoffice.prompt.tasks.history import save_prompt_message
-from smarter.apps.backoffice.provider.services.text_completion.providers import (
-    smarter_compatible_client,
-)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientPlugin
 from smarter.common.utils import get_readonly_yaml_file

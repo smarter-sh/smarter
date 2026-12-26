@@ -60,7 +60,7 @@ healthy deploy train people to ignore warnings. Known cases, as of this writing:
 
 | Message                                                                        | Where                                                                          | Verdict                                                                                                                |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `No system role found in messages list, adding default system role`            | `apps/backoffice/provider/services/text_completion/utils.py`                   | Expected for the first prompt of a session: INFO or DEBUG. Also unprefixed.                                            |
+| `No system role found in messages list, adding default system role`            | `apps/backoffice/harness/utils.py`                                             | Expected for the first prompt of a session: INFO or DEBUG. Also unprefixed.                                            |
 | `A record for <host> points at <alias>, not at the A record of ...`            | `apps/backoffice/api/management/commands/verify_dns_configuration.py`          | By design: CDN-fronted hosts are left alone (CLAUDE.md, DNS). INFO. It is also written to stdout, so it appears twice. |
 | `skipped built-in Vectorstore/Proxy <name>: ApiConnection ... does not exist.` | `apps/backoffice/vectorstore/builtins.py`, `apps/backoffice/proxy/builtins.py` | Expected when an optional vendor key is unset (the command also prints `Skipped ...`). INFO.                           |
 
@@ -112,7 +112,7 @@ through Alloy.
 - The AWS account id, the EKS cluster ARN and load balancer / CloudFront host names
   (`apps/core/infrastructure/receivers.py authenticated()`, kubeconfig output, `verify_dns_configuration`).
   Not secret, but infrastructure reconnaissance data in logs that may be shipped elsewhere.
-- Full LLM request and response bodies (`smarter.apps.backoffice.prompt.receivers.chat_response`) and full
+- Full LLM request and response bodies (`smarter.apps.backoffice.harness.receivers.chat_response`) and full
   system prompts at INFO. On the init job they're demo prompts; in production they're user
   conversations, i.e. PII. They belong behind a waffle switch at DEBUG.
 - People's names and emails: `UserProfile.__str__` renders as `<company_name>-<email>`, so every

@@ -29,7 +29,7 @@ from smarter.apps.backoffice.provider.models import (
     ProviderModelVerificationTypes,
 )
 from smarter.apps.backoffice.provider.pricing import priced_provider_name
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
     OPENAI_CHAT_COMPLETIONS,
     ProviderRejection,
     build_provider_api,
@@ -151,8 +151,8 @@ class ProviderCheckRejectedError(Exception):
 
     The checks were written for the ``openai`` package's errors. A Provider that speaks another api, e.g.
     Anthropic's Messages, raises its own SDK's errors, which its
-    :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderApi` describes as a
-    :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderRejection`.
+    :class:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.ProviderApi` describes as a
+    :class:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.ProviderRejection`.
     :func:`create_chat_completion` raises this exception with it, so that :func:`raise_if_inconclusive`,
     :func:`log_check_failure` and :func:`describe_provider_error` treat every api's errors alike.
 
@@ -311,7 +311,7 @@ def create_chat_completion(provider_model: ProviderModel, **kwargs):
 
     A Provider that speaks OpenAI's Chat Completions api, as most do, is called with the ``openai`` package, which
     the check pointed at it. A Provider that speaks another api, e.g. Anthropic's Messages, is called through its
-    :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.ProviderApi`, which
+    :class:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.ProviderApi`, which
     translates the request and the answer (ADR-045). Its errors are raised as :class:`ProviderCheckRejectedError`.
 
     The api of another kind takes whole requests only, so the streaming check can't be run through it: that check

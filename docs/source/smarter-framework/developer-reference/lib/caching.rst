@@ -109,7 +109,7 @@ and settings. If any of the LLMClient's tools may know who the user is, the key 
 user's hash too. A cached answer is returned without calling the LLM or its tools, and costs no tokens.
 Later messages are never cached, because their answers depend on the conversation, and a first
 message whose LLM called a tool that can't be cached, or failed, isn't either. See
-:mod:`smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache`.
+:mod:`smarter.apps.backoffice.harness.prompt_cache`.
 
 .. toctree::
    :maxdepth: 1

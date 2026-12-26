@@ -11,7 +11,7 @@ places:
   worker (:func:`~smarter.apps.backoffice.provider.tasks.context_windows.save_learned_context_window`).
 
 The harness reads it with :func:`cached_context_window` before each prompt, to know when to compact a conversation.
-See :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+See :mod:`smarter.apps.backoffice.harness.base.compaction`.
 """
 
 from typing import Optional

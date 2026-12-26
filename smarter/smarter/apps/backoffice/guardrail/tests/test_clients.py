@@ -32,7 +32,7 @@ from smarter.apps.backoffice.guardrail.services.strategies.clients import (
     metering_guardrail,
     record_usage,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
     ANTHROPIC_MESSAGES,
     OPENAI_CHAT_COMPLETIONS,
 )

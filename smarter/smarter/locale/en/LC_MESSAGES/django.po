@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 21:43+0000\n"
+"POT-Creation-Date: 2026-12-26 00:28+0000\n"
 "PO-Revision-Date: 2026-10-16 19:22+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: English\n"
@@ -88,6 +88,10 @@ msgstr ""
 
 #: smarter/apps/backoffice/guardrail/const.py
 msgid "Guardrail"
+msgstr ""
+
+#: smarter/apps/backoffice/harness/const.py
+msgid "Harness"
 msgstr ""
 
 #: smarter/apps/backoffice/llmhost/const.py

@@ -3,15 +3,15 @@
 from http import HTTPStatus
 from unittest import mock
 
+from smarter.apps.backoffice.harness.providers import (
+    smarter_compatible_client,
+)
 from smarter.apps.backoffice.mcpserver.services.acting_user import acting_user
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiMessage,
     PromptChatApiPromptResult,
 )
 from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.backoffice.provider.services.text_completion.providers import (
-    smarter_compatible_client,
-)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.frontoffice.llmclient import prompting
