@@ -161,33 +161,40 @@
           "type": "string"
         },
         "command": {
-          "description": "SAMJournal.command.",
-          "enum": [
-            "apply",
-            "prompt",
-            "chat_config",
-            "delete",
-            "deploy",
-            "describe",
-            "get",
-            "journal",
-            "logs",
-            "example_manifest",
-            "status",
-            "json_schema",
-            "version",
-            "undeploy",
-            "validate",
-            "whoami",
-            "resources",
-            "documents",
-            "passthrough",
-            "approve",
-            "reject",
-            "feedback"
+          "anyOf": [
+            {
+              "enum": [
+                "apply",
+                "prompt",
+                "chat_config",
+                "delete",
+                "deploy",
+                "describe",
+                "get",
+                "journal",
+                "logs",
+                "example_manifest",
+                "status",
+                "json_schema",
+                "version",
+                "undeploy",
+                "validate",
+                "whoami",
+                "resources",
+                "documents",
+                "passthrough",
+                "approve",
+                "reject",
+                "feedback"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
           ],
-          "title": "Command",
-          "type": "string"
+          "description": "SAMJournal.command. Blank if the response named no command.",
+          "title": "Command"
         },
         "created_at": {
           "anyOf": [
@@ -246,40 +253,49 @@
           "type": "integer"
         },
         "thing": {
-          "description": "SAMJournal.thing.",
-          "enum": [
-            "Account",
-            "ApiConnection",
-            "ApiPlugin",
-            "SmarterAuthToken",
-            "Budget",
-            "Catalog",
-            "CustomDomain",
-            "Database",
-            "FileLibraryPlugin",
-            "FileStore",
-            "Guardrail",
-            "ImageSearchPlugin",
-            "Interview",
-            "LLMClient",
-            "MCPClient",
-            "Orchestrator",
-            "Prompt",
-            "ChatConfig",
-            "Proxy",
-            "Provider",
-            "Secret",
-            "SkillPlugin",
-            "SqlConnection",
-            "SqlPlugin",
-            "Plugin",
-            "User",
-            "Vectorsearch",
-            "Vectorstore",
-            "WebsearchPlugin"
+          "anyOf": [
+            {
+              "enum": [
+                "Account",
+                "ApiConnection",
+                "ApiPlugin",
+                "SmarterAuthToken",
+                "Budget",
+                "Catalog",
+                "CustomDomain",
+                "Database",
+                "FileLibraryPlugin",
+                "FileStore",
+                "Guardrail",
+                "ImageSearchPlugin",
+                "Interview",
+                "LLMClient",
+                "LLMHost",
+                "LLMHostCompute",
+                "MCPClient",
+                "Orchestrator",
+                "Prompt",
+                "ChatConfig",
+                "Proxy",
+                "Provider",
+                "Secret",
+                "SkillPlugin",
+                "SqlConnection",
+                "SqlPlugin",
+                "Plugin",
+                "User",
+                "Vectorsearch",
+                "Vectorstore",
+                "WebsearchPlugin"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
           ],
-          "title": "Thing",
-          "type": "string"
+          "description": "SAMJournal.thing. Blank if the request concerned no kind of resource.",
+          "title": "Thing"
         },
         "user": {
           "anyOf": [

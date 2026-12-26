@@ -28,13 +28,14 @@ whichever command or kind of resource it is about. These models define that plac
 - Adding a field is compatible. Removing or renaming one breaks existing clients.
 - The models of responses allow extra fields, because each view adds its own data beside them. The models of entries
   forbid them.
-- The things and the commands are written out as ``Literal`` types. A test fails if they differ from the choices of
-  :class:`~smarter.apps.core.journal.models.SAMJournal`.
+- The things and the commands that Smarter records today are written out as ``Literal`` types. A test fails if they differ
+  from the enumerations of :mod:`smarter.apps.core.journal.enum`. A stored entry may have another text, e.g. the former
+  name of a kind, because entries are never changed.
 - The docstrings of the classes are published in the schemas, so they are written for the developers of clients.
 """
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal, Optional
+from typing import TYPE_CHECKING, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic.alias_generators import to_camel
@@ -67,6 +68,8 @@ SAMJournalApiThing = Literal[
     "ImageSearchPlugin",
     "Interview",
     "LLMClient",
+    "LLMHost",
+    "LLMHostCompute",
     "MCPClient",
     "Orchestrator",
     "Prompt",
@@ -83,9 +86,9 @@ SAMJournalApiThing = Literal[
     "Vectorstore",
     "WebsearchPlugin",
 ]
-"""A journal entry's ``thing``: the choices of ``SAMJournal.thing``.
+"""The things that Smarter records in a journal entry today.
 
-See :meth:`smarter.apps.core.journal.enum.SmarterJournalThings.choices`.
+They are the members of :class:`smarter.apps.core.journal.enum.SmarterJournalThings`.
 """
 
 SAMJournalApiCommand = Literal[
@@ -112,9 +115,22 @@ SAMJournalApiCommand = Literal[
     "reject",
     "feedback",
 ]
-"""A journal entry's ``command``: the choices of ``SAMJournal.command``.
+"""The commands that Smarter records in a journal entry today.
 
-See :meth:`smarter.apps.core.journal.enum.SmarterJournalCliCommands.choices`.
+They are the members of :class:`smarter.apps.core.journal.enum.SmarterJournalCliCommands`.
+"""
+
+SAMJournalApiEntryThing = Union[SAMJournalApiThing, str]
+"""The ``thing`` of a stored journal entry: one of today's, or any other text.
+
+An entry is never changed, so it can have the name of a kind that has since been renamed. It is blank for a command that
+concerns no kind of resource, e.g. ``smarter version``. The journal must return such an entry too.
+"""
+
+SAMJournalApiEntryCommand = Union[SAMJournalApiCommand, str]
+"""The ``command`` of a stored journal entry: one of today's, or any other text.
+
+It is blank for a response that names no command. See :data:`SAMJournalApiEntryThing`.
 """
 
 
@@ -337,8 +353,12 @@ class SAMJournalApiOrmModel(BaseModel):
     key: str = Field(..., pattern=JOURNAL_KEY_PATTERN, description="SAMJournal.key, the entry's primary key.")
     created_at: Optional[datetime] = Field(None, description="SAMJournal.created_at.")
     user: Optional[int] = Field(None, description="SAMJournal.user: the user's id, or null for an anonymous request.")
-    thing: SAMJournalApiThing = Field(..., description="SAMJournal.thing.")
-    command: SAMJournalApiCommand = Field(..., description="SAMJournal.command.")
+    thing: SAMJournalApiEntryThing = Field(
+        ..., description="SAMJournal.thing. Blank if the request concerned no kind of resource."
+    )
+    command: SAMJournalApiEntryCommand = Field(
+        ..., description="SAMJournal.command. Blank if the response named no command."
+    )
     request: SAMJournalApiJson = Field(..., description="SAMJournal.request: the serialized http request.")
     response: SAMJournalApiJson = Field(..., description="SAMJournal.response: the response's JSON body.")
     status_code: int = Field(..., ge=0, le=65535, description="SAMJournal.status_code: the http status.")
@@ -363,10 +383,8 @@ class SAMJournalApiOrmModel(BaseModel):
 
         :param journal: The journal entry.
         :returns: The model.
-        :raises pydantic.ValidationError: If the entry's thing or command is not one of the contract's, e.g. blank.
+        :raises pydantic.ValidationError: If a value of the entry is not valid, e.g. its key.
         """
-        # model_validate(), not cls(...): a row's thing and command are strs, which Pydantic validates
-        # against the Literals of their choices.
         fields: SmarterDictType = {
             "key": journal.key,
             "created_at": journal.created_at,
@@ -417,8 +435,12 @@ class SAMJournalApiEntrySummary(BaseModel):
     key: str = Field(..., pattern=JOURNAL_KEY_PATTERN, description="SAMJournal.key, the entry's primary key.")
     created_at: Optional[datetime] = Field(None, description="SAMJournal.created_at.")
     user: Optional[str] = Field(None, description="The username of the caller, or null for an anonymous request.")
-    thing: SAMJournalApiThing = Field(..., description="SAMJournal.thing.")
-    command: SAMJournalApiCommand = Field(..., description="SAMJournal.command.")
+    thing: SAMJournalApiEntryThing = Field(
+        ..., description="SAMJournal.thing. Blank if the request concerned no kind of resource."
+    )
+    command: SAMJournalApiEntryCommand = Field(
+        ..., description="SAMJournal.command. Blank if the response named no command."
+    )
     status_code: int = Field(..., ge=0, le=65535, description="SAMJournal.status_code: the http status.")
 
     @classmethod
@@ -449,7 +471,7 @@ class SAMJournalApiEntrySummary(BaseModel):
 
         :param journal: The journal entry. Fetch its ``user`` in the same query, to avoid another one.
         :returns: The summary.
-        :raises pydantic.ValidationError: If the entry's thing or command is not one of the contract's, e.g. blank.
+        :raises pydantic.ValidationError: If a value of the entry is not valid, e.g. its key.
         """
         return cls(**cls.summary_fields(journal))
 
@@ -479,7 +501,7 @@ class SAMJournalApiEntry(SAMJournalApiEntrySummary):
 
         :param journal: The journal entry. Fetch its ``user`` in the same query, to avoid another one.
         :returns: The record.
-        :raises pydantic.ValidationError: If the entry's thing or command is not one of the contract's, e.g. blank.
+        :raises pydantic.ValidationError: If a value of the entry is not valid, e.g. its key.
         """
         return cls(**cls.summary_fields(journal), request=journal.request, response=journal.response)
 
@@ -524,7 +546,9 @@ __all__ = [
     "JOURNAL_API_MODELS",
     "SAMJournalApiCommand",
     "SAMJournalApiEntry",
+    "SAMJournalApiEntryCommand",
     "SAMJournalApiEntrySummary",
+    "SAMJournalApiEntryThing",
     "SAMJournalApiEnvelope",
     "SAMJournalApiErrorBody",
     "SAMJournalApiErrorResponse",

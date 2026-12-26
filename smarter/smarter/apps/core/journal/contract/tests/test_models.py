@@ -59,22 +59,22 @@ def error_body(**kwargs) -> SAMJournalApiErrorBody:
 
 class TestChoices(SmarterTestBase):
     """
-    Test that the contract's Literals for a journal entry match the choices of the SAMJournal model.
+    Test that the contract's Literals for a journal entry are the things and commands that Smarter records.
 
-    The Literals of ``thing`` and ``command`` are written out in the contract, so a choice that is added to the model
-    must fail here until the contract has it. :func:`~smarter.apps.core.journal.tests.choices.field_choices` reads the
-    model's choices.
+    They are written out in the contract, so a member that is added to an enumeration must fail here until the contract
+    has it. The choices of the SAMJournal model aren't sufficient: they lack LLMHost and LLMHostCompute, whose brokers
+    journal their commands nevertheless.
     """
 
     def test_thing(self):
-        choices = set(field_choices("thing"))
-        self.assertEqual(set(get_args(SAMJournalApiThing)), choices)
-        self.assertEqual(choices, {value for value, _ in SmarterJournalThings.choices()})
+        things = {thing.value for thing in SmarterJournalThings}
+        self.assertEqual(set(get_args(SAMJournalApiThing)), things)
+        self.assertLessEqual(set(field_choices("thing")), things)
 
     def test_command(self):
-        choices = set(field_choices("command"))
-        self.assertEqual(set(get_args(SAMJournalApiCommand)), choices)
-        self.assertEqual(choices, {value for value, _ in SmarterJournalCliCommands.choices()})
+        commands = {command.value for command in SmarterJournalCliCommands}
+        self.assertEqual(set(get_args(SAMJournalApiCommand)), commands)
+        self.assertEqual(set(field_choices("command")), commands)
 
 
 class TestEnvelope(SmarterTestBase):
@@ -182,7 +182,7 @@ class TestOrmModel(SmarterTestBase):
     """
     Test the contract's model of a journal entry's row, which reads its values from a Django instance.
 
-    The model accepts only the known things and commands, and rejects any other value.
+    The model accepts any thing and command, because stored entries can have former names, and rejects an unknown field.
     """
 
     def test_from_model(self):
@@ -207,12 +207,19 @@ class TestOrmModel(SmarterTestBase):
         row_fields = (columns - set(DOCUMENT_FIELDS)) | {"request", "response"}
         self.assertEqual(set(SAMJournalApiOrmModel.model_fields), row_fields)
 
+    def test_accepts_every_stored_thing_and_command(self):
+        """A blank, a former name and a current one are returned as they are stored."""
+        values = {"key": KEY, "request": {}, "response": {}, "status_code": 200}
+        for thing, command in (("", "version"), ("", ""), ("LLMHost", "describe"), ("AuthToken", "apply")):
+            with self.subTest(thing=thing, command=command):
+                model = SAMJournalApiOrmModel(**values, thing=thing, command=command)
+                self.assertEqual((model.thing, model.command), (thing, command))
+
     def test_forbids_other_values(self):
         values = {"key": KEY, "thing": "Secret", "command": "get", "request": {}, "response": {}, "status_code": 200}
         SAMJournalApiOrmModel(**values)
-        for field, value in (("thing", "NotAThing"), ("command", "not_a_command"), ("key", "short")):
-            with self.subTest(field=field), self.assertRaises(ValidationError):
-                SAMJournalApiOrmModel(**{**values, field: value})
+        with self.assertRaises(ValidationError):
+            SAMJournalApiOrmModel(**{**values, "key": "short"})
         with self.assertRaises(ValidationError):
             # deliberately an unknown field, to test that the model forbids it
             SAMJournalApiOrmModel(**values, extra=True)  # type: ignore[call-arg]
@@ -266,6 +273,25 @@ class TestSAMJournalRestApiModels(OpenApiResponseMixin, TestAccountMixin):
                     SAMJournalApiEntrySummary.from_model(journal).model_dump(mode="json"),
                     json.loads(json.dumps(SAMJournalMiniSerializer(journal).data)),
                 )
+
+    def test_entries_of_every_thing(self):
+        """The list and the detail return entries without a thing, of a hosting resource, and with a former name."""
+        client = APIClient()
+        client.force_login(self.admin_user)
+        for thing, command in (("", "version"), ("", ""), ("LLMHost", "describe"), ("AuthToken", "apply")):
+            with self.subTest(thing=thing, command=command):
+                journal = SAMJournal.objects.create_entry(
+                    user=self.admin_user, thing=thing, command=command, request={}, response={}, status_code=200
+                )
+                self.addCleanup(journal.delete)
+                response = client.get("/api/v1/journal/", {"search": journal.key})
+                self.assertEqual(response.status_code, HTTPStatus.OK, response.content)
+                self.assertValidResponse("/journal/", "get", response.json())
+                self.assertEqual(response.json()["objects"][0]["thing"], thing)
+                response = client.get(f"/api/v1/journal/{journal.key}/")
+                self.assertEqual(response.status_code, HTTPStatus.OK, response.content)
+                self.assertValidResponse("/journal/{key}/", "get", response.json())
+                self.assertEqual(response.json()["command"], command)
 
     def test_responses(self):
         client = APIClient()
