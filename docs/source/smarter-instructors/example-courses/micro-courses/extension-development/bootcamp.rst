@@ -80,8 +80,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        the harness's ``tool_calls.py``). Three ways to add tools: Plugins, Extensions and
        MCP servers, compared with :doc:`/smarter-framework/extensibility`. Why Extensions
        replaced the three Python functions that were hardcoded in the chat provider
-       (`commit fda234a37
-       <https://github.com/smarter-sh/smarter/commit/fda234a37245907c40197a503822c113eb041f0a>`__).
+       (`commit 0ee5cacc2
+       <https://github.com/smarter-sh/smarter/commit/0ee5cacc2f1873656a35fb47f816e18c22dfb11f>`__).
    * - 2
      - 45
      - **Lab 1: A tool call, traced.** In the web console's **Extensions** page, configure the

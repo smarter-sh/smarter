@@ -130,12 +130,12 @@ Asynchrony and Redis
        (``decorators.py``, ``cache_sentinel.py``, ``lazy_cache.py``),
        `apps/core/drf/caching.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/caching.py>`__
    * - 11. Celery and Celery Beat
-     - One Celery app, two queues with a worker each, and a Beat schedule that names each task's
+     - One Celery app, four queues with a worker each, and a Beat schedule that names each task's
        queue. :doc:`ADR 009 </adr/009-async-tasks>`, :doc:`ADR 030 </adr/030-task-queues>`.
      - `lib/celery_conf/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/celery_conf>`__,
        `workers/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/workers>`__
        (``celery.py``, ``celerybeat.py``),
-       `apps/backoffice/prompt/tasks.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/tasks.py>`__,
+       `apps/backoffice/prompt/tasks/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/tasks>`__,
        `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__
    * - 12. ASGI and publish-subscribe
      - The ASGI application routes HTTP and WebSockets. A prompt runs in a worker thread while an
@@ -143,7 +143,7 @@ Asynchrony and Redis
        a ``ContextVar``. Log records are published to Redis channels and streamed to the browser.
      - `asgi.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/asgi.py>`__,
        `consumers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/consumers.py>`__,
-       `apps/backoffice/prompt/progress.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/progress.py>`__,
+       `apps/backoffice/prompt/progress/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/progress>`__,
        `lib/logging/redis_log_handler.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/logging/redis_log_handler.py>`__,
        `terminal_emulator/api/streams.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/console/views/terminal_emulator/api/streams.py>`__
 
@@ -219,5 +219,5 @@ Front End, Quality and the Whole
        logging handler that publishes to that channel, and the React component that renders the
        stream.
      - `apps/backoffice/console/views/terminal_emulator/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/console/views/terminal_emulator>`__,
-       `apps/backoffice/console/templatetags/react_terminal_emulator.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/console/templatetags/react_terminal_emulator.py>`__,
+       `apps/dashboard/templatetags/react_terminal_emulator.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/dashboard/templatetags/react_terminal_emulator.py>`__,
        `smarter-terminal-emulator <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-terminal-emulator>`__

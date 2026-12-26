@@ -225,16 +225,16 @@ histories of their own.
        chat provider, a choices enum, and a release. The commit body explains every module of the
        new framework, the migration from ``spec.functions`` to ``spec.extensions``, and how it
        was verified against the live registry.
-     - `commit fda234a37 <https://github.com/smarter-sh/smarter/commit/fda234a37245907c40197a503822c113eb041f0a>`__
+     - `commit 0ee5cacc2 <https://github.com/smarter-sh/smarter/commit/0ee5cacc2f1873656a35fb47f816e18c22dfb11f>`__
    * - Drift after a big change
      - Built-in system prompts still named tools that the LLM was no longer offered. The fix
        renames them to ``ext_<slug>_<tool>`` and adds a test that every tool a prompt names
        belongs to an Extension that its manifest lists.
-     - `commit 1aa73c2a0 <https://github.com/smarter-sh/smarter/commit/1aa73c2a0b8681995ca3abf21529941ab04feaf2>`__
+     - `commit 57f14978b <https://github.com/smarter-sh/smarter/commit/57f14978bd2399830af89a2b2403ccfb408eec02>`__
    * - From admin forms to the console
      - Extension management moves from the Django admin to two React pages, with a typed
        contract, and the admin becomes read-only.
-     - `commit e353a68a7 <https://github.com/smarter-sh/smarter/commit/e353a68a7cb04814a3550042688594f1fee54c47>`__
+     - `commit a4d551862 <https://github.com/smarter-sh/smarter/commit/a4d551862abac3144f6760201b3925e2540f8825>`__
    * - A result the LLM can read
      - ``get_weather`` 0.2.0 returns current conditions, starts the forecast at the current hour,
        gives times in the location's timezone, and names the unit of every measurement.

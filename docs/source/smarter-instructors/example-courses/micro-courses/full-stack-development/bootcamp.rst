@@ -4,7 +4,7 @@ Full Stack Development: Classroom Bootcamp
 An eight-hour classroom bootcamp on full stack development with Django and React, taught on
 Smarter's web console, where Django hosts each React app and React calls back into Django's REST
 API. Every list page in the console is built the same way: a `Django view
-<https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/views/listview/view.py>`__
+<https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/views/listview/view.py>`__
 and `template
 <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/templates/react/guardrail-list.html>`__
 render a root element with the session's details as data attributes, a template tag reads Vite's

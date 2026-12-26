@@ -30,7 +30,7 @@ The guardrail list page is the reference. Every list page in the console is buil
    * - The Django view
      - Builds the page's context: the root element's id, the CSRF and session cookie names, the
        cookie domain and the API's URL.
-     - `guardrail/views/listview/view.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/views/listview/view.py>`__
+     - `guardrail/views/listview/view.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/views/listview/view.py>`__
    * - The template
      - Renders the root element with those values as data attributes, and the app's scripts and
        styles.
@@ -39,7 +39,7 @@ The guardrail list page is the reference. Every list page in the console is buil
      - Reads the Vite build's ``manifest.json``, validated by Pydantic models, to find the hashed
        file names of the app's assets. A missing manifest renders an empty page without an
        error, and is cached, which is the classic failure of this design.
-     - `guardrail/templatetags/react_guardrail_list.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/templatetags/react_guardrail_list.py>`__,
+     - `guardrail/templatetags/react_guardrail_list.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/templatetags/react_guardrail_list.py>`__,
        `lib/django/templatetags/smarter_react_contract.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/templatetags/smarter_react_contract.py>`__
    * - The React entry point
      - Reads the data attributes into a ``SessionContext`` and mounts the app on the root

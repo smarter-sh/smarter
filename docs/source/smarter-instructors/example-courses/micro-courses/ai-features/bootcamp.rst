@@ -81,8 +81,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - 45
      - **Lecture 1: The newsroom.** A feature as desks: the calendar, the editor, the platform's
        checks, the tone judge, the artist, the sanitizer and a superuser, and which are a model
-       and which are code. Why the safe answer comes first: phase 1 (`commit 0df9280ff
-       <https://github.com/smarter-sh/smarter/commit/0df9280ff18c1155b6d1b8111a35dd42ec6d3302>`__)
+       and which are code. Why the safe answer comes first: phase 1 (`commit 7999f0baf
+       <https://github.com/smarter-sh/smarter/commit/7999f0baffd39587feaf36caddbd6d2a5cbf5add>`__)
        ships the whole feature with no LLM, and ``planner.py`` is still what visitors see when
        every AI part fails. The `blog post
        <https://blog.smarter.sh/2026/11/04/smarter-doodle-llm-editor-artist/>`__ as pre-reading.
@@ -121,8 +121,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - 45
      - **Lecture 4: Judges and sanitizers.** What code can't check: tone. The ``llm_judge``
        Guardrail ``upbeat_occasion_input`` and ``tone_check()``, which fails closed, and the
-       Diwali trend it declined. Model quirks and the judge's retry (`commit 2e6cb0806
-       <https://github.com/smarter-sh/smarter/commit/2e6cb0806c126bcdf064f278d785f2901665aaa8>`__).
+       Diwali trend it declined. Model quirks and the judge's retry (`commit 85e2e1cb2
+       <https://github.com/smarter-sh/smarter/commit/85e2e1cb2216b545fe37764ab7f49bc78ee46643>`__).
        Generated markup as untrusted input: ``sanitize.py``'s allowlist, ``<img>``, and the
        artwork's Content-Security-Policy in ``views.py``.
    * - 7

@@ -18,12 +18,12 @@ telescoping series. Where it finds a second way, it copies the nearest example r
 best one, each copy becomes the next feature's template, and the codebase *diverges*, like a
 geometric series whose ratio is one or more. Smarter has done both. Its hand-rolled caches grew
 from four files at v0.14 to nine at v0.19, carrying the same bugs into each new plugin, until
-`commit eeb7a7a19
-<https://github.com/smarter-sh/smarter/commit/eeb7a7a19bccd08c0b341feecf3ca444875a1f48>`__ fixed
+`commit 572130cfb
+<https://github.com/smarter-sh/smarter/commit/572130cfbce2bf556a233f64ba5bb4c665700098>`__ fixed
 every copy in one change and wrote the rule where the agent reads first. A DNS change that ran
 on every deployment invented the host data it lacked and took production offline for twenty
 minutes. The `fix
-<https://github.com/smarter-sh/smarter/commit/eb6995baff0d9e91800edf831d93e8338dbc44e7>`__ was
+<https://github.com/smarter-sh/smarter/commit/8aa2c81b816a52a7807fd0e1282414a325f57246>`__ was
 small; what lasted was a skill that keeps every cloud call out of the tests. The
 three-part *Converge or Diverge* series on `blog.smarter.sh <https://blog.smarter.sh/>`__
 measures all of this, down to what the agent reads in each session, and this course is built on

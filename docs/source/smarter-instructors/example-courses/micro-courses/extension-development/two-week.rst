@@ -79,8 +79,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        (``load_toolkit()`` in ``llmtool/extension/toolkit_loader.py``, and ``process_tool_call()`` in
        the harness's ``tool_calls.py``). Plugins, Extensions and MCP servers compared, with
        :doc:`/smarter-framework/extensibility`, and why Extensions replaced three functions
-       hardcoded in the chat provider (`commit fda234a37
-       <https://github.com/smarter-sh/smarter/commit/fda234a37245907c40197a503822c113eb041f0a>`__).
+       hardcoded in the chat provider (`commit 0ee5cacc2
+       <https://github.com/smarter-sh/smarter/commit/0ee5cacc2f1873656a35fb47f816e18c22dfb11f>`__).
    * - 1
      - Lecture 2 (30 min)
      - **Anatomy of an Extension.** The weather Extension's files, its ``pyproject.toml``

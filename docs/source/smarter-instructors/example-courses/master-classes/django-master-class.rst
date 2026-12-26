@@ -14,8 +14,8 @@ before Django reads it. It extends the ORM with an `ownership manager
 that makes every resource belong to an account and lets accounts share them. It runs ten
 `custom middleware
 <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/middleware>`__
-classes, Celery workers on two queues and a Beat schedule, `streams LLM progress
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/progress.py>`__ from
+classes, Celery workers on four queues and a Beat schedule, `streams LLM progress
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/progress>`__ from
 an async ASGI view, and uses Redis for publish-subscribe as well as caching. Its web console's
 pages are React apps that Django hosts through `a template tag of its own
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/templatetags/smarter_react_templatetag_manager.py>`__.

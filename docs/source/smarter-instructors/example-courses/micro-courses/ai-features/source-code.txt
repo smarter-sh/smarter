@@ -224,7 +224,7 @@ Into the Product
        :doc:`/smarter-framework/developer-reference/react-integration`.
      - `smarter-doodle/src/App.tsx <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/react/packages/smarter-doodle/src/App.tsx>`__,
        `AuthCard.tsx <https://github.com/smarter-sh/smarter-console/blob/main/packages/smarter-console/src/components/AuthCard.tsx>`__,
-       `react_doodle.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/frontoffice/doodle/templatetags/react_doodle.py>`__
+       `react_doodle.py <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/doodle/templatetags/react_doodle.py>`__
    * - Testing with the models patched
      - The editor's and artist's answers are patched in tests, with a test for every refusal and
        every failure. The app has well over a hundred tests.
@@ -252,16 +252,16 @@ tested and what it ran into, so students can watch an AI feature grow from a cal
    * - Phase 1: a calendar
      - The whole feature with no LLM at all: regions, schedules, the catalog, the planner, the api,
        the React app and the switches. The safe answer comes first.
-     - `commit 0df9280ff <https://github.com/smarter-sh/smarter/commit/0df9280ff18c1155b6d1b8111a35dd42ec6d3302>`__
+     - `commit 7999f0baf <https://github.com/smarter-sh/smarter/commit/7999f0baffd39587feaf36caddbd6d2a5cbf5add>`__
    * - Phase 2: an editor and an artist
      - Two LLMClients, the prompting helpers extracted from ``verify_stackademy``, the checks, the
        sanitizer, the editor runs and the admin's Approve and Reject. Its body records what the
        models did when they were run for real.
-     - `commit d07b91f67 <https://github.com/smarter-sh/smarter/commit/d07b91f677ff0b8428ac36c62be9b5670f7492b1>`__
+     - `commit a746f7a94 <https://github.com/smarter-sh/smarter/commit/a746f7a947cba907f46d2f3cf1847e2b3899d291>`__
    * - Phase 3: trends and a judge
      - Wikipedia trends, the tone check that fails closed, and a fix to every ``llm_judge``
        Guardrail on a model that rejected its temperature.
-     - `commit 2e6cb0806 <https://github.com/smarter-sh/smarter/commit/2e6cb0806c126bcdf064f278d785f2901665aaa8>`__
+     - `commit 85e2e1cb2 <https://github.com/smarter-sh/smarter/commit/85e2e1cb2216b545fe37764ab7f49bc78ee46643>`__
    * - Credit where it's due
      - The "Learn how" link under an AI-chosen doodle points to the article that explains it.
-     - `commit f00ac5cac <https://github.com/smarter-sh/smarter/commit/f00ac5cac5fb7d16859c239a9cbae491c428c6c7>`__
+     - `commit 399dcb58d <https://github.com/smarter-sh/smarter/commit/399dcb58def460b313e6462bf82743b479414906>`__

@@ -89,8 +89,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Plugins, Extensions and MCP.** Configuration or code, account or platform, selected by
        search terms or offered on every prompt: :doc:`/smarter-framework/extensibility`. Why
        Extensions replaced three functions hardcoded in the chat provider, read from the body of
-       `commit fda234a37
-       <https://github.com/smarter-sh/smarter/commit/fda234a37245907c40197a503822c113eb041f0a>`__.
+       `commit 0ee5cacc2
+       <https://github.com/smarter-sh/smarter/commit/0ee5cacc2f1873656a35fb47f816e18c22dfb11f>`__.
    * - 1
      - Lecture 3
      - **A tour of the weather Extension.** Its ``pyproject.toml``, docstring, models, services

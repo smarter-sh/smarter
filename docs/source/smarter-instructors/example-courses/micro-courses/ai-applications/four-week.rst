@@ -11,7 +11,7 @@ reads pages and PDFs, and checks its citations with guardrails; `twenty-eight MC
 <https://github.com/smarter-sh/example-manifests/tree/main/smarter/mcp-clients>`__ for services such
 as GitHub, Notion and Stripe; `Vectorstores
 <https://github.com/smarter-sh/example-manifests/tree/main/smarter/vectorstores>`__ on Qdrant and
-Pinecone; and an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>` with six coordination
+Pinecone; and an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>` with five coordination
 strategies. There are twelve 30-minute recorded lectures and a 90-minute live session each week.
 Week 1 covers the building blocks, week 2 knowledge, week 3 action, and week 4 orchestration and
 production. See :doc:`../course-formats` for the format, the grading scale and the course policies,
