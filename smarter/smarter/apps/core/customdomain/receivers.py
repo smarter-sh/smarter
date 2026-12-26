@@ -1,4 +1,21 @@
-"""Django Signal Receivers for customdomain."""
+"""
+Signal receivers: the log of each custom domain's lifecycle, and the cleanup that follows a change to one.
+
+A custom domain changes in the database, in the cloud provider's DNS and in the Kubernetes cluster. The receivers in
+this module keep the caches and the cluster consistent with the database, and log each step, so that an operator can
+trace how a domain was registered and why it is not verified.
+
+**What the receivers do besides logging**
+
+- :func:`custom_domain_saved` and :func:`custom_domain_deleted` invalidate the cached list of verified domains, which
+  Django's ``ALLOWED_HOSTS`` reads (:mod:`smarter.apps.core.customdomain.allowed_hosts`).
+- :func:`custom_domain_deleted` also queues the deletion of the domain's ClusterIssuer.
+- :func:`handle_custom_domain_verification_status_changed` invalidates the cached pages of the Custom Domain list.
+- ``connect_listview_cache()``, which the module calls when Django imports it, invalidates the same pages whenever one
+  of the models that the list shows is saved or deleted.
+
+The other receivers only log the signals of :mod:`smarter.apps.core.customdomain.signals`.
+"""
 
 # pylint: disable=W0613,C0115
 from django.db.models.signals import post_delete, post_save
@@ -39,7 +56,9 @@ module_prefix = __name__
 @receiver(post_save, sender=CustomDomain)
 def custom_domain_saved(sender, instance: CustomDomain, created: bool, **kwargs):
     """
-    Log the creation or update of a CustomDomain, with its domain name, and forget the cached verified domains.
+    Log the creation or update of a CustomDomain, and invalidate the cached list of verified domains.
+
+    A verified domain's name may have changed, and Django's ``ALLOWED_HOSTS`` reads the cached list.
 
     :param sender: The model class, ``CustomDomain``.
     :param instance: The saved CustomDomain.
@@ -57,12 +76,11 @@ def custom_domain_saved(sender, instance: CustomDomain, created: bool, **kwargs)
 @receiver(post_delete, sender=CustomDomain)
 def custom_domain_deleted(sender, instance: CustomDomain, **kwargs):
     """
-    Queue the deletion of a deleted CustomDomain's ClusterIssuer, which is cluster-scoped, so nothing else deletes it.
+    Queue the deletion of a deleted CustomDomain's ClusterIssuer, and invalidate the cached list of verified domains.
 
-    It also forgets the cached verified domains, which Django's ``ALLOWED_HOSTS`` reads.
-
-    Only a domain with a DNS zone can have an issuer: verification creates it once the domain is delegated to the
-    zone. The task is queued when the transaction commits, so a rolled-back deletion deletes nothing.
+    The ClusterIssuer is cluster-scoped, so nothing else deletes it. Only a domain with a DNS zone can have an issuer,
+    because verification creates the issuer after the domain is delegated to the zone. The task is queued when the
+    transaction commits, so a deletion that is rolled back leaves the issuer in place.
 
     :param sender: The model class, ``CustomDomain``.
     :param instance: The deleted CustomDomain.
@@ -94,7 +112,12 @@ def custom_domain_dns_saved(sender, instance: CustomDomainDNS, created: bool, **
 
 @receiver(pre_register_custom_domain, dispatch_uid=module_prefix + ".pre_register_custom_domain")
 def handle_pre_register_custom_domain(sender, **kwargs):
-    """Handle pre_register_custom_domain signal."""
+    """
+    Log that a custom domain's registration started.
+
+    :param sender: The signal's sender, the ``register_custom_domain`` task.
+    :param kwargs: The signal's arguments, of which ``account_id`` and ``domain_name`` are logged.
+    """
     account_id = kwargs.get("account_id")
     domain_name = kwargs.get("domain_name")
     logger.info("account_id: %s, domain_name: %s", account_id, domain_name)
@@ -119,7 +142,13 @@ def handle_post_register_custom_domain(sender, **kwargs):
 
 @receiver(pre_create_custom_domain_dns_record, dispatch_uid=module_prefix + ".pre_create_custom_domain_dns_record")
 def handle_pre_create_custom_domain_dns_record(sender, **kwargs):
-    """Log the DNS record that is about to be created for a custom domain."""
+    """
+    Log the DNS record that is about to be created for a custom domain.
+
+    :param sender: The signal's sender, the ``create_custom_domain_dns_record`` task.
+    :param kwargs: The signal's arguments: ``custom_domain_id``, ``record_name``, ``record_type``, ``record_value``,
+        ``record_ttl`` and ``task_id``.
+    """
     logger.info(
         "creating DNS record %s %s, value %s, ttl %s, for CustomDomain %s task_id: %s",
         kwargs.get("record_type"),
@@ -133,7 +162,13 @@ def handle_pre_create_custom_domain_dns_record(sender, **kwargs):
 
 @receiver(post_create_custom_domain_dns_record, dispatch_uid=module_prefix + ".post_create_custom_domain_dns_record")
 def handle_post_create_custom_domain_dns_record(sender, **kwargs):
-    """Handle post_create_custom_domain_dns_record signal."""
+    """
+    Log the DNS record that was created, or found, for a custom domain.
+
+    :param sender: The signal's sender, the ``create_custom_domain_dns_record`` task.
+    :param kwargs: The signal's arguments: ``custom_domain_id``, ``record_name``, ``record_type``, ``record_value``,
+        ``record_ttl`` and ``task_id``, which is not logged.
+    """
     custom_domain_id = kwargs.get("custom_domain_id")
     record_name = kwargs.get("record_name")
     record_type = kwargs.get("record_type")
@@ -151,7 +186,12 @@ def handle_post_create_custom_domain_dns_record(sender, **kwargs):
 
 @receiver(pre_verify_custom_domain, dispatch_uid=module_prefix + ".pre_verify_custom_domain")
 def handle_pre_verify_custom_domain(sender, **kwargs):
-    """Log that a custom domain's verification started."""
+    """
+    Log that a custom domain's verification started.
+
+    :param sender: The signal's sender, the ``verify_custom_domain`` task.
+    :param kwargs: The signal's arguments: ``domain_name``, ``hosted_zone_id`` and ``task_id``.
+    """
     logger.info(
         "verifying %s, DNS zone %s task_id: %s",
         kwargs.get("domain_name"),
@@ -163,11 +203,11 @@ def handle_pre_verify_custom_domain(sender, **kwargs):
 @receiver(post_verify_custom_domain, dispatch_uid=module_prefix + ".post_verify_custom_domain")
 def handle_post_verify_custom_domain(sender, **kwargs):
     """
-    Log whether a custom domain was verified, and if not, what blocks it.
+    Log whether a custom domain was verified, and if not, the reason, at ERROR level.
 
     :param sender: The signal's sender, the ``verify_custom_domain`` task.
-    :param kwargs: The signal's arguments: ``domain_name``, ``hosted_zone_id``, ``verified``,
-        ``blocker`` and ``task_id``.
+    :param kwargs: The signal's arguments: ``domain_name``, ``hosted_zone_id``, ``verified``, ``task_id`` and, if
+        ``verified`` is False, ``blocker``, the verification step that is incomplete.
     """
     domain_name = kwargs.get("domain_name")
     task_id = kwargs.get("task_id")

@@ -1,8 +1,8 @@
 """
-Test manage.py register_custom_domain and verify_custom_domain.
+Test the ``register_custom_domain`` and ``verify_custom_domain`` management commands.
 
-Registering and verifying a domain changes real DNS, so the Celery tasks and
-the infrastructure services are mocked in each command's module.
+Registering and verifying a domain changes real DNS, so the Celery tasks and the infrastructure services are mocked in
+each command's module.
 """
 
 from io import StringIO
@@ -20,7 +20,18 @@ COMMANDS = "smarter.apps.core.customdomain.management.commands"
 
 
 class TestCustomDomainCommands(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
-    """Test manage.py register_custom_domain and verify_custom_domain."""
+    """
+    Test what ``register_custom_domain`` and ``verify_custom_domain`` do with a domain, and with one they can't find.
+
+    An administrator runs these commands on behalf of an account. ``register_custom_domain`` creates the domain's DNS
+    zone, and then reads the zone's name servers, to which the owner must delegate the domain. If the domain is unknown,
+    or the cloud is unavailable, it registers nothing. ``verify_custom_domain`` queues a Celery task, or runs the first
+    check in the foreground if the option is given, and exits with an error if the domain is unknown.
+
+    :meth:`setUp` replaces the tasks that the commands run directly, and the infrastructure services, with mocks,
+    because the real ones change DNS. The queued tasks are recorded, not sent. The tests check which of these a command
+    calls, not what it prints.
+    """
 
     def run_command(self, command_name: str, *args, **options) -> str:
         out = StringIO()

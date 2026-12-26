@@ -1,8 +1,8 @@
 """
 Test :mod:`smarter.apps.core.customdomain.tasks.delete_cluster_issuer`, and the receiver that queues it.
 
-The task is called directly, which runs it synchronously, in this process. The ClusterIssuer's deletion is
-mocked: nothing reaches a cluster.
+The tests call the task directly, so it runs in this process. The function that deletes the ClusterIssuer is mocked, so
+nothing reaches a cluster.
 """
 
 from unittest.mock import MagicMock, patch
@@ -20,7 +20,12 @@ MODULE = "smarter.apps.core.customdomain.tasks.delete_cluster_issuer"
 
 
 class TestDeleteClusterIssuer(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
-    """Test that deleting a custom domain deletes its ClusterIssuer, which nothing else deletes."""
+    """
+    Test that deleting a custom domain deletes its cert-manager ClusterIssuer, which nothing else deletes.
+
+    The class covers the task itself and the receiver that queues it when a registered CustomDomain is deleted. The
+    function that deletes the issuer from the cluster is a mock, and the queued task is recorded, not sent.
+    """
 
     is_taskable: MagicMock
     delete_cluster_issuer_of: MagicMock

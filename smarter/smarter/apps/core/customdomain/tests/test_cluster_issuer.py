@@ -1,7 +1,7 @@
 """
-Test :mod:`smarter.apps.core.customdomain.cluster_issuer`, a custom domain's cert-manager ClusterIssuer.
+Test a custom domain's cert-manager ClusterIssuer, :mod:`smarter.apps.core.customdomain.cluster_issuer`.
 
-The infrastructure services are replaced with an in-memory Kubernetes cluster: nothing reaches a real one.
+The infrastructure services are replaced with an in-memory Kubernetes cluster, so nothing reaches a real one.
 """
 
 from unittest.mock import MagicMock, patch
@@ -21,7 +21,7 @@ HOSTED_ZONE_ID = "Z0000000000ISSUER"
 
 
 def issuer_with(conditions: list[SmarterDictType]) -> SmarterDictType:
-    """A ClusterIssuer of :data:`DOMAIN_NAME`, as kubectl returns it, with its status conditions."""
+    """Return a ClusterIssuer of :data:`DOMAIN_NAME` as kubectl returns it, with these status conditions."""
     return {
         "kind": "ClusterIssuer",
         "metadata": {"name": cluster_issuer.cluster_issuer_name(DOMAIN_NAME)},
@@ -30,7 +30,17 @@ def issuer_with(conditions: list[SmarterDictType]) -> SmarterDictType:
 
 
 class TestClusterIssuer(SmarterTestBase):
-    """Test the manifest of a custom domain's ClusterIssuer, and its creation, readiness and deletion."""
+    """
+    Test the manifest of a custom domain's ClusterIssuer, and its creation, readiness and deletion.
+
+    The ClusterIssuer is the cluster resource with which cert-manager obtains a TLS certificate for each host on the
+    domain. It proves control of the domain with DNS-01 challenges, i.e. records that it creates in the domain's own
+    zone. Its name includes the environment's namespace, because every environment of a cluster shares its
+    ClusterIssuers.
+
+    :meth:`setUp` replaces the cluster with an
+    :class:`~smarter.apps.core.infrastructure.services.InMemoryKubernetesService`.
+    """
 
     def setUp(self):
         super().setUp()
@@ -44,12 +54,12 @@ class TestClusterIssuer(SmarterTestBase):
         return yaml.safe_load(text)
 
     def test_name(self):
-        """Its name starts with the environment's namespace, so environments never share or delete one."""
+        """The issuer's name starts with the environment's namespace, so two environments never have the same one."""
         name = cluster_issuer.cluster_issuer_name(DOMAIN_NAME)
         self.assertEqual(name, f"{smarter_settings.environment_namespace}-{DOMAIN_NAME}")
 
     def test_manifest(self):
-        """It answers DNS-01 challenges for the domain, in the domain's own zone, and is cluster-scoped."""
+        """The issuer is cluster-scoped, and answers DNS-01 challenges for the domain in the domain's own zone."""
         manifest = self.manifest()
         self.assertEqual(manifest["kind"], "ClusterIssuer")
         self.assertNotIn("namespace", manifest["metadata"])
@@ -64,7 +74,7 @@ class TestClusterIssuer(SmarterTestBase):
         self.assertTrue(route53["region"])
 
     def test_manifest_without_a_region(self):
-        """Route53 is global, so a platform without a region still gets a valid issuer."""
+        """A platform without an AWS region uses the default region, because Route53 is global."""
         with patch.object(cluster_issuer, "smarter_settings", MagicMock(aws_region=None)):
             text = cluster_issuer.cluster_issuer_manifest(DOMAIN_NAME, HOSTED_ZONE_ID)
         region = yaml.safe_load(text)["spec"]["acme"]["solvers"][0]["dns01"]["route53"]["region"]

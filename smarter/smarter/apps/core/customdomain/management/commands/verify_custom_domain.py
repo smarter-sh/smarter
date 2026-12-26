@@ -1,4 +1,34 @@
-"""This module is used to register a custom domain for a customer account."""
+"""
+The ``verify_custom_domain`` command: an administrator restarts the verification of a custom domain.
+
+Smarter starts to verify a domain when it is registered, and by default gives up after 24 hours. An organization may
+need longer than that, for example because another department manages its registrar. Its domain is then Failed, and
+stays so even after the NS records are correct, because nothing checks them anymore. This command makes Smarter check
+again. The owner of the domain can do the same with ``smarter deploy``.
+
+Usage::
+
+    python manage.py verify_custom_domain <domain> [--foreground]
+
+**How it works**
+
+For example, ``example.com`` failed yesterday, and its owner has now added the NS records:
+
+1. The administrator runs ``manage.py verify_custom_domain example.com``.
+2. The command queues :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain`, and
+   logs the name servers that the domain must be delegated to, so that the administrator can compare them.
+3. The task checks the domain immediately, and then every 30 minutes, up to 48 times in all.
+4. Once the domain is delegated and its certificate issuer is Ready, the domain is Verified, and the resources that
+   use it are deployed on it.
+
+**Limits**
+
+- The command reports that verification has started, not its result. Read the result in ``smarter describe``, or in
+  the web console's Custom Domain list.
+- With ``--foreground``, the first check runs in the command's own process, which shows its log. The command reports
+  success even if that check finds that the domain is not verified.
+- A domain that was never registered has no DNS zone, and cannot be verified. Register it first.
+"""
 
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.tasks.queue import queue_verify_custom_domain
@@ -12,31 +42,37 @@ from smarter.lib.django.management.base import SmarterCommand
 # pylint: disable=E1101
 class Command(SmarterCommand):
     """
-    Verify a custom domain for a Smarter customer account.
+    Starts the verification of a registered custom domain, in the background or in the foreground.
 
-    This management command initiates and monitors the DNS verification process for a custom domain
-    associated with a Smarter account. It checks that the domain is registered, triggers verification
-    in the cloud provider's DNS, and provides instructions for updating DNS records.
+    By default, the command queues
+    :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain`, and reports the name
+    servers to which the customer must delegate the domain. The task checks the domain every 30 minutes, up to 48
+    times.
 
-    The command performs the following steps:
+    **Parameters**
 
-    - Accepts the domain name as an argument, with an option to run verification in the foreground.
-    - Checks that the domain is registered to a Smarter account.
-    - Initiates the verification process, either synchronously or as a background Celery task.
-    - Retrieves the name servers of the domain's DNS zone.
-    - Outputs instructions for completing DNS verification, including required NS records.
-
-    This command is useful for administrators onboarding new customers or updating domain settings,
-    ensuring that custom domains are properly verified and ready for use with Smarter llmclients.
+    - ``domain``: the domain name, e.g. ``example.com``. Required.
+    - ``--foreground``: make the first check in this process. If the domain is not verified yet, the further checks
+      are queued as Celery tasks. The command does not inspect the result, and reports success in either case.
     """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``domain`` argument, and the ``--foreground`` option.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("domain", type=str, help="The domain name to register.")
         parser.add_argument("--foreground", action="store_true", help="Run the task in the foreground")
 
     def handle(self, *args, **options):
-        """Create the superuser account."""
+        """
+        Queue the verification of the domain, or run its first check in the foreground.
+
+        :param args: Positional arguments (unused).
+        :param options: The parsed options: ``domain`` and ``foreground``.
+        :raises SystemExit: With status 1, if no account has a CustomDomain with the domain name.
+        """
         self.handle_begin()
 
         domain = options["domain"]

@@ -1,4 +1,33 @@
-"""This module is used to register a custom domain for a customer account."""
+"""
+The ``register_custom_domain`` command: an administrator registers a domain on behalf of the account that owns it.
+
+An organization normally registers its domain itself, with ``smarter deploy``. The work then happens in a Celery
+worker, and an error appears only in the worker's log. This command does the same work in the foreground, for an
+administrator who helps an organization, or who has to find out why a registration fails. It ends by showing the name
+servers, which the organization needs in order to delegate the domain.
+
+Usage::
+
+    python manage.py register_custom_domain <account_number> <domain>
+
+**How it works**
+
+For example, a user has applied a CustomDomain manifest for ``example.com``, and asks for help:
+
+1. The administrator runs the command with the user's account number and ``example.com``.
+2. The command checks that the CustomDomain exists, and belongs to that account.
+3. It calls :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain` directly,
+   which creates the domain's DNS zone, stores the zone's id, and queues the domain's verification.
+4. It logs the zone's name servers. The organization adds them as NS records at its registrar, and Smarter, which
+   checks periodically, then finds the delegation.
+
+**Limits**
+
+- The command doesn't create the CustomDomain. Apply its manifest first.
+- A new DNS zone is a billable cloud resource. Running the command again for the same domain creates no second one.
+- If the cloud services are unavailable, or the account has no such CustomDomain, the command logs the failure but
+  exits with status 0. A script that calls it must read the output.
+"""
 
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.customdomain.models import CustomDomain
@@ -12,39 +41,42 @@ from smarter.lib.django.management.base import SmarterCommand
 # pylint: disable=E1101
 class Command(SmarterCommand):
     """
-    Register a custom domain for a Smarter customer account.
+    Registers a custom domain for a customer's account, and reports the name servers of its DNS zone.
 
-    This management command enables administrators to associate a custom domain name with a specific
-    Smarter account. It verifies domain ownership, ensures the domain is not already registered to
-    another account, and initiates the registration process in the cloud provider's DNS, e.g. AWS Route 53.
+    The account must already have a CustomDomain with the domain name, e.g. from ``smarter apply``. The command:
 
-    The command performs the following steps:
-    - Accepts the account number and desired domain name as arguments.
-    - Checks if the domain name exists and is associated with the correct account.
-    - Initiates the registration of the domain using the Smarter platform's domain registration task.
-    - Retrieves the name servers of the domain's DNS zone.
-    - Outputs instructions for completing DNS verification by updating the root domain's NS records.
+    1. checks that the cloud services are available, and that the CustomDomain exists and belongs to the account;
+    2. runs :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain` synchronously,
+       which creates the DNS zone, e.g. in AWS Route53, and queues the domain's verification;
+    3. reports the name servers, which the customer adds as NS records to the DNS settings of the root domain.
 
-    This command is useful for onboarding new customers who require branded llmclient endpoints,
-    ensuring proper DNS setup and ownership validation for custom domains.
+    **Parameters**
+
+    - ``account_number``: the number of the Smarter account. Required.
+    - ``domain``: the domain name, e.g. ``example.com``. Required.
     """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``account_number`` and ``domain`` arguments, both of which are required.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("account_number", type=str, help="The Smarter account number.")
         parser.add_argument("domain", type=str, help="The domain name to register.")
 
     def handle(self, *args, **options):
         """
-        Register the domain for the account, and print the name servers to delegate the domain to.
+        Register the domain, and log the name servers to which the customer must delegate it.
 
-        Fails if the cloud services are unavailable, the domain does not exist or belongs to another account,
-        or registration fails. Registration creates the domain's DNS hosted zone through the infrastructure
-        service.
+        The command logs a failure, without raising an exception, if the cloud services are unavailable, the
+        CustomDomain does not exist or belongs to another account, or the registration does nothing.
+
+        **Side effects:** creates a DNS zone, which may be billable, and queues the domain's verification.
 
         :param args: Positional arguments (unused).
         :param options: The parsed options: ``account_number`` and ``domain``.
-        :raises Account.DoesNotExist: if no account has the account number.
+        :raises Account.DoesNotExist: If no account has the account number.
         """
         self.handle_begin()
 
