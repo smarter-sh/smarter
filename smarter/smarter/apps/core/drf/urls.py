@@ -1,8 +1,13 @@
 """
-URL configuration of the web console's API key (AuthToken) pages.
+The URLs of the web console's API key pages, mounted at ``/authtoken/``.
 
-The endpoints that the list page's React app calls are in the web console's api: see
-:mod:`smarter.apps.core.drf.api.web.urls`.
+- ``/authtoken/`` is the list of API keys, where a user finds and manages theirs.
+- ``/authtoken/<key id>/`` is the manifest of one key.
+- ``/authtoken/email/api-key/<first_name>/`` previews the email that brings a student their API key. It exists only in
+  the local environment, for the developers who work on the email.
+
+The first two pages belong to the single-page console, so their views only return the console's ``index.html``. The
+endpoints from which the console then gets its data are in :mod:`smarter.apps.core.drf.api.web.urls`.
 """
 
 from django.urls import path
@@ -19,10 +24,14 @@ from .views.listview.view import AuthTokenListView
 
 class AuthTokenReverseNames:
     """
-    Holds the names of the API key url patterns, for ``reverse()``.
+    The names of the URL patterns of the API key pages.
 
-    Each name is ``to_snake_case()`` of its view class's name. The endpoints that the list page's
-    React app calls are in :class:`smarter.apps.core.drf.api.web.urls.AuthTokenApiWebReverseNames`.
+    Code that needs the URL of a page passes one of the names to ``reverse()``, together with ``namespace``, instead of
+    writing the path itself. Each name is the snake_case form of the name of the view's class. ``email_api_key`` exists
+    only in the local environment.
+
+    The endpoints that the list page calls have names of their own, in
+    :class:`smarter.apps.core.drf.api.web.urls.AuthTokenApiWebReverseNames`.
     """
 
     namespace = namespace

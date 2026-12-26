@@ -1,4 +1,15 @@
-"""The Django admin of API keys, SmarterAuthToken, on Smarter's restricted admin site."""
+"""
+The Django admin page of API keys, for the staff who help the owners of the keys.
+
+Users manage their own API keys in the web console. Sometimes someone else has to act: a person leaves and their keys
+must stop working, or a user asks why a program can no longer call Smarter. An administrator of the account can then
+find the key here, by its name, its description or its owner, see when it was last used and when it expires, and
+deactivate or delete it.
+
+Importing the module registers :class:`SmarterAuthTokenAdmin` on Smarter's own admin site, which is limited to staff. A
+key's token isn't on the page, because Smarter stores only a digest of it. The web console's API key manager is
+:mod:`smarter.apps.core.drf.api.web.keys`.
+"""
 
 from smarter.apps.core.account.admin.site import (
     SmarterStaffOnlyModelAdmin,
@@ -11,9 +22,14 @@ from .models import SmarterAuthToken
 # Register your models here.
 class SmarterAuthTokenAdmin(SmarterStaffOnlyModelAdmin):
     """
-    Staff-only Django admin of SmarterAuthToken.
+    The admin page of API keys, on which staff find, change and delete the keys of their accounts.
 
-    Its list shows every model field: ``__init__()`` replaces ``list_display``.
+    Django creates one instance when the module registers the model. The base class determines what a user may do: a
+    superuser sees every key, and other staff see and change only those that they have permission for.
+
+    The list has a column for every field of the model, because ``__init__()`` replaces the shorter ``list_display``
+    that the class declares. The search also compares the first characters of the token, by which a user can identify a
+    key that they have saved somewhere.
     """
 
     # pylint: disable=C0115

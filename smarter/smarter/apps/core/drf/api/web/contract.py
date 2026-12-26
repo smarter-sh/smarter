@@ -1,17 +1,36 @@
 """
-The contract of the web console's API key manager: the JSON of its api, as Pydantic models.
+The JSON of the API key manager: what the web console and the platform send each other, as Pydantic models.
 
-The API key manager lists a user's Smarter API keys with their usage and budgets, issues keys,
-revokes and deletes them, and attaches budgets to them and detaches them. A Proxy's API Keys tab
-shows it for the keys scoped to the Proxy. Its api, :mod:`smarter.apps.core.drf.api.web.keys`, builds
-every response from these models. The JSON is camelCase.
+In the API key manager, a user sees their API keys, with what each one costs and when it was last used. They issue a key
+for a new program, revoke the key of a stolen laptop, and attach a budget to a key that spends too much. A Proxy's API
+Keys tab is the same manager, limited to the keys that may call only that Proxy.
 
-``manage.py export_api_keys_schema`` writes the models' JSON Schema to ``api-keys.schema.json``,
-beside this module, from which the web console generates its TypeScript types (``make
-api-keys-contract``). A test fails if the committed schema is out of date.
+The console is a separate program, written in TypeScript in a repository of its own. If the platform renamed a field,
+the console would fail in the user's browser, not in a test. This module therefore defines each request and response
+once. The views in :mod:`smarter.apps.core.drf.api.web.keys` validate every request with these models and build every
+response from them, and the console's types are generated from the same definitions.
 
-A key's secret token is in one response only, :class:`ApiKeyCreated`, which answers the request
-that issued it. Smarter keeps only its digest, so it can never show it again.
+**What it provides**
+
+- **Responses**: :class:`ApiKeyList`, the user's keys; :class:`ApiKeyItem`, one of them; and :class:`ApiKeyCreated`, a
+  key that was just issued.
+- **Requests**: :class:`ApiKeyCreateRequest` issues a key, and :class:`ApiKeyUpdateRequest` changes one.
+- **The schema**: :func:`contract_schema` and :func:`contract_schema_json` return all of them as JSON Schema.
+
+**How it works**
+
+For example, a developer adds a field to :class:`ApiKeyItem`:
+
+1. They run ``make api-keys-contract``, which runs ``manage.py export_api_keys_schema``. The command writes the new
+   schema to ``api-keys.schema.json``, beside this module. A test fails if the committed file is out of date.
+2. The web console generates its TypeScript types from the file, so its compiler finds each place that the change
+   affects.
+
+**Rules**
+
+- The JSON is camelCase, and a request with a field that no model defines is refused.
+- A key's secret token is in one response only, :class:`ApiKeyCreated`, which answers the request that issued the key.
+  Smarter stores only a digest of the token, so it can't show it again.
 """
 
 from datetime import date, datetime
@@ -28,15 +47,27 @@ from smarter.lib.json_schema import smarter_schema_id
 from smarter.lib.typing import SmarterDictType
 
 SCHEMA_PATH = Path(__file__).parent / "api-keys.schema.json"
-"""The committed JSON Schema of the contract."""
+"""The path of the contract's committed JSON Schema, from which the web console generates its TypeScript types."""
 SCHEMA_ID = smarter_schema_id("api-keys.schema.json")
 
 ApiKeyStatus = Literal["active", "revoked", "expired"]
-"""A key's status: it authenticates, it was revoked (deactivated), or its expiry has passed."""
+"""
+Whether an API key works.
+
+- ``active``: the key authenticates.
+- ``revoked``: the key was deactivated, and can be activated again.
+- ``expired``: the key's expiry has passed, whether or not it was also deactivated.
+"""
 
 
 class ApiKeysModel(BaseModel):
-    """The base class of the contract's models: camelCase JSON, and no fields that a model doesn't define."""
+    """
+    The base class of every model in the API key manager's contract, which defines how they become JSON.
+
+    Field names are snake_case in Python and camelCase in JSON, and either is accepted as input. A field that the model
+    does not define is an error, so a misspelled field in a request is rejected instead of ignored. A response always
+    contains every field, including those that have a default.
+    """
 
     model_config = ConfigDict(
         extra="forbid",
@@ -50,12 +81,18 @@ class ApiKeysModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the api returns it."""
+        """Return the model as a dictionary of JSON values with camelCase keys."""
         return self.model_dump(mode="json")
 
 
 class ApiKeyUsageDay(ApiKeysModel):
-    """A key's usage on one day."""
+    """
+    What one API key consumed on one day: its requests, its tokens and their cost.
+
+    An ``ApiKeyUsage`` contains one for each day that it covers, from which the web console can draw a chart that shows,
+    for example, that a program used far more tokens on Tuesday than on any other day. A day on which the key wasn't
+    used is included, with zeros. ``cost`` is in USD.
+    """
 
     day: date
     requests: int = Field(..., description="The requests that the key was charged for.")
@@ -64,7 +101,16 @@ class ApiKeyUsageDay(ApiKeysModel):
 
 
 class ApiKeyUsage(ApiKeysModel):
-    """A key's usage over the manager's window of days, with one entry per day, oldest first."""
+    """
+    What one API key consumed over the last weeks: the totals, and each day.
+
+    It answers what a program costs, and whether anyone still uses it. Every ``ApiKeyItem`` contains one. The period
+    ends today, and its length is the ``usageDays`` of the list.
+
+    ``days`` has one entry for each day of the period, oldest first, and the other fields are the sums of those entries.
+    ``cost`` is in USD. ``requests`` counts the charges to the key, so a request that costs nothing, such as ``smarter
+    get``, isn't in it. The ``lastUsedAt`` of the ``ApiKeyItem`` includes those requests too.
+    """
 
     requests: int
     prompt_tokens: int
@@ -75,7 +121,26 @@ class ApiKeyUsage(ApiKeysModel):
 
 
 class ApiKeyBudget(ApiKeysModel):
-    """A budget attached to a key, with the key's spending against it now."""
+    """
+    A budget that is attached to an API key, and what the key has spent against it so far.
+
+    A budget protects the owner of a key from a program that spends too much, such as a script that calls an LLM in an
+    endless loop. The same budget can be attached to many keys, and each key is then measured separately. An
+    ``ApiKeyItem`` contains one ``ApiKeyBudget`` for each of the key's active budgets, measured when the response is
+    built.
+
+    **Fields**
+
+    The limits and amounts are in the budget's ``unit``: USD for ``cost``, or a number of ``tokens``. A limit of 0 means
+    that there is none.
+
+    - ``periodicActual`` and ``periodicPercent``: the spending in the current period, which ends at ``periodEnd``. The
+      percentage is null if there is no periodic limit.
+    - ``absoluteActual``: the spending since the budget was attached to the key.
+    - ``action``: ``block`` if reaching a limit stops the key's requests, or ``warn`` if it doesn't.
+    - ``isLocked``: whether the budget blocks the key now. The key's ``status`` is still ``active``, and it works again
+      when the limit no longer applies, for example in the next period.
+    """
 
     id: int
     name: str
@@ -92,7 +157,15 @@ class ApiKeyBudget(ApiKeysModel):
 
 
 class ApiKeyBudgetOption(ApiKeysModel):
-    """A budget that the user may attach to a key."""
+    """
+    A budget that the user may attach to an API key, as the web console offers it.
+
+    An ``ApiKeyList`` contains one for each budget that the user may read, by name. Only a superuser can create a
+    budget, so a user may have none to choose from.
+
+    The limits are in the budget's ``unit``: USD for ``cost``, or a number of ``tokens``. A limit of 0 means that there
+    is none. ``id`` identifies the budget in the URL of the request that attaches it.
+    """
 
     id: int
     name: str
@@ -104,7 +177,27 @@ class ApiKeyBudgetOption(ApiKeysModel):
 
 
 class ApiKeyItem(ApiKeysModel):
-    """A Smarter API key, without its secret token."""
+    """
+    An API key as the web console shows it: which program it is for, whether it works, and what it costs.
+
+    An API key is a password that a program uses to call Smarter as the key's owner. The user should recognize each of
+    their keys, and find those that nobody uses any more. The API returns one ``ApiKeyItem`` for each key in a list, and
+    one for a key that a request issued or changed. It never contains the secret token.
+
+    **Fields**
+
+    - ``keyId``: identifies the key in URLs and reports. It isn't a secret.
+    - ``prefix``: the first characters of the token, by which a person can recognize a key that they saved somewhere.
+    - ``status``: ``active``; ``revoked``, if the key was deactivated; or ``expired``, which takes precedence over
+      ``revoked``. Only an ``active`` key authenticates.
+    - ``resourceScope``: the record locator of the one resource that the key may call, such as a Proxy's. If it is
+      empty, the key may call the whole Smarter API with its owner's permissions.
+    - ``allowedNetworks``: the networks from which the key may be used. If it is empty, the key may be used from
+      anywhere.
+    - ``lastUsedAt``: when the key was last used, to within a minute, or null if it never was.
+    - ``canManage``: whether the user may revoke, delete and budget the key. It is true
+      for every key that the API returns, because a user can't see the keys that they may not manage.
+    """
 
     key_id: str = Field(..., description="The key's public identifier.")
     name: str
@@ -131,7 +224,17 @@ class ApiKeyItem(ApiKeysModel):
 
 
 class ApiKeyList(ApiKeysModel):
-    """The manager's keys, and the budgets that the user may attach to them."""
+    """
+    The API keys that the user may see, and what the web console needs to manage them.
+
+    It is the response to ``GET /api/web/authtoken/keys/``. ``objects`` contains the keys, newest first. The request can
+    limit them to one key, or to those that may call only one resource.
+
+    - ``budgets``: the budgets that the user may attach to a key.
+    - ``usageDays``: the number of days that each key's ``usage`` covers, ending today.
+    - ``canCreate``: whether the user may issue a key. It is false only if the request named a resource for which the
+      user may not issue keys.
+    """
 
     objects: list[ApiKeyItem]
     budgets: list[ApiKeyBudgetOption]
@@ -140,31 +243,54 @@ class ApiKeyList(ApiKeysModel):
 
 
 class ApiKeyCreated(ApiKeysModel):
-    """A key that was just issued, with its secret token, which is never shown again."""
+    """
+    A new API key together with its secret token, which is shown only this once.
+
+    It is the response, with the status ``201``, to the request that issued the key. ``token`` is what a program sends
+    in its ``Authorization`` header. Smarter stores only a digest of it, so a user who loses the token must issue
+    another key. ``apiKey`` describes the key as every later response does.
+    """
 
     api_key: ApiKeyItem
     token: str = Field(..., description="The key's secret token. Smarter keeps only its digest.")
 
 
 MAX_TAGS = 50
-"""The most tags that a key may have."""
+"""The maximum number of tags in the request to issue a key."""
 
 MAX_TAG_LENGTH = 100
-"""The longest tag."""
+"""The maximum length of a tag, in characters."""
 
 MAX_NETWORKS = 50
-"""The most networks that a key may be used from."""
+"""The maximum number of networks to which a request may limit a key."""
 
 MAX_EXPIRY_DAYS = 3650
-"""The furthest in the future that a key may expire, in days."""
+"""The longest time for which a key may be valid, in days, which is about ten years.
+
+A key may also never expire.
+"""
 
 
 class ApiKeyCreateRequest(ApiKeysModel):
     """
-    The request to issue a key.
+    The request to issue an API key for a program.
 
-    A key expires after ``expiresInDays``, or at the end of the day ``expiresOn``, or never: a request
-    gives one of them at most.
+    The key belongs to the user who sends the request.
+
+    Only ``name`` is required. By default, the key never expires, and may call the whole Smarter API from anywhere. The
+    other fields limit the harm that a leaked key can do. For example, the key of a company's website can be limited to
+    one Proxy, to the addresses of the company's servers, and to a year.
+
+    **Fields**
+
+    - ``expiresInDays`` or ``expiresOn``: when the key expires, either after a number of days, or at the end of a date,
+      UTC. A request may contain only one of them.
+    - ``resourceScope``: the record locator of the one resource that the key may call. The user must be able to see the
+      resource.
+    - ``allowedNetworks``: the networks from which the key may be used. A single address is accepted, and becomes a
+      network of one address.
+    - ``tags`` and ``annotations``: for organizing keys, for example by team or client. Empty and repeated tags are
+      removed.
     """
 
     name: str = Field(..., min_length=1, max_length=255)
@@ -188,7 +314,12 @@ class ApiKeyCreateRequest(ApiKeysModel):
 
     @model_validator(mode="after")
     def one_expiry(self) -> "ApiKeyCreateRequest":
-        """Refuse a request that gives both expiresInDays and expiresOn."""
+        """
+        Check that the request does not contain both ``expiresInDays`` and ``expiresOn``.
+
+        :returns: The request, unchanged.
+        :raises ValueError: If it contains both.
+        """
         if self.expires_in_days is not None and self.expires_on is not None:
             raise ValueError("Give expiresInDays or expiresOn, not both.")
         return self
@@ -196,13 +327,24 @@ class ApiKeyCreateRequest(ApiKeysModel):
     @field_validator("allowed_networks")
     @classmethod
     def clean_allowed_networks(cls, v: list[str]) -> list[str]:
-        """Refuse a network that isn't a CIDR range or an address, and write each in its canonical form."""
+        """
+        Check that each network is a CIDR range or an address, and convert it to its canonical form.
+
+        :param v: The networks.
+        :returns: The networks, such as ``203.0.113.0/24`` for ``203.0.113.7/24``.
+        :raises ValueError: If one is neither a CIDR range nor an address.
+        """
         networks = normalized_networks(v)
         return networks
 
     @model_validator(mode="after")
     def clean_tags(self) -> "ApiKeyCreateRequest":
-        """Strip the tags, drop empty and repeated ones, and refuse one that is too long."""
+        """
+        Strip the whitespace around each tag, and remove empty and repeated tags.
+
+        :returns: The request, with its tags changed.
+        :raises ValueError: If a tag is longer than :data:`MAX_TAG_LENGTH`.
+        """
         cleaned: list[str] = []
         for tag in self.tags:
             stripped = tag.strip()
@@ -217,7 +359,17 @@ class ApiKeyCreateRequest(ApiKeysModel):
 
 
 class ApiKeyUpdateRequest(ApiKeysModel):
-    """The request to revoke a key, or to activate it again, or to change the networks it may be used from."""
+    """
+    The request to revoke an API key, to activate it again, or to change the networks from which it may be used.
+
+    A request must contain at least one of the two fields, and a field that it omits is left unchanged.
+
+    - ``isActive``: false revokes the key, so that the platform refuses its requests, and true activates it again. In an
+      account for students, activating a key deletes the student's other keys in that account.
+    - ``allowedNetworks``: replaces the entire list. An empty list allows the key to be used from anywhere.
+
+    A key's name, expiry and scope cannot be changed with this request.
+    """
 
     is_active: Optional[bool] = Field(None, description="False to revoke the key, true to activate it again.")
     allowed_networks: Optional[list[str]] = Field(
@@ -229,7 +381,13 @@ class ApiKeyUpdateRequest(ApiKeysModel):
     @field_validator("allowed_networks")
     @classmethod
     def clean_allowed_networks(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        """Refuse a network that isn't a CIDR range or an address, and write each in its canonical form."""
+        """
+        Check that each network is a CIDR range or an address, and convert it to its canonical form.
+
+        :param v: The networks, or None if the request omits them.
+        :returns: The networks in their canonical form, or None.
+        :raises ValueError: If one is neither a CIDR range nor an address.
+        """
         if v is None:
             return None
         networks = normalized_networks(v)
@@ -237,24 +395,34 @@ class ApiKeyUpdateRequest(ApiKeysModel):
 
     @model_validator(mode="after")
     def something_to_change(self) -> "ApiKeyUpdateRequest":
-        """Refuse a request that changes nothing."""
+        """
+        Check that the request changes something.
+
+        :returns: The request, unchanged.
+        :raises ValueError: If it contains neither ``isActive`` nor ``allowedNetworks``.
+        """
         if self.is_active is None and self.allowed_networks is None:
             raise ValueError("Give isActive, allowedNetworks, or both.")
         return self
 
 
 RESPONSE_MODELS: tuple[type[BaseModel], ...] = (ApiKeyList, ApiKeyItem, ApiKeyCreated)
-"""The api's responses, whose schemas describe what the api sends.
+"""
+The models of the responses, which the schema describes as the API sends them.
 
-Their dependencies are included with them.
+The models that they contain are included with them.
 """
 
 REQUEST_MODELS: tuple[type[BaseModel], ...] = (ApiKeyCreateRequest, ApiKeyUpdateRequest)
-"""The api's request bodies."""
+"""The models of the request bodies, which the schema describes as the API accepts them."""
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the JSON Schema (draft 2020-12) of the contract.
+
+    :returns: The schema, with one definition in ``$defs`` for each model.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -269,7 +437,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``api-keys.schema.json``."""
+    """
+    Return the contract's JSON Schema as the text of ``api-keys.schema.json``.
+
+    :returns: The schema as indented JSON with sorted keys, so that the file changes only when the contract does.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

@@ -1,5 +1,41 @@
 # pylint: disable=W0718
-"""The SAM broker of the ``SmarterAuthToken`` kind: Smarter api keys, applied from manifests."""
+"""
+The broker of API key manifests, which carries out the commands of the ``smarter`` command line on API keys.
+
+A user can describe an API key in a manifest of the kind ``SmarterAuthToken``, and then work with it as with any other
+resource: ``smarter apply`` creates or changes the key, ``smarter get`` lists the user's keys, and ``smarter delete``
+deletes one. A broker is the class that carries out these commands for a kind. Between them are the manifest, which
+people write, and the database row, :class:`~smarter.apps.core.drf.models.SmarterAuthToken`, which authenticates
+requests. The broker converts one into the other.
+
+**What it provides**
+
+- :class:`SAMSmarterAuthTokenBroker` is the broker.
+- :class:`SAMSmarterAuthTokenBrokerError` is its error, which the user sees.
+- :class:`SmarterAuthTokenMiniSerializer` defines the columns of ``smarter get``.
+- :func:`loggable_fields` returns what the log may contain about a key.
+
+**How it works**
+
+For example, a user applies a manifest with the name ``website_chat`` and the username ``jdoe``:
+
+1. The CLI's API creates the broker with the manifest, which is validated as a
+   :class:`~smarter.apps.core.drf.manifest.models.auth_token.model.SAMSmarterAuthToken`.
+2. :meth:`SAMSmarterAuthTokenBroker.apply` finds the user ``jdoe``, and
+   :meth:`~SAMSmarterAuthTokenBroker.check_api_key_user` checks that the person who sent the request may manage that
+   user's keys.
+3. If ``jdoe`` has no key with this name, the key is created. Otherwise, the existing key is changed to match the
+   manifest.
+4. The response confirms the change, and is recorded in the Smarter Journal.
+
+**Rules**
+
+- The token of a key that a manifest creates is discarded. It is neither returned nor logged, and can't be recovered, so
+  issue a key in the web console if a program needs its token.
+- A key is found by its owner and its name, so the command fails if an owner has two keys with the same name.
+- The kind has no ``prompt`` or ``logs`` command. ``deploy`` and ``undeploy`` activate and deactivate the key.
+- Never log a key's ``digest`` or ``token_key``. Log its :func:`loggable_fields` instead.
+"""
 
 import traceback
 from typing import List, Optional, Type
@@ -59,10 +95,10 @@ LOGGED_FIELDS = ("key_id", "name", "description", "user", "is_active", "created"
 
 def loggable_fields(smarter_auth_token: Optional[SmarterAuthToken]) -> Optional[SmarterDictType]:
     """
-    Return the fields of a SmarterAuthToken that a log message may show.
+    Return the fields of an API key that a log message may contain.
 
-    :param smarter_auth_token: The SmarterAuthToken.
-    :returns: Its :data:`LOGGED_FIELDS`, as strings, or None if there is no token.
+    :param smarter_auth_token: The API key, or None.
+    :returns: The key's :data:`LOGGED_FIELDS`, as strings, or None if there is no key.
     """
     if smarter_auth_token is None:
         return None
@@ -70,16 +106,37 @@ def loggable_fields(smarter_auth_token: Optional[SmarterAuthToken]) -> Optional[
 
 
 class SAMSmarterAuthTokenBrokerError(SAMBrokerError):
-    """Base exception for Smarter API SmarterAuthToken Broker handling."""
+    """
+    A command on an API key's manifest failed, for a reason that is specific to this kind.
+
+    :class:`SAMSmarterAuthTokenBroker` raises it, for example if a user tries to change the API key of someone else, if
+    the manifest's ``username`` doesn't exist, or if two keys of the same owner have the same name. The CLI's API
+    catches it, and returns its message to the user as a journaled error response, so the message should say what the
+    user can do.
+
+    :meth:`~SAMSmarterAuthTokenBroker.apply` wraps it in a ``SAMBrokerError`` whose message contains the original one.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The error message prefix of this broker's errors."""
+        """
+        Return the text with which this broker's error messages begin.
+
+        :returns: The prefix.
+        """
         return "Smarter API SmarterAuthToken Manifest Broker Error"
 
 
 class SmarterAuthTokenMiniSerializer(ModelSerializer):
-    """API key serializer for smarter api that excludes SAM ownership information."""
+    """
+    Converts an API key into a row of the table that ``smarter get`` displays.
+
+    :meth:`SAMSmarterAuthTokenBroker.get` creates one for each key, and derives the titles of the columns from its
+    fields. It omits the owner, because the command lists only the user's own keys. ``key_id`` is the key's public
+    identifier. Nothing of the token or its digest is included.
+
+    The web console uses a larger one, :class:`~smarter.apps.core.drf.serializers.authtoken.SmarterAuthTokenSerializer`.
+    """
 
     # pylint: disable=missing-class-docstring
     class Meta:
@@ -89,18 +146,34 @@ class SmarterAuthTokenMiniSerializer(ModelSerializer):
 
 class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToken]):
     """
-    Smarter API SmarterAuthToken Manifest Broker.
+    Carries out commands on one API key: it applies a manifest of the kind ``SmarterAuthToken``, or describes the key.
 
-    This class is responsible for:
+    The CLI's API creates a broker for each request, with the manifest, or with the name of the key if the command has
+    no manifest. It then calls the method that is named after the command, and returns that method's response.
 
-    - loading, validating and parsing the Smarter Api yaml SmarterAuthToken manifests
-    - using the manifest to initialize the corresponding Pydantic model
+    **What each command does to an API key**
 
-    This Broker class interacts with the collection of Django ORM models that
-    represent the Smarter API SAMSmarterAuthToken manifests. The Broker class
-    is responsible for creating, updating, deleting and querying the Django ORM
-    models, as well as transforming the Django ORM models into Pydantic models
-    for serialization and deserialization.
+    - :meth:`apply` creates the key, or changes the existing one to match the manifest.
+    - :meth:`get` lists the user's own keys, and :meth:`describe` returns the manifest of one of them.
+    - :meth:`deploy` activates the key, and :meth:`undeploy` deactivates it. A deactivated key is refused, and can be
+      activated again.
+    - :meth:`delete` deletes the key, unless an LLMClient uses it.
+    - :meth:`prompt` and :meth:`logs` aren't implemented, because an API key has neither prompts nor logs.
+
+    **Whose key it is**
+
+    Most resources belong to the user who applies the manifest. An API key belongs to the user whom the manifest names
+    in ``spec.config.username``, who may be someone else, because an administrator can manage the keys of the account's
+    users. :attr:`token_username` is that user, and :meth:`check_api_key_user` decides whether the request is allowed. A
+    command that has only a name acts on a key of the user who sent it.
+
+    **Example**
+
+    .. code-block:: python
+
+        broker = SAMSmarterAuthTokenBroker(request=request, name="website_chat", kind="SmarterAuthToken")
+        broker.smarter_auth_token  # the API key, or None if the user has none with this name
+        broker.undeploy(request)  # programs that use the key are refused from now on
     """
 
     # override the base abstract manifest model with the SAMSmarterAuthToken model
@@ -113,7 +186,9 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def __init__(self, *args, **kwargs) -> None:
         """
-        Initialize the broker, with no token retrieved yet.
+        Initialize the broker.
+
+        The API key is looked up later, when it is first needed.
 
         :param args: Passed to :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
         :param kwargs: Passed to :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
@@ -132,7 +207,9 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @property
     def ready(self) -> bool:
         """
-        Return True if the broker is ready, as the abstract broker decides, and send ``broker_ready`` the first time.
+        Return whether the broker can process commands, as the base class decides.
+
+        The first time that it is ready, the ``broker_ready`` signal is sent.
 
         :returns: True if the broker is ready.
         """
@@ -154,11 +231,13 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @property
     def smarter_auth_token(self) -> Optional[SmarterAuthToken]:
         """
-        The SmarterAuthToken of this broker, a Django model derived from knox's ``AuthToken``.
+        Return the API key that the broker's commands act on.
 
-        The SmarterAuthToken object is used to store the authentication hash and Smarter metadata for the Smarter
-        API. The SmarterAuthToken object is retrieved from the database, if it exists, or created from the manifest
-        if it does not.
+        It is looked up once, by the username of its owner and by the broker's name, and then kept. :meth:`apply` sets
+        it after creating a key.
+
+        :returns: The API key, or None if it doesn't exist or its owner isn't known.
+        :raises SAMSmarterAuthTokenBrokerError: If the owner has more than one API key with the name.
         """
         if self._smarter_auth_token:
             return self._smarter_auth_token
@@ -203,7 +282,11 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     @smarter_auth_token.setter
     def smarter_auth_token(self, value: Optional[SmarterAuthToken]) -> None:
-        """Set the SmarterAuthToken object."""
+        """
+        Set the API key that the broker's commands act on.
+
+        :param value: The API key, or None.
+        """
         self._smarter_auth_token = value
         logger.debug(
             "set to %s",
@@ -213,11 +296,12 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @property
     def token_username(self) -> Optional[str]:
         """
-        The username of the SmarterAuthToken's owner.
+        Return the username of the API key's owner.
 
-        This is the manifest's spec.config.username when there is a manifest. Otherwise,
-        for the cli commands that only pass a name (describe, delete, deploy, undeploy),
-        it is the user who made the request.
+        It is the manifest's ``spec.config.username``. The commands that have only a name, such as ``describe`` and
+        ``delete``, have no manifest, and act on a key of the user who sent the request.
+
+        :returns: The username, or None if there is neither a manifest nor a user.
         """
         if self.manifest:
             return self.manifest.spec.config.username
@@ -228,10 +312,11 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @property
     def token_key(self) -> Optional[str]:
         """
-        The token_key is the actual API key that is used to authenticate with the Smarter API.
+        Return the plaintext token of a new API key, if the broker has it.
 
-        The token_key is generated by the SmarterAuthToken object when it is created and
-        it is only available immediately after the object is created.
+        :meth:`apply` discards the token of the key that it creates, so the value is None.
+
+        :returns: The token, or None.
         """
         if self.created and self._token_key:
             return self._token_key
@@ -239,11 +324,12 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Transform the SAMSmarterAuthToken manifest into a dict of SmarterAuthToken model fields.
+        Convert the manifest to the fields of the API key's Django model.
 
-        :returns: The manifest's metadata and ``spec.config``, with snake_case keys.
-        :raises SAMSmarterAuthTokenBrokerError: If the manifest is not a SAMSmarterAuthToken, or its
-            config does not dump to a dict.
+        :returns: The fields of the manifest's ``metadata`` and ``spec.config``, with snake_case keys, and the
+            ``user_profile`` of the user who sent the request.
+        :raises SAMSmarterAuthTokenBrokerError: If there is no valid manifest, or its ``config`` can't be converted to a
+            dict.
         """
         logger.debug("called")
         if not isinstance(self.manifest, SAMSmarterAuthToken):
@@ -275,11 +361,11 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @camel_case()
     def django_orm_to_manifest_dict(self) -> SmarterDictType:
         """
-        Transform the SmarterAuthToken into a SAMSmarterAuthToken manifest dict, with camelCase keys.
+        Convert the API key to its manifest, as a dictionary with camelCase keys.
 
-        :returns: The manifest's model dump.
-        :raises SAMSmarterAuthTokenBrokerError: If the broker has no SmarterAuthToken.
-        :raises SAMBrokerNotFoundError: If the broker has no manifest.
+        :returns: The manifest, with its ``status``, but without the token.
+        :raises SAMSmarterAuthTokenBrokerError: If the API key doesn't exist.
+        :raises SAMBrokerNotFoundError: If the manifest can't be built.
         """
         logger.debug("called")
         if not isinstance(self.smarter_auth_token, SmarterAuthToken):
@@ -303,19 +389,23 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     ###########################################################################
     @property
     def kind(self) -> str:
-        """The manifest kind this broker handles, ``SmarterAuthToken``."""
+        """
+        Return the kind of manifest that this broker handles, ``SmarterAuthToken``.
+
+        :returns: The kind.
+        """
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMSmarterAuthToken]:
         """
-        The SAMSmarterAuthToken manifest, a Pydantic model, built from the manifest data or the SmarterAuthToken.
+        Return the manifest of the API key, as a Pydantic model.
 
-        The Pydantic model is initialized with the data from the client's manifest data, which is
-        generally passed to the model constructor as ``**data``. However, this top-level
-        manifest model has to be explicitly initialized, whereas its child models
-        are automatically cascade-initialized by the Pydantic model, implicitly
-        passing ``**data`` to each child's constructor.
+        It is built once, and then kept: from the data that the client sent, for ``apply``, or otherwise from the API
+        key, if :attr:`smarter_auth_token` has already found it. If the client's data isn't valid, the error is logged.
+
+        :returns: The manifest, or None if there is neither valid data nor an API key.
+        :raises SAMSmarterAuthTokenBrokerError: If the broker was given a manifest of another kind.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMSmarterAuthToken):
@@ -393,10 +483,9 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @property
     def SerializerClass(self) -> Type[ModelSerializer]:
         """
-        Return the Serializer class for the SmarterAuthToken model.
+        Return the serializer of the rows of ``smarter get``.
 
-        This is used to serialize and deserialize the SmarterAuthToken
-        model for API responses and requests.
+        :returns: :class:`SmarterAuthTokenMiniSerializer`.
         """
         return SmarterAuthTokenMiniSerializer
 
@@ -405,16 +494,22 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     @property
     def ORMModelClass(self) -> Type[SmarterAuthToken]:
-        """The Django model of this broker's resource, :class:`~smarter.apps.core.drf.models.SmarterAuthToken`."""
+        """
+        Return the Django model of this broker's resource.
+
+        :returns: :class:`~smarter.apps.core.drf.models.SmarterAuthToken`.
+        """
         return SmarterAuthToken
 
     @property
     def orm_instance(self) -> Optional[SmarterAuthToken]:
         """
-        Return the Django ORM model instance for the broker.
+        Return the API key's database row, which the base class uses.
 
-        :returns: The SmarterAuthToken, or None if there is no manifest or no such token.
-        :raises SAMSmarterAuthTokenBrokerError: If more than one of the owner's API keys has the name.
+        It is looked up once, by the username in the manifest and the broker's name, and then kept.
+
+        :returns: The row, or None if there is no manifest or no such key.
+        :raises SAMSmarterAuthTokenBrokerError: If the owner has more than one API key with the name.
         """
         if self._orm_instance:
             return self._orm_instance
@@ -461,10 +556,11 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def orm_meta_instance_setter(self) -> None:
         """
-        Set the ORM meta instance to the SmarterAuthToken of the token's owner and the broker's name.
+        Look up the row that holds the API key's name and owner, for the base class.
 
-        It reuses the ORM instance if that is already set, and leaves the meta instance unset if
-        there is no owner's username or no name, or if the token does not exist.
+        An API key has no separate row for its metadata, so it is the same row as :attr:`orm_instance`. The attribute
+        isn't set if the owner's username or the name isn't known, if there is no such key, or if the owner has several
+        with the name. The last two are logged as warnings.
         """
         if self._orm_instance:
             logger.debug(
@@ -515,10 +611,10 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def duplicate_names_message(self, username: str) -> str:
         """
-        Return the error message for a user who has more than one API key with the broker's name.
+        Return the error message for an owner who has more than one API key with the broker's name.
 
-        :param username: The API keys' owner.
-        :returns: How many of the user's API keys have the name, and what to do about it.
+        :param username: The username of the owner.
+        :returns: The message, which states how many keys have the name, and what the user can do about it.
         """
         count = SmarterAuthToken.objects.filter(user__username=username, name=self.name).count()
         message = (
@@ -529,9 +625,9 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def cache_invalidations(self) -> None:
         """
-        Invalidate the cached SmarterAuthToken of the broker's user and name, then the base class's caches.
+        Discard the cached API key with the broker's user and name, and then the base class's caches.
 
-        Called after the manifest or the SmarterAuthToken changes.
+        :meth:`apply` calls it after it has saved the key.
         """
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         SmarterAuthToken.get_cached_object(invalidate=True, user=self.user, name=self.name, taggit=False)  # type: ignore
@@ -539,12 +635,12 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an example SmarterAuthToken manifest.
+        Return an example of an API key's manifest, for ``smarter manifest``.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
-        :returns: The journaled response, with the example manifest as its data.
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments, which are only logged.
+        :returns: The journaled response, with the example as its data.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
@@ -568,13 +664,14 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        List the user's SmarterAuthTokens, or the one named in ``kwargs``, filtered by annotation selector.
+        Return the user's own API keys, for ``smarter get``.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
-        :returns: The journaled response, with the column titles and one item per token.
-        :raises SAMSmarterAuthTokenBrokerError: If a token can't be serialized.
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments: optionally a ``name``, and an annotation selector, each of which
+            limits the result.
+        :returns: The journaled response, with the titles of the columns and an item for each API key.
+        :raises SAMSmarterAuthTokenBrokerError: If an API key can't be serialized.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)
         command = SmarterJournalCliCommands(self.get.__name__)
@@ -619,15 +716,15 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def check_api_key_user(self, api_key_user: User, command: SmarterJournalCliCommands) -> None:
         """
-        Refuse an api key of a user whose key this broker's user may not manage.
+        Check that the broker's user may manage the API keys of another user.
 
-        Every user manages their own api keys, and a superuser anyone's. An account's administrator
-        (:attr:`administers_account`) manages those of the account's own users, but never of a user whose role is higher than theirs: a superuser's, or a staff user's unless they are staff.
+        - Users manage their own keys, and a superuser manages everyone's.
+        - An account's administrator (:attr:`administers_account`) also manages those of the account's other users, but
+          not of a user with a higher role: a superuser, or a staff user if the administrator isn't staff.
 
-        :param api_key_user: The user of the api key, from the manifest's ``spec.config.username``.
-        :param command: The cli command, for the error.
-        :raises SAMSmarterAuthTokenBrokerError: If the key is another user's, and this broker's user doesn't administer
-            the account, or the key's user is outside it, or holds a higher role.
+        :param api_key_user: The owner of the API key.
+        :param command: The command, for the error.
+        :raises SAMSmarterAuthTokenBrokerError: If the user may not manage the owner's keys.
         """
         if self.user is None or self.user.is_superuser:
             return
@@ -659,11 +756,13 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def api_key_profile(self, api_key_user: User) -> Optional[UserProfile]:
         """
-        Return the profile that a new api key acts as: its user's own, in this broker's account.
+        Return the profile, and thereby the account, in which a new API key acts.
 
-        :param api_key_user: The user of the api key.
-        :returns: The profile. A superuser may have a key in an account that they don't belong to, which acts as this
-            broker's profile.
+        It is the owner's profile in the account of the broker's user. An owner who isn't in that account, which only a
+        superuser can choose, gets a key with the profile of the broker's user.
+
+        :param api_key_user: The owner of the API key.
+        :returns: The profile, or None if the broker's user has none.
         """
         if self.user_profile is None:
             return None
@@ -672,10 +771,12 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def save_with_tags(self, smarter_auth_token: SmarterAuthToken, tags: list[str]) -> None:
         """
-        Save a token, then its tags, which are rows that refer to the token's.
+        Save an API key and its tags, in one transaction.
 
-        :param smarter_auth_token: The token.
-        :param tags: The names of all of its tags.
+        A tag is a row that refers to the key's, so the key is saved first.
+
+        :param smarter_auth_token: The API key.
+        :param tags: The names of all of its tags, which replace the existing ones.
         """
         with transaction.atomic():
             smarter_auth_token.save()
@@ -684,12 +785,12 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def _api_key_user(self, username: str, command: SmarterJournalCliCommands) -> User:
         """
-        Return the user of the api key: the one with the manifest's ``spec.config.username``.
+        Return the user whom the manifest names as the API key's owner.
 
         :param username: The manifest's ``spec.config.username``.
-        :param command: The cli command, for the error.
+        :param command: The command, for the error.
         :returns: The user.
-        :raises SAMSmarterAuthTokenBrokerError: If there is no user with this username.
+        :raises SAMSmarterAuthTokenBrokerError: If no user has the username.
         """
         try:
             manifest_spec_config_user = User.objects.get(username=username)
@@ -703,12 +804,14 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def _create_or_update_token(self, data: SmarterDictType, tags: list[str], api_key_user: User) -> SmarterAuthToken:
         """
-        Create the SmarterAuthToken, or update and save the existing one, from the manifest's data.
+        Create the API key that the manifest describes, or change and save the existing one.
 
-        :param data: The token's fields, from the manifest, without the read-only ones and the tags.
-        :param tags: The names of all of the token's tags.
-        :param api_key_user: The user of the api key.
-        :returns: The token that was created or saved, which is also :attr:`smarter_auth_token`.
+        The token of a new key is discarded, and never logged or journaled.
+
+        :param data: The fields from the manifest, without the read-only ones and the tags.
+        :param tags: The names of all of the key's tags.
+        :param api_key_user: The owner of the API key.
+        :returns: The saved key, which is also :attr:`smarter_auth_token`.
         """
         if self.smarter_auth_token is None:
             # The manager generates the key's digest, its primary key: without one, every key that a manifest
@@ -736,22 +839,19 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest: create or update the SmarterAuthToken, and save it.
+        Create the API key that the manifest describes, or change the existing one to match it.
 
-        This method copies the manifest data to the Django ORM model and
-        saves the model to the database. Note that there are fields included in the manifest that are not editable
-        and are therefore removed from the Django ORM model dict prior to attempting
-        the save() command. These fields are defined in the readonly_fields list.
-        After saving, it invalidates the token's caches.
+        Fields that a manifest can't change, such as the ``key_id`` and the time of the last use, are ignored. The
+        response doesn't contain the token of a new key.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
-        :returns: The journaled response, with the command result.
-        :raises SAMSmarterAuthTokenBrokerError: If the requesting user may not manage keys for the manifest's user
-            (see :meth:`check_api_key_user`).
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments, which are only logged.
+        :returns: The journaled response, with the API version, kind and name of the key.
+        :raises SAMSmarterAuthTokenBrokerError: If the broker has no user.
         :raises SAMBrokerNotReadyError: If the broker has no manifest.
-        :raises SAMBrokerError: If the token can't be built or saved.
+        :raises SAMBrokerError: For any other failure, for example if the owner doesn't exist, if the user may not
+            manage the owner's keys (see :meth:`check_api_key_user`), or if the key can't be saved.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)
         command = SmarterJournalCliCommands(self.apply.__name__)
@@ -813,11 +913,11 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: a SmarterAuthToken can't be prompted.
+        Refuse the ``prompt`` command, which an API key doesn't have.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments, which are only logged.
         :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)
@@ -826,14 +926,14 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return the named SmarterAuthToken as a manifest.
+        Return the manifest of an API key, for ``smarter describe``.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments, which are only logged.
         :returns: The journaled response, with the manifest as its data.
         :raises SAMSmarterAuthTokenBrokerError: If the manifest can't be built.
-        :raises SAMBrokerNotFoundError: If there is no such token.
+        :raises SAMBrokerNotFoundError: If the user has no API key with the broker's name.
         """
         logger.debug(
             "called for %s with args: %s, kwargs: %s",
@@ -858,10 +958,10 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @classmethod
     def dependents(cls, instance: SmarterAuthToken) -> SAMDependents:
         """
-        Return the LLMClients that use an auth token.
+        Return the resources that would break if an API key were deleted: the LLMClients that list it.
 
-        :param instance: The SmarterAuthToken.
-        :returns: The LLMClients that list the auth token in their ``spec.apiKey``.
+        :param instance: The API key.
+        :returns: The kind ``LLMClient``, with the LLMClients that have the key in their ``spec.apiKey``.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -875,9 +975,9 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @classmethod
     def references(cls, instance: SmarterAuthToken) -> SAMDependents:
         """
-        Return the resources that an api key uses: none.
+        Return the resources that an API key uses, of which there are none.
 
-        :param instance: The api key.
+        :param instance: The API key.
         :returns: An empty list.
         """
         return []
@@ -885,22 +985,26 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
         """
-        Return brokers for the LLMClients that use this auth token.
+        Return a broker for each LLMClient that uses the API key.
 
-        :returns: A broker for each LLMClient that lists this auth token in its ``spec.apiKey``.
+        :returns: The brokers of the LLMClients that have the key in their ``spec.apiKey``.
         """
         return self.dependency_brokers_for(self.smarter_auth_token)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the named SmarterAuthToken from the database; only staff users may.
+        Delete the API key, for ``smarter delete``.
+
+        Programs that use it are refused at once.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments, which are only logged.
         :returns: The journaled response, with empty data.
-        :raises SAMSmarterAuthTokenBrokerError: If the user is not staff, or the delete fails.
-        :raises SAMBrokerNotReadyError: If there is no such token.
+        :raises SAMSmarterAuthTokenBrokerError: If the user may not manage the key (see :meth:`check_api_key_user`), or
+            the key can't be deleted.
+        :raises SAMBrokerDependenciesError: If an LLMClient uses the key.
+        :raises SAMBrokerNotReadyError: If there is no such key.
         """
         logger.debug(
             "called for %s with args: %s, kwargs: %s",
@@ -934,13 +1038,17 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Activate the named SmarterAuthToken, saving it if it was inactive.
+        Activate the API key, for ``smarter deploy``.
+
+        Nothing changes if it is already active.
+
+        In a course's account, this deletes the student's other keys.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
-        :returns: The journaled response, with the command result.
-        :raises SAMBrokerNotReadyError: If there is no such token.
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments, which are only logged.
+        :returns: The journaled response, with the API version, kind and name of the key.
+        :raises SAMBrokerNotReadyError: If there is no such key.
         """
         logger.debug(
             "called for %s with args: %s, kwargs: %s",
@@ -974,13 +1082,15 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Deactivate the named SmarterAuthToken, saving it if it was active.
+        Deactivate the API key, for ``smarter undeploy``.
+
+        Programs that use it are refused until it is activated again.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
-        :returns: The journaled response, with the command result.
-        :raises SAMBrokerNotReadyError: If there is no such token.
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments, which are only logged.
+        :returns: The journaled response, with the API version, kind and name of the key.
+        :raises SAMBrokerNotReadyError: If there is no such key.
         """
         logger.debug(
             "called for %s with args: %s, kwargs: %s",
@@ -1002,11 +1112,11 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: a SmarterAuthToken has no logs.
+        Refuse the ``logs`` command, which an API key doesn't have.
 
         :param request: The request.
-        :param args: Positional arguments, unused.
-        :param kwargs: Keyword arguments from the cli api url.
+        :param args: Unused.
+        :param kwargs: The command's keyword arguments, which are only logged.
         :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)

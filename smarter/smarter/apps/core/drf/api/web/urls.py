@@ -1,14 +1,19 @@
 """
-URL configuration for the API key (AuthToken) endpoints in the web console's api.
+The URLs of the web console's API for API keys, mounted at ``/api/web/authtoken/``.
 
-These are mounted at ``/api/web/authtoken/``, and the API key list page's React app calls
-them. See :mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.core.drf.views.listview.api`. The API key
-manager, ``keys/``, which a Proxy's API Keys tab calls, is :mod:`smarter.apps.core.drf.api.web.keys`.
-An API key's usage reports are under ``reports/``: :mod:`smarter.apps.core.drf.api.web.reports.urls`.
+The console's pages for API keys call these endpoints. The URLs of the pages themselves are in
+:mod:`smarter.apps.core.drf.urls`.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+- ``listview/``, ``clone/``, ``rename/`` and ``delete/`` serve the list page, with the actions on its rows. Their views
+  are in :mod:`smarter.apps.core.drf.views.listview.api`.
+- ``keys/`` is the API key manager, which a Proxy's API Keys tab uses too: :mod:`smarter.apps.core.drf.api.web.keys`.
+- ``reports/`` has the usage reports: :mod:`smarter.apps.core.drf.api.web.reports.urls`.
+
+A URL identifies a key by its public ``key_id``, a UUID. It never contains the key's primary key, which is the digest of
+its token.
+
+These endpoints are part of Smarter's Django-React integration: the console calls them with the browser's Django session
+and CSRF token. See :mod:`smarter.apps.backoffice.api.web` and
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -37,15 +42,19 @@ app_name = namespace
 
 class AuthTokenApiWebReverseNames:
     """
-    Reverse view names for the API key (AuthToken) endpoints in the web console's api.
+    The names of the URL patterns of the web console's API for API keys.
 
-    Example
-    -------
+    Code that needs the URL of an endpoint passes one of the names to ``reverse()``, together with ``namespace``,
+    instead of writing the path itself:
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
 
         url = reverse(AuthTokenApiWebReverseNames.namespace, AuthTokenApiWebReverseNames.listview_all)
+
+    Most names are derived from the name of the view's class. ``listview_all`` is the list without an ownership filter
+    in its path, and ``listview`` is the list with one.
     """
 
     namespace = f"{path_namespace}:{namespace}"
