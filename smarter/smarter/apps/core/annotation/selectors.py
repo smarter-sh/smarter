@@ -1,12 +1,25 @@
 """
-Annotation selectors: filter resources by their annotations.
+Annotation selectors: how to find resources by their annotations.
 
-The syntax is that of Kubernetes label selectors, one requirement at a time. Several
-requirements must all match. Values are free text and may contain commas, so a selector is a
-list of requirements, not one comma-separated string. See
-:class:`smarter.apps.core.annotation.contract.AnnotationRequirement`.
+Annotations connect resources to records in other systems, and a selector follows the connection back: it finds the
+LLMClients of one customer, or the resources that nobody has assigned to a cost center. The CLI's ``get`` API, the
+web console's lists and its search all accept selectors.
 
-**Example:**
+The syntax is that of Kubernetes label selectors. A selector is a list of requirements, such as
+``acme.com/crm-account-id=A-10042`` or ``!acme.com/archived``, and a resource must meet all of them.
+:class:`smarter.apps.core.annotation.contract.AnnotationRequirement` describes each form. Unlike in Kubernetes, several
+requirements can't be written as one string, separated by commas, because the value of an annotation may contain a
+comma.
+
+**What it provides**
+
+- :func:`filter_by_annotations` filters a queryset of resources. Most callers need only this function.
+- :func:`model_with_annotation` returns all resources of a model that have an annotation.
+- :func:`parse_annotation_requirement` and :func:`parse_annotation_selector` parse the text, and reject an invalid one.
+
+**Example**
+
+Find the LLMClients of a customer that aren't archived:
 
 .. code-block:: python
 
@@ -14,6 +27,8 @@ list of requirements, not one comma-separated string. See
     from smarter.apps.core.annotation.selectors import filter_by_annotations
 
     filter_by_annotations(LLMClient.objects.all(), ["acme.com/crm-account-id=A-10042", "!acme.com/archived"])
+
+The functions don't check permissions. Pass a queryset that contains only what the user may read.
 """
 
 from collections.abc import Iterable
@@ -62,9 +77,11 @@ def parse_annotation_selector(selector: AnnotationSelector) -> list[AnnotationRe
     """
     Parse a selector into its requirements.
 
+    Blank strings are skipped, because an empty query parameter means no requirement.
+
     :param selector: One requirement, a list of them, or ``None``.
-    :raises SmarterAnnotationError: If a requirement is invalid.
     :returns: The requirements, empty for ``None``.
+    :raises SmarterAnnotationError: If a requirement is invalid.
     """
     if selector is None:
         return []
@@ -114,12 +131,13 @@ def filter_by_annotations(queryset: QuerySetType, selector: AnnotationSelector) 
 
 def model_with_annotation(model: type[models.Model], key: str, value: Optional[str] = None) -> QuerySet:
     """
-    Return every resource of ``model`` that has the annotation ``key``, with ``value`` if given.
+    Return every resource of a model that has an annotation, and optionally a particular value.
 
     :param model: The model, e.g. ``LLMClient``.
     :param key: The annotation key.
     :param value: The value to match, or ``None`` for any value.
-    :returns: The resources.
+    :returns: The resources, not restricted by any user's permissions.
+    :raises SmarterAnnotationError: If the key is invalid.
     """
     operator: AnnotationOperator = "equals"
     if value is None:

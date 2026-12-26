@@ -1,15 +1,32 @@
 """
-Validation and normalization of Smarter annotations.
+The rules for valid annotations, and the functions that check them and convert them to one format.
 
-Smarter annotations follow Kubernetes annotations: a map of string keys to string values that
-any client or extension may attach to a resource, for its own purposes. A key is an optional
-DNS-subdomain prefix that names its owner, e.g. ``acme.com``, then a slash and a name, e.g.
-``acme.com/crm-account-id``. Smarter's keys are a superset of Kubernetes keys: the name may have
-several slash-separated segments, e.g. ``smarter.sh/llmclient/use-case``. Every valid Kubernetes
-key is a valid Smarter key.
+An annotation is a pair of key and value that other software attaches to a Smarter resource, such as
+``acme.com/crm-account-id: A-10042``. The rules follow those of Kubernetes annotations.
 
-The functions here are the one place that decides what a valid annotation is. The SAM manifest
-models, the ``MetaDataModel.annotations`` setter, and the data migrations all call them.
+**The rules**
+
+- **Keys**: a key is a name, optionally preceded by a prefix and a slash. The prefix is a domain name that identifies
+  the software that owns the annotation, e.g. ``acme.com``, so that the keys of two integrations never collide. Unlike
+  in Kubernetes, the name may itself contain slashes, e.g. ``smarter.sh/llmclient/use-case``. Every valid Kubernetes key
+  is therefore a valid Smarter key, but not the reverse.
+- **Values**: a value is a string. Numbers, booleans and dates, which YAML recognizes in unquoted text, are converted.
+- **Size**: the keys and values of one resource take at most 256 KiB together.
+
+**What it provides**
+
+- :func:`normalize_annotations` validates a resource's annotations, and returns them as a dict of strings. The SAM
+  manifest models, the ``MetaDataModel.annotations`` setter and the data migrations all call it, so the same rules apply
+  everywhere.
+- :func:`validate_annotation_key` and :func:`coerce_annotation_value` handle a single key and value.
+- :func:`split_annotation_key`, :func:`prefix_matches` and :func:`is_reserved_annotation_key` answer who owns a key.
+
+**Example**
+
+.. code-block:: python
+
+    normalize_annotations({"acme.com/crm-account-id": 10042})  # {"acme.com/crm-account-id": "10042"}
+    normalize_annotations({"Acme Corp/id": "10042"})           # raises SmarterAnnotationError
 """
 
 import datetime
@@ -42,15 +59,24 @@ AnnotationsMap = dict[str, str]
 
 AnnotationsInput = Union[None, str, SmarterDictType, list[SmarterDictType]]
 """
-What callers may pass as annotations.
+The formats in which callers may pass annotations to :func:`normalize_annotations`.
 
-A map, the legacy list of one-key maps, either of
-them as a JSON string, or ``None``.
+They are a map, the list of one-key maps that older manifests use, either of them as a JSON string, or ``None``.
 """
 
 
 class SmarterAnnotationError(SmarterValueError):
-    """Raised for an invalid annotation key, value or set of annotations."""
+    """
+    Raised when an annotation breaks the rules, for example because its key contains a space.
+
+    Its message is written for the user who made the mistake: it names the key, and states the rule. The functions of
+    :mod:`smarter.apps.core.annotation.validation` raise it for an invalid key, a value that can't be a string, a
+    duplicate key, and annotations that are too large. Those of :mod:`smarter.apps.core.annotation.selectors` raise it
+    for an invalid search.
+
+    It is a client's error, not the server's, so callers catch it and show its message. For example, the web console's
+    lists display it beside the filter, and still show the unfiltered resources.
+    """
 
 
 def split_annotation_key(key: str) -> tuple[Optional[str], str]:
@@ -115,16 +141,20 @@ def coerce_annotation_value(key: str, value: object, lenient: bool = False) -> s
     """
     Return an annotation's value as a string.
 
-    Annotation values are strings, as in Kubernetes. YAML parses unquoted scalars such as ``true``,
-    ``42`` or ``2026-10-28`` as other types, so they are converted to the string that was written:
-    booleans to ``"true"`` or ``"false"``, dates to ISO 8601, ``None`` to ``""``.
+    Values are strings, as in Kubernetes, but YAML reads unquoted text such as ``true``, ``42`` or ``2026-10-28`` as
+    other types. They are converted: booleans to ``"true"`` or ``"false"``, numbers to their usual notation, dates to
+    ISO 8601, and ``None`` to ``""``.
+
+    The result can differ from the text in the manifest, because YAML has already interpreted it. For example, ``1.10``
+    becomes ``"1.1"``, and ``yes`` becomes ``"true"``. Users who need the exact text must quote it.
 
     :param key: The annotation's key, for the error message.
     :param value: The value.
-    :param lenient: Encode lists and dicts as JSON instead of rejecting them. Only data migrations
-        of legacy rows set this.
-    :raises SmarterAnnotationError: If the value is a list, a dict, or bytes that aren't UTF-8.
+    :param lenient: Whether to encode lists and dicts as JSON instead of rejecting them. Only the data migration of
+        legacy rows sets it.
     :returns: The value as a string.
+    :raises SmarterAnnotationError: If the value has another type, such as a list or a dict, or is bytes that aren't
+        UTF-8.
     """
     if value is None:
         return ""
