@@ -18,7 +18,7 @@ Tools and Extensibility
        Smarter runs it and returns the result, and the LLM answers from it. Extension tools are
        loaded by the Extensions' ``load_toolkit()`` beside the MCP clients' tools, and dispatched by
        ``process_tool_call()``. :doc:`/smarter-resources/llmtool/how-tools-work`.
-     - `harness/base/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/harness/base>`__
+     - `harness/base/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/harness/base>`__
    * - Plugins and Extensions
      - Two ways to add a tool, for two kinds of people. A Plugin is a SAM manifest that
        configures one of six built-in tool patterns; an Extension is a Python package that a

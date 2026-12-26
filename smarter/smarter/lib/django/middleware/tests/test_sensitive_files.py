@@ -44,17 +44,26 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         self.ip_count = 0
 
     def public_ip(self) -> str:
-        """Return a new public ip, whose throttle count is deleted after the test."""
+        """Return a new public ip, in a network of its own, whose throttle counts are deleted after the test."""
         self.ip_count += 1
-        ip = f"8.8.{self.ip_count // 250}.{self.ip_count % 250 + 1}"
+        ip = f"8.{100 + self.ip_count // 250}.{self.ip_count % 250}.1"
+        self.forget(ip)
+        return ip
+
+    def forget(self, ip: str) -> None:
+        """Delete the throttle counts of an ip and of its network, now and after the test."""
         keys = [
+            self.middleware.get_network_throttle_key(ip),
             self.middleware.get_throttle_key(ip),
             self.middleware.get_strikes_key(ip),
             self.middleware.get_hold_key(ip),
         ]
         cache.delete_many(keys)
         self.addCleanup(cache.delete_many, keys)
-        return ip
+
+    def expire_counts(self, ip: str) -> None:
+        """Delete the probe counts of an ip and of its network, as THROTTLE_TIMEOUT does."""
+        cache.delete_many([self.middleware.get_throttle_key(ip), self.middleware.get_network_throttle_key(ip)])
 
     def throttle(self, ip: str) -> None:
         """Send THROTTLE_LIMIT probes from an ip, each answered with the 404, which throttles it."""
@@ -244,12 +253,40 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         self.assertIsNone(cache.get(self.middleware.get_hold_key(ip)))
         self.assertEqual(self.middleware.throttle_timeout(ip), self.middleware.THROTTLE_TIMEOUT)
 
+    def test_scan_spread_over_a_network_is_throttled(self):
+        """
+        Probes from several addresses of one network are throttled together (issue #1321).
+
+        Each address stays under THROTTLE_LIMIT, as in the scan that the issue describes. The network's
+        ordinary requests, and other networks' probes, are answered as usual.
+        """
+        addresses = [f"8.99.1.{number}" for number in range(1, 9)]
+        for ip in addresses:
+            self.forget(ip)
+        with self.assertLogs("smarter.lib.django.middleware.sensitive_files", level="WARNING") as logs:
+            for number in range(self.middleware.NETWORK_THROTTLE_LIMIT):
+                ip = addresses[number % len(addresses)]
+                resp = http_response(self.middleware(self.make_request("/.env", ip=ip)))
+                self.assertEqual(resp.status_code, 404)
+        output = "\n".join(logs.output)
+        self.assertIn("throttling a network after 10 probes", output)
+        self.assertNotIn("8.99.1.", output)
+
+        resp = http_response(self.middleware(self.make_request("/.env", ip=addresses[-1])))
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(resp["Retry-After"], str(self.middleware.THROTTLE_TIMEOUT))
+
+        ordinary = http_response(self.middleware(self.make_request("/", ip=addresses[-1])))
+        self.assertEqual(ordinary.content, b"OK")
+        elsewhere = http_response(self.middleware(self.make_request("/.env")))
+        self.assertEqual(elsewhere.status_code, 404)
+
     def test_repeat_prober_is_held(self):
         """A client throttled STRIKE_LIMIT times within STRIKE_WINDOW is held for HOLD_TIMEOUT (issue #1281)."""
         ip = self.public_ip()
         self.throttle(ip)
         # the first throttle ends: its count expires, its strike stays.
-        cache.delete(self.middleware.get_throttle_key(ip))
+        self.expire_counts(ip)
         self.assertFalse(self.middleware.is_throttled(ip))
 
         with self.assertLogs("smarter.lib.django.middleware.sensitive_files", level="WARNING") as logs:
@@ -260,7 +297,7 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
 
         self.assertEqual(self.middleware.throttle_timeout(ip), self.middleware.HOLD_TIMEOUT)
         # held even after the probe count expires.
-        cache.delete(self.middleware.get_throttle_key(ip))
+        self.expire_counts(ip)
         resp = http_response(self.middleware(self.make_request("/.env", ip=ip)))
         self.assertEqual(resp.status_code, 429)
         self.assertEqual(resp["Retry-After"], str(self.middleware.HOLD_TIMEOUT))
@@ -272,7 +309,7 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         """Once STRIKE_WINDOW passes, the next throttle is a first strike again, and short."""
         ip = self.public_ip()
         self.throttle(ip)
-        cache.delete(self.middleware.get_throttle_key(ip))
+        self.expire_counts(ip)
         cache.delete(self.middleware.get_strikes_key(ip))
         self.throttle(ip)
         self.assertIsNone(cache.get(self.middleware.get_hold_key(ip)))
@@ -282,7 +319,7 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         """Probes of a host Smarter doesn't serve count toward the strikes too."""
         ip = self.public_ip()
         for _ in range(2):
-            cache.delete(self.middleware.get_throttle_key(ip))
+            self.expire_counts(ip)
             for _ in range(self.middleware.THROTTLE_LIMIT):
                 self.assertIsNone(self.middleware.throttle_rejected_request(self.make_request("/.env", ip=ip)))
         resp = self.middleware.throttle_rejected_request(self.make_request("/.env", ip=ip))

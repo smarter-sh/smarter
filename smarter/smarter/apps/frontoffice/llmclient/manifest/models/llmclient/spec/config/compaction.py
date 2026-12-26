@@ -13,7 +13,7 @@ for as long as the person wants. A request that the model rejects as too long an
 The conversation's history is never changed: the chat, the journal and the workbench keep every message, and the
 compaction is a note in the history, which the prompt engineer sees in sandbox mode. Each summary is charged to the
 LLMClient, as a ``compaction`` charge, so its budgets apply to it. See
-:mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+:mod:`smarter.apps.backoffice.harness.base.compaction`.
 
 Without the block, compaction is on, with the defaults below and the platform's
 ``SMARTER_LLM_MAX_CONTEXT_TOKENS``.

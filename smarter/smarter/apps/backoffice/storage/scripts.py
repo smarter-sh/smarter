@@ -1,9 +1,12 @@
 """
-The numbered SQL scripts that make an app's database what it is (ADR-054).
+Manage the numbered SQL scripts that define and change the structure of an app's database (ADR-054).
 
-App Builder writes a script, the person reads and approves it, and a worker runs it, once, in the order of the numbers,
-as the person's own login. The database is backed up first. A script that has run is never changed: a later change to
-the database is a new script.
+A script passes through three steps. App Builder proposes it (:func:`propose`), the Database's owner reviews and
+approves it (:func:`approve`), and a Celery worker runs it (:func:`run_approved`). Scripts run strictly in numerical
+order, with the owner's database login, and each is preceded by a backup of the database.
+
+Once a script has run successfully it is immutable, and any further change to the database requires a new script. A
+script that failed can be rewritten, and must then be approved again.
 """
 
 import datetime
@@ -26,25 +29,28 @@ from .models import Database, DatabaseScript
 logger = logging.getSmarterLogger(__name__)
 
 MAX_SQL = 1_000_000
-"""The longest script, in characters."""
+"""The maximum length of a script, in characters."""
 
 LOST_AFTER = datetime.timedelta(hours=2)
-"""How long after a script started it counts as lost, e.g. because its worker was replaced while it ran."""
+"""The time after which a script that is still running is considered to be lost.
+
+A script is lost if its worker terminates while the script is running, e.g. because the worker's pod was replaced.
+"""
 
 LOST = "Smarter was interrupted while the script ran. Look at the database's tables to see how far it came."
-"""What a lost script's error says."""
+"""The error message that is recorded for a lost script."""
 
 REPLACEABLE = (DatabaseScript.StatusChoices.PROPOSED, DatabaseScript.StatusChoices.FAILED)
-"""The statuses in which a script may still be rewritten."""
+"""The statuses in which a script can still be rewritten."""
 
 
 def script_name(name: str) -> str:
     """
-    Return a script's name in snake case.
+    Normalize the name of a script to snake case.
 
-    :param name: What the script does, e.g. ``Create appointments``.
-    :returns: The name, e.g. ``create_appointments``.
-    :raises AppStorageRefusedError: If it has no letter or digit.
+    :param name: A short description of what the script does, e.g. ``Create appointments``.
+    :returns: The normalized name, e.g. ``create_appointments``, truncated to 100 characters.
+    :raises AppStorageRefusedError: If the name contains no ASCII letters or digits.
     """
     words = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
     if not words:
@@ -54,14 +60,16 @@ def script_name(name: str) -> str:
 
 def propose(database: Database, name: str, sql: str, number: Optional[int] = None) -> DatabaseScript:
     """
-    Save a script for the person to read and approve.
+    Save a script, which then awaits the approval of the Database's owner.
 
     :param database: The Database.
-    :param name: What the script does, in a few words.
-    :param sql: Its statements.
-    :param number: Its number, to rewrite one that hasn't run or that failed, or None for the next.
-    :returns: The script.
-    :raises AppStorageRefusedError: If it is empty or too long, or its number is that of a script that ran.
+    :param name: A short description of what the script does.
+    :param sql: The SQL statements.
+    :param number: The number of an existing script to replace, which must not have been approved unless it failed, or
+        None to add a new script.
+    :returns: The saved script.
+    :raises AppStorageRefusedError: If the script is empty or too long, its name is invalid, its number is out of
+        sequence, or the existing script with that number can no longer be changed.
     """
     if not sql.strip():
         raise AppStorageRefusedError("The script is empty.")
@@ -97,13 +105,14 @@ def propose(database: Database, name: str, sql: str, number: Optional[int] = Non
 
 def approve(script_id: int, user: User, sql: str) -> DatabaseScript:
     """
-    Approve a script, so that a worker runs it.
+    Approve a script, and queue its execution.
 
-    :param script_id: The script's id.
-    :param user: Who approves it: the Database's owner, which the caller has checked.
-    :param sql: The statements that the person read. A script that was rewritten since isn't approved.
-    :returns: The script.
-    :raises AppStorageRefusedError: If it isn't waiting for approval, or it was rewritten.
+    :param script_id: The primary key of the script.
+    :param user: The user who approves the script. The caller must verify that this is the Database's owner.
+    :param sql: The SQL that the user reviewed. It must match the current SQL of the script, so that a script that was
+        rewritten after the review is not approved.
+    :returns: The approved script.
+    :raises AppStorageRefusedError: If the script is not awaiting approval, or has changed since the user reviewed it.
     """
     # pylint: disable=import-outside-toplevel
     from .tasks.queue import queue_run_database_scripts
@@ -125,10 +134,10 @@ def approve(script_id: int, user: User, sql: str) -> DatabaseScript:
 
 def start_next(database_id: int) -> Optional[DatabaseScript]:
     """
-    Mark the next script as running, if it is approved and every one before it is done.
+    Mark the next script of a Database as running, if it is approved and all of the preceding scripts have succeeded.
 
-    :param database_id: The Database's id.
-    :returns: The script, or None if there is nothing to run.
+    :param database_id: The primary key of the Database.
+    :returns: The script to run, or None if there is none, or the Database does not exist or is not ready.
     """
     with transaction.atomic():
         database = Database.objects.select_for_update().filter(pk=database_id).first()
@@ -145,10 +154,12 @@ def start_next(database_id: int) -> Optional[DatabaseScript]:
 
 def run(script: DatabaseScript) -> bool:
     """
-    Back the database up, run a script, and record how it went.
+    Back up the database, run a script, and record the outcome.
 
-    :param script: The script, which :func:`start_next` marked as running.
-    :returns: True if every statement succeeded.
+    Failures are recorded in the script's ``status`` and ``error``, and are not raised.
+
+    :param script: The script, which :func:`start_next` has marked as running.
+    :returns: True if the script succeeded.
     """
     database = script.database
     name = str(database.database_name)
@@ -161,7 +172,7 @@ def run(script: DatabaseScript) -> bool:
     except AppStorageError as e:
         script.status = DatabaseScript.StatusChoices.FAILED
         script.error = e.message
-    # the backup's storage fails in many ways, and none of them may leave the script running forever.
+    # object storage can raise a variety of exceptions, none of which may leave the script marked as running.
     # pylint: disable=broad-except
     except Exception as e:
         logger.error("script %s of Database %s failed: %s", script.number, database.pk, type(e).__name__, exc_info=True)
@@ -175,10 +186,10 @@ def run(script: DatabaseScript) -> bool:
 
 def run_approved(database_id: int) -> int:
     """
-    Run a Database's approved scripts, in order, until one fails or waits for approval.
+    Run the approved scripts of a Database in order, stopping at the first that fails or is not approved.
 
-    :param database_id: The Database's id.
-    :returns: How many succeeded.
+    :param database_id: The primary key of the Database.
+    :returns: The number of scripts that succeeded.
     """
     count = 0
     while True:
@@ -190,9 +201,11 @@ def run_approved(database_id: int) -> int:
 
 def fail_lost_scripts() -> int:
     """
-    Mark the scripts whose worker disappeared while they ran as failed.
+    Mark lost scripts as failed.
 
-    :returns: How many there were.
+    A script is lost if it is still running after :data:`LOST_AFTER`, because its worker terminated.
+
+    :returns: The number of scripts that were marked as failed.
     """
     started_before = timezone.now() - LOST_AFTER
     lost = DatabaseScript.objects.filter(status=DatabaseScript.StatusChoices.RUNNING, updated_at__lt=started_before)

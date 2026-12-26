@@ -1,7 +1,8 @@
 """
-What a Database and a FileStore have in common: a limit, a lifecycle, and what was last measured (ADR-054).
+The abstract base model of Database and FileStore (ADR-054).
 
-:class:`StoredData` is abstract, so it has no table of its own.
+:class:`StoredData` defines the fields that the two kinds share: the size limit and lifecycle that the manifest
+specifies, and the status, size and usage that Smarter records.
 """
 
 import datetime
@@ -19,9 +20,9 @@ from smarter.apps.core.account.models import MetaDataWithOwnershipModel
 
 class StoredData(MetaDataWithOwnershipModel):
     """
-    Data that Smarter keeps for an app, with a limit and an end date that its manifest states.
+    Abstract model for data that Smarter stores on behalf of an app, with a size limit and a lifecycle.
 
-    A subclass says what the default limit is (:attr:`default_limit_mb`).
+    Subclasses must implement :attr:`default_limit_mb`.
     """
 
     # pylint: disable=C0115
@@ -29,14 +30,14 @@ class StoredData(MetaDataWithOwnershipModel):
         abstract = True
 
     class LifecycleChoices(models.TextChoices):
-        """When the data is deleted."""
+        """The conditions under which the data is deleted."""
 
         UNUSED = "unused", "After a time without use"
         DATE = "date", "On a date"
         FOREVER = "forever", "Never"
 
     class StatusChoices(models.TextChoices):
-        """Whether the storage can be used."""
+        """The provisioning status of the storage."""
 
         PENDING = "pending", "Being created"
         READY = "ready", "Ready"
@@ -91,37 +92,43 @@ class StoredData(MetaDataWithOwnershipModel):
         "data_deleted_at",
         "final_backup",
     )
-    """The fields that describe the stored data itself, rather than what the manifest asks for."""
+    """The names of the fields that describe the storage itself.
+
+    Smarter maintains these fields, whereas the others are set by the manifest. They are read-only in the Django admin,
+    and are reset when a resource is cloned.
+    """
 
     @property
     def default_limit_mb(self) -> int:
-        """The platform's default limit, in megabytes."""
+        """The platform's default size limit, in megabytes, which applies if ``limit_mb`` is not set."""
         raise NotImplementedError
 
     @property
     def limit_bytes(self) -> int:
-        """How many bytes it may hold."""
+        """The effective size limit, in bytes."""
         megabytes = self.limit_mb or self.default_limit_mb
         return megabytes * MEGABYTE
 
     @property
     def percent_used(self) -> int:
-        """How full it was when it was last measured, in percent of its limit."""
+        """The size at the last measurement, as a percentage of the limit, rounded down."""
         return self.size_bytes * 100 // self.limit_bytes
 
     @property
     def is_ready(self) -> bool:
-        """Whether an app can use it."""
+        """Whether the storage is available for use."""
         return self.status == self.StatusChoices.READY
 
     @property
     def deletes_on(self) -> Optional[datetime.date]:
         """
-        The date on which the data is deleted, as things stand, or None if it is kept forever or is deleted already.
+        The date on which the data is scheduled to be deleted.
 
-        Data that is deleted after a time without use gets a later date with each use. The owner always has a week's
-        notice, so the date is never less than :data:`~smarter.apps.backoffice.storage.const.FINAL_NOTICE_DAYS`
-        after the final one.
+        The value is None if the data is kept forever, or has already been deleted.
+
+        For data that is deleted after a period of inactivity, each recorded use postpones the date. The owner is
+        guaranteed a minimum notice period, so once the final notice has been sent, the date is at least
+        :data:`~smarter.apps.backoffice.storage.const.FINAL_NOTICE_DAYS` days after it.
         """
         if self.status == self.StatusChoices.DELETED:
             return None
@@ -140,7 +147,7 @@ class StoredData(MetaDataWithOwnershipModel):
         return planned
 
     def forget_storage(self) -> None:
-        """Set the fields that describe the stored data back to those of a resource whose storage doesn't exist yet."""
+        """Reset :attr:`STORAGE_FIELDS` to their defaults, as for a resource whose storage has not been provisioned."""
         for name in self.STORAGE_FIELDS:
             field = self._meta.get_field(name)
             setattr(self, name, field.get_default())  # type: ignore[union-attr]
@@ -149,7 +156,8 @@ class StoredData(MetaDataWithOwnershipModel):
         """
         Save the resource.
 
-        A new one, a clone included, never takes over the storage that another one's fields describe.
+        The storage fields of a new instance are reset first, so that a clone never refers to the storage of the
+        original.
         """
         if self.pk is None:
             self.forget_storage()

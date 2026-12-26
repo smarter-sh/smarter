@@ -141,6 +141,7 @@ The middleware uses the following default limits:
 
 - ``THROTTLE_LIMIT`` = 5 sensitive-path requests
 - ``THROTTLE_TIMEOUT`` = 600 seconds
+- ``NETWORK_THROTTLE_LIMIT`` = 10 sensitive-path requests from one network
 - ``STRIKE_LIMIT`` = 2 times throttled, within ``STRIKE_WINDOW`` = 86400 seconds,
   before the client is held for ``HOLD_TIMEOUT`` = 86400 seconds
 
@@ -150,13 +151,20 @@ real users share one address (a campus network, an office's proxy, a mobile
 carrier's NAT), and one machine's probes must not lock all of them out of the
 console, the api or a deployed LLMClient's public chat (issue #1280).
 
+Some scanners spread one sweep over several addresses of a network, and stay
+under ``THROTTLE_LIMIT`` at each. So the probes of a network, the /24 of an
+IPv4 address or the /64 of an IPv6 address, are also counted together, and at
+``NETWORK_THROTTLE_LIMIT`` every address in it gets the ``429`` for its next
+probes, for ``THROTTLE_TIMEOUT`` (issue #1321). Its ordinary requests are still
+served.
+
 Probe campaigns come back hours later, long after ``THROTTLE_TIMEOUT``. A
 client throttled ``STRIKE_LIMIT`` times within ``STRIKE_WINDOW`` is held for
 ``HOLD_TIMEOUT``, so that each new sweep is answered with the ``429`` from its
 first probe (issue #1281).
 
-Throttle state is maintained per-client IP using the application cache
-backend.
+Throttle state is maintained per client IP, and per network, using the
+application cache backend.
 
 Cache keys use the format:
 
@@ -165,6 +173,7 @@ Cache keys use the format:
    sensitive_files_throttle:<client_ip>   the client's probe count
    sensitive_files_strikes:<client_ip>    how many times it was throttled
    sensitive_files_hold:<client_ip>       set while it is held
+   sensitive_files_network_throttle:<network>   the probe count of the client's network
 
 Async Compatibility
 ===================
@@ -269,6 +278,7 @@ from django.http import (
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.const import SENSITIVE_FILES_AMNESTY_PATTERNS
 from smarter.common.mixins import SmarterHelperMixin, SmarterMiddlewareMixin
+from smarter.common.utils.networks import network_of
 from smarter.lib import logging
 from smarter.lib.cache.exceptions import CACHE_EXCEPTIONS
 from smarter.lib.django import waffle
@@ -470,6 +480,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     THROTTLE_LIMIT = 5
     THROTTLE_TIMEOUT = 600
+    NETWORK_THROTTLE_LIMIT = 10
     STRIKE_LIMIT = 2
     STRIKE_WINDOW = 86400
     HOLD_TIMEOUT = 86400
@@ -725,18 +736,20 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         """
         Return how long a throttled client must wait, in seconds, or None if it isn't throttled.
 
-        Reads the client's probe count and hold in one cache round trip. While the cache can't be
-        read, e.g. during a Redis outage, no client is throttled (issue #1091).
+        Reads the client's probe count and hold, and its network's probe count, in one cache round
+        trip. While the cache can't be read, e.g. during a Redis outage, no client is throttled
+        (issue #1091).
 
         :param client_ip: The client's ip address.
         :returns: ``HOLD_TIMEOUT`` if the client is held, ``THROTTLE_TIMEOUT`` if its count is at least
-            ``THROTTLE_LIMIT``, otherwise None.
+            ``THROTTLE_LIMIT`` or its network's is at least ``NETWORK_THROTTLE_LIMIT``, otherwise None.
         """
         throttle_key = self.get_throttle_key(client_ip)
+        network_key = self.get_network_throttle_key(client_ip)
         hold_key = self.get_hold_key(client_ip)
 
         try:
-            values = cache.get_many([throttle_key, hold_key])
+            values = cache.get_many([throttle_key, network_key, hold_key])
         except CACHE_EXCEPTIONS as e:
             # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
             logger.warning("the cache failed, not throttling the request: %s", e)
@@ -749,44 +762,54 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         if blocked_count >= self.THROTTLE_LIMIT:
             return self.THROTTLE_TIMEOUT
 
+        network_count = values.get(network_key, 0)
+        if network_count >= self.NETWORK_THROTTLE_LIMIT:
+            return self.THROTTLE_TIMEOUT
+
         return None
 
     def increment_throttle(self, client_ip: str) -> None:
         """
-        Add one to a client's probe count in the cache, and reset its ``THROTTLE_TIMEOUT``.
+        Add one to the probe counts of a client and of its network, and reset their ``THROTTLE_TIMEOUT``.
 
-        The probe that brings the count to ``THROTTLE_LIMIT`` throttles the client, and is a strike
-        (:meth:`add_strike`). While the cache can't be written, e.g. during a Redis outage, the probe
-        isn't counted.
+        The probe that brings the client's count to ``THROTTLE_LIMIT`` throttles the client, and is a
+        strike (:meth:`add_strike`). A network gets no strikes, so it is never held. While the cache
+        can't be written, e.g. during a Redis outage, the probe isn't counted.
 
         :param client_ip: The client's ip address.
         """
         throttle_key = self.get_throttle_key(client_ip)
+        network_key = self.get_network_throttle_key(client_ip)
 
         try:
-            try:
-                blocked_count = cache.incr(throttle_key)
-
-            except ValueError:
-                blocked_count = 1
-                cache.set(
-                    throttle_key,
-                    blocked_count,
-                    timeout=self.THROTTLE_TIMEOUT,
-                )
-
-            else:
-                cache.set(
-                    throttle_key,
-                    blocked_count,
-                    timeout=self.THROTTLE_TIMEOUT,
-                )
-
+            blocked_count = self.count_probe(throttle_key)
             if blocked_count == self.THROTTLE_LIMIT:
                 self.add_strike(client_ip)
+
+            network_count = self.count_probe(network_key)
+            if network_count == self.NETWORK_THROTTLE_LIMIT:
+                # the network is part of the client's address: log the count, never the network.
+                logger.warning("throttling a network after %s probes from its addresses", network_count)
         except CACHE_EXCEPTIONS as e:
             # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
             logger.warning("the cache failed, not counting the probe: %s", e)
+
+    def count_probe(self, key: str) -> int:
+        """
+        Add one to a probe count in the cache, and reset its ``THROTTLE_TIMEOUT``.
+
+        The caller handles cache errors.
+
+        :param key: The count's cache key.
+        :returns: The new count.
+        """
+        try:
+            count = cache.incr(key)
+        except ValueError:
+            # the key doesn't exist: this is the first probe.
+            count = 1
+        cache.set(key, count, timeout=self.THROTTLE_TIMEOUT)
+        return count
 
     def add_strike(self, client_ip: str) -> None:
         """
@@ -826,6 +849,17 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         :returns: The cache key.
         """
         return f"sensitive_files_throttle:{client_ip}"
+
+    @staticmethod
+    def get_network_throttle_key(client_ip: str) -> str:
+        """
+        Return the cache key of the probe count of a client's network, its /24 for IPv4 or /64 for IPv6.
+
+        :param client_ip: The client's ip address.
+        :returns: The cache key.
+        """
+        network = network_of(client_ip)
+        return f"sensitive_files_network_throttle:{network}"
 
     @staticmethod
     def get_strikes_key(client_ip: str) -> str:

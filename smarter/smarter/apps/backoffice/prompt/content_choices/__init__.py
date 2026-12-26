@@ -13,7 +13,7 @@ the prompt api passes on with :func:`content_choices_context`. For any other cli
 LLM isn't offered the tools, and asks in plain text.
 
 This package holds the tools and the rules of their questions and answers. The harness pauses and continues the prompt:
-see :mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.content_choices`.
+see :mod:`~smarter.apps.backoffice.harness.base.content_choices`.
 
 The package's modules:
 

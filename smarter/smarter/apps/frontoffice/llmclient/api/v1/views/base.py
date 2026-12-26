@@ -65,7 +65,7 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 if TYPE_CHECKING:
-    from smarter.apps.backoffice.provider.services.text_completion.lib.protocols import (
+    from smarter.apps.backoffice.harness.protocols import (
         SmarterChatCompletionResponseType,
     )
 
@@ -633,11 +633,11 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         """
 
         # pylint: disable=C0415
-        from smarter.apps.backoffice.prompt.experiments import session_settings
-        from smarter.apps.backoffice.provider.services.text_completion.providers import (
+        from smarter.apps.backoffice.harness.providers import (
             SmarterChatHarnessProtocol,
             smarter_compatible_client,
         )
+        from smarter.apps.backoffice.prompt.experiments import session_settings
 
         if not self.llmclient:
             logger.error(

@@ -32,7 +32,7 @@ Python SDK, and are re-exported here:
   - ``smarter_attachments``, on a person's message, the files that they attached to it, which Smarter Chat displays
     in place of the message's parts (:func:`with_attachments`, :func:`attachments_of`, :func:`displayed`).
 
-:func:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.messages.provider_messages`
+:func:`~smarter.apps.backoffice.harness.base.messages.provider_messages`
 turns a thread into the messages that are sent to an LLM provider.
 """
 
@@ -466,7 +466,7 @@ class ContextSize:
     The size of one request to the LLM, in characters and in tokens, as :func:`with_context_size` keeps it.
 
     :param characters: The characters of the request's messages and tools, as
-        :func:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.budget.request_size`
+        :func:`~smarter.apps.backoffice.harness.base.compaction.budget.request_size`
         counts them.
     :param prompt_tokens: The prompt tokens that the provider counted for the request.
     """
@@ -525,7 +525,7 @@ def with_compaction(message: SmarterThreadMessage, record: Mapping[str, object])
 
     :param message: The note.
     :param record: The record, as JSON: a
-        :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction.records.CompactionRecord`
+        :class:`~smarter.apps.backoffice.harness.base.compaction.records.CompactionRecord`
         dumped with ``mode="json"``.
     :returns: The copy.
     """

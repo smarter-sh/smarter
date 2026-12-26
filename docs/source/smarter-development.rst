@@ -19,3 +19,5 @@ three groups, each with a guide of its own: the :doc:`front office <smarter-fron
    smarter-framework/developer-reference
    smarter-framework/technologies
    smarter-framework/getting-started
+   adr
+   contributors

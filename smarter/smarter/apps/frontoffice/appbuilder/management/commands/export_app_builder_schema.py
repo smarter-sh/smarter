@@ -1,4 +1,9 @@
-"""Write the JSON Schema of the web console's App Builder page api contract."""
+"""
+Export the JSON Schema of the API contract of the web console's App Builder page.
+
+The web console generates its TypeScript types from this schema. Run the command after changing a model in
+:mod:`smarter.apps.frontoffice.appbuilder.api.web.contract`.
+"""
 
 from smarter.apps.frontoffice.appbuilder.api.web.contract import (
     SCHEMA_PATH,
@@ -17,10 +22,10 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Write the App Builder page api's JSON Schema to ``SCHEMA_PATH``, and print its path.
+        Write the JSON Schema to ``SCHEMA_PATH``, and print the path.
 
         :param args: Unused.
-        :param options: The parsed command line options.
+        :param options: The parsed command-line options.
         """
         self.handle_begin()
         SCHEMA_PATH.write_text(contract_schema_json(), encoding="utf-8")

@@ -1,9 +1,9 @@
 """
-Draw an app's architecture as ``docs/ARCHITECTURE.svg``: a card for each resource, beneath the one that uses it.
+Render an app's architecture as ``docs/ARCHITECTURE.svg``, a tree of cards with one card for each resource.
 
-The picture has only what the manifests say, so that it changes only when they do, and is as safe to publish as they are:
-no owner, no address and no state of the platform's. It has a background of its own, since GitHub shows it on a light page
-or a dark one.
+The image is derived entirely from the app's manifests. It therefore changes only when they do, and can be published
+wherever they can: it omits resource owners, the addresses that the platform assigns, and deployment status. It draws
+its own background, because GitHub displays it in both light and dark themes.
 """
 
 from dataclasses import dataclass
@@ -51,13 +51,18 @@ COLORS: dict[str, str] = {
     EXTENSION_KIND: GREEN,
     **{kind: GREEN for kind in PLUGINS},
 }
-"""The color of each kind's card.
+"""The accent color of the cards of each kind.
 
-Any other kind's, and that of what Smarter makes, is gray.
+Every other kind, including the infrastructure that Smarter creates, is gray.
 """
 
 MAXIMUM_ROWS = 120
-"""The most cards of the picture, which keeps it well below the size at which a folder's file is left alone."""
+"""The maximum number of cards in the image.
+
+Any further resources are summarized in a note.
+
+The limit keeps the file well below the maximum size of a project file.
+"""
 
 MARGIN = 28
 INDENT = 34
@@ -65,7 +70,10 @@ CARD_WIDTH = 400
 CARD_HEIGHT = 50
 ROW_HEIGHT = 62
 MAXIMUM_LETTERS = 46
-"""The most characters of a name that fit in a card."""
+"""The maximum number of characters of text in a card.
+
+Longer text is truncated.
+"""
 
 STYLE = (
     "text{font-family:Inter,'Helvetica Neue',Arial,sans-serif}"
@@ -75,25 +83,28 @@ STYLE = (
     ".c{fill:#fff;stroke:#dbdfe9}"
     ".l{fill:none;stroke:#c4cada;stroke-width:2}"
 )
-"""The picture's style sheet, whose short class names keep the file small."""
+"""The image's CSS.
+
+The class names are short to minimize the size of the file.
+"""
 
 
 @dataclass(frozen=True)
 class Row:
-    """A card of the picture."""
+    """A card in the image."""
 
     node: PlanNode
     depth: int
     parent: int
-    """The position of the card above it that uses it, or -1 for the app's own."""
+    """The index of the row of the parent card, or -1 for the root."""
 
 
 def rows_of(root: PlanNode) -> list[Row]:
     """
-    Return a tree's nodes from the top of the picture to the bottom.
+    Flatten a tree into rows, from the top of the image to the bottom.
 
-    :param root: The tree.
-    :returns: The rows, each after the one that uses it.
+    :param root: The root of the tree.
+    :returns: The rows, in depth-first order, so that each row follows its parent.
     """
     rows: list[Row] = []
 
@@ -109,10 +120,10 @@ def rows_of(root: PlanNode) -> list[Row]:
 
 def shown_text(text: str) -> str:
     """
-    Return a text as the picture's XML holds it.
+    Prepare text for display in a card.
 
-    :param text: The text, e.g. the app's name, which the person chose.
-    :returns: Its printable characters, escaped, and shortened to fit in a card.
+    :param text: The text, which may be arbitrary user input, such as the app's name.
+    :returns: The text without unprintable characters, truncated to :data:`MAXIMUM_LETTERS`, and escaped for XML.
     """
     printable = "".join(letter for letter in text if letter.isprintable())
     if len(printable) > MAXIMUM_LETTERS:
@@ -122,11 +133,11 @@ def shown_text(text: str) -> str:
 
 def card(row: Row, position: int) -> list[str]:
     """
-    Draw a card, and the line from the one that uses it.
+    Draw a card, and the line that connects it to its parent.
 
-    :param row: The card's row.
-    :param position: Its position from the top.
-    :returns: The elements.
+    :param row: The row to draw.
+    :param position: The row's index, counting from the top of the image.
+    :returns: The SVG elements.
     """
     left = MARGIN + row.depth * INDENT
     top = MARGIN + position * ROW_HEIGHT
@@ -150,10 +161,10 @@ def card(row: Row, position: int) -> list[str]:
 
 def draw(root: PlanNode) -> str:
     """
-    Draw a tree.
+    Render a tree as an SVG document.
 
-    :param root: The tree, whose root is the app.
-    :returns: The SVG, which is the same each time for the same tree.
+    :param root: The root of the tree, which represents the app.
+    :returns: The SVG document. The output is deterministic: the same tree always produces the same document.
     """
     rows = rows_of(root)
     drawn = rows[:MAXIMUM_ROWS]
@@ -184,10 +195,10 @@ def draw(root: PlanNode) -> str:
 
 def plan_of_project(project: AppProject) -> AppPlan:
     """
-    Read the manifests of a project.
+    Load a project's manifests.
 
     :param project: The project.
-    :returns: What builds its tree.
+    :returns: A plan from which the project's resource tree can be built.
     """
     manifests = []
     for file in AppFile.objects.filter(project=project, is_deleted=False).exclude(kind="").order_by("path"):
@@ -198,12 +209,14 @@ def plan_of_project(project: AppProject) -> AppPlan:
 
 def save_architecture(project: AppProject) -> bool:
     """
-    Draw a project's ``docs/ARCHITECTURE.svg`` again, if its manifests or its name changed.
+    Regenerate a project's ``docs/ARCHITECTURE.svg`` if its manifests or its name have changed.
 
-    A connected folder gets it with its next comparison, as any other file that changed here.
+    The updated image is copied to a connected folder by the next synchronization, like any other file that changes on
+    the platform. Sends :data:`~smarter.apps.frontoffice.appbuilder.signals.app_architecture_drawn` if the image
+    changed.
 
-    :param project: The project, locked by the caller's transaction.
-    :returns: True if the picture changed.
+    :param project: The project, whose row the caller has locked in the current transaction.
+    :returns: True if the image changed.
     """
     content = draw(plan_of_project(project).tree())
     file = AppFile.objects.filter(project=project, path=ARCHITECTURE_PATH).first()

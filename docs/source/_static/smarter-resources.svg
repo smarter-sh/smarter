@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 870" width="1200" height="870" role="img" aria-labelledby="t d">
+<title id="t">You describe the application, and Smarter provides the rest</title>
+<desc id="d">A small block, your application, described in a conversation with App Builder or in a few YAML manifests, stands on a much larger one: what every application gets from the platform. One Proxy for all your AI (Proxy · Provider): Every team, every vendor, and the AI apps that you already run; Budgets that hold (Budget): Limits by team, person or app. At the limit, spending stops; A complete audit trail (Prompt): Every prompt and answer, with who sent it and what it cost; Guardrails, in and out (Guardrail): Screen prompts, tools and answers for leaks and prompt injection; Security at every layer (Secret · SmarterAuthToken): Encrypted credentials, isolated tools, least privilege throughout; Your organization chart (Account · User): Companies, departments, teams and classes, each with its own access; Your data and systems (SqlPlugin · ApiPlugin · Vectorstore): Databases, APIs and documents, ready for your AI to use; Ready for its users (LLMClient · CustomDomain): A chat window, a web address and a certificate, set up for you; Scales with demand (LLMHost · LLMHostCompute): Kubernetes adds capacity as you grow. Host your own models too. Below them, reports on all of it: who uses what, how much, and what it costs, in the sections Costs, Security, People, Applications and tools, and Health.</desc>
+<rect width="1200" height="870" fill="#FFFFFF"/>
+<rect x="150" y="6" width="900" height="146" rx="16" fill="#FFFFFF" stroke="#F7931E" stroke-width="5"/>
+<circle cx="216" cy="79" r="38" fill="#F7931E"/>
+<g transform="translate(193.2,56.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="278" y="64" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="30" font-weight="700" fill="#1C2A4A" text-anchor="start">You describe your application</text>
+<text x="278" y="96" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="start">in a conversation with App Builder,</text>
+<text x="278" y="123" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="start">or in a few YAML manifests</text>
+<rect x="742" y="24" width="290" height="110" rx="10" fill="#F3F6FA"/>
+<text x="762" y="56" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="18.5" font-weight="600" fill="#1C2A4A" xml:space="preserve">kind: LLMClient</text>
+<text x="762" y="85" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="18.5" font-weight="600" fill="#1C2A4A" xml:space="preserve">metadata:</text>
+<text x="762" y="114" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="18.5" font-weight="600" fill="#1C2A4A" xml:space="preserve">  name: course_advisor</text>
+<rect x="0" y="172" width="1200" height="698" rx="18" fill="#1C2A4A"/>
+<rect x="293" y="152" width="14" height="24" fill="#F7931E"/>
+<rect x="593" y="152" width="14" height="24" fill="#F7931E"/>
+<rect x="893" y="152" width="14" height="24" fill="#F7931E"/>
+<text x="600" y="215" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="28" font-weight="700" fill="#FFFFFF" text-anchor="middle">Smarter provides the rest, for every application</text>
+<rect x="24" y="236" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="64" cy="272" r="22" fill="#F7931E"/>
+<g transform="translate(50.8,258.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l7 7-7 7M11 12h9M17 9l3 3-3 3"/></g>
+<text x="98" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">One Proxy for all your AI</text>
+<text x="44" y="319" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Every team, every vendor, and the</text>
+<text x="44" y="344" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">AI apps that you already run</text>
+<text x="44" y="374" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">Proxy · Provider</text>
+<rect x="412" y="236" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="452" cy="272" r="22" fill="#F7931E"/>
+<g transform="translate(438.8,258.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.2"/></g>
+<text x="486" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Budgets that hold</text>
+<text x="432" y="319" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Limits by team, person or app.</text>
+<text x="432" y="344" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">At the limit, spending stops</text>
+<text x="432" y="374" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">Budget</text>
+<rect x="800" y="236" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="840" cy="272" r="22" fill="#F7931E"/>
+<g transform="translate(826.8,258.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="874" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">A complete audit trail</text>
+<text x="820" y="319" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Every prompt and answer, with</text>
+<text x="820" y="344" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">who sent it and what it cost</text>
+<text x="820" y="374" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">Prompt</text>
+<rect x="24" y="406" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="64" cy="442" r="22" fill="#14A39E"/>
+<g transform="translate(50.8,428.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="98" y="450" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Guardrails, in and out</text>
+<text x="44" y="489" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Screen prompts, tools and answers</text>
+<text x="44" y="514" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">for leaks and prompt injection</text>
+<text x="44" y="544" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">Guardrail</text>
+<rect x="412" y="406" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="452" cy="442" r="22" fill="#14A39E"/>
+<g transform="translate(438.8,428.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2"/></g>
+<text x="486" y="450" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Security at every layer</text>
+<text x="432" y="489" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Encrypted credentials, isolated</text>
+<text x="432" y="514" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">tools, least privilege throughout</text>
+<text x="432" y="544" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">Secret · SmarterAuthToken</text>
+<rect x="800" y="406" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="840" cy="442" r="22" fill="#14A39E"/>
+<g transform="translate(826.8,428.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></g>
+<text x="874" y="450" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Your organization chart</text>
+<text x="820" y="489" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Companies, departments, teams and</text>
+<text x="820" y="514" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">classes, each with its own access</text>
+<text x="820" y="544" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">Account · User</text>
+<rect x="24" y="576" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="64" cy="612" r="22" fill="#2F6FE8"/>
+<g transform="translate(50.8,598.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></g>
+<text x="98" y="620" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Your data and systems</text>
+<text x="44" y="659" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Databases, APIs and documents,</text>
+<text x="44" y="684" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">ready for your AI to use</text>
+<text x="44" y="714" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">SqlPlugin · ApiPlugin · Vectorstore</text>
+<rect x="412" y="576" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="452" cy="612" r="22" fill="#2F6FE8"/>
+<g transform="translate(438.8,598.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></g>
+<text x="486" y="620" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Ready for its users</text>
+<text x="432" y="659" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">A chat window, a web address and</text>
+<text x="432" y="684" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">a certificate, set up for you</text>
+<text x="432" y="714" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">LLMClient · CustomDomain</text>
+<rect x="800" y="576" width="374" height="156" rx="12" fill="#FFFFFF"/>
+<circle cx="840" cy="612" r="22" fill="#2F6FE8"/>
+<g transform="translate(826.8,598.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5.5-5.5 4 4L20 8.5M14.5 8H20.5V14"/></g>
+<text x="874" y="620" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#1C2A4A" text-anchor="start">Scales with demand</text>
+<text x="820" y="659" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Kubernetes adds capacity as you</text>
+<text x="820" y="684" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">grow. Host your own models too</text>
+<text x="820" y="714" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#2558BF" xml:space="preserve">LLMHost · LLMHostCompute</text>
+<rect x="24" y="746" width="1150" height="100" rx="12" fill="#FFFFFF"/>
+<circle cx="76" cy="796.0" r="32" fill="#D9461E"/>
+<g transform="translate(56.8,776.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-5M12 20V9M18 20V4"/></g>
+<text x="128" y="790" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="27" font-weight="700" fill="#1C2A4A" text-anchor="start">Reports on all of it</text>
+<text x="128" y="819" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Who uses what, how much, and what it costs</text>
+<rect x="572" y="758" width="80" height="34" rx="17" fill="#F3F6FA"/>
+<text x="612" y="781" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#1C2A4A" text-anchor="middle">Costs</text>
+<rect x="662" y="758" width="109" height="34" rx="17" fill="#F3F6FA"/>
+<text x="716" y="781" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#1C2A4A" text-anchor="middle">Security</text>
+<rect x="781" y="758" width="90" height="34" rx="17" fill="#F3F6FA"/>
+<text x="826" y="781" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#1C2A4A" text-anchor="middle">People</text>
+<rect x="572" y="800" width="243" height="34" rx="17" fill="#F3F6FA"/>
+<text x="694" y="823" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#1C2A4A" text-anchor="middle">Applications and tools</text>
+<rect x="825" y="800" width="90" height="34" rx="17" fill="#F3F6FA"/>
+<text x="870" y="823" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#1C2A4A" text-anchor="middle">Health</text>
+<rect x="970" y="802" width="20" height="30" rx="3" fill="#F7931E"/>
+<rect x="1000" y="786" width="20" height="46" rx="3" fill="#14A39E"/>
+<rect x="1030" y="794" width="20" height="38" rx="3" fill="#2F6FE8"/>
+<rect x="1060" y="774" width="20" height="58" rx="3" fill="#F7931E"/>
+<rect x="1090" y="782" width="20" height="50" rx="3" fill="#14A39E"/>
+<rect x="1120" y="762" width="20" height="70" rx="3" fill="#2F6FE8"/>
+<rect x="964" y="832" width="182" height="2" fill="#97A1B3"/>
+</svg>

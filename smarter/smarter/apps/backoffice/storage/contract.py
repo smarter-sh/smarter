@@ -1,9 +1,12 @@
 """
-What the web console reads of a Database: its owner's login, and its scripts.
+The contract between the web console and the endpoints that are specific to a Database.
 
-``manage.py export_app_storage_schema`` writes the models' JSON Schema to ``app-storage.schema.json``, beside this module,
-from which the console generates its TypeScript types (``make app-storage-contract``). A test fails if the committed
-schema is out of date.
+These Pydantic models define the request and response bodies for an owner's login credentials and for the Database's SQL
+scripts (:mod:`smarter.apps.backoffice.storage.views.databases`).
+
+``manage.py export_app_storage_schema`` writes their JSON Schema to ``app-storage.schema.json``, in the same directory
+as this module. The console generates its TypeScript types from that file (``make app-storage-contract``). A test fails
+if the committed schema is out of date.
 """
 
 import datetime
@@ -20,9 +23,9 @@ from .models import DatabaseScript
 
 class DatabaseLogin(BaseModel):
     """
-    The person's own login to their database, for a client such as MySQL Workbench or DBeaver.
+    The owner's login credentials for a database, for use with a client such as MySQL Workbench or DBeaver.
 
-    Only the Database's owner gets it. It is never given to an LLM, and never logged.
+    They are returned only to the Database's owner. They are never provided to an LLM, and never logged.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -35,7 +38,7 @@ class DatabaseLogin(BaseModel):
 
 
 class DatabaseScriptRow(BaseModel):
-    """One of a Database's numbered SQL scripts, which its owner reads before they approve it."""
+    """A numbered SQL script of a Database, which the owner reviews before approving it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -51,7 +54,7 @@ class DatabaseScriptRow(BaseModel):
     @classmethod
     def from_model(cls, script: DatabaseScript) -> "DatabaseScriptRow":
         """
-        Return a script's row.
+        Create a row from a DatabaseScript.
 
         :param script: The script.
         :returns: The row.
@@ -69,7 +72,7 @@ class DatabaseScriptRow(BaseModel):
 
 
 class DatabaseScripts(BaseModel):
-    """A Database's scripts, in the order in which they run."""
+    """The SQL scripts of a Database, in execution order."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -77,7 +80,11 @@ class DatabaseScripts(BaseModel):
 
 
 class DatabaseScriptApproval(BaseModel):
-    """The body of an approval: the statements that the person read."""
+    """
+    The request body that approves a script.
+
+    It contains the SQL that the owner reviewed, so that the approval can be rejected if the script has changed since.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -85,14 +92,14 @@ class DatabaseScriptApproval(BaseModel):
 
 
 SCHEMA_PATH = Path(__file__).parent / "app-storage.schema.json"
-"""The committed JSON Schema of this contract."""
+"""The path of the committed JSON Schema of this contract."""
 
 
 def contract_schema_json() -> str:
     """
-    Return the JSON Schema of the contract's models, as it is committed.
+    Return the JSON Schema of the contract, in the exact format in which it is committed.
 
-    :returns: The schema, as indented JSON that ends with a newline.
+    :returns: The schema, as indented JSON with a trailing newline.
     """
     _, schema = models_json_schema(
         [

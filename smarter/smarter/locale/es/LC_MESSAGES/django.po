@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 02:49+0000\n"
+"POT-Creation-Date: 2026-12-26 00:28+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: Latin American Spanish\n"
@@ -97,6 +97,10 @@ msgstr "Escribe un texto de %(count)s caracteres como máximo."
 msgid "Guardrail"
 msgstr "Guardrail"
 
+#: smarter/apps/backoffice/harness/const.py
+msgid "Harness"
+msgstr "Harness"
+
 #: smarter/apps/backoffice/llmhost/const.py
 msgid "LLMHost"
 msgstr "LLMHost"
@@ -117,6 +121,26 @@ msgstr "MCPServer"
 msgid "Orchestrator"
 msgstr "Orquestador"
 
+#: smarter/apps/backoffice/orchestrator/notes.py
+#, python-format
+msgid "%(name)s is %(activity)s."
+msgstr "%(name)s trabaja en esto: %(activity)s."
+
+#: smarter/apps/backoffice/orchestrator/notes.py
+#, python-format
+msgid "%(name)s is working on this: %(title)s"
+msgstr "%(name)s trabaja en esto: %(title)s"
+
+#: smarter/apps/backoffice/orchestrator/notes.py
+#, python-format
+msgid "%(name)s is reading the results."
+msgstr "%(name)s está leyendo los resultados."
+
+#: smarter/apps/backoffice/orchestrator/notes.py
+#, python-format
+msgid "%(name)s is planning the work."
+msgstr "%(name)s está planificando el trabajo."
+
 #: smarter/apps/backoffice/prompt/const.py
 msgid "Prompt"
 msgstr "Prompt"
@@ -128,6 +152,171 @@ msgstr "Proveedor"
 #: smarter/apps/backoffice/proxy/const.py
 msgid "Proxy"
 msgstr "Proxy"
+
+#: smarter/apps/backoffice/storage/const.py
+msgid "Storage"
+msgstr "Almacenamiento"
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid "database"
+msgstr "base de datos"
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid "file store"
+msgstr "almacén de archivos"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "Your %(kind)s %(name)s is %(percent)s%% full"
+msgstr "Tu %(kind)s %(name)s está al %(percent)s%% de su capacidad"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "%(name)s is %(percent)s%% full"
+msgstr "%(name)s está al %(percent)s%% de su capacidad"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid ""
+"Your app keeps its data in the %(kind)s %(name)s, which is %(percent)s%% "
+"full."
+msgstr ""
+"Tu app guarda sus datos en tu %(kind)s %(name)s, que está al %(percent)s%% "
+"de su capacidad."
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid ""
+"When it is full, your app can still read and delete its data, but can't add "
+"any."
+msgstr ""
+"Cuando llegue al límite, tu app podrá seguir leyendo y eliminando sus datos, "
+"pero no podrá agregar más."
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid ""
+"Delete what you no longer need, or raise limitMb in its manifest and apply "
+"the manifest again."
+msgstr ""
+"Elimina lo que ya no necesites, o aumenta limitMb en su manifiesto y vuelve "
+"a aplicar el manifiesto."
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid "Open it in Smarter"
+msgstr "Abrir en Smarter"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "Your %(kind)s %(name)s is full"
+msgstr "Tu %(kind)s %(name)s llegó al límite de su capacidad"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "%(name)s is full"
+msgstr "%(name)s llegó al límite de su capacidad"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid ""
+"Your app can still read and delete the data in the %(kind)s %(name)s, but "
+"can't add any."
+msgstr ""
+"Tu app puede seguir leyendo y eliminando los datos de tu %(kind)s %(name)s, "
+"pero no puede agregar más."
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid "It takes new data again within an hour of there being room."
+msgstr ""
+"Volverá a aceptar datos nuevos en menos de una hora desde que haya espacio."
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid ""
+"Its manifest says to delete the data after %(days)s days in which nobody "
+"used it."
+msgstr ""
+"Su manifiesto indica que los datos se eliminen después de %(days)s días sin "
+"que nadie los use."
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid ""
+"To keep it, use your app, or apply the manifest again. Either starts the "
+"count again."
+msgstr ""
+"Para conservarlos, usa tu app o vuelve a aplicar el manifiesto. Cualquiera "
+"de las dos cosas reinicia la cuenta."
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid "Its manifest says to delete the data on a date."
+msgstr "Su manifiesto indica que los datos se eliminen en una fecha."
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid ""
+"To keep it, change the lifecycle in its manifest and apply the manifest "
+"again."
+msgstr ""
+"Para conservarlos, cambia el ciclo de vida en su manifiesto y vuelve a "
+"aplicar el manifiesto."
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "The data in %(name)s will be deleted on %(date)s"
+msgstr "Los datos de %(name)s se eliminarán el %(date)s"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "Your app keeps its data in the %(kind)s %(name)s."
+msgstr "Tu app guarda sus datos en tu %(kind)s %(name)s."
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid ""
+"As its manifest asked, Smarter deleted the data in the %(kind)s %(name)s."
+msgstr ""
+"Tal como pedía su manifiesto, Smarter eliminó los datos de tu %(kind)s "
+"%(name)s."
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "A final backup is kept for %(days)s days, in case you still need it."
+msgstr ""
+"Se conserva una última copia de seguridad durante %(days)s días, por si aún "
+"la necesitas."
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "The data in %(name)s was deleted"
+msgstr "Se eliminaron los datos de %(name)s"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "Your backup of %(name)s"
+msgstr "Tu copia de seguridad de %(name)s"
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid "Your backup of %(name)s is ready"
+msgstr "Tu copia de seguridad de %(name)s está lista"
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid ""
+"It is an SQL file, compressed with gzip, which any MariaDB or MySQL server "
+"can load."
+msgstr ""
+"Es un archivo SQL, comprimido con gzip, que cualquier servidor MariaDB o "
+"MySQL puede cargar."
+
+#: smarter/apps/backoffice/storage/notices.py
+#, python-format
+msgid ""
+"The link works for %(minutes)s minutes. Anyone who has it can download the "
+"data, so don't share it."
+msgstr ""
+"El enlace funciona durante %(minutes)s minutos. Cualquiera que lo tenga "
+"puede descargar los datos, así que no lo compartas."
+
+#: smarter/apps/backoffice/storage/notices.py
+msgid "Download the backup"
+msgstr "Descargar la copia de seguridad"
 
 #: smarter/apps/backoffice/vectorsearch/const.py
 msgid "Vectorsearch"
@@ -662,6 +851,11 @@ msgstr "Documentación"
 msgid "API Keys"
 msgstr "Claves de API"
 
+#: smarter/apps/core/drf/student_keys.py
+#: smarter/templates/account/email/api-key.html
+msgid "Your Smarter API key"
+msgstr "Tu clave de API de Smarter"
+
 #: smarter/apps/core/identity/const.py
 msgid "Identity"
 msgstr "Identidad"
@@ -685,6 +879,201 @@ msgstr "Plataforma"
 #: smarter/apps/core/secret/const.py
 msgid "Secret"
 msgstr "Secreto"
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "This project doesn't exist."
+msgstr "Este proyecto no existe."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid ""
+"App Builder isn't set up on this platform yet. Please ask its administrator."
+msgstr ""
+"App Builder aún no está configurado en esta plataforma. Consulta a su "
+"administrador."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "Please enter a name."
+msgstr "Escribe un nombre."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "This file doesn't exist."
+msgstr "Este archivo no existe."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "Please enter a value."
+msgstr "Escribe un valor."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "App Builder didn't ask for this Secret."
+msgstr "App Builder no pidió este secreto."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "Your folder isn't connected."
+msgstr "Tu carpeta no está conectada."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "This download has expired. Please prepare it again."
+msgstr "Esta descarga ha caducado. Vuelve a prepararla."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "Please download your app first, so that nothing is lost."
+msgstr "Descarga primero tu app, para que no se pierda nada."
+
+#: smarter/apps/frontoffice/appbuilder/api/web/views.py
+msgid "The team isn't at work on this app."
+msgstr "El equipo no está trabajando en esta app."
+
+#: smarter/apps/frontoffice/appbuilder/applies.py
+msgid ""
+"Somebody else has a resource of this kind and name. Ask App Builder to "
+"choose another name."
+msgstr ""
+"Otra persona tiene un recurso de este tipo y con este nombre. Pide a App "
+"Builder que elija otro nombre."
+
+#: smarter/apps/frontoffice/appbuilder/applies.py
+msgid ""
+"You already have a resource of this kind and name, which this app didn't "
+"make. Tell App Builder whether to replace it or to choose another name."
+msgstr ""
+"Ya tienes un recurso de este tipo y con este nombre, que no creó esta app. "
+"Dile a App Builder si debe reemplazarlo o elegir otro nombre."
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Naming the app"
+msgstr "Poniendo nombre a la app"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Writing the design document"
+msgstr "Escribiendo el documento de diseño"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Updating the design document"
+msgstr "Actualizando el documento de diseño"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Recording requirements, decisions and notes"
+msgstr "Registrando requisitos, decisiones y notas"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Withdrawing a requirement, decision or note"
+msgstr "Retirando un requisito, una decisión o una nota"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Searching this conversation"
+msgstr "Buscando en esta conversación"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Looking through your apps"
+msgstr "Revisando tus apps"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Reading how to do this well"
+msgstr "Leyendo cómo hacer esto bien"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Reading a file"
+msgstr "Leyendo un archivo"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Reading example manifests"
+msgstr "Leyendo manifiestos de ejemplo"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Searching Smarter's documentation"
+msgstr "Buscando en la documentación de Smarter"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Reading Smarter's documentation"
+msgstr "Leyendo la documentación de Smarter"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Writing a manifest"
+msgstr "Escribiendo un manifiesto"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Changing a manifest"
+msgstr "Cambiando un manifiesto"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Deleting a manifest"
+msgstr "Eliminando un manifiesto"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Asking for a password or a key"
+msgstr "Pidiendo una contraseña o una clave"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Applying the app to the platform"
+msgstr "Aplicando la app a la plataforma"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Running a command on your computer"
+msgstr "Ejecutando un comando en tu computadora"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Keeping one version of a file"
+msgstr "Conservando una versión de un archivo"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Changing the app's database"
+msgstr "Cambiando la base de datos de la app"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Looking at the app's database"
+msgstr "Consultando la base de datos de la app"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Starting the team"
+msgstr "Poniendo en marcha al equipo"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Answering the team"
+msgstr "Respondiendo al equipo"
+
+#: smarter/apps/frontoffice/appbuilder/assistant/tools.py
+msgid "Stopping the team"
+msgstr "Deteniendo al equipo"
+
+#: smarter/apps/frontoffice/appbuilder/const.py
+msgid "App Builder"
+msgstr "App Builder"
+
+#: smarter/apps/frontoffice/appbuilder/const.py
+msgid "Untitled app"
+msgstr "App sin título"
+
+#: smarter/apps/frontoffice/appbuilder/folder/git.py
+msgid "Nothing changed since the last commit."
+msgstr "Nada ha cambiado desde el último commit."
+
+#: smarter/apps/frontoffice/appbuilder/folder/git.py
+msgid ""
+"This folder has no GitHub repository yet. Ask App Builder to help you make "
+"one."
+msgstr ""
+"Esta carpeta aún no tiene un repositorio de GitHub. Pide a App Builder que "
+"te ayude a crear uno."
+
+#: smarter/apps/frontoffice/appbuilder/folder/git.py
+msgid "Commit your changes first."
+msgstr "Primero haz un commit de tus cambios."
+
+#: smarter/apps/frontoffice/appbuilder/folder/git.py
+msgid "The rules on your computer don't allow this command."
+msgstr "Las reglas de tu computadora no permiten este comando."
+
+#: smarter/apps/frontoffice/appbuilder/folder/git.py
+msgid "git took too long, and was stopped."
+msgstr "git tardó demasiado y se detuvo."
+
+#: smarter/apps/frontoffice/appbuilder/folder/git.py
+msgid "Your computer couldn't run this command."
+msgstr "Tu computadora no pudo ejecutar este comando."
+
+#: smarter/apps/frontoffice/appbuilder/folder/git.py
+msgid "git reported a problem."
+msgstr "git informó de un problema."
 
 #: smarter/apps/frontoffice/catalog/const.py
 msgid "Catalog"
@@ -776,6 +1165,7 @@ msgstr ""
 
 #: smarter/templates/account/authentication/email/account-activation.html
 #: smarter/templates/account/authentication/email/password-reset.html
+#: smarter/templates/account/email/api-key.html
 #: smarter/templates/account/email/data-export.html
 #: smarter/templates/account/email/slack-invitation.html
 #: smarter/templates/account/email/welcome.html
@@ -811,6 +1201,226 @@ msgstr "Restablecer contraseña"
 msgid "This link will expire in 24 hours, so be sure to use it right away."
 msgstr "Este enlace vence en 24 horas, así que úsalo de inmediato."
 
+#: smarter/templates/account/email/api-key.html
+msgid "Your API key is here"
+msgstr "Tu clave de API está aquí"
+
+#: smarter/templates/account/email/api-key.html
+#, python-format
+msgid "For %(course)s. Setting it up takes about five minutes."
+msgstr "Para %(course)s. Configurarla lleva unos cinco minutos."
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"Three steps: install the smarter command, save your key in it, and check "
+"that it works."
+msgstr ""
+"Tres pasos: instala el comando smarter, guarda tu clave en él y comprueba "
+"que funciona."
+
+#: smarter/templates/account/email/api-key.html
+#: smarter/templates/account/email/data-export.html
+#: smarter/templates/storage/email/notice.html
+#, python-format
+msgid "Hi %(first_name)s,"
+msgstr "Hola, %(first_name)s:"
+
+#: smarter/templates/account/email/api-key.html
+#: smarter/templates/account/email/data-export.html
+#: smarter/templates/storage/email/notice.html
+msgid "Hi,"
+msgstr "Hola:"
+
+#: smarter/templates/account/email/api-key.html
+#, python-format
+msgid ""
+"This is your own API key for %(product_name)s. It lets the <strong>smarter</"
+"strong> command, a small program that you install on your computer, work "
+"with %(product_name)s as you. The three steps below install the command, "
+"save your key in it, and check that everything works."
+msgstr ""
+"Esta es tu propia clave de API para %(product_name)s. Permite que el comando "
+"<strong>smarter</strong>, un pequeño programa que instalas en tu "
+"computadora, trabaje con %(product_name)s en tu nombre. Los tres pasos "
+"siguientes instalan el comando, guardan tu clave en él y comprueban que todo "
+"funciona."
+
+#: smarter/templates/account/email/api-key.html
+msgid "Your API key"
+msgstr "Tu clave de API"
+
+#: smarter/templates/account/email/api-key.html
+#, python-format
+msgid "Account number: <strong>%(account_number)s</strong>"
+msgstr "Número de cuenta: <strong>%(account_number)s</strong>"
+
+#: smarter/templates/account/email/api-key.html
+#, python-format
+msgid "Works until: <strong>%(date)s</strong>"
+msgstr "Válida hasta: <strong>%(date)s</strong>"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"<strong>Treat it like a password.</strong> Anyone who has it can use Smarter "
+"as you, so don't share it, post it, or save it in a file that others can "
+"read, such as a GitHub repository."
+msgstr ""
+"<strong>Trátala como una contraseña.</strong> Cualquiera que la tenga puede "
+"usar Smarter en tu nombre, así que no la compartas, no la publiques ni la "
+"guardes en un archivo que otros puedan leer, como un repositorio de GitHub."
+
+#: smarter/templates/account/email/api-key.html
+msgid "Install the smarter command"
+msgstr "Instala el comando smarter"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"Find your computer's system below, paste its commands one at a time, and "
+"press Enter after each."
+msgstr ""
+"Busca abajo el sistema de tu computadora, pega sus comandos uno por uno y "
+"presiona Enter después de cada uno."
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"Open <strong>Terminal</strong>: press Command and Space, type Terminal, and "
+"press Enter. These commands use <a href=\"https://brew.sh/\" "
+"rel=\"noopener\" target=\"_blank\">Homebrew</a>, so install it first if you "
+"don't have it."
+msgstr ""
+"Abre <strong>Terminal</strong>: presiona Comando y Espacio, escribe Terminal "
+"y presiona Enter. Estos comandos usan <a href=\"https://brew.sh/\" "
+"rel=\"noopener\" target=\"_blank\">Homebrew</a>, así que instálalo primero "
+"si no lo tienes."
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"Open <strong>PowerShell</strong> as an administrator: press the Windows key, "
+"type PowerShell, and choose Run as administrator. This command uses <a "
+"href=\"https://chocolatey.org/install\" rel=\"noopener\" "
+"target=\"_blank\">Chocolatey</a>, so install it first if you don't have it."
+msgstr ""
+"Abre <strong>PowerShell</strong> como administrador: presiona la tecla "
+"Windows, escribe PowerShell y elige Ejecutar como administrador. Este "
+"comando usa <a href=\"https://chocolatey.org/install\" rel=\"noopener\" "
+"target=\"_blank\">Chocolatey</a>, así que instálalo primero si no lo tienes."
+
+#: smarter/templates/account/email/api-key.html
+msgid "Open <strong>Terminal</strong>: press Ctrl, Alt and T together."
+msgstr "Abre <strong>Terminal</strong>: presiona Ctrl, Alt y T a la vez."
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"Then ask the command for help. If it answers with a list of commands, it is "
+"installed:"
+msgstr ""
+"Luego pide ayuda al comando. Si responde con una lista de comandos, está "
+"instalado:"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"For other ways to install it, see <a href=\"https://smarter.sh/cli/\" "
+"rel=\"noopener\" target=\"_blank\">smarter.sh/cli</a>."
+msgstr ""
+"Para otras formas de instalarlo, consulta <a href=\"https://smarter.sh/cli/"
+"\" rel=\"noopener\" target=\"_blank\">smarter.sh/cli</a>."
+
+#: smarter/templates/account/email/api-key.html
+msgid "Save your key"
+msgstr "Guarda tu clave"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"Copy this whole command, which already has your key in it, paste it in the "
+"same window, and press Enter:"
+msgstr ""
+"Copia este comando completo, que ya incluye tu clave, pégalo en la misma "
+"ventana y presiona Enter:"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"The command repeats each value that it saves, and hides the key. It looks "
+"like this, with your own values:"
+msgstr ""
+"El comando repite cada valor que guarda y oculta la clave. Se ve así, con "
+"tus propios valores:"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"A terminal window after smarter configure, which confirms each value and "
+"shows the API key as asterisks."
+msgstr ""
+"Una ventana de terminal después de smarter configure, que confirma cada "
+"valor y muestra la clave de API como asteriscos."
+
+#: smarter/templates/account/email/api-key.html
+msgid "Check that it works"
+msgstr "Comprueba que funciona"
+
+#: smarter/templates/account/email/api-key.html
+msgid "Ask Smarter who you are:"
+msgstr "Pregunta a Smarter quién eres:"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"It answers with your own name and account. When you see them, you're ready:"
+msgstr ""
+"Responde con tu propio nombre y tu cuenta. Cuando los veas, todo está listo:"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"A terminal window after smarter whoami, which shows the user's name, email "
+"address and account."
+msgstr ""
+"Una ventana de terminal después de smarter whoami, que muestra el nombre, el "
+"correo electrónico y la cuenta del usuario."
+
+#: smarter/templates/account/email/api-key.html
+msgid "If something goes wrong"
+msgstr "Si algo sale mal"
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"<strong>The command isn't found.</strong> Close the window, open a new one, "
+"and try again."
+msgstr ""
+"<strong>No se encuentra el comando.</strong> Cierra la ventana, abre una "
+"nueva e inténtalo de nuevo."
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"<strong>The key is refused.</strong> Copy the command in step 2 again, from "
+"its first word to its last character. If you have had more than one of these "
+"emails, use the newest: each new key replaces the one before it."
+msgstr ""
+"<strong>Se rechaza la clave.</strong> Vuelve a copiar el comando del paso 2, "
+"desde la primera palabra hasta el último carácter. Si has recibido más de "
+"uno de estos correos, usa el más reciente: cada clave nueva reemplaza a la "
+"anterior."
+
+#: smarter/templates/account/email/api-key.html
+#, python-format
+msgid ""
+"<strong>You lost the key, or someone else saw it.</strong> Ask your "
+"instructor for a new one, or write to <a href=\"mailto:%(support_email)s\" "
+"style=\"font-weight:600\">%(support_email)s</a>. The old one stops working "
+"as soon as the new one is sent."
+msgstr ""
+"<strong>Perdiste la clave, o alguien más la vio.</strong> Pide una nueva a "
+"tu instructor, o escribe a <a href=\"mailto:%(support_email)s\" style=\"font-"
+"weight:600\">%(support_email)s</a>. La anterior deja de funcionar en cuanto "
+"se envía la nueva."
+
+#: smarter/templates/account/email/api-key.html
+msgid ""
+"To learn what else the command does, read <a href=\"https://docs.smarter.sh/"
+"smarter-framework/smarter-cli.html\" rel=\"noopener\" target=\"_blank\">its "
+"documentation</a>."
+msgstr ""
+"Para saber qué más hace el comando, lee <a href=\"https://docs.smarter.sh/"
+"smarter-framework/smarter-cli.html\" rel=\"noopener\" target=\"_blank\">su "
+"documentación</a>."
+
 #: smarter/templates/account/email/data-export.html
 msgid "Download My Data"
 msgstr "Descargar mis datos"
@@ -827,15 +1437,6 @@ msgid_plural ""
 msgstr[0] "Un manifiesto, comprimido en un solo archivo."
 msgstr[1] ""
 "%(counter)s manifiestos, uno por recurso, comprimidos en un solo archivo."
-
-#: smarter/templates/account/email/data-export.html
-#, python-format
-msgid "Hi %(first_name)s,"
-msgstr "Hola, %(first_name)s:"
-
-#: smarter/templates/account/email/data-export.html
-msgid "Hi,"
-msgstr "Hola:"
 
 #: smarter/templates/account/email/data-export.html
 msgid ""
@@ -1146,6 +1747,16 @@ msgstr ""
 #: smarter/templates/account/email/welcome.html
 msgid "You should receive your password in a separate text-only email."
 msgstr "Recibirás tu contraseña en otro correo electrónico, de solo texto."
+
+#: smarter/templates/account/email/welcome.html
+msgid ""
+"As a student, you will also receive a separate email with your own API key, "
+"and the steps to install the Smarter command-line tool and set it up with "
+"your key."
+msgstr ""
+"Como estudiante, también recibirás otro correo con tu propia clave de API y "
+"los pasos para instalar la herramienta de línea de comandos de Smarter y "
+"configurarla con tu clave."
 
 #: smarter/templates/account/email/welcome.html
 msgid ""
@@ -1782,9 +2393,6 @@ msgstr "Cerrar"
 #~ "Ajústalo a tus necesidades. Luego aplícalo con la CLI de Smarter. ¡Eso es "
 #~ "todo! No hay nada más simple."
 
-#~ msgid "Example Manifests"
-#~ msgstr "Manifiestos de ejemplo"
-
 #~ msgid "There are nearly two dozen kinds of Smarter resources."
 #~ msgstr "Hay casi dos docenas de tipos de recursos de Smarter."
 
@@ -1862,9 +2470,6 @@ msgstr "Cerrar"
 
 #~ msgid "LLM Host Compute"
 #~ msgstr "Cómputo de hosts LLM"
-
-#~ msgid "Harnesses"
-#~ msgstr "Arneses"
 
 #~ msgid "Tools"
 #~ msgstr "Herramientas"
@@ -2089,9 +2694,6 @@ msgstr "Cerrar"
 
 #~ msgid "Save"
 #~ msgstr "Guardar"
-
-#~ msgid "Account API Keys"
-#~ msgstr "Claves de API de la cuenta"
 
 #~ msgid "API Key Management"
 #~ msgstr "Administración de claves de API"
@@ -2818,10 +3420,6 @@ msgstr "Cerrar"
 #~ msgstr "Ya tienes una clave de API llamada %(name)s."
 
 #, python-format
-#~ msgid "%(name)s is created."
-#~ msgstr "%(name)s está creada."
-
-#, python-format
 #~ msgid ""
 #~ "%(name)s is created, and attached. Every request to the LLMClient's url "
 #~ "now needs it."
@@ -2866,10 +3464,6 @@ msgstr "Cerrar"
 #~ "puede mostrarlo de nuevo: guárdalo en un lugar seguro, como un gestor de "
 #~ "contraseñas o los secretos de tu hosting. Es lo que envía tu front end, "
 #~ "en lugar de &lt;YOUR-API-KEY&gt;."
-
-#, python-format
-#~ msgid "Every request to the url needs <strong>%(name)s</strong>."
-#~ msgstr "Cada solicitud a la url necesita <strong>%(name)s</strong>."
 
 #, python-format
 #~ msgid ""
@@ -3513,9 +4107,6 @@ msgstr "Cerrar"
 #~ "Dos comandos para pasar de un archivo YAML a una api en línea con su "
 #~ "propio host y certificado TLS."
 
-#~ msgid "Open it in the workbench"
-#~ msgstr "Ábrelo en el área de trabajo"
-
 #~ msgid "LLMClient docs"
 #~ msgstr "Documentación de LLMClient"
 
@@ -3552,9 +4143,6 @@ msgstr "Cerrar"
 #~ msgstr ""
 #~ "Escribe el prompt de sistema, chatea con el LLM, y observa cada "
 #~ "solicitud, llamada a herramienta y respuesta en tiempo real."
-
-#~ msgid "Declarative manifests"
-#~ msgstr "Manifiestos declarativos"
 
 #~ msgid ""
 #~ "Every resource, from LLMClients to secrets, is a YAML manifest that you "

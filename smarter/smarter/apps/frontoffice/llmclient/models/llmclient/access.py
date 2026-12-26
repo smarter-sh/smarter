@@ -117,7 +117,7 @@ class LLMClientAccess(LLMClientHosts):
 
     #: How a long conversation is compacted: the manifest's ``spec.config.compaction`` as JSON, or null for the
     #: defaults, with which compaction is on. Read it with :meth:`compaction_settings`. See
-    #: :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`.
+    #: :mod:`smarter.apps.backoffice.harness.base.compaction`.
     compaction = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
     def compaction_settings(self) -> Optional["SAMLLMClientSpecConfigCompaction"]:
@@ -143,6 +143,29 @@ class LLMClientAccess(LLMClientHosts):
             )
             return None
         return settings
+
+    def tools_receive_end_user(self) -> bool:
+        """
+        Return whether a tool of the LLMClient's MCPClients or Extensions may receive the signed-in user's id.
+
+        The harness asks it before it shares a cached answer among users.
+
+        :returns: True if an MCPClient sends the user's id to its server, or the LLMClient has an Extension, whose
+            tools can read it.
+        """
+        # imported here, because the link models import this one.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.frontoffice.llmclient.models import (
+            LLMClientExtensions,
+            LLMClientMCPClients,
+        )
+
+        llmclient = cast("LLMClient", self)
+        for mcpclient in LLMClientMCPClients.mcpclients_for(llmclient):
+            if mcpclient.send_user_id:
+                return True
+        has_extensions = bool(LLMClientExtensions.extensions_for(llmclient))
+        return has_extensions
 
     def actions_settings(self) -> Optional["SAMLLMClientSpecConfigActions"]:
         """

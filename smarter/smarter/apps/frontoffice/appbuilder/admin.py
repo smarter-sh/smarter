@@ -1,8 +1,8 @@
 """
 Django admin configuration of the App Builder app.
 
-An operator sees that a project exists, whose it is and when it last changed. Its name, design and decisions are
-private to the person who builds the app, so they are left out.
+The admin shows that a project exists, who owns it, and when it was last changed. A project's name, design and decisions
+are private to its owner, so they are not displayed.
 """
 
 from smarter.apps.core.account.admin.site import (
@@ -15,19 +15,19 @@ from .models import AppProject
 
 
 class AppProjectAdmin(SmarterCustomerModelAdmin):
-    """AppProject model admin: who has a project, for a superuser."""
+    """Admin for :class:`~smarter.apps.frontoffice.appbuilder.models.AppProject`, showing only owners and timestamps."""
 
     model = AppProject
     fields = ("user_profile", "created_at", "updated_at")
     readonly_fields = ("user_profile", "created_at", "updated_at")
     list_display = ("id", "user_profile", "created_at", "updated_at")
-    # by its owner only: a search of the names would tell what the list leaves out.
+    # search by owner only: searching by name would reveal the project names that the list omits.
     search_fields = ("user_profile__user__username", "user_profile__account__account_number")
     date_hierarchy = "updated_at"
 
     def get_queryset(self, request):
         """
-        Return every project for a superuser, and none for anyone else.
+        Return all projects for a superuser, and an empty queryset for any other user.
 
         :param request: The admin HTTP request.
         :returns: The filtered queryset.

@@ -13,6 +13,7 @@ spec:
     passingScore: 70
     showAnswers: atEnd
     maxAttempts: 3
+    requireSignIn: true
     timeLimitMinutes: 20
   steps:
     - name: lists

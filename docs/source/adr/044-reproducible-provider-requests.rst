@@ -4,7 +4,7 @@ ADR-044: Every LLM Request Can Be Rebuilt as a Standalone JSON Body
 Status
 ------
 Accepted. ``RequestResponseMixin.provider_request()`` in
-``smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.request_response`` builds
+``smarter.apps.backoffice.harness.base.request_response`` builds
 the body, from the messages that ``provider_messages()`` in the same package prepares for every request Smarter sends.
 
 Context

@@ -1,13 +1,20 @@
 """
-The tools with which App Builder's LLM works in a project.
+App Builder's toolkit, which defines the tools that its LLM may call and dispatches each call to its handler.
 
-Smarter answers them itself, in the prompt. Each changes the prompt's copy of the project
-(:class:`~smarter.apps.frontoffice.appbuilder.assistant.context.ProjectContext`), and queues the change for a worker to
-save (:mod:`smarter.apps.frontoffice.appbuilder.tasks.queue`). The design, the requirements and the decisions are here;
-the skills, the manifests and the Secrets are in :mod:`~smarter.apps.frontoffice.appbuilder.assistant.files`. Only an apply
-and a database's script change anything outside the project, so they wait for the person to allow them.
+The tools are implemented by Smarter itself, and run within the prompt. A tool that changes the project updates the
+prompt's in-memory copy (:class:`~smarter.apps.frontoffice.appbuilder.assistant.context.ProjectContext`), and queues a
+task that saves the change (:mod:`smarter.apps.frontoffice.appbuilder.tasks.queue`).
 
-What the person says about their app is private, so nothing here logs it.
+This module handles the design document, the requirements, decisions and notes, and the searches of the conversation and
+of the user's apps. The other handlers are in :mod:`~smarter.apps.frontoffice.appbuilder.assistant.files`,
+:mod:`~smarter.apps.frontoffice.appbuilder.assistant.databases`,
+:mod:`~smarter.apps.frontoffice.appbuilder.assistant.references` and
+:mod:`~smarter.apps.frontoffice.appbuilder.assistant.teamwork`.
+
+Calls that take effect outside the project require the user's approval: applying manifests, running a database script,
+and running a command on the user's computer, unless the user's own rules already allow that command.
+
+What users say about their apps is private, so this module never logs it.
 """
 
 import uuid
@@ -87,16 +94,19 @@ from .tools import (
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 
 ANY_MANIFEST = "src/frontoffice/llm-clients/any.yaml"
-"""A path that stands for every manifest's, for a call whose arguments aren't known yet."""
+"""A placeholder path that represents any manifest, for evaluating a call whose arguments are not yet known."""
 
 ATTENDED_TOOLS = frozenset((APPLY, RUN_DATABASE_SCRIPT, RUN_COMMAND, KEEP_VERSION, START_TEAM, CANCEL_TEAM))
-"""The tools that App Builder uses only while the person is there, because they allowed the call or asked for it."""
+"""The tools that App Builder may use only while the user is present.
+
+The user must either approve these calls or have requested them.
+"""
 
 ASK_FIRST = (
     "The person must allow this, and isn't here to be asked, so it wasn't done. Say in your answer what should be done and "
     "why, so that they can decide."
 )
-"""What the LLM is told of a call that would ask a person who isn't there."""
+"""The error message that the LLM receives when a call requires approval but no user is present to give it."""
 
 WRITTEN_PATHS = {
     WRITE_DESIGN: DESIGN_PATH,
@@ -106,21 +116,28 @@ WRITTEN_PATHS = {
     DELETE_MANIFEST: ANY_MANIFEST,
     KEEP_VERSION: ANY_MANIFEST,
 }
-"""The file that each tool writes, by the tool's function name, unless the call's own ``path`` names it."""
+"""The path that each tool writes to, keyed by the tool's function name.
+
+If the call's arguments include a ``path``, it takes precedence.
+"""
 
 
 class AppBuilderToolkit:
     """
-    The App Builder tools of one prompt, for one project.
+    The App Builder tools that are available to a prompt.
 
-    :param context: The project, as the prompt reads and changes it.
-    :param allowed: The names of the tools that a member of the team has, or None for App Builder itself, which has all.
-    :param is_alone: Whether nobody reads the answer as it is written, so that no call can ask the person: a member's
-        prompt, or a report that Smarter had App Builder write.
+    :param context: The state of the project.
+    :param allowed: The function names of the tools that a member of the team may use, or None for App Builder itself,
+        which is not restricted to a list.
+    :param is_alone: Whether the prompt runs unattended, so that no user is present to approve a call. This is the case
+        for a team member's prompt, and for one that Smarter sends to have App Builder report on the team's work.
     """
 
     tool_rounds = TOOL_ROUNDS
-    """See :class:`~smarter.apps.backoffice.llmtool.toolkit.NeedsToolRounds`."""
+    """The maximum number of tool call rounds in a prompt.
+
+    See :class:`~smarter.apps.backoffice.llmtool.toolkit.NeedsToolRounds`.
+    """
 
     def __init__(self, context: ProjectContext, allowed: Optional[Collection[str]] = None, is_alone: bool = False):
         self.context = context
@@ -131,14 +148,15 @@ class AppBuilderToolkit:
         self.references = ReferenceTools()
         self.team = TeamTools(context)
         self.is_always = False
-        """Whether the person agreed for good to the command that runs next."""
+        """Whether the user permanently approved the command that is about to run."""
 
     @property
     def tools(self) -> list[SmarterDictType]:
         """
-        Return the tools, as the OpenAI api expects them.
+        Return the tool definitions, in the OpenAI API's format.
 
-        :returns: One function tool for each of :data:`TOOLS`, and those that work in a folder while one is connected.
+        :returns: The definitions of the tools that this prompt may use. Those in :data:`~.tools.FOLDER_TOOLS` are
+            included only while a folder is connected.
         """
         tools = []
         available = TOOLS if self.context.folder is None else ALL_TOOLS
@@ -153,7 +171,8 @@ class AppBuilderToolkit:
         Return whether this prompt may use a tool.
 
         :param function_name: The tool's function name.
-        :returns: True if a member's list has it, or for App Builder itself, unless the person must be there for it.
+        :returns: For a member of the team, whether the tool is in the member's list. For App Builder itself, True,
+            except for :data:`ATTENDED_TOOLS` in an unattended prompt.
         """
         if self.allowed is not None:
             return function_name in self.allowed
@@ -161,38 +180,41 @@ class AppBuilderToolkit:
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's.
+        Return whether a function belongs to this toolkit.
 
-        :param function_name: The function that the LLM called.
-        :returns: True for the App Builder tools.
+        :param function_name: The name of the function that the LLM called.
+        :returns: True if it is one of App Builder's tools.
         """
         return function_name in ALL_TOOLS
 
     def display_name(self, function_name: str) -> str:
         """
-        Return what the person reads while the tool runs.
+        Return the progress message that the chat displays while a tool runs.
 
-        :param function_name: The function that the LLM called.
-        :returns: The tool's name in plain language.
+        :param function_name: The name of the function that the LLM called.
+        :returns: The localized message, or the function name if the tool has none.
         """
         return display_names().get(function_name, function_name)
 
     def resource_name(self, function_name: str) -> Optional[str]:
         """
-        Return None: the tools belong to App Builder itself, not to a resource of their own.
+        Return None, because the tools belong to App Builder itself rather than to a separate resource.
 
-        :param function_name: The function that the LLM called.
+        :param function_name: The name of the function that the LLM called.
         :returns: None.
         """
         return None
 
     def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
-        Return who must agree to a call before it runs, or nobody while the person isn't there: :meth:`call` refuses it.
+        Return whose approval a call requires before it runs.
 
-        :param function_name: The function that the LLM called.
-        :param arguments: The call's arguments, or None if they aren't known yet.
-        :returns: Whether the person must allow it.
+        In an unattended prompt, this is always :attr:`~smarter.apps.backoffice.llmtool.toolkit.ToolWait.NONE`, because
+        nobody is present to give approval. :meth:`call` then rejects any call that would require it.
+
+        :param function_name: The name of the function that the LLM called.
+        :param arguments: The call's arguments, or None if they are not yet known.
+        :returns: Whose approval is required, if any.
         """
         if self.is_alone:
             return ToolWait.NONE
@@ -200,15 +222,16 @@ class AppBuilderToolkit:
 
     def needs(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
-        Return who must agree to a call.
+        Return whose approval a call requires, regardless of whether a user is present.
 
-        The person allows each apply and each database script, because it changes the platform or their data. A script for
-        a database that doesn't exist is refused without asking them. A tool that writes in the project waits for them
-        only if the project's permissions say to ask about the files that it writes.
+        Applying manifests and running a database script always require the user's approval, because they change the
+        platform or the user's data. The exception is a script for a database that does not exist, which is rejected
+        without asking the user. A tool that writes to a project file requires approval only if the project's permission
+        rules say so.
 
-        :param function_name: The function that the LLM called.
-        :param arguments: The call's arguments, or None if they aren't known yet.
-        :returns: Whether the person must allow it.
+        :param function_name: The name of the function that the LLM called.
+        :param arguments: The call's arguments, or None if they are not yet known.
+        :returns: Whose approval is required, if any.
         """
         if function_name == APPLY:
             return ToolWait.USER
@@ -229,10 +252,11 @@ class AppBuilderToolkit:
 
     def command_waits_for(self, arguments: Optional[SmarterDictType]) -> ToolWait:
         """
-        Return who must agree to a command before it runs.
+        Return whose approval a command requires before it runs.
 
-        :param arguments: The call's arguments, or None if they aren't known yet.
-        :returns: The person, unless their rules allow or deny it. A denied command is refused without asking them.
+        :param arguments: The call's arguments, or None if they are not yet known.
+        :returns: The user's, unless their permission rules allow or deny the command. A denied command is rejected
+            without asking the user.
         """
         folder = self.context.folder
         command = (arguments or {}).get("command")
@@ -244,27 +268,31 @@ class AppBuilderToolkit:
 
     def can_always_allow(self, function_name: str) -> bool:
         """
-        Return whether the person may agree to a call for good, which their own rules then remember.
+        Return whether the user may approve calls of a function permanently.
 
-        :param function_name: The function that the LLM called.
-        :returns: True for a command.
+        A permanent approval is stored as a rule in the permissions file on the user's computer.
+
+        :param function_name: The name of the function that the LLM called.
+        :returns: True only for the tool that runs commands.
         """
         return function_name == RUN_COMMAND
 
     def allow_always(self, function_name: str) -> None:
         """
-        Remember that the person agreed for good to the call that runs next.
+        Record that the user permanently approved the call that is about to run.
 
-        :param function_name: The function that the LLM called.
+        :param function_name: The name of the function that the LLM called.
         """
         self.is_always = self.can_always_allow(function_name)
 
     def run_command(self, request: RunCommandArguments) -> AppToolResult:
         """
-        Run a command in the person's folder.
+        Run a command in the connected folder.
+
+        A permanent approval that :meth:`allow_always` recorded applies to this call only, and is then cleared.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         is_always = self.is_always
         self.is_always = False
@@ -272,28 +300,30 @@ class AppBuilderToolkit:
 
     def budget_resource(self, function_name: str) -> Optional[str]:
         """
-        Return None: the tools use no resource that a budget applies to.
+        Return None, because the tools do not use any resource that is subject to a budget.
 
-        :param function_name: The function that the LLM called.
+        :param function_name: The name of the function that the LLM called.
         :returns: None.
         """
         return None
 
     def cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
         """
-        Return False: the tools write, or read one person's private project.
+        Return False, because the tools either modify a project or read a user's private data.
 
-        :param function_name: The function that the LLM called.
-        :param result: The call's result.
+        :param function_name: The name of the function that the LLM called.
+        :param result: The result of the call.
         :returns: False.
         """
         return False
 
     def answer(self, function_name: str, arguments: SmarterDictType) -> ToolCallAnswer:
         """
-        Answer a call of one of the tools, which uses no resource and is charged to none.
+        Run a tool call, and return its result to the harness.
 
-        :param function_name: The function that the LLM called.
+        The result names no resources, so the call is not charged to any.
+
+        :param function_name: The name of the function that the LLM called.
         :param arguments: The call's arguments.
         :returns: The result.
         """
@@ -303,11 +333,12 @@ class AppBuilderToolkit:
 
     def call(self, function_name: str, arguments: Union[SmarterDictType, str, None] = None) -> AppToolResult:
         """
-        Validate a call's arguments, and run the tool.
+        Validate the arguments of a tool call, and run the tool.
 
-        :param function_name: The function that the LLM called.
-        :param arguments: Its arguments, as a dict or a JSON string.
-        :returns: What the tool tells the LLM.
+        :param function_name: The name of the function that the LLM called.
+        :param arguments: The arguments, as a dict or as a JSON string.
+        :returns: The tool result. Its status is ``invalid`` if the tool is not available to this prompt, the arguments
+            are invalid, or the call requires approval in an unattended prompt.
         """
         entry = ALL_TOOLS.get(function_name)
         if entry is None or not self.offers(function_name):
@@ -326,10 +357,10 @@ class AppBuilderToolkit:
 
     def run(self, request: BaseModel) -> AppToolResult:
         """
-        Run the tool whose arguments these are.
+        Dispatch validated arguments to the tool's handler.
 
-        :param request: The validated arguments, whose class says which tool was called.
-        :returns: What the tool tells the LLM.
+        :param request: The validated arguments, whose class identifies the tool.
+        :returns: The tool result.
         """
         handlers: dict[type[BaseModel], Callable[..., AppToolResult]] = {
             DescribeArguments: self.describe,
@@ -361,17 +392,18 @@ class AppBuilderToolkit:
 
     def describe(self, request: DescribeArguments) -> AppToolResult:
         """
-        Name and describe the app.
+        Set the app's name and description.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result. If the project has no manifests yet, it includes the new prefixes for the names of
+            resources and annotations.
         """
         self.context.name = request.name
         self.context.description = request.description
         queue_describe_app_project(self.context.project_id, request.name, request.description)
         if self.context.manifests:
             return AppToolResult(status="saved", message="The manifests that exist keep the names that they have.")
-        # the guidance in this prompt was generated with the app's earlier name, and a worker is generating it again.
+        # the guidance in this prompt still contains the app's previous name, until a worker regenerates it.
         message = (
             f"From now on, the names of the app's resources start with {prefix_of(request.name)}_, and its annotations with "
             f"{slug_of(request.name)}.example/. This replaces the prefixes that the guidance in this prompt gives."
@@ -380,19 +412,19 @@ class AppBuilderToolkit:
 
     def write_design(self, request: WriteDesignArguments) -> AppToolResult:
         """
-        Write the whole design document.
+        Replace the entire design document.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         return self.save_design(request.content)
 
     def save_design(self, content: str) -> AppToolResult:
         """
-        Save the design document, if the project's permissions let App Builder write it.
+        Save the design document, subject to the project's permission rules.
 
-        :param content: The whole document.
-        :returns: What the tool tells the LLM.
+        :param content: The complete text of the document.
+        :returns: The tool result.
         """
         context = self.context
         refusal = context.refusal("Edit", DESIGN_PATH)
@@ -402,10 +434,10 @@ class AppBuilderToolkit:
 
     def edit_design(self, request: EditDesignArguments) -> AppToolResult:
         """
-        Replace one passage of the design document.
+        Replace a passage of the design document.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM: what to correct, unless the passage occurs exactly once.
+        :returns: The tool result, with an error message if the passage does not occur exactly once.
         """
         edited, message = edited_text(DESIGN_PATH, self.context.design, request.oldText, request.newText)
         if edited is None:
@@ -419,12 +451,12 @@ class AppBuilderToolkit:
         Record requirements, decisions and notes.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM, with the new records' keys, in the order of the call.
+        :returns: The tool result, with the keys of the new records, in the order in which they were given.
         """
         context = self.context
         keys = []
         for record in request.records:
-            # the first characters of a random UUID, e.g. "3f2a91bc": short enough for the LLM to repeat without a mistake.
+            # use a prefix of a random UUID, e.g. "3f2a91bc", because an LLM may not reproduce a full UUID accurately.
             key = uuid.uuid4().hex[:KEY_LENGTH]
             context.records[key] = ProjectRecord(kind=record.kind, text=record.text, reason=record.reason)
             queue_save_app_record(context.project_id, key, record.kind, record.text, record.reason)
@@ -436,7 +468,7 @@ class AppBuilderToolkit:
         Withdraw a requirement, a decision or a note.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         context = self.context
         if request.key not in context.records:
@@ -448,10 +480,10 @@ class AppBuilderToolkit:
 
     def search(self, request: SearchHistoryArguments) -> AppToolResult:
         """
-        Search the project's whole conversation.
+        Search the project's entire conversation.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM, with the messages that were found.
+        :returns: The tool result, with the matching messages.
         """
         found = search_history(self.context.prompt_id, request.query)
         matches: list[JsonValue] = [match.model_dump(mode="json") for match in found]
@@ -459,10 +491,11 @@ class AppBuilderToolkit:
 
     def list_apps(self, request: ListAppsArguments) -> AppToolResult:
         """
-        List the person's apps.
+        List the user's apps.
 
-        :param request: The tool's arguments, which are none.
-        :returns: What the tool tells the LLM, with the apps, and the time, to which "last month" is relative.
+        :param request: The tool's arguments, of which there are none.
+        :returns: The tool result, with a summary of each app. It includes the current time, so that the LLM can
+            interpret relative dates such as "last month".
         """
         context = self.context
         apps = apps_of(context.user_profile.user, context.project_id)

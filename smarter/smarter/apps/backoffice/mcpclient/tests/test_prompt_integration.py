@@ -21,6 +21,12 @@ from openai.types.chat.chat_completion_message_tool_call import (
 from pydantic import SecretStr
 
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
+from smarter.apps.backoffice.harness.base.const import (
+    BLOCKED_TOOL_RESULT_PLACEHOLDER,
+)
+from smarter.apps.backoffice.harness.harness import (
+    SmarterHarness,
+)
 from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.backoffice.llmtool.toolkit_loaders import MCP, toolkit_loader
 from smarter.apps.backoffice.mcpclient.connection import MCPServerConnection
@@ -28,12 +34,6 @@ from smarter.apps.backoffice.mcpclient.exceptions import SmarterMCPClientConnect
 from smarter.apps.backoffice.prompt.models import Prompt, PromptMessage
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
-    SmarterHarness,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.const import (
-    BLOCKED_TOOL_RESULT_PLACEHOLDER,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )

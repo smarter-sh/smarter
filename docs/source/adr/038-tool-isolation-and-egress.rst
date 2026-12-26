@@ -4,10 +4,11 @@ ADR-038: Tool Isolation and Egress Control
 Status
 ------
 Accepted. Phases 1 and 2 are implemented, and smarter-sh's deploy runs the tool worker. Phase 0's
-inventory of the code is done; its inventory of live traffic waits for phase 4's proxy. Phase 3 is in
+inventory is done, of the code and, from phase 4's proxy, of live traffic. Phase 3 is in
 progress (issue #1084): each credential says which kinds of pod hold it, and pods report the ones they
-hold but don't use. Phase 4 is in progress (issue #1085): the chart deploys the proxy in report mode,
-and decision 1 is implemented: a custom Provider's endpoint is called through the tool worker.
+hold but don't use. Phase 4 is implemented (issue #1085): since December 2026, smarter-sh's own
+deployment enforces the proxy's allowlist, and its pods have no other way to the internet. The chart
+leaves the proxy off by default, and a new deployment starts in report mode.
 
 Context
 -------
@@ -25,7 +26,7 @@ after the cheaper ones were fixed:
 Port 443 can't simply be closed, because several features call hosts that a manifest author or the LLM
 chooses. All of them run **inside the chat request**, in the app's process:
 ``OpenAICompatibleChatProvider.process_tool_call()``
-(``smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai``) dispatches each
+(``smarter.apps.backoffice.provider.services.text_completion.apis.openai``) dispatches each
 tool call in-process to:
 
 - **API and SQL plugins**, and the web search and image search plugins (``smarter.apps.backoffice.llmtool.plugin``,

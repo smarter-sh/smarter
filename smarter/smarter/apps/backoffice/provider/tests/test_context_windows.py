@@ -2,14 +2,14 @@
 
 from unittest.mock import patch
 
+from smarter.apps.backoffice.harness.base.compaction import (
+    window,
+)
 from smarter.apps.backoffice.provider.context_windows import (
     cached_context_window,
     save_context_window,
 )
 from smarter.apps.backoffice.provider.models import Provider, ProviderModel
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction import (
-    window,
-)
 from smarter.apps.backoffice.provider.tasks.context_windows import (
     save_learned_context_window,
 )

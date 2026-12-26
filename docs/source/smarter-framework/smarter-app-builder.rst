@@ -9,6 +9,16 @@ need in your own words, as you would to a consultant, and it asks about the thin
 work: who will use it, what they will ask, which information it needs and where that is kept, and what it must never
 do. It explains each choice with its advantages and drawbacks, recommends one, and leaves the decision to you.
 
+.. image:: /_static/resources/app-builder.svg
+   :alt: The person: Our clinic misses calls at night. The assistant: An assistant can answer them. Which ones need a
+         person? The person: Only the emergencies. The assistant: Then I recommend that it sends those to your vet on
+         call. What comes of the conversation: A design that you can read: What the app does, for whom, and why
+         (Design.md); The manifests, written for you: Checked by Smarter as they are saved (LLMClient  Guardrail); An
+         assistant that works: Created when you agree, and ready to try (Apply). App Builder asks, advises and
+         writes. You decide.
+   :width: 100%
+   :class: img-bottom-margin
+
 It is written for people who know their own field very well and have never needed to know Smarter's. A veterinarian
 can design an assistant that answers pet owners after hours, and a registrar one that explains the admission rules,
 without having read a page about :doc:`manifests </smarter-framework/smarter-manifests>`. App Builder has read them: it
@@ -76,7 +86,7 @@ App Builder's Team
 App Builder makes a small change itself, while you watch. For a large job, such as writing every manifest of a new app, it calls
 in a team that works in the background: a planner, who divides the work into steps, a writer for the manifests, a researcher who
 reads documentation, and a reviewer who checks the result against the design. The plan is shown above the message box, with who
-does each step and how far it is.
+does each step, how far it is, and what they are doing at the moment.
 
 The conversation says who begins what, e.g. *App Builder Researcher is reading the weather api's documentation*.
 You can go on talking to App Builder meanwhile, or close the page and come back. When the team needs an answer that only you
@@ -122,6 +132,9 @@ kept, and App Builder asks you which one to use.
 
 Then **Commit**, **Push** and **Pull** work, with the name and the GitHub account that git has on your computer. The bar at the
 bottom shows the branch, and how much is left to commit, push and pull.
+
+If you work in VS Code, the :doc:`Smarter extension </smarter-framework/vs-code-extension>` puts the conversation in its
+sidebar and connects the folder for you, without a terminal.
 
 Your computer decides what App Builder may do there. The rules are in the folder's ``.claude/settings.local.json``, the file that
 Claude Code reads too, and only you change them:
@@ -238,7 +251,17 @@ apply them again:
 App Builder searches the web with the Brave Search API, whose key is the Secret ``brave_search_api_key``. Until that Secret
 exists, App Builder reads the web pages that you link to, and the same command adds the search once it does.
 
-See :doc:`ADR-052: App Builder </adr/052-app-builder>` for the reasons behind its design.
+While an app is open, the page shows each change as it happens: a file that App Builder has just written lights up in the
+list, and **Apply** marks each part as soon as it is on the platform. The server streams these events to the browser with
+Server-Sent Events. If a proxy in front of the platform holds the stream back, the page reads the app every few seconds instead.
+
+Programs work with App Builder through its API, ``/api/v1/app-builder/``, with an API key. It lists and creates apps, reads
+their files and their progress, saves the Secrets that they need, applies their manifests, and streams their events. The
+conversation itself uses the :doc:`chat API </smarter-framework/smarter-api/chat>`. As in the web console, an app is private to
+the person who made it. The :doc:`API contract </smarter-framework/smarter-api/api-contract>` describes every operation.
+
+See :doc:`ADR-052: App Builder </adr/052-app-builder>` for the reasons behind its design, and
+:doc:`ADR-055: Live Events </adr/055-live-events>` for how the page follows an app.
 
 Technical Reference
 -------------------
@@ -249,6 +272,7 @@ Technical Reference
    smarter-app-builder/models
    smarter-app-builder/architecture
    smarter-app-builder/assistant
+   smarter-app-builder/public-api
    smarter-app-builder/api
    smarter-app-builder/folder
    smarter-app-builder/tasks

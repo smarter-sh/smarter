@@ -5,18 +5,27 @@ Overview
 --------
 
 The Smarter Orchestrator app provides a standardized interface for coordinating
-multiple LLMClients (Harnesses) toward a shared agentic objective. Rather than
-hard-coding the control flow for each multi-model workflow, the Orchestrator
-lets an Account administrator declare which LLMClients participate, what role
-each one plays, and which coordination strategy governs their interaction —
-sequential hand-offs, parallel fan-out, a supervisor delegating to workers, a
-router that an LLM or an objective's meaning decides, or a voting/debate pattern for consensus. This
-allows prompts and engineering loops to treat a multi-agent workflow as a
-single managed resource, while Smarter remains responsible for sequencing,
-authorization, auditing, and execution management. By separating orchestration
-logic from the individual LLMClients it coordinates, the Orchestrator enables
-new agentic patterns to be composed or reconfigured without modifying the
-LLMClients themselves.
+multiple LLMClients (Harnesses) toward a shared agentic objective.
+
+.. image:: /_static/resources/orchestrator.svg
+   :alt: sequential: One after another. Each works on the last one's answer. parallel: All at once. Each answers the
+         same request. supervisor: One leads the others. It plans the work and hands it out. router: An LLM chooses.
+         It reads the request and picks one. semantic_router: Your examples choose. The nearest in meaning wins.
+         summarizer: And one sums up. It may follow any of the five. Every step of a run is recorded.
+   :width: 100%
+   :class: img-bottom-margin
+
+Rather than hard-coding the control flow for each multi-model workflow, the
+Orchestrator lets an Account administrator declare which LLMClients participate,
+what role each one plays, and which coordination strategy governs their
+interaction — sequential hand-offs, parallel fan-out, a supervisor delegating to
+workers, a router that an LLM or an objective's meaning decides, or a
+voting/debate pattern for consensus. This allows prompts and engineering loops
+to treat a multi-agent workflow as a single managed resource, while Smarter
+remains responsible for sequencing, authorization, auditing, and execution
+management. By separating orchestration logic from the individual LLMClients it
+coordinates, the Orchestrator enables new agentic patterns to be composed or
+reconfigured without modifying the LLMClients themselves.
 
 The Orchestrator operates as a coordination layer between Smarter and the
 LLMClients (Harnesses) attached to it. Each Harness's participation is tracked

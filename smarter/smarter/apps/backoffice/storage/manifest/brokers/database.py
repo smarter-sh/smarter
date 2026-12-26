@@ -1,4 +1,10 @@
-"""Smarter API Database Manifest handler."""
+"""
+Broker for Database manifests (ADR-054).
+
+The behavior shared with FileStores is implemented in
+:mod:`smarter.apps.backoffice.storage.manifest.brokers.stored_data`. This module adds the parts that are specific to a
+Database: its additional status fields, and its relationships to SqlPlugins, SqlConnections and Secrets.
+"""
 
 from rest_framework.serializers import ModelSerializer
 
@@ -21,10 +27,10 @@ from .stored_data import SAMStoredDataBroker
 
 class SAMDatabaseBroker(SAMStoredDataBroker[Database]):
     """
-    Broker for Database manifests: an app's own MariaDB database (ADR-054).
+    Broker for Database manifests, each of which describes the dedicated MariaDB database of an app (ADR-054).
 
-    Applying one creates the database, two logins, a Secret with each login's password, and the SqlConnection that the
-    app's SqlPlugins name.
+    Applying a manifest provisions the database, its two logins, a Secret for the password of each login, and the
+    SqlConnection that the app's SqlPlugins reference.
     """
 
     ORMMetaModelClass = Database
@@ -35,7 +41,7 @@ class SAMDatabaseBroker(SAMStoredDataBroker[Database]):
 
     @property
     def SerializerClass(self) -> type[ModelSerializer]:
-        """The Django ORM model serializer class for the Database."""
+        """The Django REST Framework serializer class for the Database model."""
         return DatabaseSerializer
 
     @property
@@ -46,10 +52,10 @@ class SAMDatabaseBroker(SAMStoredDataBroker[Database]):
     @staticmethod
     def script_status(script: DatabaseScript) -> SmarterDictType:
         """
-        Return what the status says of a script.
+        Return the representation of a script in the manifest's status.
 
         :param script: The script.
-        :returns: The script, without its SQL.
+        :returns: The script's status fields, which do not include its SQL.
         """
         status = SAMDatabaseStatusScript(
             number=script.number,
@@ -62,10 +68,12 @@ class SAMDatabaseBroker(SAMStoredDataBroker[Database]):
 
     def status_fields(self, stored: Database) -> SmarterDictType:
         """
-        Return the fields of a Database's status: where it is, its owner's login, its SqlConnection and its scripts.
+        Return the status fields that are specific to a Database.
+
+        They describe the location of the database, the owner's login, the SqlConnection and the scripts.
 
         :param stored: The Database.
-        :returns: The fields.
+        :returns: The fields, keyed by their names in the manifest.
         """
         scripts = [self.script_status(script) for script in DatabaseScript.objects.filter(database=stored)]
         connection = stored.connection
@@ -81,11 +89,11 @@ class SAMDatabaseBroker(SAMStoredDataBroker[Database]):
 
     @classmethod
     def dependents(cls, instance: Database) -> SAMDependents:
-        """Return the resources that use a Database: the SqlPlugins that name its SqlConnection.
+        """
+        Return the resources that depend on a Database: the SqlPlugins that reference its SqlConnection.
 
         :param instance: The Database.
-        :return: The SqlPlugins.
-        :rtype: SAMDependents
+        :returns: The SqlPlugins.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.llmtool.models import PluginDataSql, PluginMeta
@@ -97,11 +105,11 @@ class SAMDatabaseBroker(SAMStoredDataBroker[Database]):
 
     @classmethod
     def references(cls, instance: Database) -> SAMDependents:
-        """Return the resources that a Database uses: the SqlConnection and the Secret that were made for it.
+        """
+        Return the resources that a Database references: its SqlConnection, and the Secret with its owner's password.
 
         :param instance: The Database.
-        :return: Its SqlConnection and its owner's Secret.
-        :rtype: SAMDependents
+        :returns: The SqlConnection and the Secret.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.connection.models import SqlConnection

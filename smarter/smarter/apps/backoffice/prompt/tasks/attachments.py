@@ -1,13 +1,13 @@
 """
-The Celery task that prepares a file that a person attached to a chat message.
+The Celery task that prepares a file attached to a chat message.
 
-The attachment api saves the upload in the platform's storage, and queues :func:`prepare_prompt_attachment`. The worker
-shrinks an image, extracts a document's text, or transcribes a recording
-(:mod:`smarter.apps.backoffice.llmtool.attachments`), and inserts the file's
-:class:`~smarter.apps.backoffice.prompt.models.PromptMedia` row, for which the chat waits. A file that can't be read gets a
-row too, which says why.
+The attachment API saves an upload to the platform's storage, and queues :func:`prepare_prompt_attachment`. The worker
+resizes an image, extracts the text of a document, or transcribes a recording
+(:mod:`smarter.apps.backoffice.llmtool.attachments`). It then inserts the file's
+:class:`~smarter.apps.backoffice.prompt.models.PromptMedia` row, for which the chat polls. A file that cannot be read
+also receives a row, which records the reason.
 
-A file's name and contents are the person's, so nothing here logs them.
+File names and contents are the user's private data, and are therefore never logged.
 """
 
 from typing import Optional
@@ -42,23 +42,29 @@ logger = logging.getSmarterLogger(
 )
 
 SOFT_TIME_LIMIT = 240
-"""How long a file may take, in seconds, before the person is told that it took too long."""
+"""The time, in seconds, after which preparation is abandoned and the file is recorded as failed."""
 
 TIME_LIMIT = 270
-"""How long a file may take, in seconds, before Celery stops the worker's process."""
+"""The time, in seconds, after which Celery terminates the worker process.
+
+It exceeds :data:`SOFT_TIME_LIMIT`, which leaves time to record the failure.
+"""
 
 
 def transcribed(llmclient: Optional[LLMClient], content: bytes, extension: str) -> str:
     """
-    Turn an attached recording into text, with the LLMClient's transcription model, which it is charged for.
+    Transcribe an attached recording with the LLMClient's transcription model.
 
-    :param llmclient: The LLMClient of the chat.
+    The transcription is charged to the LLMClient.
+
+    :param llmclient: The chat's LLMClient.
     :param content: The recording.
-    :param extension: Its format, e.g. ``mp3``.
-    :returns: What is said in it.
-    :raises AttachmentError: If the LLMClient has no transcription model, or it transcribed nothing.
+    :param extension: The recording's format, e.g. ``mp3``.
+    :returns: The transcript.
+    :raises AttachmentError: If the LLMClient has no transcription model, its budget is exhausted, or transcription
+        fails.
     """
-    # imported here: it imports the LLMClient's manifest and the provider's client, which only a recording needs.
+    # imported lazily: it imports the LLMClient's manifest and the provider's client, which only recordings require.
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.llmtool.media.transcription import (
         TranscriptionError,
@@ -79,15 +85,15 @@ def transcribed(llmclient: Optional[LLMClient], content: bytes, extension: str) 
 
 def image_row(prompt_id: int, token: str, name: str, image: PreparedImage) -> PromptMedia:
     """
-    Save a prepared image in the storage, and return its row.
+    Save a prepared image to storage, and create its row without saving it to the database.
 
-    :param prompt_id: The chat session's Prompt id.
+    :param prompt_id: The id of the chat session's Prompt.
     :param token: The image's token.
-    :param name: Its name.
-    :param image: The image.
-    :returns: The row, which isn't saved.
+    :param name: The image's name.
+    :param image: The prepared image.
+    :returns: The unsaved row.
     """
-    # imported here: see transcribed().
+    # imported lazily: see transcribed().
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.llmtool.media.files import object_key_of
 
@@ -111,15 +117,15 @@ def image_row(prompt_id: int, token: str, name: str, image: PreparedImage) -> Pr
 
 def save_document(prompt_id: int, token: str, name: str, content: bytes, prepared: PreparedFile) -> None:
     """
-    Save a document as the person attached it, with its text, or its pages' images.
+    Save an attached document in its original form, together with its extracted text or page images.
 
-    :param prompt_id: The chat session's Prompt id.
+    :param prompt_id: The id of the chat session's Prompt.
     :param token: The document's token.
-    :param name: Its name.
-    :param content: The file.
-    :param prepared: Its text, or its pages.
+    :param name: The document's name.
+    :param content: The original file's contents.
+    :param prepared: The document's text, or the page images of a scanned PDF.
     """
-    # imported here: see transcribed().
+    # imported lazily: see transcribed().
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.llmtool.media.files import object_key_of
 
@@ -130,7 +136,7 @@ def save_document(prompt_id: int, token: str, name: str, content: bytes, prepare
     pages = []
     for number, page in enumerate(prepared.pages, start=1):
         pages.append(image_row(prompt_id, new_media_token(), f"{name[:200]}, page {number}", page))
-    # the chat sends a document as soon as it finds its row, so the pages are saved in the same transaction.
+    # the document can be sent as soon as its row is visible, so its pages must be committed in the same transaction.
     with transaction.atomic():
         document = PromptMedia.objects.create(
             prompt_id=prompt_id,
@@ -151,13 +157,13 @@ def save_document(prompt_id: int, token: str, name: str, content: bytes, prepare
 
 def save_failure(prompt_id: int, token: str, name: str, size: int, reason: str) -> None:
     """
-    Record that a file can't be read, which the chat tells the person.
+    Record that a file could not be prepared, with the reason that the chat displays to the user.
 
-    :param prompt_id: The chat session's Prompt id.
+    :param prompt_id: The id of the chat session's Prompt.
     :param token: The file's token.
-    :param name: Its name.
-    :param size: Its size, in bytes.
-    :param reason: Why, in words for the person.
+    :param name: The file's name.
+    :param size: The file's size, in bytes.
+    :param reason: The reason, in language suitable for the user. It is truncated to 255 characters.
     """
     PromptMedia.objects.create(
         prompt_id=prompt_id,
@@ -175,12 +181,12 @@ def save_failure(prompt_id: int, token: str, name: str, size: int, reason: str) 
 
 def prepare_and_save(prompt: Prompt, token: str, name: str, content: bytes) -> None:
     """
-    Prepare a file, and save its row.
+    Prepare a file, and save either the result or the reason for the failure.
 
-    :param prompt: The chat session.
+    :param prompt: The chat session's Prompt.
     :param token: The file's token.
-    :param name: Its name.
-    :param content: The file.
+    :param name: The file's name.
+    :param content: The file's contents.
     """
     try:
         prepared = prepare_file(
@@ -195,7 +201,8 @@ def prepare_and_save(prompt: Prompt, token: str, name: str, content: bytes) -> N
         save_failure(prompt.pk, token, name, len(content), "The file took too long to read. Attach a smaller one.")
         return
     except Exception as e:  # pylint: disable=broad-exception-caught
-        # trying again would fail again: the person learns it now. The error's text may quote the file.
+        # a retry would fail in the same way, so record the failure now. Log only the exception's class, because its
+        # message may quote the file.
         logger.error("prompt %s: preparing an attached file raised %s", prompt.pk, type(e).__name__)
         save_failure(prompt.pk, token, name, len(content), "The file can't be read.")
         return
@@ -218,11 +225,12 @@ def prepare_and_save(prompt: Prompt, token: str, name: str, content: bytes) -> N
 )
 def prepare_prompt_attachment(prompt_id: int, token: str, name: str) -> None:
     """
-    Prepare a file that a person attached, insert its row, and delete the upload.
+    Prepare an attached file, insert its row, and delete the upload.
 
-    A retry of a file that was prepared changes nothing. The upload of a chat session that is gone is only deleted.
+    The task is idempotent: if the file already has a row, only the upload is deleted. The same applies if the chat
+    session no longer exists.
 
-    :param prompt_id: The chat session's Prompt id.
+    :param prompt_id: The id of the chat session's Prompt.
     :param token: The file's token.
     :param name: The file's name.
     """

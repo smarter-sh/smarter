@@ -1,12 +1,13 @@
 """
-Celery tasks of the storage app, and how everything else queues them.
+Celery tasks of the storage app, and the functions that queue them.
 
-- :mod:`~smarter.apps.backoffice.storage.tasks.storage`: create, change, back up, measure and delete apps' storage.
-- :mod:`~smarter.apps.backoffice.storage.tasks.queue`: the ``queue_*`` functions, the one place that queues these tasks
-  (ADR-030, rule 10).
+- :mod:`~smarter.apps.backoffice.storage.tasks.storage` defines the tasks, which provision, modify, back up, measure and
+  delete app storage.
+- :mod:`~smarter.apps.backoffice.storage.tasks.queue` defines the ``queue_*`` functions, the only code that queues these
+  tasks (ADR-030, rule 10).
 
-The package exports the ``queue_*`` functions, never a task. Importing ``queue`` imports the task module, so that Celery
-registers its tasks.
+The package exports the ``queue_*`` functions, but not the tasks themselves. Importing ``queue`` also imports the task
+module, which registers the tasks with Celery.
 """
 
 from .queue import (

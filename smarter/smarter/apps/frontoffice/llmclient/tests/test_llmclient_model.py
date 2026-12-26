@@ -47,6 +47,23 @@ class TestLLMClientModel(TestAccountMixin):
     def test_is_billable_resource(self):
         self.assertTrue(self.llmclient.is_billable_resource)
 
+    def test_tools_receive_end_user(self):
+        """An MCPClient that sends the user's id, or any Extension, may answer each user differently."""
+        sends, sends_nothing = MagicMock(send_user_id=True), MagicMock(send_user_id=False)
+        cases = [
+            ([], [], False),
+            ([sends_nothing], [], False),
+            ([sends_nothing, sends], [], True),
+            ([], [MagicMock()], True),
+        ]
+        for mcpclients, extensions, expected in cases:
+            with (
+                self.subTest(mcpclients=mcpclients, extensions=extensions),
+                patch.object(LLMClientMCPClients, "mcpclients_for", return_value=mcpclients),
+                patch.object(LLMClientExtensions, "extensions_for", return_value=extensions),
+            ):
+                self.assertIs(self.llmclient.tools_receive_end_user(), expected)
+
     def test_save_invalidates_cache(self):
         """The cached lookups, by id, by owner and by account, find the LLMClient as it was last saved."""
         lookups = (

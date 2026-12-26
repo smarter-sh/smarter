@@ -1,8 +1,8 @@
 """
-How far the download of an app is, in Redis.
+Track the progress of an app's Deboard archive in Redis.
 
-It is no record: the file is deleted after a day, and what is known about it expires with it. If Redis restarts, the
-person prepares the file again.
+The state is temporary: it expires at about the same time as the archive itself, which private storage deletes after one
+day. If Redis loses its data, the user must request a new archive.
 """
 
 import datetime
@@ -29,23 +29,30 @@ from .differences import AppDifference
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
 UNFINISHED_SECONDS = 35 * 60
-"""How long an unfinished file is waited for.
+"""The lifetime, in seconds, of the state of an unfinished archive.
 
-Celery ends a task after 30 minutes, so its worker has stopped by then.
+It exceeds Celery's task time limit of 30 minutes, so the task is no longer running when the state expires.
 """
 
 FINISHED_SECONDS = 24 * 60 * 60
-"""How long a finished file is known: as long as private storage keeps it."""
+"""The lifetime, in seconds, of the state of a finished archive.
+
+It matches the period for which private storage retains the archive.
+"""
 
 LINK_SECONDS = 60 * 60
-"""How long the link works: no longer than the credentials of the worker that signs it."""
+"""The lifetime, in seconds, of the presigned download URL.
+
+It must not exceed the lifetime of the worker's credentials, because a presigned URL stops working when the credentials
+that signed it expire.
+"""
 
 PackStatus = Literal["waiting", "running", "ready", "failed"]
 PackStep = Literal["", "comparing", "databases", "files", "saving"]
 
 
 class DeboardPack(AppBuilderModel):
-    """The file that takes an app out of Smarter, and how far it is."""
+    """The state of a Deboard archive."""
 
     pack_id: str
     status: PackStatus = "waiting"
@@ -66,25 +73,25 @@ class DeboardPack(AppBuilderModel):
 
     @property
     def is_unfinished(self) -> bool:
-        """Whether a worker has yet to finish it."""
+        """Whether the archive is still queued or being built."""
         return self.status in ("waiting", "running")
 
     @property
     def has_link(self) -> bool:
-        """Whether the link still works."""
+        """Whether the archive is ready and its download URL has not expired."""
         if self.status != "ready" or self.link_expires_at is None:
             return False
         return timezone.now() < self.link_expires_at
 
     @property
     def stored_names(self) -> set[str]:
-        """The Databases and FileStores that it accounts for."""
+        """The names of all Databases and FileStores that the archive accounts for, including those that were empty."""
         return {*self.databases, *self.file_stores, *self.left_out}
 
 
 def pack_key(project_id: int) -> str:
     """
-    Return the key of a project's file.
+    Return the Redis key of the state of a project's archive.
 
     :param project_id: The project's id.
     :returns: The key.
@@ -94,10 +101,10 @@ def pack_key(project_id: int) -> str:
 
 def save_pack(project_id: int, pack: DeboardPack) -> None:
     """
-    Save how far a project's file is.
+    Save the state of a project's archive, and reset its expiry.
 
     :param project_id: The project's id.
-    :param pack: The file.
+    :param pack: The state.
     """
     seconds = UNFINISHED_SECONDS if pack.is_unfinished else FINISHED_SECONDS
     redis().set(pack_key(project_id), pack.model_dump_json(), ex=seconds)
@@ -105,10 +112,10 @@ def save_pack(project_id: int, pack: DeboardPack) -> None:
 
 def pack_of(project_id: int) -> Optional[DeboardPack]:
     """
-    Return a project's file.
+    Return the state of a project's archive.
 
     :param project_id: The project's id.
-    :returns: The file, or None if there is none, or it expired.
+    :returns: The state, or None if there is none, it has expired, or it cannot be parsed.
     """
     saved = redis().get(pack_key(project_id))
     if saved is None:
@@ -116,17 +123,17 @@ def pack_of(project_id: int) -> Optional[DeboardPack]:
     try:
         return DeboardPack.model_validate_json(saved)  # type: ignore[arg-type]
     except ValidationError:
-        # another release of the platform wrote it. The person prepares the file again.
+        # the state was written by a different release of the platform. The user must request a new archive.
         logger.warning("project %s: its download can't be read", project_id)
         return None
 
 
 def begin_pack(project_id: int) -> tuple[DeboardPack, bool]:
     """
-    Begin a new file, unless a worker is making one.
+    Create the state of a new archive, unless one is already in progress.
 
     :param project_id: The project's id.
-    :returns: The file, and whether it is a new one, which the caller queues.
+    :returns: The state, and whether it is new. If it is, the caller must queue the task that builds the archive.
     """
     pack = pack_of(project_id)
     if pack is not None and pack.is_unfinished:
@@ -139,20 +146,20 @@ def begin_pack(project_id: int) -> tuple[DeboardPack, bool]:
 
 def mark_downloaded(project_id: int, pack: DeboardPack) -> None:
     """
-    Remember that the person downloaded the file, for as long as the file is known.
+    Record that the user has downloaded the archive.
 
     :param project_id: The project's id.
-    :param pack: The file.
+    :param pack: The archive's state.
     """
     pack.is_downloaded = True
-    # keepttl leaves the key's expiry as it is.
+    # keepttl preserves the key's current expiry.
     redis().set(pack_key(project_id), pack.model_dump_json(), keepttl=True)
     app_deboard_downloaded.send(sender=mark_downloaded, project_id=project_id, pack_id=pack.pack_id)
 
 
 def forget_pack(project_id: int) -> None:
     """
-    Forget a project's file, e.g. once the app was removed.
+    Delete the state of a project's archive, e.g. after the app has been removed.
 
     :param project_id: The project's id.
     """

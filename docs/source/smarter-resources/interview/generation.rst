@@ -8,7 +8,7 @@ Generated Steps
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.generation
+.. automodule:: smarter.apps.frontoffice.interview.runner.generation
     :members:
     :undoc-members:
     :show-inheritance:

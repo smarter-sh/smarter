@@ -1,12 +1,14 @@
 """
-The text of the office documents that a person attaches.
+Extract the text of attached office documents.
 
-- **Word** (.docx): the paragraphs and tables, in their order.
-- **Excel** (.xlsx, .xls): each sheet as comma-separated rows, with the values that its formulas last had.
-- **PowerPoint** (.pptx): each slide's text, tables and speaker notes.
-- **OpenDocument** (.odt, .ods, .odp), as LibreOffice and Google Docs save it: the paragraphs, and the tables' rows.
+- **Word** (.docx): paragraphs and tables, in document order.
+- **Excel** (.xlsx, .xls): each sheet as comma-separated rows, with the most recently calculated values of its formulas.
+- **PowerPoint** (.pptx): the text, tables and speaker notes of each slide.
+- **OpenDocument** (.odt, .ods, .odp), the format of LibreOffice, to which Google Docs can also export: paragraphs and
+  table rows.
 
-All but .xls are zip archives of XML files, and what an archive holds says which of them it is.
+All of these formats except .xls are zip archives of XML files. The type of a document is determined by the files that
+its archive contains (:data:`ARCHIVE_READERS`).
 """
 
 import csv
@@ -26,21 +28,23 @@ if TYPE_CHECKING:
     from pptx.shapes.base import BaseShape
 
 CELL_SEPARATOR = " | "
-"""What separates the cells of a table's row."""
+"""The separator between the cells of a table row."""
 
 OPEN_DOCUMENT_TEXT = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
-"""The XML namespace of an OpenDocument file's text, as ElementTree writes it before an element's name."""
+"""The XML namespace of OpenDocument text elements, in the notation that ElementTree prefixes to a tag's name."""
 
 OPEN_DOCUMENT_TABLE = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
-"""The XML namespace of its tables."""
+"""The XML namespace of OpenDocument table elements, in the same notation."""
 
 
 def check_archive(archive: zipfile.ZipFile) -> None:
     """
-    Refuse a zip archive that would fill the worker's memory: a small file can hold gigabytes of zeros.
+    Reject a zip archive whose uncompressed size would exhaust the worker's memory.
+
+    This protects against zip bombs: small archives that expand to gigabytes of data.
 
     :param archive: The archive.
-    :raises AttachmentError: If it holds more than :data:`~.const.MAX_UNZIPPED_BYTES`.
+    :raises AttachmentError: If the uncompressed size exceeds :data:`~.const.MAX_UNZIPPED_BYTES`.
     """
     unzipped = 0
     for member in archive.infolist():
@@ -51,10 +55,10 @@ def check_archive(archive: zipfile.ZipFile) -> None:
 
 def table_row(cells: list[str]) -> str:
     """
-    Return a table's row as a line.
+    Format a table row as a single line of text.
 
-    :param cells: The cells' text.
-    :returns: The cells, separated by :data:`CELL_SEPARATOR`.
+    :param cells: The text of each cell.
+    :returns: The cells, separated by :data:`CELL_SEPARATOR`, with line breaks replaced by spaces.
     """
     flat = [cell.replace("\n", " ").strip() for cell in cells]
     return CELL_SEPARATOR.join(flat)
@@ -62,10 +66,10 @@ def table_row(cells: list[str]) -> str:
 
 def csv_line(values: list[object]) -> str:
     """
-    Return a row of a sheet as comma-separated text.
+    Format a spreadsheet row as comma-separated text.
 
-    :param values: The row's values.
-    :returns: The line, without the empty cells at its end.
+    :param values: The values of the row's cells.
+    :returns: The line, without trailing empty cells.
     """
     cells = ["" if value is None else str(value) for value in values]
     while cells and not cells[-1]:
@@ -77,13 +81,13 @@ def csv_line(values: list[object]) -> str:
 
 def word_lines(content: bytes) -> Iterator[str]:
     """
-    Return the lines of a Word document.
+    Yield the text of a Word document, line by line.
 
-    :param content: The file's bytes.
-    :returns: Its paragraphs, and its tables' rows, in the document's order.
+    :param content: The file's contents.
+    :yields: The paragraphs and table rows, in document order.
     """
     # pylint: disable=C0415
-    # imported here, because the package takes long to load, and few processes ever read such a file.
+    # imported lazily, because the package is slow to import, and few processes ever need it.
     from docx import Document
     from docx.table import Table
     from docx.text.paragraph import Paragraph
@@ -100,16 +104,16 @@ def word_lines(content: bytes) -> Iterator[str]:
 
 def excel_lines(content: bytes) -> Iterator[str]:
     """
-    Return the lines of an Excel workbook.
+    Yield the text of an Excel workbook, line by line.
 
-    :param content: The file's bytes.
-    :returns: Each sheet's name, and its rows that aren't empty.
+    :param content: The file's contents.
+    :yields: The name of each sheet, followed by its non-empty rows.
     """
     # pylint: disable=C0415
-    # imported here, because the package takes long to load, and few processes ever read such a file.
+    # imported lazily, because the package is slow to import, and few processes ever need it.
     from openpyxl import load_workbook
 
-    # data_only: the value that a formula last had, rather than the formula.
+    # data_only returns each formula's most recently calculated value, rather than the formula itself.
     workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     for sheet in workbook.worksheets:
         yield f"[Sheet {sheet.title}]"
@@ -121,11 +125,13 @@ def excel_lines(content: bytes) -> Iterator[str]:
 
 def old_excel_value(cell: xlrd.sheet.Cell, date_mode: int) -> object:
     """
-    Return the value of an old Excel file's cell, which holds a date as a number of days.
+    Return the value of a cell in an .xls workbook, converting dates and whole numbers from their stored form.
+
+    The format stores a date as a serial number of days, and every number as a float.
 
     :param cell: The cell.
-    :param date_mode: The day from which the workbook counts.
-    :returns: The value.
+    :param date_mode: The workbook's date system: 0 if serial numbers count from 1900, or 1 if they count from 1904.
+    :returns: The value. A serial number that is not a valid date is returned unconverted.
     """
     if cell.ctype == xlrd.XL_CELL_DATE:
         try:
@@ -133,17 +139,17 @@ def old_excel_value(cell: xlrd.sheet.Cell, date_mode: int) -> object:
         except (ValueError, OverflowError):
             return cell.value
     if cell.ctype == xlrd.XL_CELL_NUMBER and cell.value == int(cell.value):
-        # the format stores every number with a fraction, e.g. 12.0.
+        # the format stores every number as a float, e.g. 12.0.
         return int(cell.value)
     return cell.value
 
 
 def old_excel_lines(content: bytes) -> Iterator[str]:
     """
-    Return the lines of an Excel workbook of the format before 2007, .xls.
+    Yield the text of an .xls workbook, the format that preceded Excel 2007, line by line.
 
-    :param content: The file's bytes.
-    :returns: Each sheet's name, and its rows that aren't empty.
+    :param content: The file's contents.
+    :yields: The name of each sheet, followed by its non-empty rows.
     """
     workbook = xlrd.open_workbook(file_contents=content)
     for sheet in workbook.sheets():
@@ -157,12 +163,12 @@ def old_excel_lines(content: bytes) -> Iterator[str]:
 
 def shape_lines(shape: "BaseShape") -> Iterator[str]:
     """
-    Return the lines of a shape on a slide.
+    Yield the text of a shape on a slide, line by line.
 
-    :param shape: A text box, a table, a group of shapes, or anything else.
-    :returns: Its text, or its table's rows.
+    :param shape: The shape: a text box, a table, a group of shapes, or any other type.
+    :yields: The lines of the shape's text and the rows of its table, including those of any nested shapes.
     """
-    # only a group has shapes of its own.
+    # only a group shape has nested shapes.
     for inner in getattr(shape, "shapes", []):
         yield from shape_lines(inner)
     if shape.has_text_frame:
@@ -174,13 +180,13 @@ def shape_lines(shape: "BaseShape") -> Iterator[str]:
 
 def powerpoint_lines(content: bytes) -> Iterator[str]:
     """
-    Return the lines of a PowerPoint presentation.
+    Yield the text of a PowerPoint presentation, line by line.
 
-    :param content: The file's bytes.
-    :returns: Each slide's number, its text and tables, and its speaker notes.
+    :param content: The file's contents.
+    :yields: The number of each slide, followed by its text, tables and speaker notes.
     """
     # pylint: disable=C0415
-    # imported here, because the package takes long to load, and few processes ever read such a file.
+    # imported lazily, because the package is slow to import, and few processes ever need it.
     from pptx import Presentation
 
     presentation = Presentation(io.BytesIO(content))
@@ -197,10 +203,10 @@ def powerpoint_lines(content: bytes) -> Iterator[str]:
 
 def open_document_lines(content: bytes) -> Iterator[str]:
     """
-    Return the lines of an OpenDocument file: a text, a spreadsheet or a presentation.
+    Yield the text of an OpenDocument text document, spreadsheet or presentation, line by line.
 
-    :param content: The file's bytes.
-    :returns: Its headings and paragraphs, and its tables' rows, in the document's order.
+    :param content: The file's contents.
+    :yields: The headings, paragraphs and table rows, in document order.
     """
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         xml = archive.read("content.xml")
@@ -228,16 +234,16 @@ ARCHIVE_READERS: dict[str, Callable[[bytes], Iterator[str]]] = {
     "ppt/presentation.xml": powerpoint_lines,
     "content.xml": open_document_lines,
 }
-"""The file that each kind of document's zip archive always holds, and the function that reads the document."""
+"""The text extractor for each type of document, keyed by the archive member that identifies the type."""
 
 
 def archive_text(content: bytes) -> str:
     """
     Return the text of an office document that is a zip archive.
 
-    :param content: The file's bytes.
+    :param content: The file's contents.
     :returns: The text.
-    :raises AttachmentError: If it is another kind of archive, or can't be read.
+    :raises AttachmentError: If the archive is not a supported document, is too large, or cannot be read.
     """
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
@@ -249,20 +255,21 @@ def archive_text(content: bytes) -> str:
     except AttachmentError:
         raise
     except Exception as e:  # pylint: disable=broad-exception-caught
-        # each of the packages raises errors of its own for a broken file.
+        # each of the parsing packages raises its own exceptions for a malformed file.
         raise AttachmentError("The file can't be read. It may be damaged.") from e
     raise AttachmentError(f"This kind of file can't be read. {ACCEPTED_KINDS}")
 
 
 def old_office_text(content: bytes) -> str:
     """
-    Return the text of an Office file of the format before 2007, of which only Excel's can be read.
+    Return the text of a file in the binary Office format that preceded Office 2007.
 
-    An Office file of today's format that has a password looks the same from outside.
+    Only Excel workbooks can be read. A password-protected file in a current Office format has the same file signature,
+    so it is also handled here, and rejected.
 
-    :param content: The file's bytes.
-    :returns: The text of an .xls workbook.
-    :raises AttachmentError: If it is any other file.
+    :param content: The file's contents.
+    :returns: The text of the .xls workbook.
+    :raises AttachmentError: If the file is not a readable .xls workbook.
     """
     try:
         text = joined(old_excel_lines(content))

@@ -13,8 +13,8 @@ from django.utils import timezone
 from smarter.apps.backoffice.llmtool.toolkit import ToolWait
 from smarter.apps.core.drf.cli_commands import API_KEY_PLACEHOLDER
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.frontoffice.appbuilder import chats
 from smarter.apps.frontoffice.appbuilder.api.cli.urls import AppBuilderCliReverseNames
-from smarter.apps.frontoffice.appbuilder.api.web import views
 from smarter.apps.frontoffice.appbuilder.assistant import tools
 from smarter.apps.frontoffice.appbuilder.assistant.context import ProjectContext
 from smarter.apps.frontoffice.appbuilder.assistant.folder import ConnectedFolder
@@ -444,7 +444,7 @@ class TestFolder(TestAppProjectBase):
         self.client.force_login(self.non_admin_user)
         self.addCleanup(self.client.logout)
         # the test's own LLMClient answers for App Builder's, which a new database doesn't have.
-        llmclient_patcher = patch.object(views, "app_builder_llmclient", return_value=self.llmclient)
+        llmclient_patcher = patch.object(chats, "app_builder_llmclient", return_value=self.llmclient)
         llmclient_patcher.start()
         self.addCleanup(llmclient_patcher.stop)
         base = f"/api/web/appbuilder/projects/{self.project.hashed_id}"

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 580" width="1200" height="580" role="img" aria-labelledby="t d">
+<title id="t">Five checkpoints around every LLM</title>
+<desc id="d">Between the person and the LLM: Input: Hides personal data, stops a jailbreak; Output: Withholds what nobody should read. Between the LLM and its tools: Definitions: What a tool says about itself; Arguments: What the LLM sends out; Tool results: What somebody else wrote. The rules are software, so they hold whatever the LLM is told.</desc>
+<rect width="1200" height="580" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Five checkpoints around every LLM</text>
+<rect x="0" y="74" width="190" height="404" rx="16" fill="#F3F6FA"/>
+<circle cx="95.0" cy="248" r="46" fill="#2F6FE8"/>
+<g transform="translate(67.4,220.4) scale(2.300)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.5 2.5-6 6-6s6 2.5 6 6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.5c2 .8 3.5 2.8 3.5 5.5"/></g>
+<text x="95.0" y="336" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">A person</text>
+<rect x="505" y="74" width="190" height="404" rx="16" fill="#F3F6FA"/>
+<circle cx="600.0" cy="248" r="46" fill="#F7931E"/>
+<g transform="translate(572.4,220.4) scale(2.300)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></g>
+<text x="600.0" y="336" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">The LLM</text>
+<rect x="1010" y="74" width="190" height="404" rx="16" fill="#F3F6FA"/>
+<circle cx="1105.0" cy="248" r="46" fill="#F2B705"/>
+<g transform="translate(1077.4,220.4) scale(2.300)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></g>
+<text x="1105.0" y="336" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">Its tools</text>
+<polyline points="210,148 470,148" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M470,135 L484,148 L470,161 z" fill="#8FA3CC"/>
+<circle cx="347" cy="148" r="35" fill="#FFFFFF"/>
+<circle cx="347" cy="148" r="28" fill="#14A39E"/>
+<g transform="translate(330.2,131.2) scale(1.400)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="347" y="204" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="middle">Input</text>
+<text x="347" y="228" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">Hides personal data,</text>
+<text x="347" y="252" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">stops a jailbreak</text>
+<polyline points="484,340 224,340" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M224,327 L210,340 L224,353 z" fill="#8FA3CC"/>
+<circle cx="347" cy="340" r="35" fill="#FFFFFF"/>
+<circle cx="347" cy="340" r="28" fill="#14A39E"/>
+<g transform="translate(330.2,323.2) scale(1.400)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="347" y="396" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="middle">Output</text>
+<text x="347" y="420" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">Withholds what nobody</text>
+<text x="347" y="444" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">should read</text>
+<polyline points="989,116 729,116" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M729,103 L715,116 L729,129 z" fill="#8FA3CC"/>
+<circle cx="852" cy="116" r="35" fill="#FFFFFF"/>
+<circle cx="852" cy="116" r="28" fill="#14A39E"/>
+<g transform="translate(835.2,99.2) scale(1.400)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="852" y="172" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="middle">Definitions</text>
+<text x="852" y="196" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">What a tool says about itself</text>
+<polyline points="715,246 975,246" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M975,233 L989,246 L975,259 z" fill="#8FA3CC"/>
+<circle cx="852" cy="246" r="35" fill="#FFFFFF"/>
+<circle cx="852" cy="246" r="28" fill="#14A39E"/>
+<g transform="translate(835.2,229.2) scale(1.400)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="852" y="302" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="middle">Arguments</text>
+<text x="852" y="326" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">What the LLM sends out</text>
+<polyline points="989,376 729,376" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M729,363 L715,376 L729,389 z" fill="#8FA3CC"/>
+<circle cx="852" cy="376" r="35" fill="#FFFFFF"/>
+<circle cx="852" cy="376" r="28" fill="#14A39E"/>
+<g transform="translate(835.2,359.2) scale(1.400)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="852" y="432" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="middle">Tool results</text>
+<text x="852" y="456" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">What somebody else wrote</text>
+<rect x="0" y="510" width="1200" height="56" rx="28" fill="#F3F6FA"/>
+<text x="600" y="546" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">The rules are software, so they hold whatever the LLM is told</text>
+</svg>

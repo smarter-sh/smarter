@@ -1,19 +1,29 @@
-"""Exceptions of the storage app."""
+"""
+Exceptions raised by the storage app.
+
+The two classes distinguish failures that may be transient, which Celery tasks retry, from requests that cannot succeed
+until the user changes something.
+"""
 
 from smarter.common.exceptions import SmarterException
 
 
 class AppStorageError(SmarterException):
-    """The database server can't do what was asked, e.g. it can't be reached, or it isn't set up.
+    """
+    Raised when a storage operation fails.
 
-    Its message never holds a password.
+    Typical causes are that the database server is unreachable, or has not been initialized. The message never contains
+    a password.
     """
 
 
 class AppStorageRefusedError(AppStorageError):
-    """What was asked can't be done as things stand, and trying again won't help.
+    """
+    Raised when a request is invalid, or conflicts with the current state of the resource.
 
-    Its message is written for the person who asked.
+    Retrying the same request would fail again until the user resolves the cause.
+
+    The message is displayed to the user, or returned to the LLM, that made the request.
     """
 
 

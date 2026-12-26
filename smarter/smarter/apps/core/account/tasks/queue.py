@@ -52,7 +52,7 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
     """
     Queue :func:`~smarter.apps.core.account.tasks.billing.create_charge`, which records a charge against a resource.
 
-    The harness (:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.charges.ProviderCharges`) and the
+    The harness (:class:`~smarter.apps.backoffice.harness.base.charges.ProviderCharges`) and the
     proxy (:func:`smarter.apps.backoffice.proxy.services.record_charges`) call it, once for each resource that a request is
     charged to. It is a record, so there is nothing to check: the callers decide what is charged.
 

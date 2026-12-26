@@ -131,7 +131,7 @@
     },
     "SAMFileStoreSpecConfig": {
       "additionalProperties": false,
-      "description": "How much space an app's files may take up, and when they are deleted.",
+      "description": "The configuration of a FileStore: its size limit and its lifecycle.",
       "properties": {
         "lifecycle": {
           "$ref": "#/$defs/SAMStorageLifecycle",
@@ -302,7 +302,7 @@
     },
     "SAMStorageLifecycle": {
       "additionalProperties": false,
-      "description": "When Smarter deletes the stored data.\n\nIt has no default, so that whoever makes the app decides. The owner is emailed 30 and 7 days before a deletion, and\na final backup is kept for 30 days after it.",
+      "description": "The lifecycle of the stored data, which determines when Smarter deletes it.\n\nThere is no default, so that the retention of data is always a deliberate decision by the app's author. The owner is\nnotified by email 30 days and 7 days before a deletion, and a final backup is retained for 30 days after it.",
       "properties": {
         "deleteAfterDaysUnused": {
           "anyOf": [

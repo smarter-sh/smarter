@@ -8,6 +8,9 @@ from http import HTTPStatus
 from typing import Optional
 from unittest.mock import patch
 
+from smarter.apps.backoffice.harness.providers import (
+    smarter_compatible_client,
+)
 from smarter.apps.backoffice.mcpserver.services.acting_user import acting_user
 from smarter.apps.backoffice.orchestrator import runtime
 from smarter.apps.backoffice.orchestrator.models import (
@@ -36,9 +39,6 @@ from smarter.apps.backoffice.orchestrator.tasks.queue import (
 from smarter.apps.backoffice.provider.services.semantic import ProviderEmbedder
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
-)
-from smarter.apps.backoffice.provider.services.text_completion.providers import (
-    smarter_compatible_client,
 )
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.models.budget import SmarterBudgetExceededError

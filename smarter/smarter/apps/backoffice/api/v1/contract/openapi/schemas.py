@@ -65,6 +65,7 @@ from smarter.apps.core.journal.contract.models import (
     SAMJournalApiErrorResponse,
 )
 from smarter.apps.core.secret.contract.models import SECRET_API_MODELS
+from smarter.apps.frontoffice.appbuilder.api.v1.contract import APP_BUILDER_API_MODELS
 from smarter.apps.frontoffice.appbuilder.folder.contract import FOLDER_MODELS
 from smarter.apps.frontoffice.llmclient.contract.models import LLMCLIENT_API_MODELS
 
@@ -122,6 +123,7 @@ def model_schemas() -> tuple[dict[str, OpenApiSchema], dict[str, str]]:
         *DATA_EXPORT_API_MODELS,
         *CLI_API_MODELS,
         *FOLDER_MODELS,
+        *APP_BUILDER_API_MODELS,
     ]
     refs, schema = models_json_schema([(model, "validation") for model in models], ref_template=REF_TEMPLATE)
     prefix = REF_TEMPLATE.format(model="")

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 648" width="1200" height="648" role="img" aria-labelledby="t d">
+<title id="t">The core: five questions, answered once for everything</title>
+<desc id="d">An LLMClient, a Guardrail, a Proxy and any new kind of resource all stand on one foundation, the core, which answers five questions for each of them. Who is asking? A person or a program (User, SmarterAuthToken). What may they do? Their role, and who owns it (Account). What may it spend? Over the limit, it is refused (Budget). Which credential? Stored encrypted, and used by name (Secret). What record is left? An entry for every operation (Journal). The front office and the back office stand on the core.</desc>
+<rect width="1200" height="648" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Five questions, answered once for everything</text>
+<rect x="24" y="72" width="276" height="76" rx="14" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<rect x="155.0" y="150" width="14" height="28" fill="#1C2A4A"/>
+<circle cx="64" cy="110" r="22" fill="#1C2A4A"/>
+<g transform="translate(50.8,96.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="98" y="118" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="start">LLMClient</text>
+<rect x="316" y="72" width="276" height="76" rx="14" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<rect x="447.0" y="150" width="14" height="28" fill="#1C2A4A"/>
+<circle cx="356" cy="110" r="22" fill="#1C2A4A"/>
+<g transform="translate(342.8,96.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="390" y="118" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="start">Guardrail</text>
+<rect x="608" y="72" width="276" height="76" rx="14" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<rect x="739.0" y="150" width="14" height="28" fill="#1C2A4A"/>
+<circle cx="648" cy="110" r="22" fill="#1C2A4A"/>
+<g transform="translate(634.8,96.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l7 7-7 7M11 12h9M17 9l3 3-3 3"/></g>
+<text x="682" y="118" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="start">Proxy</text>
+<rect x="900" y="72" width="276" height="76" rx="14" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3" stroke-dasharray="9 7"/>
+<rect x="1031.0" y="150" width="14" height="28" fill="#1C2A4A"/>
+<circle cx="940" cy="110" r="22" fill="#5B6478"/>
+<g transform="translate(926.8,96.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g>
+<text x="974" y="118" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="start">Any new kind</text>
+<rect x="0" y="176" width="1200" height="388" rx="18" fill="#1C2A4A"/>
+<rect x="24.0" y="200" width="218" height="340" rx="14" fill="#FFFFFF"/>
+<circle cx="133.0" cy="256" r="36" fill="#2F6FE8"/>
+<g transform="translate(111.4,234.4) scale(1.800)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.5 2.5-6 6-6s6 2.5 6 6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.5c2 .8 3.5 2.8 3.5 5.5"/></g>
+<text x="133.0" y="334" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">Who is</text>
+<text x="133.0" y="364" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">asking?</text>
+<text x="133.0" y="406" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">A person or a</text>
+<text x="133.0" y="432" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">program</text>
+<text x="113" y="488" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">User</text>
+<text x="51" y="515" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">SmarterAuthToken</text>
+<rect x="257.5" y="200" width="218" height="340" rx="14" fill="#FFFFFF"/>
+<circle cx="366.5" cy="256" r="36" fill="#14A39E"/>
+<g transform="translate(344.9,234.4) scale(1.800)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></g>
+<text x="366.5" y="334" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">What may</text>
+<text x="366.5" y="364" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">they do?</text>
+<text x="366.5" y="406" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">Their role, and</text>
+<text x="366.5" y="432" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">who owns it</text>
+<text x="331" y="488" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">Account</text>
+<rect x="491.0" y="200" width="218" height="340" rx="14" fill="#FFFFFF"/>
+<circle cx="600.0" cy="256" r="36" fill="#F7931E"/>
+<g transform="translate(578.4,234.4) scale(1.800)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.2"/></g>
+<text x="600.0" y="334" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">What may</text>
+<text x="600.0" y="364" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">it spend?</text>
+<text x="600.0" y="406" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">Over the limit,</text>
+<text x="600.0" y="432" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">it is refused</text>
+<text x="569" y="488" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">Budget</text>
+<rect x="724.5" y="200" width="218" height="340" rx="14" fill="#FFFFFF"/>
+<circle cx="833.5" cy="256" r="36" fill="#D9461E"/>
+<g transform="translate(811.9,234.4) scale(1.800)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2"/></g>
+<text x="833.5" y="334" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">Which</text>
+<text x="833.5" y="364" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">credential?</text>
+<text x="833.5" y="406" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">Stored encrypted,</text>
+<text x="833.5" y="432" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">and used by name</text>
+<text x="803" y="488" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">Secret</text>
+<rect x="958.0" y="200" width="218" height="340" rx="14" fill="#FFFFFF"/>
+<circle cx="1067.0" cy="256" r="36" fill="#F2B705"/>
+<g transform="translate(1045.4,234.4) scale(1.800)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="1067.0" y="334" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">What record</text>
+<text x="1067.0" y="364" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="middle">is left?</text>
+<text x="1067.0" y="406" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">An entry for</text>
+<text x="1067.0" y="432" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">every operation</text>
+<text x="1031" y="488" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">Journal</text>
+<rect x="0" y="594" width="376" height="54" rx="27" fill="#F3F6FA"/>
+<text x="188.0" y="628" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" fill="#1C2A4A" text-anchor="middle"><tspan font-weight="700">Front Office</tspan><tspan dx="10">where people meet it</tspan></text>
+<rect x="412" y="594" width="376" height="54" rx="27" fill="#F3F6FA"/>
+<text x="600.0" y="628" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" fill="#1C2A4A" text-anchor="middle"><tspan font-weight="700">Back Office</tspan><tspan dx="10">does the work</tspan></text>
+<path d="M387,621 h13 m-6,-6 l6,6 l-6,6" fill="none" stroke="#5B6478" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="824" y="594" width="376" height="54" rx="27" fill="#F7931E"/>
+<text x="1012.0" y="628" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" fill="#FFFFFF" text-anchor="middle"><tspan font-weight="700">Core</tspan><tspan dx="10">decides what is allowed</tspan></text>
+<path d="M799,621 h13 m-6,-6 l6,6 l-6,6" fill="none" stroke="#5B6478" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

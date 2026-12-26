@@ -508,7 +508,7 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         Move the llmclient's ``updated_at`` when apply changed what it uses, but not the llmclient itself.
 
         An llmclient's cached answers to first messages are keyed by its ``updated_at`` (see
-        :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache`), so attaching or
+        :mod:`smarter.apps.backoffice.harness.prompt_cache`), so attaching or
         detaching a plugin, guardrail, extension, MCP client or api key must move it too. Otherwise the
         llmclient answers as it did before, until the cached answers expire.
 

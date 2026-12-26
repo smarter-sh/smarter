@@ -23,6 +23,12 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.test import Client
 
+from smarter.apps.backoffice.harness.base.messages import (
+    provider_messages,
+)
+from smarter.apps.backoffice.harness.harness import (
+    SmarterHarness,
+)
 from smarter.apps.backoffice.llmtool.attachments import service, toolkit, view
 from smarter.apps.backoffice.llmtool.attachments.const import (
     MAX_ATTACHMENT_BYTES,
@@ -55,12 +61,6 @@ from smarter.apps.backoffice.prompt.views.detailviews import (
     PromptAttachmentView,
     PromptConfigView,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
-    SmarterHarness,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.messages import (
-    provider_messages,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     attachments_of,
@@ -90,9 +90,7 @@ from .test_prompt_feedback_view import FeedbackViewTestBase
 QUEUE = "smarter.apps.backoffice.prompt.tasks.queue"
 TRANSCRIBE = "smarter.apps.backoffice.llmtool.media.transcription.transcribe_recording"
 PREPARE = "smarter.apps.backoffice.prompt.tasks.attachments.prepare_file"
-CREATE = (
-    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
-)
+CREATE = "smarter.apps.backoffice.provider.services.text_completion.apis.openai.openai.chat.completions.create"
 
 
 def named_result(content: str) -> SmarterThreadMessage:

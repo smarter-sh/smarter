@@ -1,4 +1,10 @@
-"""Admin configuration for the storage app."""
+"""
+Django admin configuration for the storage app.
+
+Databases and FileStores are created and configured by applying manifests, so the admin exposes the state that Smarter
+records about them, e.g. status and size, as read-only fields. The rows that a user can see are determined by resource
+ownership and role.
+"""
 
 from django.contrib import admin
 
@@ -12,7 +18,7 @@ from .models import Database, DatabaseScript, FileStore
 
 
 class DatabaseScriptInline(admin.TabularInline):
-    """A Database's scripts, which are only read here."""
+    """A read-only inline that lists the SQL scripts of a Database."""
 
     model = DatabaseScript
     extra = 0
@@ -21,14 +27,19 @@ class DatabaseScriptInline(admin.TabularInline):
     readonly_fields = ["number", "name", "status", "approved_by", "approved_at", "finished_at"]
 
     def has_add_permission(self, request, obj=None):
-        """Scripts are written by App Builder, and approved by the Database's owner."""
+        """
+        Return False, because scripts cannot be added in the admin.
+
+        Scripts are written by App Builder, and approved by the Database's owner in the web console.
+        """
         return False
 
 
 class StoredDataAdmin(SmarterCustomerModelAdmin):
-    """What the admin of Databases and FileStores share.
+    """
+    Base class for the Database and FileStore admins.
 
-    Both are configured with manifests, and who may see one is determined by ownership and role.
+    Both kinds are configured with manifests. Visibility is determined by ownership and role.
     """
 
     list_display = ["name", "user_profile", "status", "size_bytes", "lifecycle", "last_used_at"]
@@ -37,11 +48,11 @@ class StoredDataAdmin(SmarterCustomerModelAdmin):
     ordering = ["name"]
 
     def get_readonly_fields(self, request, obj=None):
-        """What Smarter records of the stored data is only read here."""
+        """Return the timestamps and the fields that Smarter maintains, which cannot be edited."""
         return ("created_at", "updated_at", *self.model.STORAGE_FIELDS)
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """Limit the queryset to the resources that the user is permitted to see, based on ownership and role."""
         user = get_resolved_user(request.user)  # type: ignore
         rows = super().get_queryset(request)
         if not isinstance(user, User):
@@ -51,17 +62,17 @@ class StoredDataAdmin(SmarterCustomerModelAdmin):
 
 
 class DatabaseAdmin(StoredDataAdmin):
-    """Database model admin."""
+    """Admin for the Database model."""
 
     model = Database
-    # the name on the server says whose a database is, and leads from the server's list back to this one.
+    # database_name encodes the owner's account and user id, and maps a database on the server to its row here.
     list_display = ["name", "database_name", "user_profile", "status", "size_bytes", "lifecycle", "last_used_at"]
     search_fields = ["name", "database_name", "description"]
     inlines = [DatabaseScriptInline]
 
 
 class FileStoreAdmin(StoredDataAdmin):
-    """FileStore model admin."""
+    """Admin for the FileStore model."""
 
     model = FileStore
 

@@ -1,8 +1,8 @@
 """
-Read the PDFs that a person attaches.
+Extract the text of attached PDFs, or the page images of scanned ones.
 
-A PDF is read page by page. A scanned PDF holds pictures of its pages rather than text, so its pages are prepared as
-images.
+:func:`pdf_text` extracts a PDF's text page by page. A scanned PDF contains an image of each page rather than text, so
+:func:`pdf_page_images` extracts those images for the LLM to read instead.
 """
 
 import io
@@ -28,27 +28,31 @@ logger = logging.getSmarterLogger(
 )
 
 SCANNED_CHARACTERS_PER_PAGE = 20
-"""The most characters per page of a PDF that counts as scanned: a scanner may still add a page number or a stamp."""
+"""The maximum average number of characters per page of a PDF that is treated as scanned.
+
+The limit is greater than zero because scanning software may add text such as a page number or a stamp.
+"""
 
 
 def pdf_reader(content: bytes) -> PdfReader:
     """
     Open a PDF.
 
-    :param content: The file's bytes.
-    :returns: Its reader.
-    :raises AttachmentError: If it needs a password, or can't be read.
+    :param content: The file's contents.
+    :returns: The PDF's reader.
+    :raises AttachmentError: If the PDF requires a password, has no pages, or cannot be read.
     """
     try:
         reader = PdfReader(io.BytesIO(content))
-        # a PDF that only restricts printing or copying opens with an empty password: decrypt() then returns 1 or 2.
+        # a PDF that only restricts printing or copying is encrypted with an empty user password. decrypt() returns 0,
+        # which is falsy, if the password is wrong.
         locked = reader.is_encrypted and not reader.decrypt("")
         pages = 0
         if not locked:
-            # reads the list of the pages, so that a broken PDF fails here.
+            # len() parses the page tree, so a malformed PDF raises its error here.
             pages = len(reader.pages)
     except Exception as e:  # pylint: disable=broad-exception-caught
-        # pypdf raises many kinds of errors for a broken file.
+        # pypdf raises many different exceptions for a malformed file.
         raise AttachmentError("The PDF can't be read. It may be damaged.") from e
     if locked:
         raise AttachmentError("The PDF is protected with a password. Attach a copy without one.")
@@ -59,15 +63,15 @@ def pdf_reader(content: bytes) -> PdfReader:
 
 def page_text(page: PageObject) -> str:
     """
-    Return the text of a PDF's page.
+    Return the text of a page.
 
     :param page: The page.
-    :returns: Its text, or an empty string if it has none, or it can't be read.
+    :returns: The page's text, or an empty string if it has none or cannot be read.
     """
     try:
         text = page.extract_text() or ""
     except Exception as e:  # pylint: disable=broad-exception-caught
-        # one broken page doesn't cost the person the rest of the document.
+        # skip an unreadable page, rather than reject the whole document.
         logger.info("a page of an attached PDF can't be read: %s", type(e).__name__)
         return ""
     return text.strip()
@@ -75,10 +79,13 @@ def page_text(page: PageObject) -> str:
 
 def pdf_text(reader: PdfReader) -> str:
     """
-    Return a PDF's text, each page under a line with its number.
+    Return the text of a PDF, with a heading that numbers each page.
 
-    :param reader: The PDF.
-    :returns: The text, or an empty string for a scanned PDF.
+    At most :data:`~.const.MAX_PDF_PAGES` pages are read, and reading stops once the text exceeds
+    :data:`~.const.MAX_DOCUMENT_CHARACTERS`.
+
+    :param reader: The PDF's reader.
+    :returns: The text, or an empty string if the PDF is scanned or contains no text.
     """
     characters = 0
     texts: list[str] = []
@@ -101,13 +108,13 @@ def pdf_text(reader: PdfReader) -> str:
 
 def has_pictures(reader: PdfReader) -> bool:
     """
-    Return whether a PDF's first page shows a picture, as each page of a scan does.
+    Return whether the first page of a PDF contains an image, as every page of a scanned PDF does.
 
-    :param reader: The PDF.
-    :returns: True if it does.
+    :param reader: The PDF's reader.
+    :returns: True if it does, or False if it does not or the page cannot be read.
     """
     try:
-        # the names of the page's pictures, without decoding them.
+        # keys() lists the names of the page's images without decoding them.
         names = reader.pages[0].images.keys()
     except Exception:  # pylint: disable=broad-exception-caught
         return False
@@ -116,10 +123,12 @@ def has_pictures(reader: PdfReader) -> bool:
 
 def largest_image(page: PageObject) -> Optional[PreparedImage]:
     """
-    Return the largest picture on a PDF's page, which on a scanned page is the page itself.
+    Return the largest image on a page, which on a scanned page is the scan itself.
+
+    Images of more than :data:`~.const.MAX_IMAGE_PIXELS` pixels are ignored.
 
     :param page: The page.
-    :returns: The picture, turned as the page is, or None if the page has none that can be read.
+    :returns: The image, with the page's rotation applied, or None if the page has no readable image.
     """
     largest = None
     largest_pixels = 0
@@ -134,11 +143,11 @@ def largest_image(page: PageObject) -> Optional[PreparedImage]:
                 largest_pixels = pixels
         if largest is None:
             return None
-        # a page's rotation is clockwise, in degrees, and Pillow's is counterclockwise.
+        # a PDF page's rotation is in degrees clockwise, whereas Pillow rotates counterclockwise.
         turned = largest.rotate(-page.rotation, expand=True)
         prepared = prepare_opened_image(turned)
     except Exception as e:  # pylint: disable=broad-exception-caught
-        # a picture's compression may be one that this server can't decode.
+        # the image may use a compression format that has no decoder on this server.
         logger.info("a scanned page of an attached PDF can't be read: %s", type(e).__name__)
         return None
     return prepared
@@ -148,8 +157,8 @@ def pdf_page_images(reader: PdfReader) -> list[PreparedImage]:
     """
     Return the pages of a scanned PDF as images.
 
-    :param reader: The PDF.
-    :returns: The images of its first :data:`~.const.MAX_SCANNED_PAGES` pages.
+    :param reader: The PDF's reader.
+    :returns: The images of the first :data:`~.const.MAX_SCANNED_PAGES` pages, omitting any page that cannot be read.
     """
     images = []
     for page in reader.pages[:MAX_SCANNED_PAGES]:

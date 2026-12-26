@@ -80,6 +80,10 @@ tested against the platform's real responses:
    * - The Orchestrators' and Vectorsearches' REST api
      - ``GET /api/v1/orchestrators/`` and ``GET /api/v1/vectorsearches/``, and one by its id or hashed
        id, and ``POST /api/v1/vectorsearches/{id}/vectorsearch/``, which runs a Vectorsearch.
+   * - App Builder
+     - ``GET /api/v1/app-builder/``, the user's own projects, ``POST`` to create one, and a project by its hashed id. A
+       project's operations read a file, rename it, save a Secret, apply manifests, cancel the team's run, and stream
+       its events as Server-Sent Events. ``/api/v1/cli/app/`` has the routes that ``smarter app connect`` calls.
 
 The few routes that the document leaves out are listed in
 :data:`~smarter.apps.backoffice.api.v1.contract.openapi.routes.UNDOCUMENTED_ROUTES`, each with the reason: web console

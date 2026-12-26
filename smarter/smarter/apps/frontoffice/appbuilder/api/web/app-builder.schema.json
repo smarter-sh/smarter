@@ -2,7 +2,7 @@
   "$defs": {
     "AppApplyItem": {
       "additionalProperties": false,
-      "description": "What became of applying one manifest.",
+      "description": "The outcome of applying a single manifest.",
       "properties": {
         "kind": {
           "title": "Kind",
@@ -49,7 +49,7 @@
     },
     "AppApplyRequest": {
       "additionalProperties": false,
-      "description": "The body of a request to apply some of the app's manifests.",
+      "description": "The request body for applying a selection of the app's manifests.",
       "properties": {
         "manifests": {
           "description": "The paths of the manifests that the person agreed to apply, in any order.",
@@ -70,7 +70,7 @@
     },
     "AppApplyResult": {
       "additionalProperties": false,
-      "description": "The answer to a request to apply manifests.",
+      "description": "The response to a request to apply manifests.",
       "properties": {
         "results": {
           "description": "In the order in which they were applied.",
@@ -89,7 +89,7 @@
     },
     "AppArchitecture": {
       "additionalProperties": false,
-      "description": "What an app is built from, and what it runs on.",
+      "description": "The architecture of an app: its resources, and the infrastructure that they run on.",
       "properties": {
         "tree": {
           "$ref": "#/$defs/AppArchitectureNode",
@@ -104,7 +104,7 @@
     },
     "AppArchitectureNode": {
       "additionalProperties": false,
-      "description": "A resource of the app, or something that Smarter makes for one, with what it uses.",
+      "description": "A resource of the app, or an item of infrastructure that Smarter creates for one, with its dependencies.",
       "properties": {
         "children": {
           "description": "What it uses.",
@@ -264,7 +264,7 @@
     },
     "AppChat": {
       "additionalProperties": false,
-      "description": "What the page's Smarter Chat needs to continue the project's conversation.",
+      "description": "The configuration that Smarter Chat requires to resume the project's conversation.",
       "properties": {
         "apiUrl": {
           "description": "The path of the chat api of App Builder's LLMClient.",
@@ -302,7 +302,7 @@
     },
     "AppDeboard": {
       "additionalProperties": false,
-      "description": "How far the file is with which a person takes their app out of Smarter.",
+      "description": "The status of the archive with which a user exports an app from Smarter.",
       "properties": {
         "databases": {
           "description": "The Databases whose data is in the file, e.g. Database clinic.",
@@ -415,7 +415,7 @@
     },
     "AppDeboardDownload": {
       "additionalProperties": false,
-      "description": "The link that downloads the file.",
+      "description": "The link for downloading the archive.",
       "properties": {
         "url": {
           "title": "Url",
@@ -430,7 +430,7 @@
     },
     "AppDifference": {
       "additionalProperties": false,
-      "description": "A manifest that differs from its resource.",
+      "description": "A difference between a manifest and its resource.",
       "properties": {
         "fields": {
           "description": "The manifest's fields that the platform has another value of, never the values.",
@@ -476,9 +476,100 @@
       "title": "AppDifference",
       "type": "object"
     },
+    "AppEvent": {
+      "additionalProperties": false,
+      "description": "A notification that part of an App Builder project has changed.\n\nAn event identifies what to reload through the API, which remains the authoritative source. It contains only\nidentifiers and statuses, and never private content such as names, paths, messages or error text.",
+      "properties": {
+        "activity": {
+          "anyOf": [
+            {
+              "enum": [
+                "reading",
+                "researching",
+                "writing",
+                "designing",
+                "checking",
+                "working"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What they do with it, or null.",
+          "title": "Activity"
+        },
+        "fileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The id of the file or the manifest, for one that changed by itself, or null.",
+          "title": "Fileid"
+        },
+        "kind": {
+          "description": "The part of the app that changed.",
+          "enum": [
+            "app",
+            "files",
+            "manifest",
+            "records",
+            "secrets",
+            "folder",
+            "team",
+            "activity",
+            "chat",
+            "deboard",
+            "architecture"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "member": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who of the team uses a tool, e.g. writer, or null.",
+          "title": "Member"
+        },
+        "status": {
+          "description": "What happened to it.",
+          "enum": [
+            "changed",
+            "started",
+            "succeeded",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "status",
+        "fileId",
+        "member",
+        "activity"
+      ],
+      "title": "AppEvent",
+      "type": "object"
+    },
     "AppFileContent": {
       "additionalProperties": false,
-      "description": "One of the app's files, with its text.",
+      "description": "A file in the app's repository, including its contents.",
       "properties": {
         "content": {
           "title": "Content",
@@ -498,8 +589,13 @@
     },
     "AppFileItem": {
       "additionalProperties": false,
-      "description": "A file of the app's repository, as the page's file tree lists it.",
+      "description": "A file in the app's repository, as it appears in the page's file tree.",
       "properties": {
+        "id": {
+          "description": "Its id, which an AppEvent names.",
+          "title": "Id",
+          "type": "integer"
+        },
         "path": {
           "description": "Its path in the app's repository, e.g. docs/Design.md.",
           "title": "Path",
@@ -525,6 +621,7 @@
         }
       },
       "required": [
+        "id",
         "path",
         "state"
       ],
@@ -533,7 +630,7 @@
     },
     "AppFileRequest": {
       "additionalProperties": false,
-      "description": "The body of a request to read one of the app's files.",
+      "description": "The request body for reading one of the app's files.",
       "properties": {
         "path": {
           "maxLength": 255,
@@ -550,7 +647,7 @@
     },
     "AppFolder": {
       "additionalProperties": false,
-      "description": "The person's folder, on their own computer.",
+      "description": "The state of the folder on the user's computer that is connected to the project.",
       "properties": {
         "ahead": {
           "description": "How many commits aren't pushed.",
@@ -639,7 +736,7 @@
     },
     "AppGitChange": {
       "additionalProperties": false,
-      "description": "A file of the folder that differs from the last commit.",
+      "description": "A file in the connected folder that has uncommitted changes.",
       "properties": {
         "code": {
           "description": "git's own letters for it, e.g. M, A, D or ??.",
@@ -660,7 +757,7 @@
     },
     "AppGitRequest": {
       "additionalProperties": false,
-      "description": "The body of a request to run git in the person's folder.",
+      "description": "The request body for running a git command in the connected folder.",
       "properties": {
         "command": {
           "enum": [
@@ -688,7 +785,7 @@
     },
     "AppGitResult": {
       "additionalProperties": false,
-      "description": "What became of it.",
+      "description": "The outcome of a git command.",
       "properties": {
         "message": {
           "description": "Why it didn't succeed, or empty.",
@@ -715,7 +812,7 @@
     },
     "AppLlm": {
       "additionalProperties": false,
-      "description": "Which LLM answers in App Builder's chat, and who may choose another: it is the same one for everybody.",
+      "description": "The LLM that powers App Builder's chat, which is configured once for the whole platform.",
       "properties": {
         "contactEmail": {
           "title": "Contactemail",
@@ -766,7 +863,7 @@
     },
     "AppManifestItem": {
       "additionalProperties": false,
-      "description": "A manifest of the app, compared with the platform.",
+      "description": "A manifest of the app, with its status relative to the resource on the platform.",
       "properties": {
         "content": {
           "description": "The manifest, as YAML, or empty for one that was deleted.",
@@ -777,6 +874,11 @@
           "description": "Why the last attempt to apply it failed, or empty.",
           "title": "Error",
           "type": "string"
+        },
+        "id": {
+          "description": "Its file's id, which an AppEvent names.",
+          "title": "Id",
+          "type": "integer"
         },
         "kind": {
           "title": "Kind",
@@ -805,6 +907,7 @@
         }
       },
       "required": [
+        "id",
         "path",
         "kind",
         "name",
@@ -817,7 +920,7 @@
     },
     "AppProjectDeleted": {
       "additionalProperties": false,
-      "description": "The answer to a request to delete a project.",
+      "description": "The response to a request to delete a project.",
       "properties": {
         "id": {
           "title": "Id",
@@ -832,7 +935,7 @@
     },
     "AppProjectDetail": {
       "additionalProperties": false,
-      "description": "A project, with its conversation and everything that App Builder wrote.",
+      "description": "A project in full, with its conversation, its files and everything that App Builder has recorded.",
       "properties": {
         "architecturePath": {
           "description": "The path of the picture that the page shows as the live architecture.",
@@ -926,7 +1029,7 @@
     },
     "AppProjectItem": {
       "additionalProperties": false,
-      "description": "A project, as the page lists it.",
+      "description": "A project, as it appears in the App Builder page.",
       "properties": {
         "createdAt": {
           "format": "date-time",
@@ -973,7 +1076,7 @@
     },
     "AppProjectNameRequest": {
       "additionalProperties": false,
-      "description": "The body of a request to create or rename a project.",
+      "description": "The request body for creating or renaming a project.",
       "properties": {
         "name": {
           "default": "",
@@ -991,7 +1094,7 @@
     },
     "AppProjectPage": {
       "additionalProperties": false,
-      "description": "The signed-in user's projects, the one that they worked on last first.",
+      "description": "The authenticated user's projects, ordered by most recent activity.",
       "properties": {
         "objects": {
           "items": {
@@ -1009,7 +1112,7 @@
     },
     "AppProjectRow": {
       "additionalProperties": false,
-      "description": "A project, as a row of the list of the user's apps.",
+      "description": "A project, as a row in the list of the user's apps.",
       "properties": {
         "appliedManifests": {
           "description": "How many of them are on the platform as they are now.",
@@ -1080,7 +1183,7 @@
     },
     "AppRecordItem": {
       "additionalProperties": false,
-      "description": "An active requirement of the app, decision about it, or note of App Builder's.",
+      "description": "An active requirement, decision or note recorded in the project.",
       "properties": {
         "key": {
           "title": "Key",
@@ -1116,7 +1219,7 @@
     },
     "AppRemovalResult": {
       "additionalProperties": false,
-      "description": "What became of removing an app from the platform.",
+      "description": "The outcome of removing an app's resources from the platform.",
       "properties": {
         "results": {
           "items": {
@@ -1134,7 +1237,7 @@
     },
     "AppRemovedItem": {
       "additionalProperties": false,
-      "description": "What became of deleting one resource.",
+      "description": "The outcome of deleting a resource.",
       "properties": {
         "kind": {
           "title": "Kind",
@@ -1175,7 +1278,7 @@
     },
     "AppSecretItem": {
       "additionalProperties": false,
-      "description": "A Secret that the app needs.\n\nIts value is never sent to the page.",
+      "description": "A Secret that the app requires.\n\nThe value of the Secret is never included.",
       "properties": {
         "description": {
           "description": "What it is for, and where the person finds it.",
@@ -1202,7 +1305,7 @@
     },
     "AppSecretRequest": {
       "additionalProperties": false,
-      "description": "The body of a request to save a Secret's value.",
+      "description": "The request body for saving the value of a Secret.",
       "properties": {
         "name": {
           "maxLength": 50,
@@ -1228,7 +1331,7 @@
     },
     "AppTeamRun": {
       "additionalProperties": false,
-      "description": "The last run of App Builder's team, which builds the app in the background.",
+      "description": "The most recent run of App Builder's team, which works in the background.",
       "properties": {
         "completedAt": {
           "anyOf": [
@@ -1304,7 +1407,7 @@
     },
     "AppTeamStep": {
       "additionalProperties": false,
-      "description": "One step of the team's plan.",
+      "description": "A step in the team's plan.",
       "properties": {
         "key": {
           "description": "The step's own name in the plan.",
@@ -1348,7 +1451,7 @@
       "type": "object"
     },
     "PlanStepStatus": {
-      "description": "What became of a plan's step.",
+      "description": "The status of a step in a plan.",
       "enum": [
         "planned",
         "running",

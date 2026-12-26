@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-Draw the images of the email that brings a student their API key.
+Generate the images embedded in the email that delivers a student's API key.
 
-The email is ``smarter/smarter/templates/account/email/api-key.html``. Gmail shows no SVG, so each image is drawn as an
-SVG and converted to a PNG with ``rsvg-convert`` (``brew install librsvg``), at twice the size that the email shows it.
+The email's template is ``smarter/smarter/templates/account/email/api-key.html``. Gmail does not render SVG, so each
+image is composed as an SVG and converted to a PNG with ``rsvg-convert`` (``brew install librsvg``), at twice its
+display size.
 
-The two terminal windows show what the ``smarter`` command prints, with made-up values. Update them when its output
-changes. The images hold no words but the command's, so that one set serves every language.
+Two of the images are terminal windows that show the output of the ``smarter`` command, with fictitious values. Update
+them when the command's output changes. The images contain no text other than the command's own, so a single set serves
+every language.
 
 Usage: ``python3 scripts/api_key_email_images.py``
 """
@@ -29,9 +31,9 @@ PALE = "#F5F8FA"
 LINE = "#D5D9E2"
 
 LINE_HEIGHT = 24
-"""The height of a terminal's line, in pixels."""
+"""The height of a line of terminal text, in pixels."""
 
-# a line of a terminal: its color, and its text.
+# each tuple is one line of terminal text: its color, and the text itself.
 CONFIGURE_LINES = [
     ("command", "smarter configure --root_domain platform.example.com --acc"),
     (WHITE, "ount_number 1234-5678-9012 --api_key 0123456789abcdef01234567"),
@@ -61,15 +63,16 @@ def terminal(lines: list[tuple[str, str]]) -> str:
     """
     Draw a terminal window.
 
-    :param lines: Its lines. The color ``command`` is a line that the student types, after a prompt.
-    :returns: The SVG.
+    :param lines: The lines to display, each a tuple of a color and its text. The special color ``command`` denotes a
+        line typed by the student, which is drawn in white after a ``$`` prompt.
+    :returns: The SVG document.
     """
     width = 620
     height = 36 + 20 + len(lines) * LINE_HEIGHT + 12
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
         f'<rect width="{width}" height="{height}" rx="10" fill="{DARK}"/>',
-        # the title bar: rounded at the top, and squared at the bottom by the second rectangle.
+        # the title bar. The second rectangle covers the rounded bottom corners of the first.
         f'<rect width="{width}" height="36" rx="10" fill="{TITLE_BAR}"/>',
         f'<rect y="20" width="{width}" height="16" fill="{TITLE_BAR}"/>',
     ]
@@ -88,16 +91,16 @@ def terminal(lines: list[tuple[str, str]]) -> str:
 
 
 def font() -> str:
-    """Return the attributes of a terminal's text."""
+    """Return the SVG font attributes of terminal text."""
     return 'font-family="Menlo, Consolas, monospace" font-size="15"'
 
 
 def badge(x: int, number: int) -> str:
     """
-    Draw a step's number, on the corner of its card.
+    Draw a step's number as a circular badge on the corner of its card.
 
-    :param x: The middle of the card.
-    :param number: The number.
+    :param x: The x coordinate of the card's center.
+    :param number: The step's number.
     :returns: The SVG elements.
     """
     return (
@@ -109,9 +112,11 @@ def badge(x: int, number: int) -> str:
 
 def steps() -> str:
     """
-    Draw the three steps, without words: download the command, put the key in it, and see that it works.
+    Draw the three setup steps as icons: download the command, configure the API key, and verify the configuration.
 
-    :returns: The SVG.
+    The drawing contains no words, so it needs no translation.
+
+    :returns: The SVG document.
     """
     width, height = 620, 180
     parts = [
@@ -126,12 +131,12 @@ def steps() -> str:
             f'<path d="M{x} 90 h40 m-10 -9 l10 9 l-10 9" fill="none" stroke="{PINK}" stroke-width="3" '
             'stroke-linecap="round" stroke-linejoin="round"/>'
         )
-    # step 1: an arrow into a tray.
+    # step 1: a download icon, an arrow pointing into a tray.
     parts.append(
         f'<path d="M100 58 v44 m-17 -17 l17 17 l17 -17 M66 104 v18 h68 v-18" fill="none" stroke="{DARK}" '
         'stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
     )
-    # step 2: a key.
+    # step 2: a key icon.
     parts.append(
         f'<circle cx="285" cy="90" r="19" fill="none" stroke="{DARK}" stroke-width="6"/>'
         f'<path d="M304 90 h46 v15 M334 90 v11" fill="none" stroke="{DARK}" stroke-width="6" stroke-linecap="round" '
@@ -151,13 +156,14 @@ def steps() -> str:
 
 def write_png(name: str, svg: str) -> None:
     """
-    Convert an SVG to a PNG in the emails' images folder.
+    Convert an SVG to a PNG, and save it in :data:`IMAGES_FOLDER`.
 
-    :param name: The image's file name, e.g. ``api-key-steps.png``.
-    :param svg: The SVG.
+    :param name: The file name of the PNG, e.g. ``api-key-steps.png``.
+    :param svg: The SVG document.
+    :raises subprocess.CalledProcessError: If ``rsvg-convert`` fails.
     """
     path = IMAGES_FOLDER / name
-    # rsvg-convert reads the SVG from its standard input. -w is the PNG's width, twice the drawing's.
+    # rsvg-convert reads the SVG from standard input. -w sets the PNG's width in pixels, twice that of the SVG.
     command = ["rsvg-convert", "-w", "1240", "-o", str(path)]
     subprocess.run(command, input=svg.encode("utf-8"), check=True)  # nosec
     print(f"wrote {path}")
@@ -165,9 +171,11 @@ def write_png(name: str, svg: str) -> None:
 
 def main() -> int:
     """
-    Draw the images.
+    Generate all of the email's images.
 
-    :returns: The exit code, 0.
+    The script takes no command-line parameters.
+
+    :returns: The exit code, which is always 0.
     """
     write_png("api-key-steps.png", steps())
     write_png("api-key-configure.png", terminal(CONFIGURE_LINES))

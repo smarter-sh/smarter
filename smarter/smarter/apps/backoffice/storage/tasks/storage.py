@@ -1,8 +1,9 @@
 """
-Celery tasks that create, change, back up, measure and delete the storage of users' apps (ADR-054).
+Celery tasks that provision, modify, back up, measure and delete the storage of users' apps (ADR-054).
 
-They run in the operational worker, which may write the platform's private bucket. Each is queued by a function of
-:mod:`smarter.apps.backoffice.storage.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
+The tasks run in the operational worker, which has write access to the platform's private bucket. They are queued by the
+functions of :mod:`smarter.apps.backoffice.storage.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or
+scheduled by Celery Beat.
 """
 
 from smarter.apps.backoffice.storage import (
@@ -28,7 +29,7 @@ from smarter.workers.celery import app
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 
 BACKUP_LINK_MINUTES = 60
-"""How long the link to a backup works."""
+"""The lifetime, in minutes, of the download link for a backup."""
 
 
 @app.task(
@@ -40,11 +41,14 @@ BACKUP_LINK_MINUTES = 60
 )
 def provision_database(database_id: int) -> bool:
     """
-    Create a Database's database, logins, Secrets and SqlConnection.
+    Create the database, logins, Secrets and SqlConnection of a Database.
 
-    :param database_id: The Database's id.
-    :returns: True if it is ready, False if it needs something of its owner first, or it is gone.
-    :raises AppStorageError: If the database server refuses, so that the task tries again.
+    A failure is recorded in the Database's status, where its owner can see it.
+
+    :param database_id: The primary key of the Database.
+    :returns: True if the Database is ready, or False if it no longer exists, or cannot be created until its owner
+        resolves a conflict.
+    :raises AppStorageError: If the operation fails on the database server, in which case Celery retries the task.
     """
     try:
         database = databases.provision(database_id)
@@ -66,10 +70,10 @@ def provision_database(database_id: int) -> bool:
 )
 def remove_database(database_name: str) -> str:
     """
-    Delete the database of a Database that was deleted, after a final backup.
+    Delete the database of a Database that has been deleted, after taking a final backup.
 
-    :param database_name: The database's name on its server.
-    :returns: The key of the final backup, or empty if it held nothing.
+    :param database_name: The name of the database on the server.
+    :returns: The object key of the final backup, or an empty string if the database was empty or did not exist.
     """
     return databases.remove(database_name)
 
@@ -83,10 +87,10 @@ def remove_database(database_name: str) -> str:
 )
 def remove_files(folder: str) -> str:
     """
-    Remove the files of a FileStore that was deleted.
+    Remove the files of a FileStore that has been deleted.
 
-    :param folder: Its folder in the private bucket.
-    :returns: The folder that holds them for a month, or empty if there were none.
+    :param folder: The folder of the FileStore in the private bucket.
+    :returns: The folder in which the files are retained for 30 days, or an empty string if there were none.
     """
     return files.remove(folder)
 
@@ -94,12 +98,12 @@ def remove_files(folder: str) -> str:
 @app.task(name=f"{TASK_NAME_PREFIX}.run_database_scripts", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def run_database_scripts(database_id: int) -> int:
     """
-    Run a Database's approved SQL scripts, in order.
+    Run the approved SQL scripts of a Database, in order.
 
-    It isn't retried: a script that failed waits for the person.
+    The task is not retried, because a script that failed requires the attention of the Database's owner.
 
-    :param database_id: The Database's id.
-    :returns: How many succeeded.
+    :param database_id: The primary key of the Database.
+    :returns: The number of scripts that succeeded.
     """
     count = scripts.run_approved(database_id)
     if count:
@@ -110,11 +114,11 @@ def run_database_scripts(database_id: int) -> int:
 @app.task(name=f"{TASK_NAME_PREFIX}.record_storage_use", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def record_storage_use(kind: str, pk: int) -> bool:
     """
-    Record that a Database or a FileStore is in use.
+    Record that a Database or FileStore is in use.
 
-    :param kind: Its SAM kind.
-    :param pk: Its id.
-    :returns: True if it was recorded.
+    :param kind: The SAM kind of the resource.
+    :param pk: The primary key of the resource.
+    :returns: True if the time of last use was updated.
     """
     return lifecycle.record_use(kind, pk)
 
@@ -128,10 +132,11 @@ def record_storage_use(kind: str, pk: int) -> bool:
 )
 def backup_database(database_id: int) -> str:
     """
-    Back up one Database.
+    Back up a single Database.
 
-    :param database_id: The Database's id.
-    :returns: The backup's key, or empty if there was nothing to back up.
+    :param database_id: The primary key of the Database.
+    :returns: The object key of the backup, or an empty string if the Database is empty, is not ready, or no longer
+        exists.
     """
     database = Database.objects.filter(pk=database_id).first()
     if database is None or not database.is_ready:
@@ -145,9 +150,9 @@ def backup_database(database_id: int) -> str:
 )
 def email_database_backup(database_id: int) -> bool:
     """
-    Email a Database's owner a link to a new backup, or to the final one if its data was deleted.
+    Email the owner of a Database a download link for a new backup, or for the final backup if its data was deleted.
 
-    :param database_id: The Database's id.
+    :param database_id: The primary key of the Database.
     :returns: True if the email was sent.
     """
     database = Database.objects.select_related("user_profile__user").filter(pk=database_id).first()
@@ -173,10 +178,10 @@ def email_database_backup(database_id: int) -> bool:
 )
 def delete_storage_data(kind: str, pk: int) -> bool:
     """
-    Delete the data of a Database or a FileStore whose lifecycle has ended.
+    Delete the data of a Database or FileStore whose lifecycle has ended.
 
-    :param kind: Its SAM kind.
-    :param pk: Its id.
+    :param kind: The SAM kind of the resource.
+    :param pk: The primary key of the resource.
     :returns: True if the data was deleted.
     """
     return lifecycle.delete_data(kind, pk)
@@ -185,11 +190,14 @@ def delete_storage_data(kind: str, pk: int) -> bool:
 @app.task(name=f"{TASK_NAME_PREFIX}.measure_storage", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def measure_storage() -> int:
     """
-    Measure every Database and FileStore, warn the owners of those that are nearly full, and close those that are full.
+    Measure every Database and FileStore, and enforce their size limits.
 
-    Celery Beat runs it every hour, and a manifest that changes a limit queues it.
+    Owners are warned when their storage is nearly full, and Databases that have reached their limit are closed to new
+    data. The task also marks as failed any script whose worker terminated while running it.
 
-    :returns: How many were measured.
+    Celery Beat runs the task every hour. It is also queued when a manifest changes a limit.
+
+    :returns: The number of resources that were measured.
     """
     scripts.fail_lost_scripts()
     count = lifecycle.measure_databases() + lifecycle.measure_file_stores()
@@ -202,11 +210,12 @@ def measure_storage() -> int:
 )
 def check_storage_lifecycles() -> int:
     """
-    Tell owners that their data will be deleted, and queue the deletion of the data whose time has come.
+    Send the deletion notices that are due, and queue the deletion of data whose lifecycle has ended.
 
-    Celery Beat runs it every day.
+    The task also clears the references to final backups whose retention period has expired. Celery Beat runs it every
+    day.
 
-    :returns: How many deletions were queued.
+    :returns: The number of deletions that were queued.
     """
     # pylint: disable=import-outside-toplevel
     from .queue import queue_delete_storage_data
@@ -222,11 +231,11 @@ def check_storage_lifecycles() -> int:
 @app.task(name=f"{TASK_NAME_PREFIX}.backup_databases", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def backup_databases() -> int:
     """
-    Queue a backup of every Database.
+    Queue a backup of every Database that is ready.
 
-    Celery Beat runs it every night.
+    Celery Beat runs the task every night.
 
-    :returns: How many were queued.
+    :returns: The number of backups that were queued.
     """
     # pylint: disable=import-outside-toplevel
     from .queue import queue_backup_database

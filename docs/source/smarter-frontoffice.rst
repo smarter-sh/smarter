@@ -5,6 +5,14 @@ An organization adopts AI to get something done: to answer its customers, to hel
 order at midnight. Models, databases and guardrails become useful at the moment when somebody can sit down and talk to
 them. The front office holds the apps where that happens.
 
+.. image:: /_static/landing/front-office.svg
+   :alt: A chat window at four minutes past midnight, in which an assistant takes a pizza order and gives its price.
+         Beside it, what people do in the front office: ask a question (LLMClient), complete a task (Interview), place
+         an order (Catalog) and build an application (App Builder). The front office uses the back office, and both
+         stand on the core.
+   :width: 100%
+   :class: img-bottom-margin
+
 At its center is the :doc:`LLMClient </smarter-resources/smarter-llmclient>`, the application that a person actually meets. Its
 manifest names a model, writes its instructions, and lists the tools and guardrails that it uses. Those parts come from the
 :doc:`back office </smarter-backoffice>`, and the :doc:`core </smarter-core>` decides who may use them. The LLMClient gives

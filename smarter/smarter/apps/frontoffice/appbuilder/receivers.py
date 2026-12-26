@@ -1,15 +1,16 @@
 """
 Django signal receivers of the App Builder app.
 
-Together, they write in the log the whole story of what App Builder does.
+The receivers write an audit trail of App Builder's activity to the log. Each entry begins with the app's id, so
+searching the log for ``app 42:`` returns the complete history of app 42, in order. Two other apps log their own parts
+of that history: the Orchestrator logs the activity of each LLMClient of the team, by the id of the run, and the
+prompt app logs each tool call.
 
-Each line starts with the app's id, so that searching the log for ``app 42:`` tells that app's story, in order. Two other
-apps tell the parts that they do: the Orchestrator, each LLMClient of the team (search for the run's id), and the prompt app,
-each tool call. Three receivers also do what follows: a new or renamed app has its repository generated, and one whose
-manifests change has its architecture drawn.
+Three receivers also perform work: creating or renaming an app queues the generation of its repository, and changing
+an app's manifests redraws its architecture diagram.
 
-What a person writes in an app is private to them, so only ids, kinds and counts are logged: never a name, a path, a
-command or an error's message.
+The content that a user creates in an app is private. Only ids, kinds and counts are logged, and never a name, a path,
+a command or an exception's message.
 """
 
 # pylint: disable=W0613
@@ -24,6 +25,7 @@ from .models import AppProject
 from .signals import (
     app_apply_failed,
     app_apply_initiated,
+    app_apply_recorded,
     app_apply_refused,
     app_apply_succeeded,
     app_architecture_drawn,
@@ -39,6 +41,7 @@ from .signals import (
     app_deleted,
     app_file_deleted,
     app_file_saved,
+    app_folder_changed,
     app_folder_conflicted,
     app_folder_connected,
     app_folder_disconnected,
@@ -81,11 +84,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @receiver(app_created, dispatch_uid="app_builder_app_created")
 def app_created_receiver(sender, project_id: int, **kwargs):
     """
-    Log it, and have a worker generate the app's repository.
+    Log that an app was created, and queue the generation of its repository.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: created", project_id)
     queue_generate_app_repository(project_id)
@@ -94,11 +97,11 @@ def app_created_receiver(sender, project_id: int, **kwargs):
 @receiver(app_renamed, dispatch_uid="app_builder_app_renamed")
 def app_renamed_receiver(sender, project_id: int, **kwargs):
     """
-    Log it, and have a worker generate the app's repository again, whose files mention its name and description.
+    Log that an app was renamed, and queue the regeneration of its repository, whose files include the name.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: renamed or described", project_id)
     queue_generate_app_repository(project_id)
@@ -109,9 +112,9 @@ def app_deleted_receiver(sender, project_id: int, **kwargs):
     """
     Log that an app was deleted.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: deleted", project_id)
 
@@ -119,12 +122,12 @@ def app_deleted_receiver(sender, project_id: int, **kwargs):
 @receiver(app_session_started, dispatch_uid="app_builder_app_session_started")
 def app_session_started_receiver(sender, project_id: int, prompt_id: int, **kwargs):
     """
-    Log that an app's conversation started.
+    Log that an app's chat session was created.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param prompt_id: The chat session's id.
-    :param kwargs: Other signal arguments (unused).
+    :param prompt_id: The id of the chat session.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: its conversation started, session %s", project_id, prompt_id)
 
@@ -134,10 +137,10 @@ def app_session_forgotten_receiver(sender, project_id: int, prompt_id: int, **kw
     """
     Log that an app's conversation was deleted.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param prompt_id: The chat session's id.
-    :param kwargs: Other signal arguments (unused).
+    :param prompt_id: The id of the chat session.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: its conversation, session %s, was deleted", project_id, prompt_id)
 
@@ -145,11 +148,11 @@ def app_session_forgotten_receiver(sender, project_id: int, prompt_id: int, **kw
 @receiver(app_repository_initiated, dispatch_uid="app_builder_app_repository_initiated")
 def app_repository_initiated_receiver(sender, project_id: int, **kwargs):
     """
-    Log that a worker starts to generate an app's repository.
+    Log that a worker has begun to generate an app's repository.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: generating its repository from smarter-cookiecutter", project_id)
 
@@ -159,10 +162,10 @@ def app_repository_succeeded_receiver(sender, project_id: int, count: int, **kwa
     """
     Log that an app's repository was generated.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param count: The number of files in the repository.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: generated its repository, %s files", project_id, count)
 
@@ -170,13 +173,13 @@ def app_repository_succeeded_receiver(sender, project_id: int, count: int, **kwa
 @receiver(app_repository_failed, dispatch_uid="app_builder_app_repository_failed")
 def app_repository_failed_receiver(sender, project_id: int, error: str, will_retry: bool, **kwargs):
     """
-    Log that an app's repository couldn't be generated.
+    Log that an app's repository could not be generated.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param error: The exception's class.
-    :param will_retry: Whether Celery tries again.
-    :param kwargs: Other signal arguments (unused).
+    :param error: The name of the exception's class.
+    :param will_retry: True if Celery will retry the task.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: its repository couldn't be generated (%s), will retry: %s", project_id, error, will_retry)
 
@@ -186,10 +189,10 @@ def app_file_saved_receiver(sender, project_id: int, file_id: int, **kwargs):
     """
     Log that a file was saved.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param file_id: The file's id.
-    :param kwargs: Other signal arguments (unused).
+    :param file_id: The id of the file.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: saved file %s", project_id, file_id)
 
@@ -199,10 +202,10 @@ def app_file_deleted_receiver(sender, project_id: int, file_id: int, **kwargs):
     """
     Log that a file was deleted.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param file_id: The file's id.
-    :param kwargs: Other signal arguments (unused).
+    :param file_id: The id of the file.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: deleted file %s", project_id, file_id)
 
@@ -210,11 +213,13 @@ def app_file_deleted_receiver(sender, project_id: int, file_id: int, **kwargs):
 @receiver(app_manifests_changed, dispatch_uid="app_builder_app_manifests_changed")
 def app_manifests_changed_receiver(sender, project: AppProject, **kwargs):
     """
-    Draw the app's architecture again, in the same transaction, so that its repository always has the current picture.
+    Redraw the app's architecture diagram.
 
-    :param sender: What sent the signal.
-    :param project: The app, whose row is locked.
-    :param kwargs: Other signal arguments (unused).
+    It runs within the transaction that changed the manifests, so the diagram in the repository is always current.
+
+    :param sender: The sender of the signal.
+    :param project: The app, whose database row is locked by the current transaction.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     save_architecture(project)
 
@@ -222,11 +227,11 @@ def app_manifests_changed_receiver(sender, project: AppProject, **kwargs):
 @receiver(app_architecture_drawn, dispatch_uid="app_builder_app_architecture_drawn")
 def app_architecture_drawn_receiver(sender, project_id: int, **kwargs):
     """
-    Log that the picture of an app's architecture changed.
+    Log that an app's architecture diagram changed.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: drew its architecture", project_id)
 
@@ -234,12 +239,12 @@ def app_architecture_drawn_receiver(sender, project_id: int, **kwargs):
 @receiver(app_manifest_validated, dispatch_uid="app_builder_app_manifest_validated")
 def app_manifest_validated_receiver(sender, project_id: int, kind: str, **kwargs):
     """
-    Log that a manifest is valid.
+    Log that a manifest passed validation.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kind: Its kind.
-    :param kwargs: Other signal arguments (unused).
+    :param kind: The SAM kind of the manifest, or the kind of record.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: wrote a valid %s manifest", project_id, kind)
 
@@ -247,11 +252,11 @@ def app_manifest_validated_receiver(sender, project_id: int, kind: str, **kwargs
 @receiver(app_manifest_refused, dispatch_uid="app_builder_app_manifest_refused")
 def app_manifest_refused_receiver(sender, project_id: int, **kwargs):
     """
-    Log that a manifest isn't valid, but not why, which may quote it.
+    Log that a manifest failed validation, without the reason, which may quote the manifest.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: a manifest isn't valid, so App Builder corrects it", project_id)
 
@@ -259,12 +264,12 @@ def app_manifest_refused_receiver(sender, project_id: int, **kwargs):
 @receiver(app_apply_initiated, dispatch_uid="app_builder_app_apply_initiated")
 def app_apply_initiated_receiver(sender, project_id: int, count: int, **kwargs):
     """
-    Log that manifests are about to be applied.
+    Log the start of an apply operation.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param count: The number of manifests to apply.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: applying %s manifests", project_id, count)
 
@@ -272,12 +277,12 @@ def app_apply_initiated_receiver(sender, project_id: int, count: int, **kwargs):
 @receiver(app_apply_succeeded, dispatch_uid="app_builder_app_apply_succeeded")
 def app_apply_succeeded_receiver(sender, project_id: int, count: int, **kwargs):
     """
-    Log that every manifest was applied.
+    Log that every manifest of an apply operation was applied.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param count: The number of manifests applied.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: applied all %s manifests", project_id, count)
 
@@ -285,12 +290,12 @@ def app_apply_succeeded_receiver(sender, project_id: int, count: int, **kwargs):
 @receiver(app_apply_failed, dispatch_uid="app_builder_app_apply_failed")
 def app_apply_failed_receiver(sender, project_id: int, count: int, **kwargs):
     """
-    Log that manifests weren't applied.
+    Log that an apply operation failed for one or more manifests.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param count: The number of manifests that were not applied.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: %s manifests weren't applied", project_id, count)
 
@@ -298,11 +303,11 @@ def app_apply_failed_receiver(sender, project_id: int, count: int, **kwargs):
 @receiver(app_apply_refused, dispatch_uid="app_builder_app_apply_refused")
 def app_apply_refused_receiver(sender, project_id: int, **kwargs):
     """
-    Log that nothing was applied.
+    Log that an apply operation was rejected before any manifest was applied.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: nothing was applied, because its manifests can't be", project_id)
 
@@ -312,10 +317,10 @@ def app_manifest_applied_receiver(sender, project_id: int, kind: str, **kwargs):
     """
     Log that a manifest was applied.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kind: Its kind.
-    :param kwargs: Other signal arguments (unused).
+    :param kind: The SAM kind of the manifest, or the kind of record.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: applied its %s manifest", project_id, kind)
 
@@ -323,24 +328,38 @@ def app_manifest_applied_receiver(sender, project_id: int, kind: str, **kwargs):
 @receiver(app_manifest_apply_failed, dispatch_uid="app_builder_app_manifest_apply_failed")
 def app_manifest_apply_failed_receiver(sender, project_id: int, kind: str, **kwargs):
     """
-    Log that a manifest wasn't applied, but not why, which may quote it.
+    Log that a manifest failed to apply, without the reason, which may quote the manifest.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kind: Its kind.
-    :param kwargs: Other signal arguments (unused).
+    :param kind: The SAM kind of the manifest, or the kind of record.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: its %s manifest wasn't applied", project_id, kind)
+
+
+@receiver(app_apply_recorded, dispatch_uid="app_builder_app_apply_recorded")
+def app_apply_recorded_receiver(sender, project_id: int, file_id: int, is_applied: bool, **kwargs):
+    """
+    Log that the outcome of applying a manifest was saved.
+
+    :param sender: The sender of the signal.
+    :param project_id: The app's id.
+    :param file_id: The id of the manifest's file.
+    :param is_applied: True if the manifest was applied successfully.
+    :param kwargs: Additional signal arguments, which are ignored.
+    """
+    logger.debug("app %s: recorded the apply of file %s, applied: %s", project_id, file_id, is_applied)
 
 
 @receiver(app_secret_requested, dispatch_uid="app_builder_app_secret_requested")
 def app_secret_requested_receiver(sender, project_id: int, **kwargs):
     """
-    Log that App Builder asks for a Secret.
+    Log that App Builder requested a Secret.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: asked the person for a Secret", project_id)
 
@@ -348,12 +367,12 @@ def app_secret_requested_receiver(sender, project_id: int, **kwargs):
 @receiver(app_secret_saved, dispatch_uid="app_builder_app_secret_saved")
 def app_secret_saved_receiver(sender, project_id: int, secret_id: int, **kwargs):
     """
-    Log that the person entered a Secret, by its id.
+    Log that the user saved the value of a Secret, identified only by its id.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param secret_id: The Secret's id.
-    :param kwargs: Other signal arguments (unused).
+    :param secret_id: The id of the Secret.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: saved Secret %s", project_id, secret_id)
 
@@ -361,12 +380,12 @@ def app_secret_saved_receiver(sender, project_id: int, secret_id: int, **kwargs)
 @receiver(app_record_saved, dispatch_uid="app_builder_app_record_saved")
 def app_record_saved_receiver(sender, project_id: int, kind: str, **kwargs):
     """
-    Log that a requirement, a decision or a note was saved, but not what it says.
+    Log that a requirement, decision or note was saved, without its content.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kind: Its kind.
-    :param kwargs: Other signal arguments (unused).
+    :param kind: The SAM kind of the manifest, or the kind of record.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: noted a %s", project_id, kind)
 
@@ -374,11 +393,11 @@ def app_record_saved_receiver(sender, project_id: int, kind: str, **kwargs):
 @receiver(app_record_withdrawn, dispatch_uid="app_builder_app_record_withdrawn")
 def app_record_withdrawn_receiver(sender, project_id: int, **kwargs):
     """
-    Log that a requirement, a decision or a note no longer holds.
+    Log that a requirement, decision or note was withdrawn.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: withdrew a note", project_id)
 
@@ -386,12 +405,12 @@ def app_record_withdrawn_receiver(sender, project_id: int, **kwargs):
 @receiver(app_folder_connected, dispatch_uid="app_builder_app_folder_connected")
 def app_folder_connected_receiver(sender, project_id: int, is_new: bool, **kwargs):
     """
-    Log that a folder is connected.
+    Log that a local folder was connected.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param is_new: Whether the app wasn't last connected to this folder.
-    :param kwargs: Other signal arguments (unused).
+    :param is_new: True if this is not the folder that the app was last connected to.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: a folder is connected, new: %s", project_id, is_new)
 
@@ -399,11 +418,11 @@ def app_folder_connected_receiver(sender, project_id: int, is_new: bool, **kwarg
 @receiver(app_folder_refused, dispatch_uid="app_builder_app_folder_refused")
 def app_folder_refused_receiver(sender, project_id: int, **kwargs):
     """
-    Log that a folder can't be connected.
+    Log that the connection of a local folder was rejected.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: a folder was refused, because its cli has another contract version", project_id)
 
@@ -411,11 +430,11 @@ def app_folder_refused_receiver(sender, project_id: int, **kwargs):
 @receiver(app_folder_disconnected, dispatch_uid="app_builder_app_folder_disconnected")
 def app_folder_disconnected_receiver(sender, project_id: int, **kwargs):
     """
-    Log that a folder is disconnected.
+    Log that a local folder was disconnected.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: its folder is disconnected", project_id)
 
@@ -423,26 +442,38 @@ def app_folder_disconnected_receiver(sender, project_id: int, **kwargs):
 @receiver(app_folder_synced, dispatch_uid="app_builder_app_folder_synced")
 def app_folder_synced_receiver(sender, project_id: int, received: int, sent: int, **kwargs):
     """
-    Log what a folder and its app exchanged.
+    Log the number of files synchronized between a local folder and its app.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param received: How many files the folder changed.
-    :param sent: How many files the app changed.
-    :param kwargs: Other signal arguments (unused).
+    :param received: The number of files copied from the folder to the app.
+    :param sent: The number of files copied from the app to the folder.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: received %s files from its folder, and sent %s", project_id, received, sent)
+
+
+@receiver(app_folder_changed, dispatch_uid="app_builder_app_folder_changed")
+def app_folder_changed_receiver(sender, project_id: int, **kwargs):
+    """
+    Log, at DEBUG, that the state of the connected folder changed.
+
+    :param sender: The sender of the signal.
+    :param project_id: The app's id.
+    :param kwargs: Additional signal arguments, which are ignored.
+    """
+    logger.debug("app %s: its folder's state changed", project_id)
 
 
 @receiver(app_folder_conflicted, dispatch_uid="app_builder_app_folder_conflicted")
 def app_folder_conflicted_receiver(sender, project_id: int, count: int, **kwargs):
     """
-    Log that files changed on both sides.
+    Log that files changed in both the local folder and the app.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param count: The number of files in conflict.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: %s files changed both here and in its folder", project_id, count)
 
@@ -450,13 +481,13 @@ def app_folder_conflicted_receiver(sender, project_id: int, count: int, **kwargs
 @receiver(app_folder_operation_initiated, dispatch_uid="app_builder_app_folder_operation_initiated")
 def app_folder_operation_initiated_receiver(sender, project_id: int, operation_id: str, kind: str, **kwargs):
     """
-    Log what the cli is asked to do, but not the command or the path.
+    Log the start of an operation in the local folder, without its command or path.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param operation_id: The operation's id.
-    :param kind: Its kind.
-    :param kwargs: Other signal arguments (unused).
+    :param operation_id: The id of the operation.
+    :param kind: The type of operation.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: operation %s in its folder started, %s", project_id, operation_id, kind)
 
@@ -464,13 +495,13 @@ def app_folder_operation_initiated_receiver(sender, project_id: int, operation_i
 @receiver(app_folder_operation_succeeded, dispatch_uid="app_builder_app_folder_operation_succeeded")
 def app_folder_operation_succeeded_receiver(sender, project_id: int, operation_id: str, kind: str, **kwargs):
     """
-    Log that the cli did it.
+    Log that an operation in the local folder succeeded.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param operation_id: The operation's id.
-    :param kind: Its kind.
-    :param kwargs: Other signal arguments (unused).
+    :param operation_id: The id of the operation.
+    :param kind: The type of operation.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: operation %s in its folder succeeded, %s", project_id, operation_id, kind)
 
@@ -478,14 +509,14 @@ def app_folder_operation_succeeded_receiver(sender, project_id: int, operation_i
 @receiver(app_folder_operation_failed, dispatch_uid="app_builder_app_folder_operation_failed")
 def app_folder_operation_failed_receiver(sender, project_id: int, operation_id: str, kind: str, status: str, **kwargs):
     """
-    Log that the cli didn't do it, or that the command failed.
+    Log that an operation in the local folder failed or was not performed.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param operation_id: The operation's id.
-    :param kind: Its kind.
-    :param status: Why not.
-    :param kwargs: Other signal arguments (unused).
+    :param operation_id: The id of the operation.
+    :param kind: The type of operation.
+    :param status: The operation's final status, e.g. ``denied``.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: operation %s in its folder failed, %s: %s", project_id, operation_id, kind, status)
 
@@ -493,12 +524,12 @@ def app_folder_operation_failed_receiver(sender, project_id: int, operation_id: 
 @receiver(app_git_initiated, dispatch_uid="app_builder_app_git_initiated")
 def app_git_initiated_receiver(sender, project_id: int, command: str, **kwargs):
     """
-    Log which git command the person chose.
+    Log the git command that the user selected.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
     :param command: ``commit``, ``push`` or ``pull``.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: git %s started", project_id, command)
 
@@ -506,12 +537,12 @@ def app_git_initiated_receiver(sender, project_id: int, command: str, **kwargs):
 @receiver(app_git_succeeded, dispatch_uid="app_builder_app_git_succeeded")
 def app_git_succeeded_receiver(sender, project_id: int, command: str, **kwargs):
     """
-    Log that git did it.
+    Log that a git command succeeded.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
     :param command: ``commit``, ``push`` or ``pull``.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: git %s succeeded", project_id, command)
 
@@ -519,12 +550,12 @@ def app_git_succeeded_receiver(sender, project_id: int, command: str, **kwargs):
 @receiver(app_git_failed, dispatch_uid="app_builder_app_git_failed")
 def app_git_failed_receiver(sender, project_id: int, command: str, **kwargs):
     """
-    Log that git didn't do it.
+    Log that a git command failed.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
     :param command: ``commit``, ``push`` or ``pull``.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: git %s failed", project_id, command)
 
@@ -532,12 +563,12 @@ def app_git_failed_receiver(sender, project_id: int, command: str, **kwargs):
 @receiver(app_team_started, dispatch_uid="app_builder_app_team_started")
 def app_team_started_receiver(sender, project_id: int, run_id: int, **kwargs):
     """
-    Log which run the Orchestrator's log goes on to describe.
+    Log that the team was started, with the id of the run, by which the Orchestrator's own entries can be found.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param run_id: The run's id.
-    :param kwargs: Other signal arguments (unused).
+    :param run_id: The id of the orchestration run.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: its team started, orchestration run %s", project_id, run_id)
 
@@ -545,11 +576,11 @@ def app_team_started_receiver(sender, project_id: int, run_id: int, **kwargs):
 @receiver(app_team_refused, dispatch_uid="app_builder_app_team_refused")
 def app_team_refused_receiver(sender, project_id: int, **kwargs):
     """
-    Log that the team can't start.
+    Log that the team could not be started.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: its team can't start", project_id)
 
@@ -557,12 +588,12 @@ def app_team_refused_receiver(sender, project_id: int, **kwargs):
 @receiver(app_team_answered, dispatch_uid="app_builder_app_team_answered")
 def app_team_answered_receiver(sender, project_id: int, run_id: int, **kwargs):
     """
-    Log that the team got its answer, but not what it is.
+    Log that the user answered the team's question, without the answer.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param run_id: The run's id.
-    :param kwargs: Other signal arguments (unused).
+    :param run_id: The id of the orchestration run.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: its team got an answer, orchestration run %s", project_id, run_id)
 
@@ -572,10 +603,10 @@ def app_team_cancelled_receiver(sender, project_id: int, run_id: int, **kwargs):
     """
     Log that the team was stopped.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param run_id: The run's id.
-    :param kwargs: Other signal arguments (unused).
+    :param run_id: The id of the orchestration run.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: its team was stopped, orchestration run %s", project_id, run_id)
 
@@ -583,12 +614,12 @@ def app_team_cancelled_receiver(sender, project_id: int, run_id: int, **kwargs):
 @receiver(app_database_script_approved, dispatch_uid="app_builder_app_database_script_approved")
 def app_database_script_approved_receiver(sender, project_id: int, script_id: int, **kwargs):
     """
-    Log that the person allowed an SQL script, by its id.
+    Log that the user approved an SQL script, identified only by its id.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param script_id: The script's id.
-    :param kwargs: Other signal arguments (unused).
+    :param script_id: The id of the script.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: the person allowed SQL script %s", project_id, script_id)
 
@@ -596,12 +627,12 @@ def app_database_script_approved_receiver(sender, project_id: int, script_id: in
 @receiver(app_deboard_initiated, dispatch_uid="app_builder_app_deboard_initiated")
 def app_deboard_initiated_receiver(sender, project_id: int, pack_id: str, **kwargs):
     """
-    Log that a worker is to make an app's file.
+    Log that the user requested an archive of the app.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param pack_id: The file's id.
-    :param kwargs: Other signal arguments (unused).
+    :param pack_id: The id of the archive.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: preparing its download %s", project_id, pack_id)
 
@@ -609,13 +640,13 @@ def app_deboard_initiated_receiver(sender, project_id: int, pack_id: str, **kwar
 @receiver(app_deboard_succeeded, dispatch_uid="app_builder_app_deboard_succeeded")
 def app_deboard_succeeded_receiver(sender, project_id: int, pack_id: str, size_bytes: int, **kwargs):
     """
-    Log that an app's file is ready.
+    Log that the archive of an app is ready.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param pack_id: The file's id.
-    :param size_bytes: The file's size.
-    :param kwargs: Other signal arguments (unused).
+    :param pack_id: The id of the archive.
+    :param size_bytes: The size of the archive, in bytes.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: its download %s is ready, %s bytes", project_id, pack_id, size_bytes)
 
@@ -623,13 +654,13 @@ def app_deboard_succeeded_receiver(sender, project_id: int, pack_id: str, size_b
 @receiver(app_deboard_failed, dispatch_uid="app_builder_app_deboard_failed")
 def app_deboard_failed_receiver(sender, project_id: int, pack_id: str, error: str, **kwargs):
     """
-    Log that an app's file couldn't be made.
+    Log that the archive of an app could not be built.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param pack_id: The file's id.
-    :param error: The exception's class.
-    :param kwargs: Other signal arguments (unused).
+    :param pack_id: The id of the archive.
+    :param error: The name of the exception's class.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: its download %s couldn't be made (%s)", project_id, pack_id, error)
 
@@ -637,12 +668,14 @@ def app_deboard_failed_receiver(sender, project_id: int, pack_id: str, error: st
 @receiver(app_deboard_downloaded, dispatch_uid="app_builder_app_deboard_downloaded")
 def app_deboard_downloaded_receiver(sender, project_id: int, pack_id: str, **kwargs):
     """
-    Log that the person got the file's link, but not the link, which lets anyone read the file.
+    Log that the user obtained the archive's download link.
 
-    :param sender: What sent the signal.
+    The link itself is never logged, because it grants access to the archive.
+
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param pack_id: The file's id.
-    :param kwargs: Other signal arguments (unused).
+    :param pack_id: The id of the archive.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: its download %s was fetched", project_id, pack_id)
 
@@ -650,11 +683,11 @@ def app_deboard_downloaded_receiver(sender, project_id: int, pack_id: str, **kwa
 @receiver(app_removal_initiated, dispatch_uid="app_builder_app_removal_initiated")
 def app_removal_initiated_receiver(sender, project_id: int, **kwargs):
     """
-    Log that an app's resources are about to be deleted.
+    Log that the deletion of an app's resources has begun.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: removing its resources from Smarter", project_id)
 
@@ -662,12 +695,12 @@ def app_removal_initiated_receiver(sender, project_id: int, **kwargs):
 @receiver(app_removal_succeeded, dispatch_uid="app_builder_app_removal_succeeded")
 def app_removal_succeeded_receiver(sender, project_id: int, count: int, **kwargs):
     """
-    Log that an app's resources are gone.
+    Log that all of an app's resources were deleted.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param count: The number of resources deleted.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("app %s: removed all its %s resources", project_id, count)
 
@@ -675,12 +708,12 @@ def app_removal_succeeded_receiver(sender, project_id: int, count: int, **kwargs
 @receiver(app_removal_failed, dispatch_uid="app_builder_app_removal_failed")
 def app_removal_failed_receiver(sender, project_id: int, count: int, **kwargs):
     """
-    Log that resources were kept.
+    Log that one or more of an app's resources were not deleted.
 
-    :param sender: What sent the signal.
+    :param sender: The sender of the signal.
     :param project_id: The app's id.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param count: The number of resources that were not deleted.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("app %s: kept %s of its resources", project_id, count)
 
@@ -688,10 +721,10 @@ def app_removal_failed_receiver(sender, project_id: int, count: int, **kwargs):
 @receiver(app_builder_initialization_initiated, dispatch_uid="app_builder_initialization_initiated")
 def app_builder_initialization_initiated_receiver(sender, **kwargs):
     """
-    Log that App Builder's own manifests are about to be applied.
+    Log that App Builder's own manifests are being applied.
 
-    :param sender: What sent the signal.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The sender of the signal.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("initializing App Builder")
 
@@ -699,11 +732,11 @@ def app_builder_initialization_initiated_receiver(sender, **kwargs):
 @receiver(app_builder_initialization_succeeded, dispatch_uid="app_builder_initialization_succeeded")
 def app_builder_initialization_succeeded_receiver(sender, count: int, **kwargs):
     """
-    Log that App Builder is ready to use.
+    Log that App Builder was initialized successfully.
 
-    :param sender: What sent the signal.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The sender of the signal.
+    :param count: The number of manifests applied.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("App Builder is ready, %s manifests applied", count)
 
@@ -711,10 +744,10 @@ def app_builder_initialization_succeeded_receiver(sender, count: int, **kwargs):
 @receiver(app_builder_initialization_failed, dispatch_uid="app_builder_initialization_failed")
 def app_builder_initialization_failed_receiver(sender, count: int, **kwargs):
     """
-    Log that App Builder couldn't be set up.
+    Log that App Builder could not be initialized.
 
-    :param sender: What sent the signal.
-    :param count: How many.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The sender of the signal.
+    :param count: The number of manifests that failed.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning("App Builder isn't ready, %s manifests failed", count)

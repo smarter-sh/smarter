@@ -586,7 +586,7 @@ Create ``smarter/apps/backoffice/prompt/tests/test_claude_provider.py``:
 .. code-block:: python
 
    import pytest
-   from smarter.apps.backoffice.provider.services.text_completion.providers import chat_providers
+   from smarter.apps.backoffice.harness.providers import chat_providers
 
 
    def test_claude_provider_exists():

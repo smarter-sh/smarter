@@ -1,10 +1,13 @@
 """
-The project that a prompt works on, as App Builder's LLM reads it.
+The state of the project that a prompt works on, as presented to App Builder's LLM.
 
-Each prompt starts with the project's guidance, its design document, its active requirements, decisions and notes,
-and the state of its manifests and Secrets, at the end of the system prompt, so the LLM knows them however long the conversation is, and even after its older messages were summed up
-(ADR-051). The prompt's own tool calls change this copy at once, and a worker saves each change, so a tool that reads
-what an earlier one wrote finds it.
+The end of the system prompt describes the project: its guidance, its design document, its active requirements,
+decisions and notes, and the status of its manifests and Secrets. The LLM therefore has this information regardless of
+the length of the conversation, even after older messages have been compacted (ADR-051).
+
+:class:`ProjectContext` holds this state in memory for the duration of a prompt. A tool call updates it immediately and
+queues a task that saves the change to the database, so a later tool call in the same prompt always reads what an
+earlier one wrote.
 """
 
 import datetime
@@ -36,14 +39,17 @@ from .permissions import Decision, FileTool
 from .references import index_text
 
 PROJECT_MARKER = "# The project that you are working on"
-"""The heading of the project's part of the system prompt, which each prompt replaces."""
+"""The heading of the project's section of the system prompt.
+
+It also identifies the section, so that each prompt replaces the previous version of it.
+"""
 
 NO_DESIGN = "(Nothing is written yet.)"
-"""What the LLM reads in place of an empty design document."""
+"""The placeholder that the LLM receives when the design document is empty."""
 
 
 TEMPLATE_DESIGN = "(This is still the template's. Nothing is written about the app yet.)"
-"""What the LLM reads before the design document that the template generated."""
+"""The note that precedes a design document that is unchanged since the template generated it."""
 
 
 EXPLAIN_GIT = (
@@ -53,10 +59,10 @@ EXPLAIN_GIT = (
     "Point them to the guide, which the git icon at the left edge of the page opens, ask whether they have a GitHub "
     "account, and help them one step at a time. Explain it once: if you already did in this conversation, don't repeat it."
 )
-"""What the LLM is told about git when the person may not know it."""
+"""The instructions about git for a user who may be unfamiliar with it."""
 
 GIT_IS_KNOWN = "The person has made another app lately, so don't explain git or GitHub unless they ask."
-"""What the LLM is told about git when the person knows it."""
+"""The instructions about git for a user who has recently created another app."""
 
 
 @dataclass
@@ -70,19 +76,19 @@ class ProjectRecord:
 
 @dataclass
 class ProjectFile:
-    """A file of the project, as the prompt reads and changes it."""
+    """The in-memory copy of a project file."""
 
     content: str
     written_at: datetime.datetime
     kind: str = ""
-    """A manifest's kind, or empty for any other file."""
+    """The manifest's kind, or an empty string if the file is not a manifest."""
 
     name: str = ""
-    """A manifest's name, or empty for any other file."""
+    """The name of the resource that the manifest declares, or an empty string if the file is not a manifest."""
 
     is_deleted: bool = False
     is_as_generated: bool = False
-    """Whether the template generated it, and nothing has changed it since."""
+    """Whether the file is unchanged since the template generated it."""
 
     applied_digest: str = ""
     apply_error: str = ""
@@ -90,10 +96,10 @@ class ProjectFile:
     @classmethod
     def from_model(cls, file: AppFile) -> "ProjectFile":
         """
-        Read a file from its row.
+        Create a copy of a file from its database row.
 
         :param file: The row.
-        :returns: The file.
+        :returns: The copy.
         """
         return cls(
             content=file.content,
@@ -108,54 +114,54 @@ class ProjectFile:
 
     @property
     def state(self) -> Optional[ManifestState]:
-        """How a manifest compares with what was applied."""
+        """The manifest's state relative to the version that was last applied."""
         return manifest_state(self.content, self.applied_digest, self.is_deleted)
 
 
 @dataclass
 class ProjectContext:
-    """A project, as one prompt reads and changes it."""
+    """The in-memory state of a project for the duration of a prompt."""
 
     project_id: int
     prompt_id: int
     user_profile: UserProfile
-    """The person, in the account of the project."""
+    """The project's owner, in the project's account."""
 
     name: str
     description: str
     files: dict[str, ProjectFile] = field(default_factory=dict)
-    """The project's files, by path, with the manifests that were deleted."""
+    """The project's files, keyed by path, including those that have been deleted."""
 
     guidance: Guidance = field(default_factory=Guidance)
     secrets: dict[str, bool] = field(default_factory=dict)
-    """Whether the person has saved each Secret that App Builder asked for, by its name."""
+    """The Secrets that App Builder has requested, keyed by name, and whether the user has saved each of them."""
 
     records: dict[str, ProjectRecord] = field(default_factory=dict)
-    """The active requirements, decisions and notes, by key, oldest first."""
+    """The active requirements, decisions and notes, keyed by record key, from oldest to newest."""
 
     extensions: str = NO_EXTENSIONS
-    """The Extensions that the person's account may use, a line each."""
+    """The Extensions that are available to the user's account, one per line."""
 
     folder: Optional[ConnectedFolder] = None
-    """The person's connected folder, or None."""
+    """The user's connected folder, or None."""
 
     explains_git: bool = False
-    """Whether to explain git and GitHub to the person."""
+    """Whether to include the instructions for explaining git and GitHub to the user."""
 
     team: str = ""
-    """The state of the team's last run."""
+    """A description of the most recent run of App Builder's team."""
 
     last_write: datetime.datetime = field(default_factory=timezone.now)
-    """When the prompt last wrote a file."""
+    """The timestamp of the prompt's most recent write."""
 
     @classmethod
     def from_project(cls, project: AppProject, prompt_id: int) -> "ProjectContext":
         """
-        Read a project from the database.
+        Load a project from the database.
 
         :param project: The project.
-        :param prompt_id: The id of its chat session.
-        :returns: The project as the prompt starts with it.
+        :param prompt_id: The id of the project's chat session.
+        :returns: The project's state at the start of the prompt.
         """
         files = {}
         for file in AppFile.objects.filter(project=project).order_by("path"):
@@ -163,7 +169,7 @@ class ProjectContext:
         generated = {path: file.content for path, file in files.items() if file.is_as_generated}
         permissions = files.get(PERMISSIONS_PATH)
         if permissions is not None:
-            # the rules are the person's own, so a change to them on their computer counts.
+            # unlike the other guidance, the permission rules belong to the user, so their modifications are honored.
             generated[PERMISSIONS_PATH] = permissions.content
         names = list(AppSecret.objects.filter(project=project).order_by("pk").values_list("name", flat=True))
         saved = saved_names(project.user_profile, names)
@@ -190,22 +196,23 @@ class ProjectContext:
 
     @property
     def design(self) -> str:
-        """The design document, or empty until there is one."""
+        """The text of the design document, or an empty string if it does not exist."""
         file = self.files.get(DESIGN_PATH)
         return file.content if file is not None else ""
 
     @property
     def manifests(self) -> dict[str, ProjectFile]:
-        """The manifests that the project has, by path."""
+        """The project's manifests, keyed by path, excluding those that have been deleted."""
         return {path: file for path, file in self.files.items() if file.kind and not file.is_deleted}
 
     def decide(self, tool: FileTool, path: str) -> Decision:
         """
-        Return what the project's permissions say of a file.
+        Evaluate the project's permission rules for an operation on a file.
 
-        :param tool: ``Read`` or ``Edit``.
+        :param tool: The operation: ``Read`` or ``Edit``.
         :param path: The file's path.
-        :returns: The decision. Until the project has its permissions, App Builder may write the design alone.
+        :returns: The decision. Until the project's repository has been generated, and with it the permission rules,
+            only the design document is accessible.
         """
         if not self.guidance.is_ready:
             return "allow" if path == DESIGN_PATH else "deny"
@@ -213,12 +220,12 @@ class ProjectContext:
 
     def refusal(self, tool: FileTool, path: str) -> str:
         """
-        Return why a tool may not touch a file.
+        Return the reason that an operation on a file is not permitted.
 
-        :param tool: ``Read`` or ``Edit``.
+        :param tool: The operation: ``Read`` or ``Edit``.
         :param path: The file's path.
-        :returns: What the LLM is told, or empty if it may. A file to ask about isn't refused: the tool waited for the
-            person before it ran.
+        :returns: An error message for the LLM, or an empty string if the operation is permitted. A decision of ``ask``
+            counts as permitted, because the user's approval is obtained before the tool runs.
         """
         if not self.guidance.is_ready and path != DESIGN_PATH:
             return NOT_READY
@@ -228,13 +235,13 @@ class ProjectContext:
 
     def write(self, path: str, content: str, kind: str = "", name: str = "") -> ProjectFile:
         """
-        Write a file in this prompt's copy of the project.
+        Write a file to the in-memory copy of the project.
 
         :param path: The file's path.
-        :param content: Its whole text.
-        :param kind: A manifest's kind, or empty.
-        :param name: A manifest's name, or empty.
-        :returns: The file.
+        :param content: The complete new text.
+        :param kind: The manifest's kind, or an empty string if the file is not a manifest.
+        :param name: The manifest's name, or an empty string if the file is not a manifest.
+        :returns: The new file, which retains the digest of the version that was last applied.
         """
         earlier = self.files.get(path)
         applied_digest = earlier.applied_digest if earlier is not None else ""
@@ -246,9 +253,11 @@ class ProjectContext:
 
     def next_write(self) -> datetime.datetime:
         """
-        Return the moment of a write, which is always later than the prompt's last one.
+        Return a timestamp for a write that is strictly later than that of the previous one.
 
-        :returns: Now, or a microsecond after the last write, if the clock hasn't moved since.
+        The tasks that save files may run out of order, and rely on these timestamps to discard outdated writes.
+
+        :returns: The current time, or one microsecond after the previous write if the clock has not advanced since.
         """
         earliest = self.last_write + datetime.timedelta(microseconds=1)
         self.last_write = max(timezone.now(), earliest)
@@ -256,10 +265,10 @@ class ProjectContext:
 
     def records_text(self, kind: str) -> str:
         """
-        Return the active records of one kind, as the LLM reads them.
+        Format the active records of a kind for the system prompt.
 
-        :param kind: One of :class:`AppRecord.Kind`'s values.
-        :returns: One line for each, with its key, or "(None yet.)".
+        :param kind: A value of :class:`AppRecord.Kind`.
+        :returns: One line for each record, including its key and reason, or a placeholder if there are none.
         """
         lines = []
         for key, record in self.records.items():
@@ -275,9 +284,12 @@ class ProjectContext:
 
     def manifests_text(self) -> str:
         """
-        Return the manifests, as the LLM reads them: their text is read with a tool.
+        Format the list of manifests for the system prompt.
 
-        :returns: One line for each, with its state and why it wasn't applied, or "(None yet.)".
+        The list omits the text of the manifests, which the LLM reads with a tool.
+
+        :returns: One line for each manifest, including its state and any error from the last apply, or a placeholder if
+            there are none.
         """
         lines = []
         for path, file in self.files.items():
@@ -293,9 +305,9 @@ class ProjectContext:
 
     def secrets_text(self) -> str:
         """
-        Return the Secrets that App Builder asked for, as the LLM reads them.
+        Format the list of requested Secrets for the system prompt.
 
-        :returns: One line for each, or "(None yet.)".
+        :returns: One line for each Secret, stating whether the user has saved it, or a placeholder if there are none.
         """
         lines = []
         for name, is_saved in self.secrets.items():
@@ -307,9 +319,9 @@ class ProjectContext:
 
     def design_text(self) -> str:
         """
-        Return the design document, as the LLM reads it.
+        Format the design document for the system prompt.
 
-        :returns: The document, with a note while it is still the template's.
+        :returns: The document. If it is unchanged since the template generated it, a note to that effect precedes it.
         """
         file = self.files.get(DESIGN_PATH)
         if file is None or not file.content:
@@ -320,10 +332,11 @@ class ProjectContext:
 
     def instructions(self, is_member: bool = False) -> str:
         """
-        Return the project's part of the system prompt.
+        Compose the project's section of the system prompt.
 
-        :param is_member: Whether it is for a member of the team, who doesn't talk to the person.
-        :returns: The text, which starts with :data:`PROJECT_MARKER`.
+        :param is_member: Whether the prompt is that of a member of App Builder's team. Members do not converse with the
+            user, so the parts about git, the connected folder and the team are omitted.
+        :returns: The section, which begins with :data:`PROJECT_MARKER`.
         """
         requirements = self.records_text(AppRecord.Kind.REQUIREMENT)
         decisions = self.records_text(AppRecord.Kind.DECISION)

@@ -1,9 +1,9 @@
 """
-The tools with which App Builder's LLM works on an app's own database (ADR-054): run an SQL script, and see how it went.
+The tools that run SQL scripts in an app's own databases, and that report the databases' status (ADR-054).
 
-The LLM never has a login. It writes a numbered script, which is kept in the app's repository. The person reads the whole
-of it, because Smarter shows them the call and waits for their permission. Then a worker backs the database up and runs
-the script (:mod:`smarter.apps.backoffice.storage.scripts`).
+The LLM never has access to the database's credentials. It writes a numbered script, which is saved in the app's
+repository. The console displays the entire script to the user, and the tool call does not run until the user approves
+it. A worker then backs up the database and runs the script (:mod:`smarter.apps.backoffice.storage.scripts`).
 """
 
 import time
@@ -25,59 +25,66 @@ from .files import FileTools
 from .tools import DatabaseStatusArguments, RunDatabaseScriptArguments
 
 SCRIPTS_FOLDER = "src/backoffice/databases/scripts"
-"""The folder of the app's repository that has a folder of SQL scripts for each Database."""
+"""The folder of the app's repository that contains a subfolder of SQL scripts for each Database."""
 
 WAIT_SECONDS = 30
-"""How long a call waits for the worker before it tells the LLM to look again later."""
+"""The maximum time, in seconds, that a tool call waits for a worker to finish.
+
+After this time the call returns, and the LLM is told to check the status later.
+"""
 
 POLL_SECONDS = 1
-"""How often it looks."""
+"""The interval, in seconds, between status checks while waiting for a worker."""
 
 UNFINISHED = (DatabaseScript.StatusChoices.APPROVED, DatabaseScript.StatusChoices.RUNNING)
-"""The statuses of a script that a worker has yet to finish."""
+"""The statuses of a script that has been approved but has not finished running."""
 
 
 def script_path(database_name: str, file_name: str) -> str:
     """
-    Return where the app's repository has a script.
+    Return the path of a script in the app's repository.
 
     :param database_name: The Database's name.
-    :param file_name: The script's, e.g. ``001-create-visits.sql``.
-    :returns: Its path, e.g. ``src/backoffice/databases/scripts/clinic/001-create-visits.sql``.
+    :param file_name: The script's file name, e.g. ``001-create-visits.sql``.
+    :returns: The path, e.g. ``src/backoffice/databases/scripts/clinic/001-create-visits.sql``.
     """
     return f"{SCRIPTS_FOLDER}/{database_name}/{file_name}"
 
 
 def script_summary(script: DatabaseScript) -> SmarterDictType:
     """
-    Return what the LLM reads about a script, whose text is in the project.
+    Summarize a script for the LLM, without its SQL, which is available in the project's files.
 
     :param script: The script.
-    :returns: Its file's name, its status, and why it failed.
+    :returns: The script's file name, status and error message.
     """
     return {"script": script.file_name, "status": str(script.status), "error": script.error}
 
 
 class DatabaseTools:
     """
-    The tools of one prompt that work on its app's databases.
+    The database tools of a prompt.
 
-    :param context: The project, as the prompt reads and changes it.
-    :param files: The tools that write the project's files.
+    :param context: The state of the project.
+    :param files: The file tools, which save the scripts to the project.
     """
 
     def __init__(self, context: ProjectContext, files: FileTools):
         self.context = context
         self.files = files
         self.refused: set[str] = set()
-        """The databases that didn't exist when a script was meant for them, whose scripts nobody was asked to allow."""
+        """The names of the databases that did not exist when a script was first proposed for them.
+
+        The user was not asked to approve those scripts, so they must not run in this prompt, even if the database is
+        created before the call is processed.
+        """
 
     def find(self, name: str) -> tuple[Optional[Database], str]:
         """
-        Return one of the app's databases.
+        Find one of the app's databases by name.
 
         :param name: The Database's name.
-        :returns: The Database and an empty message, or None and what the LLM is told.
+        :returns: The Database and an empty message, or None and an error message for the LLM.
         """
         manifests = self.context.manifests.values()
         names = [file.name for file in manifests if file.kind == SAMKinds.DATABASE.value]
@@ -90,11 +97,14 @@ class DatabaseTools:
 
     def must_ask(self, name: str) -> bool:
         """
-        Return whether to ask the person to allow a script, which is pointless for a database that doesn't exist.
+        Return whether a script requires the user's approval.
+
+        Approval is not requested for a database that does not exist, because the script could not run. The database's
+        name is recorded, so that :meth:`run_script` rejects the unapproved script even if the database is created in
+        the meantime.
 
         :param name: The Database's name.
-        :returns: False if :meth:`run_script` will refuse the script. It then does so even if the database is created
-            before the call runs, because nobody allowed it.
+        :returns: True if the user must approve the script, or False if :meth:`run_script` will reject it.
         """
         if name in self.refused:
             return False
@@ -106,12 +116,12 @@ class DatabaseTools:
 
     def run_script(self, request: RunDatabaseScriptArguments) -> AppToolResult:
         """
-        Save a script in the project, and have a worker run it.
+        Save an approved script to the project, and have a worker run it.
 
-        The person has read it, and allowed the call.
+        The user has already reviewed the script and approved the call.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM: whether the script ran, and why it failed.
+        :returns: The tool result, which states whether the script succeeded and, if it failed, why.
         """
         database, message = self.find(request.database)
         if database is None:
@@ -131,7 +141,7 @@ class DatabaseTools:
             saved = self.files.put(path, request.sql)
             if saved.status != "saved":
                 if request.number is None:
-                    # a script that never runs would keep those after it from running.
+                    # scripts run in numerical order, so one that never runs would block all subsequent scripts.
                     script.delete()
                 return saved
             scripts.approve(script.pk, self.context.user_profile.user, request.sql)
@@ -143,10 +153,10 @@ class DatabaseTools:
 
     def is_ready(self, database: Database) -> bool:
         """
-        Return whether a database can be used, once the worker that creates it had a while to finish.
+        Return whether a database is ready, after allowing time for a worker to finish creating it.
 
         :param database: The Database.
-        :returns: True if it can.
+        :returns: True if the database is ready for use.
         """
         self.wait_while(database, (Database.StatusChoices.PENDING,))
         return database.is_ready
@@ -154,10 +164,10 @@ class DatabaseTools:
     @staticmethod
     def wait_while(row: Union[Database, DatabaseScript], statuses: Sequence[str]) -> None:
         """
-        Read a row again until a worker has changed its status, for :data:`WAIT_SECONDS` at most.
+        Poll a row until its status changes, or until :data:`WAIT_SECONDS` have elapsed.
 
-        :param row: The row.
-        :param statuses: The statuses that a worker has yet to change.
+        :param row: The row, which is refreshed from the database.
+        :param statuses: The statuses to wait on. Polling stops when the row has any other status.
         """
         deadline = time.monotonic() + WAIT_SECONDS
         row.refresh_from_db()
@@ -167,11 +177,11 @@ class DatabaseTools:
 
     def outcome(self, script: DatabaseScript, path: str) -> AppToolResult:
         """
-        Wait for a script to finish, for a while.
+        Wait for a script to finish, and report its outcome.
 
         :param script: The script.
-        :param path: Its path in the project.
-        :returns: What the tool tells the LLM.
+        :param path: The script's path in the project.
+        :returns: The tool result. If the script has not finished within :data:`WAIT_SECONDS`, the result says so.
         """
         self.wait_while(script, UNFINISHED)
         if script.status == DatabaseScript.StatusChoices.DONE:
@@ -183,10 +193,10 @@ class DatabaseTools:
 
     def status(self, request: DatabaseStatusArguments) -> AppToolResult:
         """
-        Return the state of one of the app's databases.
+        Report the status of one of the app's databases.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM. It has no login, password or address in it.
+        :returns: The tool result, which contains no username, password or hostname.
         """
         database, message = self.find(request.database)
         if database is None:
