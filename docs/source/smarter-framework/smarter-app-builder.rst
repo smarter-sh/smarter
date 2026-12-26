@@ -9,6 +9,16 @@ need in your own words, as you would to a consultant, and it asks about the thin
 work: who will use it, what they will ask, which information it needs and where that is kept, and what it must never
 do. It explains each choice with its advantages and drawbacks, recommends one, and leaves the decision to you.
 
+.. image:: /_static/resources/app-builder.svg
+   :alt: The person: Our clinic misses calls at night. The assistant: An assistant can answer them. Which ones need a
+         person? The person: Only the emergencies. The assistant: Then I recommend that it sends those to your vet on
+         call. What comes of the conversation: A design that you can read: What the app does, for whom, and why
+         (Design.md); The manifests, written for you: Checked by Smarter as they are saved (LLMClient  Guardrail); An
+         assistant that works: Created when you agree, and ready to try (Apply). App Builder asks, advises and
+         writes. You decide.
+   :width: 100%
+   :class: img-bottom-margin
+
 It is written for people who know their own field very well and have never needed to know Smarter's. A veterinarian
 can design an assistant that answers pet owners after hours, and a registrar one that explains the admission rules,
 without having read a page about :doc:`manifests </smarter-framework/smarter-manifests>`. App Builder has read them: it

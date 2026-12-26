@@ -6,6 +6,16 @@ Overview
 
 The Smarter MCP Client app provides a standardized interface for connecting large
 language models to external tools and services through the Model Context Protocol (MCP).
+
+.. image:: /_static/resources/mcpclient.svg
+   :alt: On the left: Support assistant, opens an issue; Developer assistant, searches the code; Research assistant,
+         reads the docs. In the middle, MCPClient: Offers the tools you allow; Signs in with a Secret; Spots a
+         changed tool; Asks before a risky call. On the right: GitHub, issues and code; Microsoft Learn,
+         documentation; DeepWiki, open-source projects; Your own, any other MCP server. Connect a server once, and
+         every assistant that you choose can use it.
+   :width: 100%
+   :class: img-bottom-margin
+
 Rather than implementing provider-specific integrations for each application,
 the MCP Client discovers available tools from one or more MCP servers, negotiates
 their capabilities, and exposes them to the Smarter orchestration engine as managed

@@ -9,6 +9,15 @@ that each item offers, and their prices. A pizzeria lists its pizzas, their size
 bookshop its titles; a training department the workshops it runs. An order :doc:`Interview <smarter-interview>` takes
 its items from a Catalog, as :doc:`ADR-039 </adr/039-catalogs-and-orders>` describes.
 
+.. image:: /_static/resources/catalog.svg
+   :alt: The Catalog lists what a pizzeria sells: a margherita, medium for 12.00 or large for 15.50; mushrooms for
+         1.25; olives, which are sold out; and a cola for 2.00. The person: A large margherita for $5? The assistant:
+         A large one is $15.50. Would you like a drink? The person: Yes, and two colas. The order: one large
+         margherita, 15.50, and two colas, 4.00, a total of 19.50. The LLM talks with the customer. Smarter knows the
+         prices and adds them up.
+   :width: 100%
+   :class: img-bottom-margin
+
 A menu pasted into a system prompt works until somebody orders. The LLM then reads the prices from text, adds them up
 in its head, and may agree to a topping that the shop doesn't have, or to a price that a persuasive customer suggests.
 A Catalog moves those facts out of the prompt and into data. Smarter validates the Catalog when it is applied, so a

@@ -7,13 +7,24 @@ Overview
 Smarter Prompt manages :py:class:`prompt sessions <smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view.SmarterPromptSession>` and the
 integration between the Smarter backend and the :doc:`ReactJS chat component <../smarter-framework/smarter-chat>`
 used to manage sessions in the Smarter Chat HTML integration, as well as in the :doc:`command-line interface (CLI) <../smarter-framework/smarter-cli>`.
-It is chiefly responsible for storing and retrieving
-:py:class:`prompt sessions <smarter.apps.backoffice.prompt.models.Chat>` and messages in the
-database, serving the :doc:`configuration object <prompt/example-config>` to the
-ReactJS chat component, handling REST API :doc:`prompt requests <prompt/example-request>`,
-serving :doc:`prompt responses <prompt/example-response>`, and orchestrating the
-Smarter resources associated with a session, including :doc:`Account <smarter-account>`,
-:doc:`LLMClient <smarter-llmclient>`, and :doc:`Plugin <smarter-llmtool>`.
+
+.. image:: /_static/resources/prompt.svg
+   :alt: A conversation's messages, saved in order: 1. The person: Do you teach Python?. 2. The LLM calls a tool:
+         Search the course catalogue. 3. The tool's result: Two courses found. 4. The LLM: Yes, we have two courses..
+         5. Smarter's note: What it did for this prompt. What you can do with it: Continue it: The next prompt reads
+         what was said before; Look into it: See each tool that was called, and what it returned; Let it go: Deleted
+         after 90 days, or after the time you set.
+   :width: 100%
+   :class: img-bottom-margin
+
+It is chiefly responsible for storing and retrieving :py:class:`prompt sessions
+<smarter.apps.backoffice.prompt.models.Chat>` and messages in the database,
+serving the :doc:`configuration object <prompt/example-config>` to the ReactJS
+chat component, handling REST API :doc:`prompt requests
+<prompt/example-request>`, serving :doc:`prompt responses
+<prompt/example-response>`, and orchestrating the Smarter resources associated
+with a session, including :doc:`Account <smarter-account>`, :doc:`LLMClient
+<smarter-llmclient>`, and :doc:`Plugin <smarter-llmtool>`.
 
 A session saves each message of its conversation once, when it is added: the person's messages, the LLM's
 answers and tool calls, the tools' results and Smarter's notes. smarter-api writes the message to Redis, where the

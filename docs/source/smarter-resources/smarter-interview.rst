@@ -6,7 +6,18 @@ Overview
 
 A **Smarter Interview** is a structured conversation that an :doc:`LLMClient <smarter-llmclient>` holds with each
 person in its chat, before the chat is handed over to the LLM: a survey, a quiz, an order, a booking, an application,
-a triage, an attestation, a poll or a checklist. A university can check the Python skills that a course requires, a
+a triage, an attestation, a poll or a checklist.
+
+.. image:: /_static/resources/interview.svg
+   :alt: A chat asks: How much programming have you done? The person rates it from 1 to 5. The Interview's rule:
+         after 1 or 2 it ends, and after 3 to 5 it asks what they have built. Smarter decides: which question comes
+         next; which answers are right; what the score is. The LLM grades an answer in the person's own words, and
+         fills in a step from the answers before it. An Interview can be: survey, quiz, order, booking, application,
+         triage, attestation, poll, checklist.
+   :width: 100%
+   :class: img-bottom-margin
+
+A university can check the Python skills that a course requires, a
 training team can quiz employees at the end of a module, an admissions office can ask each applicant the same
 questions in the same order, and a pizzeria can take an order whose total is never a matter of the LLM's opinion.
 

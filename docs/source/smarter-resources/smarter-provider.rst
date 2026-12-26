@@ -12,6 +12,15 @@ Overview
 --------
 
 The Smarter Provider app connects third-party LLM providers to the Smarter Platform.
+
+.. image:: /_static/resources/provider.svg
+   :alt: On the left: OpenAI, GPT models; Anthropic, Claude models; Google, Gemini models; Any other, a company, or
+         your own. In the middle, Provider: Does it answer?; Does it stream?; Can it call tools?; Can it read
+         images?. On the right: Every account, may use its models; Every LLMClient, names the one it wants; Every
+         call, counted, with its cost. Smarter repeats the tests, so a model that stops working is noticed.
+   :width: 100%
+   :class: img-bottom-margin
+
 Rather than wiring each provider in through manual, one-off configuration, it
 exposes a structured onboarding process that validates a provider's models before
 they become available to Smarter Resources. As part of that process, the app runs

@@ -308,6 +308,19 @@ skills/smarter-sphinx-docs/scripts/landing-page-diagrams.py
 rsvg-convert -w 1400 docs/source/_static/landing/core.svg -o <scratchpad>/core.png
 ```
 
+The pages of the front-office and back-office apps open with a picture of what the resource is for, in
+`docs/source/_static/resources/`: `app-builder`, `catalog`, `interview`, `llmclient`, `api`, `connection`, `guardrail`,
+`mcpclient`, `mcpserver`, `orchestrator`, `prompt`, `provider`, `database`, `file-store` and `visitor`.
+[scripts/resource-page-diagrams.py](scripts/resource-page-diagrams.py) draws them, and its docstring says which function
+draws which. Each states a claim, so check it against the code when the resource changes, e.g. when an Orchestrator gains a
+strategy (`voting` and `debate` are left out because the runtime refuses them) or a Guardrail a stage. The picture goes
+after the page's first paragraph, or its first sentences if the paragraph is long, so that it is inside the fold:
+
+```console
+skills/smarter-sphinx-docs/scripts/resource-page-diagrams.py
+rsvg-convert -w 1200 docs/source/_static/resources/guardrail.svg -o <scratchpad>/guardrail.png
+```
+
 The Proxy page, `docs/source/smarter-resources/smarter-proxy.rst`, is the landing page of the
 Proxy as a product of its own: an organization can install Smarter for the Proxy alone. Its five
 illustrations, in `docs/source/_static/proxy/`, are redrawn from the blog post "Getting Started

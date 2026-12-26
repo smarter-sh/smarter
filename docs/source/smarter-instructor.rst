@@ -340,7 +340,7 @@ baseline cost further.
 **Model providers.** Provider charges grow with use, and three features keep them predictable:
 
 - **Inexpensive models.** Each LLMClient names its model in ``defaultModel``. Small models such as
-  ``gpt-5-nano`` cost a small fraction of a cent per request, and are more than good enough for
+  ``gpt-6-luna`` cost a small fraction of a cent per request, and are more than good enough for
   most exercises.
 - **Budgets.** A :doc:`Budget <smarter-resources/smarter-budget>` sets a spending limit, in dollars
   or tokens, per hour, day, week or month and in total, on a user, an account, an LLMClient or a
