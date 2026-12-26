@@ -1,4 +1,9 @@
-"""Django Rest Framework YAML parser."""
+"""
+Reads the body of an API request that is written in YAML.
+
+Smarter's manifests are YAML files, and a client can send one to the API as it is, without converting it to JSON first.
+The project's DRF settings list :class:`YAMLParser` among the default parsers, so every endpoint accepts YAML.
+"""
 
 import yaml
 from rest_framework.exceptions import ParseError
@@ -13,15 +18,25 @@ YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 class YAMLParser(BaseParser):
-    """A custom parser for YAML request payloads."""
+    """
+    Lets a client send YAML, such as a Smarter manifest, as the body of any API request.
+
+    DRF chooses a parser by the request's ``Content-Type``, and this one reads ``application/x-yaml``. The view receives
+    the same Python data in ``request.data`` as it would from the equivalent JSON.
+
+    The YAML is loaded safely: it can only create plain values, such as strings, numbers, lists and mappings, and never
+    a Python object. A body that can't be read is answered with a ``400 Bad Request``, whose message doesn't quote the
+    body.
+
+    The body of a request may contain a credential, as the manifest of a Secret does, so only the type of the parsed
+    data is logged. For a body that can't be parsed, the YAML library's message is logged too, at DEBUG.
+    """
 
     media_type = "application/x-yaml"
 
     def parse(self, stream, media_type=None, parser_context=None):
         """
         Parse a UTF-8 YAML request body.
-
-        The body itself is never logged: a manifest, such as a Secret's, can hold credentials.
 
         :param stream: The request body stream.
         :param media_type: The request's media type, unused.

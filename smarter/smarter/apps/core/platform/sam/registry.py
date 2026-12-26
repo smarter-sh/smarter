@@ -1,23 +1,45 @@
 """
-The registry of SAM brokers: which broker class handles each kind of manifest.
+The registry of brokers: finds the class that handles a kind of manifest.
 
-Each SAM resource app declares the brokers of its kinds in its AppConfig, as dotted paths:
+When a user runs ``smarter apply -f guardrail.yaml``, the platform reads ``kind: Guardrail``, and needs the code that
+knows what to do with a Guardrail. That code is the kind's broker, a subclass of
+:class:`~smarter.apps.core.manifest.broker.AbstractBroker`. The brokers are spread over many apps. Some of the code that
+needs them, such as the Django admin in the account app, is imported by all those apps, so it can't import the brokers
+itself. The registry connects the two: each app says which broker it has, and anyone can ask for one by its kind.
 
-.. code-block:: python
+**What it provides**
 
-    class GuardrailConfig(SmarterAppConfig):
-        sam_brokers = {
-            SAMKinds.GUARDRAIL.value: "smarter.apps.backoffice.guardrail.manifest.brokers.guardrail.SAMGuardrailBroker",
-        }
+- :func:`get_broker` returns the broker class of a kind. Most callers need only this.
+- :func:`broker_classes` returns all of them, for example to find everything that a user owns.
+- :func:`register_brokers` adds an app's brokers.
+- :func:`registered_kinds` and :func:`unregistered_kinds` tell which kinds have a broker, and which don't.
 
-:meth:`smarter.apps.core.platform.app_config.SmarterAppConfig.ready` registers them with :func:`register_brokers`, so the registry is
-complete once Django's apps are ready. Code that needs a kind's broker asks the registry, with :func:`get_broker`,
-rather than importing the apps that define them: the account app, which every other app imports, finds the brokers of
-the resources that a user owns this way.
+**How it works**
 
-A broker's module is imported the first time it is asked for, by :func:`broker_classes`, never at registration, so
-registering imports nothing. The kinds are listed in the order of :meth:`smarter_types.SAMKinds.all`, whatever the
-order in which the apps registered them.
+1. The Guardrail app names its broker in its configuration, as a dotted path:
+
+   .. code-block:: python
+
+       class GuardrailConfig(SmarterAppConfig):
+           sam_brokers = {
+               SAMKinds.GUARDRAIL.value: (
+                   "smarter.apps.backoffice.guardrail.manifest.brokers.guardrail.SAMGuardrailBroker"
+               ),
+           }
+
+2. When Django starts, :meth:`SmarterAppConfig.ready() <smarter.apps.core.platform.app_config.SmarterAppConfig.ready>`
+   passes it to :func:`register_brokers`. Only the path is stored, so nothing is imported yet.
+3. The first time that any broker is needed, :func:`broker_classes` imports all of them, and keeps the classes.
+
+**Rules**
+
+- The registry is complete once Django's apps are ready. Code that runs earlier must not use it.
+- A kind has exactly one broker. A second one, or an unknown kind, stops the start of the platform with a
+  :class:`~smarter.common.exceptions.SmarterConfigurationError`.
+- A disabled app registers its brokers too. Whether a kind is enabled is for
+  :func:`~smarter.apps.core.platform.sam.apps.kind_is_enabled` to say.
+
+A kind that no app registered a broker for is reported by :mod:`smarter.apps.core.platform.sam.checks`.
 """
 
 import functools
@@ -72,7 +94,9 @@ def registered_kinds() -> list[str]:
 @functools.cache
 def broker_classes() -> dict[str, type["AbstractBroker"]]:
     """
-    Return each registered kind's broker class, importing each broker's module the first time.
+    Return each registered kind's broker class, importing the brokers' modules the first time.
+
+    The result is kept until another app registers its brokers. Callers share it, so they must not change it.
 
     :returns: The broker classes, by kind, in the order of :meth:`smarter_types.SAMKinds.all`.
     """

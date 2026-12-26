@@ -1,30 +1,54 @@
 """
-The registry of platform services: functions that an app provides to the apps that it depends on.
+The registry of services: how a core app uses a function of an app that it can't import.
 
-The core apps, the account app above all, are imported by every other app, so they import none of them. When a core
-app needs something that another app does, e.g. the url of a resource's detail, which the dashboard serves, the app
-that does it provides the function here, in its AppConfig, as a dotted path:
+A resource in the Django admin has a Delete button. The admin belongs to the account app, but the code that deletes a
+resource properly, with its broker, belongs to the web console's app. That app is built on the account app and imports
+it, so the account app can't import it in return. Instead, the higher app provides its function here under a name, and
+the account app calls it by that name.
 
-.. code-block:: python
+**What it provides**
 
-    class DashboardConfig(SmarterAppConfig):
-        services = {
-            RESOURCE_DETAIL_URL: "smarter.apps.backoffice.console.console_pages.resource_detail_url",
-        }
+- One function for each service, such as :func:`delete_with_broker` and :func:`resource_detail_url`. A core app calls it
+  like any other function, and mypy checks the call.
+- The names of the services, such as :data:`DELETE_WITH_BROKER`, with which an app provides them. :data:`SERVICES`
+  lists them all.
+- :func:`provide`, :func:`get` and :func:`missing_services`, which are the registry itself.
 
-:meth:`smarter.apps.core.platform.app_config.SmarterAppConfig.ready` registers them with :func:`provide`, so the registry is complete
-once Django's apps are ready. A core app calls a service through its accessor, a function of this module with the
-service's own signature, so that mypy checks every call:
+**How it works**
 
-.. code-block:: python
+1. The web console's app names its function in its configuration, as a dotted path:
 
-    from smarter.apps.core.platform import services
+   .. code-block:: python
 
-    url = services.resource_detail_url(kind, record_locator)
+       class ConsoleConfig(SmarterAppConfig):
+           services = {
+               DELETE_WITH_BROKER: "smarter.apps.backoffice.console.resource_detail.delete_with_broker",
+           }
 
-Each accessor finds the function with :func:`get` on every call, and :func:`get` imports the function's module the
-first time, never at registration. Nothing keeps the function, so a test may patch it where it is defined, e.g.
-``smarter.apps.backoffice.console.console_pages.resource_detail_url``.
+2. When Django starts, :meth:`SmarterAppConfig.ready() <smarter.apps.core.platform.app_config.SmarterAppConfig.ready>`
+   passes it to :func:`provide`. Only the path is stored, so nothing is imported yet.
+3. An administrator deletes a Guardrail in the Django admin, which calls the service:
+
+   .. code-block:: python
+
+       from smarter.apps.core.platform import services
+
+       error = services.delete_with_broker(kind, obj, reader=reader)
+
+4. The service finds the function with :func:`get`, which imports its module if necessary, and calls it.
+
+**Rules**
+
+- Exactly one app provides each service. A second provider stops the start of the platform, and a missing one is
+  reported by :mod:`smarter.apps.core.platform.checks`.
+- The function is looked up on every call, so a test can patch it where it is defined.
+- A function that needs nothing from a higher app isn't a service. It belongs in the core itself, as
+  :doc:`ADR-041 </adr/041-packageable-core>` explains.
+
+**How to add a service**
+
+Add its name to the constants and to :data:`SERVICES`, write its function here with the arguments of the real one, and
+name the real one in the configuration of the app that has it.
 """
 
 from collections.abc import Callable, Mapping
@@ -53,13 +77,13 @@ MANIFEST_DATA = "manifest_data"
 """``(kind, instance, reader) -> (Optional[dict], str)``: a resource's manifest, or None and why there is none."""
 
 CONSOLE_SESSION = "console_session"
-"""``(request) -> ConsoleSessionModel``: the web console's session, which ``GET /api/web/session/`` returns."""
+"""``(request) -> ConsoleSession``: the web console's session, which ``GET /api/web/session/`` returns."""
 
 BUDGET_SERIES_URL = "budget_series_url"
 """``(resource_locator) -> str``: the url of a budgeted resource's spending series."""
 
 DEPENDENT_NAMES = "dependent_names"
-"""``(kind, instance, reader) -> list[str]``: what uses a resource, as the reader may see it, which keeps it from being deleted."""
+"""``(kind, instance, reader) -> list[str]``: what uses a resource, and so keeps it from being deleted."""
 
 DELETE_WITH_BROKER = "delete_with_broker"
 """``(kind, instance, reader) -> str``: delete a resource with its broker, and return why not, or an empty string."""
@@ -153,12 +177,12 @@ def resource_detail_url(kind: Optional[str], record_locator: Optional[str]) -> O
 
 def budget_series_url(resource_locator: str) -> str:
     """
-    Return the url of a budgeted resource's spending series.
+    Return the URL of the data for a chart of what a budgeted resource has spent.
 
     See :data:`BUDGET_SERIES_URL`.
 
     :param resource_locator: The resource's locator, as the budget's resource constraint holds it.
-    :returns: The url.
+    :returns: The URL.
     """
     function = get(BUDGET_SERIES_URL)
     url: str = function(resource_locator)
@@ -205,8 +229,8 @@ def dependent_names(kind: str, instance: models.Model, reader: Optional["User"])
 
     :param kind: The resource's SAM kind.
     :param instance: The resource's Django ORM instance.
-    :param reader: The user who reads it.
-    :returns: The names of the resources that use it. Empty when nothing does.
+    :param reader: The user who would delete it.
+    :returns: A line for each resource that uses it, e.g. ``LLMClient stackademy``. Empty if nothing does.
     """
     function = get(DEPENDENT_NAMES)
     names: list[str] = function(kind, instance, reader)
@@ -231,13 +255,13 @@ def delete_with_broker(kind: str, instance: models.Model, reader: Optional["User
 
 def resolve_secret(name: str, user_profile: "UserProfile") -> Optional["Secret"]:
     """
-    Return the Secret of that name that the user may use.
+    Return the Secret of that name that a resource's owner may use.
 
     See :data:`RESOLVE_SECRET`.
 
     :param name: The Secret's name.
     :param user_profile: The user profile of the resource's owner.
-    :returns: The Secret, or None when the user may use none of that name.
+    :returns: The Secret, or None if the owner may use none of that name.
     """
     function = get(RESOLVE_SECRET)
     secret: Optional["Secret"] = function(name, user_profile)

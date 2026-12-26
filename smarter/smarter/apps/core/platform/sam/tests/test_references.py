@@ -113,7 +113,7 @@ def field_value(path: str, value: object) -> tuple[str, object]:
 
 
 def linked(field_name: str) -> Setter:
-    """A resource whose foreign key is the other."""
+    """Create a resource whose foreign key is the other resource."""
 
     def setter(test: "TestReferences", kind: SAMKinds, target: models.Model) -> models.Model:
         return test.create(kind, **{field_name: target})
@@ -122,7 +122,7 @@ def linked(field_name: str) -> Setter:
 
 
 def named(path: str) -> Setter:
-    """A resource that holds the other's name, in a field or inside a JSON field."""
+    """Create a resource that holds the other's name, in a field or inside a JSON field."""
 
     def setter(test: "TestReferences", kind: SAMKinds, target: models.Model) -> models.Model:
         field_name, value = field_value(path, getattr(target, "name"))
@@ -132,7 +132,7 @@ def named(path: str) -> Setter:
 
 
 def listed(link_model: type[models.Model], source_field: str, target_field: str) -> Setter:
-    """A resource that a row of a link table links to the other."""
+    """Create a resource that a row of a link table links to the other."""
 
     def setter(test: "TestReferences", kind: SAMKinds, target: models.Model) -> models.Model:
         source = test.create(kind)
@@ -143,7 +143,7 @@ def listed(link_model: type[models.Model], source_field: str, target_field: str)
 
 
 def plugin_linked(data_model: type[models.Model], field_name: str) -> Setter:
-    """A plugin whose data has the other as a foreign key."""
+    """Create a plugin whose data has the other resource as a foreign key."""
 
     def setter(test: "TestReferences", kind: SAMKinds, target: models.Model) -> models.Model:
         plugin = test.create(kind)
@@ -154,7 +154,7 @@ def plugin_linked(data_model: type[models.Model], field_name: str) -> Setter:
 
 
 def plugin_named(data_model: type[models.Model], field_name: str) -> Setter:
-    """A plugin whose data holds the other's name."""
+    """Create a plugin whose data holds the other resource's name."""
 
     def setter(test: "TestReferences", kind: SAMKinds, target: models.Model) -> models.Model:
         plugin = test.create(kind)
@@ -165,7 +165,7 @@ def plugin_named(data_model: type[models.Model], field_name: str) -> Setter:
 
 
 def sql_plugin(test: "TestReferences", kind: SAMKinds, target: models.Model) -> models.Model:
-    """A SqlPlugin on a SqlConnection, or on a Database, which has a SqlConnection of its own."""
+    """Create a SqlPlugin on a SqlConnection, or on a Database, which has a SqlConnection of its own."""
     connection = target
     if isinstance(target, Database):
         connection = getattr(target, "connection")
@@ -259,7 +259,7 @@ NOT_IN_REFERENCES = {(SAMKinds.SQL_PLUGIN, SAMKinds.DATABASE)}
 
 
 def checked_references() -> list[tuple[SAMKinds, str, tuple[SAMKinds, ...]]]:
-    """Every field that must be checked: its kind, its path, and the kinds that it may name."""
+    """Return every field that must be checked: its kind, its path, and the kinds that it may name."""
     retval = []
     for kind in SAMKinds:
         for path, named_kinds in kind.references.items():
@@ -270,7 +270,14 @@ def checked_references() -> list[tuple[SAMKinds, str, tuple[SAMKinds, ...]]]:
 
 
 class TestReferences(TestAccountMixin):
-    """Test each broker's ``dependents()`` and ``references()`` against ``SAMKinds.references``."""
+    """
+    Test each broker's ``dependents()`` and ``references()`` against ``SAMKinds.references``.
+
+    For each reference that smarter-types lists, a test saves a resource that refers to another, then expects the
+    referred resource's broker to return the first as a dependent, and the first one's broker to return the other as a
+    reference. :meth:`create` and :meth:`save` write the rows without signals or a model's own ``save()``, so nothing is
+    deployed or queued, and :meth:`delete_saved` deletes them after the test.
+    """
 
     saved: list[models.Model]
     counter: int
@@ -333,20 +340,20 @@ class TestReferences(TestAccountMixin):
         return self.save(model(**values))
 
     def rows_of(self, dependents: SAMDependents) -> list[models.Model]:
-        """Every row that a broker returned, of any kind."""
+        """Return every row that a broker returned, of any kind."""
         retval: list[models.Model] = []
         for _, rows in dependents:
             retval.extend(rows)
         return retval
 
     def dependents(self, kind: SAMKinds, resource: models.Model) -> list[models.Model]:
-        """The resources that use a resource, from its kind's broker."""
+        """Return the resources that use a resource, from the broker of its kind."""
         broker = registry.get_broker(kind.value)
         assert broker is not None
         return self.rows_of(broker.dependents(resource))
 
     def references(self, kind: SAMKinds, resource: models.Model) -> list[models.Model]:
-        """The resources that a resource uses, from its kind's broker."""
+        """Return the resources that a resource uses, from the broker of its kind."""
         broker = registry.get_broker(kind.value)
         assert broker is not None
         return self.rows_of(broker.references(resource))

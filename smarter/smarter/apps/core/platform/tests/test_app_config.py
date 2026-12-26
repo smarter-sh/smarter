@@ -27,7 +27,13 @@ def smarter_app_configs() -> list[AppConfig]:
 
 
 class TestSmarterAppConfig(SmarterTestBase):
-    """Test that every Smarter app uses SmarterAppConfig, and that ready() follows the app's flag."""
+    """
+    Test that every Smarter app uses SmarterAppConfig, and that ``ready()`` follows the app's feature flag.
+
+    An enabled app imports its modules, e.g. its receivers, and logs that it is ready; a disabled one imports nothing.
+    The first tests examine the installed apps' real configurations. The others call ``ready()`` with
+    ``importlib.import_module`` patched, so that nothing is imported twice.
+    """
 
     def test_every_smarter_app_has_its_own_config(self):
         """

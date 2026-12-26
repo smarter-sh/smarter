@@ -30,7 +30,11 @@ from smarter.lib.typing import SmarterDictType
 
 
 class TestPositiveInt(TestAccountMixin):
-    """Test positive_int(), which reads an integer query parameter."""
+    """
+    Test how ``positive_int()`` reads an integer from a query parameter.
+
+    A client controls the value, so a missing, malformed or non-positive one returns the default rather than raise.
+    """
 
     def test_valid(self):
         self.assertEqual(positive_int("3", 1), 3)
@@ -49,7 +53,11 @@ DEFAULT_SORT_COLUMNS = ["createdAt", "description", "name", "updatedAt"]
 
 
 class TestDefaultSortFields(TestAccountMixin):
-    """Test DEFAULT_SORT_FIELDS, the default columns of every list."""
+    """
+    Test that ``DEFAULT_SORT_FIELDS``, the columns by which every list sorts by default, is read-only.
+
+    All list views share the object, so a view that changed it would change the others' columns.
+    """
 
     def test_read_only(self):
         """A list can't change every other list's default columns by changing its own."""
@@ -60,7 +68,14 @@ class TestDefaultSortFields(TestAccountMixin):
 
 
 class TestPagination(TestAccountMixin):
-    """Test search_queryset(), sort_queryset() and paginate_listview() with the user's auth tokens."""
+    """
+    Test the search, filter, sort order and pages that every list api of the web console shares.
+
+    An invalid page, page size, filter or ordering falls back to a default instead of being an error, empty values sort
+    last in both directions, and equal values are ordered by primary key, so that no row is repeated or skipped between
+    pages. The class creates three API keys with different descriptions; :meth:`paginate` paginates them with query
+    parameters, and :meth:`description` builds the expected description of the page.
+    """
 
     tokens: list[SmarterAuthToken]
 
@@ -276,7 +291,12 @@ class TestPagination(TestAccountMixin):
 
 
 class TestTagsAndAnnotations(TestAccountMixin):
-    """Test tag_queryset(), annotate_queryset() and their query parameters, with the user's auth tokens."""
+    """
+    Test how the ``tag`` and ``annotation`` query parameters narrow a list.
+
+    A resource must have every given tag and match every annotation selector; an invalid selector is reported and not
+    applied. The class creates three API keys: one with two tags, one with one, and one with an annotation and no tags.
+    """
 
     tokens: list[SmarterAuthToken]
 

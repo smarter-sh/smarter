@@ -1,7 +1,15 @@
 """
-The context processors of the platform app, which every page's template context may use.
+Gives every Django template the platform's own name, logo and contact details.
 
-Each is registered in ``TEMPLATES['OPTIONS']['context_processors']`` in Django's settings.
+An organization can run Smarter under its own brand. Its users then expect that company's name, support address and logo
+in the emails they receive and on the pages they visit, not Smarter's. The operator sets these values once, in the
+``SMARTER_PLATFORM_BRANDING_*`` environment variables, and a template uses them without knowing where they come from.
+
+Most of what people see is the web console, a React application that gets its branding from its session. The templates
+are those that Django still renders, such as the error pages, the welcome email and the password reset email.
+
+:func:`branding` is a Django context processor: Django calls it whenever it renders a template with a request, because
+it is listed in the ``context_processors`` of the ``TEMPLATES`` setting.
 """
 
 from datetime import datetime
@@ -23,28 +31,29 @@ logger = logging.getSmarterLogger(__name__)
 
 def branding(request: "HttpRequest") -> SmarterDictType:
     """
-    Provides organization-specific branding context for dashboard templates.
+    Return the platform's brand, as the ``branding`` variable of a Django template.
 
-    This context processor injects a comprehensive set of branding and support variables into the template context for all pages inheriting from ``base.html``. These variables ensure that consistent corporate identity, contact, and support information are available throughout the dashboard user interface.
+    The welcome email uses it as well: :mod:`smarter.apps.core.account.models.account` calls it directly, because an
+    email has no request of its own.
 
-    The context includes:
+    The variable has these values, among others:
 
-    - The root URL of the application, suitable for constructing absolute links.
-    - Support contact details, such as phone number and email address, for user assistance.
-    - Corporate name and physical address, for legal and informational display.
-    - General contact information and published support hours.
-    - A copyright notice, dynamically including the current year and corporate name.
-    - Social media profile URLs (Facebook, Twitter, LinkedIn) for brand presence and outreach.
+    - the names of the platform and the product, and the organization that operates it, with its address
+    - the logo, the website, the documentation and the profiles on social media
+    - how to reach support: ``support_email``, ``support_phone_number``, ``support_hours`` and ``contact_url``
+    - ``root_url``, the URL of the platform, from which a template builds absolute links
+    - ``copyright``, with the current year
 
-    All values are sourced from Django settings, allowing for easy customization and environment-specific overrides.
+    Example, in a Django template::
 
-    Example usage in a Django template::
+        <p>{{ branding.corporate_name }}</p>
+        <a href="mailto:{{ branding.support_email }}">{{ branding.support_email }}</a>
 
-        {{ branding.corporate_name }}
-        {{ branding.support_email }}
-        {{ branding.copyright }}
+    The values come from ``smarter_settings``, except ``root_url`` and ``canonical``, which come from the request. The
+    result is cached without regard to the request, so all requests share it until the cached copy expires.
 
-    This processor is intended to be added to the ``TEMPLATES['OPTIONS']['context_processors']`` list in your Django settings, making the ``branding`` context variable available in all templates rendered by Django that inherit from ``base.html``.
+    :param request: The request for which the template is rendered.
+    :returns: A dictionary with one key, ``branding``, whose value is a dictionary of the values above.
     """
 
     @cache_results()

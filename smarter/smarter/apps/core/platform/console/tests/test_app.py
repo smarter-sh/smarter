@@ -1,4 +1,4 @@
-"""Tests of smarter.apps.core.platform.console.app: Django serving the single-page console's page."""
+"""Test how Django serves the page of the single-page web console: its paths, splash, nonce and static urls."""
 
 import re
 import tempfile
@@ -52,7 +52,13 @@ CONSOLE_APP = "smarter.apps.core.platform.console.app"
 
 
 class TestConsoleApp(SmarterTestBase):
-    """The paths that moved into the console answer with its page, from a STATIC_ROOT with a built console."""
+    """
+    Test that the paths that the console took over are kept, and answer with the console's page.
+
+    Emails, settings and templates link to these paths. Django returns the same uncached page for each, to visitors and
+    signed-in users, and sets the CSRF cookie. :meth:`setUp` writes a small ``index.html`` in a temporary
+    ``STATIC_ROOT``, in place of a built console.
+    """
 
     def setUp(self):
         super().setUp()
@@ -101,7 +107,7 @@ class TestConsoleApp(SmarterTestBase):
                 self.assertIn(settings.CSRF_COOKIE_NAME, response.cookies)
 
     def test_a_signed_in_user_gets_the_page_too(self):
-        """The console's router, not Django, sends a signed-in user on from the sign-in page."""
+        """The console's router, not Django, redirects a signed-in user from the sign-in page."""
         response = self.client.get("/login/")
         self.assertEqual(response.status_code, HTTPStatus.OK)
 
@@ -113,7 +119,12 @@ class TestConsoleApp(SmarterTestBase):
 
 
 class TestConsoleAppSplash(SmarterTestBase):
-    """A visitor who isn't signed in gets the page without its splash; a signed-in user gets the splash."""
+    """
+    Test that only a signed-in user receives the console's page with its splash screen.
+
+    A visitor is on the way to a sign-in page, where the splash would only delay them. :meth:`setUp` writes a page with
+    a splash element in a temporary ``STATIC_ROOT``.
+    """
 
     def setUp(self):
         super().setUp()
@@ -133,7 +144,7 @@ class TestConsoleAppSplash(SmarterTestBase):
         self.assertEqual(with_silent_splash(INDEX_HTML), INDEX_HTML)
 
     def test_a_visitor_gets_no_splash(self):
-        """Whatever the path: a visitor is on their way to a sign-in page."""
+        """A visitor gets the page without its splash, on any path, because a sign-in page follows."""
         for path in ("/login/", "/register/"):
             with self.subTest(path=path):
                 page = Client().get(path).content.decode()
@@ -150,7 +161,12 @@ class TestConsoleAppSplash(SmarterTestBase):
 
 
 class TestConsoleAppCspNonce(SmarterTestBase):
-    """The console's inline scripts and styles carry the nonce that the Content Security Policy names."""
+    """
+    Test that the console's inline scripts and styles carry the nonce that the Content Security Policy names.
+
+    The policy blocks an inline element without the request's nonce. :meth:`setUp` writes a page with inline scripts and
+    styles in a temporary ``STATIC_ROOT``.
+    """
 
     def setUp(self):
         super().setUp()
@@ -188,7 +204,11 @@ class TestConsoleAppCspNonce(SmarterTestBase):
 
 
 class TestConsoleAppNotBuilt(SmarterTestBase):
-    """Without a built console, the moved paths answer 503 and say why."""
+    """
+    Test that the console's paths answer 503, with an explanation, when the console isn't built.
+
+    The test sets ``STATIC_ROOT`` to a folder without the console's ``index.html``.
+    """
 
     def test_not_built(self):
         with tempfile.TemporaryDirectory() as empty_static_root:
@@ -200,7 +220,14 @@ class TestConsoleAppNotBuilt(SmarterTestBase):
 
 
 class TestConsoleAppOnTheCdn(SmarterTestBase):
-    """While the static files are on the CDN, the console's page loads its scripts and styles from there."""
+    """
+    Test which urls of the console's page point to the CDN, and from when.
+
+    The page's scripts and styles move to ``STATIC_URL`` only once the build that they belong to is uploaded, because a
+    deployment starts new pods before ``initialize_platform`` uploads it. The page's other urls stay on the platform.
+    :meth:`built_page` writes a built page in a ``STATIC_ROOT``, and the functions that record and read the upload are
+    patched.
+    """
 
     def test_with_static_url(self):
         """Each src and href under /static/ moves to STATIC_URL; the page's other urls stay on the platform."""
@@ -257,7 +284,7 @@ class TestConsoleAppOnTheCdn(SmarterTestBase):
         self.assertNotIn(CDN_STATIC_URL, page)
 
     def test_without_the_cdn_nothing_is_asked(self):
-        """With the server's own /static/, the page never asks whether its build is uploaded."""
+        """With the server's own ``/static/``, the page never checks whether its build is uploaded."""
         with patch(f"{CONSOLE_APP}.is_uploaded") as uploaded:
             self.assertFalse(console_on_cdn(BUILT_HEAD))
         uploaded.assert_not_called()
@@ -265,7 +292,7 @@ class TestConsoleAppOnTheCdn(SmarterTestBase):
             self.assertFalse(console_on_cdn(INDEX_HTML))
 
     def test_mark_console_uploaded(self):
-        """Initialize_platform records the built page's main script, after its upload."""
+        """``initialize_platform`` records the built page's main script, after its upload."""
         with tempfile.TemporaryDirectory() as static_root:
             self.built_page(static_root)
             with override_settings(STATIC_ROOT=static_root):

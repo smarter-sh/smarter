@@ -7,7 +7,13 @@ from smarter.common.exceptions import SmarterValueError
 
 
 class TestMetaDataModel(TestAccountMixin):
-    """Test the metadata model's lookups by name, validation, renaming and representations."""
+    """
+    Test how MetaDataModel finds a row by name, validates its version, renames it and represents it.
+
+    MetaDataModel is abstract, so the tests use Account, a direct subclass, and the test account that
+    :class:`~smarter.apps.core.account.tests.mixins.TestAccountMixin` creates. ``test_metadatamodel`` tests the cached
+    lookups in more detail.
+    """
 
     def test_get_cached_object_by_name(self):
         account = Account.get_cached_object(name=self.account.name, invalidate=True)

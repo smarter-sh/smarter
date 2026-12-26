@@ -19,7 +19,13 @@ from .flags import disabled_sam_apps
 
 
 class TestSamAppChecks(SmarterTestBase):
-    """Test the warnings about disabled SAM apps."""
+    """
+    Test the system checks that warn about a disabled SAM app that other data still depends on.
+
+    An enabled app whose model refers to a disabled app's model is a warning, as are the rows that a disabled app still
+    has. The second check reads the database, so ``manage.py check`` runs it only with ``--database``. The tests call
+    the checks with some flags off.
+    """
 
     def test_sam_app_of_model(self):
         self.assertEqual(sam_app_of_model(Proxy).name, "Proxy")  # type: ignore[union-attr]

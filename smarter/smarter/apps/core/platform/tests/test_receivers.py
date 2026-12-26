@@ -22,7 +22,13 @@ from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
 
 class TestApiReceivers(SmarterTestBase):
-    """Test that each api request signal is logged once, at its level."""
+    """
+    Test that each signal of an api request is logged once, at its own level, without personal data.
+
+    A client's error is a WARNING, a server's an ERROR with its traceback, and a successful authentication is DEBUG. The
+    user is logged by id and a token masked. :meth:`setUp` builds a mock request whose user has a recognizable name, and
+    captures the receivers' log lines.
+    """
 
     def setUp(self):
         super().setUp()
@@ -60,7 +66,7 @@ class TestApiReceivers(SmarterTestBase):
         self.assertEqual(receivers.user_for_log(request), "N/A")
 
     def test_client_error_is_a_warning(self):
-        """A client error logs the description that the client is told, at WARNING, without a traceback."""
+        """A client error logs, at WARNING and without a traceback, the description that the client receives."""
         api_request_failed.send(
             sender=self.__class__,
             instance=self.view,

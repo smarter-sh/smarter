@@ -1,8 +1,16 @@
 """
-The JSON Schema of a SAM kind's manifest, with a link to the kind's documentation.
+The JSON Schema of a kind of manifest, with a link to the documentation of the kind.
 
-The cli's ``json-schema`` command and the committed files of the api contract both get a kind's schema here, so that they
-are the same.
+A person who writes a manifest makes mistakes in the names of its fields. With the schema, an editor such as VS Code can
+complete the names and mark an error while the person types, and a link leads to the page that explains the kind. A
+program can check a manifest with it before it sends it.
+
+- :func:`manifest_schema` returns the schema. The CLI's ``json-schema`` command returns it to a user, and the published
+  files of the API's contract contain it. Both call this function, so they are the same.
+- :func:`external_docs` returns the link, which the OpenAPI document contains as well.
+
+A schema is generated from the Pydantic model with which the kind's broker validates manifests, so the two can't
+disagree.
 """
 
 from typing import Union

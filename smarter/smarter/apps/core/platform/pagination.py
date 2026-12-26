@@ -1,16 +1,29 @@
 """
-Pagination and search for the list apis of the React list views in the Smarter web console.
+Pages, search, filters and sorting for the lists of the web console and the API.
 
-Every resource list, e.g. the Guardrail or Secret list, is a ``TabbedListView`` of
-``@smarter/common``, which asks its Django list api for one page of the resources at a time,
-optionally narrowed by a search, by one of the list's named filters, by tags and by an annotation
-selector, and sorted by one of its columns. :func:`paginate_listview`
-reads those query parameters, filters, sorts and paginates the queryset, and describes the page,
-so that every list api behaves alike.
+An account can have thousands of Secrets, LLMClients or journal entries. A browser can't show them all at once, and a
+person who looks for one of them wants to type part of its name. Every resource list of the web console therefore works
+in the same way: it shows one page, and can be searched, filtered, narrowed by tags and annotations, and sorted. This
+module does that work on the server, so that a new list gets all of it from one function call.
 
-The list is sorted by the database, not in the browser, because a page holds only some of the
-resources: sorting the rows of the page shown would leave the rest of the resources in their
-default order, on the other pages.
+The work has to happen in the database. The browser has only one page, so if it sorted the rows itself, it would sort
+only those, and leave the others where they were, on the other pages.
+
+**What it provides**
+
+- :func:`paginate_listview` reads the query parameters of a request, and returns the page and its description. A view
+  normally calls this one.
+- :func:`paginate_queryset` does the same with the values themselves, for a caller that has no request, such as a view
+  that builds a page for the cache.
+- :class:`ListViewPagination` is the description of the page, which the response contains as ``pagination``.
+- :func:`search_queryset`, :func:`filter_queryset`, :func:`tag_queryset`, :func:`annotate_queryset` and
+  :func:`sort_queryset` are the single steps.
+- :data:`DEFAULT_SORT_FIELDS` and :data:`DEFAULT_SEARCH_FIELDS` suit any resource that has a name and a description.
+
+**How it works**
+
+For example, a user types ``homework`` in the search box of the Guardrail list, and sorts it by name. The browser
+requests ``?search=homework&ordering=name``. A list view answers with:
 
 .. code-block:: python
 
@@ -23,6 +36,22 @@ default order, on the other pages.
             "pagination": pagination,
         }
     )
+
+The list shows the first 25 Guardrails whose name or description contains the word. ``pagination`` tells it how many
+there are in all, and which columns can be sorted.
+
+**Rules**
+
+- An invalid query parameter is never an error. The list uses the default instead, and the description of the page says
+  what was applied.
+- The caller chooses the rows that the user may see. This module only narrows them.
+- A page has 25 resources, and at most 100 if the request asks for more.
+
+**Where the rest is**
+
+- The base class of the resource lists' API views, with its cache, is in
+  :mod:`smarter.apps.core.account.api.web.listview.views`.
+- The syntax of the annotation selectors is in :mod:`smarter.apps.core.annotation.selectors`.
 """
 
 from types import MappingProxyType
@@ -73,9 +102,35 @@ It is read-only, since it is every list's default: a list adds its own columns t
 
 class ListViewPagination(BaseModel):
     """
-    The description of one page of a list api's resources, as :func:`paginate_listview` returns it.
+    Describes one page of a list: where the page is in the whole list, and how the list was narrowed and sorted.
 
-    Its JSON is camelCase, e.g. ``pageSize``.
+    A client shows a long list one page at a time. This object, which accompanies the page in the response, is what the
+    client needs to draw the page numbers, the search box and the column headers, and to request the next page. It is
+    the ``pagination`` of the Smarter Journal's REST API, and of the lists of the web console.
+
+    Every value is what the server actually applied. If a request names a filter or a column that the list doesn't have,
+    the server ignores it, and the field here is empty.
+
+    **Fields**
+
+    - ``page``, ``pageSize`` and ``numPages``: the number of this page, from 1, how many resources a page holds, and how
+      many pages there are.
+    - ``count``: how many resources match, on all the pages together.
+    - ``search``: the text that was searched for.
+    - ``ordering`` and ``sortFields``: the column that sorts the list, with a minus sign for descending order, and the
+      columns that can sort it.
+    - ``filter`` and ``filters``: the named filter that was applied, and the filters that the list offers.
+    - ``tags`` and ``annotations``: the tags and annotation requirements that every listed resource meets.
+    - ``annotationError``: why the annotation selector is invalid. In that case it wasn't applied, and the list isn't
+      narrowed by it.
+
+    For example, the second page of a list of 61 resources, sorted by name in descending order::
+
+        {
+            "page": 2, "pageSize": 25, "numPages": 3, "count": 61,
+            "search": "", "ordering": "-name", "sortFields": ["createdAt", "name"],
+            "filter": "", "filters": [], "tags": [], "annotations": [], "annotationError": ""
+        }
     """
 
     model_config = ConfigDict(
@@ -113,9 +168,9 @@ class ListViewPagination(BaseModel):
 
 def positive_int(value: Any, default: int, maximum: Optional[int] = None) -> int:
     """
-    An integer query parameter, from 1 up to ``maximum``, if any, or else ``default``.
+    Return an integer query parameter, from 1 up to ``maximum``, if any, or else ``default``.
 
-    :param value: The query parameter, a string such as ``"2"``, or ``None`` when it is missing.
+    :param value: The query parameter, a string such as ``"2"``, or ``None`` if it is missing.
     :param default: The value for a missing, invalid, or out of range parameter.
     :param maximum: The largest value allowed, if any.
     :returns: The parameter as an integer, or ``default``.
@@ -131,10 +186,10 @@ def positive_int(value: Any, default: int, maximum: Optional[int] = None) -> int
 
 def search_queryset(queryset: QuerySet, search: str, search_fields: Sequence[str] = DEFAULT_SEARCH_FIELDS) -> QuerySet:
     """
-    The resources of ``queryset`` that one of ``search_fields`` contains ``search`` in, ignoring case.
+    Return the resources of ``queryset`` for which one of ``search_fields`` contains ``search``, ignoring case.
 
-    Fields that the queryset's model does not have are ignored. An empty search, or one with no
-    field to match, returns the queryset unchanged.
+    Fields that the queryset's model does not have are ignored. An empty search, or one with no field to match, returns
+    the queryset unchanged.
 
     :param queryset: The resources to search.
     :param search: The text to search for.
@@ -159,17 +214,16 @@ def search_queryset(queryset: QuerySet, search: str, search_fields: Sequence[str
 
 def filter_queryset(queryset: QuerySet, name: str, filters: Mapping[str, Q]) -> tuple[QuerySet, str]:
     """
-    The resources of ``queryset`` that match the named filter of ``filters``, e.g. ``"pending"``.
+    Return the resources of ``queryset`` that match the named filter of ``filters``, e.g. ``"pending"``.
 
-    A list offers its own named filters, so that a link can open it narrowed, e.g. the dashboard's
-    pending deployments link opens the LLMClient list with ``?filter=pending``. An empty or
-    unknown name leaves the queryset unchanged, as an unknown ordering does.
+    A list offers its own named filters, so that a link can open it narrowed, e.g. the dashboard's pending deployments
+    link opens the LLMClient list with ``?filter=pending``. An empty or unknown name leaves the queryset unchanged, as
+    an unknown ordering does.
 
     :param queryset: The resources to filter.
     :param name: The filter's name, as the ``filter`` query parameter gives it.
     :param filters: The list's named filters, and the conditions that they apply.
-    :returns: The matching resources, and the name of the filter that applied: ``name``, or an
-        empty string if none did.
+    :returns: The matching resources, and the name of the filter that applied: ``name``, or an empty string if none did.
     """
     name = name.strip()
     if not name:
@@ -196,7 +250,7 @@ More are ignored.
 
 def clean_query_values(values: Optional[Sequence[str]], maximum: int) -> tuple[str, ...]:
     """
-    The distinct, non-empty values of a repeated query parameter, e.g. ``?tag=a&tag=b``, in order.
+    Return the distinct, non-empty values of a repeated query parameter, e.g. ``?tag=a&tag=b``, in order.
 
     :param values: The parameter's values, as ``QueryDict.getlist()`` returns them, or None.
     :param maximum: The most values to keep. More are ignored.
@@ -221,7 +275,7 @@ def clean_query_values(values: Optional[Sequence[str]], maximum: int) -> tuple[s
 
 def tag_condition(model: type[Model], tag: str) -> Optional[Q]:
     """
-    The condition that a resource of ``model`` has the tag ``tag``, or None if the model has no tags.
+    Return the condition that a resource of ``model`` has the tag ``tag``, or None if the model has no tags.
 
     The tags are a django-taggit relation, whose tag names are matched exactly.
 
@@ -241,7 +295,7 @@ def tag_condition(model: type[Model], tag: str) -> Optional[Q]:
 
 def tag_queryset(queryset: QuerySet, tags: Sequence[str]) -> tuple[QuerySet, list[str]]:
     """
-    The resources of ``queryset`` that have every tag of ``tags``, e.g. ``["production"]``.
+    Return the resources of ``queryset`` that have every tag of ``tags``, e.g. ``["production"]``.
 
     See :func:`tag_condition`. A model without tags has no resource with a tag.
 
@@ -262,15 +316,15 @@ def tag_queryset(queryset: QuerySet, tags: Sequence[str]) -> tuple[QuerySet, lis
 
 def annotate_queryset(queryset: QuerySet, annotations: Sequence[str]) -> tuple[QuerySet, list[str], str]:
     """
-    The resources of ``queryset`` that match every requirement of an annotation selector.
+    Return the resources of ``queryset`` that match every requirement of an annotation selector.
 
-    See :mod:`smarter.apps.core.annotation.selectors`. An invalid selector is reported, not raised, so
-    that the list still shows its resources while the user corrects it.
+    See :mod:`smarter.apps.core.annotation.selectors`. An invalid selector is reported, not raised, so that the list
+    still shows its resources while the user corrects it.
 
     :param queryset: The resources to filter.
     :param annotations: The selector's requirements, e.g. ``["acme.com/crm-id=A-1", "!acme.com/archived"]``.
-    :returns: The matching resources, the requirements that applied, and why the selector is
-        invalid, or an empty string.
+    :returns: The matching resources, the requirements that applied, and why the selector is invalid, or an empty
+        string.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.annotation.selectors import filter_by_annotations
@@ -288,7 +342,7 @@ def annotate_queryset(queryset: QuerySet, annotations: Sequence[str]) -> tuple[Q
 
 def has_field(model: type[Model], lookup: str) -> bool:
     """
-    Whether ``model`` has the field that ``lookup`` names, following relations, e.g. ``"api_key__name"``.
+    Return whether ``model`` has the field that ``lookup`` names, following relations, e.g. ``"api_key__name"``.
 
     :param model: The model whose field to look up.
     :param lookup: A field name, or a path of field names joined by ``__``.
@@ -308,7 +362,7 @@ def has_field(model: type[Model], lookup: str) -> bool:
 
 def sortable_fields(queryset: QuerySet, sort_fields: Mapping[str, str] = DEFAULT_SORT_FIELDS) -> dict[str, str]:
     """
-    The columns of ``sort_fields`` that the queryset can be sorted by.
+    Return the columns of ``sort_fields`` that the queryset can be sorted by.
 
     :param queryset: The resources to sort.
     :param sort_fields: The columns that the list may be sorted by, and the fields that sort them.
@@ -325,22 +379,21 @@ def sort_queryset(
     queryset: QuerySet, ordering: str, sort_fields: Mapping[str, str] = DEFAULT_SORT_FIELDS
 ) -> tuple[QuerySet, str]:
     """
-    The resources of ``queryset``, sorted by the column that ``ordering`` names.
+    Return the resources of ``queryset``, sorted by the column that ``ordering`` names.
 
-    ``ordering`` is a column of ``sort_fields``, such as ``"name"``, or, to sort it in descending
-    order, the column after a minus sign, such as ``"-name"``. Empty values sort after the others,
-    in either direction. An empty or unknown ordering leaves the queryset's own order.
+    ``ordering`` is a column of ``sort_fields``, such as ``"name"``, or, to sort it in descending order, the column
+    after a minus sign, such as ``"-name"``. Empty values sort after the others, in either direction. An empty or
+    unknown ordering leaves the queryset's own order.
 
-    The resources' primary key breaks ties, in the same direction, so that resources whose column
-    has the same value, e.g. the same stage, are in the same order on every request. Otherwise the
-    database could return them in a different order for each page, and a resource could appear on
-    two pages, or on none.
+    The resources' primary key breaks ties, so that resources whose column has the same value, e.g. the same stage, are
+    in the same order on every request. Otherwise the database could return them in a different order for each page, and
+    a resource could appear on two pages, or on none.
 
     :param queryset: The resources to sort, in their default order.
     :param ordering: The column to sort by, optionally after a minus sign.
     :param sort_fields: The columns that the list may be sorted by, and the fields that sort them.
-    :returns: The sorted resources, and the ordering that sorted them: ``ordering``, or an empty
-        string if the queryset kept its own order.
+    :returns: The sorted resources, and the ordering that sorted them: ``ordering``, or an empty string if the queryset
+        kept its own order.
     """
     ordering = ordering.strip()
     descending = ordering.startswith("-")
@@ -369,10 +422,10 @@ def paginate_queryset(
     annotations: Sequence[str] = (),
 ) -> tuple[Page, SmarterDictType]:
     """
-    One page of a list api's resources, which match its search, and a description of the page.
+    Return one page of a list API's resources, which match its search, and a description of the page.
 
-    The parameters are the list api's query parameters, as they arrived, so that a cached page can
-    be built again from them without the request. See :func:`paginate_listview` for their meaning.
+    The parameters are the list API's query parameters, as they arrived, so that a cached page can be built again from
+    them without the request. See :func:`paginate_listview` for their meaning.
 
     :param queryset: The resources that the user may list, in their default order.
     :param page: The page's number, from 1. A page past the last is the last, and an invalid one is the first.
@@ -429,33 +482,28 @@ def paginate_listview(
     filters: Optional[Mapping[str, Q]] = None,
 ) -> tuple[Page, SmarterDictType]:
     """
-    One page of a list api's resources, which match its search, and a description of the page.
+    Return the page of a list that a request asks for, and a description of the page.
 
     The request's query parameters are all optional:
 
     - ``page``: from 1. A page past the last is the last, and an invalid one is the first.
-    - ``page_size``: up to :data:`MAX_PAGE_SIZE`; :data:`DEFAULT_PAGE_SIZE` if invalid.
+    - ``page_size``: up to :data:`MAX_PAGE_SIZE`. :data:`DEFAULT_PAGE_SIZE` if invalid.
     - ``search``: text that one of ``search_fields`` contains, ignoring case.
-    - ``ordering``: the column of ``sort_fields`` to sort by, e.g. ``name``, or ``-name`` to sort
-      it in descending order. Without one, the resources keep the queryset's order. See
-      :func:`sort_queryset`.
+    - ``ordering``: the column of ``sort_fields`` to sort by, e.g. ``name``, or ``-name`` to sort it in descending
+      order. Without one, the resources keep the queryset's order. See :func:`sort_queryset`.
     - ``filter``: the name of one of ``filters``, e.g. ``pending``. See :func:`filter_queryset`.
     - ``tag``, repeatable: a tag that every resource must have. See :func:`tag_queryset`.
-    - ``annotation``, repeatable: an annotation selector's requirement, e.g. ``acme.com/crm-id=A-1``.
-      See :func:`annotate_queryset`.
+    - ``annotation``, repeatable: an annotation selector's requirement, e.g. ``acme.com/crm-id=A-1``. See
+      :func:`annotate_queryset`.
 
-    :param request: The list api's request.
+    :param request: The list API's request.
     :param queryset: The resources that the user may list, in their default order.
     :param search_fields: The names of the fields that a search matches.
-    :param sort_fields: The columns that the list may be sorted by, and the fields that sort them.
-        See :data:`DEFAULT_SORT_FIELDS`.
+    :param sort_fields: The columns that the list may be sorted by, and the fields that sort them. See
+        :data:`DEFAULT_SORT_FIELDS`.
     :param filters: The list's named filters, and the conditions that they apply, e.g.
         ``{"pending": Q(deployed=False)}``. None offers none.
-    :returns: The page, and its description for the list api's response, a dumped :class:`ListViewPagination`:
-        ``{"page": 1, "pageSize": 25, "numPages": 3, "count": 61, "search": "", "ordering": "-name",
-        "sortFields": ["createdAt", "description", "name", "updatedAt"], "filter": "", "filters": []}``. ``ordering`` is empty
-        when the default order applies, and ``sortFields`` are the columns that the list may be
-        sorted by, so that the list shows only those columns as sortable.
+    :returns: The page, and its description for the response, a dumped :class:`ListViewPagination`.
     """
     return paginate_queryset(
         queryset,

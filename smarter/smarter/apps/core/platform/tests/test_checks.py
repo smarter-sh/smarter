@@ -14,7 +14,12 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestPlatformServicesCheck(SmarterTestBase):
-    """Test the error that a platform service has no provider."""
+    """
+    Test that ``manage.py check`` reports a platform service that no app provides.
+
+    The core apps call other apps through these services, so a missing provider would otherwise fail only when the
+    service is first used. The test removes a provider from the registry with ``patch.dict``.
+    """
 
     def test_nothing_missing(self):
         """Every service has a provider, so there is no error."""

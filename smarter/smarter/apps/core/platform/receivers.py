@@ -1,12 +1,31 @@
 # pylint: disable=unused-argument
 """
-Django signal receivers of the platform app.
+Writes the log of API requests and of the use of API keys, and keeps cached tags current.
 
-They log the platform's own signals: an api request's start, end and failure
-(:mod:`smarter.apps.core.platform.signals`), and token authentication's request, success and failure
-(:mod:`smarter.apps.core.platform.api.signals`), whichever app sends them. A user is logged by id, never by
-username, which is often a person's name, and a token only masked. They also keep a
-:class:`~smarter.apps.core.platform.models.MetaDataModel`'s cached tags current.
+An operator who investigates a problem starts with the log. Which request failed, and why? Is somebody trying keys that
+don't exist? The views and the authentication announce these events with Django signals, and the receivers in this
+module write them down. Because this is the only place that does, every request is logged in the same form, and personal
+data is kept out of the log in one place.
+
+**What it provides**
+
+- **API requests**: :func:`handle_api_request_initiated` and :func:`handle_api_request_completed` log a request's view,
+  path, method and user. :func:`handle_api_request_failed` logs a failure, with its stack trace if it is a server error.
+- **API keys**: :func:`handle_smarter_token_authentication_request`,
+  :func:`handle_smarter_token_authentication_success` and :func:`handle_smarter_token_authentication_failure`.
+- **Tags**: :func:`tags_changed` discards the cached tags of a resource when they change.
+
+**Rules**
+
+- A user appears in the log as an id, never as a username, which is often a person's name. An API key is masked.
+- An invalid request is the client's error, and is logged as a warning, with the description that the client received. A
+  500 is Smarter's own error, and is logged at ERROR with its stack trace.
+- The ``RECEIVER_LOGGING`` waffle switch turns on this module's entries below WARNING.
+
+**Where the rest is**
+
+- The signals are in :mod:`smarter.apps.core.platform.signals` and :mod:`smarter.apps.core.platform.api.signals`.
+- The permanent record of the requests, which people can search, is the journal: :mod:`smarter.apps.core.journal`.
 """
 
 from http import HTTPStatus
@@ -64,6 +83,7 @@ def handle_api_request_initiated(sender, instance, request: Request, **kwargs):
     :param sender: The signal's sender.
     :param instance: The view that handles the request.
     :param request: The request.
+    :param kwargs: The rest of the signal's arguments.
     """
     logger.info(
         "%s - %s - %s - %s",
@@ -83,6 +103,7 @@ def handle_api_request_completed(sender, instance, request: Request, response, *
     :param instance: The view that handled the request.
     :param request: The request.
     :param response: The response, which is not logged.
+    :param kwargs: The rest of the signal's arguments.
     """
 
     logger.info(
@@ -108,20 +129,21 @@ def handle_api_request_failed(
     """
     Log a failed API request: a 500 at ERROR, with its traceback, and any other status at WARNING.
 
-    A 500 is a bug, so it logs the exception itself. A client error, e.g. a missing api key or an
-    invalid manifest, logs the description that the client is told, so that the log says what the
-    client did wrong without repeating anything the client didn't already see.
+    A 500 is a bug, so it logs the exception itself. A client error, e.g. a missing API key or an invalid manifest, logs
+    the description that the client is told, so that the log says what the client did wrong without repeating anything
+    the client didn't already see.
 
-    The sender sends this signal from inside its ``except`` block, so the exception being handled
-    is still current, and ``exc_info=True`` logs its traceback.
+    The sender sends this signal from inside its ``except`` block, so the exception being handled is still current, and
+    ``exc_info=True`` logs its traceback.
 
     :param sender: The signal's sender.
     :param instance: The view that handled the request.
     :param request: The request.
-    :param response: The response, if the view returned one before it failed (unused).
+    :param response: The response, if the view returned one before it failed, unused.
     :param exception: The exception that failed the request.
-    :param status: The http status of the error response.
+    :param status: The HTTP status of the error response.
     :param description: The error description returned to the client, or None for the exception's own message.
+    :param kwargs: The rest of the signal's arguments.
     """
     if status == HTTPStatus.INTERNAL_SERVER_ERROR.value:
         logger.error("%s: %s", type(exception), str(exception), exc_info=True)
@@ -190,11 +212,11 @@ def handle_smarter_token_authentication_failure(sender, user, token, error: Auth
 @receiver(m2m_changed)
 def tags_changed(sender, instance, action, **kwargs):
     """
-    Invalidate tags_list when the tags of a MetaDataModel instance change.
+    Invalidate the cached list of a resource's tags when its tags change.
 
     :param sender: The m2m through model.
     :param instance: The instance whose many-to-many relation changed.
-    :param action: The m2m_changed action; only ``post_add``, ``post_remove`` and ``post_clear`` act.
+    :param action: The m2m_changed action. Only ``post_add``, ``post_remove`` and ``post_clear`` have an effect.
     :param kwargs: The rest of the signal's arguments.
     """
     if action not in ("post_add", "post_remove", "post_clear"):

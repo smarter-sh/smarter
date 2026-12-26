@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test global context processor."""
+"""Test the ``branding`` template context processor."""
 
 from django.test import RequestFactory
 
@@ -9,10 +9,15 @@ from smarter.apps.core.platform.context_processors import branding
 
 
 class TestContext(TestAccountMixin):
-    """Test global context processor."""
+    """
+    Test that the ``branding`` context has the platform's name, root url and support contacts.
+
+    Templates and emails use these values. The processor is called directly, with a request of the account's non-admin
+    user.
+    """
 
     def test_context(self):
-        """Test that we can instantiate the context."""
+        """The context has every branding value, and the support email is an address."""
         rf = RequestFactory()
         request = rf.get("/")
         request.user = self.non_admin_user
