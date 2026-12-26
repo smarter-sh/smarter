@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test Secret."""
+"""Test the Secret model's encryption, expiration and record of access."""
 
 from datetime import datetime, timedelta
 
@@ -11,7 +11,11 @@ from smarter.common.exceptions import SmarterValueError
 
 
 class TestSmarterSecretDjangoModel(TestAccountMixin):
-    """Test Secret."""
+    """
+    Test that a Secret stores its value encrypted, and knows when it expired and when it was last read.
+
+    A Secret without a name or a value is refused. The secrets belong to the test account's admin user.
+    """
 
     def test_create_secret(self):
         """Test create secret and that encryption and decryption work."""

@@ -1,4 +1,4 @@
-"""Test smarter.apps.core.account.caching: the cached lookups of accounts and users, and smarter_cached_objects."""
+"""Test the cached lookups of accounts and users, :mod:`smarter.apps.core.account.caching`."""
 
 from unittest.mock import patch
 
@@ -20,7 +20,12 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestSmarterCachedObjects(SmarterTestBase):
-    """Test that smarter_cached_objects returns the expected instances."""
+    """
+    Test the platform's own account, admin user and admin profile, which ``smarter_cached_objects`` holds.
+
+    Some tests read the shared instance and others create a new one, which has loaded nothing yet. A missing Smarter
+    account or platform admin is a SmarterConfigurationError; the lookups are patched to produce it.
+    """
 
     def test_smarter_account(self):
         self.assertIsInstance(caching.smarter_cached_objects.smarter_account, Account)
@@ -73,15 +78,19 @@ class TestSmarterCachedObjects(SmarterTestBase):
 
 
 class TestGetCachedDefaultAccount(TestAccountMixin):
-    """Test that get_cached_default_account returns the expected default account instance and handles errors properly."""
+    """
+    Test that get_cached_default_account() returns the default account, and raises if there is none.
+
+    The test of the error clears the flag of the real default account, and restores it even if an assertion fails.
+    """
 
     def test_get_default(self):
-        """Test that get_cached_default_account returns the default account instance."""
+        """The default account is returned."""
         account = caching.get_cached_default_account()
         self.assertIsInstance(account, Account)
 
     def test_no_default_raises(self):
-        """Test that get_cached_default_account raises if no default account is configured."""
+        """Without a default account, a SmarterConfigurationError is raised."""
         account = caching.get_cached_default_account(invalidate=True)
         self.assertIsInstance(account, Account)
         account.is_default_account = False
@@ -106,7 +115,12 @@ class TestGetCachedDefaultAccount(TestAccountMixin):
 
 
 class TestGetCachedAccountForUser(TestAccountMixin):
-    """Test that get_cached_account_for_user returns the expected account for a given user and handles edge cases."""
+    """
+    Test that get_cached_account_for_user() returns the account of a user's profile.
+
+    The platform's admin gets the Smarter account. An unsaved user, a user without a profile, and anything that isn't a
+    user raise ``Account.DoesNotExist``. The account is read once from the database and once from the cache.
+    """
 
     def test_get_account_for_user(self):
         account = caching.get_cached_account_for_user(user=self.admin_user, invalidate=True)
@@ -137,7 +151,11 @@ class TestGetCachedAccountForUser(TestAccountMixin):
 
 
 class TestGetCachedUserForUserId(TestAccountMixin):
-    """Test that get_cached_user_for_user_id returns the expected user for a given user ID and handles edge cases."""
+    """
+    Test that get_cached_user_for_user_id() returns the user with an id, and raises if there is none.
+
+    The user is read once from the database, with ``invalidate=True``, and once from the cache.
+    """
 
     def test_get_user(self):
         user = caching.get_cached_user_for_user_id(user_id=self.non_admin_user.id, invalidate=True)  # type: ignore
@@ -152,7 +170,11 @@ class TestGetCachedUserForUserId(TestAccountMixin):
 
 
 class TestGetCachedUserForUsername(TestAccountMixin):
-    """Test that get_cached_user_for_username returns the expected user for a given username and handles edge cases."""
+    """
+    Test that get_cached_user_for_username() returns the user with a username, and raises if there is none.
+
+    The username of the platform's admin finds the same user as ``smarter_cached_objects``.
+    """
 
     def test_get_user(self):
         username = self.non_admin_user.username
@@ -172,7 +194,13 @@ class TestGetCachedUserForUsername(TestAccountMixin):
 
 
 class TestGetCachedAdminUserForAccount(TestAccountMixin):
-    """Test that get_cached_admin_user_for_account returns the expected admin user for a given account and handles edge cases."""
+    """
+    Test that get_cached_admin_user_for_account() finds an account's administrator, or creates one.
+
+    The administrator is a staff user or a user with the account admin role. If there is none, a user named ``<account
+    number>-admin`` is created, who administers that account only. For an account whose profiles are all tests', the new
+    user is marked as a test's, and their welcome email is sent quietly. The email service is patched.
+    """
 
     def test_get_admin_user(self):
         admin = caching.get_cached_admin_user_for_account(account=self.account, invalidate=True)
@@ -186,7 +214,7 @@ class TestGetCachedAdminUserForAccount(TestAccountMixin):
             caching.get_cached_admin_user_for_account(account=None)  # type: ignore
 
     def test_creates_a_quiet_test_admin_for_a_test_account(self):
-        """A test account without an admin, e.g. the end-to-end tests', gets a test admin, whose welcome email is quiet."""
+        """A test account without an admin gets a test admin, whose welcome email is quiet."""
         user, account, user_profile = mortal_user_factory()
         self.addCleanup(account.delete)
         self.addCleanup(user.delete)
@@ -228,7 +256,7 @@ class TestGetCachedAdminUserForAccount(TestAccountMixin):
         self.assertFalse(admin.is_staff)
 
     def test_finds_an_account_admin(self):
-        """An account whose administrator is an account admin, not staff, gets that user, not a new superuser."""
+        """An account admin who isn't staff is found, and no user is created."""
         user, account, user_profile = mortal_user_factory()
         self.addCleanup(account.delete)
         self.addCleanup(user.delete)
@@ -242,7 +270,13 @@ class TestGetCachedAdminUserForAccount(TestAccountMixin):
 
 
 class TestCachingBranches(TestAccountMixin):
-    """Test the fallback and error branches of the cached lookups."""
+    """
+    Test the cached lookups in unusual cases, such as two default accounts or an unknown account number.
+
+    Two default accounts, and a profile lookup that returns something else, are a SmarterConfigurationError; the tests
+    patch ``Account.objects.get()`` and ``UserProfile.objects.filter()`` to produce them. A user of the default account
+    gets that account.
+    """
 
     def test_multiple_default_accounts_raise(self):
         with patch.object(Account.objects, "get", side_effect=Account.MultipleObjectsReturned):

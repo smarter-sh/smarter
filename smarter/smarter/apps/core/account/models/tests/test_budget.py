@@ -47,7 +47,16 @@ BUDGET_MODULE = "smarter.apps.core.account.models.budget"
 
 
 class TestBudget(TestAccountMixin):
-    """Test the enforcement of budgets."""
+    """
+    Test that a budget locks its resource when spending reaches the limit, and unlocks it afterwards.
+
+    A budget counts the dollars or the tokens charged to a resource since it was attached, per billing period or in
+    total. At its limit it locks the resource, so that ``charge_authorization()`` raises SmarterBudgetExceededError, or
+    only sends a signal, if its action is to warn. The lock ends with the period, or when the budget is raised, detached
+    or deactivated. Each test has a resource of its own, a made-up record locator: :meth:`budget` and :meth:`charge`
+    create its budgets and charges, :meth:`assertLocked` checks for the lock, and :attr:`signals` collects the budget
+    signals that were sent.
+    """
 
     def setUp(self):
         super().setUp()
@@ -76,7 +85,7 @@ class TestBudget(TestAccountMixin):
         super().tearDown()
 
     def budget(self, **kwargs) -> Budget:
-        """Create a budget that tearDown() deletes."""
+        """Create a budget that :meth:`tearDown` deletes."""
         name = f"test_budget_{self.hash_suffix}_{len(Budget.objects.filter(name__startswith='test_budget_'))}"
         return Budget.objects.create(name=name, **kwargs)
 
@@ -105,7 +114,7 @@ class TestBudget(TestAccountMixin):
     # periods and actuals
     # -------------------------------------------------------------------------
     def test_periods(self):
-        """Test the beginnings of billing periods, and adding periods."""
+        """A billing period begins at the start of its hour, day, week or month, and periods can be added to a date."""
         when = datetime(2026, 1, 31, 13, 45, tzinfo=timezone.utc)  # a Saturday
         self.assertEqual(period_start(BudgetPeriod.HOUR, when), datetime(2026, 1, 31, 13, tzinfo=timezone.utc))
         self.assertEqual(period_start(BudgetPeriod.DAY, when), datetime(2026, 1, 31, tzinfo=timezone.utc))
@@ -117,7 +126,7 @@ class TestBudget(TestAccountMixin):
         self.assertEqual(add_periods(BudgetPeriod.WEEK, month, 1), datetime(2026, 11, 8, tzinfo=timezone.utc))
 
     def test_get_actuals(self):
-        """Test that actuals add charges and aggregated charges, within the period."""
+        """The actuals are the sum of the charges and the aggregated charges within the period."""
         now = django_timezone.now()
         self.charge(cost="1.50", tokens=100)
         self.charge(cost="2.00", tokens=10, created_at=now - timedelta(days=3))
@@ -190,7 +199,7 @@ class TestBudget(TestAccountMixin):
         self.assertTrue(charge_authorization(self.locator))
 
     def test_lock_reason_names_the_period(self):
-        """Test that a lock's reason names each period as an adjective: a daily limit, not a dayly one."""
+        """A lock's reason names each period as an adjective, e.g. a daily limit."""
         expected = {
             BudgetPeriod.HOUR: "hourly limit",
             BudgetPeriod.DAY: "daily limit",
@@ -300,7 +309,7 @@ class TestBudget(TestAccountMixin):
     # budget vs actual
     # -------------------------------------------------------------------------
     def test_status_and_series(self):
-        """Test the budget versus the actual spending."""
+        """The status and the series compare the budget with the actual spending."""
         budget = self.budget(period=BudgetPeriod.DAY, periodic_limit=Decimal("10.00"), absolute_limit=Decimal("100"))
         # one hour into the day before yesterday. Relative to midnight rather than to now, so that
         # the series has three periods even when the test runs shortly after midnight.

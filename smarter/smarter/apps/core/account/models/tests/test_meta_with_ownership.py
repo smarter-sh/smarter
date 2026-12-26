@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test MetaDataWithOwnershipModel model."""
+"""Test the cached lookups of a resource that a user owns, MetaDataWithOwnershipModel.get_cached_object()."""
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
@@ -11,7 +11,12 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestMetaDataWithOwnershipModel(TestAccountMixin):
-    """Test MetaDataWithOwnershipModel model."""
+    """
+    Test finding a resource by primary key, by name and owner, and by name and account.
+
+    The model is abstract, so the tests use Secret, a direct subclass, and the class creates two Secrets for the admin
+    user. The permissions and the other methods of the model are tested in ``test_metadata_with_ownership``.
+    """
 
     secret1: Secret
     secret2: Secret

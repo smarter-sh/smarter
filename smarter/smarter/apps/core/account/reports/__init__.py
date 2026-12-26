@@ -1,21 +1,28 @@
 """
-Reports built from charges and the journal, shared by every resource that reports its usage, and the account reports.
+Account reports: what an organization's users, budgets and resources have used and spent.
 
-of the account's own.
+Smarter records two things about each request: a journal entry, which states who sent the request and how it ended, and
+charges, which state how many tokens it used and what it cost. The modules of this package combine the two into reports,
+so no resource has to record its own usage.
 
-The reports that combine accounts with other apps' resources, the account summary and a class's progress, are the
-dashboard's: :mod:`smarter.apps.backoffice.console.reports`.
+**What it provides**
 
-- :mod:`~smarter.apps.core.account.reports.charges`: a request's charges, joined by their journal key, and the names of
-  the users, accounts and API keys that they were charged to.
-- :mod:`~smarter.apps.core.account.reports.users`: the account reports: the user list, banded by account, and a user's
-  detail, with their usage by month and the resources that they own.
-- :mod:`~smarter.apps.core.account.reports.budgets`: every budget's spending in its last billing periods.
-- :mod:`~smarter.apps.core.account.reports.scope`: whose records a user may see in a usage report.
-- :mod:`~smarter.apps.core.account.reports.entries`: the journal entries of a usage report, filtered, counted and paged.
+- :mod:`~smarter.apps.core.account.reports.charges`: queries of charges. It relates the charges of one request to each
+  other by their journal key, and resolves the users, accounts and API keys that were charged to their names.
+- :mod:`~smarter.apps.core.account.reports.entries`: queries of journal entries, which it filters, counts and pages.
+- :mod:`~smarter.apps.core.account.reports.scope`: the rule that decides whose records a user may see.
+- :mod:`~smarter.apps.core.account.reports.users`: the account reports, which are the list of users, grouped by account,
+  and the detail of one user, with their usage by month and the resources that they own.
+- :mod:`~smarter.apps.core.account.reports.budgets`: the budget history, which shows the spending against every attached
+  budget in its most recent billing periods.
 - :mod:`~smarter.apps.core.account.reports.engine`: the common report engine, which builds the usage reports of every
   kind of resource that doesn't have reports of its own.
 
-The credentials report is drf's (:mod:`smarter.apps.core.drf.reports.credentials`), and the latency and errors
-reports, which read the journal, are the dashboard's (:mod:`smarter.apps.backoffice.console.reports`).
+**Reports in other packages**
+
+- The account summary and a class's progress combine accounts with the resources of other apps, and the latency and
+  errors reports read the journal. They are in :mod:`smarter.apps.backoffice.console.reports`.
+- The credentials report is in :mod:`smarter.apps.core.drf.reports.credentials`.
+- A Provider's and a Proxy's reports are in :mod:`smarter.apps.backoffice.provider.reports` and
+  :mod:`smarter.apps.backoffice.proxy.reports`.
 """

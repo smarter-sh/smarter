@@ -1,14 +1,16 @@
 """
-Fixtures of the resource usage reports' tests: an LLMClient and everything that its prompts use, and its prompts.
+Provide an LLMClient, everything that its prompts use, and recorded prompts to the tests of the usage reports.
 
-:class:`ResourceReportsTestBase` creates, once per class, an LLMClient served on a CustomDomain, the Providers of its
-model and of its Guardrail, a Smarter API key, a plugin, an MCPClient, an Extension, and a Vectorsearch of a
-Vectorstore, and three users of each scope. :meth:`ResourceReportsTestBase.record_prompt` leaves a prompt as the LLMClient's harness does: its journal
-entry, a charge of each LLM call to every resource that it used, with the entry's key, a guardrail's check with an
-entry of its own, and a charge of each tool call. The charges are made by the task that the worker runs,
-:func:`~smarter.apps.core.account.tasks.billing.create_charge`.
+:class:`ResourceReportsTestBase` creates these once per class: an LLMClient served on a CustomDomain, the Providers of
+its model and of its Guardrail, a Smarter API key, a plugin, an MCPClient, an Extension, a Vectorsearch of a
+Vectorstore, and a user of each scope.
 
-Every prompt is in May 2033, which no other test records into, and is deleted after the class.
+:meth:`ResourceReportsTestBase.record_prompt` leaves the rows that a real prompt leaves: its journal entry, a charge of
+each LLM call to every resource that it used, with the entry's key, a guardrail check with an entry of its own, and a
+charge of each tool call. The charges are made by the Celery task that a worker runs,
+:func:`~smarter.apps.core.account.tasks.billing.create_charge`, called directly.
+
+Every prompt is in May 2033, a month that no other test records into, and is deleted after the class.
 """
 
 import copy
@@ -68,13 +70,19 @@ JUDGE_MODEL = "gpt-6-judge"
 
 
 def at(day: int, hour: int = 12) -> datetime:
-    """A time in May 2033, in UTC."""
+    """Return a time in May 2033, in UTC."""
     return datetime(2033, 5, day, hour, tzinfo=dt_timezone.utc)
 
 
 @dataclass
 class Call:
-    """An LLM call of a prompt: its tokens and its cost, per charge."""
+    """
+    One LLM call of a recorded prompt, with the tokens and the cost of each of its charges.
+
+    A test creates one and passes it to :meth:`ResourceReportsTestBase.record_prompt` or
+    :meth:`ResourceReportsTestBase.charge`, e.g. ``Call(200, 40, "0.02")``. ``cost`` is in USD, as a string, because it
+    becomes a Decimal, and is charged to each resource that the call used. ``model`` is the LLM's name.
+    """
 
     prompt_tokens: int
     completion_tokens: int
@@ -83,13 +91,22 @@ class Call:
 
     @property
     def total_tokens(self) -> int:
-        """Its tokens."""
+        """The sum of the prompt and completion tokens."""
         return self.prompt_tokens + self.completion_tokens
 
 
 @dataclass
 class Prompt:
-    """What a test prompt left: its entry's key, its guardrail check's, and its charges' ids."""
+    """
+    The keys and ids of the rows that :meth:`ResourceReportsTestBase.record_prompt` created for one prompt.
+
+    A test uses them to find the prompt in a report, and :meth:`ResourceReportsTestBase.tearDownClass` to delete the
+    rows.
+
+    - ``key``: the key of the prompt's journal entry, or None if the journal was off.
+    - ``guardrail_keys``: the keys of its guardrail checks' own entries.
+    - ``charge_ids``: the ids of all of its charges.
+    """
 
     key: Optional[str]
     guardrail_keys: list[str] = field(default_factory=list)
@@ -105,10 +122,19 @@ class ResourceReportsTestBase(
     TestCustomDomainQueuedTasksMixin,
 ):
     """
-    An LLMClient, the resources that its prompts use, and a user of each scope.
+    Provide an LLMClient, the resources that its prompts use, and a user of each scope to the usage reports' tests.
 
-    The test account's admin user is a superuser. :attr:`staff_user`, who is not, administers the account; the
-    non-admin user sees their own prompts only; :attr:`other_user_profile` is in another account.
+    The scope decides whose prompts a report counts for a user:
+
+    - the test account's admin user is a superuser, and sees every prompt;
+    - :attr:`staff_user`, who isn't a superuser, administers the account and sees its prompts;
+    - the non-admin user sees only their own prompts;
+    - :attr:`other_user_profile` belongs to another account.
+
+    The resources are class attributes, such as :attr:`llmclient`, :attr:`provider`, :attr:`guardrail`, :attr:`api_key`
+    and :attr:`mcpclient`. A subclass calls :meth:`record_prompt` in its ``setUpClass()``, after
+    ``super().setUpClass()``, to record the prompts that its reports count. The mixins keep the resources' own Celery
+    tasks from reaching a worker.
     """
 
     staff_user: User
@@ -226,7 +252,7 @@ class ResourceReportsTestBase(
 
     @classmethod
     def create_provider(cls, name: str) -> Provider:
-        """A fake OpenAI-compatible Provider, deleted after the class."""
+        """Create an OpenAI-compatible Provider that is never called, and is deleted after the class."""
         retval = Provider.objects.create(
             sharing="shared",
             name=name,
@@ -248,7 +274,7 @@ class ResourceReportsTestBase(
         charge_type: str = ChargeTypes.PROMPT_COMPLETION.value,
     ) -> list[int]:
         """
-        Charge an LLM call, or a tool's, to some resources, at a time, as the worker's task does.
+        Charge an LLM call, or a tool's, to some resources at a given time, as the worker's task does.
 
         :returns: The charges' ids.
         """
@@ -286,20 +312,21 @@ class ResourceReportsTestBase(
         command: str = "prompt",
     ) -> Prompt:
         """
-        A prompt of the LLMClient, as its harness leaves it, deleted after the class.
+        Record a prompt of the LLMClient, with the rows that its harness leaves, to be deleted after the class.
 
-        :param user_profile: Who sent it, and pays for it.
-        :param when: Its time.
-        :param calls: Its LLM calls, each charged to the Provider, the LLMClient, the user, the account and the key.
-        :param api_key: The Smarter API key that authenticated it, or None.
-        :param status: Its HTTP status.
-        :param guardrail_call: The Guardrail's check, journaled as an entry of its own, charged through the judge's
+        :param user_profile: The profile that sent the prompt, and pays for it.
+        :param when: The prompt's time.
+        :param calls: The prompt's LLM calls, each charged to the Provider, the LLMClient, the user, the account and the
+            key.
+        :param api_key: The Smarter API key that authenticated the prompt, or None.
+        :param status: The prompt's HTTP status.
+        :param guardrail_call: The Guardrail's check, journaled as an entry of its own and charged through the judge's
             Provider, or None.
         :param tools: The record locators of the tools that the first call called, each charged with its tokens.
         :param journaled: False for a prompt made while the journal was off: no entry, and charges without a key.
         :param thing: The entry's thing.
         :param command: The entry's command.
-        :returns: What it left.
+        :returns: The keys and ids of the rows that it created.
         """
         key: Optional[str] = None
         api_key_locator = api_key.record_locator if api_key is not None else ""
@@ -342,10 +369,7 @@ class ResourceReportsTestBase(
     def record_guardrail_check(
         cls, user_profile: UserProfile, when: datetime, api_key: Optional[SmarterAuthToken], journaled: bool
     ) -> Optional[str]:
-        """A Guardrail's check of a prompt: its own journal entry.
-
-        Returns its key.
-        """
+        """Record a Guardrail's check of a prompt as a journal entry of its own, and return the entry's key."""
         if not journaled:
             return None
         key = new_journal_key()

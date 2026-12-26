@@ -1,4 +1,30 @@
-"""The request's headers: the Smarter client's ``X-Smarter-*`` headers and the ``Authorization`` header."""
+"""
+The first layer of the request mixin: what a client states about itself in the headers of its request.
+
+Different programs call Smarter: the CLI, an SDK, the chat window on a customer's website, or a script. The headers are
+where such a program presents its API key, and where it can say who it is and what it supports. An SDK, for example,
+might send::
+
+    Authorization: Token <API key>
+    X-Smarter-Client: <the SDK's name>
+    X-Smarter-Capabilities: chat-contract-v2
+
+:class:`SmarterRequestHeadersMixin` has a property for each header that Smarter defines, and for ``Authorization``. A
+property returns None if the header is missing, or if there is no request yet, so the layers above it, and the views and
+brokers that inherit from it, need no checks of their own.
+
+**How it works**
+
+For the request above, ``api_token`` is the key itself, without the word ``Token``. ``Bearer`` is accepted too, because
+clients of the OpenAI API send it. :class:`~smarter.apps.core.account.mixins.request.base.SmarterRequestBase`, the next
+layer, authenticates the user with the key.
+
+**Security**
+
+- Only the API key is verified. A client can write anything into the other headers, so they are suitable for logs and
+  for choosing a response format, but never for deciding what a user may do.
+- Never log the ``Authorization`` header, because it contains the key.
+"""
 
 import uuid
 from functools import cached_property
@@ -11,10 +37,16 @@ from .utils import SmarterRequestType
 
 class SmarterRequestHeadersMixin(AccountMixin):
     """
-    Read the request's headers.
+    The headers of a request, each as a property.
 
-    The first layer of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`. It needs only the
-    request, which :class:`~smarter.apps.core.account.mixins.request.base.SmarterRequestBase` sets.
+    It is the first layer of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, and isn't
+    instantiated on its own. It adds the headers to :class:`~smarter.apps.core.account.mixins.account.AccountMixin`, and
+    needs only the request, which :class:`~smarter.apps.core.account.mixins.request.base.SmarterRequestBase` sets.
+
+    - :attr:`api_token` is the key in the ``Authorization`` header, which authenticates the request.
+    - ``smarter_client``, ``smarter_client_version``, ``smarter_client_type``, ``smarter_request_id`` and
+      ``smarter_capabilities`` are what the client reports about itself. They are not verified, so no permission may
+      depend on them.
     """
 
     _smarter_request: SmarterRequestType
@@ -36,64 +68,36 @@ class SmarterRequestHeadersMixin(AccountMixin):
     @property
     def smarter_client(self) -> Optional[str]:
         """
-        Get the smarter client name from the request.
+        Return the name of the client that sent the request, from the ``X-Smarter-Client`` header.
 
-        This property checks for the "X-Smarter-Client" header in the request headers.
-
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            client_name = request_mixin.smarter_client
-
-        :returns: The value of the "X-Smarter-Client" header as a string, or None if not present.
+        :returns: The header's value, or None if it is missing.
         """
         return self._header("X-Smarter-Client")
 
     @property
     def smarter_client_version(self) -> Optional[str]:
         """
-        Get the smarter client version from the request.
+        Return the version of the client that sent the request, from the ``X-Smarter-ClientVersion`` header.
 
-        This property checks for the "X-Smarter-ClientVersion" header in the request headers.
-
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            client_version = request_mixin.smarter_client_version
-
-        :returns: The value of the "X-Smarter-ClientVersion" header as a string, or None if not present.
+        :returns: The header's value, or None if it is missing.
         """
         return self._header("X-Smarter-ClientVersion")
 
     @property
     def smarter_client_type(self) -> Optional[str]:
         """
-        Get the smarter client type from the request.
+        Return the type of the client that sent the request, from the ``X-Smarter-ClientType`` header.
 
-        This property checks for the "X-Smarter-ClientType" header in the request headers.
-
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            client_type = request_mixin.smarter_client_type
-
-        :returns: The value of the "X-Smarter-ClientType" header as a string, or None if not present.
+        :returns: The header's value, or None if it is missing.
         """
         return self._header("X-Smarter-ClientType")
 
     @property
     def smarter_request_id(self) -> Optional[str]:
         """
-        Get the smarter request ID from the request.
+        Return the id that the client gave the request, from the ``X-Smarter-RequestId`` header.
 
-        This property checks for the "X-Smarter-RequestId" header in the request headers.
-
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            request_id = request_mixin.smarter_request_id
-
-        :returns: The value of the "X-Smarter-RequestId" header as a string, or None if not present.
+        :returns: The header's value, or None if it is missing. See :meth:`generate_smarter_request_id`.
         """
         return self._header("X-Smarter-RequestId")
 
@@ -108,48 +112,31 @@ class SmarterRequestHeadersMixin(AccountMixin):
     @property
     def smarter_capabilities(self) -> Optional[str]:
         """
-        Get the smarter capabilities from the request.
+        Return the capabilities that the client reports, from the ``X-Smarter-Capabilities`` header.
 
-        This property checks for the "X-Smarter-Capabilities" header in the request headers.
-
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            capabilities = request_mixin.smarter_capabilities
-
-        :returns: The value of the "X-Smarter-Capabilities" header as a string, or None if not present.
+        :returns: The header's value, or None if it is missing.
         """
         return self._header("X-Smarter-Capabilities")
 
     @property
     def auth_header(self) -> Optional[str]:
         """
-        Get the Authorization header from the request.
+        Return the request's ``Authorization`` header, which contains its API key.
 
-        Example::
+        Never log it. :attr:`api_token` extracts the key.
 
-            request_mixin = SmarterRequestMixin(request)
-            print(request_mixin.auth_header)
-
-        This property checks for the "Authorization" header in the request headers.
-
-        :returns: The value of the "Authorization" header as a string, or None if not present.
+        :returns: The header's value, or None if it is missing.
         """
         return self._header("Authorization")
 
     @cached_property
     def api_token(self) -> Optional[bytes]:
         """
-        Get the API token from the request's ``Authorization`` header.
+        Return the API key in the request's ``Authorization`` header.
 
         The header's value is ``Token <key>`` or ``Bearer <key>``.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            token = request_mixin.api_token
-
-        :returns: The API token as bytes, or None if the header is missing or has neither prefix.
+        :returns: The API key, as bytes, or None if the header is missing or has neither prefix.
         """
         if isinstance(self.auth_header, str) and self.auth_header.startswith("Token "):
             return self.auth_header.split("Token ")[1].encode()

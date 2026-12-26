@@ -1,15 +1,15 @@
 """
-The audit log of failed sign-ins to the web console.
+The log of failed sign-ins to the web console, which identifies the user without revealing their email address.
 
-Each failed sign-in is logged once, at WARNING, so that it is emitted whether or not the
-account app's logging switch is on. The line names why the sign-in failed, as a
-:class:`LoginFailure`, and who tried, as :func:`login_identity`: a keyed hash of the email
-address, not the address itself. People sometimes type their password into the email
-field, and the platform's logs are kept and searched, so the text that someone typed is
-never logged.
+Support staff need to find out why a user can't sign in, but people sometimes type their password into the email field,
+and the platform's logs are stored and searched. The text that a person typed is therefore never logged. Each failure is
+logged as one line that contains the reason (:class:`LoginFailure`) and a keyed hash of the email address
+(:func:`login_identity`).
 
-Whoever helps a user with a sign-in problem computes the same hash from the user's verified
-email address, and searches the logs for it:
+**How it works**
+
+:func:`~smarter.apps.core.account.auth.sign_in.sign_in_with_email` calls :func:`log_login_failure`. To help a user, a
+person computes the same hash from the user's verified address, and searches the logs for it:
 
 .. code-block:: python
 
@@ -17,8 +17,10 @@ email address, and searches the logs for it:
 
     login_identity("user@example.com")  # e.g. 'a3f09c41d27e5b18'
 
-The hash is keyed with the platform's ``SECRET_KEY``, so it cannot be reversed with a list of
-known email addresses without that key, and differs between platforms.
+The hash is keyed with the platform's ``SECRET_KEY``. Without that key, it can't be matched against a list of known
+addresses, and the same address has a different hash on each platform.
+
+Failures are logged at WARNING, so they appear whether or not the account app's logging switch is active.
 """
 
 from enum import StrEnum
@@ -33,17 +35,28 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 LOGIN_IDENTITY_SALT = "smarter.apps.core.account.auth.login_audit.login_identity"
-"""The salt of :func:`login_identity`'s hash.
+"""
+The salt of the hash that :func:`login_identity` computes.
 
-Changing it changes every identity.
+If it changes, every address gets a new identity, and older log lines can no longer be found.
 """
 
 LOGIN_IDENTITY_LENGTH = 16
-"""The number of hexadecimal characters of :func:`login_identity`."""
+"""The length of the result of :func:`login_identity`, in hexadecimal characters."""
 
 
 class LoginFailure(StrEnum):
-    """Why a sign-in failed."""
+    """
+    The reason why a sign-in failed, as it is written to the log of failed sign-ins.
+
+    :func:`log_login_failure` writes one of these values with each failed sign-in, so that support staff can explain to
+    a user why they can't sign in. For example, ``no_password`` means that the user should sign in with Google or GitHub
+    instead.
+
+    The reason appears only in the log. The sign-in page doesn't show it, because it would reveal which email addresses
+    have accounts. The one thing that the page tells a user, and only after a correct password, is that they still have
+    to follow the activation link. :func:`password_failure` chooses the reason when the user exists.
+    """
 
     INVALID_FORM = "invalid_form"
     """The form was incomplete, or its email address was not valid."""
@@ -82,10 +95,10 @@ def login_identity(email: Optional[str]) -> str:
 
 def password_failure(user: User) -> LoginFailure:
     """
-    Return why an existing user's password was not accepted.
+    Return the reason why an existing user's password was not accepted.
 
-    Django's ``ModelBackend`` rejects an inactive user, and a user without a usable password,
-    as it rejects a wrong password, so the user's own state tells them apart.
+    Django's ``ModelBackend`` rejects an inactive user, and a user without a usable password, in the same way as a wrong
+    password. This function examines the user to distinguish these cases.
 
     :param user: The user whose sign-in failed.
     :returns: The reason.

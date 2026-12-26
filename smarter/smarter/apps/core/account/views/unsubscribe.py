@@ -1,9 +1,30 @@
 """
-The page that the unsubscribe link of the welcome and Slack invitation emails opens.
+The page on which someone stops Smarter's welcome and Slack invitation emails.
 
-The link carries a signed token of the recipient's email address (see
-:func:`smarter.apps.core.account.models.unsubscribe_token`), so the page needs no sign-in, and nobody
-can unsubscribe an address without its token.
+These emails go to everyone who joins an account, whether or not they asked for them. Anyone who receives one must be
+able to stop them with a click, without signing in, and even if they have no password. Mail providers expect this too,
+and show an unsubscribe button of their own.
+
+**What it provides**
+
+:class:`AccountUnsubscribeView`, the page at ``/account/unsubscribe/<token>/``. The footer of both emails links to it.
+
+**How it works**
+
+1. Smarter sends Jane the welcome email. Its link contains her email address, signed with the platform's secret key by
+   :func:`~smarter.apps.core.account.models.unsubscribe_token`.
+2. She opens the link. The page shows her address and an Unsubscribe button. Nothing has changed yet, because mail
+   scanners open the links in emails too.
+3. She chooses the button, and :meth:`~smarter.apps.core.account.models.AccountContact.unsubscribe` marks her address in
+   every account.
+
+If she uses the button of her mail program instead, the program sends the ``POST`` of step 3 directly.
+
+**Rules**
+
+- Only these two emails stop. Notices about the account, such as a password reset, are still sent.
+- The signature proves that Smarter created the link, so nobody can unsubscribe another person by writing a link with
+  their address. A link that was changed is answered with a 400 response.
 """
 
 from typing import Optional
@@ -27,28 +48,30 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @method_decorator(csrf_exempt, name="dispatch")
 class AccountUnsubscribeView(SmarterNeverCachedWebView):
     """
-    Unsubscribe an email address from the welcome and Slack invitation emails.
+    The page on which a person unsubscribes their email address from the welcome and Slack invitation emails.
 
-    A GET shows the address and an Unsubscribe button, and doesn't change anything, because mail
-    scanners and link previews open the links of an email. A POST, from the button or from a mail
-    client's own unsubscribe button (RFC 8058 one-click unsubscribe, which the emails'
-    ``List-Unsubscribe-Post`` header announces), unsubscribes it with
-    :meth:`AccountContact.unsubscribe() <smarter.apps.core.account.models.AccountContact.unsubscribe>`.
+    Its url is ``/account/unsubscribe/<token>/``. No sign-in is required, because the signed token in the url identifies
+    the address and authorizes the change.
 
-    The POST is exempt from CSRF protection, because a mail provider's one-click unsubscribe has
-    no session and no CSRF token. The signed token in the url is what authorizes it.
+    - ``GET`` shows the address and an Unsubscribe button. It changes nothing, because mail scanners and link previews
+      open the links in an email automatically.
+    - ``POST`` unsubscribes the address with :meth:`AccountContact.unsubscribe()
+      <smarter.apps.core.account.models.AccountContact.unsubscribe>`. It is sent by the button, or by a mail client's
+      own unsubscribe button. The latter is one-click unsubscribe (RFC 8058), which the emails announce in the
+      ``List-Unsubscribe-Post`` header.
 
-    http://localhost:9357/account/unsubscribe/<token>/
+    An invalid token results in a 400 response with an explanation. ``POST`` is exempt from CSRF protection, because a
+    mail provider that sends a one-click unsubscribe has neither a session nor a CSRF token.
     """
 
     template_path = "account/unsubscribe.html"
 
     def email_address(self, token: str) -> Optional[str]:
         """
-        Return the email address of the url's token.
+        Return the email address that a token contains.
 
         :param token: The token of the url.
-        :returns: The email address, or None if the token is not valid.
+        :returns: The email address, or None if the token is not valid, which is logged.
         """
         try:
             return unsubscribe_email_address(token)
@@ -58,20 +81,25 @@ class AccountUnsubscribeView(SmarterNeverCachedWebView):
 
     def render(self, request: HttpRequest, email: str, unsubscribed: bool) -> HttpResponse:
         """
-        Render the page for an email address.
+        Return the page for an email address.
 
         :param request: The request.
         :param email: The email address.
-        :param unsubscribed: Whether the address is unsubscribed. An address that is no contact's,
-            e.g. of a Slack invitation sent to someone who isn't a user, has nothing to record, so
-            the page says it is unsubscribed once they confirm.
-        :returns: The page, which asks to confirm, or says that the address is unsubscribed.
+        :param unsubscribed: Whether the address is unsubscribed. For an address that belongs to no contact, e.g. of a
+            Slack invitation sent to a person who isn't a user, there is nothing to record, so the page reports that it
+            is unsubscribed after the person confirms.
+        :returns: The page, which requests confirmation or reports that the address is unsubscribed.
         """
         context = {"email": email, "unsubscribed": unsubscribed}
         return self.clean_http_response(request, template_path=self.template_path, context=context)
 
     def bad_link(self, request: HttpRequest) -> HttpResponse:
-        """Return the page for a token that is not valid."""
+        """
+        Return the 400 response for a token that is not valid.
+
+        :param request: The request.
+        :returns: A page that explains that the link is not valid.
+        """
         return SmarterHttpResponseBadRequest(
             request=request,
             error_message=_("This unsubscribe link is not valid. Copy the whole link from the email, and try again."),
@@ -79,10 +107,11 @@ class AccountUnsubscribeView(SmarterNeverCachedWebView):
 
     def get(self, request, *args, **kwargs):
         """
-        Render the page that asks to confirm the unsubscribe, or says it is done.
+        Return the page that requests confirmation, or that reports that the address is already unsubscribed.
 
         :param request: The request.
-        :param kwargs: ``token``, which holds the email address.
+        :param args: Unused.
+        :param kwargs: ``token``, which contains the email address.
         :returns: The page, or a 400 response for an invalid token.
         """
         email = self.email_address(kwargs.get("token", ""))
@@ -92,11 +121,12 @@ class AccountUnsubscribeView(SmarterNeverCachedWebView):
 
     def post(self, request, *args, **kwargs):
         """
-        Unsubscribe the email address of the token.
+        Unsubscribe the email address that the token contains.
 
         :param request: The request.
-        :param kwargs: ``token``, which holds the email address.
-        :returns: The page that says it is unsubscribed, or a 400 response for an invalid token.
+        :param args: Unused.
+        :param kwargs: ``token``, which contains the email address.
+        :returns: The page that reports that the address is unsubscribed, or a 400 response for an invalid token.
         """
         email = self.email_address(kwargs.get("token", ""))
         if email is None:

@@ -1,9 +1,8 @@
 """
-Test the diagram of what an account's sharing results in: :mod:`smarter.apps.core.account.api.web.sharing_map`, and the tree.
+Test the diagram of what an account's sharing results in, ``smarter.apps.core.account.api.web.sharing_map``.
 
-that it is computed from, :mod:`smarter.apps.core.account.hierarchy.tree`.
-
-No email is sent: the account contact's welcome email is patched.
+It also tests the account tree that the diagram is computed from, :mod:`smarter.apps.core.account.hierarchy.tree`. No
+email is sent, because the account contact's welcome email is patched.
 """
 
 import dataclasses
@@ -26,10 +25,13 @@ from smarter.lib.typing import SmarterDictType
 
 class TestSharingMap(TestAccountMixin):
     """
-    A company has an IT department that shares with all of it, and an HR department with a team under it.
+    Test which accounts the diagram of an account's sharing shows, for saved and for unsaved settings.
 
-    ``company_user`` is staff of the company, so they may open every account in it. ``team_user`` is staff of the team
-    alone. ``superuser`` is a superuser.
+    The diagram must agree with the rule that decides who may read what, name no account that the user may not open, and
+    refuse settings that the user couldn't save. The class creates a company with two departments, an IT department that
+    shares with the whole company and an HR department with a team under it, and a separate company, the stranger. The
+    staff users are ``company_user``, who may open every account of the company, and ``team_user``, who may open only
+    the team; ``superuser`` is a superuser. Welcome emails are patched.
     """
 
     company: Account
@@ -94,7 +96,7 @@ class TestSharingMap(TestAccountMixin):
         return json.loads(response.content)
 
     def names(self, group: SmarterDictType) -> list[str]:
-        """The names in a group, without the prefix, and without the accounts of other tests and the platform."""
+        """Return the names in a group without the prefix, except accounts of other tests and of the platform."""
         own = [account["name"] for account in group["accounts"] if account["name"].startswith(self.prefix)]
         return [name.removeprefix(f"{self.prefix} ") for name in own]
 
@@ -110,7 +112,7 @@ class TestSharingMap(TestAccountMixin):
         self.addCleanup(restore)
 
     def assert_tree_follows_the_rule(self):
-        """For every pair of accounts, the tree in memory says what the rule of who reads what does."""
+        """Assert, for every pair of accounts, that the tree in memory agrees with the rule of who may read what."""
         tree = AccountTree.from_database()
         for reader_id in tree.nodes:
             expected = set(readable_account_ids(reader_id))
@@ -118,7 +120,7 @@ class TestSharingMap(TestAccountMixin):
             self.assertEqual(usable, expected, f"account {reader_id}")
 
     def test_tree_follows_the_rule(self):
-        """With sharing on, and with it off for an account, for one under it, and for both."""
+        """They agree with sharing on, and with it off for an account, for one under it, and for both."""
         self.assert_tree_follows_the_rule()
         self.turn_off(self.hr)
         self.assert_tree_follows_the_rule()
@@ -129,7 +131,7 @@ class TestSharingMap(TestAccountMixin):
         self.assert_tree_follows_the_rule()
 
     def test_tree_survives_a_cycle(self):
-        """Which only a direct database edit could create."""
+        """A cycle, which only a direct database edit could create, doesn't stop the tree from being built."""
         first = AccountNode(pk=1, parent_id=2, share_scope_id=None, uses_shared=True)
         second = dataclasses.replace(first, pk=2, parent_id=1)
         tree = AccountTree([first, second])
@@ -168,7 +170,7 @@ class TestSharingMap(TestAccountMixin):
         self.assertTrue(self.hr.use_shared_resources)
 
     def test_accounts_that_refuse(self):
-        """IT's side says that HR refuses its resources, and so does the team under HR."""
+        """IT's diagram shows that HR refuses its resources, and so does the team under HR."""
         self.turn_off(self.hr)
         result = self.get(self.company_user, self.it)
         self.assertEqual(self.names(result["usedBy"]["shared"]), ["Company"])
@@ -203,7 +205,7 @@ class TestSharingMap(TestAccountMixin):
         self.assertEqual(result["uses"]["unshared"], {"accounts": [], "more": 0, "hasHidden": False})
 
     def test_does_not_name_what_the_user_may_not_open(self):
-        """The team's staff learn that something is shared with them, but not by whom."""
+        """The team's staff see that something is shared with them, but not by which account."""
         result = self.get(self.team_user, self.team)
         shared = result["uses"]["shared"]
         self.assertEqual([account["accountNumber"] for account in shared["accounts"]], [SMARTER_ACCOUNT_NUMBER])
@@ -214,7 +216,7 @@ class TestSharingMap(TestAccountMixin):
         self.assertEqual(refused, {"accounts": [], "more": 0, "hasHidden": True})
 
     def test_new_account(self):
-        """It doesn't exist yet, and its diagram names only others."""
+        """An account that doesn't exist yet has a diagram, which names only other accounts."""
         company_number = str(self.company.account_number)
         result = self.get(self.company_user, parent=company_number, shareScope=company_number)
         self.assertEqual(self.names(result["uses"]["shared"]), ["IT"])
@@ -231,7 +233,7 @@ class TestSharingMap(TestAccountMixin):
         self.assertIn("Choose a parent account", errors["detail"])
 
     def test_refuses_what_the_user_could_not_save(self):
-        """So that nobody learns what a change would do that they couldn't make."""
+        """Settings that the user couldn't save are refused, so that they can't learn the effect of such a change."""
         bad_request = HTTPStatus.BAD_REQUEST
         errors = self.get(self.company_user, self.hr, status=bad_request, shareScope="self")
         self.assertIn("You can't change some of these values.", errors["detail"])

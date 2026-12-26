@@ -9,6 +9,14 @@ from .base import CommandTestBase
 
 
 class TestCreateAccount(CommandTestBase):
+    """
+    Test that the command creates an account, or updates the one that has the given account number.
+
+    Only the options that are given change an existing account, and ``--create_only`` refuses to change one at all. An
+    invalid value, parent or sharing scope creates nothing. The tests use account numbers that begin with ``9999``, or
+    unique company names, and delete what they create.
+    """
+
     def test_create_by_account_number(self):
         """Test that an account is created with an account number, and then updated."""
         account_number = "9999-0000-0001"

@@ -1,8 +1,9 @@
 """
-Test the profile image: :mod:`smarter.apps.core.account.api.web.profile_image`, UserProfile.avatar_url and get_cached_avatar_url().
+Test the profile image API, :mod:`smarter.apps.core.account.api.web.profile_image`.
 
-Uploads are written to an in-memory storage, never to the S3 bucket that the
-local containers are configured for.
+The module also tests ``UserProfile.avatar_url`` and ``get_cached_avatar_url()``, which resolve the image that the
+console shows. Uploads are written to an in-memory storage, never to the S3 bucket that the local containers are
+configured for.
 """
 
 import io
@@ -40,7 +41,14 @@ def image_file(name: str = "me.png", image_format: str = "PNG", content_type: st
 
 
 class TestProfileImage(TestAccountMixin):
-    """Upload, replace and remove a profile image, and resolve the image that the console shows."""
+    """
+    Test uploading, replacing and removing a profile image, and which image the console shows.
+
+    An uploaded image takes precedence over the one from a social sign-in, and a user with neither gets the default
+    image. A file that isn't an image, an svg and a file that is too large are refused. :meth:`setUp` replaces Django's
+    ``STORAGES`` with an in-memory storage. The tests call the view directly as the non-admin user, whose image is
+    cleared after each test.
+    """
 
     def setUp(self):
         super().setUp()
@@ -75,7 +83,7 @@ class TestProfileImage(TestAccountMixin):
         self.assertEqual(get_cached_avatar_url(user_id=self.non_admin_user.id, invalidate=True), OAUTH_IMAGE)
 
     def test_upload_takes_precedence_over_oauth(self):
-        """Test that an upload replaces the image shown, that its replacement deletes it, and removing it restores the oauth image."""
+        """A new upload deletes the previous one, and removing the upload restores the image of the social sign-in."""
         UserProfile.objects.filter(pk=self.non_admin_user_profile.pk).update(profile_image_url=OAUTH_IMAGE)
         response = self.call("post", {"profile_image": image_file()})
         self.assertEqual(response.status_code, HTTPStatus.OK)

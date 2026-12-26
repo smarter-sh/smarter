@@ -1,4 +1,22 @@
-"""The request's url: its parts, its query string, its host, and whether the request is of interest at all."""
+"""
+The third layer of the request mixin: the request's URL, its parts, and whether it can concern an LLMClient at all.
+
+The later layers decide from the URL which LLMClient a request is for, and they are used by middleware, which runs for
+every request. This layer provides the parts of the URL, and :attr:`SmarterRequestUrlMixin.qualified_request` excludes
+the requests that never concern an LLMClient, such as those for static files, before any other work is done.
+
+For ``http://example.3141-5926-5359.api.localhost:9357/config/?uid=abc``, the properties are:
+
+.. code-block:: python
+
+    request_mixin.domain          # 'example.3141-5926-5359.api.localhost:9357'
+    request_mixin.path            # '/config/'
+    request_mixin.url_path_parts  # ['config']
+    request_mixin.uid             # 'abc'
+
+``root_domain`` and ``subdomain`` are for diagnostics only. ``extract_domain``, which computes them, makes no network
+request.
+"""
 
 from functools import cached_property
 from typing import Optional
@@ -19,22 +37,19 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 extract_domain = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 """
-Split a host name into its subdomain, domain and suffix, for two diagnostic fields.
+Split a host name into its subdomain, domain and suffix, without a request to the internet.
 
-The fields are :attr:`SmarterRequestMixin.root_domain` and :attr:`SmarterRequestMixin.subdomain`.
+:attr:`SmarterRequestMixin.root_domain` and :attr:`SmarterRequestMixin.subdomain` use it, and only
+:meth:`SmarterRequestMixin.to_json`, a diagnostic description of a request, reads those two. Nothing routes, authorizes
+or finds an LLMClient with them: the url patterns above and :attr:`SmarterRequestMixin.api_subdomain` do that, without
+tldextract.
 
-Why this exists: those two properties are the only code that uses tldextract, and the only code
-that reads them is :meth:`SmarterRequestMixin.to_json`, the diagnostic dump of what the mixin knows
-about a request. Nothing routes, authorizes or finds an LLMClient with them: that is done by the
-url patterns above and :attr:`SmarterRequestMixin.api_subdomain`, without tldextract.
+To tell ``example.co.uk`` from ``co.uk``, tldextract needs the Public Suffix List. ``tldextract.extract()`` downloads
+the list from publicsuffix.org in each new process, because the pods' disks are read-only and keep no copy, and the
+egress proxy doesn't allow that host (#1085). This extractor reads the copy of the list that the tldextract package
+includes.
 
-Why not ``tldextract.extract()``: telling ``example.co.uk`` from ``co.uk`` takes a list, the Public
-Suffix List, and ``tldextract.extract()`` downloads it from publicsuffix.org in each new process
-(the pods' disks are read-only and keep no copy). That was an outbound request from every app
-pod, for a debug field, to a host the egress proxy doesn't allow (#1085). This extractor uses the
-copy of the list that the tldextract package ships, and makes no request.
-
-If the diagnostic fields are ever removed, remove this, and tldextract from the requirements.
+If the two diagnostic properties are removed, remove this extractor too, and tldextract from the requirements.
 """
 
 STATIC_FILE_EXTENSIONS = (
@@ -51,45 +66,44 @@ STATIC_FILE_EXTENSIONS = (
     ".eot",
     ".ico",
 )
-"""The extensions of the static files that are never an llmclient request."""
+"""The extensions of static files.
+
+A request for a path that ends in one of them is never an LLMClient request.
+"""
 
 
 class SmarterRequestUrlMixin(SmarterRequestBase):
     """
-    Parse the request's url.
+    The URL of a request, and its parts.
 
-    :attr:`qualified_request` screens out the requests that are never an LLMClient's: static files,
-    the admin site, the docs, and the cluster's own health checks.
+    It is the third layer of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, and isn't
+    instantiated on its own. The next layer,
+    :class:`~smarter.apps.core.account.mixins.request.routes.SmarterRequestRoutesMixin`, recognizes the LLMClient URLs
+    from these properties.
+
+    - :attr:`qualified_request` excludes the requests that are never an LLMClient's: static files, the admin site, the
+      docs, and the cluster's own health checks. Check it first.
+    - :attr:`url`, :attr:`parsed_url`, :attr:`domain`, :attr:`path` and :attr:`url_path_parts` are the parts of the URL.
+      Each is None or empty if there is no request.
+    - :attr:`params` is the query string, and :attr:`uid` the client's id in it.
     """
 
     @cached_property
     def qualified_request(self) -> bool:
         """
-        A cursory screening of the WSGI request object to look for any disqualifying conditions that confirm this is not a request that we are interested in.
+        Return whether the request can concern an LLMClient at all.
 
-        The request is considered "qualified" if **all** of the following are true:
+        It is a first, inexpensive check, which the properties of the later layers make before they examine the URL. The
+        request qualifies if **all** of the following are true:
 
-        - The request object (``self._smarter_request``) is present.
-        - The URL path is present and non-empty.
-        - The request does **not** originate from an internal AWS Kubernetes subnet (netloc starts with ``192.168``).
-        - The path is **not** in the list of ``amnesty_urls``.
-        - The path does **not** start with ``/admin/``.
-        - The path does **not** start with ``/docs/``.
-        - The path does **not** end with a static file extension (see :data:`STATIC_FILE_EXTENSIONS`).
+        - There is a request, and its URL has a path.
+        - The host doesn't start with ``192.168``, the internal subnet of the AWS Kubernetes cluster, from which health
+          checks come.
+        - The path is not in ``amnesty_urls``.
+        - The path is not under ``/admin/`` or ``/docs/``.
+        - The path does not end with the extension of a static file (:data:`STATIC_FILE_EXTENSIONS`).
 
-        Example::
-
-            # True case: a valid llmclient request
-            request_mixin = SmarterRequestMixin(request)
-            if request_mixin.qualified_request:
-                print("This is a qualified llmclient request.")
-
-            # False case: a static asset or admin/docs request
-            static_request = SmarterRequestMixin(static_asset_request)
-            if not static_request.qualified_request:
-                print("This request is not of interest.")
-
-        :returns: True if the request passes all checks and is of interest, otherwise False.
+        :returns: True if the request qualifies.
         """
         if not self._smarter_request:
             return False
@@ -119,15 +133,9 @@ class SmarterRequestUrlMixin(SmarterRequestBase):
     @property
     def url(self) -> Optional[str]:
         """
-        The string representation of the ParseResult object stored in _parsed_url.
+        Return the request's absolute URL, its query string included.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            url_str = request_mixin.url
-            print(url_str)  # e.g., 'https://example.com/path/'
-
-        :returns: The URL as a string.
+        :returns: The URL, or None if there is no request, or the URL is invalid.
         """
         if not self.smarter_request:
             return None
@@ -157,15 +165,9 @@ class SmarterRequestUrlMixin(SmarterRequestBase):
     @property
     def parsed_url(self) -> Optional[ParseResult]:
         """
-        Expose the private ParseResult URL object as a public property.
+        Return the request's URL as a :class:`~urllib.parse.ParseResult`.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            parsed = request_mixin.parsed_url
-            print(parsed.netloc)  # e.g., 'example.com'
-
-        :returns: The parsed URL, or None if there is no url.
+        :returns: The parsed URL, or None if there is no URL.
         """
         if self._parsed_url is None:
             if isinstance(self._url, ParseResult) and self.smarter_request:
@@ -179,15 +181,11 @@ class SmarterRequestUrlMixin(SmarterRequestBase):
     @cached_property
     def url_path_parts(self) -> list[str]:
         """
-        Extract the path parts from the URL.
+        Return the segments of the URL's path.
 
-        Example::
+        For example, the path ``/api/v1/llm-clients/1/prompt/`` returns ``['api', 'v1', 'llm-clients', '1', 'prompt']``.
 
-            request_mixin = SmarterRequestMixin(request)
-            parts = request_mixin.url_path_parts
-            print(parts)  # e.g., ['api', 'v1', 'workbench', '1', 'prompt']
-
-        :returns: A list of strings representing each part of the URL path.
+        :returns: The segments. The path ``/`` has one empty segment, ``['']``. The list is empty if there is no URL.
         """
         if not self.parsed_url:
             return []
@@ -199,18 +197,11 @@ class SmarterRequestUrlMixin(SmarterRequestBase):
     @cached_property
     def params(self) -> QueryDict:
         """
-        The query string parameters from the Django request object.
+        Return the parameters of the request's query string.
 
-        This extracts the query string parameters from the request object and converts them to a dictionary.
-        Used in child views to pass optional command-line parameters to the broker.
+        The CLI's views pass them to the broker as the options of the command.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            params = request_mixin.params
-            print(params)  # e.g., {'session_key': 'abc123', 'uid': 'xyz'}
-
-        :returns: QueryDict containing the query string parameters.
+        :returns: The parameters, or an empty ``QueryDict`` if there is no request or no query string.
         """
         if not self.smarter_request:
             logger.warning(
@@ -241,30 +232,25 @@ class SmarterRequestUrlMixin(SmarterRequestBase):
     @property
     def uid(self) -> Optional[str]:
         """
-        Unique identifier for the client.
+        Return the id with which the client identifies itself, the ``uid`` parameter of the query string.
 
-        This is assumed to be a combination of the machine MAC address and the hostname.
+        The CLI is expected to combine the machine's MAC address and host name, e.g. ``00:1A:2B:3C:4D:5E-myhost``. The
+        value is not verified.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            uid = request_mixin.uid
-            print(uid)  # e.g., '00:1A:2B:3C:4D:5E-myhost'
-
-        :returns: The client UID as a string, or None if not available.
+        :returns: The client's id, or None if the request has none.
         """
         return self.params.get("uid") if isinstance(self.params, QueryDict) else None
 
     @cached_property
     def path(self) -> Optional[str]:
         """
-        Extract the path from the URL.
+        Return the path of the URL.
 
-        For example, this url returns ``'/llm-client/'``::
+        For example, this URL returns ``'/config/'``::
 
-            https://hr.3141-5926-5359.alpha.api.example.com/llm-client/
+            https://hr.3141-5926-5359.alpha.api.example.com/config/
 
-        :returns: The path, ``/`` for an empty path, or None if there is no request or url.
+        :returns: The path, ``/`` for an empty path, or None if there is no request or URL.
         """
         if not self.smarter_request:
             return None
@@ -275,19 +261,14 @@ class SmarterRequestUrlMixin(SmarterRequestBase):
     @cached_property
     def root_domain(self) -> Optional[str]:
         """
-        Extract the root domain from the URL.
+        Return the registered domain of the URL's host, for diagnostics.
 
-        Diagnostic only: :meth:`to_json` reports it, and no other code reads it. See
-        :data:`extract_domain`.
+        Only ``to_json()`` reads it. See :data:`extract_domain`.
 
-        Example::
+        For example, ``https://hr.3141-5926-5359.alpha.api.example.com/`` returns ``example.com``, and
+        ``http://localhost:9357/`` returns ``localhost``.
 
-            request_mixin = SmarterRequestMixin(request)
-            print(request_mixin.root_domain)
-            # For 'https://hr.3141-5926-5359.alpha.api.example.com/llm-client/' → 'example.com'
-            # For 'http://localhost:9357/' → 'localhost'
-
-        :returns: The root domain, or None if not found.
+        :returns: The domain, or None if there is no request or the URL has no domain.
         """
         if not self.smarter_request:
             return None
@@ -306,19 +287,14 @@ class SmarterRequestUrlMixin(SmarterRequestBase):
     @cached_property
     def subdomain(self) -> Optional[str]:
         """
-        Extract the subdomain from the URL.
+        Return the part of the URL's host before the registered domain, for diagnostics.
 
-        Diagnostic only: :meth:`to_json` reports it, and no other code reads it. To find the
-        LLMClient that a url names, use :attr:`api_subdomain`. See :data:`extract_domain`.
+        Only ``to_json()`` reads it. To find the LLMClient that a URL names, use ``api_subdomain``. See
+        :data:`extract_domain`.
 
-        Example::
+        For example, ``https://hr.3141-5926-5359.alpha.api.example.com/`` returns ``hr.3141-5926-5359.alpha.api``.
 
-            request_mixin = SmarterRequestMixin(request)
-            sub = request_mixin.subdomain
-            print(sub)  # e.g., 'hr.3141-5926-5359.alpha' for
-                        # 'https://hr.3141-5926-5359.alpha.api.example.com/llm-client/'
-
-        :returns: The subdomain, or None if not found.
+        :returns: The subdomain, or None if there is no request or the host has none.
         """
         if not self.smarter_request:
             return None
@@ -330,13 +306,13 @@ class SmarterRequestUrlMixin(SmarterRequestBase):
     @cached_property
     def domain(self) -> Optional[str]:
         """
-        Extract the domain, the host and port, from the URL.
+        Return the host and port of the URL.
 
-        For example, this url returns ``'hr.3141-5926-5359.alpha.api.example.com'``::
+        For example, this URL returns ``'hr.3141-5926-5359.alpha.api.example.com'``::
 
-            https://hr.3141-5926-5359.alpha.api.example.com/llm-client/
+            https://hr.3141-5926-5359.alpha.api.example.com/config/
 
-        :returns: The domain, or None if there is no request or url.
+        :returns: The host, with the port if the URL has one, or None if there is no request or URL.
         """
         if not self.smarter_request:
             return None

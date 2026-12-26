@@ -17,6 +17,15 @@ MODULE = "smarter.apps.core.account.models.account_contact"
 
 
 class TestSendSlackInvitationEmail(CommandTestBase):
+    """
+    Test that the command sends the Slack invitation email to one user or address, and records that it did.
+
+    The email is in the recipient's preferred language unless the command names another. An address that was already
+    invited is refused without ``--force``, and one that unsubscribed is refused. :meth:`setUp` patches the
+    infrastructure email service, whose last call :meth:`sent` returns, and removes the non-admin user's contact, which
+    :meth:`contact` creates for the tests that need it.
+    """
+
     def setUp(self):
         super().setUp()
         patcher = patch(f"{MODULE}.infrastructure")
@@ -40,7 +49,7 @@ class TestSendSlackInvitationEmail(CommandTestBase):
         return contact
 
     def test_by_username(self):
-        """Test that a user who is no contact is sent the email, with their first name."""
+        """A user who isn't a contact is sent the email, with their first name."""
         self.run_command("send_slack_invitation_email", username=self.non_admin_user.username)
         self.assertEqual(self.sent()["to"], self.non_admin_user.email)
         self.assertIn(f"{self.non_admin_user.first_name.capitalize()},", self.sent()["body"])

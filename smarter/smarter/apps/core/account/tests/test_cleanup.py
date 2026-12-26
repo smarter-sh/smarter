@@ -1,8 +1,8 @@
 """
-Test :mod:`smarter.apps.core.account.tests.cleanup`.
+Test the purge of test data, :mod:`smarter.apps.core.account.tests.cleanup`.
 
-The purge deletes every test account and user in the database, so this class has no class fixtures: each test
-makes the leftovers that it purges, as a test that stopped halfway would have left them.
+The purge deletes every test account and user in the database, so this module's class has no class fixtures: each test
+creates the rows that it purges, as an interrupted test would have left them.
 """
 
 from unittest import mock
@@ -30,10 +30,16 @@ from .factories import (
 
 
 class TestPurgeTestArtifacts(SmarterTestBase):
-    """Test that the purge finds leftovers by the factories' marks, and keeps what isn't a test's."""
+    """
+    Test that a purge deletes what interrupted tests left behind, and never a real user's data.
+
+    The purge finds rows by the prefixes and flags that the factories give them. It keeps the Smarter account, and any
+    account or user that has a profile that isn't a test's. A row that can't be deleted is reported, and the others are
+    still deleted; ``Account.delete()`` is patched to fail for that test.
+    """
 
     def test_factories_use_the_marks(self):
-        """The factories' accounts and users carry the prefixes that the purge looks for."""
+        """The factories' accounts and users have the prefixes that the purge finds them by."""
         admin, admin_account, _ = admin_user_factory()
         mortal, mortal_account, _ = mortal_user_factory()
         self.addCleanup(purge_test_artifacts)
@@ -59,7 +65,7 @@ class TestPurgeTestArtifacts(SmarterTestBase):
         self.assertEqual(report.failures, [])
 
     def test_test_profiles_are_purged_with_their_users_and_accounts(self):
-        """A test that never reached its teardown leaves profiles, which take their users and accounts along."""
+        """The profiles of a test that never reached its teardown are deleted, with their users and accounts."""
         user, account, profile = mortal_user_factory()
         report = purge_test_artifacts()
         self.assertFalse(UserProfile.objects.filter(pk=profile.pk).exists())
@@ -69,7 +75,7 @@ class TestPurgeTestArtifacts(SmarterTestBase):
         self.assertGreater(report.deleted, 0)
 
     def test_real_members_are_kept(self):
-        """An account that a real user belongs to stays, and so does that user."""
+        """An account that a real user belongs to is kept, and so is that user."""
         _, account, _ = admin_user_factory()
         real_user = User.objects.create_user(username=f"real_user_{self.hash_suffix}", password="x")
         self.addCleanup(User.objects.filter(pk=real_user.pk).delete)
@@ -118,7 +124,7 @@ class TestPurgeTestArtifacts(SmarterTestBase):
         self.assertIsNone(ACCOUNT_ADMIN_USERNAME_PATTERN.match("admin"))
 
     def test_deleting_an_account_deletes_its_created_admin(self):
-        """The admin user that get_cached_admin_user_for_account() creates goes with its account."""
+        """Deleting an account deletes the admin user that ``get_cached_admin_user_for_account()`` created for it."""
         account = Account.objects.create(name=f"test_cleanup_{self.hash_suffix}", company_name="Test Cleanup")
         self.addCleanup(Account.objects.filter(pk=account.pk).delete)
         created_admin = get_cached_admin_user_for_account(account=account)

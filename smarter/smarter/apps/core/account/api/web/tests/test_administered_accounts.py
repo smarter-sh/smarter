@@ -1,7 +1,7 @@
 """
-Test the accounts that the Add New User and Add New Account pages suggest:
+Test the accounts that the Add New User and Add New Account pages suggest.
 
-:mod:`smarter.apps.core.account.api.web.administered_accounts`.
+They come from :mod:`smarter.apps.core.account.api.web.administered_accounts`.
 """
 
 from http import HTTPStatus
@@ -20,7 +20,14 @@ from smarter.lib.typing import SmarterDictType
 
 
 class TestAdministeredAccounts(TestAccountMixin):
-    """A staff user belongs to a company's IT team and to its company, but not to the department between them."""
+    """
+    Test that the suggested accounts never reveal an account that the user doesn't know.
+
+    Staff are offered the accounts that they belong to, and a superuser every account. The class creates a company, a
+    department under it, an IT team under the department, and a separate company, the stranger. ``staff_user`` belongs
+    to the company and to the team, but not to the department between them, so a suggestion that names the department is
+    an error. Welcome emails are patched.
+    """
 
     company: Account
     department: Account
@@ -59,17 +66,17 @@ class TestAdministeredAccounts(TestAccountMixin):
         self.url = reverse(f"{AccountApiWebReverseNames.namespace}:{AccountApiWebReverseNames.administered_accounts}")
 
     def suggest(self, text: str = "", **query) -> list[SmarterDictType]:
-        """The accounts that are suggested for some text."""
+        """Return the accounts that are suggested for some text."""
         response = self.client.get(self.url, {"q": text, **query})
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
         return json.loads(response.content)["accounts"]
 
     def names(self, text: str = "", **query) -> list[str]:
-        """The names of the accounts that are suggested for some text."""
+        """Return the names of the accounts that are suggested for some text."""
         return [account["name"] for account in self.suggest(text, **query)]
 
     def test_staff_see_only_their_own_accounts(self):
-        """Whatever they type, staff learn of no account that they don't belong to."""
+        """No text that staff type returns an account that they don't belong to."""
         self.assertEqual(self.url, "/api/web/account/administered-accounts/")
         own = [self.company.company_name, self.team.company_name]
         self.assertEqual(self.names(), own)
@@ -103,7 +110,7 @@ class TestAdministeredAccounts(TestAccountMixin):
         self.assertEqual(self.suggest(SMARTER_ACCOUNT_NUMBER, asParent="true"), [])
 
     def test_the_most_suggestions(self):
-        """The rest are found by typing more of the name."""
+        """No more than ``MAX_ACCOUNT_CHOICES`` accounts are suggested."""
         self.client.force_login(self.admin_user)
         with patch.object(administered_accounts, "MAX_ACCOUNT_CHOICES", 2):
             self.assertEqual(len(self.suggest(self.prefix)), 2)

@@ -1,4 +1,4 @@
-"""Test the cached pages of the list apis, :mod:`smarter.apps.core.account.api.web.listview`."""
+"""Test the cached pages of the list APIs, :mod:`smarter.apps.core.account.api.web.listview`."""
 
 import copy
 from http import HTTPStatus
@@ -40,10 +40,14 @@ TEST_KIND = "TestListviewKind"
 
 
 class TestListviewPageRequest(TestAccountMixin):
-    """Test the request that a cached list page is serialized with."""
+    """
+    Test the request with which a page of a list is serialized for the cache.
+
+    The page is cached per user, for any host, so the request has the user and the platform's own host.
+    """
 
     def test_has_the_user_and_the_platform_host(self):
-        """It has the user, and the platform's host and scheme, so that a file field's url is absolute."""
+        """The request has the user, and the platform's host and scheme, so that a file field's url is absolute."""
         request = ListviewPageRequest(self.user_profile.user)
         self.assertEqual(request.user, self.user_profile.user)
         self.assertEqual(
@@ -53,7 +57,13 @@ class TestListviewPageRequest(TestAccountMixin):
 
 
 class TestListviewCacheGeneration(TestAccountMixin):
-    """Test the generations that make a list's cached pages stale."""
+    """
+    Test the generation number that makes a list's cached pages stale.
+
+    A page is cached under the generations of its list and of its user. Changing a generation therefore makes every page
+    of it stale without deleting any. The change waits for the transaction to commit, so that no other request caches
+    the old rows under the new generation.
+    """
 
     def test_stable_until_invalidated(self):
         """A generation stays the same until it is invalidated, and then changes."""
@@ -71,7 +81,7 @@ class TestListviewCacheGeneration(TestAccountMixin):
         self.assertNotEqual(listview_cache_generation(TEST_KIND, self.user_profile.id), user_generation)
 
     def test_invalidate_waits_for_the_commit(self):
-        """Invalidate_listview_cache() changes the generation only once the transaction commits."""
+        """``invalidate_listview_cache()`` changes the generation only when the transaction commits."""
         generation = listview_cache_generation(TEST_KIND, None)
         with transaction.atomic():
             invalidate_listview_cache(TEST_KIND)
@@ -80,7 +90,12 @@ class TestListviewCacheGeneration(TestAccountMixin):
 
 
 class TestConnectListviewCache(TestAccountMixin):
-    """Test connect_listview_cache(), which invalidates a list when the models that it shows change."""
+    """
+    Test connect_listview_cache(), which invalidates a list when a model that it shows changes.
+
+    The class connects a list of a made-up kind to ConnectionBase, whose subclasses must be connected too, because each
+    sends its own signals. The tests send the signals and compare the list's generation before and after.
+    """
 
     @classmethod
     def setUpClass(cls):
@@ -94,7 +109,7 @@ class TestConnectListviewCache(TestAccountMixin):
         self.assertTrue(any(key[0] == dispatch_uid for key in lookup_keys), dispatch_uid)
 
     def test_m2m_changed_invalidates_after_the_change(self):
-        """M2m_changed invalidates the list on its post_ actions, not its pre_ ones, also for a subclass."""
+        """``m2m_changed`` invalidates the list on its ``post_`` actions, not its ``pre_`` ones, also for a subclass."""
         generation = listview_cache_generation(TEST_KIND, None)
         m2m_changed.send(sender=ApiConnection, instance=None, action="pre_add", reverse=False, model=None, pk_set=set())
         self.assertEqual(listview_cache_generation(TEST_KIND, None), generation)
@@ -111,7 +126,14 @@ class TestConnectListviewCache(TestAccountMixin):
 
 
 class TestSmarterListApiView(TestAccountMixin):
-    """Test SmarterListApiView, with the Guardrail list api."""
+    """
+    Test the caching, the filters and the number of queries of SmarterListApiView, with the Guardrail list.
+
+    Every page, search, ordering and filter is cached separately, for each user. A page becomes stale when a resource
+    that it shows is saved or deleted, or its annotations change, but not after a ``QuerySet.update()``, which sends no
+    signal. :meth:`setUp` creates a Guardrail and signs in the admin user, and :meth:`listed` requests the list.
+    ``build_page()`` is patched where a test checks whether a page came from the cache.
+    """
 
     def setUp(self):
         super().setUp()
@@ -151,7 +173,7 @@ class TestSmarterListApiView(TestAccountMixin):
         self.assertEqual(set(first), {"user", "admin", "objects", "pagination"})
 
     def test_every_page_is_cached_apart(self):
-        """Each page, search and ordering is a page of its own in the cache."""
+        """Each page, search and ordering is cached separately."""
         with patch.object(GuardrailListApiView, "build_page", wraps=GuardrailListApiView.build_page) as build:
             self.listed()
             self.listed(search="no_such_guardrail")
@@ -214,7 +236,7 @@ class TestSmarterListApiView(TestAccountMixin):
         self.assertIn("tags", queryset._prefetch_related_lookups)  # type: ignore[attr-defined]  # pylint: disable=W0212
 
     def test_api_key_tags_are_prefetched(self):
-        """An API key's tags, in a table of their own, are prefetched like any other resource's."""
+        """An API key's tags, which are in a table of their own, are prefetched like those of any other resource."""
         queryset = AuthTokenListApiView.get_queryset(self.admin_user, "all")
         # _prefetch_related_lookups is private, and not in django-stubs.
         self.assertIn("tags", queryset._prefetch_related_lookups)  # type: ignore[attr-defined]  # pylint: disable=W0212
@@ -263,7 +285,7 @@ class TestSmarterListApiView(TestAccountMixin):
         )
 
     def test_tags_and_annotations_narrow_the_page(self):
-        """?tag= and ?annotation=, each repeatable, narrow the page, which says which applied."""
+        """``?tag=`` and ``?annotation=``, each repeatable, filter the page, which reports the applied filters."""
         tag = f"listview_tag_{self.hash_suffix}"
         key = f"listview-{self.hash_suffix}.example.com/team"
         self.guardrail.tags.add(tag)
@@ -278,14 +300,14 @@ class TestSmarterListApiView(TestAccountMixin):
         self.assertEqual(self.names(self.listed(annotation=f"{key}!=a")), [])
 
     def test_invalid_annotation_is_reported_not_applied(self):
-        """An invalid annotation selector leaves the page unfiltered, and says why."""
+        """An invalid annotation selector leaves the page unfiltered, and the page reports the reason."""
         data = self.listed(annotation="Bad Key=x")
         self.assertIn(self.guardrail.name, self.names(data))
         self.assertEqual(data["pagination"]["annotations"], [])
         self.assertIn("Bad Key", data["pagination"]["annotationError"])
 
     def test_tags_and_annotations_are_cached_apart(self):
-        """Each tag and annotation selector is a page of its own in the cache."""
+        """Each tag and annotation selector is cached separately."""
         with patch.object(GuardrailListApiView, "build_page", wraps=GuardrailListApiView.build_page) as build:
             self.listed()
             self.listed(tag="a")
@@ -302,7 +324,11 @@ class TestSmarterListApiView(TestAccountMixin):
 
 
 class TestListviewRegistry(TestAccountMixin):
-    """Test listview_registry(), every list of the web console and its page."""
+    """
+    Test listview_registry(), which maps every list of the web console to its page.
+
+    A list API that is missing from the registry fails here. The tests read the real urls and views.
+    """
 
     def test_every_list_api_has_its_page(self):
         """Every list api in the code is in the registry, with the url of its own console page."""

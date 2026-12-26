@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test UserProfileView for API end point."""
+"""Test the REST API's view of a user profile, UserProfileView."""
 
 from functools import partial
 from http import HTTPStatus
@@ -23,7 +23,13 @@ logger = logging.getSmarterLogger(
 
 
 class TestUserProfileView(TestAccountMixin):
-    """Test UserProfileView API end point."""
+    """
+    Test reading a user profile through UserProfileView, and that the view refuses POST and PATCH.
+
+    A user who isn't a superuser is refused, and an unknown id is a 404. :meth:`setUp` signs in the admin user, and
+    :attr:`url` is their own profile's. Deletion is tested in the classes that follow, because it removes the profile
+    that the tests of this class share.
+    """
 
     def setUp(self):
         super().setUp()
@@ -35,7 +41,7 @@ class TestUserProfileView(TestAccountMixin):
         self.url = reverse(self.reverse_name, args=[self.user_profile.id])  # type: ignore
 
     def test_get_superuser_success(self):
-        """Superuser can GET user profile by id."""
+        """A superuser's request finds the profile, whatever else the response is."""
         response = self.client.get(self.url)
         self.assertNotEqual(response.status_code, HTTPStatus.NOT_FOUND)
 
@@ -64,7 +70,12 @@ class TestUserProfileView(TestAccountMixin):
 
 
 class TestUserProfileViewDeleteNonSuperuser(TestAccountMixin):
-    """Test UserProfileView API end point."""
+    """
+    Test that a user who isn't a superuser can't delete a user profile.
+
+    :meth:`setUp` removes the admin user's superuser status before signing them in. The request, for their own profile,
+    is a 403.
+    """
 
     def setUp(self):
         super().setUp()
@@ -84,7 +95,11 @@ class TestUserProfileViewDeleteNonSuperuser(TestAccountMixin):
 
 
 class TestUserProfileViewDeleteInvalidID(TestAccountMixin):
-    """Test UserProfileView API end point."""
+    """
+    Test that deleting a user profile that doesn't exist is refused.
+
+    The admin user, a superuser, sends the request with an id that no profile has. The response may be a 403 or a 404.
+    """
 
     def setUp(self):
         super().setUp()
@@ -104,7 +119,11 @@ class TestUserProfileViewDeleteInvalidID(TestAccountMixin):
 
 
 class TestUserProfileViewDeleteInternalError(TestAccountMixin):
-    """Test UserProfileView API end point."""
+    """
+    Test that deleting a user profile that was already deleted is a 404.
+
+    The test deletes the non-admin user's profile from the database, then requests its deletion as a superuser.
+    """
 
     def setUp(self):
         super().setUp()
@@ -116,7 +135,7 @@ class TestUserProfileViewDeleteInternalError(TestAccountMixin):
         self.url = reverse(self.reverse_name, args=[self.non_admin_user_profile.id])  # type: ignore
 
     def test_delete_internal_error(self):
-        """DELETE handles internal error gracefully."""
+        """Deleting a profile that is already gone is a 404."""
         # Simulate error by deleting user_profile before delete
         self.non_admin_user_profile.delete()
         response = self.client.delete(self.url)
@@ -124,7 +143,12 @@ class TestUserProfileViewDeleteInternalError(TestAccountMixin):
 
 
 class TestUserProfileViewDeleteErrors(TestAccountMixin):
-    """Test how the UserProfileView DELETE reports an error."""
+    """
+    Test how UserProfileView reports a delete that is refused and one that fails.
+
+    A refusal is a 400 and any other failure a 500, and the profile remains. ``UserProfile.delete()`` is patched to
+    raise each error, and the request is a superuser's, for the non-admin user's profile.
+    """
 
     def setUp(self):
         super().setUp()
@@ -143,7 +167,11 @@ class TestUserProfileViewDeleteErrors(TestAccountMixin):
 
 
 class TestUserProfileViewDeleteSuperuserSuccess(TestAccountMixin):
-    """Test UserProfileView API end point."""
+    """
+    Test that a superuser can delete a user profile.
+
+    The test deletes the admin user's own profile, so it is the only test of its class. The response is a redirect.
+    """
 
     def setUp(self):
         super().setUp()

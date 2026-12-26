@@ -1,5 +1,20 @@
 # pylint: disable=unused-argument
-"""Authentication pipeline functions for account management."""
+"""
+Smarter's steps of the social sign-in pipeline: what happens after a user returns from Google or GitHub.
+
+After the provider has confirmed who the user is, ``social_core`` calls the functions of
+``settings.SOCIAL_AUTH_PIPELINE`` in order. Most of them are its own. This module replaces three, because Smarter users
+need a profile in an account, and must be approved before they can use the platform:
+
+1. :func:`create_user` creates a user on the first sign-in, with a profile in the Smarter account. The user is inactive.
+2. :func:`user_details` copies the user's name, email address and profile image from the provider, on every sign-in.
+3. :func:`redirect_inactive_account` sends an inactive user to the page ``/account/inactive/`` instead of signing them
+   in.
+
+A new user therefore sees the inactive account page after the first sign-in, until an administrator activates them.
+
+:class:`SmarterSocialAuthExceptionMiddleware` handles the errors that the pipeline raises.
+"""
 
 from collections.abc import Awaitable, Callable
 from typing import Optional, cast
@@ -30,7 +45,17 @@ AsyncGetResponseCallable = Callable[[HttpRequest], Awaitable[HttpResponse]]
 
 
 class SmarterSocialAuthExceptionMiddleware(SocialAuthExceptionMiddleware, SmarterMiddlewareMixin):
-    """Custom Social Auth Exception Middleware to handle specific exceptions during the social authentication pipeline."""
+    """
+    Middleware that shows a page instead of an error when social sign-in fails because the identity is already in use.
+
+    ``social_core`` raises ``AuthAlreadyAssociated`` when a signed-in user tries to connect a Google or GitHub identity
+    that belongs to another Smarter user. :meth:`process_exception` redirects that user to
+    ``/account/already-associated/``, which explains the problem. Every other exception is handled by the parent class,
+    ``social_django``'s own middleware.
+
+    ``settings.MIDDLEWARE`` includes the class. It supports synchronous and asynchronous requests, and doesn't alter
+    requests that raise no exception.
+    """
 
     def __init__(self, get_response=None):
         super().__init__(get_response)
@@ -54,11 +79,11 @@ class SmarterSocialAuthExceptionMiddleware(SocialAuthExceptionMiddleware, Smarte
 
     def process_exception(self, request, exception):
         """
-        Redirect to the "account already associated" page when a social account belongs to another user.
+        Return a redirect to the "account already associated" page if a social identity belongs to another user.
 
         :param request: The request.
-        :param exception: The exception that social auth raised.
-        :returns: The redirect for :class:`AuthAlreadyAssociated`, else the parent class's response.
+        :param exception: The exception that the request raised.
+        :returns: The redirect for :class:`AuthAlreadyAssociated`, or otherwise the parent class's response.
         """
         # strategy = getattr(request, "social_strategy", None)
         # if strategy is None or self.raise_exception(request, exception):
@@ -76,21 +101,32 @@ class SmarterSocialAuthExceptionMiddleware(SocialAuthExceptionMiddleware, Smarte
 
 def create_user(strategy, details, backend, *args, user=None, **kwargs):
     """
-    Custom user creation function to replace the default one in the social auth pipeline.
+    Create a user on their first social sign-in, with a profile in the Smarter account.
 
-    This allows for additional customization during user creation if needed. The new user's
-    UserProfile gets the request's language (:func:`smarter.apps.core.account.models.active_language`),
-    which the web console chose from the language cookie or the browser's Accept-Language header,
-    so that the welcome email is written in it.
+    It replaces ``social_core.pipeline.user.create_user`` in ``settings.SOCIAL_AUTH_PIPELINE``. The new user is inactive
+    until an administrator activates them. The profile's language is that of the request
+    (:func:`smarter.apps.core.account.models.active_language`), which comes from the language cookie or the browser's
+    ``Accept-Language`` header, so that the welcome email is written in it.
 
-    expecting details to contain the following:
-    details={
-        'username': 'lpm0073',
-        'email': 'lpm0073@gmail.com',
-        'fullname': 'Lawrence McDaniel',
-        'first_name': 'Lawrence',
-        'last_name': 'McDaniel'
-    }
+    ``details`` is expected to contain::
+
+        {
+            "username": "jdoe",
+            "email": "jdoe@example.com",
+            "fullname": "Jane Doe",
+            "first_name": "Jane",
+            "last_name": "Doe",
+        }
+
+    A provider can omit the names, as GitHub sometimes does. They are then saved as empty strings.
+
+    :param strategy: The Django strategy of ``social_django``, which creates the user.
+    :param details: The user's details, which earlier steps collected from the provider.
+    :param backend: The authentication backend of the provider.
+    :param args: Unused.
+    :param user: The existing user whom an earlier step found, or None.
+    :param kwargs: The pipeline's other values. They are not logged, because they include the access token.
+    :returns: ``user`` and ``is_new``, for the next steps. ``user`` is None if the details have no username.
     """
     if user:
         logger.debug("User already exists: %s", user)
@@ -128,7 +164,7 @@ def create_user(strategy, details, backend, *args, user=None, **kwargs):
 
 def update_user_names(user, details) -> None:
     """
-    Copy the first name, last name and email address that the provider sent onto the user, and save any change.
+    Update a user's first name, last name and email address from the provider's details, and save any change.
 
     :param user: The signed-in user.
     :param details: The details that the social auth pipeline collected from the provider.
@@ -153,13 +189,13 @@ def update_user_names(user, details) -> None:
 
 def provider_profile_image_url(response) -> Optional[str]:
     """
-    Return the url of the profile image that the provider sent, if it answers a HEAD request.
+    Return the url of the profile image that the provider sent, if the image is available.
 
-    Google and LinkedIn (OpenID Connect) send the image as ``picture``, GitHub as ``avatar_url``.
+    Google and LinkedIn (OpenID Connect) send the url as ``picture``, and GitHub as ``avatar_url``. A ``HEAD`` request,
+    with a timeout of one second, checks that the image exists.
 
     :param response: The provider's response, or None.
-    :returns: The url, or None if the provider sent none, or it doesn't answer 200.
-    :rtype: Optional[str]
+    :returns: The url, or None if the provider sent none or the url doesn't respond with 200.
     """
     response = response or {}
     profile_image_url = response.get("picture") or response.get("avatar_url")
@@ -194,7 +230,9 @@ def provider_profile_image_url(response) -> Optional[str]:
 
 def save_profile_image_url(user, profile_image_url: str) -> None:
     """
-    Save the provider's profile image url in the user's profile, if it changed.
+    Save the url of the provider's profile image in a user's profile, if it changed.
+
+    If the user has no profile, one is created in the Smarter account and an error is logged.
 
     :param user: The signed-in user.
     :param profile_image_url: The url, from :func:`provider_profile_image_url`.
@@ -217,11 +255,19 @@ def save_profile_image_url(user, profile_image_url: str) -> None:
 
 def user_details(strategy, details, backend, *args, user=None, **kwargs):
     """
-    Custom user details update function to replace the default one in the social auth pipeline.
+    Update the user from the provider's details, on every social sign-in.
 
-    It updates the user's names and email address from the provider's details, and their profile's
-    image url from the provider's image. The user's own uploaded image, ``UserProfile.profile_image``,
-    takes precedence over that one.
+    It replaces ``social_core.pipeline.user.user_details`` in ``settings.SOCIAL_AUTH_PIPELINE``. It updates the user's
+    names and email address, and the image url of their profile. An image that the user uploaded,
+    ``UserProfile.profile_image``, still takes precedence over the provider's.
+
+    :param strategy: Unused.
+    :param details: The user's details, which earlier steps collected from the provider.
+    :param backend: Unused.
+    :param args: Unused.
+    :param user: The user who is signing in, or None, in which case nothing is updated.
+    :param kwargs: The pipeline's other values, of which ``response``, the provider's response, is used.
+    :returns: None, so that the pipeline continues.
     """
     if user is None:
         logger.debug("No user provided to update.")
@@ -239,15 +285,22 @@ def user_details(strategy, details, backend, *args, user=None, **kwargs):
 
 def redirect_inactive_account(strategy, details, *args, user=None, **kwargs):
     """
-    A pipeline function to redirect users with inactive accounts.
+    Redirect a user who may not sign in to the inactive account page, ``/account/inactive/``.
 
-    (e.g., payment inactive) to a custom page.
-    This is used in settings.SOCIAL_AUTH_PIPELINE for the following:
+    It is the last step of ``settings.SOCIAL_AUTH_PIPELINE``. A response from a step stops the pipeline, so the user
+    isn't signed in. There are two cases:
 
-    1. when running a multitenant setup and the account is inactive (e.g., payment inactive),
-       redirect the user to a custom page instead of allowing login.
+    - The session's ``account_status`` is ``inactive``, which
+      :class:`~smarter.apps.core.account.auth.multitenant.PaymentVerifiedUserDetailsMixin` sets on a hosted platform if
+      the subscription is inactive. The value is then removed from the session.
+    - The user is inactive, e.g. because they signed in for the first time and no administrator has activated them.
 
-    2. when a user.is_active is False, redirect to a custom page.
+    :param strategy: The Django strategy of ``social_django``, which holds the request.
+    :param details: The user's details from the provider, which are only logged.
+    :param args: Unused.
+    :param user: The user who is signing in, or None.
+    :param kwargs: The pipeline's other values. Only their names are logged, because they include the access token.
+    :returns: The redirect, or None, so that the pipeline continues.
     """
     logger.debug(
         "called with strategy=%s, details=%s, user=%s, kwargs keys=%s",

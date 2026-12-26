@@ -1,8 +1,12 @@
 """
-The REST api's token usage, ``GET /api/v1/accounts/usage/``: the tokens that the user's LLM requests used.
+The REST api's token usage endpoint, ``GET /api/v1/accounts/usage/``: the tokens that the caller's LLM requests used.
 
-The series is the one that the web console's dashboard charts, built by
-:mod:`smarter.apps.core.account.billing.token_usage`.
+With this endpoint, a client can read programmatically what the web console charts on its dashboard. Both get their
+figures from :mod:`smarter.apps.core.account.billing.token_usage`, so the two always agree.
+
+For example, ``GET /api/v1/accounts/usage/?periodicity=7_days`` returns seven points, one per day, oldest first. Each
+has the number of charges, the tokens of the prompts and of the completions, and the cost in US dollars. Any
+authenticated user may call the endpoint, and it reports only on that user.
 """
 
 from http import HTTPStatus
@@ -26,19 +30,23 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class TokenUsageView(SmarterAuthenticatedAPIView):
     """
-    The tokens that the user's LLM requests used, over a window of time.
+    Return the tokens that the caller's LLM requests used, over a window of time that ends now.
 
-    ``?periodicity=24_hours`` names the window, one of :attr:`TokenUsageWindow.WINDOWS`. The response is a
-    :class:`~smarter.apps.core.account.billing.token_usage.TokenUsageSeries` of the charges to the user's UserProfile,
-    cached for five minutes. An unknown periodicity is a 400.
+    The query parameter ``periodicity`` names the window: ``12_hours``, ``24_hours`` (the default), ``7_days``,
+    ``1_month`` or ``1_year``. See :class:`~smarter.apps.core.account.billing.token_usage.TokenUsageWindow`. The
+    response is a :class:`~smarter.apps.core.account.billing.token_usage.TokenUsageSeries` of the charges to the
+    caller's user profile. It is cached, so the newest point may be five minutes old. The response to an unknown
+    ``periodicity`` is ``400``.
     """
 
     def get(self, request: Request, *args, **kwargs) -> Response:
         """
-        Return the user's token usage over the window of the query's ``periodicity``.
+        Return the caller's token usage over the window that the query names.
 
-        :param request: The request.
-        :returns: The window's points, or 400 if the periodicity is unknown.
+        :param request: The request, whose ``periodicity`` query parameter names the window.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The window's points, or ``400`` with the valid values if the ``periodicity`` is unknown.
         """
         periodicity = request.query_params.get("periodicity") or TokenUsageWindow.DEFAULT
         try:

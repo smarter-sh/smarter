@@ -1,40 +1,33 @@
 """
-Account Contact Models
-======================
+The people whom an account's emails are sent to, and the welcome and Slack invitation emails.
 
-This module defines the :class:`AccountContact` model, which manages contact information associated with accounts.
-Unlike the standard Django User model, `AccountContact` allows for the management of email lists and contact details
-independently from registered users. This is useful for sending communications to non-user contacts or users who opt out of system emails.
+An account's contacts are separate from its users. A contact can be someone who never signs in, such as a billing
+address, although each user of an account becomes a contact automatically.
 
-Classes
--------
+**What it provides**
 
-- :class:`AccountContact`: Stores contact details for accounts, supports primary/test contacts, and provides email utilities.
+- :class:`AccountContact`, a contact, with methods that send an email to one contact, to an account's primary contact,
+  or to all of its contacts.
+- :class:`ContactEmail`, an email that a contact can unsubscribe from. There are two: :data:`WELCOME_EMAIL` and
+  :data:`SLACK_INVITATION_EMAIL`. :func:`send_contact_email` sends either one to any address.
+- :func:`unsubscribe_url` and :func:`unsubscribe_email_address`, which create and read the signed link in the footer of
+  those two emails.
 
-Key Features
-------------
+**How it works**
 
-- Enforces a single primary contact per account.
-- Supports sending emails to individual contacts, all contacts, or just the primary contact.
-- Automatically sends a welcome email to new contacts, and records when it was sent.
-- Sends the Slack invitation email, which a Celery Beat task sends two days after the welcome email.
-- Lets an email address unsubscribe from both emails, with a signed link in each of them.
-- Integrates with Smarter's logging and email helper utilities.
+1. Jane joins an account, and her new UserProfile calls
+   :meth:`~smarter.apps.core.account.models.UserProfile.add_to_account_contacts`, which saves an AccountContact.
+2. :meth:`AccountContact.save` sends her the welcome email, in her language, and records when.
+3. Two days later, the hourly Celery Beat task calls :meth:`AccountContact.send_slack_invitation_emails`, which sends
+   her the Slack invitation.
+4. If she follows the unsubscribe link in either email, :meth:`AccountContact.unsubscribe` marks her address in every
+   account, and she isn't sent these two emails again. She still receives account notices, such as the news that a
+   custom domain was verified.
 
-Example
--------
+**Security**
 
-.. code-block:: python
-
-    from smarter.apps.core.account.models import AccountContact
-    contact = AccountContact.objects.create(
-        account=account,
-        first_name="Jane",
-        last_name="Doe",
-        email="jane@example.com",
-        is_primary=True
-    )
-    contact.send_welcome_email()
+An unsubscribe link holds the email address, signed with ``settings.SECRET_KEY``, so that nobody can unsubscribe another
+person's address.
 """
 
 from dataclasses import dataclass
@@ -69,10 +62,10 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def welcome_email_languages() -> list[str]:
     """
-    Return the language codes in which the welcome email can be sent.
+    Return the codes of the languages in which the welcome email can be sent.
 
-    These are the codes of ``settings.LANGUAGES``, e.g. ``en``, ``es``, ``fr`` and ``pt-br``.
-    The ``--language`` option of the management commands that send the welcome email offers them.
+    They are the codes of ``settings.LANGUAGES``, e.g. ``en``, ``es``, ``fr`` and ``pt-br``. The management commands
+    that send the welcome email offer them as the choices of ``--language``.
 
     :returns: The language codes, in the order of ``settings.LANGUAGES``.
     """
@@ -80,18 +73,26 @@ def welcome_email_languages() -> list[str]:
 
 
 UNSUBSCRIBE_SALT = "smarter.apps.core.account.models.account_contact.unsubscribe"
-"""The salt of the signed unsubscribe tokens, which keeps them from being valid as any other signed value."""
+"""The salt of the unsubscribe tokens' signature.
+
+A value that is signed elsewhere in Smarter isn't a valid token.
+"""
 
 
 @dataclass(frozen=True)
 class ContactEmail:
     """
-    An HTML email that account contacts are sent, and can unsubscribe from.
+    An HTML email that Smarter sends to account contacts, and that they can unsubscribe from.
 
-    :param name: What the email is, for log messages, e.g. ``welcome``.
-    :param template_name: The template of its body, e.g. ``account/email/welcome.html``.
-    :param subject: Its subject, marked for translation with ``gettext_lazy``, so that it is
-        translated into the language that the email is sent in.
+    The two instances, :data:`WELCOME_EMAIL` and :data:`SLACK_INVITATION_EMAIL`, are constants of this module.
+    :func:`send_contact_email` renders and sends one, unless the recipient's address unsubscribed. Other emails to a
+    contact are sent with :meth:`AccountContact.send_email`, which ignores unsubscriptions.
+
+    :param name: A name for log messages, e.g. ``welcome``.
+    :param template_name: The template of the email's body, e.g. ``account/email/welcome.html``. It is rendered with the
+        values of :func:`contact_email_context`.
+    :param subject: The email's subject. It is marked with ``gettext_lazy``, so that it is translated into the
+        recipient's language when the email is sent, not when this module is imported.
     """
 
     name: str
@@ -104,14 +105,14 @@ WELCOME_EMAIL = ContactEmail(
     template_name="account/email/welcome.html",
     subject=gettext_lazy("Welcome to Smarter!"),
 )
-"""The welcome email, which a new :class:`AccountContact` is sent when it is saved."""
+"""The welcome email, which a new :class:`AccountContact` receives when it is first saved."""
 
 SLACK_INVITATION_EMAIL = ContactEmail(
     name="Slack invitation",
     template_name="account/email/slack-invitation.html",
     subject=gettext_lazy("Join the Smarter community on Slack"),
 )
-"""The Slack invitation email, which :meth:`AccountContact.send_slack_invitation_emails` sends."""
+"""The invitation to the Slack community, which follows the welcome email by ``SLACK_INVITATION_EMAIL_DELAY``."""
 
 
 def unsubscribe_token(email: str) -> str:
@@ -249,51 +250,53 @@ def send_contact_email(
 
 class AccountContact(TimestampedModel):
     """
-    Model for storing contact information associated with an account.
+    A person to notify about an account, whether or not that person can sign in to Smarter.
 
-    Unlike the User model, `AccountContact` allows management of email lists and contact details
-    independently from registered users. This is useful for sending communications to non-user contacts,
-    or for users who opt out of system emails.
+    Every group that an account stands for has people who need to hear from Smarter about it, and they aren't always
+    the people who use it. For example, an account's contacts might be:
 
-    :param account: ForeignKey to :class:`Account`. The related account.
-    :param first_name: String. Contact's first name.
-    :param last_name: String. Contact's last name.
-    :param email: String. Contact's email address.
-    :param phone: String. Contact's phone number (optional).
-    :param is_primary: Boolean. Marks this contact as the primary contact for the account.
-    :param is_test: Boolean. Indicates if this contact is for testing purposes.
-    :param welcomed: Boolean. Indicates if a welcome email has been sent.
-    :param welcomed_at: DateTime or None. When the welcome email was sent.
-    :param slack_invited_at: DateTime or None. When the Slack invitation email was sent.
-    :param unsubscribed_at: DateTime or None. When the contact's email address unsubscribed from the
-        welcome and Slack invitation emails.
+    - the employees who build LLMClients in the account, each of whom is also a user;
+    - the manager who is responsible for the account, and never signs in;
+    - a shared mailbox, such as ``it-helpdesk@example.com``, which isn't a person at all;
+    - the instructor of a class section, who is told when the section's custom domain is ready.
 
-    .. note::
+    **How a contact differs from a user**
 
-        Contacts do not need to be registered users.
+    A :class:`~smarter.apps.core.account.models.UserProfile` lets a user work in an account. A contact is only a name
+    and an email address in the account's address book: it gives no access to anything. The two are not linked by a
+    foreign key, but saving a new UserProfile also creates a contact for its user, so an account's users normally
+    receive its notices. An operator adds other contacts with ``manage.py add_account_contact`` or the Django admin.
 
-    .. tip::
+    One contact of each account is its primary contact, to whom Smarter sends notices that need only one reader, such
+    as the news that an LLMClient was deployed. The first user of an account becomes its primary contact.
 
-        Use :meth:`send_email_to_account` to broadcast messages to all contacts.
+    Saving a new contact sends an email. :meth:`save` sends the welcome email to every contact that hasn't been
+    welcomed, so set ``is_test`` in a test or a script: the emails of a test contact are only logged.
 
-    .. attention::
+    **Fields**
 
-        Only one primary contact is allowed per account.
+    - ``account``, ``first_name``, ``last_name``, ``email`` and ``phone``: an email address appears once per account,
+      and may appear in several accounts.
+    - ``is_primary``: marks the account's primary contact. An account has at most one.
+    - ``welcomed``: whether the welcome email was attempted. ``welcomed_at`` says when it was sent, and is empty if it
+      never was, e.g. because the address had unsubscribed.
+    - ``slack_invited_at``: when the Slack invitation was sent to the email address, in any account.
+    - ``unsubscribed_at``: when the address unsubscribed from those two emails. It is empty while the address is
+      subscribed.
 
-    **Example usage**::
+    **Methods to start with**
 
-        from smarter.apps.core.account.models import AccountContact
-        contact = AccountContact.objects.create(
+    - :meth:`send_email`, :meth:`send_email_to_primary_contact` and :meth:`send_email_to_account` send an account notice
+      to one contact, the primary contact, or every contact.
+    - :meth:`unsubscribe` stops the welcome and Slack invitation emails to an address.
+
+    **Example**::
+
+        AccountContact.send_email_to_primary_contact(
             account=account,
-            first_name="Jane",
-            last_name="Doe",
-            email="jane@example.com",
-            is_primary=True
+            subject="Your domain is verified",
+            body="www.example.com is ready to use.",
         )
-
-    .. seealso::
-
-        :class:`Account`, :class:`UserProfile`
     """
 
     # pylint: disable=missing-class-docstring
@@ -337,38 +340,20 @@ class AccountContact(TimestampedModel):
 
     def send_email(self, subject: str, body: str, html: bool = False, from_email: Optional[str] = None) -> bool:
         """
-        Send an email to this account contact.
+        Send an account notice to this contact.
 
-        This method uses the Smarter email helper to deliver a message to the contact's email address.
-        It supports both plain text and HTML emails, and allows customization of the sender address.
+        A contact who unsubscribed still receives it. Only the :class:`ContactEmail` emails respect
+        :attr:`unsubscribed_at`. An email to a test contact is only logged.
 
-        :param subject: String. The email subject line.
-        :param body: String. The email body content.
-        :param html: Boolean. If True, sends the email as HTML. Defaults to False.
-        :param from_email: String or None. Optional sender email address.
+        **Example**::
+
+            contact.send_email(subject="Your API key expires soon", body="<p>It expires on Friday.</p>", html=True)
+
+        :param subject: The email's subject.
+        :param body: The email's body.
+        :param html: Whether the body is HTML. Otherwise it is plain text.
+        :param from_email: The sender's address. Defaults to the platform's.
         :returns: True if the email was sent.
-
-        .. note::
-
-            If the contact is marked as a test contact (`is_test=True`), the email is sent quietly.
-
-        .. note::
-
-            This sends account notices, which an unsubscribed contact still receives. Only the
-            :class:`ContactEmail` emails respect :attr:`unsubscribed_at`.
-
-        .. tip::
-
-            Use this method for direct, transactional communications with account contacts.
-
-        **Example usage**::
-
-            contact.send_email(
-                subject="Welcome!",
-                body="Hello and welcome to Smarter.",
-                html=True,
-                from_email="support@smarter.com"
-            )
         """
 
         return infrastructure.email.send_email(
@@ -379,9 +364,9 @@ class AccountContact(TimestampedModel):
         """
         Return the language in which this contact is sent emails.
 
-        This is the :attr:`UserProfile.language <smarter.apps.core.account.models.UserProfile.language>` of the
-        account's user who has the contact's email address, or ``settings.LANGUAGE_CODE`` (English) for a
-        contact who isn't a user of the account.
+        It is the :attr:`UserProfile.language <smarter.apps.core.account.models.UserProfile.language>` of the account's
+        user who has the contact's email address. A contact who isn't a user of the account gets
+        ``settings.LANGUAGE_CODE``, English.
 
         :returns: A language code of ``settings.LANGUAGES``, e.g. ``en`` or ``es``.
         """
@@ -392,35 +377,23 @@ class AccountContact(TimestampedModel):
         self, language: Optional[str] = None, password_emailed: Optional[bool] = None, api_key_emailed: bool = False
     ) -> bool:
         """
-        Send a personalized welcome email to this account contact.
+        Send the welcome email to this contact, unless their address unsubscribed.
 
-        This method renders the welcome email template with the contact's first name, in the
-        given language, and sends it as HTML, unless the contact's email address unsubscribed.
-        When it is sent, :attr:`welcomed_at` records when, and the Slack invitation email follows
-        two days later.
+        :meth:`save` calls it for a new contact, and ``manage.py send_welcome_email`` sends it again. When the email is
+        sent, :attr:`welcomed_at` records the time, and the Slack invitation email follows two days later.
 
-        :param language: String or None. A language code of ``settings.LANGUAGES``, e.g. ``es`` or
-            ``pt-br``. Defaults to :meth:`preferred_language`.
-        :param password_emailed: Boolean or None. Whether the contact is emailed their password separately,
-            which the email then says. Defaults to the ``enable_new_user_password_email`` switch.
-        :param api_key_emailed: Boolean. Whether the contact is a student who is emailed an API key separately,
-            which the email then says.
+        **Example**::
+
+            contact.send_welcome_email(language="es")
+
+        :param language: A language code of ``settings.LANGUAGES``, e.g. ``es`` or ``pt-br``. Defaults to
+            :meth:`preferred_language`.
+        :param password_emailed: Whether the contact is emailed their password separately, which the email then says.
+            Defaults to the ``enable_new_user_password_email`` switch.
+        :param api_key_emailed: Whether the contact is a student who is emailed an API key separately, which the email
+            then says.
         :returns: True if the email was sent.
         :raises SmarterValueError: If the language is not one of ``settings.LANGUAGES``.
-
-        .. note::
-
-            The welcome email uses the template at ``account/email/welcome.html``, and its
-            translations in the ``django`` message catalogs.
-
-        .. tip::
-
-            This method is automatically called when a new contact is created and has not yet been welcomed.
-
-        **Example usage**::
-
-            contact.send_welcome_email()
-            contact.send_welcome_email(language="es")
         """
         sent = send_contact_email(
             WELCOME_EMAIL,
@@ -439,21 +412,15 @@ class AccountContact(TimestampedModel):
 
     def send_slack_invitation_email(self, language: Optional[str] = None) -> bool:
         """
-        Send the Slack invitation email to this account contact.
+        Send the Slack invitation email to this contact, unless their address unsubscribed.
 
-        The email invites the contact to the Slack workspace of ``smarter_settings.platform_branding_url_slack``,
-        unless the contact's email address unsubscribed. When it is sent, :attr:`slack_invited_at`
-        records when, on every contact with the same email address, so that a person who is a
-        contact of several accounts is invited once.
+        The email invites them to the Slack workspace of ``smarter_settings.platform_branding_url_slack``. When it is
+        sent, :attr:`slack_invited_at` records the time on every contact that has the same email address, so that a
+        person who is a contact of several accounts is invited once.
 
-        :param language: String or None. A language code of ``settings.LANGUAGES``. Defaults to
-            :meth:`preferred_language`.
+        :param language: A language code of ``settings.LANGUAGES``. Defaults to :meth:`preferred_language`.
         :returns: True if the email was sent.
         :raises SmarterValueError: If the language is not one of ``settings.LANGUAGES``.
-
-        **Example usage**::
-
-            contact.send_slack_invitation_email(language="fr")
         """
         sent = send_contact_email(
             SLACK_INVITATION_EMAIL,
@@ -470,14 +437,14 @@ class AccountContact(TimestampedModel):
     @classmethod
     def due_slack_invitations(cls, now: Optional[datetime] = None) -> "models.QuerySet[AccountContact]":
         """
-        Return the contacts who are due the Slack invitation email.
+        Return the contacts to whom the Slack invitation email should now be sent.
 
-        They were sent the welcome email at least ``SLACK_INVITATION_EMAIL_DELAY`` (two days) ago,
-        and were neither sent the Slack invitation nor unsubscribed. Test contacts are never due.
-        Contacts who were welcomed before :attr:`welcomed_at` existed have no date, and are never due.
+        They were sent the welcome email at least ``SLACK_INVITATION_EMAIL_DELAY`` (two days) ago, haven't been invited,
+        and haven't unsubscribed. Two kinds of contact are never included: a test contact, and one who was welcomed
+        before :attr:`welcomed_at` existed, which has no date.
 
         :param now: The current time. Defaults to ``timezone.now()``.
-        :returns: The contacts, the longest-welcomed first.
+        :returns: The contacts, those welcomed longest ago first.
         """
         now = now or timezone.now()
         return cls.objects.filter(
@@ -490,13 +457,14 @@ class AccountContact(TimestampedModel):
     @classmethod
     def send_slack_invitation_emails(cls) -> int:
         """
-        Send the Slack invitation email to every contact who is due it.
+        Send the Slack invitation email to every contact in :meth:`due_slack_invitations`.
 
-        The Celery Beat task :func:`smarter.apps.core.account.tasks.contacts.send_slack_invitation_emails` calls
-        this hourly. Each email address is sent one email, even if it is the address of several
-        contacts. Before sending, the address's contacts are claimed, by setting their
-        :attr:`slack_invited_at`, so that two runs at once can't both send it. If the email isn't
-        sent, the claim is released, and the next run tries again.
+        The Celery Beat task :func:`smarter.apps.core.account.tasks.contacts.send_slack_invitation_emails` calls it
+        hourly. Each address is sent one email, even if several contacts have it.
+
+        Two runs at once can't both send the email, because each first claims the address, by setting
+        :attr:`slack_invited_at` on its contacts. If the email isn't sent, the claim is removed, and the next run tries
+        again.
 
         :returns: The number of emails sent.
         """
@@ -564,23 +532,10 @@ class AccountContact(TimestampedModel):
     @classmethod
     def get_primary_contact(cls, account: Account) -> Optional["AccountContact"]:
         """
-        Retrieve the primary contact for a given account.
+        Return the primary contact of an account.
 
-        This method returns the first contact marked as primary for the specified account, or None if no such contact exists.
-
-        :param account: Instance of :class:`Account`. The account to search for a primary contact.
-        :returns: Optional[AccountContact]
-            The primary contact instance, or None if not found.
-
-        .. tip::
-
-            Use this method to quickly access the main point of contact for notifications or support.
-
-        **Example usage**::
-
-            primary_contact = AccountContact.get_primary_contact(account)
-            if primary_contact:
-                print(primary_contact.email)
+        :param account: The account.
+        :returns: The contact, or None if the account has no primary contact.
         """
         return cls.objects.filter(account=account, is_primary=True).first()
 
@@ -590,33 +545,16 @@ class AccountContact(TimestampedModel):
         cls, account: Account, subject: str, body: str, html: bool = False, from_email: Optional[str] = None
     ) -> None:
         """
-        Send an email to all contacts associated with a given account.
+        Send an account notice to every contact of an account.
 
-        This method iterates over all contacts for the specified account and sends the provided message
-        to each contact's email address.
+        It sends one email per contact, with :meth:`send_email`. A custom domain's verification task uses it, for
+        example.
 
-        :param account: Instance of :class:`Account`. The account whose contacts will receive the email.
-        :param subject: String. The email subject line.
-        :param body: String. The email body content.
-        :param html: Boolean. If True, sends the email as HTML. Defaults to False.
-        :param from_email: String or None. Optional sender email address.
-
-        .. note::
-
-            Contacts marked as test contacts (`is_test=True`) will receive emails quietly.
-
-        .. tip::
-
-            Use this method for account-wide notifications or announcements.
-
-        **Example usage**::
-
-            AccountContact.send_email_to_account(
-                account=account,
-                subject="System Update",
-                body="We have updated our terms of service.",
-                html=False
-            )
+        :param account: The account.
+        :param subject: The email's subject.
+        :param body: The email's body.
+        :param html: Whether the body is HTML. Otherwise it is plain text.
+        :param from_email: The sender's address. Defaults to the platform's.
         """
         contacts = cls.objects.filter(account=account)
         for contact in contacts:
@@ -628,33 +566,15 @@ class AccountContact(TimestampedModel):
         cls, account: Account, subject: str, body: str, html: bool = False, from_email: Optional[str] = None
     ) -> None:
         """
-        Send an email to the primary contact of a given account.
+        Send an account notice to the primary contact of an account.
 
-        This method locates the primary contact for the specified account and sends the provided message.
-        If no primary contact exists, an error is logged.
+        If the account has no primary contact, no email is sent, and an error is logged.
 
-        :param account: Instance of :class:`Account`. The account whose primary contact will receive the email.
-        :param subject: String. The email subject line.
-        :param body: String. The email body content.
-        :param html: Boolean. If True, sends the email as HTML. Defaults to False.
-        :param from_email: String or None. Optional sender email address.
-
-        .. attention::
-
-            If no primary contact is found, no email is sent and an error is logged.
-
-        .. tip::
-
-            Use this method for urgent or important communications that require a single point of contact.
-
-        **Example usage**::
-
-            AccountContact.send_email_to_primary_contact(
-                account=account,
-                subject="Urgent: Action Required",
-                body="Please review your account settings.",
-                html=True
-            )
+        :param account: The account.
+        :param subject: The email's subject.
+        :param body: The email's body.
+        :param html: Whether the body is HTML. Otherwise it is plain text.
+        :param from_email: The sender's address. Defaults to the platform's.
         """
         contact = cls.get_primary_contact(account)
         logger.debug(
@@ -683,34 +603,24 @@ class AccountContact(TimestampedModel):
         **kwargs,
     ):
         """
-        Save the AccountContact instance, enforcing primary contact uniqueness and sending a welcome email if needed.
+        Save the contact, and send the welcome email if they haven't been welcomed.
 
-        This method ensures that only one primary contact exists per account. If the contact is new and has not
-        been welcomed, a welcome email is sent and the `welcomed` flag is updated. A new contact
-        whose email address unsubscribed is unsubscribed too, and isn't sent the welcome email.
+        A new contact whose address unsubscribed in any account is unsubscribed too, and isn't sent the email. The
+        contact is marked as :attr:`welcomed` after one attempt, whether or not the email was sent, so the next save
+        doesn't try again.
 
-        :param args: Positional arguments passed to the parent save method.
-        :param language: String or None. The language of the welcome email, if one is sent. Defaults to
-            :meth:`preferred_language`. See :meth:`send_welcome_email`.
-        :param password_emailed: Boolean or None. What the welcome email says of a separate password email. See
+        **Example**::
+
+            contact = AccountContact(account=account, first_name="Jane", last_name="Doe", email="jane@example.com")
+            contact.save(language="es")  # the welcome email is in Spanish
+
+        :param args: Passed to Django's ``save()``.
+        :param language: The language of the welcome email, if one is sent. Defaults to :meth:`preferred_language`.
+        :param password_emailed: Whether the welcome email says that a password is emailed separately. See
             :meth:`send_welcome_email`.
-        :param api_key_emailed: Boolean. Whether the welcome email says that an API key is emailed separately.
-        :param kwargs: Keyword arguments passed to the parent save method.
-
-        .. attention::
-
-            Only one contact per account can be marked as primary. Attempting to save another will raise an error.
-
-        .. note::
-
-            The welcome email is sent automatically for new contacts who have not been welcomed.
-
-        :raises SmarterValueError: If another primary contact already exists for the account.
-
-        **Example usage**::
-
-            contact = AccountContact(account=account, email="jane@example.com", is_primary=True)
-            contact.save()  # Ensures uniqueness and sends welcome email if needed
+        :param api_key_emailed: Whether the welcome email says that an API key is emailed separately.
+        :param kwargs: Passed to Django's ``save()``.
+        :raises SmarterValueError: If the contact is primary, and the account already has another primary contact.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)
         if self.is_primary:

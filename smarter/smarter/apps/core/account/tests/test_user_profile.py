@@ -1,4 +1,4 @@
-"""Test the UserProfile model's language preference, and active_language()."""
+"""Test a UserProfile's preferred language, and a user's profiles in several accounts."""
 
 from django.conf import settings
 from django.utils import translation
@@ -10,7 +10,12 @@ from .mixins import TestAccountMixin
 
 
 class TestActiveLanguage(TestAccountMixin):
-    """Test that active_language() returns a code of settings.LANGUAGES."""
+    """
+    Test that active_language() returns the active language if the console offers it, and English otherwise.
+
+    The languages are those of ``settings.LANGUAGES``. The tests activate and deactivate one with Django's
+    ``translation``.
+    """
 
     def test_active_language(self):
         cases = {"en": "en", "es": "es", "es-mx": "es", "fr-ca": "fr", "pt-br": "pt-br", "de": "en"}
@@ -25,7 +30,11 @@ class TestActiveLanguage(TestAccountMixin):
 
 
 class TestUserProfileLanguage(TestAccountMixin):
-    """Test that a UserProfile prefers English by default, and only a language of settings.LANGUAGES."""
+    """
+    Test that a new UserProfile prefers English, and that its choices are ``settings.LANGUAGES``.
+
+    The first test reads the test account's profile, and the second the model's field.
+    """
 
     def test_default_is_english(self):
         self.assertEqual(UserProfile._meta.get_field("language").default, settings.LANGUAGE_CODE)
@@ -38,7 +47,11 @@ class TestUserProfileLanguage(TestAccountMixin):
 
 
 class TestUserProfileMultipleAccounts(TestAccountMixin):
-    """Test get_cached_object() for a user with one UserProfile in each of two accounts."""
+    """
+    Test get_cached_object() for a user who has a UserProfile in each of two accounts.
+
+    The newest profile is the default. Belonging to several accounts is normal, so it must not log a WARNING.
+    """
 
     def test_newest_profile_without_warning(self):
         """A second account's profile is the default, and is not logged as a WARNING."""

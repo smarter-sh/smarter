@@ -1,22 +1,20 @@
 """
-Budget models.
+Budgets: spending limits that Smarter enforces on users, accounts, LLMClients and other resources.
 
-A :class:`Budget` is a reusable spending limit. Attaching it to a resource creates a
-:class:`ResourceConstraint`. The constraint is evaluated each time a charge is created for
-the resource, and hourly by Celery Beat. When the resource's spending reaches a limit, the
-constraint creates a :class:`ResourceLock`, and :func:`charge_authorization` then refuses
-more charges to the resource until the lock is removed: when the billing period ends, when
-the budget is raised, or when the budget is detached.
+A budget keeps an LLMClient, a student or a whole department from spending more than intended. An operator defines it
+once, and attaches it to as many resources as it should limit.
 
-A budget can be attached to anything that has a record locator: a UserProfile, a User (each of
-their UserProfiles), an Account, an LLMClient, a Provider, a Proxy, an LLMHostCompute, a plugin,
-an MCPClient, and so on. Charges are created for each resource that took part in a request, so a
-budget on any of them sees its share of the spending.
+**What it provides**
 
-Assumed to be always been under the control of
-superusers, so no ownership nor permissions are implemented.
+- :class:`Budget`: the limits themselves, e.g. $10 per month. It isn't tied to any resource.
+- :class:`ResourceConstraint`: a budget attached to one resource. It compares the resource's spending to the limits.
+- :class:`ResourceLock`: created when a limit is reached. While it exists, charges to the resource are refused.
+- :func:`charge_authorization`: the check that every feature makes before it spends.
+- :func:`evaluate_budgets`: the hourly evaluation, which Celery Beat runs.
 
-Example::
+**How it works**
+
+A university allows each student $10 per month::
 
     budget = Budget.objects.create(
         name="student_monthly_allowance",
@@ -25,6 +23,29 @@ Example::
         message="You have used this month's AI allowance. It renews on the 1st.",
     )
     budget.attach(user_profile)
+
+1. Before each of the student's prompts, the harness calls :func:`charge_authorization`, which finds no lock.
+2. The LLM answers, and a Celery task creates a charge for the student's UserProfile. The charge's signal calls
+   :func:`evaluate_resource_constraints`.
+3. At $8, which is the default warning threshold of 80%, the ``budget_warning`` signal is sent.
+4. At $10, :meth:`ResourceConstraint.evaluate` creates a lock, and ``budget_exceeded`` is sent. The student's next
+   prompt raises :class:`SmarterBudgetExceededError`, and the chat window shows the budget's message.
+5. When the month ends, the lock expires, and the hourly evaluation removes it.
+
+**Rules**
+
+- A budget can be attached to anything that has a record locator, e.g. a UserProfile, an Account, an LLMClient, a
+  Provider, a Proxy or an API key. A budget that is attached to a User is attached to each of their UserProfiles.
+- One request is charged to every resource that took part in it, so each one's budget counts it.
+- Spending is known only after a call ends. A resource can therefore exceed a limit by the cost of the calls that were
+  running when it was reached.
+- A lock ends when the billing period or the budget's duration ends, the budget is raised, or the budget is detached or
+  deactivated.
+
+**Security**
+
+A Budget has no owner. Only superusers create, change and attach budgets with a manifest. :func:`is_visible` decides who
+may read the budgets of a resource.
 """
 
 from calendar import monthrange
@@ -64,14 +85,26 @@ LOCK_CACHE_TIMEOUT = 60  # seconds. Locks also invalidate it when they are creat
 
 
 class SmarterChargeAuthorizationError(SmarterException):
-    """Exception raised when a charge authorization fails."""
+    """
+    Raised when Smarter refuses a charge before it is made.
+
+    It is the base class of :class:`SmarterBudgetExceededError`, which is the only reason that
+    :func:`charge_authorization` has to refuse one. Catch this class to handle any later reason as well, as the Proxy
+    does.
+    """
 
 
 class SmarterBudgetExceededError(SmarterChargeAuthorizationError):
     """
-    A budget's resource lock forbids charges to a resource.
+    Raised when a budget's lock forbids charges to a resource.
 
-    :attr:`message` is meant for the person who made the request, e.g. in the chat window.
+    :func:`charge_authorization` raises it before any spending, so the request made no charge. The caller ends the
+    request and shows the error's message to the person who made it, e.g. in the chat window: the message is the
+    budget's own ``message``, or else a description of the limit that was reached.
+
+    :param message: The text to show.
+    :param resource_locator: The record locator of the locked resource, e.g. ``llmclient-rc2x``. It isn't part of the
+        message.
     """
 
     def __init__(self, message: str = "", resource_locator: Optional[str] = None):
@@ -80,7 +113,16 @@ class SmarterBudgetExceededError(SmarterChargeAuthorizationError):
 
 
 class BudgetPeriod(models.TextChoices):
-    """The billing period of a budget's periodic limit."""
+    """
+    The length of a budget's billing period: an hour, a day, a week or a month.
+
+    An operator chooses one as the ``period`` of a budget. The budget's periodic limit applies to the spending in each
+    period, and its duration is a number of these periods.
+
+    Periods follow the calendar of the platform's time zone, not the date on which the budget was attached. A day begins
+    at midnight, a week on Monday, and a month on the 1st. A monthly budget that is attached on the 31st therefore
+    starts again the next day.
+    """
 
     HOUR = "hour", "Hour"
     DAY = "day", "Day"
@@ -94,27 +136,46 @@ BUDGET_PERIOD_ADJECTIVES: dict[str, str] = {
     BudgetPeriod.WEEK: "weekly",
     BudgetPeriod.MONTH: "monthly",
 }
-"""Each :class:`BudgetPeriod` as an adjective, e.g. for a lock's reason: the daily limit, not the dayly limit."""
+"""Each :class:`BudgetPeriod` as an adjective, for the reason that a lock gives, e.g. "the daily limit of $10.00"."""
 
 
 class BudgetUnit(models.TextChoices):
-    """What a budget's limits measure."""
+    """
+    What a budget's limits count.
+
+    - ``cost``: US dollars. A model without a price costs nothing, so a budget in this unit doesn't limit it. See
+      :class:`~smarter.apps.core.account.models.LLMPrices`.
+    - ``tokens``: the total of prompt and completion tokens, whatever the model. Compute time has a cost but no tokens,
+      so a budget in this unit doesn't limit it.
+    """
 
     COST = "cost", "Cost (USD)"
     TOKENS = "tokens", "Tokens"
 
 
 class BudgetAction(models.TextChoices):
-    """What happens when a budget's limit is reached."""
+    """
+    What Smarter does when a resource's spending reaches a limit of its budget.
+
+    - ``block``: lock the resource, so that further charges are refused until the lock ends. This is the default.
+    - ``warn``: only send the ``budget_exceeded`` signal, once per billing period. The resource keeps working, which
+      suits an operator who wants to observe a budget before enforcing it.
+    """
 
     BLOCK = "block", "Block further charges"
     WARN = "warn", "Warn only"
 
 
 def period_start(period: str, when: datetime) -> datetime:
-    """The beginning of the period that contains when.
+    """
+    Return the beginning of the billing period that contains a time.
 
-    Weeks begin on Monday.
+    Periods follow the calendar of ``settings.TIME_ZONE``. A week begins on Monday.
+
+    :param period: A :class:`BudgetPeriod`: hour, day, week or month.
+    :param when: A time in the period.
+    :returns: The beginning of the period.
+    :raises SmarterValueError: If the period is unknown.
     """
     when = timezone.localtime(when).replace(minute=0, second=0, microsecond=0)
     if period == BudgetPeriod.HOUR:
@@ -131,15 +192,15 @@ def period_start(period: str, when: datetime) -> datetime:
 
 def add_periods(period: str, start: datetime, periods: int) -> datetime:
     """
-    The beginning of the period that is ``periods`` after the one that begins at ``start``.
+    Return the time that is a number of billing periods after another.
 
-    A month keeps the day of ``start``, clamped to the length of the new month.
+    A month keeps the day of ``start``, or the last day of a month that is too short to have it.
 
     :param period: A :class:`BudgetPeriod`: hour, day, week or month.
-    :param start: The beginning of a period.
-    :param periods: The number of periods to add.
-    :returns: The beginning of the later period.
-    :raises SmarterValueError: when the period is not one of these.
+    :param start: The time to count from, usually the beginning of a period.
+    :param periods: The number of periods to add. A negative number goes back.
+    :returns: The later time.
+    :raises SmarterValueError: If the period is unknown.
     """
     if period == BudgetPeriod.HOUR:
         return start + timedelta(hours=periods)
@@ -156,10 +217,14 @@ def add_periods(period: str, start: datetime, periods: int) -> datetime:
 
 def resource_locators_for(resource: Union[str, User, TimestampedModel]) -> list[str]:
     """
-    The record locators that a budget is attached to for a resource.
+    Return the record locators that a budget is attached to for a resource.
 
-    A User's charges are created for their UserProfiles, one per account they belong to, so a
-    budget attached to a User is attached to each of them.
+    A User has none of their own. Their charges are created for their UserProfiles, one per account that they belong to,
+    so a budget for a User is attached to each of those.
+
+    :param resource: The resource, or its record locator.
+    :returns: The record locators. The list is empty for a User without a UserProfile.
+    :raises SmarterValueError: If a budget can't be attached to an object of this type.
     """
     if isinstance(resource, str):
         return [resource]
@@ -175,13 +240,13 @@ def resource_locators_for(resource: Union[str, User, TimestampedModel]) -> list[
 
 def resolve_resource(resource_locator: str) -> Optional[TimestampedModel]:
     """
-    The model instance of a record locator, e.g. "llmclient-rc2x", or None.
+    Return the resource that has a record locator, e.g. ``llmclient-rc2x``, or None.
 
-    The model is looked up in :func:`~smarter.lib.manifest.record_locator.models_by_record_locator_prefix`,
-    which is built once per process, rather than by scanning every installed model on each call.
+    The model is found by the locator's prefix, in
+    :func:`~smarter.lib.manifest.record_locator.models_by_record_locator_prefix`, which is built once per process.
 
     :param resource_locator: The record locator.
-    :returns: The instance, or None if the prefix names no TimestampedModel, or the row doesn't exist.
+    :returns: The instance, or None if no TimestampedModel has the prefix, or the row doesn't exist.
     """
     prefix = resource_locator.split("-", 1)[0]
     model = models_by_record_locator_prefix().get(prefix)
@@ -215,15 +280,20 @@ RESOURCE_MODELS = {
     "FileLibraryPlugin": "llmtool.PluginMeta",
     "SmarterAuthToken": "drf.SmarterAuthToken",
 }
-"""The Django models of the kinds of resource, other than Account and User, that are owned by a user."""
+"""
+The Django model of each kind of resource that a user owns, and that a Budget's manifest can name.
+
+The keys are the kinds, and the values are model labels. Account and User aren't here, because no user owns them.
+"""
 
 
 def resource_to_manifest(resource_locator: str) -> SmarterDictType:
     """
-    A resource as a Budget manifest's ``spec.resources`` entry, which the Budget list also shows.
+    Describe a resource as an entry of a Budget manifest's ``spec.resources``, which the Budget list shows too.
 
-    :param resource_locator: The resource's record locator, e.g. "llmclient-rc2x".
-    :returns: Its kind and name, and its owner's account number, if it has them, else its record locator.
+    :param resource_locator: The resource's record locator, e.g. ``llmclient-rc2x``.
+    :returns: The resource's kind and name, and its owner's account number if it has one. A resource that no longer
+        exists, or whose kind isn't in :data:`RESOURCE_MODELS`, is described by its ``recordLocator``.
     """
     resource = resolve_resource(resource_locator)
     if isinstance(resource, Account):
@@ -250,12 +320,13 @@ def resource_to_manifest(resource_locator: str) -> SmarterDictType:
 # pylint: disable=too-many-return-statements
 def is_visible(user_profile: "UserProfile", resource_locator: str) -> bool:
     """
-    Whether the user may see the budgets attached to a resource.
+    Return whether a user may see the budgets attached to a resource.
 
-    A superuser sees all. Anyone sees the budgets of their own UserProfile, and of resources they
-    own. A staff user also sees those of their Account, and of its UserProfiles and their resources.
+    - A superuser may see every budget.
+    - Any user may see those of their own UserProfile, and of the resources that they own.
+    - A staff user may also see those of their account, its UserProfiles, and the resources of its members.
 
-    :param user_profile: The UserProfile of the user.
+    :param user_profile: The user's UserProfile.
     :param resource_locator: The record locator of the resource.
     :returns: True if the user may see them.
     """
@@ -282,18 +353,46 @@ def is_visible(user_profile: "UserProfile", resource_locator: str) -> bool:
 
 class Budget(MetaDataModel):
     """
-    A budget is a catalogue of spending limits that can be enforced on a resource, either in a given period of time, or over the life of the resource.
+    A spending limit that is defined once, and can then be applied to any number of people and resources.
 
-    examples:
+    LLM providers charge for every token, so an unlimited user or a badly written application can run up a large bill.
+    A Budget states how much may be spent, over what time, and what happens when the money runs out. In practice, a
+    budget might be:
 
-        - a per-User budget of $10 per month, with a total limit of $100 for the life of the student.
-        - a per-Account budget of $100 per month, with a total limit of $1,000 for the life of the account.
-        - a custom project budget of $1000 per month, with a total limit of $10,000 for the life of the project.
-        - a customer project budget of $10,000 over the life of the project, with no monthly limit.
-        - a per-User throttle of 50,000 tokens per hour.
-        - an LLMHostCompute budget of $500 per month of node time.
+    - an allowance of $10 per month for each student of a class section, and at most $100 for the whole course;
+    - $10,000 for the life of a client's project, without a monthly limit;
+    - a rate limit of 50,000 tokens per hour for a user, to slow down heavy use;
+    - $500 per month for the servers that run a self-hosted LLM.
 
-    A limit of 0 means no limit.
+    **A Budget is a policy, not a pot of money**
+
+    A Budget limits nothing by itself. :meth:`attach` applies it to one resource, such as a UserProfile, an LLMClient
+    or an API key, and creates a :class:`ResourceConstraint`. Each resource is then measured separately: thirty
+    students who have the same $10 budget may spend $10 each, and one who runs out doesn't affect the others.
+
+    When a resource reaches a limit, a :class:`ResourceLock` refuses its next charge until the limit no longer
+    applies. The spending itself is recorded in :class:`~smarter.apps.core.account.models.Charge`.
+
+    A superuser creates a Budget by applying a manifest of kind ``Budget``, or in the Django admin.
+
+    **Fields**
+
+    - ``name``: a unique name in snake_case, by which manifests refer to the budget.
+    - ``unit``: a :class:`BudgetUnit`, which says whether the limits are US dollars or tokens.
+    - ``period`` and ``periodic_limit``: the most that a resource may spend in each billing period.
+    - ``absolute_limit``: the most that a resource may spend in total, from when the budget is attached to it.
+    - ``duration``: the number of billing periods, from the one in which the budget is attached, after which it no
+      longer applies.
+    - ``action``: a :class:`BudgetAction`, which says whether reaching a limit locks the resource or only sends a
+      signal.
+    - ``warning_threshold``: the percentage of a limit at which ``budget_warning`` is sent.
+    - ``message``: what people are told when the budget refuses their request. When it is empty, they are told which
+      limit was reached.
+
+    A limit or a duration of 0 means that there is none, not that nothing may be spent. A threshold of 0 turns the
+    warning off.
+
+    A change to a budget applies at once to every resource that it is attached to, because saving it evaluates them all.
     """
 
     name = models.CharField(
@@ -351,12 +450,13 @@ class Budget(MetaDataModel):
 
     def is_readable_by(self, user) -> bool:
         """
-        Whether a user may read this budget.
+        Return whether a user may read this budget.
 
-        A superuser may read every one, and anyone else one that is attached to a resource whose budgets they may
-        see, as :func:`is_visible` decides for their selected UserProfile.
+        A superuser may read every budget. Any other user may read one that is attached to a resource whose budgets they
+        may see, as :func:`is_visible` decides for their selected UserProfile.
 
-        A Budget has no owner, so :func:`smarter.apps.backoffice.console.resource_detail.readable_instance` asks it.
+        A Budget has no owner, so :func:`smarter.apps.backoffice.console.resource_detail.readable_instance` calls this
+        method instead of comparing owners.
 
         :param user: The user.
         :returns: True if they may read it.
@@ -380,9 +480,9 @@ class Budget(MetaDataModel):
 
     def validate(self):
         """
-        Validate the Budget: its limits may not be negative, and its warning threshold is at most 100.
+        Check that the limits aren't negative, and that the warning threshold is at most 100.
 
-        :raises SmarterValueError: when a value is not valid.
+        :raises SmarterValueError: If a value is invalid.
         """
         super().validate()
         if self.periodic_limit < 0 or self.absolute_limit < 0:
@@ -391,7 +491,12 @@ class Budget(MetaDataModel):
             raise SmarterValueError("Budget warning_threshold is a percentage, from 0 to 100.")
 
     def format_amount(self, amount: Union[Decimal, int]) -> str:
-        """An amount in this budget's unit, e.g. "$10.00" or "50,000 tokens"."""
+        """
+        Return an amount as text in this budget's unit, e.g. ``$10.00`` or ``50,000 tokens``.
+
+        :param amount: The amount, in US dollars or tokens.
+        :returns: The text.
+        """
         if self.unit == BudgetUnit.TOKENS:
             return f"{int(amount):,} tokens"
         return f"${Decimal(amount):,.2f}"
@@ -400,11 +505,15 @@ class Budget(MetaDataModel):
         self, resource: Union[str, User, TimestampedModel], start_date: Optional[datetime] = None
     ) -> list["ResourceConstraint"]:
         """
-        Enforce this budget on a resource, from start_date or now.
+        Enforce this budget on a resource.
 
-        Attaching it again reactivates it, and keeps its start date.
+        The resource's existing spending is evaluated at once, so with an early ``start_date`` the resource can be
+        locked immediately. Attaching the budget again reactivates it, and keeps the first start date.
 
+        :param resource: The resource, or its record locator. A User stands for each of their UserProfiles.
+        :param start_date: The time from which charges count. Defaults to now.
         :returns: The resource constraints, one per record locator.
+        :raises SmarterValueError: If a budget can't be attached to an object of this type.
         """
         retval = []
         for resource_locator in resource_locators_for(resource):
@@ -421,9 +530,11 @@ class Budget(MetaDataModel):
 
     def detach(self, resource: Union[str, User, TimestampedModel]) -> int:
         """
-        Stop enforcing this budget on a resource, and remove its locks.
+        Stop enforcing this budget on a resource, and delete its locks.
 
-        :returns: The number of resource constraints removed.
+        :param resource: The resource, or its record locator. A User stands for each of their UserProfiles.
+        :returns: The number of resource constraints that were deleted.
+        :raises SmarterValueError: If a budget can't be attached to an object of this type.
         """
         constraints = ResourceConstraint.objects.filter(
             budget=self, resource_locator__in=resource_locators_for(resource)
@@ -435,12 +546,36 @@ class Budget(MetaDataModel):
 
 class ResourceConstraint(TimestampedModel):
     """
-    A budget attached to a resource.
+    One budget as it applies to one resource: the allowance of a particular student, LLMClient or API key.
 
-    .. note::
+    A :class:`Budget` is a policy, e.g. "$10 per month". A ResourceConstraint is that policy applied to somebody or
+    something: "Ana may spend $10 per month, starting on September 1, and was warned on the 24th". A class of thirty
+    students who share a budget therefore has one Budget and thirty ResourceConstraints, and each of them records its
+    own dates and warnings.
 
-        resource_locator intentionally overrides the parent class's
-        TimestampedModel.resource_locator field.
+    A resource can have several constraints at the same time, such as an hourly limit on tokens and a monthly limit on
+    cost. Each is enforced separately, and any of them can lock the resource.
+
+    :meth:`Budget.attach` creates the constraint, once per budget and resource. The constraint is evaluated when it is
+    saved, when its budget is saved, when a charge to the resource is created, and every hour.
+
+    **Fields**
+
+    - ``budget``: the :class:`Budget`.
+    - ``resource_locator``: the record locator of the resource, e.g. ``llmclient-rc2x``. It is text rather than a
+      foreign key, because the resource can be of any model. It is not this row's own ``record_locator``.
+    - ``is_active``: whether the budget is enforced. When it is False, the lock is removed.
+    - ``start_date``: when the budget began to apply. Earlier charges don't count, even in the first billing period.
+    - ``warned_at`` and ``exceeded_at``: when ``budget_warning`` and ``budget_exceeded`` were last sent, so that neither
+      is repeated in the same billing period.
+
+    **Methods to start with**
+
+    - :meth:`evaluate` compares the spending to the limits, and locks or unlocks the resource.
+    - :meth:`status` returns the budget, the spending and the lock as a dict, for the console and the API.
+    - :meth:`series` returns the spending of the last billing periods, for a chart.
+
+    Most methods take ``now``, which defaults to the current time.
     """
 
     # pylint: disable=C0115
@@ -478,9 +613,9 @@ class ResourceConstraint(TimestampedModel):
 
     def validate(self):
         """
-        Validate the ResourceConstraint: it needs a budget and a resource locator.
+        Check that the constraint has a budget and a resource locator.
 
-        :raises SmarterValueError: when either is missing.
+        :raises SmarterValueError: If either is missing.
         """
         super().validate()
         if self.budget_id is None:  # type: ignore[attr-defined]
@@ -493,40 +628,81 @@ class ResourceConstraint(TimestampedModel):
     # -------------------------------------------------------------------------
     @property
     def expires_at(self) -> Optional[datetime]:
-        """When the budget's duration ends, or None if it has none."""
+        """
+        Return when the budget's duration ends for this resource.
+
+        The duration counts whole billing periods, from the beginning of the period that contains the start date.
+
+        :returns: The time, or None if the budget has no duration.
+        """
         if not self.budget.duration:  # type: ignore[union-attr]
             return None
         period = self.budget.period  # type: ignore[union-attr]
         return add_periods(period, period_start(period, self.start_date), self.budget.duration)  # type: ignore[union-attr]
 
     def is_expired(self, now: Optional[datetime] = None) -> bool:
-        """Whether the budget's duration has ended, after which the budget no longer applies."""
+        """
+        Return whether the budget's duration has ended, after which the budget no longer applies.
+
+        :param now: The time to check. Defaults to now.
+        :returns: False if the budget has no duration.
+        """
         expires_at = self.expires_at
         return expires_at is not None and (now or timezone.now()) >= expires_at
 
     def current_period(self, now: Optional[datetime] = None) -> tuple[datetime, datetime]:
-        """The beginning and end of the billing period that contains now."""
+        """
+        Return the beginning and the end of a billing period.
+
+        :param now: A time in the period. Defaults to now.
+        :returns: The beginning, and the end, which is the beginning of the next period.
+        """
         start = period_start(self.budget.period, now or timezone.now())  # type: ignore[union-attr]
         return start, add_periods(self.budget.period, start, 1)  # type: ignore[union-attr]
 
     def measure(self, actuals: Actuals) -> Decimal:
-        """Actual spending in the budget's unit."""
+        """
+        Return some spending in the budget's unit.
+
+        :param actuals: The spending.
+        :returns: The tokens, or the cost in USD.
+        """
         if self.budget.unit == BudgetUnit.TOKENS:  # type: ignore[union-attr]
             return Decimal(actuals.total_tokens)
         return actuals.total_cost
 
     def periodic_actual(self, now: Optional[datetime] = None) -> Decimal:
-        """Spending in the billing period that contains now, counted from the start date."""
+        """
+        Return the resource's spending in a billing period, up to a time.
+
+        Charges from before the start date don't count.
+
+        :param now: A time in the period. Defaults to now.
+        :returns: The spending, in the budget's unit.
+        """
         now = now or timezone.now()
         start, _ = self.current_period(now)
         return self.measure(get_actuals(self.resource_locator, max(start, self.start_date), now))
 
     def absolute_actual(self, now: Optional[datetime] = None) -> Decimal:
-        """Spending since the start date."""
+        """
+        Return the resource's spending since the start date.
+
+        :param now: The time up to which charges count. Defaults to now.
+        :returns: The spending, in the budget's unit.
+        """
         return self.measure(get_actuals(self.resource_locator, self.start_date, now or timezone.now()))
 
     def status(self, now: Optional[datetime] = None) -> SmarterDictType:
-        """The budget versus the actual spending, now."""
+        """
+        Describe the budget, the resource's spending and its lock, for the web console, the API and the reports.
+
+        The method queries the charges each time.
+
+        :param now: The time to describe. Defaults to now.
+        :returns: The budget's settings; the current period; for each limit, the spending and its percentage of the
+            limit, which is None if there is no limit; and whether the resource is locked, with the lock's reason.
+        """
         now = now or timezone.now()
         budget: Budget = self.budget  # type: ignore[assignment]
         start, end = self.current_period(now)
@@ -557,9 +733,15 @@ class ResourceConstraint(TimestampedModel):
 
     def series(self, periods: int = 12, now: Optional[datetime] = None) -> list[SmarterDictType]:
         """
-        The budget versus the actual spending of each of the last periods billing periods, for charts.
+        Return the budget and the spending of each of the last billing periods, for a chart.
 
-        The first period is not earlier than the one that contains the start date.
+        It has fewer periods when the budget was attached more recently: the first one contains the start date. Each
+        period costs two queries.
+
+        :param periods: The most periods to return, the current one included.
+        :param now: A time in the last period. Defaults to now.
+        :returns: One dict per period, the oldest first. ``budget`` is the periodic limit, and ``actual`` the spending
+            in the budget's unit.
         """
         now = now or timezone.now()
         budget: Budget = self.budget  # type: ignore[assignment]
@@ -588,15 +770,18 @@ class ResourceConstraint(TimestampedModel):
     # -------------------------------------------------------------------------
     def evaluate(self, now: Optional[datetime] = None) -> Optional["ResourceLock"]:
         """
-        Compare the actual spending to the budget, and lock or unlock the resource.
+        Compare the spending to the budget, and lock or unlock the resource.
 
-        Sends budget_warning when spending reaches the budget's warning threshold, budget_exceeded
-        when it reaches a limit, and budget_released when a lock is removed. Each is sent once per
-        billing period.
+        - When the budget is inactive, or its duration has ended, the lock is removed.
+        - When a limit is reached, a budget that blocks creates or updates the lock. A budget that only warns sends
+          ``budget_exceeded``, once per billing period.
+        - When no limit is reached, the lock is removed. If the spending has reached the warning threshold,
+          ``budget_warning`` is sent, once per billing period.
 
-        An inactive budget, or one whose duration has ended, no longer applies: it removes its lock.
+        **Signals:** ``budget_exceeded`` is sent for a new lock, and ``budget_released`` when a lock is removed.
 
-        :returns: The resource's lock, if it is locked.
+        :param now: The time of the evaluation. Defaults to now.
+        :returns: The resource's lock, or None if it isn't locked by this budget.
         """
         now = now or timezone.now()
         budget: Budget = self.budget  # type: ignore[assignment]
@@ -627,7 +812,7 @@ class ResourceConstraint(TimestampedModel):
 
     def _release(self, lock: Optional["ResourceLock"]) -> None:
         """
-        Remove the resource's lock, if it has one, and send budget_released.
+        Remove the resource's lock, if it has one, and send ``budget_released``.
 
         :param lock: The resource's lock, or None.
         """
@@ -643,14 +828,14 @@ class ResourceConstraint(TimestampedModel):
         period_ends: datetime,
     ) -> tuple[Optional[str], Optional[datetime], Decimal, Decimal]:
         """
-        Find the limit that the spending has reached: the absolute one first, then the periodic one.
+        Return the limit that the spending has reached: the absolute one if both have been.
 
         :param budget: The budget.
         :param periodic_actual: The spending in the current billing period.
         :param absolute_actual: The spending since the start date.
         :param period_ends: The end of the current billing period.
-        :returns: The reason for a lock, or None if no limit is reached; when a lock would expire, or None;
-            the spending; and the limit it reached. The lock ends no later than the budget does.
+        :returns: The reason for a lock, or None if no limit is reached; when a lock would expire, or None if it
+            wouldn't; the spending; and the limit. A lock expires no later than the budget does.
         """
         reason, expiration_date, actual, limit = None, None, Decimal("0"), Decimal("0")
         if budget.absolute_limit and absolute_actual >= budget.absolute_limit:
@@ -679,13 +864,13 @@ class ResourceConstraint(TimestampedModel):
         now: datetime,
     ) -> "ResourceLock":
         """
-        Lock the resource, or update its lock's reason and expiration date if they changed.
+        Lock the resource, or update its lock if the reason or the expiration date changed.
 
-        A new lock sends budget_exceeded.
+        A new lock sends ``budget_exceeded``.
 
         :param lock: The resource's lock, or None.
-        :param reason: Which limit was reached.
-        :param expiration_date: When the lock expires, or None.
+        :param reason: A sentence that names the limit that was reached.
+        :param expiration_date: When the lock expires, or None if it doesn't.
         :param actual: The spending.
         :param limit: The limit that the spending reached.
         :param now: The time of the evaluation.
@@ -714,9 +899,10 @@ class ResourceConstraint(TimestampedModel):
         now: datetime,
     ) -> None:
         """
-        Send budget_warning once per billing period, when the spending reaches the budget's warning threshold.
+        Send ``budget_warning`` if the spending has reached the budget's warning threshold, once per billing period.
 
-        The periodic limit is checked first, then the absolute one; only the first that reaches the threshold counts.
+        The periodic limit is checked first, and then the absolute one. At most one signal is sent, for the first limit
+        whose threshold was reached.
 
         :param budget: The budget.
         :param periodic_actual: The spending in the current billing period.
@@ -735,6 +921,15 @@ class ResourceConstraint(TimestampedModel):
     def _exceeded(
         self, lock: Optional["ResourceLock"], reason: str, actual: Decimal, limit: Decimal, now: datetime
     ) -> None:
+        """
+        Record that the budget was exceeded, and send ``budget_exceeded``.
+
+        :param lock: The new lock, or None if the budget only warns.
+        :param reason: A sentence that names the limit that was reached.
+        :param actual: The spending.
+        :param limit: The limit that the spending reached.
+        :param now: The time of the evaluation.
+        """
         # update() rather than save(), so that the post_save receiver does not evaluate again.
         ResourceConstraint.objects.filter(pk=self.pk).update(exceeded_at=now)
         self.exceeded_at = now
@@ -745,10 +940,31 @@ class ResourceConstraint(TimestampedModel):
 
 class ResourceLock(TimestampedModel):
     """
-    A mechanism to prevent spending on a resource when its budget constraint has been exceeded.
+    The refusal of any further spending by a resource, because it has used up one of its budgets.
 
-    The existence of a resource lock indicates that the resource is locked and cannot be used until the lock is
-    removed, or it expires.
+    A lock works like a prepaid card that is declined because its balance is used up. For example, a student with a
+    budget of $10 per month reaches $10 on the 24th. Smarter creates a ResourceLock, and the student's next prompt is
+    answered with the budget's message instead of an LLM's reply. On the first of the next month, the lock expires and
+    the student can continue.
+
+    A lock stops only spending. The student can still sign in and read earlier conversations, and an administrator can
+    still view, change and delete the resource, for example to raise its budget.
+
+    :meth:`ResourceConstraint.evaluate` creates the lock, and deletes it when the limit no longer applies.
+    :func:`charge_authorization` looks for one before every charge, and raises :class:`SmarterBudgetExceededError` if
+    it finds one.
+
+    **Fields**
+
+    - ``resource_constraint``: the budget and resource that it enforces.
+    - ``resource_locator``: a copy of the constraint's record locator, so that the check needs no join.
+    - ``expiration_date``: the end of the billing period or of the budget's duration, whichever is first. It is null
+      when the resource has used an absolute limit of a budget without a duration: such a lock stays until the budget is
+      raised, deactivated or detached.
+    - ``reason``: a sentence that names the limit that was reached and the spending.
+
+    An expired lock has no effect, even before the hourly evaluation deletes it. Read :attr:`message` for the text to
+    show to people.
     """
 
     resource_constraint = models.ForeignKey(
@@ -774,12 +990,20 @@ class ResourceLock(TimestampedModel):
 
     @property
     def is_expired(self) -> bool:
-        """Whether the lock's billing period has ended."""
+        """
+        Return whether the lock's expiration date has passed.
+
+        :returns: False for a lock that doesn't expire.
+        """
         return self.expiration_date is not None and self.expiration_date <= timezone.now()
 
     @property
     def message(self) -> str:
-        """What people are told when the lock refuses their request."""
+        """
+        Return what people are told when the lock refuses their request.
+
+        :returns: The budget's own message, or else the lock's reason, or else a general sentence.
+        """
         budget = self.resource_constraint.budget
         if budget and budget.message:
             return budget.message
@@ -789,15 +1013,26 @@ class ResourceLock(TimestampedModel):
 
 
 def _percent(actual: Decimal, limit: Decimal) -> Optional[float]:
+    """
+    Return an amount as a percentage of a limit, to one decimal place.
+
+    :param actual: The amount.
+    :param limit: The limit.
+    :returns: The percentage, or None if the limit is 0, which means that there is no limit.
+    """
     return round(float(actual / limit * 100), 1) if limit else None
 
 
 @cache_results(timeout=LOCK_CACHE_TIMEOUT)
 def get_resource_lock_message(resource_locator: str) -> Optional[str]:
     """
-    The message of a resource's unexpired lock, or None if it is not locked.
+    Return the message of the lock that forbids charges to a resource, or None if there is none.
 
-    Cached, because it is checked on every request. A lock invalidates it when it is created or removed.
+    It is cached for a minute, because it is read before every charge. Saving or deleting a lock clears it at once. A
+    lock that merely expires can keep refusing charges until the minute has passed.
+
+    :param resource_locator: The resource's record locator.
+    :returns: The message of an unexpired lock of an active constraint, or None.
     """
     lock = (
         ResourceLock.objects.filter(resource_locator=resource_locator, resource_constraint__is_active=True)
@@ -810,14 +1045,22 @@ def get_resource_lock_message(resource_locator: str) -> Optional[str]:
 
 def charge_authorization(resource_locator: Union[list[str], str], on_behalf_of: Optional[str] = None) -> bool:
     """
-    Check if a charge is authorized for the given list of resource locators.
+    Check that no budget forbids charges to the resources that a request is about to spend on.
 
-    Call this before doing anything that creates charges, e.g. before calling an LLM.
+    Call it before anything that costs money, such as a call to an LLM. The harness, the Proxies, vector searches and
+    transcriptions do. It checks for locks, and doesn't add up any spending, so it is cheap.
 
-    :param resource_locator: A list of resource locators or a single resource locator that may be used by the custom implementation.
-    :param on_behalf_of: An optional object representing the entity on whose behalf the charge is being authorized.
-    :return: True if the charge is authorized.
-    :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to one of them.
+    **Example**::
+
+        charge_authorization([llmclient.record_locator, user_profile.record_locator], "MyHarness")
+
+    **Signals:** ``charge_authorized`` for each resource that may be charged, and ``charge_declined`` for the first that
+    may not.
+
+    :param resource_locator: The record locator of the resource, or a list of them. Empty ones are skipped.
+    :param on_behalf_of: The name of the code or the kind of charge that asks, which only the signals receive.
+    :returns: True. It never returns False.
+    :raises SmarterBudgetExceededError: If a lock forbids charges to one of the resources.
     """
     if isinstance(resource_locator, str):
         resource_locator = [resource_locator]
@@ -835,8 +1078,12 @@ def charge_authorization(resource_locator: Union[list[str], str], on_behalf_of: 
 
 def evaluate_resource_constraints(resource_locator: str, now: Optional[datetime] = None) -> list["ResourceLock"]:
     """
-    Evaluate every budget attached to a resource, e.g. after a charge to it is created.
+    Evaluate every active budget that is attached to a resource.
 
+    It is called after each new charge to the resource. An error in one evaluation is logged, and the others continue.
+
+    :param resource_locator: The resource's record locator.
+    :param now: The time of the evaluation. Defaults to now.
     :returns: The resource's locks.
     """
     retval = []
@@ -854,12 +1101,13 @@ def evaluate_resource_constraints(resource_locator: str, now: Optional[datetime]
 
 def evaluate_budgets(now: Optional[datetime] = None) -> int:
     """
-    Remove expired locks, and the locks of inactive constraints, then evaluate every active constraint.
+    Delete the locks that no longer apply, and evaluate every active budget of every resource.
 
-    Runs hourly from Celery Beat, so that budgets roll over at the end of their billing period
-    and changes to a budget take effect even if no charge is created.
+    Celery Beat runs it hourly, with the task ``evaluate_budget_constraints``, so that resources are unlocked at the end
+    of a billing period even when nobody uses them. An error in one evaluation is logged, and the others continue.
 
-    :returns: The number of locked resources.
+    :param now: The time of the evaluation. Defaults to now.
+    :returns: The number of resource constraints that are locked.
     """
     now = now or timezone.now()
     for lock in ResourceLock.objects.filter(Q(expiration_date__lte=now) | Q(resource_constraint__is_active=False)):

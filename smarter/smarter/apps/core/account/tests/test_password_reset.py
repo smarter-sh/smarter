@@ -1,4 +1,4 @@
-"""Tests of smarter.apps.core.account.auth.password_reset: password reset links and their email."""
+"""Test password reset links and their email, :mod:`smarter.apps.core.account.auth.password_reset`."""
 
 from http import HTTPStatus
 from unittest import mock
@@ -13,7 +13,12 @@ from .mixins import TestAccountMixin
 
 
 class TestPasswordReset(TestAccountMixin):
-    """Test making, emailing and reading back a password reset link."""
+    """
+    Test making a password reset link, emailing it, and finding its user again.
+
+    Only a known address is sent an email. A link that isn't valid, or an email that can't be rendered, is an error.
+    :meth:`setUp` patches the infrastructure email service.
+    """
 
     def setUp(self):
         super().setUp()
@@ -23,7 +28,7 @@ class TestPasswordReset(TestAccountMixin):
         self.addCleanup(patcher.stop)
 
     def test_link_round_trip(self):
-        """A link's parts give back its user."""
+        """The parts of a link identify the user that it was made for."""
         link = password_reset.password_reset_link(self.request, self.non_admin_user)
         self.assertIn("/password-reset-link/", link)
         _, uidb64, token, _ = link.rsplit("/", 3)
@@ -39,7 +44,7 @@ class TestPasswordReset(TestAccountMixin):
         self.assertIn(raised.exception.status, (HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND))
 
     def test_email(self):
-        """A known address gets an email, without a blind copy to the admin; an unknown one gets none."""
+        """A known address is sent an email, without a blind copy to the administrator; an unknown one isn't."""
         self.assertTrue(password_reset.send_password_reset_email(self.request, self.non_admin_user.email))
         kwargs = self.infrastructure.email.send_email.call_args.kwargs
         self.assertEqual(kwargs["to"], self.non_admin_user.email)

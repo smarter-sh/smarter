@@ -1,68 +1,55 @@
 """
-This module provides a Django management command to create or update a user for a given account.
+The ``create_user`` command: creates a user in an account, or updates an existing user.
 
-It handles user creation, setting password, sending notification emails, creating UserProfile, and
-updating or creating AccountContact as needed.
+A person can use Smarter only as a user who belongs to at least one account. This command creates everything that such a
+person needs, in one transaction: the ``User``, their :class:`~smarter.apps.core.account.models.UserProfile` in the
+account, and their :class:`~smarter.apps.core.account.models.AccountContact`, which sends them the welcome email.
+Operators run it by hand, ``manage.py initialize_platform`` runs it on every deployment, and the web console's Add New
+User page runs it with ``--keep_existing``.
 
-Classes
-========
-Command
-    Implements the logic for the ``manage.py create_user`` command.
+**Command line**
 
-Command-line Arguments
-=======================
---account_number : str, required
-    The Smarter account number the user should belong to.
---username : str, required
-    The username for the new user.
---email : str, required
-    The email address for the new user.
---first_name : str, required
-    The first name of the new user.
---last_name : str, required
-    The last name of the new user.
---password : str, optional
-    The password for the new user. If not provided, a random password is generated.
---admin : bool (flag), optional
-    Set to true to mark the new user as an admin.
---superuser : bool (flag), optional
-    Set to true to make the user a superuser, who may read and manage every account, and is an admin too.
---account_admin : bool (flag), optional
-    Make the user an administrator of this account, and only this one. Unlike ``--admin``, it gives no access to the
-    Django admin site, and no rights in the user's other accounts. ``--admin`` and ``--superuser`` include it.
---test : bool (flag), optional
-    Mark the user's new profile in the account as a test's. They are sent no emails, are left out of the progress
-    reports, and are deleted when the platform's unit tests run on this database.
---keep_existing : bool (flag), optional
-    Never change an existing user: one who has both the username and the email address is only added to
-    the account, and the command fails when another user has either. The web console's Add New User page uses it.
---send_password_email, --no-send_password_email : bool (flag), optional
-    Whether to email a new user their password, entered or random. Defaults to the platform's
-    ``enable_new_user_password_email`` Waffle switch.
---language : str, optional
-    The user's preferred language, one of ``settings.LANGUAGES``, e.g. ``es``, which is stored as
-    ``UserProfile.language``. The password email and the welcome email are written in it.
-    Defaults to English for a new user, and leaves an existing user's preference unchanged.
---api_key_weeks : int, optional
-    How many weeks a student's API key works, 8 by default. A student is any user of an account with
-    ``Account.has_students``, a course's. The command emails each of them a new API key, with the instructions for the
-    ``smarter`` command-line interface, whenever it runs, for a new user and an existing one. The new key replaces the
-    one that they had in the account.
+::
 
-Functionality
-=============
-- Creates or updates a ``User`` for the provided account.
-- Validates the provided email address.
-- Sets password (either provided or randomly generated for new users).
-- Emails a new user their credentials with ``--send_password_email``, or by default if the
-  `ENABLE_NEW_USER_PASSWORD_EMAIL` Waffle switch is enabled.
-- Creates or updates corresponding ``UserProfile`` and ``AccountContact`` records as needed.
-- Issues a student a new API key, and emails it to them, when the account is a course's.
-- All creation is wrapped in an atomic transaction for integrity.
+    python manage.py create_user --account_number=<number> --username=<username> --email=<email>
+        --first_name=<name> --last_name=<name> [--password=<password>] [--show_password]
+        [--admin] [--superuser] [--account_admin] [--test] [--keep_existing]
+        [--send_password_email | --no-send_password_email] [--language=<code>] [--api_key_weeks=<weeks>]
 
-Usage Example
-=============
-    python manage.py create_user --account_number=<number> --username=<name> --email=<email> --first_name=<first> --last_name=<last> [--password=<pwd>] [--admin] [--superuser] [--account_admin] [--test] [--keep_existing] [--[no-]send_password_email] [--language=<code>] [--api_key_weeks=<weeks>]
+Required:
+
+- ``--account_number``: the number of the account to which the user will belong.
+- ``--username``: the username.
+- ``--email``: the email address.
+- ``--first_name`` and ``--last_name``: the user's name.
+
+Optional:
+
+- ``--password``: the password. If it is omitted, a new user receives a random password, and the password of an existing
+  user doesn't change.
+- ``--show_password``: print a generated password. By default it isn't printed, because the output of the command may be
+  logged.
+- ``--admin``: give the user access to the Django admin site, and make them an administrator of the account. Without
+  ``--admin`` or ``--superuser``, an existing user loses their access to the Django admin site.
+- ``--superuser``: make the user a superuser, who may read and manage every account. It includes ``--admin``.
+- ``--account_admin``: make the user an administrator of this account only. Unlike ``--admin``, it doesn't give access
+  to the Django admin site, and no rights in the user's other accounts.
+- ``--test``: mark the user's new profile in the account as belonging to a test. Such a user receives no emails, is
+  omitted from the progress reports, and is deleted when the platform's unit tests run on this database.
+- ``--keep_existing``: never change an existing user. A user who has both the username and the email address is only
+  added to the account. If a different user has either of them, the command fails.
+- ``--send_password_email`` or ``--no-send_password_email``: whether to email a new user their password. The default is
+  the platform's ``enable_new_user_password_email`` Waffle switch.
+- ``--language``: the user's preferred language, one of the codes of ``settings.LANGUAGES``, such as ``es``. It is
+  stored as ``UserProfile.language``, and the password email and the welcome email are written in it. By default, a new
+  user's language is English, and an existing user's is unchanged.
+- ``--api_key_weeks``: the number of weeks for which a student's API key is valid.
+
+**Students**
+
+Every user of an account with ``Account.has_students`` is a student, except a test user. Each time the command runs for
+a student, it emails them a new API key, with the instructions for the ``smarter`` command-line interface. The new key
+replaces the one that the student had in the account.
 """
 
 import argparse
@@ -105,9 +92,18 @@ logger = logging.getSmarterLogger(__name__)
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Django manage.py create_user command.
+    """
+    Implements ``manage.py create_user``, which creates or updates a user.
 
-    This command is used to create a new user for an account.
+    :meth:`handle` runs one of two workflows, each in a transaction:
+
+    - :meth:`create_user` creates the user, or updates the existing user with the username.
+    - :meth:`join_existing_user` adds an existing user to another account without changing them. It is used if
+      ``--keep_existing`` is given and the user exists.
+
+    Both call :meth:`join_account`, which creates the contact and the profile, and issues a student's API key. The
+    output never contains the API key, and contains a generated password only if ``--show_password`` is given, because
+    the command's output usually ends up in the logs of a deployment.
     """
 
     def get_account(self, account_number: str) -> Account:
@@ -116,7 +112,7 @@ class Command(SmarterCommand):
 
         :param account_number: The account's number.
         :returns: The account.
-        :raises CommandError: If it doesn't exist.
+        :raises CommandError: If the account does not exist.
         """
         try:
             return Account.objects.get(account_number=account_number)
@@ -125,12 +121,12 @@ class Command(SmarterCommand):
 
     def get_or_create_user(self, username: str, keep_existing: bool) -> tuple[User, bool]:
         """
-        Return the user with a username, created if there is none.
+        Return the user with a username, creating the user if necessary.
 
         :param username: The username.
-        :param keep_existing: Whether an existing user may not be changed.
+        :param keep_existing: Whether to fail if the user already exists.
         :returns: The user, and whether they were created.
-        :raises CommandError: If the user can't be created, or exists and may not be changed.
+        :raises CommandError: If the user cannot be created, or already exists and ``keep_existing`` is True.
         """
         try:
             user, created = User.objects.get_or_create(username=username)
@@ -147,13 +143,14 @@ class Command(SmarterCommand):
         """
         Return the fields of the user that the command sets.
 
-        ``is_superuser`` is only ever granted: without ``--superuser``, an existing superuser stays one.
+        The command grants ``is_superuser`` but never revokes it, so an existing superuser remains one without
+        ``--superuser``. It does set ``is_staff`` to False if neither ``is_admin`` nor ``is_superuser`` is True.
 
         :param email: The email address.
         :param first_name: The first name.
         :param last_name: The last name.
-        :param is_admin: Whether the user is an admin.
-        :param is_superuser: Whether to make the user a superuser, who is an admin too.
+        :param is_admin: Whether the user may use the Django admin site.
+        :param is_superuser: Whether to make the user a superuser, which includes ``is_admin``.
         :returns: The values, by field name.
         """
         fields: SmarterDictType = {
@@ -186,73 +183,40 @@ class Command(SmarterCommand):
         api_key_weeks=DEFAULT_API_KEY_WEEKS,
     ) -> bool:
         """
-        Create a new user for the specified account.
+        Create a user in an account, or update the existing user with the username.
 
-        If the user already exists,
-        update the user's information. The basic workflow is as follows:
+        The caller must run this method in a transaction, so that a failure leaves no partial user. The steps are:
 
-          1. Get the account based on the provided account number. If the account does
-              not exist, log a failure and return False.
-          2. Attempt to get or create the user based on the provided username. If there
-              is an error during user creation, log a failure and return False.
-          3. If the user already exists, log a notice that the existing user will be
-              updated. Set the user's staff status based on the is_admin flag. Validate
-              the provided email address and if it is invalid, log a failure and return
-              False. Update the user's email, first name, last name, and active status.
-              If a password is provided, set the user's password to the provided
-              password. If no password is provided and the user was created, generate a
-              random password and set it for the user. The generated password is printed
-              only when show_password is True, because this command's output ends up in
-              deployment job logs.
-              Attempt to save the user and if there is an error during saving, log a
-              failure and return False. Log a success message that the user has been
-              created or updated.
-          4. If the user was created and send_password_email is True, or is None and the
-              Waffle switch ENABLE_NEW_USER_PASSWORD_EMAIL is active, attempt to send an
-              email to the user with their account credentials. If there is an error during email
-              sending, log a failure but do not return False since the user account has
-              been created successfully.
-          5. Attempt to get or create a UserProfile for the user and account. If there
-              is an error during this process, log a failure and return False. The
-              profile's language is set to the given language. A new UserProfile adds
-              the user to the account's contacts, which sends the welcome email in its
-              language. If the UserProfile was created, log a success message.
-          6. Attempt to get an AccountContact for the account and email. If it exists,
-              update the first name and last name and save it. If it does not exist,
-              create a new AccountContact, which sends it the welcome email in the
-              user's language. If there is an error during this process, log a failure
-              and return False.
-          7. If the account is a course's, issue the user a new API key, which replaces
-              the one they had in the account, and email it to them once the transaction
-              commits.
-          8. If all steps are successful, log a success message that the create_user
-              command completed successfully and return True.
+        1. Find the account, and find or create the user.
+        2. Validate the email address, and assign the user's fields and password. A new user without a password receives
+           a random one.
+        3. Save the user, if anything changed.
+        4. Email a new user their password, if requested. A failure to send the email is reported, but does not fail the
+           command, because the user has been created.
+        5. Add the user to the account with :meth:`join_account`, which sends the welcome email to a new contact, and
+           issues a student's API key.
 
-        :param str account_number: The account number of the account to which the user belongs.
-        :param str username: The username for the new user.
-        :param str email: The email address for the new user.
-        :param str first_name: The first name of the new user.
-        :param str last_name: The last name of the new user.
-        :param str password: The password for the new user. If not provided, a random password will be generated. Defaults to None.
-        :param bool is_admin: Whether the new user should be an admin. Defaults to False.
-        :param bool show_password: Whether to print a generated password. Defaults to False, because the
-            command's output usually ends up in logs.
-        :param str language: The user's preferred language, one of ``settings.LANGUAGES``, e.g. ``es``,
-            in which the password and welcome emails are written. Defaults to None: English for a new
-            user, and an existing user's preference is kept.
-        :param bool is_superuser: Whether to make the user a superuser, who is an admin too. Defaults to False,
-            which leaves an existing superuser as they are.
-        :param bool keep_existing: Whether to fail, rather than update the user, if the username exists.
-            Defaults to False.
-        :param bool is_account_admin: Whether to make the user an administrator of this account only.
-        :param bool is_test: Whether a new profile is a test's, and so the user is sent no emails.
-        :param bool send_password_email: Whether to email a new user their password. Defaults to None: whether the
-            ENABLE_NEW_USER_PASSWORD_EMAIL switch is active.
-        :param int api_key_weeks: How many weeks a student's API key works.
-        :returns: True if the user was created or updated successfully.
-        :rtype: bool
-        :raises CommandError: if the account doesn't exist, the email address is invalid, or the user,
-            its profile or its account contact can't be saved. The transaction is rolled back.
+        :param account_number: The number of the account that the user joins.
+        :param username: The username.
+        :param email: The email address.
+        :param first_name: The first name.
+        :param last_name: The last name.
+        :param password: The password, or None to generate one for a new user, and to keep that of an existing user.
+        :param is_admin: Whether the user may use the Django admin site, and administers the account.
+        :param language: The user's preferred language, one of the codes of ``settings.LANGUAGES``, in which the emails
+            are written. None means English for a new user, and keeps the preference of an existing one.
+        :param show_password: Whether to print a generated password. The command's output usually ends up in logs.
+        :param is_superuser: Whether to make the user a superuser, which includes ``is_admin``. False does not demote an
+            existing superuser.
+        :param keep_existing: Whether to fail if the username exists, instead of updating the user.
+        :param is_account_admin: Whether to make the user an administrator of this account only.
+        :param is_test: Whether a new profile belongs to a test, whose user receives no emails.
+        :param send_password_email: Whether to email a new user their password, or None to follow the
+            ``ENABLE_NEW_USER_PASSWORD_EMAIL`` Waffle switch.
+        :param api_key_weeks: The number of weeks for which a student's API key is valid.
+        :returns: True. Every failure raises an exception.
+        :raises CommandError: If the account does not exist, the email address is invalid, or the user, the profile or
+            the contact cannot be saved.
         """
         account: Account
         user: User
@@ -313,18 +277,20 @@ class Command(SmarterCommand):
         changed: list[str],
     ) -> Optional[str]:
         """
-        Set the user's password: the given one if it differs, or a random one for a new user without one.
+        Set the user's password, if it differs from the current one or the user is new.
 
-        A password is compared, not set, because set_password() writes a new salted hash every time.
-        When the password is set, ``"password"`` is appended to ``changed``.
+        The method compares the given password with the current one before it sets it, because ``set_password()``
+        creates a new salted hash every time, and the user would be saved on every run. If it sets the password, it
+        appends ``"password"`` to ``changed``. It doesn't save the user.
 
         :param user: The user.
         :param username: The username, for the command's output.
-        :param password: The password to set, or None.
+        :param password: The password, or None to generate one for a new user.
         :param created: Whether the user was just created.
         :param show_password: Whether to print a generated password.
-        :param changed: The names of the user's changed fields, which this appends to.
-        :returns: The password to email the user: the given one, or the generated one.
+        :param changed: The names of the user's changed fields, which this may modify.
+        :returns: The password to email to the user: the given or the generated one. None for an existing user without a
+            given password.
         """
         if password and (created or not user.check_password(password)):
             user.set_password(password)
@@ -352,14 +318,14 @@ class Command(SmarterCommand):
 
     def _save_user(self, user: User, username: str, email: str, created: bool, changed: list[str]) -> None:
         """
-        Save the user if it is new or something changed, and say which.
+        Save the user if they are new or have changed, and print the outcome.
 
         :param user: The user.
         :param username: The username, for the command's output.
         :param email: The email address, for the command's output.
         :param created: Whether the user was just created.
         :param changed: The names of the user's changed fields.
-        :raises CommandError: If the user can't be saved.
+        :raises CommandError: If the user cannot be saved.
         """
         if created or changed:
             try:
@@ -382,16 +348,17 @@ class Command(SmarterCommand):
         is_test: bool,
     ) -> None:
         """
-        Email a new user their credentials, in their language.
+        Email a new user their username and password, in their preferred language.
 
-        A failure is reported, not raised.
+        If the email cannot be sent, the method prints a warning instead of raising an exception. The administrator
+        receives no blind copy, because the email contains the password.
 
         :param user: The user.
         :param username: The username.
         :param email: The email address.
         :param password: The user's password.
         :param language: The user's preferred language, or None for the platform's default.
-        :param is_test: Whether the user is a test's, whose email is sent quietly.
+        :param is_test: Whether the user belongs to a test, in which case the email service is called with ``quiet``.
         """
         # Send email to user, in the language of the welcome email.
         login_url = urljoin(smarter_settings.environment_url, "login")
@@ -441,20 +408,23 @@ class Command(SmarterCommand):
         api_key_weeks: int = DEFAULT_API_KEY_WEEKS,
     ) -> None:
         """
-        Add a user to an account: their AccountContact, which is sent the welcome email, and their UserProfile.
+        Add a user to an account, by creating their contact and their profile.
 
-        A student is issued an API key too.
+        Saving a new :class:`~smarter.apps.core.account.models.AccountContact` sends the welcome email. A student is
+        also issued an API key (:meth:`issue_api_key`).
 
         :param account: The account.
-        :param user: The user.
+        :param user: The user, who must be saved.
         :param first_name: The contact's first name.
         :param last_name: The contact's last name.
         :param is_admin: Whether the user administers the account.
-        :param language: The user's preferred language. None is English for a new profile, and keeps an existing one's.
-        :param is_test: Whether a new profile is a test's. An existing one is left as it is.
-        :param password_emailed: Whether the user is emailed their password, which the welcome email then says.
-        :param api_key_weeks: How many weeks a student's API key works.
-        :raises CommandError: If the profile or the contact can't be saved.
+        :param language: The user's preferred language. None means English for a new profile, and keeps the preference
+            of an existing one.
+        :param is_test: Whether a new profile belongs to a test. An existing profile is not changed.
+        :param password_emailed: Whether the user is emailed their password separately, which the welcome email then
+            mentions.
+        :param api_key_weeks: The number of weeks for which a student's API key is valid.
+        :raises CommandError: If the profile or the contact cannot be saved.
         """
         # the contact comes first: a new profile without one creates it, and that welcome email would go by the
         # platform's switch. See UserProfile.add_to_account_contacts(), which finds this contact by these values.
@@ -492,12 +462,11 @@ class Command(SmarterCommand):
         """
         Issue a student a new API key, which is emailed to them.
 
-        Nobody else gets one, nor does a test's user.
-
-        The key is never printed: the email is the only place that it is.
+        The method does nothing for a user of an account without students, or for a test user. The output contains the
+        key's id and expiry date, but never the key itself, which only the email contains.
 
         :param user_profile: The user's profile in the account.
-        :param weeks: How many weeks the key works.
+        :param weeks: The number of weeks for which the key is valid.
         """
         if not user_profile.account.has_students:
             return
@@ -514,13 +483,13 @@ class Command(SmarterCommand):
         self, contact: AccountContact, language: Optional[str], password_emailed: bool, api_key_emailed: bool = False
     ) -> None:
         """
-        Name a user's contact in an account, creating it if the account has none for their email address.
+        Create a user's contact in an account, or update the name of the existing contact with the email address.
 
-        :param contact: The contact, unsaved, with the names that an existing one gets.
-        :param language: The language of a new contact's welcome email, or None for the platform's.
-        :param password_emailed: Whether a new contact's welcome email says that their password is emailed separately.
-        :param api_key_emailed: Whether it says that an API key is emailed separately.
-        :raises CommandError: If the contact can't be saved.
+        :param contact: An unsaved contact, with the email address, and the names that an existing contact receives.
+        :param language: The language of the welcome email that a new contact is sent, or None for the default.
+        :param password_emailed: Whether the welcome email mentions that the password is emailed separately.
+        :param api_key_emailed: Whether the welcome email mentions that an API key is emailed separately.
+        :raises CommandError: If the contact cannot be saved.
         """
         try:
             existing = AccountContact.objects.get(account=contact.account, email=contact.email)
@@ -549,19 +518,20 @@ class Command(SmarterCommand):
         api_key_weeks: int = DEFAULT_API_KEY_WEEKS,
     ) -> bool:
         """
-        Add an existing user to an account, and change nothing else about them.
+        Add an existing user to an account, without changing the user.
 
-        Their name, email address, password and role stay as they are. They are welcomed to the account in the
-        language of their newest profile. A user who already belongs to the account is left alone,
-        except that a student is issued a new API key.
+        The user's name, email address, password and role stay the same. A new contact is sent the welcome email in the
+        language of the user's newest profile. If the user already belongs to the account, nothing changes, except that
+        a student is issued a new API key.
 
-        :param account_number: The account's number.
+        :param account_number: The number of the account.
         :param user: The user.
-        :param is_account_admin: Whether they administer this account. It changes nothing in their others.
-        :param is_test: Whether their profile in this account is a test's.
-        :param api_key_weeks: How many weeks a student's API key works.
-        :returns: True.
-        :raises CommandError: If the account doesn't exist, or the user is inactive, or can't be added.
+        :param is_account_admin: Whether the user administers this account. It has no effect on the user's other
+            accounts.
+        :param is_test: Whether the user's profile in this account belongs to a test.
+        :param api_key_weeks: The number of weeks for which a student's API key is valid.
+        :returns: True. Every failure raises an exception.
+        :raises CommandError: If the account does not exist, or the user is inactive or cannot be added.
         """
         account = self.get_account(account_number)
         if not user.is_active:
@@ -588,7 +558,11 @@ class Command(SmarterCommand):
         return True
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Define the command's options.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument(
             "--account_number", type=str, required=True, help="The Smarter account number to which the user belongs"
         )
@@ -651,7 +625,14 @@ class Command(SmarterCommand):
         )
 
     def handle(self, *args, **options):
-        """Create the user."""
+        """
+        Create, update or add the user, in one transaction.
+
+        :param args: Unused.
+        :param options: The parsed command-line options.
+        :raises CommandError: If an option is invalid, the username or the email address belongs to a different user and
+            ``--keep_existing`` is given, or the user cannot be saved.
+        """
         self.handle_begin()
 
         account_number = options["account_number"]

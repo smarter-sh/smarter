@@ -21,6 +21,15 @@ MODULE = "smarter.apps.core.account.management.commands.create_user"
 
 
 class TestCreateUser(CommandTestBase):
+    """
+    Test that the command creates a user and adds them to an account, or updates an existing user.
+
+    A new user without a password gets a random one, which is emailed if the option or the switch is on.
+    ``--keep_existing`` adds an existing user to the account without changing them, and refuses a username or an email
+    address of another user. :meth:`setUp` patches the infrastructure email service, and :meth:`create` runs the command
+    for a user whose name is unique to the test.
+    """
+
     def setUp(self):
         super().setUp()
         self.username = self.unique("test_create_user")
@@ -80,7 +89,7 @@ class TestCreateUser(CommandTestBase):
         self.assertFalse(user.is_staff)
 
     def test_unchanged_user_is_not_saved(self):
-        """Test that a re-run with the same values, as on every deploy, saves nothing and says so."""
+        """A repeated run with the same values, as in every deployment, saves nothing and reports it."""
         self.create(password="same")
         with patch.object(User, "save", autospec=True) as save, patch.object(AccountContact, "save") as contact_save:
             output = self.create(password="same")
@@ -96,7 +105,7 @@ class TestCreateUser(CommandTestBase):
         self.assertTrue(User.objects.filter(username=self.username).exists())
 
     def test_unknown_account_and_invalid_email(self):
-        """Test that each is refused with a message, and that nothing is saved."""
+        """Each is refused with a message, and nothing is saved."""
         with self.assertRaisesRegex(CommandError, "Account with account number 0000-0000-0000 does not exist"):
             self.create(account_number="0000-0000-0000")
         self.assertFalse(User.objects.filter(username=self.username).exists())
@@ -121,7 +130,7 @@ class TestCreateUser(CommandTestBase):
         self.assertTrue(UserProfile.objects.filter(user__username=self.username, account=self.account).exists())
 
     def test_keep_existing_adds_the_same_person_to_the_account(self):
-        """Test that an existing user joins a second account, and that nothing else about them changes."""
+        """An existing user joins a second account, and nothing else about them changes."""
         self.create(password="first", language="es", admin=True)
         before = User.objects.get(username=self.username)
         second_account = Account.objects.create(company_name=self.unique("test_second"))
@@ -185,7 +194,7 @@ class TestCreateUser(CommandTestBase):
         self.assertEqual(UserProfile.objects.get(user__username=self.username).language, "fr")
 
     def test_send_password_email_overrides_the_switch(self):
-        """Test that the option decides, whatever the switch says, and that the welcome email agrees with it."""
+        """The option decides, whatever the switch's value, and the welcome email agrees with it."""
         separate_email = "You should receive your password in a separate text-only email."
         for send, switch in ((True, False), (False, True)):
             with self.subTest(send=send):
@@ -206,7 +215,7 @@ class TestCreateUser(CommandTestBase):
                 self.assertEqual((contact.first_name, contact.last_name), ("Test", "User"))
 
     def test_existing_user_is_not_emailed_a_password(self):
-        """Test that an existing user isn't emailed a password, even when asked to."""
+        """An existing user isn't emailed a password, even if the option requests it."""
         self.create()
         self.create(password="another", send_password_email=True)
         self.create(keep_existing=True, send_password_email=True)
@@ -230,7 +239,14 @@ class TestCreateUser(CommandTestBase):
 
 
 class TestCreateStudent(CommandTestBase):
-    """A user of a course's account is issued an API key, by email, each time that the command runs."""
+    """
+    Test that the command emails a new API key to a user of a course's account, each time that it runs.
+
+    A course is an account with ``has_students``. The new key replaces the previous one, and its value is in the email
+    alone, never in a log. A user who is marked as a test's gets no key, and a failure to send the email leaves the user
+    in place. :meth:`setUp` creates the course and patches the email service of the key and of the account contact, and
+    :meth:`emailed_key` reads the key from the last email.
+    """
 
     def setUp(self):
         super().setUp()
@@ -263,14 +279,14 @@ class TestCreateStudent(CommandTestBase):
         return SmarterAuthToken.objects.filter(user__username=self.username)
 
     def emailed_key(self) -> str:
-        """The key in the newest email, which is in it alone and in the command that saves it."""
+        """Return the key in the newest email's body, after checking that the body has only one."""
         kwargs = self.key_emails.call_args.kwargs
         found = set(re.findall(r"\b[0-9a-f]{64}\b", kwargs["body"]))
         self.assertEqual(len(found), 1)
         return found.pop()
 
     def test_new_student(self):
-        """Test the key, its email and the welcome email of a new student, and that the key is logged nowhere."""
+        """A new student is sent the welcome email and an API key, which is logged nowhere."""
         with self.assertLogs("smarter", level="DEBUG") as logs:
             output = self.create()
         api_key = self.keys().get()

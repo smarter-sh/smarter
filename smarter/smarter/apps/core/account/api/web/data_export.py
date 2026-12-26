@@ -1,13 +1,23 @@
 """
-The user menu's Download My Data, under the console's account api, ``/api/web/account/data-export/``.
+Download My Data, in the web console's user menu: the endpoints under ``/api/web/account/data-export/``.
 
-- ``GET data-export/``: what the dialog says before the user starts: the address that the link is emailed to,
-  how long it works, how many exports are left today, and the latest export.
-- ``POST data-export/``: start an export, or return the one in progress. See
-  :func:`smarter.apps.core.account.tasks.queue.queue_create_data_export`.
-- ``GET data-export/<id>/``: an export's progress, which the dialog polls.
+A user can download the manifest of every resource that they own, as a zip file. Building the file takes a while, so
+an export runs in a Celery task, and the user receives a link to the file by email. These endpoints let the console's
+dialog start an export and display its progress.
 
-Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.core.account.data_export.export`.
+**How it works**
+
+1. The user opens the dialog, which sends ``GET data-export/``. The response, the overview, has the address to which
+   the link is emailed, how long the link works, how many exports the user may still start today, and the latest
+   export.
+2. The user starts an export, and the dialog sends ``POST data-export/``.
+   :func:`~smarter.apps.core.account.tasks.queue.queue_create_data_export` saves the export and queues the task, or
+   returns the export that is already in progress.
+3. The dialog polls ``GET data-export/<export_id>/`` for the export's progress until it is complete.
+
+The successful responses are camelCase JSON, from the Pydantic models of
+:mod:`smarter.apps.core.account.data_export.contract`. The REST api offers the same feature to other clients: see
+:mod:`smarter.apps.core.account.api.v1.views.data_export`.
 """
 
 from http import HTTPStatus
@@ -30,10 +40,12 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class DataExportView(SmarterAuthenticatedNeverCachedWebView):
     """
-    Show the overview of the authenticated user's data exports (``GET``), or start one (``POST``).
+    The signed-in user's data exports as a whole: ``GET`` returns the overview, and ``POST`` starts an export.
 
-    ``POST`` responds 202 with the new export's progress, or 200 with the export that is already in
-    progress, or 429 with ``{"error": ...}`` when the user may not start one now.
+    Route: ``/api/web/account/data-export/``. A user has at most one export in progress. ``POST`` therefore answers
+    ``202`` with the progress of a new export, or ``200`` with that of the export already in progress. It answers
+    ``429``, with ``{"error": "..."}``, if the user has no email address or has used up the exports of the last 24
+    hours.
     """
 
     def get(self, request, *args, **kwargs):
@@ -41,7 +53,9 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
         Return the overview of the user's data exports.
 
         :param request: The request.
-        :returns: A json response, see :class:`~smarter.apps.core.account.data_export.contract.DataExportOverviewResponse`.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.data_export.contract.DataExportOverviewResponse`, as JSON.
         """
         overview = DataExportOverviewResponse.for_user(request.user)
         return http.JsonResponse(status=HTTPStatus.OK.value, data=overview.model_dump(mode="json"))
@@ -50,9 +64,12 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
         """
         Start a data export, unless one is in progress.
 
-        :param request: The request.
-        :returns: A json response with the export's progress, see
-            :class:`~smarter.apps.core.account.data_export.contract.DataExportStatusResponse`.
+        :param request: The request, which needs no body.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.data_export.contract.DataExportStatusResponse`, with ``202``
+            for a new export and ``200`` for one that was already in progress; or ``429``, with the reason, if the
+            user may not start one now.
         """
         try:
             export, started = queue_create_data_export(request.user)
@@ -65,15 +82,23 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
 
 
 class DataExportDetailView(SmarterAuthenticatedNeverCachedWebView):
-    """Return the progress of one of the authenticated user's data exports, which the dialog polls."""
+    """
+    The progress of one of the signed-in user's data exports.
+
+    Route: ``GET /api/web/account/data-export/<export_id>/``. The dialog polls it after it starts an export with
+    :class:`DataExportView`. Another user's export is ``404``, exactly as one that doesn't exist.
+    """
 
     def get(self, request, *args, export_id: int = 0, **kwargs):
         """
-        Return an export's progress.
+        Return the progress of a data export.
 
         :param request: The request.
-        :param export_id: The export's id.
-        :returns: A json response with its progress, or 404 if the user has no such export.
+        :param args: Unused.
+        :param export_id: The export's id, from the response that started it.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.data_export.contract.DataExportStatusResponse`, as JSON; or
+            ``404`` if the user has no such export.
         """
         export = DataExport.objects.filter(pk=export_id, user=request.user).select_related("user").first()
         if export is None:

@@ -1,30 +1,51 @@
 """
-The Users page's api, under the console's account api, ``/api/web/account/``.
+The Users page's api: find a user, read their settings, and change them.
 
-- ``POST find-users/``: the users whose name, username or email address matches some text, at most
-  :data:`MAX_FOUND_USERS`. It saves nothing: it is a ``POST`` so that people's names and addresses aren't in urls, which
-  servers log.
-- ``GET user-editor/``: a user to show and change: the one whose id is ``user``, or else the signed-in user. ``account``
-  is the number of the account that their language, Account admin and Test user are about, since a user has those in
-  each account that they belong to.
-- ``POST user-editor/``: save a user, a :class:`~smarter.apps.core.account.api.web.contract.SaveUserRequest`. Only the values
-  that differ from the user's own are checked and saved.
+An administrator opens the Users page when someone's name or email address changes, when they need another role, or when
+they must no longer be able to sign in.
 
-Only a staff user or a superuser may call it:
+**What it provides**
+
+- :class:`FindUsersView`, ``POST /api/web/account/find-users/``: the users whose name, username or email address
+  matches what was typed, at most :data:`MAX_FOUND_USERS`. It is a ``POST``, although it saves nothing, because
+  servers log URLs, and people's names and addresses must not be in them.
+- :class:`UserEditorView`, ``/api/web/account/user-editor/``: ``GET`` returns a user and which of their values the
+  signed-in user may change, and ``POST`` saves the user.
+- :func:`users_to_find` and :func:`may_change`: the rules of whom a user may see and change, which
+  :mod:`smarter.apps.core.account.api.web.user_accounts` and
+  :mod:`smarter.apps.core.account.api.web.user_permission_map` apply too.
+
+**How it works**
+
+For example, a staff user makes a student an account administrator:
+
+1. The page sends what the staff user types to ``find-users/``, and shows the matches.
+2. It sends ``GET user-editor/?user=42&account=1234-5678-9012``. A user has a language, and is an account
+   administrator or a test user, in each of their accounts separately, and ``account`` says which account's values to
+   return. :func:`user_detail` returns them, with the names of the fields that :func:`locked_fields` doesn't let this
+   staff user change.
+3. The page posts all of the values, a :class:`~smarter.apps.core.account.api.web.contract.SaveUserRequest`, to
+   ``user-editor/``. :func:`save_user` compares them with the saved ones, and validates and saves only those that
+   differ.
+
+**Who may change whom**
+
+Only a staff user or a superuser may call these endpoints.
 
 - A superuser finds and changes anyone.
-- A staff user finds the users of the accounts that they belong to. They change themselves, and the ordinary users all
-  of whose accounts they belong to too. Anyone else is read-only to them: an email address and a password are the keys
-  to a user, so changing those of a superuser, of other staff, or of someone who is also in another account, would open
-  what the staff user has no right to.
+- A staff user finds the users of the accounts to which they belong. They change themselves, and an ordinary user who
+  belongs to no other accounts than those. Anyone else is read-only: whoever can set a user's email address or
+  password can sign in as them, so changing those of a superuser, of other staff, or of someone who is also in another
+  account would give the staff user access that they don't have.
 - Only a superuser makes someone a superuser.
-- Nobody changes a username, by which a User manifest finds its user.
-- A staff user doesn't change their own role, or make themselves inactive, an account admin or a test user. A superuser
-  may, except that the platform always keeps an active superuser: nobody else could make another.
+- Nobody changes a username, because a User manifest identifies its user by it.
+- A staff user doesn't change their own role, deactivate themselves, or make themselves an account administrator or a
+  test user. A superuser may, but the platform always keeps at least one active superuser, because nobody else could
+  make another.
 
-The accounts that the user belongs to are changed by :mod:`smarter.apps.core.account.api.web.user_accounts`.
+The accounts to which a user belongs are changed with :mod:`smarter.apps.core.account.api.web.user_accounts`.
 
-This endpoint is part of Smarter's Django-React integration. See
+These endpoints are part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -73,25 +94,35 @@ from .views import errors_response
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 MAX_FOUND_USERS = 20
-"""The most users that the page suggests at once."""
+"""The largest number of users that a search on the Users page returns."""
 
 PERSON_FIELDS = ("email", "first_name", "last_name")
-"""The fields of a user that their contacts in their accounts have too."""
+"""The fields of a user that are copied to their contact in each of their accounts: see :func:`update_contacts`."""
 
 PROFILE_FIELDS = ("language", "is_account_admin", "is_test")
-"""The fields that a user has in each of their accounts."""
+"""The fields that a user has in each of their accounts separately, because they are saved in the profile."""
 
 
 class UserRefusedError(Exception):
-    """A change to a user that can't be saved, with why, in the session's language."""
+    """
+    A change to a user that can't be saved.
+
+    Its message is the reason, in the signed-in user's language.
+
+    The functions that validate and save a user raise it, for example when the email address belongs to someone else,
+    or only a superuser may make the change. The view catches it, and answers ``400`` with the message, which the page
+    shows to the user. The views of :mod:`smarter.apps.core.account.api.web.user_accounts` and
+    :mod:`smarter.apps.core.account.api.web.user_permission_map` do the same.
+    """
 
 
 def users_to_find(acting_user: User) -> QuerySet[User]:
     """
-    The users that a user may find and open.
+    Return the users whom a user may find and open.
 
     :param acting_user: A user who may add users.
-    :returns: Everyone, for a superuser, or else themselves and the users of the accounts that they belong to.
+    :returns: Every user for a superuser. For a staff user, themselves and the users of the accounts to which they
+        belong.
     """
     if acting_user.is_superuser:
         return User.objects.all()
@@ -102,10 +133,11 @@ def users_to_find(acting_user: User) -> QuerySet[User]:
 
 def find_users(acting_user: User, text: str) -> FoundUsers:
     """
-    The users that the page suggests for some text.
+    Return the users that the page suggests for what was typed.
 
-    :param acting_user: The user who looks for them.
-    :param text: What they typed. A user matches if each word is part of their name, username or email address.
+    :param acting_user: The user who is searching.
+    :param text: What they typed. A user matches if each of its words is part of their name, username or email
+        address.
     :returns: The users, by name, at most :data:`MAX_FOUND_USERS`.
     """
     users = users_to_find(acting_user)
@@ -122,12 +154,12 @@ def find_users(acting_user: User, text: str) -> FoundUsers:
 
 def may_change(user: User, acting_user: User) -> bool:
     """
-    Whether a user may change another, or themselves.
+    Return whether a user may change another user, or themselves.
 
     :param user: The user to change, whom the acting user may find.
     :param acting_user: The user who would change them.
-    :returns: True for a superuser, for oneself, and for an ordinary user all of whose accounts the acting user
-        belongs to.
+    :returns: True if the acting user is a superuser, or is the user themselves, or belongs to every account of a user
+        who is neither staff nor a superuser.
     """
     if acting_user.is_superuser or user.pk == acting_user.pk:
         return True
@@ -140,12 +172,13 @@ def may_change(user: User, acting_user: User) -> bool:
 
 def locked_fields(user: User, user_profile: Optional[UserProfile], acting_user: User) -> set[str]:
     """
-    Return the fields of a user that another may not change.
+    Return the fields of a user that another user may not change.
 
     :param user: The user.
-    :param user_profile: The profile that the page shows, if they have one.
+    :param user_profile: Their profile in the account that the page shows, or None if there is none. Without one, the
+        fields that a user has in each account separately are locked.
     :param acting_user: The user who would change them.
-    :returns: The fields' names, as :class:`~smarter.apps.core.account.api.web.contract.ExistingUser` has them.
+    :returns: The fields' names, as :class:`~smarter.apps.core.account.api.web.contract.ExistingUser` defines them.
     """
     if not may_change(user, acting_user):
         return set(ExistingUser.model_fields)
@@ -160,11 +193,12 @@ def locked_fields(user: User, user_profile: Optional[UserProfile], acting_user: 
 
 def may_remove_from_accounts(user: User, acting_user: User) -> bool:
     """
-    Whether a user may remove another, or themselves, from one of their accounts.
+    Return whether a user may remove another user, or themselves, from one of their accounts.
 
     :param user: The user, whom the acting user may find.
     :param acting_user: The user who would remove them.
-    :returns: False for a user of one account, and for a staff user's own, whose users they would no longer administer.
+    :returns: False if the acting user may not change the user, if the user belongs to only one account, and for a
+        staff user who would remove themselves, since they would no longer administer that account.
     """
     if not may_change(user, acting_user):
         return False
@@ -175,10 +209,10 @@ def may_remove_from_accounts(user: User, acting_user: User) -> bool:
 
 def user_role(user: User) -> Literal["user", "staff", "superuser"]:
     """
-    Return a user's role, as the page names it.
+    Return a user's role, as the api names it.
 
     :param user: The user.
-    :returns: The role. A superuser who is staff too is a superuser.
+    :returns: ``superuser``, also for one who is staff as well; ``staff``; or ``user``.
     """
     if user.is_superuser:
         return "superuser"
@@ -189,11 +223,11 @@ def user_role(user: User) -> Literal["user", "staff", "superuser"]:
 
 def visible_profiles(user: User, acting_user: User) -> list[UserProfile]:
     """
-    Return the user's profiles in the accounts that another administers.
+    Return a user's profiles in the accounts to which another user may add users.
 
     :param user: The user.
-    :param acting_user: The other.
-    :returns: The profiles, by the account's name. The user may have others, which the page doesn't show.
+    :param acting_user: The user who looks at them.
+    :returns: The profiles, by the account's name. The user may have more, which the page doesn't show.
     """
     account_ids = accounts_to_add_to(acting_user).order_by().values("pk")
     profiles = UserProfile.objects.filter(user=user, account_id__in=account_ids).select_related("account")
@@ -202,13 +236,13 @@ def visible_profiles(user: User, acting_user: User) -> list[UserProfile]:
 
 def choose_profile(profiles: list[UserProfile], user: User, account_number: str) -> Optional[UserProfile]:
     """
-    Return the profile that the page shows.
+    Choose which of a user's profiles the page shows.
 
-    :param profiles: The user's profiles that it may show.
+    :param profiles: The user's profiles that the page may show.
     :param user: The user.
-    :param account_number: The number of the account that the page asks for, or empty.
-    :returns: The profile in that account, or else the one that the web console acts as for the user. None if they
-        have none.
+    :param account_number: The number of the account that the page requests, or empty.
+    :returns: The profile in that account. If there is none, the user's newest profile, if it may be shown, or else
+        the first of ``profiles``. None if ``profiles`` is empty.
     """
     for profile in profiles:
         if profile.account.account_number == account_number:
@@ -228,11 +262,11 @@ def choose_profile(profiles: list[UserProfile], user: User, account_number: str)
 
 def existing_values(user: User, user_profile: Optional[UserProfile]) -> ExistingUser:
     """
-    Return a user's values.
+    Return a user's saved values.
 
     :param user: The user.
-    :param user_profile: Their profile in the account that the page shows, if any.
-    :returns: The values, with an empty password.
+    :param user_profile: Their profile in the account that the page shows, or None if there is none.
+    :returns: The values. The password is always empty.
     """
     language = settings.LANGUAGE_CODE
     is_account_admin = False
@@ -257,12 +291,12 @@ def existing_values(user: User, user_profile: Optional[UserProfile]) -> Existing
 
 def user_detail(user: User, acting_user: User, account_number: str) -> UserDetail:
     """
-    Return a user, as the page shows them.
+    Return a user, as the page shows them to another user.
 
     :param user: The user, whom the acting user may find.
     :param acting_user: The user who opens them.
-    :param account_number: The number of the account to show them in, or empty.
-    :returns: Their values, and which of them the acting user may not change.
+    :param account_number: The number of the account whose settings to return, or empty.
+    :returns: The user's values, and which of them the acting user may not change.
     """
     profiles = visible_profiles(user, acting_user)
     user_profile = choose_profile(profiles, user, account_number)
@@ -294,11 +328,13 @@ def user_detail(user: User, acting_user: User, account_number: str) -> UserDetai
 
 def check_person(user: User, changed: set[str]) -> None:
     """
-    Check a user's new email address and name.
+    Validate a user's new email address and name.
+
+    A value that didn't change isn't validated, because it may be older than the current rules.
 
     :param user: The user, with the new values, not yet saved.
     :param changed: The names of the fields that changed.
-    :raises UserRefusedError: If one is missing, invalid, too long, or another user's.
+    :raises UserRefusedError: If a value is missing, invalid or too long, or the email address is another user's.
     """
     changed_person_fields = changed.intersection(PERSON_FIELDS)
     if not changed_person_fields:
@@ -324,10 +360,10 @@ def change_role(user: User, role: str, acting_user: User) -> None:
     """
     Set a user's new role.
 
-    :param user: The user, not yet saved.
-    :param role: The role.
+    :param user: The user, who isn't saved.
+    :param role: The role: ``user``, ``staff`` or ``superuser``.
     :param acting_user: The user who changes it.
-    :raises UserRefusedError: If only a superuser may.
+    :raises UserRefusedError: If the role is ``superuser`` and the acting user isn't one.
     """
     if role == "superuser" and not acting_user.is_superuser:
         raise UserRefusedError(_("Only a superuser can make someone a superuser."))
@@ -337,11 +373,11 @@ def change_role(user: User, role: str, acting_user: User) -> None:
 
 def change_password(user: User, password: str) -> None:
     """
-    Check a user's new password with Django's password validators, and set it.
+    Validate a user's new password with Django's password validators, and set it.
 
-    :param user: The user, not yet saved.
+    :param user: The user, who isn't saved.
     :param password: The password.
-    :raises UserRefusedError: If a validator refuses it.
+    :raises UserRefusedError: If a validator refuses the password.
     """
     try:
         validate_password(password, user=user)
@@ -352,13 +388,15 @@ def change_password(user: User, password: str) -> None:
 
 def update_contacts(user: User, old_email: str) -> None:
     """
-    Give a user's contacts, in each account that they belong to, the user's email address and name.
+    Copy a user's new email address and name to their contact in each account to which they belong.
 
-    An account writes to its contacts, so without this it would go on writing to the old address. The rows are updated
-    directly, because saving a contact can send the welcome email.
+    An account sends its emails to its contacts, so without this it would continue to write to the old address. The
+    rows are updated directly, because saving a contact can send the welcome email. If the account already has a
+    contact with the new address, only the name is copied.
 
     :param user: The user, as saved.
-    :param old_email: The email address that they had.
+    :param old_email: The user's previous email address, by which their contacts are found. If it is empty, nothing is
+        done.
     """
     if not old_email:
         return
@@ -377,11 +415,11 @@ def update_contacts(user: User, old_email: str) -> None:
 
 def update_profile(user_profile: UserProfile, values: ExistingUser, changed: set[str]) -> None:
     """
-    Save what changed of a user's place in an account.
+    Save the changes to a user's settings in one account.
 
     :param user_profile: Their profile in the account.
-    :param values: The new values.
-    :param changed: The names of those that changed.
+    :param values: The values in the request.
+    :param changed: The names of the fields that changed.
     """
     changed_profile_fields = changed.intersection(PROFILE_FIELDS)
     if not changed_profile_fields:
@@ -397,10 +435,10 @@ def update_profile(user_profile: UserProfile, values: ExistingUser, changed: set
 
 def check_superuser_remains(user: User) -> None:
     """
-    Check that the platform keeps a superuser who can sign in, after one is changed.
+    Check that the platform keeps an active superuser after one of them is changed.
 
     :param user: A user who was an active superuser, with the new values, not yet saved.
-    :raises UserRefusedError: If nobody else is one.
+    :raises UserRefusedError: If the user no longer is one, and there is no other.
     """
     if user.is_superuser and user.is_active:
         return
@@ -411,11 +449,11 @@ def check_superuser_remains(user: User) -> None:
 
 def set_user_fields(user: User, values: ExistingUser, changed: set[str], acting_user: User) -> None:
     """
-    Check what changed of a user, and set it.
+    Validate the changes to a user, and set them on the user.
 
     :param user: The user, who isn't saved.
-    :param values: Their new values.
-    :param changed: The names of those that changed.
+    :param values: The values in the request.
+    :param changed: The names of the fields that changed.
     :param acting_user: The user who changes them.
     :raises UserRefusedError: If a value is invalid, or only a superuser may set it.
     """
@@ -435,14 +473,16 @@ def set_user_fields(user: User, values: ExistingUser, changed: set[str], acting_
 
 def save_user(user: User, user_profile: Optional[UserProfile], values: ExistingUser, acting_user: User) -> set[str]:
     """
-    Save the changes to a user.
+    Save the changes to a user, their profile and their contacts.
+
+    Nothing is saved if one of them is refused.
 
     :param user: The user, whom the acting user may find.
-    :param user_profile: Their profile in the account that the page shows, if any.
-    :param values: Their new values.
+    :param user_profile: Their profile in the account that the page shows, or None if there is none.
+    :param values: The values in the request.
     :param acting_user: The user who changes them.
     :returns: The names of the fields that changed.
-    :raises UserRefusedError: If the acting user may not change one of them, or it is invalid.
+    :raises UserRefusedError: If a value is invalid, or the acting user may not change it.
     """
     current = existing_values(user, user_profile)
     changed = {name for name in ExistingUser.model_fields if getattr(values, name) != getattr(current, name)}
@@ -479,8 +519,9 @@ def saved_detail(user: User, acting_user: User, account_number: str) -> UserDeta
 
     :param user: The user.
     :param acting_user: The user who changed them.
-    :param account_number: The number of the account to show them in, or empty.
-    :returns: Their values, as the database has them, and what the acting user may change now.
+    :param account_number: The number of the account whose settings to return, or empty.
+    :returns: The user's saved values, and what the acting user may change now. A superuser who changed their own role
+        may no longer be allowed to change everything.
     """
     user = User.objects.get(pk=user.pk)
     if user.pk == acting_user.pk:
@@ -491,26 +532,38 @@ def saved_detail(user: User, acting_user: User, account_number: str) -> UserDeta
 
 def user_not_found_response() -> http.JsonResponse:
     """
-    The response for a user whom the signed-in user may not find.
+    Return the response for a user whom the signed-in user may not find.
 
-    :returns: A 404 that doesn't say whether the user exists.
+    :returns: A ``404`` response, which doesn't reveal whether the user exists.
     """
     message = _("This user doesn't exist, or isn't in an account that you administer.")
     return errors_response(message, status=HTTPStatus.NOT_FOUND)
 
 
 class FindUsersView(SmarterAuthenticatedNeverCachedWebView):
-    """The users that the Users page suggests as the user types."""
+    """
+    Search the users whom the signed-in user may open on the Users page.
+
+    Route: ``POST /api/web/account/find-users/``. The page calls it as the user types, and shows the results as
+    suggestions. The text is in the body instead of the URL, because it may be someone's name or email address, and
+    servers log URLs.
+
+    It needs a staff user or a superuser, and answers ``403`` to anyone else. A superuser finds everyone, and a staff
+    user the users of the accounts to which they belong: see :func:`users_to_find`.
+    """
 
     http_method_names = ["post"]
 
     def post(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return the users that match the text in the body.
+        Return the users who match the text in the body.
 
-        :param request: The request, whose body is a :class:`~smarter.apps.core.account.api.web.contract.FindUsersRequest`.
-        :returns: A :class:`~smarter.apps.core.account.api.web.contract.FoundUsers`, as JSON, or 403 for a user who is
-            neither staff nor a superuser.
+        :param request: The request, whose body is a
+            :class:`~smarter.apps.core.account.api.web.contract.FindUsersRequest`.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.api.web.contract.FoundUsers`, as JSON; ``400`` for an invalid
+            body; or ``403`` for a user who is neither staff nor a superuser.
         """
         acting_user = get_resolved_user(request.user)
         if not isinstance(acting_user, User) or not may_add_users(acting_user):
@@ -526,20 +579,28 @@ class FindUsersView(SmarterAuthenticatedNeverCachedWebView):
 
 class UserEditorView(SmarterAuthenticatedNeverCachedWebView):
     """
-    A user to show on the Users page (``GET``), and saving them (``POST``).
+    Read a user for the Users page (``GET``), and save the signed-in user's changes to them (``POST``).
 
-    Both answer 403 to a user who is neither staff nor a superuser, and 404 for a user whom they may not find.
+    Route: ``/api/web/account/user-editor/``. Both need a staff user or a superuser, and answer ``403`` to anyone
+    else. The response is a :class:`~smarter.apps.core.account.api.web.contract.UserDetail`, which also has the names
+    of the fields that the signed-in user may not change. ``GET`` returns the signed-in user themselves, unless the
+    ``user`` query parameter has another id.
+
+    A user whom the signed-in user may not find is ``404``, exactly as one who doesn't exist. A change that is refused
+    is ``400``, with the reason, and nothing is saved.
     """
 
     http_method_names = ["get", "post"]
 
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return a user.
+        Return a user, and which of their values the signed-in user may change.
 
-        :param request: The request, whose ``user`` is their id, or empty for the signed-in user, and whose ``account``
-            may be the number of one of their accounts.
-        :returns: A :class:`~smarter.apps.core.account.api.web.contract.UserDetail`, as JSON.
+        :param request: The request, whose ``user`` query parameter is the user's id, or empty for the signed-in user.
+            ``account`` may be the number of the account whose settings to return.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.api.web.contract.UserDetail`, as JSON; or ``403`` or ``404``.
         """
         acting_user = get_resolved_user(request.user)
         if not isinstance(acting_user, User) or not may_add_users(acting_user):
@@ -555,10 +616,17 @@ class UserEditorView(SmarterAuthenticatedNeverCachedWebView):
 
     def post(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Save the user in the body, a :class:`~smarter.apps.core.account.api.web.contract.SaveUserRequest`.
+        Save a user.
 
-        :param request: The request.
-        :returns: The user as they are now, or 400 with why they can't be saved.
+        A new password ends all of the user's sessions. A user who changes their own password stays signed in to this
+        one.
+
+        :param request: The request, whose body is a
+            :class:`~smarter.apps.core.account.api.web.contract.SaveUserRequest`.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The saved user, a :class:`~smarter.apps.core.account.api.web.contract.UserDetail`, as JSON; ``400``,
+            with the reason, if a change is refused; or ``403`` or ``404``.
         """
         acting_user = get_resolved_user(request.user)
         if not isinstance(acting_user, User) or not may_add_users(acting_user):

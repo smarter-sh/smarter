@@ -1,4 +1,14 @@
-"""URL configuration for the web platform."""
+"""
+The URLs of the Account app's pages in the web console, under ``/account/``.
+
+- ``/account/``, ``/account/add/``, ``/account/users/`` and ``/account/users/add/``: the pages on which an administrator
+  edits and adds accounts and users.
+- ``/account/activate/<uidb64>/<token>/``, ``/account/inactive/`` and ``/account/already-associated/``: the pages of the
+  sign-up and social sign-in flows.
+- ``/account/unsubscribe/<token>/``: the page that the footer of every contact email links to.
+- ``/account/email/welcome/<first_name>/`` and ``/account/email/slack-invitation/<first_name>/``: previews of the two
+  contact emails. They are mounted only in the local environment.
+"""
 
 from django.urls import path
 
@@ -25,21 +35,22 @@ logger = logging.getSmarterLogger(__name__)
 
 class AccountReverseNames:
     """
-    Class to hold named URL patterns for the account app.
+    The names of the URL patterns of the Account app.
 
-    The names follow the convention ``account_<view_name>``, and are reversed as
-    ``account:<name>``. Sign-in, sign-out, registration and the password urls are
-    mounted at the root of the console urlconf, :mod:`smarter.urls.console`.
+    Code that needs the URL of a page passes one of these names, with ``namespace``, to
+    :func:`~smarter.lib.django.shortcuts.reverse`, instead of writing the path. A template reverses the same name as
+    ``account:<name>``::
+
+        <a href="{% url 'account:account_inactive' %}">Account inactive</a>
+
+    The lower-case attributes are named after their view classes. The upper-case ones predate that convention. Two of
+    them, ``ACCOUNT_PASSWORD_RESET_REQUEST`` and ``PASSWORD_RESET_LINK``, name patterns that are not in this module: the
+    sign-in, sign-out, registration and password URLs are mounted at the root of the console's urlconf,
+    :mod:`smarter.urls.console`, and are reversed without the namespace.
 
     The inactive account, already associated and activation pages are the single-page console's
     (:class:`~smarter.apps.core.platform.console.app.ConsoleAppView`). They keep their names, which the
     social sign-in pipeline and the activation email reverse.
-
-    .. usage-example::
-
-      .. html::
-
-      <a href="{% url 'account:account_inactive' %}">Account inactive</a>
     """
 
     namespace = namespace

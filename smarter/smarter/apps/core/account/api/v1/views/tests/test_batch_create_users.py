@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test Batch user creation for API end point."""
+"""Test the REST API's endpoint that creates several users in one request, BatchCreateUsersView."""
 
 import os
 from http import HTTPStatus
@@ -31,7 +31,13 @@ logger = logging.getSmarterLogger(
 
 
 class TestUrls(TestAccountMixin):
-    """Test Batch user creation API end point."""
+    """
+    Test that a POST creates every user of a batch in one account, and that no response contains a password.
+
+    The batch is ``data/batch_users.json``, and :meth:`setUp` creates the account that it names and signs in the admin
+    user. A user who can't be created gets a fixed error message, and the rest of the batch is still processed. An
+    invalid body is a 400 that names the invalid field without its value, and every method except POST is refused.
+    """
 
     def setUp(self):
         """Set up test fixtures."""
@@ -55,7 +61,7 @@ class TestUrls(TestAccountMixin):
         super().tearDown()
 
     def test_batch_create_users(self):
-        """Test batch user creation."""
+        """A valid batch is a 200 with a JSON object."""
         logger.debug(
             "Testing batch user creation with url: %s and data: %s", self.url, logging.SmarterFormattedText.text(self.batch_data)  # type: ignore
         )

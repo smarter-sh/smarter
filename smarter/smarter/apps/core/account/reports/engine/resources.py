@@ -1,12 +1,25 @@
 """
-The resources that a usage report names by their record locators: Providers, LLMClients, Proxies, Guardrails, tools.
+Resource names: how a usage report converts record locators into the resources that they identify.
 
-A charge, and a journal entry, name a resource by its record locator, e.g. ``llmclient-rc2x``: its model's name,
-lower-cased, and its hashed id. :func:`resolve_resources` turns many of them into a kind, an id and a name, in one
-query per kind. The models are looked up by app label, not imported, so that this module depends on none of the
-apps whose resources it names. A cli command may act on any kind of resource, e.g. a Secret or a Budget: a kind that
-isn't in :data:`RESOURCE_MODELS` is found among every model that has record locators (:func:`locator_models`), and
-a Smarter API key, whose locator ends with its key id, by that.
+A charge or a journal entry refers to a resource by its record locator, such as ``llmclient-rc2x``, which consists of
+the lower-case name of the resource's model and its hashed id. A person who reads a report needs the resource's name
+instead. :func:`resolve_resources` converts any number of record locators into a kind, an id and a name, with one query
+for each kind:
+
+.. code-block:: python
+
+   resources = resolve_resources(["llmclient-rc2x", "provider-a81f"])
+   resources["llmclient-rc2x"].kind  # "llmclient"
+   resources["llmclient-rc2x"].name  # the LLMClient's name, or empty if it was deleted
+
+**How it finds the model**
+
+The module looks models up by app label instead of importing them, so it doesn't depend on the apps whose resources it
+names. :data:`RESOURCE_MODELS` lists the kinds that reports commonly name. Because a CLI command can act on any kind of
+resource, such as a Secret or a Budget, :func:`locator_models` adds every other model that has record locators.
+
+Smarter API keys are the exception, because their record locator contains the ``key_id`` instead of a hashed id.
+:func:`~smarter.apps.core.account.reports.charges.resolve_api_keys` finds their names.
 """
 
 import functools
@@ -36,10 +49,14 @@ RESOURCE_MODELS: dict[str, tuple[str, str, str]] = {
     "proxy": ("proxy", "Proxy", "name"),
     "vectorsearch": ("vectorsearch", "Vectorsearch", "name"),
 }
-"""Each kind that a report may name, by its record locator prefix: its app label, model and name field."""
+"""The kinds of resource that a report can name, by record locator prefix: app label, model and name field."""
 
 NAME_FIELDS = ("name", "display_name", "company_name", "username")
-"""The fields that name a row of a model that isn't in :data:`RESOURCE_MODELS`, the first that the model has."""
+"""
+The fields that can contain the name of a row whose model isn't in :data:`RESOURCE_MODELS`.
+
+The first one that the model has is used.
+"""
 
 TOOL_KINDS = ("pluginmeta", "mcpclient", "extension", "vectorsearch")
 """The kinds of resource that an LLM calls as a tool, whose charges are of type plugin or tool."""
@@ -47,7 +64,17 @@ TOOL_KINDS = ("pluginmeta", "mcpclient", "extension", "vectorsearch")
 
 @dataclass
 class ResolvedResource:
-    """A resource that a record locator names."""
+    """
+    The resource that a record locator identifies, as a report displays it.
+
+    :func:`resolve_resources` creates one ``ResolvedResource`` for each record locator, even if the resource no longer
+    exists, so a report can always describe past usage.
+
+    - ``kind``: the record locator's prefix, such as ``llmclient``.
+    - ``resource_id``: the id of the resource, or None if it was deleted or its kind is unknown. It is always None for a
+      Smarter API key.
+    - ``name``: the resource's name, or empty if it was deleted, its kind is unknown, or its model has no name field.
+    """
 
     kind: str
     resource_id: Optional[int]
@@ -56,10 +83,10 @@ class ResolvedResource:
 
 def kind_of(record_locator: str) -> str:
     """
-    The kind of resource that a record locator names: its prefix.
+    Return the kind of resource that a record locator identifies, which is its prefix.
 
-    :param record_locator: The locator, e.g. ``llmclient-rc2x``.
-    :returns: The prefix, e.g. ``llmclient``, or empty if it has none.
+    :param record_locator: The record locator, such as ``llmclient-rc2x``.
+    :returns: The prefix, such as ``llmclient``, or an empty string if the record locator contains no hyphen.
     """
     prefix, separator, _ = record_locator.partition("-")
     if not separator:
@@ -70,12 +97,13 @@ def kind_of(record_locator: str) -> str:
 @functools.cache
 def locator_models() -> dict[str, tuple[type[Model], str]]:
     """
-    The model, and the field that names its rows, of each kind of record locator.
+    Return the model of each kind of record locator, and the field that contains its rows' names.
 
-    The kinds of :data:`RESOURCE_MODELS`, then every other model whose rows have hashed record locators, named by the
-    first of :data:`NAME_FIELDS` that it has, or by none. Computed once.
+    The result contains the kinds of :data:`RESOURCE_MODELS`, and every other model whose rows have hashed record
+    locators. For the latter, the name field is the first of :data:`NAME_FIELDS` that the model has. The result is
+    cached for the lifetime of the process.
 
-    :returns: Each locator prefix's model and name field, which is empty for a model without one.
+    :returns: The model and its name field, by record locator prefix. The name field is empty for a model that has none.
     """
     retval: dict[str, tuple[type[Model], str]] = {}
     for prefix, model_class in models_by_record_locator_prefix().items():
@@ -95,11 +123,11 @@ def locator_models() -> dict[str, tuple[type[Model], str]]:
 
 def resource_names(models: dict[str, tuple[type[Model], str]], ids: dict[str, list[int]]) -> dict[tuple[str, int], str]:
     """
-    The names of the resources that exist, in one query per kind.
+    Return the names of the resources that exist, with one query for each kind.
 
-    :param models: Each kind's model and name field, from :func:`locator_models`.
-    :param ids: Each kind's ids.
-    :returns: Each existing resource's name, by its kind and id; empty for a model without a name field.
+    :param models: The model and the name field of each kind, from :func:`locator_models`.
+    :param ids: The ids of the resources to find, by kind.
+    :returns: The name of each resource that exists, by kind and id. It is empty for a model without a name field.
     """
     retval: dict[tuple[str, int], str] = {}
     for kind, kind_ids in ids.items():
@@ -116,11 +144,10 @@ def resource_names(models: dict[str, tuple[type[Model], str]], ids: dict[str, li
 
 def resolve_resources(record_locators: Iterable[Optional[str]]) -> dict[str, ResolvedResource]:
     """
-    The kind, id and name of the resources that some record locators name, in one query per kind.
+    Return the kind, id and name of the resources that record locators identify, with one query for each kind.
 
-    :param record_locators: The locators; None and empty ones are skipped.
-    :returns: Each locator's resource. A deleted resource has a null id and an empty name; a kind that has no model
-        has neither. A Smarter API key has its name, and a null id: its locator holds its key id.
+    :param record_locators: The record locators. None and empty strings are ignored.
+    :returns: The resource for each record locator, including those whose resource does not exist.
     """
     models = locator_models()
     ids: dict[str, list[int]] = {}

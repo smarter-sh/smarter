@@ -1,43 +1,35 @@
 # pylint: disable=C0302
 """
-Account MetaDataWithOwnership Model
-===================================
+Ownership and sharing: the base class of the resources that belong to a user, and the queries that respect it.
 
-This module provides an abstract Django ORM base model and supporting classes for
-resource ownership and permission management within the Smarter platform. It extends
-the core metadata model to include ownership by user profiles and accounts, and
-provides permission-aware querysets and managers for filtering resources based on
-user access rights.
+Most things that people create in Smarter belong to someone: Jane's chatbot, the database connection that the IT
+department maintains, a student's API key. Who the owner is decides who may change the resource, and together with its
+``sharing`` and the account tree (ADR-036), who may use it. This module applies these rules in one place, so that each
+kind of resource doesn't have its own.
 
-Classes
--------
+**What it provides**
 
-- MetaDataWithOwnershipModel
-    Abstract base model that adds ownership fields and logic to metadata models.
-- MetaDataWithOwnershipModelManager
-    Custom manager that returns permission-aware querysets.
-- SmarterQuerySetWithPermissions
-    QuerySet subclass with methods for filtering by read and ownership permissions.
+- :class:`MetaDataWithOwnershipModel`: the abstract base class of the owned kinds, e.g. ``LLMClient``, ``Secret`` and
+  ``Proxy``. It adds the owner, the sharing, cached lookups, and :meth:`~MetaDataWithOwnershipModel.clone`.
+- :class:`SmarterQuerySetWithPermissions`: the queries that return only what a user may read, or may manage.
+- :class:`MetaDataWithOwnershipModelManager`: makes those queries available from each model's ``objects``.
 
-Features
---------
+**How it works**
 
-- Ownership enforcement via foreign key to UserProfile.
-- Permission-based filtering for read and management (ownership) access.
-- Caching for optimized retrieval of model instances.
-- Uniqueness constraints on resource name and owner.
-- Integration with Smarter's custom logging and exception handling.
+A view lists the Secrets that a user may see with one call::
 
-Usage
------
+    Secret.objects.with_read_permission_for(request.user)
 
-This module is intended to be subclassed by concrete models that require
-ownership and permission logic. Do not instantiate MetaDataWithOwnershipModel directly.
+For each of the user's UserProfiles, the queryset finds the accounts whose resources that profile's account may read,
+and keeps the rows that those accounts own. Finally, the model's :meth:`~MetaDataWithOwnershipModel.restrict_readable`
+removes the private rows of other users.
 
-.. code-block:: python
+**Rules**
 
-    class MyResource(MetaDataWithOwnershipModel):
-        # Define additional fields here
+- Use :meth:`~SmarterQuerySetWithPermissions.with_read_permission_for` to show or use a resource, and
+  :meth:`~SmarterQuerySetWithPermissions.with_ownership_permission_for` to change or delete it.
+- A plain ``filter()`` or ``get()`` checks nothing. Its caller is responsible for the permissions.
+- A name is unique for one owner, not for an account: two users of one account may each have a ``support_bot``.
 """
 
 from functools import cached_property
@@ -72,82 +64,79 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 _MT = TypeVar("_MT", bound="MetaDataWithOwnershipModel")
 """
-Type variable for MetaDataWithOwnershipModel.
+The owned model that a queryset or a manager returns, for type checkers.
 
-Used for type hinting in the
-custom queryset and manager to ensure methods return the correct model type.
-
-.. seealso::
-
-    - django-stubs: Custom QuerySets <https://github.com/typeddjango/django-stubs>_
+It lets ``Secret.objects.filter()`` be typed as a queryset of ``Secret``. See
+`django-stubs <https://github.com/typeddjango/django-stubs>`_ on custom querysets.
 """
 
 
 class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
     """
-    Custom queryset for permission-based resource filtering by user profile.
+    A list of owned resources that can be narrowed to what a certain person may see, or may manage.
 
-    This queryset adds permission-aware filtering for resources owned by a specific user profile.
+    The same question from two people has different answers. When Jane lists the account's Secrets, she gets her own and
+    those that colleagues share, and the account's administrator may manage hers if she shares them. This queryset
+    contains those rules, so that a view asks "what may this user see?" and doesn't work it out itself.
 
-    .. seealso::
+    - **A superuser** may read and manage everything.
+    - **An account's administrator** may read what any member may, and may manage their own resources and every shared
+      one of the account.
+    - **A member of an account** may read their own resources, and the shared ones of their account and of the accounts
+      that share with it. They may manage only their own.
+    - **Anyone who isn't signed in** may read and manage nothing.
 
-        - Django: Creating a manager with QuerySet methods <https://docs.djangoproject.com/en/6.0/topics/db/managers/#creating-a-manager-with-queryset-methods>_
-        - django-stubs: Custom QuerySets <https://github.com/typeddjango/django-stubs>_
+    A user who belongs to several accounts gets the resources of all of them together. A user without a UserProfile gets
+    nothing, even a superuser. A kind can have stricter rules of its own: see
+    :meth:`MetaDataWithOwnershipModel.restrict_readable`.
+
+    **Methods**
+
+    - :meth:`with_read_permission_for` and :meth:`with_ownership_permission_for` apply these rules.
+    - :meth:`owned_by` returns only the user's own resources, and :meth:`shared_with` only other people's that they may
+      read.
+
+    Each can follow a filter: ``Secret.objects.filter(name="weather_key").with_read_permission_for(user)``.
+
+    See `Creating a manager with QuerySet methods
+    <https://docs.djangoproject.com/en/6.0/topics/db/managers/#creating-a-manager-with-queryset-methods>`_ in Django's
+    documentation, and `django-stubs <https://github.com/typeddjango/django-stubs>`_ on custom querysets.
     """
 
     def owned_by(self, user: User) -> "SmarterQuerySetWithPermissions[_MT]":
         """
-        Returns a queryset of resources owned by the given user profile.
+        Return the resources that a user owns, in every account that they belong to.
 
-        A resource is considered owned by a user profile if it is associated with that user profile through the `user_profile` foreign key.
-
-        :param user: The user to check for ownership.
-        :returns: A queryset of resources owned by the given user.
+        :param user: The user.
+        :returns: The resources whose ``user_profile`` is one of the user's.
         """
         return self.filter(user_profile__user=user)
 
     def shared_with(self, user: User) -> "SmarterQuerySetWithPermissions[_MT]":
         """
-        Returns a queryset of resources that are shared with the given user profile.
+        Return the resources that a user may read, but doesn't own.
 
-        A resource is considered shared with a user profile if it is not owned by that user profile, but the user profile has read permission for it.
-
-        :param user: The user to check for shared resources.
-        :returns: A queryset of resources shared with the given user.
+        :param user: The user.
+        :returns: The other users' resources that :meth:`with_read_permission_for` returns.
         """
         return self.exclude(user_profile__user=user).with_read_permission_for(user)
 
     def with_read_permission_for(self, user: Union[User, AnonymousUser, None]) -> "SmarterQuerySetWithPermissions[_MT]":
         """
-        Returns a queryset of resources that the authenticated user in the given request has read permission for.
+        Return the resources that a user may read.
 
-        This method supports users with multiple UserProfiles. For each profile,
-        it computes the set of resources the user can read, and combines all
-        such querysets into a single result using the bitwise OR (|) operator.
-        The final queryset is the union of all resources the user can read
-        across all their profiles, with duplicates removed.
+        - A superuser may read all of them.
+        - Any other user may read those of their own account, and of the accounts that share with it: an account whose
+          ``share_scope`` is the user's account or one of its ancestors. The Smarter account shares with every account.
+          See :mod:`smarter.apps.core.account.hierarchy.sharing`.
+        - Last, :meth:`MetaDataWithOwnershipModel.restrict_readable` removes what the model hides from the user: the
+          private resources of other users, and for some kinds more, e.g. an LLMClient that only the platform's staff
+          may use.
 
-        Permission logic:
-        - If the user is not authenticated, they have no access.
-        - If the user is a superuser, they have access to all resources.
-        - If the user is a regular authenticated user, they have access to resources that are owned in:
+        A user with several UserProfiles may read what any of them may, without duplicates.
 
-            - their own Account, OR
-            - an Account that shares its resources with theirs: one whose ``share_scope`` is their Account or
-              one of its ancestors. The Smarter account shares with every account.
-              See :mod:`smarter.apps.core.account.hierarchy.sharing`.
-
-        - Last, the model may hide some of these from the user, with its
-          :meth:`MetaDataWithOwnershipModel.restrict_readable`, e.g. an LLMClient that only the
-          platform's staff may use.
-
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check. Any other value, e.g. an ``AnonymousUser``, gets an empty queryset.
-        :returns: :class:`django.db.models.QuerySet`
-            A queryset of this resource if the user has permission to read it, or an empty queryset if not.
-
-        .. note::
-            If the user has multiple UserProfiles, the result is the union of all resources they can read for each profile.
+        :param user: The user. Any other value, e.g. an ``AnonymousUser`` or None, may read nothing.
+        :returns: The resources. The queryset is empty for a user without a UserProfile.
         """
         # pylint: disable=C0415
         from smarter.apps.core.account.hierarchy.sharing import readable_account_ids
@@ -216,27 +205,19 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
         self, user: Union[User, AnonymousUser, None]
     ) -> "SmarterQuerySetWithPermissions[_MT]":
         """
-        Returns a queryset of resources that the authenticated user in the given request has full management (ownership) permission for.
+        Return the resources that a user may manage: change, deploy and delete.
 
-        This method supports users with multiple UserProfiles. For each profile,
-        it computes the set of resources the user can fully manage
-        (ownership permission), and combines all such querysets into a single
-        result using the bitwise OR (|) operator. The final queryset is the
-        union of all resources the user can manage across all their profiles,
-        with duplicates removed.
+        - A superuser may manage all of them.
+        - An account's administrator may manage every resource in that account that isn't another user's private one.
+          See :attr:`UserProfile.administers_account
+          <smarter.apps.core.account.models.UserProfile.administers_account>`.
+        - Any other user may manage only their own.
 
-        Only users with staff or superuser status are permitted to manage
-        resources. Superusers receive all resources. Staff users receive resources
-        owned by their UserProfile or by any UserProfile within their Account.
-        Regular users receive only resources they own.
+        The private resources are removed by :meth:`MetaDataWithOwnershipModel.restrict_manageable`. A user with several
+        UserProfiles may manage what any of them may, without duplicates.
 
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check. Any other value, e.g. an ``AnonymousUser``, gets an empty queryset.
-        :returns: :class:`django.db.models.QuerySet`
-            A queryset of this resource if the user has permission to fully manage it, or an empty queryset if not.
-
-        .. note::
-            If the user has multiple UserProfiles, the result is the union of all resources they can manage for each profile.
+        :param user: The user. Any other value, e.g. an ``AnonymousUser`` or None, may manage nothing.
+        :returns: The resources. The queryset is empty for a user without a UserProfile.
         """
         logger.debug(
             "called for user: %s",
@@ -306,10 +287,14 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
 
 class MetaDataWithOwnershipModelManager(SmarterBaseModelManager[_MT]):
     """
-    Custom manager for MetaDataWithOwnershipModel that returns a.
+    The ``objects`` of every owned model, through which code asks for the resources that a person may see or manage.
 
-    SmarterQuerySetWithPermissions to enable permission-based filtering by
-    user_profile.
+    It is the entrance to the rules of :class:`SmarterQuerySetWithPermissions`, e.g.
+    ``LLMClient.objects.with_read_permission_for(user)``. The managers of ``Secret`` and ``SmarterAuthToken`` extend it.
+
+    Its other methods, such as :meth:`filter` and :meth:`order_by`, are Django's own. They are defined here only so that
+    type checkers know that the result is a SmarterQuerySetWithPermissions, on which the permission methods can be
+    called. They check no permissions.
     """
 
     # --------------------------------------------------------------------------
@@ -397,50 +382,30 @@ class MetaDataWithOwnershipModelManager(SmarterBaseModelManager[_MT]):
     # --------------------------------------------------------------------------
     def owned_by(self, user: User) -> SmarterQuerySetWithPermissions[_MT]:
         """
-        Returns a queryset of resources owned by the given user profile.
+        Return the resources that a user owns, in every account that they belong to.
 
-        A resource is considered owned by a user profile if it is associated with that user profile through the `user_profile` foreign key.
-
-        :param user: The user to check for ownership.
-        :returns: A queryset of resources owned by the given user.
+        :param user: The user.
+        :returns: The resources whose ``user_profile`` is one of the user's.
         """
         return self.get_queryset().owned_by(user)
 
     def shared_with(self, user: User) -> SmarterQuerySetWithPermissions[_MT]:
         """
-        Returns a queryset of resources that are shared with the given user.
+        Return the resources that a user may read, but doesn't own.
 
-        A resource is considered shared with a user if it is not owned by that user, but the user has read permission for it.
-
-        :param user: The user to check for shared resources.
-        :returns: A queryset of resources shared with the given user.
+        :param user: The user.
+        :returns: The other users' resources that :meth:`with_read_permission_for` returns.
         """
         return self.get_queryset().shared_with(user)
 
     def with_read_permission_for(self, user: Union[User, AnonymousUser, None]) -> SmarterQuerySetWithPermissions[_MT]:
         """
-        A custom Smarter pipeline for filtering any MetaDataWithOwnership queryset based on the Smarter permissions scheme for the authenticated user in the given request.
+        Return the resources that a user may read.
 
-        Returns a queryset of the resource if the user has permission to read it,
-        or an empty queryset if not.
+        See :meth:`SmarterQuerySetWithPermissions.with_read_permission_for` for the rules.
 
-        Permission logic:
-
-        - If the user is not authenticated, they have no access.
-        - If the user is a superuser, they have access to all resources.
-        - If the user is a regular authenticated user, they have access to resources that are:
-            - Owned by their UserProfile, OR
-            - Owned by their Account admin UserProfile, OR
-            - Owned by the Smarter admin UserProfile.
-
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check. Any other value, e.g. an ``AnonymousUser``, gets an empty queryset.
-        :param queryset: Optional[:class:`django.db.models.QuerySet`]
-            An optional queryset to filter. If not provided, the method will default to filtering all instances
-
-        :returns: :class:`django.db.models.QuerySet`
-            A queryset of this resource if the user has permission to read it, or an empty queryset
-            if not.
+        :param user: The user. Any other value, e.g. an ``AnonymousUser`` or None, may read nothing.
+        :returns: The resources. The queryset is empty for a user without a UserProfile.
         """
         return self.get_queryset().with_read_permission_for(user)
 
@@ -448,42 +413,74 @@ class MetaDataWithOwnershipModelManager(SmarterBaseModelManager[_MT]):
         self, user: Union[User, AnonymousUser, None]
     ) -> SmarterQuerySetWithPermissions[_MT]:
         """
-        Returns a queryset of resources that the authenticated user in the given request has full management (ownership) permission for.
+        Return the resources that a user may manage: change, deploy and delete.
 
-        Permission logic:
+        See :meth:`SmarterQuerySetWithPermissions.with_ownership_permission_for` for the rules.
 
-        - If the user is not authenticated, they have no access.
-        - If the user is a superuser, they have ownership permission for all resources.
-        - If the user administers an account through one of their profiles
-          (:attr:`UserProfile.administers_account <smarter.apps.core.account.models.UserProfile.administers_account>`:
-          the profile's ``is_account_admin``, or ``User.is_staff``), they have ownership permission for every
-          resource owned within that account.
-        - If the user is a regular authenticated user, they have ownership permission only for resources they own.
-
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check. Any other value, e.g. an ``AnonymousUser``, gets an empty queryset.
-        :returns: :class:`django.db.models.QuerySet`
-            A queryset of this resource if the user has permission to fully manage it, or an empty queryset if not.
+        :param user: The user. Any other value, e.g. an ``AnonymousUser`` or None, may manage nothing.
+        :returns: The resources. The queryset is empty for a user without a UserProfile.
         """
         return self.get_queryset().with_ownership_permission_for(user)
 
 
 class MetaDataWithOwnershipModel(MetaDataModel):
     """
-    Abstract Django ORM base model that adds Account and.
+    The abstract base of everything that a user creates on Smarter, and therefore owns.
 
-    User ownership to a SAM Metadata model.
+    Smarter calls these things resources. An LLMClient, a Provider, a Guardrail, a Connection, a Secret, a
+    CustomDomain and an API key are all resources. Whatever a resource does, the same three questions arise about it,
+    and this class answers them once for all of the models that extend it:
 
-    This model extends `MetaDataModel` to include a foreign key
-    relationship to the `UserProfile` model, establishing ownership of resources
-    by a specific user profile. It also enforces uniqueness constraints on
-    the combination of `user_profile` and `name` fields,
+    - **Whose is it?** ``user_profile`` is its owner.
+    - **Who else may see it?** ``sharing`` says whether it is private or shared.
+    - **May it spend money?** :meth:`authorize` checks its budgets.
 
-    :param user_profile: ForeignKey to :class:`smarter.apps.core.account.models.UserProfile`. The user profile that owns this resource.
+    **The owner is a UserProfile, not a User**
 
-    .. note::
+    A :class:`~smarter.apps.core.account.models.UserProfile` is one person's place in one account, so a resource
+    belongs to a person and to an account at once. For example, an instructor who teaches two class sections owns the
+    LLMClient of the morning section through one UserProfile, and that of the evening section through another. Neither
+    class sees the other's.
 
-        This is an abstract base class and should not be instantiated directly.
+    Because the name of a resource is unique per owner, two users can each have an LLMClient named
+    ``homework_helper``. Deleting a UserProfile deletes every resource that it owns.
+
+    **Private and shared**
+
+    A private resource is visible to its owner, and to superusers. The administrators of its account can't see it. A
+    shared resource can be read by the other users of its account, and by the accounts with which the account shares
+    (see :class:`~smarter.apps.core.account.models.Account`). For example, an IT department shares its database
+    Connection with the company, and keeps an experiment private.
+
+    A new resource is private, except in the Smarter account, whose resources are shared with every account. A model
+    whose rows must never be shared, such as an API key, sets ``sharing`` to None.
+
+    **Fields**
+
+    - ``user_profile``: the owner.
+    - ``sharing``: ``private`` or ``shared``. See :class:`SharingChoices`.
+    - The ``name``, ``description``, ``version``, tags and annotations are those of
+      :class:`~smarter.apps.core.platform.models.MetaDataModel`.
+
+    **Methods to start with**
+
+    - ``objects.with_read_permission_for(user)`` and ``objects.with_ownership_permission_for(user)`` return the
+      resources that a user may read, and those that the user may manage. Begin every query on behalf of a user with
+      one of them.
+    - :meth:`get_cached_object` and :meth:`get_cached_objects` find resources by their name and owner, from the cache.
+      They don't check a user's permissions.
+    - :meth:`is_visible_to` checks one resource that was found in another way.
+    - :meth:`authorize` raises ``SmarterBudgetExceededError`` if a budget forbids further spending. Call it before
+      every charge.
+
+    **Example**
+
+    .. code-block:: python
+
+        # every Guardrail that a student may use: their own, and those that are shared with them.
+        Guardrail.objects.with_read_permission_for(student)
+
+    The class is abstract, and has no table of its own.
     """
 
     # pylint: disable=missing-class-docstring
@@ -497,9 +494,15 @@ class MetaDataWithOwnershipModel(MetaDataModel):
 
     class SharingChoices(models.TextChoices):
         """
-        Who may see a resource.
+        Whether a resource is its owner's alone, or available to their colleagues.
 
-        The values are those of :data:`~smarter.lib.manifest.enum.SAMSharing`.
+        A user keeps a chatbot private while they work on it, and shares it when the team may use it. The owner sets it
+        in the web console, or with ``sharing`` in the resource's manifest. The values are those of
+        :data:`~smarter.lib.manifest.enum.SAMSharing`.
+
+        - ``private``: only the owner and superusers may see it. The account's administrators may not.
+        - ``shared``: every member of the owner's account may read and use it, and so may the members of the accounts
+          that the account shares its resources with. Only the owner and the account's administrators may change it.
         """
 
         PRIVATE = "private", "Private"
@@ -517,11 +520,11 @@ class MetaDataWithOwnershipModel(MetaDataModel):
     @classmethod
     def default_sharing(cls, user_profile: UserProfile) -> str:
         """
-        Return the sharing of a new resource that doesn't say which it has.
+        Return the sharing of a new resource that doesn't specify one.
 
         :param user_profile: The new resource's owner.
-        :returns: ``shared`` in the Smarter account, whose resources are for every account, and
-            ``private`` in any other.
+        :returns: ``shared`` in the Smarter account, whose resources are meant for every account, and ``private`` in any
+            other.
         """
         if user_profile.account.account_number == SMARTER_ACCOUNT_NUMBER:
             return cls.SharingChoices.SHARED
@@ -532,12 +535,12 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         cls, queryset: "SmarterQuerySetWithPermissions[Any]", user: User
     ) -> "SmarterQuerySetWithPermissions[Any]":
         """
-        Leave out other users' private resources, unless the user is a superuser.
+        Remove other users' private resources from a queryset, unless the user is a superuser.
 
-        :param queryset: The resources, of this model.
+        :param queryset: Resources of this model.
         :param user: The user.
-        :returns: The user's own resources, and the shared ones. All of them for a superuser, and for a
-            model that can't be shared, i.e. one that sets ``sharing`` to None.
+        :returns: The user's own resources, and the shared ones. Nothing is removed for a superuser, or for a model that
+            can't be shared, i.e. one that sets ``sharing`` to None.
         """
         if cls.sharing is None:
             return queryset
@@ -552,17 +555,17 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         cls, queryset: "SmarterQuerySetWithPermissions[Any]", user: User
     ) -> "SmarterQuerySetWithPermissions[Any]":
         """
-        Hide other users' private rows from a user.
+        Remove the resources that this model hides from a user who could otherwise read them.
 
-        :meth:`SmarterQuerySetWithPermissions.with_read_permission_for` calls it last, after it has
-        found the rows of the user's own account and of the Smarter account. A lookup that finds rows
-        by their account, rather than by a user's permissions, calls it itself. A kind with more rules
-        overrides it, e.g. :meth:`smarter.apps.frontoffice.llmclient.models.LLMClient.restrict_readable`, which
-        also hides an LLMClient that only the platform's staff may use.
+        Here, those are other users' private resources. A kind with more rules overrides the method, e.g.
+        ``LLMClient``, which also hides an LLMClient that only the platform's staff may use.
 
-        :param queryset: The rows that the user's account and the Smarter account let them read.
+        :meth:`SmarterQuerySetWithPermissions.with_read_permission_for` calls it last. Code that finds resources by
+        their account, rather than by a user's permissions, must call it itself.
+
+        :param queryset: The resources of the accounts that the user may read.
         :param user: The user.
-        :returns: The rows that the user may read.
+        :returns: The resources that the user may read.
         """
         return cls.exclude_private(queryset, user)
 
@@ -571,27 +574,26 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         cls, queryset: "SmarterQuerySetWithPermissions[Any]", user: User
     ) -> "SmarterQuerySetWithPermissions[Any]":
         """
-        Hide the private rows of an account's members from the account's administrators.
+        Remove the private resources of an account's members from what the account's administrators may manage.
 
         :meth:`SmarterQuerySetWithPermissions.with_ownership_permission_for` calls it last.
 
-        :param queryset: The rows that the user owns, or administers.
+        :param queryset: The resources that the user owns or administers.
         :param user: The user.
-        :returns: The rows that the user may manage.
+        :returns: The resources that the user may manage.
         """
         return cls.exclude_private(queryset, user)
 
     def is_visible_to(self, user: Optional[object]) -> bool:
         """
-        Return whether a resource that was found by its owner or account may be shown to a user.
+        Return whether this resource may be shown to a user, once their account is known to be allowed to read it.
 
-        It applies :meth:`restrict_readable` to one resource. The caller has already checked that the
-        user's account may read it.
-
-        **Side effects:** a database query, unless the resource is the user's own.
+        It applies :meth:`restrict_readable` to one resource. The caller must already have checked the account. Unless
+        the resource is the user's own, it queries the database.
 
         :param user: The user, or an anonymous user.
-        :returns: False for another user's private resource, unless the user is a superuser.
+        :returns: False for another user's private resource, unless the user is a superuser. An anonymous user may see a
+            resource that is shared, or whose kind can't be shared.
         """
         if not isinstance(user, User):
             # sharing is None for a model that can't be shared, e.g. a chat session.
@@ -606,12 +608,11 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         """
         Check that no budget forbids charges to this resource.
 
-        Call it before spending on it.
+        Call it before spending on the resource. Looking a resource up, or checking that it is ready, doesn't call it,
+        so a resource whose budget is exceeded can still be viewed and managed. It does nothing for a kind that is never
+        charged.
 
-        It is not called when the resource is looked up, or checked for readiness, so that a
-        resource whose budget is exceeded can still be viewed and managed.
-
-        :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to it.
+        :raises SmarterBudgetExceededError: If a budget's lock forbids charges to the resource.
         """
         if not self.is_billable_resource:
             return None
@@ -620,13 +621,11 @@ class MetaDataWithOwnershipModel(MetaDataModel):
     @cached_property
     def ready(self) -> bool:
         """
-        Returns True if the resource is ready for use, False otherwise.
+        Return whether the resource is saved and has an owner.
 
-        A resource is considered ready if it has been fully initialized and is in a usable state.
-        This property can be overridden in subclasses to implement custom readiness checks.
+        A kind that needs more, such as a deployment, overrides it. The answer is kept for the life of the instance.
 
-        :returns: True if the resource is ready, False otherwise.
-        :rtype: bool
+        :returns: True if the resource can be used.
         """
         retval = super().ready and self.user_profile is not None
         return retval
@@ -857,30 +856,42 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         **kwargs,
     ) -> "MetaDataWithOwnershipModel":
         """
-        Retrieve a model instance using caching to optimize performance.
+        Return one resource from the cache, or from the database if it isn't cached.
 
-        Examples of retrieval patterns:
+        The first of these that is given is used:
 
-        .. code-block:: python
+        1. ``pk``.
+        2. ``session_key``, for a model that has that field, e.g. ``Prompt``.
+        3. ``name``, with the owner: a ``user_profile``, a ``username``, or a ``user``, whose profile in ``account`` is
+           used.
+        4. ``name`` with only an ``account``, which finds the resource of any of its members.
+        5. ``name`` alone, in the whole table.
 
-            # By primary key
-            instance = MyModel.get_cached_object(pk=123)
+        **Example**::
 
-            # By name and user profile
-            instance = MyModel.get_cached_object(name="Resource Name", user_profile=user_profile)
+            Secret.get_cached_object(pk=123)
+            Secret.get_cached_object(name="weather_key", user_profile=user_profile)
+            Secret.get_cached_object(name="weather_key", account=account)
 
-            # By name and account
-            instance = MyModel.get_cached_object(name="Resource Name", account=account)
+        It checks no permissions. Use :meth:`SmarterQuerySetWithPermissions.with_read_permission_for` or
+        :meth:`is_visible_to` for that.
 
-        :param pk: The primary key of the model instance to retrieve.
-        :param name: The name of the model instance to retrieve.
-        :param user: The user associated with the model instance.
-        :param user_profile: The user profile associated with the model instance.
-        :param account: The account associated with the model instance.
-        :param invalidate: Whether to invalidate the cache for this retrieval.
-
-        :returns: The model instance if found, otherwise raises :class:`DoesNotExist`.
-        :rtype: models.Model
+        :param args: Passed to the base class's method.
+        :param invalidate: Whether to clear the cached copy first, so that the resource is read from the database.
+        :param pk: The resource's primary key.
+        :param name: The resource's name.
+        :param user: The owner. Without an ``account``, the profile that they chose in the web console is used, or else
+            their newest.
+        :param user_profile: The owner's profile.
+        :param username: The owner's username. It is ignored if ``user`` or ``user_profile`` is given.
+        :param account: The account.
+        :param session_key: The key of a chat session.
+        :param taggit: Whether to load the resource's tags too.
+        :param kwargs: Passed to the base class's method.
+        :returns: The resource. It is never None.
+        :raises ~django.core.exceptions.ObjectDoesNotExist: The model's ``DoesNotExist``, if no resource matches.
+        :raises SmarterValueError: If several members of the account own a resource with the name, or the model has no
+            ``session_key``.
         """
         user, user_profile, account = cls._resolve_owner(invalidate, user, user_profile, username, account)
 
@@ -891,16 +902,11 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         @cache_results(cls.cache_expiration)
         def _get_object_by_pk(pk: Optional[int], class_name: str = cls.__name__) -> "MetaDataWithOwnershipModel":
             """
-            Internal method to retrieve a model instance by primary key with caching.
+            Cache :meth:`_fetch_by_pk`.
 
-            Prefetches related tags and selects related user profile, account, and
-            user for optimal access. Handles most common SAM pk retrieval scenarios.
-
-            :param pk: The primary key of the model instance to retrieve.
-            :param class_name: The name of the class for logging purposes.
-            :class_name: The name of the class for cache key purposes.
-            :returns: The model instance if found, otherwise raises :class:`DoesNotExist`.
-            :rtype: models.Model
+            :param pk: The resource's primary key.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resource.
             """
             logger.debug(
                 "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
@@ -918,17 +924,12 @@ class MetaDataWithOwnershipModel(MetaDataModel):
             name: Optional[str], user_profile_id: Optional[int], class_name: str = cls.__name__
         ) -> "MetaDataWithOwnershipModel":
             """
-            Internal method to retrieve a model instance by name and user profile with caching.
+            Cache :meth:`_fetch_by_name_and_user_profile`.
 
-            Prefetches related tags and selects related user profile, account, and user for optimal access. Handles
-            common SAM retrieval patterns for name/user.
-
-            :param name: The name of the model instance to retrieve.
-            :param user_profile_id: The id of the user profile associated with the model instance.
-            :param class_name: The name of the class for cache key purposes.
-
-            :returns: The model instance if found, otherwise raises :class:`DoesNotExist`.
-            :rtype: models.Model
+            :param name: The resource's name.
+            :param user_profile_id: The id of the owner's profile.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resource.
             """
             logger.debug(
                 "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
@@ -946,17 +947,12 @@ class MetaDataWithOwnershipModel(MetaDataModel):
             name: Optional[str], account_id: Optional[int], class_name: str = cls.__name__
         ) -> "MetaDataWithOwnershipModel":
             """
-            Internal method to retrieve a model instance by name and account with caching.
+            Cache :meth:`_fetch_by_name_and_account`.
 
-            Prefetches related tags and selects related user profile, account, and user for optimal access. Handles
-            common SAM retrieval patterns for name/account.
-
-            :param name: The name of the model instance to retrieve.
-            :param account_id: The id of the account associated with the model instance.
-            :param class_name: The name of the class for cache key purposes.
-
-            :returns: The model instance if found, otherwise raises :class:`DoesNotExist`.
-            :rtype: models.Model
+            :param name: The resource's name.
+            :param account_id: The account's id.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resource.
             """
             logger.debug(
                 "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
@@ -974,16 +970,11 @@ class MetaDataWithOwnershipModel(MetaDataModel):
             session_key: Optional[str], class_name: str = cls.__name__
         ) -> "MetaDataWithOwnershipModel":
             """
-            Internal method to retrieve a model instance by session key with caching.
+            Cache :meth:`_fetch_by_session_key`.
 
-            Prefetches related tags and selects related user profile, account, and
-            user for optimal access.
-
-            :param session_key: The session key associated with the model instance.
-            :param class_name: The name of the class for cache key purposes.
-
-            :returns: The model instance if found, otherwise raises :class:`DoesNotExist`.
-            :rtype: models.Model
+            :param session_key: The key of a chat session.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resource.
             """
             logger.debug(
                 "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
@@ -1035,22 +1026,17 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         cls, invalidate: Optional[bool] = False, user_profile: Optional[UserProfile] = None, taggit=True, **kwargs
     ) -> models.QuerySet["MetaDataWithOwnershipModel"]:
         """
-        Retrieve a list of MetaDataWithOwnershipModel instances associated with a user profile using caching.
+        Return the resources that a user profile owns, from the cache if they are there.
 
-        Example usage:
+        **Example**::
 
-        .. code-block:: python
+            Secret.get_cached_objects(user_profile=user_profile)
 
-            # Retrieve MetaDataWithOwnershipModel instances for a user profile with caching
-            models = MetaDataWithOwnershipModel.get_cached_objects(my_user_profile, invalidate=invalidate)
-
-        :param invalidate: Whether to invalidate the cache for this retrieval.
-        :type invalidate: bool, optional
-        :param user_profile: The user profile for which to retrieve MetaDataWithOwnershipModel instances.
-        :type user_profile: UserProfile, optional
-
-        :returns: A queryset of MetaDataWithOwnershipModel instances associated with the user profile.
-        :rtype: models.QuerySet["MetaDataWithOwnershipModel"]
+        :param invalidate: Whether to clear the cached list first.
+        :param user_profile: The owner's profile. Without it, the resources of every owner are returned.
+        :param taggit: Whether to load the resources' tags too.
+        :param kwargs: Passed to the base class's method, when there is no ``user_profile``.
+        :returns: The resources.
         """
 
         # pylint: disable=W0613
@@ -1059,12 +1045,11 @@ class MetaDataWithOwnershipModel(MetaDataModel):
             user_profile_id: int, class_name: str = cls.__name__
         ) -> models.QuerySet["MetaDataWithOwnershipModel"]:
             """
-            Internal method to retrieve MetaDataWithOwnershipModel instances for a given user profile ID with caching.
+            Query the resources of one user profile, and cache them.
 
-            :param user_profile_id: The ID of the user profile for which to retrieve MetaDataWithOwnershipModel instances.
-            :param class_name: The name of the class for cache key purposes.
-            :returns: A queryset of MetaDataWithOwnershipModel instances associated with the user profile ID.
-            :rtype: models.QuerySet["MetaDataWithOwnershipModel"]
+            :param user_profile_id: The id of the owner's profile.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resources.
             """
             logger.debug(
                 "called for %s with user_profile: %s invalidate: %s",
@@ -1094,9 +1079,9 @@ class MetaDataWithOwnershipModel(MetaDataModel):
     @classmethod
     def has_concrete_parent(cls) -> bool:
         """
-        Whether the model extends another model that has a table, e.g. a proxy model, or ``SqlConnection``.
+        Return whether the model extends another model that has a table, as a proxy model or ``SqlConnection`` does.
 
-        Abstract parents don't count: they only hold parts of the model, as ``LLMClient``'s do.
+        Abstract parents don't count, because they are only parts of the model, as ``LLMClient``'s are.
 
         :returns: True if one of the model's parents isn't abstract.
         """
@@ -1109,18 +1094,17 @@ class MetaDataWithOwnershipModel(MetaDataModel):
 
     def save(self, *args, **kwargs):
         """
-        Override save method to invalidate cache for this instance upon saving.
+        Save the resource, and replace its cached copies.
 
-        This ensures that any updates to the instance are reflected in subsequent
-        retrievals using the caching mechanism.
+        A new resource without a ``sharing`` gets :meth:`default_sharing`.
 
-        Each invalidation drops a cached copy, then looks the row up again. A lookup that fails
-        is ignored, because its cached copy is already gone: one by name finds nothing after a
-        rename, and one by name and account finds several rows when other users of the account
-        own a resource with the same name.
+        After a change to an existing resource, the copies that :meth:`get_cached_object` and :meth:`get_cached_objects`
+        hold are cleared and read again. A lookup that fails is ignored, because its old copy is already gone: a lookup
+        by name and account fails, for example, when another member of the account owns a resource with the same name. A
+        model that has a concrete parent (:meth:`has_concrete_parent`) skips this step.
 
-        :param args: Positional arguments for the save method.
-        :param kwargs: Keyword arguments for the save method.
+        :param args: Passed to Django's ``save()``.
+        :param kwargs: Passed to Django's ``save()``.
         """
         is_new = self.pk is None
         if is_new and self.sharing == "":
@@ -1159,17 +1143,17 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         user_profile: Optional[UserProfile] = None,
     ) -> "MetaDataWithOwnershipModel":
         """
-        Create a clone of this instance with a new name, version, and/or user profile.
+        Save a copy of this resource, with a new name, version or owner.
 
-        The clone has the sharing of a new resource of its owner, whether or not this one is shared. See
-        :meth:`default_sharing`.
+        The copy's ``sharing`` is not taken from this resource: it is that of any new resource of its owner
+        (:meth:`default_sharing`), so a copy of a shared resource is usually private. The method copies the model's own
+        fields. Its tags, and rows of other models that refer to it, aren't copied unless a subclass does so.
 
-        :param new_name: The name for the cloned instance. If not provided, the original name will be suffixed with " (clone)".
-        :param new_version: The version for the cloned instance. If not provided, the original version will be used.
-        :param user_profile: The user profile for the cloned instance. If not provided, the original user profile will be used.
-
-        :returns: A new instance of MetaDataWithOwnershipModel that is a clone of this instance with the specified changes.
-        :rtype: MetaDataWithOwnershipModel
+        :param new_name: The copy's name. Defaults to this name and " (clone)", with a number if the owner already has
+            that one.
+        :param new_version: The copy's version. Defaults to this version.
+        :param user_profile: The copy's owner. Defaults to this owner.
+        :returns: The copy.
         """
         logger.debug(
             "called with new_name: %s, new_version: %s, user_profile: %s",

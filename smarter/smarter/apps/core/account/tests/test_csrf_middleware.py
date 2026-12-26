@@ -1,4 +1,4 @@
-"""Test the SmarterCsrfViewMiddleware class."""
+"""Test the CSRF middleware, SmarterCsrfViewMiddleware."""
 
 # pylint: disable=W0718,W0212
 
@@ -19,7 +19,15 @@ MODULE = "smarter.apps.core.account.middleware.csrf"
 
 
 class TestSmarterCsrfViewMiddleware(TestAccountMixin):
-    """Test the SmarterCsrfViewMiddleware class."""
+    """
+    Test which requests the CSRF check applies to, and when the console's CSRF cookie is renewed.
+
+    The check is skipped in the local environment, and for a deployed LLMClient if a switch is on; a request that
+    can't be classified gets the full check. A signed-in user's page renews the cookie, so that it doesn't expire while
+    the user is working (issue #885). :meth:`setUp` creates the middleware and a request of the admin user. The
+    settings, the switches and the classification of a request are patched, and :meth:`renewed_cookie` runs a request
+    through the middleware.
+    """
 
     def setUp(self):
         super().setUp()
@@ -122,7 +130,7 @@ class TestSmarterCsrfViewMiddleware(TestAccountMixin):
         self.assertEqual(response.status_code, 403)
 
     def test_llmclient_request_kind_reads_the_request(self):
-        """Each request is classified by its own url, and the result is kept on the request."""
+        """Each request is classified by its own url, and the result is stored on the request."""
         llmclient_request = RequestFactory().post("/api/v1/cli/prompt/example/")
         llmclient_request.user = self.admin_user
         other_request = RequestFactory().post("/dashboard/")

@@ -1,25 +1,37 @@
 """
-Custom authentication backends for hosted Smarter platforms.
+Authentication backends of a hosted Smarter platform, which admit only users whose subscription is active.
 
-Includes payment and account status verification.
+On a self-hosted platform, Django's own backends are sufficient. A hosted platform is sold by subscription, so its
+settings use the backends of this module instead, in ``DJANGO_AUTHENTICATION_BACKENDS``. Each one signs the user in as
+usual, and then checks their subscription.
 
-To verify subscription status, the platform calls the Account Manager:
+- :class:`DjangoModelBackendMultitenant`: a username and password.
+- :class:`GoogleOAuth2Multitenant` and :class:`GithubOAuth2Multitenant`: Google and GitHub.
 
-.. code-block:: bash
+**How it works**
 
-    curl 'https://api.am.smarter.sh/accounts/subscription-status/' \
-      -H 'Authorization: Platform <the platform key>' \
-      -H 'X-Client-Domain: platform.smarter.sh' \
-      -H 'X-Client-Username: <username>' \
-      -H 'X-Client-Email: <email>'
+:func:`verify_payment_status` sends a request to the Account Manager (https://github.com/smarter-sh/account-manager),
+the service that manages subscriptions::
 
-The platform key, ``smarter_settings.account_manager_api_key``, identifies the platform to the
-Account Manager, which issues one per platform. The username and email address together identify
-the user, so that another person with the same username can't be mistaken for them. Without a
-key, the platform asks without one, which the Account Manager answers only until it requires keys.
+    GET https://api.am.smarter.sh/accounts/subscription-status/
 
-It returns HTTP 200 if the subscription is active, and a 4xx status otherwise. Only that
-answer is cached (:func:`subscription_status_code`); a failure is never cached.
+    Authorization: Platform <the platform key>
+    X-Client-Domain: platform.smarter.sh
+    X-Client-Username: <username>
+    X-Client-Email: <email>
+
+The response is HTTP 200 if the subscription is active, and a 4xx status otherwise. The username and email address
+identify the user together, so that another person with the same username can't be mistaken for them. The platform key,
+``smarter_settings.account_manager_api_key``, identifies the platform, and the Account Manager issues one per platform.
+If no key is set, the request is sent without one, and the Account Manager answers it only until it requires keys.
+
+**Rules**
+
+- Subscriptions are checked only while the ``ENABLE_MULTITENANT_AUTHENTICATION`` waffle switch is active. Superusers are
+  never checked.
+- If the Account Manager can't be reached or fails, the user is admitted, so that its outage doesn't lock out paying
+  users.
+- Only an answer from the Account Manager is cached (:func:`subscription_status_code`), never a failure.
 """
 
 from http import HTTPStatus
@@ -49,22 +61,22 @@ USERNAME = "username"
 INACTIVE_ACCOUNT_REDIRECT_URL = f"{account_namespace}:account_inactive"
 SUBSCRIPTION_STATUS_API_URL = f"https://api.am.{smarter_settings.platform_root_domain}/accounts/subscription-status/"
 """
-API endpoint to verify subscription status.
+The url of the Account Manager's endpoint that returns the status of a user's subscription.
 
-see https://github.com/smarter-sh/account-manager
+See https://github.com/smarter-sh/account-manager.
 """
 
 
 ACCOUNT_MANAGER_AUTH_SCHEME = "Platform"
-"""The ``Authorization`` header's scheme for the platform key."""
+"""The scheme that precedes the platform key in the ``Authorization`` header of a request to the Account Manager."""
 
 
 def subscription_status_headers(username: str, email: Optional[str]) -> dict[str, str]:
     """
-    Return the headers of a subscription status request: who asks, and about whom.
+    Return the headers of a subscription status request, which identify the platform and the user.
 
-    The platform key is read here, from the settings, and never passed as an argument: arguments
-    of the cached :func:`subscription_status_code` are its cache key, and are logged.
+    The platform key is read from the settings here, and is never passed as an argument, because the arguments of the
+    cached :func:`subscription_status_code` form its cache key and are logged.
 
     :param username: The user's username.
     :param email: The user's email address, or None.
@@ -85,9 +97,9 @@ def subscription_status_headers(username: str, email: Optional[str]) -> dict[str
 
 def email_or_none(email: object) -> Optional[str]:
     """
-    Return an email address, stripped, or None when there is none.
+    Return an email address without surrounding spaces, or None if there is no address.
 
-    :param email: The email address from a user or a provider's user details: a string, or nothing.
+    :param email: The email address of a user, or of the user details that a provider sent. It may be missing.
     :returns: The address, or None.
     """
     if not isinstance(email, str):
@@ -99,24 +111,30 @@ def email_or_none(email: object) -> Optional[str]:
 
 
 class SubscriptionStatusUnavailableError(Exception):
-    """The Account Manager's subscription status endpoint answered with a server error."""
+    """
+    Raised when the Account Manager responds to a subscription status request with a server error (5xx).
+
+    :func:`subscription_status_code` raises it instead of returning the status, for two reasons. An exception isn't
+    cached, so the next sign-in sends a new request. It also distinguishes a failure of the Account Manager from the
+    answer that the subscription is inactive. :func:`verify_payment_status` catches the exception, logs it and admits
+    the user.
+    """
 
 
 @cache_results()
 def subscription_status_code(username: str, email: Optional[str] = None) -> int:
     """
-    Return the Account Manager's http status for a user's subscription: 200 if it is active.
+    Return the HTTP status that the Account Manager gives for a user's subscription: 200 if it is active.
 
-    Only this call is cached, and only its answers: a transport error or a server error raises,
-    so that it is never cached, and the next sign-in asks again. Cheaper checks, and the waffle
-    switch, run before it in :func:`verify_payment_status`, uncached, so that a change to them
-    applies at once.
+    The answer is cached. A connection error or a server error raises an exception, so it isn't cached, and the next
+    sign-in sends a new request. :func:`verify_payment_status` evaluates the waffle switch and the cheaper checks before
+    it calls this function, so that a change to them takes effect immediately.
 
     :param username: The user's username. It is part of the cache key, so it must be the string, not the User.
-    :param email: The user's email address, or None. Also part of the cache key.
-    :returns: The http status code, 200 or a 4xx.
+    :param email: The user's email address, or None. It is also part of the cache key.
+    :returns: The HTTP status code: 200, or a 4xx.
     :raises requests.RequestException: If the endpoint can't be reached.
-    :raises SubscriptionStatusUnavailableError: If the endpoint answers with a 5xx status.
+    :raises SubscriptionStatusUnavailableError: If the endpoint responds with a 5xx status.
     """
     headers = subscription_status_headers(username, email)
     response = requests.get(SUBSCRIPTION_STATUS_API_URL, headers=headers, timeout=5)
@@ -133,18 +151,16 @@ def subscription_status_code(username: str, email: Optional[str] = None) -> int:
 
 def verify_payment_status(username: str, email: Optional[str] = None) -> bool:
     """
-    Verify the payment status of a user with the Account Manager's subscription status endpoint.
+    Return whether a user may sign in according to the status of their subscription.
 
-    Returns True if the subscription is active, False otherwise. Superusers, and every user
-    while multitenant authentication is off, pass without a call. When the status can't be
-    checked, it fails open and returns True, to avoid blocking access due to transient issues.
-    Only the endpoint's answer is cached, by :func:`subscription_status_code`. The two early
-    returns don't name the user in the log: a username is often a person's name.
+    The Account Manager is asked only while multitenant authentication is switched on, and never about a superuser. If
+    the status can't be determined, the function returns True, so that a temporary failure doesn't lock users out. The
+    log messages of the two early returns omit the username, because it is often a person's name.
 
     :param username: The user's username.
-    :param email: The user's email address, or None. The Account Manager requires it from a platform
-        with a key, and answers 400, an inactive subscription, without it.
-    :returns: True if the subscription is active, or the status can't be checked.
+    :param email: The user's email address, or None. The Account Manager requires it from a platform that sends a key.
+        Without it, the response is 400, which counts as an inactive subscription.
+    :returns: False only if the Account Manager answers that the subscription is not active.
     """
     # check to see if multitenant authentication is enabled
     if not switch_is_active(SmarterWaffleSwitches.ENABLE_MULTITENANT_AUTHENTICATION):
@@ -180,7 +196,7 @@ def verify_payment_status(username: str, email: Optional[str] = None) -> bool:
 
 def log_status_error(err_type: str, username: str, err: Exception, stack_info: bool = False) -> None:
     """
-    Log an error of the subscription status API call.
+    Log a failed request for a user's subscription status.
 
     :param err_type: The kind of error, e.g. ``Timeout``.
     :param username: The user whose status was checked.
@@ -198,30 +214,36 @@ def log_status_error(err_type: str, username: str, err: Exception, stack_info: b
 
 class PaymentVerifiedUserDetailsMixin:
     """
-    Verify the hosted platform payment status of a user who signs in with an OAuth2 provider.
+    Adds a check of the user's subscription to an OAuth2 authentication backend, such as Google's or GitHub's.
 
-    Put it before the provider's backend class, so that its :meth:`get_user_details` runs first
-    and calls the backend's own through ``super()``.
+    A subclass inherits from this mixin first and from the provider's backend second, as in ``class
+    GoogleOAuth2Multitenant(PaymentVerifiedUserDetailsMixin, GoogleOAuth2)``. The mixin's :meth:`get_user_details` then
+    replaces the backend's own, calls it through ``super()``, and checks the subscription of the user it returns.
+
+    A user whose subscription is inactive receives an error message, and their session's ``account_status`` is set to
+    ``inactive``, for :func:`~smarter.apps.core.account.auth.pipeline.redirect_inactive_account`. A subclass can
+    override :meth:`allow_unpaid_user` to make exceptions.
     """
 
     def allow_unpaid_user(self, details: dict) -> bool:
         """
-        Return whether a user whose subscription is not paid may still sign in.
+        Return whether a user whose subscription is inactive may still sign in.
 
-        :param details: The user details from the provider.
-        :returns: False. A subclass can override it.
+        :param details: The user's details from the provider.
+        :returns: False. A subclass can override the method.
         """
         return False
 
     def get_user_details(self, response):
         """
-        Return the user's details from the provider, or None if their hosted platform subscription is not paid.
+        Return the user's details from the provider, or None if their subscription is inactive.
 
-        An unpaid user gets an error message, and their session's ``account_status`` is set to
-        ``inactive``, unless :meth:`allow_unpaid_user` allows them.
+        A user whose subscription is inactive receives an error message, and their session's ``account_status`` is set
+        to ``inactive``, unless :meth:`allow_unpaid_user` makes an exception. If the details have no username, the
+        subscription isn't checked.
 
-        :param response: The provider's user data.
-        :returns: The user details, or None.
+        :param response: The provider's data about the user.
+        :returns: The user's details, or None.
         """
         # the backend that this mixin precedes in the MRO, e.g. GoogleOAuth2, defines get_user_details().
         details = super().get_user_details(response)  # type: ignore[misc]
@@ -256,21 +278,33 @@ class PaymentVerifiedUserDetailsMixin:
 
 
 class GoogleOAuth2Multitenant(PaymentVerifiedUserDetailsMixin, GoogleOAuth2):
-    """Custom Google OAuth2 backend that also verifies payment status of the hosted platform."""
+    """
+    The authentication backend with which users of a hosted platform sign in with Google.
+
+    It is Google's backend from ``social_core``, extended by :class:`PaymentVerifiedUserDetailsMixin` to check the
+    user's subscription. A hosted platform lists it in ``AUTHENTICATION_BACKENDS`` in place of
+    ``social_core.backends.google.GoogleOAuth2``. :data:`~smarter.apps.core.account.auth.oauth.GOOGLE_OAUTH_BACKENDS`
+    contains both, so the sign-in page offers Google with either.
+    """
 
 
 class GithubOAuth2Multitenant(PaymentVerifiedUserDetailsMixin, GithubOAuth2):
     """
-    Custom GitHub OAuth2 backend that also verifies payment status of the hosted platform.
+    The authentication backend with which users of a hosted platform sign in with GitHub.
 
-    The payment check is skipped in the local environment.
+    It is GitHub's backend from ``social_core``, extended by :class:`PaymentVerifiedUserDetailsMixin` to check the
+    user's subscription. A hosted platform lists it in ``AUTHENTICATION_BACKENDS`` in place of
+    ``social_core.backends.github.GithubOAuth2``.
+
+    In the local environment, a user without an active subscription can still sign in, so that developers can test this
+    backend.
     """
 
     def allow_unpaid_user(self, details: dict) -> bool:
         """
-        Return whether a user whose subscription is not paid may still sign in: only in the local environment.
+        Return whether a user whose subscription is inactive may still sign in: only in the local environment.
 
-        :param details: The user details from GitHub.
+        :param details: The user's details from GitHub.
         :returns: True in the local environment.
         """
         if smarter_settings.environment == SmarterEnvironments.LOCAL:
@@ -283,18 +317,27 @@ class GithubOAuth2Multitenant(PaymentVerifiedUserDetailsMixin, GithubOAuth2):
 
 
 class DjangoModelBackendMultitenant(ModelBackend):
-    """Custom Django ModelBackend that also verifies payment status of the hosted platform."""
+    """
+    The authentication backend with which users of a hosted platform sign in with a password.
+
+    It extends Django's ``ModelBackend``: after the password is accepted, :func:`verify_payment_status` checks the
+    user's subscription. A hosted platform lists it in ``AUTHENTICATION_BACKENDS`` in place of
+    ``django.contrib.auth.backends.ModelBackend``.
+
+    Unlike other Django backends, :meth:`authenticate` can return a redirect instead of a user, if the subscription is
+    inactive.
+    """
 
     def authenticate(self, request, username=None, password=None, **kwargs):
         """
-        Authenticate with a username and password, then check the user's hosted platform subscription.
+        Return the user who has a username and password, if their subscription is active.
 
         :param request: The request, or None.
         :param username: The username.
         :param password: The password.
         :param kwargs: Passed to Django's ``ModelBackend.authenticate()``.
-        :returns: The user, None if the credentials are wrong, or a redirect to the inactive account
-            page if the subscription is not paid.
+        :returns: The user, or None if the credentials are wrong, or a redirect to the inactive account page if the
+            subscription is inactive.
         """
         user = super().authenticate(request, username, password, **kwargs)
         if user:

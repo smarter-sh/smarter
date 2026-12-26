@@ -1,9 +1,9 @@
 """
-Test smarter.apps.core.account.reports.charges, a resource's usage from the charges of the requests that used it.
+Test a resource's usage from the charges of the requests that used it, :mod:`smarter.apps.core.account.reports.charges`.
 
-The charges are made as a request makes them, by :func:`~smarter.apps.core.account.tasks.billing.create_charge`: one per
-resource that the request is charged to (a Provider, the user, the account and the Smarter API key), each with the
-request's journal key, and the record locators of real rows.
+The charges are those that a real request makes, by :func:`~smarter.apps.core.account.tasks.billing.create_charge`: one
+per resource that the request is charged to (a Provider, the user, the account and the Smarter API key), each with the
+request's journal key and the record locator of a real row.
 """
 
 import uuid
@@ -72,7 +72,7 @@ def charge_request(
     model: str = GPT,
     charge_type: str = ChargeTypes.PROMPT_COMPLETION.value,
 ) -> None:
-    """Charge one request to each of its resources, as create_charge() does: the same tokens, cost and key."""
+    """Charge one request to each of its resources, with the same tokens, cost and key, as ``create_charge()`` does."""
     for resource_locator in locators:
         create_charge(
             resource_locator=resource_locator,
@@ -88,16 +88,18 @@ def charge_request(
 
 class TestReportsCharges(TestAccountMixin):
     """
-    A Provider's charges, joined to the user, account and Smarter API key of each request by its journal key.
+    Test that a Provider's charges are joined to the user, account and Smarter API key of each request.
 
-    Four requests are charged to the Provider:
+    The charges of one request have the same journal key, so the Provider's charge finds the others by it. Which charges
+    a user sees, and every total by user or by model, depend on that join. The class charges four requests to the
+    Provider:
 
     - ``admin_key``: the admin user's, with a Smarter API key, $0.30;
     - ``mortal_key``: the non-admin user's, in the same account, without a key, $0.20;
-    - ``other_key``: a user of another account, of a model without a price: tokens, no cost;
-    - an unjournaled request of the admin user's, without a key, $0.10, whose charges have no siblings.
+    - ``other_key``: of a user of another account, for a model without a price: tokens, but no cost;
+    - an unjournaled request of the admin user's, without a key, $0.10, whose charges can't be joined.
 
-    And a plugin charge, with the admin request's key, which :func:`model_charges` leaves out.
+    There is also a plugin's charge with the admin request's key, which :func:`model_charges` leaves out.
     """
 
     provider: Provider
@@ -173,7 +175,7 @@ class TestReportsCharges(TestAccountMixin):
         super().tearDownClass()
 
     def provider_charges(self):
-        """The Provider's model charges of the last day and the next, with the columns of annotate_siblings()."""
+        """Return the Provider's model charges of the last and the next day, annotated by ``annotate_siblings()``."""
         today = timezone.now().date()
         first_time, after_last_time = range_bounds(today - timedelta(days=1), today + timedelta(days=1))
         charges = model_charges(self.provider.record_locator, first_time, after_last_time)
@@ -181,7 +183,7 @@ class TestReportsCharges(TestAccountMixin):
         return retval
 
     def journal_keys(self, charges) -> set[Optional[str]]:
-        """The journal keys of some charges."""
+        """Return the journal keys of some charges."""
         retval = set(charges.values_list("journal_key", flat=True))
         return retval
 
@@ -246,7 +248,7 @@ class TestReportsCharges(TestAccountMixin):
             api_key_filter_locator("")
 
     def test_grouped_by_user(self):
-        """One row per user, the costliest first; the unpriced request counts its tokens and no cost."""
+        """Each user has one row, the costliest first, and the unpriced request counts its tokens at no cost."""
         rows = grouped(self.provider_charges(), USER_COLUMN)
         summary = [(row[USER_COLUMN], row["requests"], row["cost"], row["unpriced_requests"]) for row in rows]
         self.assertEqual(
@@ -340,7 +342,7 @@ class TestReportsCharges(TestAccountMixin):
         )
 
     def test_locator_id(self):
-        """A record locator's row id; None without a locator, or when it doesn't decode."""
+        """A record locator gives its row's id, and None if it is missing or can't be decoded."""
         self.assertEqual(locator_id(UserProfile, self.user_profile.record_locator), self.user_profile.pk)
         self.assertEqual(locator_id(Account, self.account.record_locator), self.account.pk)
         self.assertIsNone(locator_id(UserProfile, None))
@@ -404,7 +406,7 @@ class TestReportsCharges(TestAccountMixin):
             api_key_locator("not-a-uuid")
 
     def missing_id(self, model_class) -> int:
-        """An id that no row of a model has."""
+        """Return an id that no row of a model has."""
         last_id = model_class.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
         retval = last_id + 100000
         return retval

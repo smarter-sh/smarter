@@ -1,5 +1,28 @@
 # pylint: disable=W0613
-"""Account UserProfile model."""
+"""
+The UserProfile model: a person's membership of an account, and their settings there.
+
+Django's ``User`` is a person who can sign in, and an :class:`~smarter.apps.core.account.models.Account` is a container
+for users who belong together: a company, a department, a class section, or any other organizational unit. A UserProfile
+joins the two, and most of the platform works with it rather than with either of them:
+resources, permissions, budgets and charges all refer to one.
+
+**What it provides**
+
+- :class:`UserProfile`: one person in one account.
+- :func:`user_administers_account`: whether a user manages every resource of an account.
+- :func:`active_language`: the language of the current request, which a new profile stores.
+- :class:`SmarterBaseModelManager` and :class:`SmarterBaseQuerySetWithPermissions`: the ``objects`` of UserProfile, and
+  the base classes of the ones that owned resources have
+  (:mod:`~smarter.apps.core.account.models.metadata_with_ownership`).
+
+**How it works**
+
+Jane signs up, and a UserProfile is created for her in the default account. Later, a university adds her to its own
+account, so she has two. The web console's user menu lets her choose the profile to work as.
+:meth:`UserProfile.get_cached_object`, called with only her user, returns that profile for the rest of the request, and
+her newest profile when she hasn't chosen one.
+"""
 
 import os
 import uuid
@@ -36,38 +59,30 @@ HERE = os.path.abspath(os.path.dirname(__file__))
 
 _GenericTypeVar = TypeVar("_GenericTypeVar", bound="models.Model")
 """
-Generic Manager Type variable bound to any Django Model, so that it.
+The model that a queryset or a manager returns, for type checkers.
 
-its associated Manager can be type hinted to return the correct model type.
-Used for type hinting in the custom queryset and manager to ensure methods
-return the correct model type.
+It can be any Django model.
 
-.. seealso::
-
-    - django-stubs: Custom QuerySets <https://github.com/typeddjango/django-stubs>_
+See `django-stubs <https://github.com/typeddjango/django-stubs>`_ on custom querysets.
 """
 
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 DEFAULT_PROFILE_IMAGE = "images/avatars/default-profile.svg"
-"""The static file shown for a user who has neither uploaded a profile image nor received one via oauth."""
+"""The static image of a user who has neither uploaded one nor signed in with a service that supplies one."""
 
 
 def profile_image_upload_to(instance: "UserProfile", filename: str) -> str:
     """
     Return the storage path of an uploaded profile image.
 
-    The file is renamed to a random uuid, keeping only its extension, so that the
-    public url of the image reveals nothing about the user or the original file,
-    and a new upload never collides with, or is cached as, an earlier one.
+    The file is renamed to a random uuid, and keeps only its extension. The image's public url therefore reveals nothing
+    about the user or the original file, and a new image is never confused with an older one in a cache.
 
     :param instance: The UserProfile that the image belongs to.
-    :type instance: UserProfile
     :param filename: The name of the uploaded file.
-    :type filename: str
     :returns: The path within the default storage, e.g. ``account/profile_images/<uuid>.png``.
-    :rtype: str
     """
     extension = os.path.splitext(filename)[1].lower()
     return f"account/profile_images/{uuid.uuid4().hex}{extension}"
@@ -75,31 +90,27 @@ def profile_image_upload_to(instance: "UserProfile", filename: str) -> str:
 
 class SmarterBaseQuerySetWithPermissions(QuerySet[_GenericTypeVar]):
     """
-    Custom queryset for permission-based resource filtering by user profile.
+    A list of rows that only the platform's own operators may see or manage as a whole.
 
-    This queryset adds permission-aware filtering for resources owned by a specific user profile.
+    It is the strictest form of Smarter's permission queries: a superuser gets every row, and anyone else gets none.
+    That suits rows without an owner to compare the user with, such as UserProfiles: a member may not browse the
+    platform's users.
 
-    .. seealso::
+    A resource that belongs to someone needs finer rules, which
+    :class:`~smarter.apps.core.account.models.SmarterQuerySetWithPermissions` adds by overriding both methods. Rows of
+    this class can still be reached with ``filter()`` and ``get()``, which check no permissions.
 
-        - Django: Creating a manager with QuerySet methods <https://docs.djangoproject.com/en/6.0/topics/db/managers/#creating-a-manager-with-queryset-methods>_
-        - django-stubs: Custom QuerySets <https://github.com/typeddjango/django-stubs>_
+    See `Creating a manager with QuerySet methods
+    <https://docs.djangoproject.com/en/6.0/topics/db/managers/#creating-a-manager-with-queryset-methods>`_ in Django's
+    documentation, and `django-stubs <https://github.com/typeddjango/django-stubs>`_ on custom querysets.
     """
 
     def with_read_permission_for(self, user: User) -> "SmarterBaseQuerySetWithPermissions[_GenericTypeVar]":
         """
-        A pipeline for filtering a queryset of this resource based on the permissions of the authenticated user in the given request.
+        Return every row for a superuser, and none for anyone else.
 
-        Return a queryset of this resource if the user has permission to read it,
-        or an empty queryset if not.
-
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check.
-        :param queryset: Optional[:class:`django.db.models.QuerySet`]
-            An optional queryset to filter. If not provided, the method will default to filtering all instances
-
-        :returns: :class:`django.db.models.QuerySet`
-            A queryset of this resource if the user has permission to read it, or an empty queryset
-            if not.
+        :param user: The user, or an ``AnonymousUser``. None isn't accepted.
+        :returns: The rows.
         """
         logger.debug(
             "called for user: %s",
@@ -114,14 +125,10 @@ class SmarterBaseQuerySetWithPermissions(QuerySet[_GenericTypeVar]):
 
     def with_ownership_permission_for(self, user: User) -> "SmarterBaseQuerySetWithPermissions[_GenericTypeVar]":
         """
-        Returns a queryset of resources that the authenticated user in the given request has full management (ownership) permission for.
+        Return every row for a superuser, and none for anyone else.
 
-        Only users with staff or superuser status are permitted to manage resources.
-
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check.
-        :returns: :class:`django.db.models.QuerySet`
-            A queryset of this resource if the user has permission to fully manage it, or an empty queryset if not.
+        :param user: The user. Any value that isn't a User gets no rows.
+        :returns: The rows.
         """
         logger.debug(
             "called for user: %s",
@@ -144,10 +151,14 @@ class SmarterBaseQuerySetWithPermissions(QuerySet[_GenericTypeVar]):
 
 class SmarterBaseModelManager(Manager[_GenericTypeVar]):
     """
-    Custom manager for MetaDataWithOwnershipModel that returns a.
+    The ``objects`` of UserProfile, and the base class of the managers of owned resources.
 
-    SmarterBaseQuerySetWithPermissions to enable permission-based filtering by
-    user_profile.
+    It gives a model the permission queries of :class:`SmarterBaseQuerySetWithPermissions`.
+    :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModelManager` extends it with the rules for resources
+    that have an owner.
+
+    Its other methods, such as :meth:`filter` and :meth:`order_by`, are Django's own. They are defined here only so that
+    type checkers know that the result is a SmarterBaseQuerySetWithPermissions. They check no permissions.
     """
 
     # --------------------------------------------------------------------------
@@ -235,28 +246,10 @@ class SmarterBaseModelManager(Manager[_GenericTypeVar]):
     # --------------------------------------------------------------------------
     def with_read_permission_for(self, user: User) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
         """
-        A custom Smarter pipeline for filtering any MetaDataWithOwnership queryset based on the Smarter permissions scheme for the authenticated user in the given request.
+        Return every row for a superuser, and none for anyone else.
 
-        Returns a queryset of the resource if the user has permission to read it,
-        or an empty queryset if not.
-
-        Permission logic:
-
-        - If the user is not authenticated, they have no access.
-        - If the user is a superuser, they have access to all resources.
-        - If the user is a regular authenticated user, they have access to resources that are:
-            - Owned by their UserProfile, OR
-            - Owned by their Account admin UserProfile, OR
-            - Owned by the Smarter admin UserProfile.
-
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check.
-        :param queryset: Optional[:class:`django.db.models.QuerySet`]
-            An optional queryset to filter. If not provided, the method will default to filtering all instances
-
-        :returns: :class:`django.db.models.QuerySet`
-            A queryset of this resource if the user has permission to read it, or an empty queryset
-            if not.
+        :param user: The user, or an ``AnonymousUser``. None isn't accepted.
+        :returns: The rows.
         """
         logger.debug(
             "called for user: %s",
@@ -266,21 +259,10 @@ class SmarterBaseModelManager(Manager[_GenericTypeVar]):
 
     def with_ownership_permission_for(self, user: User) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
         """
-        Returns a queryset of resources that the authenticated user in the given request has full management (ownership) permission for.
+        Return every row for a superuser, and none for anyone else.
 
-        Permission logic:
-
-        - If the user is not authenticated, they have no access.
-        - If the user is a superuser, they have ownership permission for all resources.
-        - If the user is a staff user, they have ownership permission for resources that are:
-            - Owned by their UserProfile, OR
-            - Owned by any UserProfile within their Account.
-        - If the user is a regular authenticated user, they have ownership permission only for resources they own.
-
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check.
-        :returns: :class:`django.db.models.QuerySet`
-            A queryset of this resource if the user has permission to fully manage it, or an empty queryset if not.
+        :param user: The user. Any value that isn't a User gets no rows.
+        :returns: The rows.
         """
         logger.debug(
             "called for user: %s",
@@ -308,19 +290,20 @@ def active_language() -> str:
 
 def user_administers_account(user: object, user_profile: Optional["UserProfile"]) -> bool:
     """
-    Whether a user administers an account: manages every resource in it.
+    Return whether a user administers an account, and so may manage the resources of its members.
 
-    A superuser administers every account. A user with ``User.is_staff`` administers each account they belong to,
-    which is how an account's administrator has been marked, and which also opens the Django admin site, and no
-    other: staff of one account have no say in another, so their own profile in the account is required, as for
-    anyone else. A user whose own profile in the account has ``is_account_admin`` administers that account only,
-    and opens nothing else: the role for a department's administrator in an organization of several accounts
-    (ADR-036).
+    The private resources of other users are excepted, for everyone but a superuser.
+
+    - A superuser administers every account.
+    - A user with ``User.is_staff`` administers each account that they have a profile in, and no other. The same flag
+      opens the Django admin site.
+    - A user whose profile in the account has ``is_account_admin`` administers that account, and gains nothing else. It
+      is the role of a department's administrator, in an organization of several accounts (ADR-036).
 
     :param user: The user, e.g. a request's. None, or an anonymous user, administers nothing.
-    :param user_profile: The user's profile in the account, if any. None, or a profile of another user, makes
-        anyone but a superuser administer nothing.
-    :returns: True if the user may manage every resource of the account.
+    :param user_profile: The user's profile in the account. With None, or another user's profile, only a superuser
+        administers the account.
+    :returns: True if the user administers the account.
     """
     if user is None:
         return False
@@ -342,30 +325,64 @@ def user_administers_account(user: object, user_profile: Optional["UserProfile"]
 
 class UserProfile(MetaDataModel):
     """
-    UserProfile model for associating Django users with Smarter accounts.
+    One person's membership of one account: who they are there, and what they may do there.
 
-    Establishes a link between a Django User and an Account, enabling centralized management of billing, identity, and resource ownership.
+    A Django ``User`` is a person who can sign in. An :class:`~smarter.apps.core.account.models.Account` is a group of
+    people, such as a company, a department or a class section. A UserProfile puts the person in the group, as an
+    employee badge or a place on a class list does. In practice, a UserProfile might be:
 
-    :param user: ForeignKey to :class:`django.contrib.auth.models.User`. The user associated with this profile.
-    :param account: ForeignKey to :class:`Account`. The related Smarter account.
-    :param profile_image_url: URLField. The profile image that the oauth provider supplied at login.
-    :param profile_image: ImageField. The profile image that the user uploaded. Takes precedence over ``profile_image_url``.
-    :param is_test: Boolean. Indicates if this profile is for testing purposes.
-    :param welcomed_at: DateTimeField. When the user closed the web console's welcome dialog, or ``None`` if they
-        haven't seen it yet. See :mod:`smarter.apps.backoffice.console.dashboard.views.welcome`.
-    :param language: CharField. The user's preferred language, a code of ``settings.LANGUAGES``, e.g. ``es``.
-        Defaults to English. The emails that the user is sent, such as the welcome email, are written in it. A
-        console sign-up stores the language of the sign-up request (see :func:`active_language`).
+    - an employee's place in their company's account;
+    - a student's enrollment in a class section;
+    - an IT specialist's membership of each department that they support, one UserProfile per department;
+    - a consultant's place in the account of one of their clients.
 
-    .. important::
+    **One person can have several**
 
-        The combination of `user` and `account` must be unique. Duplicate profiles for the same user and account are not allowed.
+    A user has exactly one UserProfile in each account that they belong to. For example, Maria teaches two sections of
+    Biology 101, and studies in an evening course. She signs in as one User, and has three UserProfiles. She can be an
+    administrator in both of her sections and an ordinary member of the evening course, because ``is_account_admin``
+    belongs to the UserProfile. The **Change Profile** item of the web console's user menu selects the one that she is
+    working as.
 
-    **Example usage**::
+    **It is the owner of everything that the person creates**
 
-        from smarter.apps.core.account.models import UserProfile
-        profile = UserProfile.objects.create(user=user, account=account)
-        profile.add_to_account_contacts(is_primary=True)
+    Resources belong to a UserProfile, and not to the User. The LLMClients that Maria builds for her morning section
+    belong to her profile there, so they never appear in the evening course. Budgets, charges and usage reports refer
+    to UserProfiles for the same reason: what Maria spends in one account is not mixed with what she spends in
+    another. Deleting a UserProfile deletes the resources that it owns. See
+    :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel`.
+
+    **Fields**
+
+    - ``user`` and ``account``: the person and the group. The combination is unique. Never change either of
+      them on a saved UserProfile, because its resources would move with it: create another UserProfile instead.
+    - ``is_account_admin``: whether the person administers this account, and only this one. ``User.is_staff`` is
+      broader: it makes the person an administrator of every account that they belong to, and opens the Django admin
+      site.
+    - ``language``: the language in which the person is sent emails, a code of ``settings.LANGUAGES`` such as ``es``.
+      The console's sign-up stores the language of the sign-up request (see :func:`active_language`).
+    - ``console_language``: the language that the person chose in the web console's menu. It is empty until they
+      choose one.
+    - ``profile_image`` and ``profile_image_url``: the picture that the person uploaded, and the one that their OAuth
+      provider supplied at login. The uploaded one takes precedence. Read :attr:`avatar_url`.
+    - ``welcomed_at`` and ``show_welcome_at_startup``: when the person first closed the web console's welcome dialog,
+      and whether it opens at every sign-in. See :mod:`smarter.apps.backoffice.console.dashboard.views.welcome`.
+    - ``is_test``: marks a profile that a unit test created. Its emails are only logged.
+
+    **Creating one has side effects**
+
+    Saving a new UserProfile also creates an :class:`~smarter.apps.core.account.models.AccountContact` for the person,
+    which sends them the welcome email, and sends the ``new_user_created`` signal.
+
+    **Example**
+
+    .. code-block:: python
+
+        UserProfile.objects.create(name="maria", user=maria, account=biology_101_section_1, is_account_admin=True)
+        UserProfile.objects.create(name="maria", user=maria, account=evening_course)
+
+        # the profile of a user in an account, from the cache
+        UserProfile.get_cached_object(user=maria, account=evening_course)
     """
 
     # pylint: disable=missing-class-docstring
@@ -434,11 +451,11 @@ class UserProfile(MetaDataModel):
     @property
     def administers_account(self) -> bool:
         """
-        Whether this profile's user administers its account: manages every resource in it.
+        Return whether this profile's user administers its account.
 
         See :func:`user_administers_account`.
 
-        :returns: True if the user may manage every resource of this profile's account.
+        :returns: True if the user may manage every resource of the account that isn't another user's private one.
         """
         retval = user_administers_account(self.user, self)
         return retval
@@ -448,20 +465,13 @@ class UserProfile(MetaDataModel):
         """
         Return the url of the image that represents this user in the web console.
 
-        In order of precedence: the image that the user uploaded, the image that
-        the oauth provider (Google, GitHub, LinkedIn) supplied at login, and the
-        default profile image.
+        It is the first of these that exists: the image that the user uploaded, the image that the oauth provider
+        (Google, GitHub or LinkedIn) supplied when they signed in, and the default image.
 
-        An uploaded image's ``url`` is absolute under S3, but a relative path
-        under FileSystemStorage (no AWS configured), which is joined onto
-        ``smarter_settings.environment_url``.
+        An uploaded image's own url is absolute with S3, and a path with ``FileSystemStorage``, which is used when AWS
+        isn't configured. The path is joined to ``smarter_settings.environment_url``.
 
-        :returns: An absolute url, or the static url of the default profile image.
-        :rtype: str
-
-        **Example usage**::
-
-            <img src="{{ user_profile.avatar_url }}" />
+        :returns: An absolute url, or the static url of the default image.
         """
         if self.profile_image:
             url = self.profile_image.url
@@ -475,19 +485,9 @@ class UserProfile(MetaDataModel):
     @property
     def cached_user(self) -> User:
         """
-        Retrieve the associated User instance with caching.
+        Return the profile's user, from the cache unless it is already loaded.
 
-        This significantly reduces the number of database queries when accessing
-        the user from the user profile.
-
-        :returns: User
-            The associated User instance.
-
-        **Example usage**::
-
-            user = profile.cached_user
-            if user:
-                print(user.email)
+        :returns: The user.
         """
         if not UserProfile.user.is_cached(self):  # type: ignore[attr-defined]
             # pylint: disable=import-outside-toplevel
@@ -499,19 +499,9 @@ class UserProfile(MetaDataModel):
     @property
     def cached_account(self) -> Account:
         """
-        Retrieve the associated Account instance with caching.
+        Return the profile's account, from the cache unless it is already loaded.
 
-        This significantly reduces the number of database queries
-        when accessing the account from the user profile.
-
-        :returns: Account
-            The associated Account instance.
-
-        **Example usage**::
-
-            account = user_profile.cached_account
-            if account:
-                print(account.company_name)
+        :returns: The account.
         """
         if not UserProfile.account.is_cached(self):  # type: ignore[attr-defined]
             self.account = Account.get_cached_object(pk=self.account_id)  # type: ignore[attr-defined]
@@ -519,25 +509,14 @@ class UserProfile(MetaDataModel):
 
     def add_to_account_contacts(self, is_primary: bool = False):
         """
-        Add the user to the account's contact list.
+        Make the user a contact of the account, so that they receive its emails.
 
-        Creates or updates an `AccountContact` entry for the user, ensuring their email and name are registered with the account.
-        Optionally sets the contact as primary. A new contact is sent the welcome email, in the user's
-        :attr:`language`.
+        :meth:`save` calls it for a new profile. A new contact is sent the welcome email, in the user's
+        :attr:`language`. A user without a first or last name is entered as ``account`` or ``contact``.
 
-        :param is_primary: Boolean. If True, marks the contact as the primary contact for the account. Defaults to False.
-
-        .. important::
-
-            Ensures every user associated with an account is also listed as a contact, supporting notifications and account management.
-
-        **Example usage**::
-
-            profile.add_to_account_contacts(is_primary=True)
-
-        .. seealso::
-
-            :class:`AccountContact`
+        :param is_primary: Whether the user becomes the account's primary contact. False also removes the role from a
+            user who has it.
+        :raises SmarterValueError: If ``is_primary`` is True, and the account already has another primary contact.
         """
         contact = {
             "account": self.account,
@@ -557,21 +536,14 @@ class UserProfile(MetaDataModel):
 
     def save(self, *args, **kwargs):
         """
-        Save the UserProfile instance and ensure account contacts are updated.
+        Save the profile, and introduce a new user to the account.
 
-        This method validates that both `user` and `account` are set, saves the profile, and, if newly created,
-        adds the user to the account's contact list. It also emits a signal for new user creation.
+        A new profile's user becomes a contact of the account, and is sent the welcome email. They become its primary
+        contact if it has none. Then the ``new_user_created`` signal is sent.
 
-        :param args: Positional arguments passed to the parent save method.
-        :param kwargs: Keyword arguments passed to the parent save method.
-
-        .. note::
-
-            On first save, ensures at least one primary contact exists for the account.
-
-        **Example usage**::
-
-            profile.save()
+        :param args: Passed to Django's ``save()``.
+        :param kwargs: Passed to Django's ``save()``.
+        :raises SmarterValueError: If the user or the account is None.
         """
         logger.debug(
             "called for UserProfile with user: %s and account: %s",
@@ -596,32 +568,20 @@ class UserProfile(MetaDataModel):
     @classmethod
     def admin_for_account(cls, account: Account) -> User:
         """
-        Return the designated user for the given account.
+        Return the user who represents an account, creating one if the account has no users.
 
-        This method finds the first administrator of the account, by ``is_account_admin`` or ``User.is_staff``. If
-        there is none, it returns the first available user. If the account has no users, it creates an administrator
-        of the account's own, with :func:`~smarter.apps.core.account.caching.get_cached_admin_user_for_account`, and never
-        adds the platform's admin to it.
+        It is the first of these that exists, the user with the lowest id if there are several:
 
-        :param account: Instance of :class:`Account`. The account for which to find the designated user.
-        :returns: :class:`django.contrib.auth.models.User`
-            The designated user for the account.
+        1. An administrator of the account, by ``is_account_admin`` or ``User.is_staff``.
+        2. Any user of the account. An error is logged, because the account has no administrator.
+        3. A new administrator of the account's own, from
+           :func:`~smarter.apps.core.account.caching.get_cached_admin_user_for_account`. The platform's admin is never
+           added to the account. The new user can't sign in until an operator sets their password.
 
-        .. attention::
+        The answer is cached.
 
-            If no staff or regular users exist for the account, an admin user is automatically created. You must set the password manually.
-
-        .. error::
-
-            Logs an error if no admin or user is found for the account.
-
-        **Example usage**::
-
-            user = UserProfile.admin_for_account(account)
-
-        .. seealso::
-
-            :class:`UserProfile`
+        :param account: The account.
+        :returns: The user.
         """
 
         @cache_results(cls.cache_expiration)
@@ -668,22 +628,15 @@ class UserProfile(MetaDataModel):
     @classmethod
     def get_selected_object(cls, user_id: Optional[int]) -> Optional["UserProfile"]:
         """
-        Return the UserProfile that the user chose in the web console's user menu, if any.
+        Return the profile that a user chose to work as, in the web console's user menu.
 
-        A user with more than one UserProfile can choose which one the console acts as, with the user
-        menu's **Change Profile** item, which stores its id in the session. For the length of a request,
-        the id is in :data:`~smarter.apps.core.account.session.profile_selection.selected_user_profile_id`. See
+        A user with several profiles chooses one with **Change Profile**, which stores its id in the session. During a
+        request, the id is in :data:`~smarter.apps.core.account.session.profile_selection.selected_user_profile_id`. See
         :mod:`smarter.apps.core.account.session.profile_selection`.
 
-        :param user_id: The primary key of the user whose profile is being resolved.
-        :type user_id: Optional[int]
-        :returns: The chosen UserProfile, or ``None`` if the request has no choice, the user is another
-            user, or the chosen profile no longer exists.
-        :rtype: Optional[UserProfile]
-
-        **Example usage**::
-
-            user_profile = UserProfile.get_selected_object(request.user.pk) or newest_user_profile
+        :param user_id: The id of the user whose profile is needed.
+        :returns: The chosen profile, or None if this request has no choice, the profile belongs to another user, or it
+            no longer exists.
         """
         profile_id = selected_user_profile_id.get()
         if not profile_id or not user_id:
@@ -883,28 +836,33 @@ class UserProfile(MetaDataModel):
         **kwargs,
     ) -> "UserProfile":
         """
-        Retrieve a model instance by primary key or name, using caching to optimize performance.
+        Return one profile from the cache, or from the database if it isn't cached.
 
-        This method is selectively overridden in models that inherit from MetaDataModel to provide class-specific
-        function parameters.
+        What it returns depends on what is given:
 
-        Given a ``user`` (or ``username``) and no ``account``, it returns the profile that the user chose in
-        the web console's user menu, for this request (see :meth:`get_selected_object`), else the user's
-        newest profile.
+        - ``user`` or ``username``, with an ``account``: the user's profile in that account.
+        - ``user`` or ``username`` alone: the profile that the user chose in the web console for this request
+          (:meth:`get_selected_object`), or else their newest.
+        - ``account`` alone: the profile of the account's administrator (:meth:`admin_for_account`).
+        - ``name`` or ``pk``: that profile.
 
-        Example usage:
+        **Example**::
 
-        .. code-block:: python
+            UserProfile.get_cached_object(user=request.user)
+            UserProfile.get_cached_object(user=user, account=account)
 
-            # Retrieve by primary key
-            instance = MyModel.get_cached_object(pk=1)
-            # Retrieve by name
-            instance = MyModel.get_cached_object(name="exampleName")
-
-        :param pk: The primary key of the model instance to retrieve.
-        :param name: The name of the model instance to retrieve.
-        :returns: The model instance if found, otherwise None.
-        :rtype: Optional["UserProfile"]
+        :param args: Passed to the base class's method.
+        :param invalidate: Whether to clear the cached copy first, so that the profile is read from the database.
+        :param pk: The profile's primary key.
+        :param name: The profile's name.
+        :param user: The user.
+        :param username: The user's username. It is ignored if ``user`` is given.
+        :param account: The account.
+        :param kwargs: Passed to the base class's method.
+        :returns: The profile. It can be None only when ``account`` alone is given, and its administrator has no profile
+            there.
+        :raises UserProfile.DoesNotExist: If no profile matches.
+        :raises ~django.core.exceptions.ObjectDoesNotExist: ``User.DoesNotExist``, if no user has the username.
         """
 
         # the cached functions take ids, not model instances: an argument is part of the cache key,
@@ -971,13 +929,12 @@ class UserProfile(MetaDataModel):
         cls, invalidate: Optional[bool] = False, user: Optional[User] = None, **kwargs
     ) -> QuerySet["UserProfile"]:
         """
-        Retrieve a queryset of UserProfile instances associated with the given user, using caching to optimize performance.
+        Return the profiles of a user, one per account that they belong to, from the cache if they are there.
 
-        :param invalidate: Boolean. If True, invalidates the cache for the user's profiles before retrieving.
-        :param user: Optional[User]. If provided, retrieves profiles associated with this user. If not provided, retrieves all profiles.
-        :returns: QuerySet[UserProfile]. A queryset of UserProfile instances associated with the
-            given user, or all profiles if no user is specified.
-        :rtype: QuerySet[UserProfile]
+        :param invalidate: Whether to clear the cached list first. It has no effect without a ``user``.
+        :param user: The user. Without one, every profile on the platform is returned.
+        :param kwargs: Ignored.
+        :returns: The profiles.
         """
 
         @cache_results(cls.cache_expiration)

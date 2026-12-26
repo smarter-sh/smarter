@@ -1,20 +1,31 @@
 """
-What stops being shared with an account when its ``use_shared_resources`` is turned off, and what uses it today.
+The warning before an account stops using shared resources: what it would lose, and what uses that today.
 
-Turning the setting off changes what the account, and every account under it, may read from then on
-(:mod:`smarter.apps.core.account.hierarchy.sharing`). It doesn't undo what they built before: an LLMClient keeps the plugins and
-guardrails that it is linked to, so that a live app doesn't break, or lose a guardrail, without anyone noticing. Three uses
-are checked each time, though, and stop:
+An administrator can turn off an account's ``use_shared_resources``, which limits what the account, and every account
+under it, may read from then on (:mod:`smarter.apps.core.account.hierarchy.sharing`). The setting doesn't undo what they
+built before, but some of it stops working. The web console's account editor therefore calls :func:`shared_in_use`, and
+lists the affected resources before the administrator saves.
 
-- an Orchestrator's LLMClients: whoever starts a run must be able to read every one.
-- a Provider that is named, e.g. by an LLMClient, rather than linked: the name is looked up for each prompt.
-- the plugin or MCPClient that a Catalog is loaded from, whose name is looked up for each load.
+**What goes on, and what stops**
 
-:func:`shared_in_use` lists them, for whoever is about to turn it off. It finds them with each kind's own
-``dependents()``, which a broker also uses to refuse a delete.
+A resource that is linked to a shared one keeps it. For example, an LLMClient keeps its plugins and guardrails, so that
+a live app doesn't break, or lose a guardrail, without anyone noticing. Three uses are checked each time, and stop:
 
-The list isn't cached. It is read once, by someone who is deciding whether to save, and a stale one could leave out what is
-about to stop. What runs on every request, :func:`~smarter.apps.core.account.hierarchy.sharing.readable_account_ids`, is.
+- **An Orchestrator's LLMClients**: whoever starts a run must be able to read every one.
+- **A Provider that is named**, e.g. by an LLMClient, rather than linked: the name is looked up for each prompt.
+- **The source of a Catalog**, a plugin or an MCPClient, whose name is looked up for each load.
+
+**How it works**
+
+1. :func:`accounts_lost` finds the accounts whose resources would no longer be readable.
+2. :func:`owned_resources` yields every resource of those accounts.
+3. :func:`uses_of` finds what uses each one, with the ``dependents()`` of the kind's broker, which the broker also uses
+   to refuse a delete.
+4. :func:`stops_when_not_shared` separates the uses that stop from those that go on.
+
+The list isn't cached. It is read once, by someone who is deciding whether to save, and a stale list could omit what is
+about to stop. :func:`~smarter.apps.core.account.hierarchy.sharing.readable_account_ids`, which runs on every request,
+is cached.
 """
 
 from dataclasses import dataclass, field
@@ -43,21 +54,26 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 LINKS_TO_A_PROVIDER = (SAMKinds.PROXY.value, SAMKinds.VECTORSTORE.value)
-"""The kinds that are linked to their Provider.
+"""The kinds whose models have a foreign key to their Provider.
 
-The others name it.
+The other kinds refer to a Provider by name.
 """
 
 
 @dataclass
 class SharedInUse:
     """
-    A shared resource, and the resources of the account and those under it that use it.
+    A shared resource that an account would lose, together with the resources that use it.
 
-    :param kind: Its SAM kind.
-    :param resource: The resource.
-    :param users: What uses it, each with its kind.
-    :param stops: Whether they stop working with it when it is no longer shared.
+    :func:`uses_of` creates them for :func:`shared_in_use`, and the web console's account editor lists them for an
+    administrator who is about to turn off ``use_shared_resources``. A shared resource can appear twice: once with the
+    uses that would stop, and once with those that would go on.
+
+    :param kind: The shared resource's SAM kind.
+    :param resource: The shared resource, which belongs to an account outside the branch.
+    :param users: The resources of the account, and of those under it, that use it, each with its kind.
+    :param stops: True if those uses stop when the resource is no longer shared, and False if they go on, because they
+        are linked to it.
     """
 
     kind: str
@@ -68,11 +84,11 @@ class SharedInUse:
 
 def accounts_lost(account: Account) -> tuple[set[int], set[int]]:
     """
-    Return the accounts that an account and those under it could no longer read.
+    Return the accounts that an account, and those under it, could no longer read.
 
-    :param account: The account.
+    :param account: The account whose ``use_shared_resources`` is about to be turned off.
     :returns: The ids of the account and those under it, and the ids of the accounts outside them that share with any of
-        them today, without the Smarter account, which always does.
+        them today, without the Smarter account, whose resources are always shared.
     """
     branch = {account.pk, *descendant_ids(account.pk)}
     readable: set[int] = set()
@@ -107,7 +123,7 @@ def used_within(rows: Iterable[models.Model], branch: set[int]) -> list[MetaData
 
     :param rows: The resources that use another, as a broker's ``dependents()`` returns them.
     :param branch: The accounts' ids.
-    :returns: Those whose owner is in one of the accounts.
+    :returns: Those whose owner is in one of the accounts. Rows without an owner are left out.
     """
     retval = []
     for row in rows:
@@ -120,11 +136,13 @@ def used_within(rows: Iterable[models.Model], branch: set[int]) -> list[MetaData
 
 def stops_when_not_shared(kind: str, user_kind: str) -> bool:
     """
-    Whether a use of a shared resource is checked each time, rather than when it was set up.
+    Return whether a use of a shared resource stops when the resource is no longer shared.
+
+    A use stops if access is checked each time, and goes on if it was checked only when it was set up.
 
     :param kind: The shared resource's SAM kind.
     :param user_kind: The kind of the resource that uses it.
-    :returns: True if the use stops when the resource is no longer shared.
+    :returns: True if the use stops.
     """
     if kind == SAMKinds.PROVIDER.value:
         return user_kind not in LINKS_TO_A_PROVIDER
@@ -139,8 +157,9 @@ def provider_dependents(provider: MetaDataWithOwnershipModel) -> "SAMDependents"
     Return what uses a shared Provider, and would lose it.
 
     A Provider's ``dependents()`` leaves out what names it when any other account has a Provider of the same name. Here,
-    only the Smarter account's matters: every account finds that one instead, and goes on. An account's own of that name
-    would do too, for that account alone, but a warning that lists too much is better than one that lists too little.
+    only a Provider of that name in the Smarter account counts, because every account finds that one instead. An
+    account's own Provider of that name would do as well, but for that account alone. The function ignores it, because a
+    warning that lists too much is better than one that lists too little.
 
     :param provider: The Provider.
     :returns: The kinds and resources that use it.

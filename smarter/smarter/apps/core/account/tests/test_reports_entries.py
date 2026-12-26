@@ -1,4 +1,4 @@
-"""Test the requests of a usage report and who may see them, :mod:`smarter.apps.core.account.reports.entries`."""
+"""Test the requests in a usage report and who may see them, :mod:`smarter.apps.core.account.reports.entries`."""
 
 import uuid
 from http import HTTPStatus
@@ -30,10 +30,12 @@ from .mixins import TestAccountMixin
 
 class TestEntriesOfAUserOfTwoAccounts(TestAccountMixin):
     """
-    A user who belongs to two accounts, e.g. a company's IT staff who belong to each department, with a key in each.
+    Test which account the requests of a user of two accounts belong to.
 
-    Each request belongs to its key's account: its administrators see it, and its usage is counted there. A
-    request without a key, or with a deleted one, is the user's, and is seen in both accounts.
+    A company's IT staff, for instance, belong to each department. A request belongs to the account of the API key that
+    sent it: that account's administrators see it, and its usage is counted there. A request without a key, or with a
+    deleted one, is the user's, and is seen in both accounts. The class gives one staff user a profile and a key in each
+    of two accounts, and records four requests: one with each key, one without a key, and one with a deleted key.
     """
 
     other_account: Account
@@ -81,7 +83,7 @@ class TestEntriesOfAUserOfTwoAccounts(TestAccountMixin):
 
     @classmethod
     def create_key(cls, user_profile: UserProfile, name: str) -> SmarterAuthToken:
-        """A Smarter API key, issued in a profile's account."""
+        """Create a Smarter API key, issued in a profile's account."""
         record, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
             user_profile=user_profile,
             user=user_profile.user,
@@ -93,7 +95,7 @@ class TestEntriesOfAUserOfTwoAccounts(TestAccountMixin):
 
     @classmethod
     def create_entry(cls, locator: str) -> SAMJournal:
-        """A request of the member's to a Proxy, sent with the key of this locator, or with none."""
+        """Record a request of the member's to a Proxy, sent with the key of this locator, or with none."""
         retval = SAMJournal.objects.create_entry(
             user=cls.member,
             thing=SmarterJournalThings.PROXY.value,
@@ -106,19 +108,19 @@ class TestEntriesOfAUserOfTwoAccounts(TestAccountMixin):
         return retval
 
     def entries(self) -> QuerySet[SAMJournal]:
-        """This class's entries, and no others."""
+        """Return this class's entries, and no others."""
         keys = [self.entry_here.pk, self.entry_there.pk, self.entry_without_key.pk, self.entry_deleted_key.pk]
         retval = SAMJournal.objects.filter(pk__in=keys)
         return retval
 
     def visible_keys(self, user_profile: UserProfile) -> set[str]:
-        """The keys of the entries that an account administrator sees, in a profile's account."""
+        """Return the keys of the entries that an account administrator sees, in a profile's account."""
         visible = visible_entries(self.entries(), user_profile, "account")
         retval = set(visible.values_list("key", flat=True))
         return retval
 
     def test_other_accounts_keys(self):
-        """The member's key in the other account is another account's key, for this account, and vice versa."""
+        """For each account, the member's key in the other account is another account's key."""
         self.assertIn(self.key_there.record_locator, other_accounts_api_key_locators(self.account.pk))
         self.assertNotIn(self.key_here.record_locator, other_accounts_api_key_locators(self.account.pk))
         self.assertIn(self.key_here.record_locator, other_accounts_api_key_locators(self.other_account.pk))

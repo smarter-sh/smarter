@@ -1,4 +1,4 @@
-"""Unit tests for AccountMixin and related logic in mixins.py."""
+"""Test AccountMixin's constructor, properties and methods."""
 
 from unittest import mock
 
@@ -22,7 +22,12 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestAccountMixinInit(TestAccountMixin):
-    """Test initialization and property resolution of AccountMixin."""
+    """
+    Test each way to create an AccountMixin: with a user, an account, a profile, an account number or a request.
+
+    Whatever the mixin is given, it finds the values that are missing. It also reports whether its user administers the
+    account. The users are the test account's.
+    """
 
     def test_init_with_user(self):
         mixin = AccountMixin(user=self.admin_user)
@@ -32,7 +37,7 @@ class TestAccountMixinInit(TestAccountMixin):
         self.assertTrue(mixin.am_ready)
 
     def test_administers_account(self):
-        """The mixin's user administers its account by staff status, or by their own profile's is_account_admin."""
+        """A user administers the account as staff, or by the account admin role of their own profile."""
         self.assertTrue(AccountMixin(user_profile=self.user_profile).administers_account)
         member = UserProfile.objects.get(pk=self.non_admin_user_profile.pk)
         self.assertFalse(AccountMixin(user_profile=member).administers_account)
@@ -65,7 +70,12 @@ class TestAccountMixinInit(TestAccountMixin):
 
 
 class TestAccountMixinProperties(TestAccountMixin):
-    """Test property setters and getters for AccountMixin."""
+    """
+    Test AccountMixin's properties, which can be set once and then not changed.
+
+    Setting a second user, account number or user profile, or None, is a SmarterBusinessRuleViolationError.
+    :attr:`mixin` is the admin user's; the tests compare it with a new mixin, which is empty and not ready.
+    """
 
     def setUp(self):
         super().setUp()
@@ -129,7 +139,12 @@ class TestAccountMixinProperties(TestAccountMixin):
 
 
 class TestAccountMixinMethods(TestAccountMixin):
-    """Test methods of AccountMixin."""
+    """
+    Test AccountMixin's JSON, authentication, comparison and logging.
+
+    An API key that isn't valid leaves an anonymous user; the authentication is patched to fail. Two mixins can be
+    compared for equality, but not by order. :attr:`mixin` is the admin user's.
+    """
 
     def setUp(self):
         super().setUp()

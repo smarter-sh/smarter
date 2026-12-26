@@ -1,4 +1,4 @@
-"""Test smarter.apps.core.account.tasks.queue, the one place that queues the account app's Celery tasks (#1098)."""
+"""Test the module that queues the account app's Celery tasks, :mod:`smarter.apps.core.account.tasks.queue` (#1098)."""
 
 from unittest.mock import patch
 
@@ -33,13 +33,20 @@ SWITCH_IS_ACTIVE = "smarter.lib.django.waffle.switch_is_active"
 
 
 def only_the_journal_switch(switch_name, *args, **kwargs) -> bool:
-    """A stand-in for waffle's switch_is_active: only ENABLE_JOURNAL is on."""
+    """Stand in for waffle's ``switch_is_active()`` with only ENABLE_JOURNAL on."""
     retval = switch_name == SmarterWaffleSwitches.ENABLE_JOURNAL
     return retval
 
 
 class TestAccountQueue(TestAccountMixin, TestAccountQueuedTasksMixin, QueueConventionTests):
-    """Every account task is queued by queue.py, or sent by Celery Beat, and nothing else."""
+    """
+    Test that only ``queue.py`` and Celery Beat queue the account app's tasks, and what a charge is queued with.
+
+    ``QueueConventionTests`` provides the tests that every app's queue module must pass. A charge that is queued inside
+    a ``journal_context`` carries the request's journal key, unless the caller names another or the journal is off. The
+    tasks are replaced by :class:`~smarter.apps.core.account.tests.base_classes.TestAccountQueuedTasksMixin`, and
+    :meth:`queued_journal_keys` reads the queued calls.
+    """
 
     queue_module = queue
     tasks_package = tasks
@@ -48,7 +55,7 @@ class TestAccountQueue(TestAccountMixin, TestAccountQueuedTasksMixin, QueueConve
     not_queued = frozenset(BEAT_TASKS)
 
     def test_beat_tasks_keep_their_names(self):
-        """Celery Beat's schedule names these tasks, so their names are kept too."""
+        """Celery Beat's schedule uses the names of these tasks, so they may not change."""
         # pylint: disable=import-outside-toplevel
         from smarter.workers.celery import app
 
@@ -85,7 +92,7 @@ class TestAccountQueue(TestAccountMixin, TestAccountQueuedTasksMixin, QueueConve
         )
 
     def queued_journal_keys(self) -> list:
-        """The journal_key of each create_charge queued so far."""
+        """Return the ``journal_key`` of each ``create_charge`` that was queued."""
         retval = [call["journal_key"] for call in self.account_calls("create_charge")]
         return retval
 

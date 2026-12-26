@@ -1,4 +1,4 @@
-"""The users and accounts that the tests of the Users page's apis share."""
+"""Provide the users and accounts that the tests of the Users page's APIs share."""
 
 from http import HTTPStatus
 from unittest.mock import patch
@@ -15,9 +15,21 @@ from smarter.lib.typing import SmarterDictType
 
 class TestUserEditorBase(TestAccountMixin):
     """
-    A staff user of two accounts opens and changes users.
+    Provide a staff user of two accounts, and users whom they may and may not change, to the tests of the Users page.
 
-    Ada is an ordinary user of both. Grace is also in another account, Alan is staff, and Edsger is only in the other.
+    The tests of the page's two APIs, ``test_user_editor`` and ``test_user_accounts``, inherit from this class.
+    :meth:`setUp` creates two accounts beside the test account, and signs in :attr:`staff_user`, who is staff of the
+    test account and of :attr:`second_account`. The other users are:
+
+    - :attr:`ada`: an ordinary user of the same two accounts, whom the staff user may change;
+    - :attr:`grace`: an ordinary user of the test account and of :attr:`other_account`, to which the staff user doesn't
+      belong;
+    - :attr:`alan`: a staff user of the test account;
+    - :attr:`edsger`: an ordinary user of :attr:`other_account` only.
+
+    :meth:`get`, :meth:`post` and :meth:`save` send requests to the page's API as the signed-in user. Contacts' welcome
+    email is patched as :attr:`send_welcome_email`, so no email is sent. Every user and account is deleted after the
+    test.
     """
 
     other_account: Account

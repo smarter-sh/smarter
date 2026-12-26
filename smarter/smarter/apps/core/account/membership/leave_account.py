@@ -1,15 +1,31 @@
 """
-Taking a user out of an account: what it would delete, what stands in the way, and doing it.
+Removing a user from an account: what it would delete, what prevents it, and the removal itself.
 
-A user belongs to an account through a :class:`~smarter.apps.core.account.models.UserProfile`, which owns the resources that
-they created there. The database deletes those with the profile, so whoever removes a user is told first what would go
-(:func:`owned_in_account`), and two things are never deleted this way (:func:`resources_in_the_way`):
+A user belongs to an account through a :class:`~smarter.apps.core.account.models.UserProfile`, which owns the resources
+that they created there. The database deletes those resources with the profile, so an administrator must see what would
+be deleted before they confirm, and some resources must not be deleted this way at all.
 
-- a resource that runs something of its own in the cloud, e.g. an LLMHost's GPU node. Its broker tears that down before it
-  deletes the resource. Deleting the row alone would leave it running, with nothing left to find it by.
-- a resource that someone else's uses, which a broker wouldn't delete either.
+**How it works**
 
-The journal, and the charges, don't refer to a profile: they stay.
+:mod:`smarter.apps.core.account.api.web.user_accounts` serves the web console's page for this, and calls the functions
+in order:
+
+1. :func:`resources_in_the_way` lists the resources that prevent the removal. The administrator must deal with these
+   first.
+2. :func:`owned_in_account` counts what would be deleted, by the name of the model, e.g. 3 Secrets.
+3. :func:`leave_account` deletes the profile and everything that it owns, removes the user from the account's contacts,
+   and sends ``account_left``.
+
+**Rules**
+
+Two kinds of resource are never deleted this way:
+
+- **A resource that runs something of its own in the cloud**, e.g. an LLMHost's GPU node. Its broker destroys the
+  infrastructure before it deletes the resource. Deleting only the database row would leave the infrastructure running,
+  with no record of it.
+- **A resource that someone else's resource uses**, which a broker wouldn't delete either.
+
+The journal and the charges don't refer to a profile, so they are kept.
 """
 
 from dataclasses import dataclass
@@ -37,16 +53,20 @@ KINDS_WITH_INFRASTRUCTURE = (
     SAMKinds.LLM_HOST_COMPUTE.value,
     SAMKinds.VECTORSTORE.value,
 )
-"""The kinds whose brokers destroy something in the cloud, in a Celery task, before they delete the resource."""
+"""The kinds whose brokers destroy cloud infrastructure, in a Celery task, before they delete the resource."""
 
 
 @dataclass(frozen=True)
 class OwnedCount:
     """
-    How many resources of one model a user owns in an account.
+    The number of resources of one model that a user owns in an account.
+
+    :func:`owned_in_account` returns one for each model of which the user has at least one row. The web console shows
+    them to an administrator who is about to remove the user from the account, because all of these are deleted with the
+    user's profile.
 
     :param name: The model's plural name, e.g. ``Secrets``.
-    :param count: How many.
+    :param count: The number of rows, which is never 0.
     """
 
     name: str
@@ -58,7 +78,8 @@ def owned_in_account(user_profile: UserProfile) -> list[OwnedCount]:
     Count what is deleted with a user's profile.
 
     :param user_profile: The user's profile in the account.
-    :returns: The resources, api keys and chat sessions, by name, without those that they have none of.
+    :returns: The number of resources, API keys and chat sessions, sorted by name. A model of which the user owns
+        nothing is left out.
     """
     # the prompt app imports the account app, so its model is looked up by name.
     prompt_model = apps.get_model("prompt", "Prompt")
@@ -75,11 +96,11 @@ def owned_in_account(user_profile: UserProfile) -> list[OwnedCount]:
 
 def used_by_others(rows: Iterable[models.Model], user_profile: UserProfile) -> bool:
     """
-    Whether someone else owns one of some resources.
+    Return whether any of some resources belongs to someone else.
 
     :param rows: The resources that use another, as a broker's ``dependents()`` returns them.
     :param user_profile: The profile that owns the other.
-    :returns: True if one isn't the profile's own, and so isn't deleted with it.
+    :returns: True if at least one isn't the profile's own, and so isn't deleted with it.
     """
     for row in rows:
         if getattr(row, "user_profile_id", None) != user_profile.pk:
@@ -89,7 +110,7 @@ def used_by_others(rows: Iterable[models.Model], user_profile: UserProfile) -> b
 
 def is_in_the_way(kind: str, resource: MetaDataWithOwnershipModel, user_profile: UserProfile) -> bool:
     """
-    Whether a resource must be deleted, or no longer used, before its owner leaves the account.
+    Return whether a resource prevents its owner from leaving the account.
 
     :param kind: Its SAM kind.
     :param resource: The resource.
@@ -109,10 +130,10 @@ def is_in_the_way(kind: str, resource: MetaDataWithOwnershipModel, user_profile:
 
 def resources_in_the_way(user_profile: UserProfile) -> list[str]:
     """
-    Return the resources that keep a user from being taken out of an account.
+    Return the resources that prevent a user from being removed from an account.
 
     :param user_profile: The user's profile in the account.
-    :returns: The kind and name of each, e.g. ``LLMHost llama``, in order.
+    :returns: The kind and name of each, e.g. ``LLMHost llama``, sorted.
     """
     # the dashboard imports the account app. pylint: disable=import-outside-toplevel
     from smarter.apps.core.platform.sam.kinds import kind_of_instance
@@ -128,9 +149,10 @@ def resources_in_the_way(user_profile: UserProfile) -> list[str]:
 
 def remove_contact(user_profile: UserProfile) -> None:
     """
-    Remove a user from the people whom an account writes to.
+    Remove a user from the contacts of an account.
 
-    If they were its primary contact, who is told e.g. of each deployment, its oldest other contact becomes that.
+    If the user was the primary contact, who is notified of each deployment, for example, the account's oldest remaining
+    contact becomes the primary contact.
 
     :param user_profile: The user's profile in the account.
     """
@@ -153,12 +175,13 @@ def remove_contact(user_profile: UserProfile) -> None:
 
 def leave_account(user_profile: UserProfile) -> None:
     """
-    Take a user out of an account, and delete everything that they own there.
+    Remove a user from an account, and delete everything that they own there.
 
-    The caller checks :func:`resources_in_the_way` first.
+    The caller checks :func:`resources_in_the_way` first. The deletion runs in one transaction, and ``account_left`` is
+    sent after it. The user itself is kept, with their profiles in other accounts.
 
     :param user_profile: The user's profile in the account.
-    :raises django.db.models.ProtectedError: If something that stays refers to a resource of theirs.
+    :raises django.db.models.ProtectedError: If a resource that is kept refers to one of theirs.
     """
     # the vectorsearch app imports the account app, so its model is looked up by name.
     vectorsearch_model = apps.get_model("vectorsearch", "Vectorsearch")

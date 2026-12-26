@@ -1,8 +1,18 @@
 """
-Signing in with an email address and password, and signing up, for the console's sign-in pages and api.
+Sign-in and sign-up with an email address and a password.
 
-The console's account api, :mod:`smarter.apps.core.account.api.web.views`, signs users in through these functions,
-which record each failure in the login audit.
+The console's account api, :mod:`smarter.apps.core.account.api.web.views`, validates the submitted forms and calls these
+functions.
+
+- :func:`sign_in_with_email` signs a user in, and logs a failure with its reason
+  (:mod:`smarter.apps.core.account.auth.login_audit`).
+- :func:`awaits_activation` detects a user who has the correct password but hasn't followed the activation link yet, so
+  that the console can offer to send another.
+- :func:`email_is_taken` and :func:`sign_up` register a new user, who is inactive until they activate the account
+  (:mod:`smarter.apps.core.account.auth.activation`).
+
+Signing in must not reveal which email addresses have accounts, so the api responds to a wrong address and a wrong
+password with the same message. Signing up is the exception: the form reports an address that is already in use.
 """
 
 from typing import Optional
@@ -32,14 +42,14 @@ logger = logging.getSmarterLogger(
 
 def sign_in_with_email(request: HttpRequest, email: str, password: str) -> Optional[User]:
     """
-    Sign in the user who has this email address and password, in the request's session.
+    Sign in the user who has an email address and password, in the request's session.
 
-    A failure is recorded in the login audit, with its reason: an unknown address, or the password
-    failure of :func:`smarter.apps.core.account.auth.login_audit.password_failure`. The caller answers every
-    failure alike, so that the response doesn't reveal which addresses have accounts.
+    A failure is logged with its reason: an unknown address, or the result of
+    :func:`~smarter.apps.core.account.auth.login_audit.password_failure`. The caller must respond to every failure in
+    the same way, so that the response doesn't reveal which addresses have accounts.
 
-    :param request: The request, whose session the user is signed in to.
-    :param email: The email address. An email address belongs to one user.
+    :param request: The request, in whose session the user is signed in.
+    :param email: The email address, which belongs to only one user.
     :param password: The password.
     :returns: The signed-in user, or None.
     """
@@ -59,23 +69,24 @@ def sign_in_with_email(request: HttpRequest, email: str, password: str) -> Optio
 
 def email_is_taken(email: str) -> bool:
     """
-    Whether another user already has this email address, in any case.
+    Return whether a user already has an email address, regardless of its case.
 
     :param email: The email address.
-    :returns: True when a user has it.
+    :returns: True if a user has the address.
     """
     return User.objects.filter(email__iexact=email).exists()
 
 
 def awaits_activation(email: str, password: str) -> bool:
     """
-    Whether this email address and password are those of a user who hasn't activated their account yet.
+    Return whether an email address and password belong to a user who hasn't activated their account yet.
 
-    Only someone who knows the password is told, so the answer doesn't reveal which addresses have accounts.
+    The result is True only if the password is correct, so the caller may tell the user about it without revealing which
+    addresses have accounts.
 
-    :param email: The email address.
+    :param email: The email address, whose case is ignored.
     :param password: The password.
-    :returns: True for an inactive user who may activate by email, and whose password this is.
+    :returns: True for an inactive user who may activate by email and who has this password.
     """
     user = User.objects.filter(email__iexact=email).first()
     if user is None:
@@ -87,17 +98,16 @@ def awaits_activation(email: str, password: str) -> bool:
 
 def sign_up(request: HttpRequest, email: str, password: str) -> User:
     """
-    Create an inactive user whose username and email address are ``email``, and email them an activation link.
+    Create an inactive user whose username is their email address, and email them an activation link.
 
-    The user can sign in once they follow the link, which proves that the address is theirs. See
-    :mod:`smarter.apps.core.account.auth.activation`. The caller checks first that the address is free and that the
-    password is acceptable.
+    The user can sign in once they have followed the link: see :mod:`smarter.apps.core.account.auth.activation`. The
+    caller must first check that no other user has the address, and that the password is acceptable.
 
     :param request: The request, for the link's host and the email's template context.
     :param email: The email address, which is also the username.
     :param password: The password.
     :returns: The new, inactive user.
-    :raises RuntimeError: when the email's template can't be rendered.
+    :raises RuntimeError: If the email's template can't be rendered.
     """
     user = User.objects.create_user(email, password=password, email=email, is_active=False)
     logger.info("created identity %s", login_identity(email))

@@ -1,21 +1,37 @@
 """
-The web console's api views of the resource usage reports: a usage report, a history and a summary.
+The web console's API views of the usage reports: one resource's usage, its history, and the summary of its kind.
 
-Each app that reports on its resources subclasses these views in its ``api/web/reports/urls.py``, with its
-:class:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind`, and mounts them under its ``reports/`` path:
+These are base classes. An app that reports on its resources subclasses them in its ``api/web/reports/urls.py``, sets
+:attr:`~ResourceReportViewBase.report_kind` to its
+:class:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind`, and mounts them under its ``reports/``
+path.
 
-- ``GET .../reports/summary/``: every resource of the kind that the user may read, and its usage. Its query string is
+**What it provides**
+
+- **The summary**, ``GET .../reports/summary/``, from :class:`ResourceSummaryViewBase`: every resource of the kind that
+  the user may read, with its usage. The query string is a
   :class:`~smarter.lib.reports.engine.contract.ResourceSummaryQuery`: ``granularity``, ``start`` and ``end``.
-- ``GET .../reports/usage/<id>/``: one resource's usage report. Its query string is
-  :class:`~smarter.lib.reports.engine.contract.ResourceUsageQuery`: ``granularity`` (day, week, month or year),
-  ``start`` and ``end`` (ISO dates), ``user`` (a profile id) and ``apiKey`` (a key id, or ``none``).
-- ``GET .../reports/history/<id>/``: a page of one resource's requests, newest first. Its query string is
-  :class:`~smarter.lib.reports.engine.contract.ResourceHistoryQuery`: ``before`` (the previous page's ``nextCursor``),
-  ``limit``, ``user``, ``apiKey`` and ``errorsOnly``.
+- **The usage report**, ``GET .../reports/usage/<id>/``, from :class:`ResourceUsageViewBase`: one resource's usage. The
+  query string is a :class:`~smarter.lib.reports.engine.contract.ResourceUsageQuery`: ``granularity`` (``day``,
+  ``week``, ``month`` or ``year``), ``start`` and ``end`` (ISO dates), ``user`` (the id of a user profile) and
+  ``apiKey`` (a key id, or ``none``).
+- **The history**, ``GET .../reports/history/<id>/``, from :class:`ResourceHistoryViewBase`: a page of one resource's
+  requests, newest first. The query string is a :class:`~smarter.lib.reports.engine.contract.ResourceHistoryQuery`:
+  ``before`` (the previous page's ``nextCursor``), ``limit``, ``user``, ``apiKey`` and ``errorsOnly``.
 
-The user must be able to read the resource: :meth:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind.readable`. Which of
-its requests they see is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`. Every answer is JSON of
-:mod:`smarter.lib.reports.engine.contract`; an invalid query is a 400, and a resource that the user may not read a 404.
+**How it works**
+
+:meth:`ResourceReportViewBase.respond` handles every request in the same order. It finds the resource, calls the
+subclass's ``build()``, and returns the report as JSON, as defined by :mod:`smarter.lib.reports.engine.contract`.
+
+**Permissions and errors**
+
+- The response is ``404`` if the user may not read the resource, as
+  :meth:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind.readable` decides, exactly as for a resource
+  that does not exist.
+- A user who may read a resource doesn't necessarily see all of its requests.
+  :func:`~smarter.apps.core.account.reports.scope.usage_scope` determines which requests a report includes.
+- The response is ``400`` for an invalid query.
 """
 
 from http import HTTPStatus
@@ -60,11 +76,11 @@ SUMMARY_QUERY_FIELDS = ("granularity", "start", "end")
 
 def query_fields(request: HttpRequest, names: tuple[str, ...]) -> SmarterDictType:
     """
-    The fields of a request's query string that a report reads.
+    Return the fields of a request's query string that a report accepts.
 
     :param request: The request.
-    :param names: The fields' names.
-    :returns: Each field that has a value.
+    :param names: The names of the fields that the report accepts. Any other field is ignored.
+    :returns: The fields that have a value.
     """
     fields: SmarterDictType = {}
     for name in names:
@@ -76,21 +92,27 @@ def query_fields(request: HttpRequest, names: tuple[str, ...]) -> SmarterDictTyp
 
 def error_response(message: str, status: HTTPStatus) -> JsonResponse:
     """
-    A JSON error.
+    Return an error as JSON.
 
-    :param message: Why.
+    :param message: The error message.
     :param status: The HTTP status.
-    :returns: The response.
+    :returns: The response, whose body is ``{"error": message}``.
     """
     return JsonResponse({"error": message}, status=status)
 
 
 class ResourceReportViewBase(SmarterAuthenticatedNeverCachedWebView):
     """
-    The base class of a resource report's view: its kind, and the resource that a request names.
+    The base class of the report views, which finds the requested resource and handles errors.
 
-    A subclass sets :attr:`report_kind` and :attr:`url_kwarg`. The kind's ``lookup_field`` is the field that the url
-    names a resource by, e.g. an API key's ``key_id``.
+    A subclass for a type of report implements :meth:`build`, and calls :meth:`respond` from its ``get()``. This module
+    has one for each of the three types. An app then subclasses those, and sets two attributes:
+
+    - :attr:`report_kind`: the kind of resource to report on. Its ``lookup_field`` is the model field by which the URL
+      identifies a resource, such as the ``key_id`` of an API key.
+    - :attr:`url_kwarg`: the name of the URL's path parameter that contains the value of that field.
+
+    Only a signed-in user may call the views, and their responses are never cached.
     """
 
     report_kind: ResourceReportKind
@@ -101,11 +123,11 @@ class ResourceReportViewBase(SmarterAuthenticatedNeverCachedWebView):
 
     def readable_resource(self, user_profile: UserProfile, resource_id: object) -> Optional[Model]:
         """
-        A resource that the user may read.
+        Return the resource that the URL identifies, if the user may read it.
 
         :param user_profile: The user's profile.
-        :param resource_id: The url's :attr:`url_kwarg`.
-        :returns: The resource, or None if there is none that the user may read.
+        :param resource_id: The value of the URL's :attr:`url_kwarg`.
+        :returns: The resource, or None if it does not exist or the user may not read it.
         """
         resources = self.report_kind.readable(user_profile)
         retval = resources.filter(**{self.report_kind.lookup_field: resource_id}).first()
@@ -113,11 +135,12 @@ class ResourceReportViewBase(SmarterAuthenticatedNeverCachedWebView):
 
     def respond(self, request: HttpRequest, resource_id: object) -> JsonResponse:
         """
-        Build the view's report, or the error that prevents it.
+        Build the view's report, and convert any error into a response.
 
         :param request: The request.
-        :param resource_id: The url's :attr:`url_kwarg`, or None for a summary.
-        :returns: The report, or a 400, 401 or 404.
+        :param resource_id: The value of the URL's :attr:`url_kwarg`, or None for a summary.
+        :returns: The report, ``400`` for an invalid query, ``401`` if the user has no profile, or ``404`` if the user
+            may not read the resource.
         """
         user_profile = self.user_profile
         if user_profile is None:
@@ -141,26 +164,35 @@ class ResourceReportViewBase(SmarterAuthenticatedNeverCachedWebView):
         """
         Build the view's report.
 
-        :param request: The request, whose query string is the report's query.
+        Subclasses must implement this method.
+
+        :param request: The request, whose query string contains the report's query.
         :param user_profile: The user's profile.
         :param resource: The resource, or None for a summary.
         :returns: The report.
-        :raises ValidationError: if the query is invalid.
-        :raises UsageQueryError: if it can't be answered.
+        :raises ValidationError: If the query string is invalid.
+        :raises UsageQueryError: If the query is valid, but the report cannot be built for it.
         """
         raise NotImplementedError
 
 
 class ResourceUsageViewBase(ResourceReportViewBase):
-    """One resource's usage report."""
+    """
+    Return the usage report of one resource: ``GET .../reports/usage/<id>/``.
+
+    The report contains the resource's usage in each day, week, month or year of a range, and its breakdowns, such as
+    who used the resource and with which API key.
+    :func:`~smarter.apps.core.account.reports.engine.usage.build_usage_report` builds it. The user must be able to read
+    the resource, and otherwise receives ``404``.
+    """
 
     def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
         Return a resource's usage report.
 
-        :param request: The request, whose query string is the report's query.
-        :param kwargs: :attr:`url_kwarg`, the resource's id, or the kind's ``lookup_field``.
-        :returns: The report, 400 for an invalid query, or 404 if the user may not read the resource.
+        :param request: The request, whose query string contains the report's query.
+        :param kwargs: The URL's path parameters, which include :attr:`url_kwarg`.
+        :returns: The report, ``400`` for an invalid query, or ``404`` if the user may not read the resource.
         """
         return self.respond(request, kwargs[self.url_kwarg])
 
@@ -172,15 +204,21 @@ class ResourceUsageViewBase(ResourceReportViewBase):
 
 
 class ResourceHistoryViewBase(ResourceReportViewBase):
-    """A page of one resource's history."""
+    """
+    Return one page of a resource's history: ``GET .../reports/history/<id>/``.
+
+    The page contains the resource's requests, newest first, and the cursor of the next page, which the console sends
+    back as ``before``. :func:`~smarter.apps.core.account.reports.engine.usage.build_history_page` builds the page. The
+    user must be able to read the resource, and otherwise receives ``404``.
+    """
 
     def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
         Return a page of a resource's requests, newest first.
 
-        :param request: The request, whose query string is the page's query.
-        :param kwargs: :attr:`url_kwarg`, the resource's id, or the kind's ``lookup_field``.
-        :returns: The page, 400 for an invalid query, or 404 if the user may not read the resource.
+        :param request: The request, whose query string contains the page's query.
+        :param kwargs: The URL's path parameters, which include :attr:`url_kwarg`.
+        :returns: The page, ``400`` for an invalid query, or ``404`` if the user may not read the resource.
         """
         return self.respond(request, kwargs[self.url_kwarg])
 
@@ -192,14 +230,20 @@ class ResourceHistoryViewBase(ResourceReportViewBase):
 
 
 class ResourceSummaryViewBase(ResourceReportViewBase):
-    """The usage of every resource of a kind that the user may read."""
+    """
+    Return the usage of every resource of a kind that the user may read: ``GET .../reports/summary/``.
+
+    The summary has one row for each resource, including those that were never used, and the time at which each was last
+    used. :func:`~smarter.apps.core.account.reports.engine.usage.build_summary` builds it. The URL names no resource, so
+    :attr:`url_kwarg` is not used.
+    """
 
     def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
         Return the summary of the kind's resources.
 
-        :param request: The request, whose query string is the summary's range.
-        :returns: The summary, or 400 for an invalid query.
+        :param request: The request, whose query string contains the summary's range.
+        :returns: The summary, or ``400`` for an invalid query.
         """
         return self.respond(request, None)
 

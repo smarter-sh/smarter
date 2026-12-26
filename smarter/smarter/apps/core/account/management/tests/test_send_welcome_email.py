@@ -14,6 +14,14 @@ from .base import CommandTestBase
 
 
 class TestSendWelcomeEmail(CommandTestBase):
+    """
+    Test that the command sends the welcome email once, to a user or to a contact of an account.
+
+    The recipient is named by a username, by an email address, or by an account and an email address. An address that
+    belongs to several accounts is refused unless the command names one. An unknown user or language is an error with a
+    message, not a traceback. :meth:`setUp` patches ``AccountContact.send_welcome_email()``.
+    """
+
     def setUp(self):
         super().setUp()
         patcher = patch.object(AccountContact, "send_welcome_email")
@@ -75,7 +83,7 @@ class TestSendWelcomeEmail(CommandTestBase):
         self.send.assert_not_called()
 
     def test_email_of_a_user_in_several_accounts_is_refused(self):
-        """Test that an email address that matches several user profiles asks for the account."""
+        """An email address of several user profiles is refused, with a message that requests the account."""
         with patch(
             "smarter.apps.core.account.management.commands.send_welcome_email.UserProfile.objects.get",
             side_effect=UserProfile.MultipleObjectsReturned,
@@ -97,7 +105,7 @@ class TestSendWelcomeEmail(CommandTestBase):
         self.send.assert_not_called()
 
     def test_language(self):
-        """Test that the language reaches the email, for a new and an existing contact."""
+        """The email is sent in the given language, to a new and to an existing contact."""
         self.run_command("send_welcome_email", username=self.non_admin_user.username, language="es")
         self.send.assert_called_once_with(language="es", password_emailed=None, api_key_emailed=False)
         self.send.reset_mock()
