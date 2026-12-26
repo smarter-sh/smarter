@@ -1,7 +1,7 @@
 {
   "$defs": {
     "SAMBudgetMetadata": {
-      "description": "Smarter API Budget Manifest - Metadata class.",
+      "description": "The ``metadata`` of a Budget manifest: the budget's name, description, version, tags and annotations.\n\nA budget has no owner, so its ``name`` is unique on the whole platform, not only within an account. Applying a\nmanifest with the name of an existing budget changes that budget. Annotations appear in ``get`` and ``describe``,\nand ``get`` can filter by them.",
       "properties": {
         "annotations": {
           "anyOf": [
@@ -78,7 +78,7 @@
       "type": "object"
     },
     "SAMBudgetSpec": {
-      "description": "Smarter API Budget Manifest Budget.spec.",
+      "description": "The ``spec`` of a Budget manifest: the limits in ``config``, and the resources to which they apply.\n\n``resources`` is the complete list. ``apply`` attaches the budget to each resource in it, and detaches the budget\nfrom every other, which also unblocks those resources. A budget without resources is valid, and limits nothing until\nsome are added.",
       "properties": {
         "config": {
           "$ref": "#/$defs/SAMBudgetSpecConfig",
@@ -101,7 +101,7 @@
       "type": "object"
     },
     "SAMBudgetSpecConfig": {
-      "description": "Smarter API Budget Manifest Budget.spec.config: the budget's limits.",
+      "description": "The terms of a budget: how much may be spent, in what time, and what happens when a limit is reached.\n\nAn allowance of $10 a month has a limit per billing period (``periodicLimit``). A project with a fixed price has a\nlimit in total (``absoluteLimit``). A budget can have both, for example $10 a month and no more than $100\naltogether. The limits apply separately to each resource in ``spec.resources``, and a limit of 0 means that there is\nnone.\n\n**Fields**\n\n- ``unit``: ``cost`` for limits in USD, or ``tokens`` for limits in LLM tokens.\n- ``period``: the billing period, ``hour``, ``day``, ``week`` or ``month``. Weeks begin on Monday.\n- ``duration``: the number of billing periods, counted from when the budget is attached, after which it no longer\n  applies.\n- ``action``: ``block`` refuses further charges to the resource at a limit, and ``warn`` only reports it.\n- ``warningThreshold``: the percentage of a limit at which Smarter sends a warning, once per billing period.\n- ``message``: the text that a person reads when the budget blocks their request. Without one, they read a\n  description of the limit that was reached.",
       "properties": {
         "absoluteLimit": {
           "anyOf": [
@@ -197,7 +197,7 @@
       "type": "object"
     },
     "SAMBudgetSpecResource": {
-      "description": "Smarter API Budget Manifest Budget.spec.resources[]: a resource that the budget is enforced on.\n\nEither kind and name, with an optional accountNumber, or a recordLocator.",
+      "description": "One entry of a Budget manifest's ``spec.resources``: a resource on which the budget is enforced.\n\nAn entry identifies the resource in one of two ways, never both:\n\n- **By kind and name**, with an optional ``accountNumber``, which defaults to the account of whoever applies the\n  manifest. The ``name`` of an Account is its account number, and that of a User is the username.\n- **By** ``recordLocator``, such as ``llmclient-rc2x``, which identifies any resource.\n\nA User entry limits what the person spends in that one account. ``apply`` fails if the resource does not exist.",
       "properties": {
         "accountNumber": {
           "anyOf": [
@@ -279,7 +279,7 @@
       "type": "object"
     },
     "SAMBudgetStatus": {
-      "description": "Smarter API Budget Manifest - Status class.\n\nRead only.",
+      "description": "The ``status`` of a Budget manifest: the budget compared with the actual spending of each of its resources.\n\n``describe`` returns it for an existing budget, and ``apply`` ignores it. ``resources`` contains only the resources\nwhose budgets the user may see, so two users can receive different lists for the same budget. A superuser receives\nall of them.",
       "properties": {
         "created": {
           "description": "The date in which this resource was created. Read only.",
@@ -332,7 +332,7 @@
       "type": "object"
     },
     "SAMBudgetStatusResource": {
-      "description": "The budget versus the actual spending of one of the budget's resources.\n\nRead only.",
+      "description": "What one resource has spent against a budget, and whether the budget blocks it now.\n\n``describe`` returns one for each resource to which the budget is attached and that the user may see. The amounts\nare in the budget's ``unit``, USD or tokens, and are measured when the command runs.\n\n**Fields**\n\n- ``startDate``: when the budget was attached. Earlier spending does not count.\n- ``periodicActual`` and ``periodicPercent``: the spending in the current billing period, and its percentage of\n  ``periodicLimit``. The percentage is null if there is no such limit.\n- ``absoluteActual`` and ``absolutePercent``: the same for all spending since ``startDate``, against\n  ``absoluteLimit``.\n- ``expiresAt``: when the budget ceases to apply, or null if it has no ``duration``.\n- ``isLocked`` and ``lockReason``: whether the budget refuses further charges to the resource, and which limit was\n  reached.",
       "properties": {
         "absoluteActual": {
           "anyOf": [
@@ -466,7 +466,7 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - Budget.",
+  "description": "The manifest of a budget: how much may be spent, over what time, and by whom.\n\nA budget might be an allowance of $10 a month for each student of a course, a limit of $10,000 for a client's\nproject, or a rate limit of 50,000 tokens an hour for an application. It is a policy, not a pot of money: each\nperson or resource to which it applies has the whole limit to itself.\n\n``smarter apply`` creates or changes the budget that a manifest describes, which only a superuser may do. ``smarter\ndescribe`` returns its manifest, with what has been spent so far. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: Budget\n    metadata:\n      name: biology_101_allowance\n      description: Each student may spend $10 a month.\n      version: 1.0.0\n    spec:\n      config:\n        unit: cost\n        period: month\n        periodicLimit: 10.00\n        action: block\n      resources:\n        - kind: User\n          name: student1\n\n**Fields**\n\n- ``metadata``: the budget's name, which is unique on the platform, and what the budget is for.\n- ``spec``: the limits, in ``config``, and the people and resources to which they apply, in ``resources``.\n- ``status``: what each of the resources has spent, and whether the budget blocks it now. It is read-only, and\n  ignored in a manifest that is applied.\n\nA user who isn't a superuser can describe only a budget that applies to them, or to something whose budgets they may\nsee.",
   "externalDocs": {
     "description": "The documentation of Budget.",
     "url": "https://docs.smarter.sh/smarter-resources/smarter-budget.html"

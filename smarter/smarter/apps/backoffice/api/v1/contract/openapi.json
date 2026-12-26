@@ -3,7 +3,7 @@
     "schemas": {
       "AccountApiAccount": {
         "additionalProperties": false,
-        "description": "An account, as the owner of a resource: a :class:`smarter.apps.core.account.models.Account`'s number.",
+        "description": "The account to which a resource or a user belongs, identified by its account number.\n\nAn account is a container for people and what they create. It can stand for a company, a functional area such as\nmarketing, a section of a course, or any other organizational unit.\n\nThe api includes it wherever a response refers to an account without describing it, such as in the owner of a\nresource (``AccountApiUserProfile``) and in an account contact (``AccountApiContact``). ``AccountApiAccountDetail``\ndescribes an account in full.\n\n**Fields**\n\n- ``accountNumber``: the number that identifies the account to people and in api requests, e.g. ``1234-5678-9012``.",
         "properties": {
           "accountNumber": {
             "description": "Account.account_number, e.g. 1234-5678-9012.",
@@ -19,7 +19,7 @@
       },
       "AccountApiAccountDetail": {
         "additionalProperties": false,
-        "description": "An account: a :class:`smarter.apps.core.account.models.Account`.",
+        "description": "An account: a container for a group of people, the resources that they create, and what those cost.\n\nAn account can stand for any organizational unit, such as a company, one of its functional areas, e.g. marketing or\nlegal, or one section of a course at a university. Its users are the members of that unit. The LLMClients, plugins,\nSecrets and other resources that they create belong to the account, and are kept separate from those of other\naccounts.\n\n``/api/v1/accounts/``, which only superusers may call, returns it for each account. Other responses refer to an\naccount with an ``AccountApiAccount``, which contains only its number.\n\n**Fields**\n\n- ``id``, ``hashedId`` and ``accountNumber`` all identify the account. The number, e.g. ``1234-5678-9012``, is the\n  one that people use. The ``id`` is used in the paths of the api, and the ``hashedId`` in the web console's urls.\n- ``name``, ``description``, ``version``, ``tags`` and ``annotations``: the metadata that every Smarter resource\n  has.\n- ``companyName``, ``phoneNumber`` and the address fields: the name of the organizational unit, which need not be a\n  company, and its contact details.\n- ``language``, ``timezone`` and ``currency``: the account's preferences.\n- ``isDefaultAccount``: whether it is the platform's default account.\n- ``useSharedResources``: whether the account's users may use resources that other accounts share.\n- ``hasStudents``: whether the account is for a course, whose users are students.\n- ``isActive``: whether the account is in use. The Providers of an inactive account refuse prompts.",
         "properties": {
           "accountNumber": {
             "anyOf": [
@@ -298,7 +298,7 @@
       },
       "AccountApiContact": {
         "additionalProperties": false,
-        "description": "A contact of an account, who receives its notices: a :class:`smarter.apps.core.account.models.AccountContact`.",
+        "description": "A person whom Smarter emails about an account, and which emails they have received.\n\nContacts are often the account's users, but can also be people who never sign in, such as a department's manager or\nthe person who approves its invoices.\n\nThe accounts api, ``/api/v1/accounts/``, which only superusers may call, returns it. A contact is identified by\ntheir email address, and doesn't have to be a user of the platform.\n\nA new contact receives the welcome email. Some days later they may receive an invitation to the Slack workspace, if\nthe platform sends these. A person can unsubscribe from both emails with the link that each contains.\n\n**Fields**\n\n- ``account``: the number of the account.\n- ``firstName``, ``lastName``, ``email`` and ``phone``: who the contact is.\n- ``isPrimary``: whether this is the account's main contact.\n- ``welcomed`` and ``welcomedAt``: whether, and when, the welcome email was sent. A contact who was welcomed before\n  the date was recorded has no ``welcomedAt``.\n- ``slackInvitedAt``: when the Slack invitation was sent, or null.\n- ``unsubscribedAt``: when the person unsubscribed from the welcome and Slack invitation emails, or null.\n- ``isTest``: whether an automated test created the contact.",
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountApiAccount",
@@ -438,7 +438,7 @@
       },
       "AccountApiProfile": {
         "additionalProperties": false,
-        "description": "A user's membership of an account: a :class:`smarter.apps.core.account.models.UserProfile`.",
+        "description": "A user's membership of an account, which determines whose resources the user works with, and their role there.\n\nFor example, an instructor who teaches two sections of a course has one account for each section, and so two\nprofiles. The resources that the instructor creates belong to one profile or the other.\n\nThe accounts api, ``/api/v1/accounts/``, which only superusers may call, returns it. In other responses the same\nmembership appears as an ``AccountApiUserProfile``, which contains only what identifies it.\n\n**Fields**\n\n- ``user`` and ``account``: who the member is, and the number of the account.\n- ``isAccountAdmin``: whether the user administers this account, and no other, without access to the Django admin.\n- ``profileImage``: the url of an image that the user uploaded, or null.\n- ``profileImageUrl``: the url of the image that Google or GitHub supplied, or null. If both exist, ``profileImage``\n  takes precedence.\n- ``isTest``: whether an automated test created the profile.\n- ``name``, ``description``, ``version``, ``tags`` and ``annotations``: the metadata that every Smarter resource\n  has.",
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountApiAccount",
@@ -592,7 +592,7 @@
       },
       "AccountApiUser": {
         "additionalProperties": false,
-        "description": "A user, as the owner of a resource: a :class:`django.contrib.auth.models.User`'s username and email.",
+        "description": "The username and email address of the user who owns a resource.\n\nIt is the ``user`` part of an ``AccountApiUserProfile``, which the api includes with each resource, so that a client\ncan show who owns it. It contains only what is needed for that. ``AccountApiUserDetail`` describes a user in full.\n\n**Fields**\n\n- ``username``: the name with which the user is identified on the platform. It can be an email address.\n- ``email``: the user's email address, or null.",
         "properties": {
           "email": {
             "anyOf": [
@@ -621,7 +621,7 @@
       },
       "AccountApiUserDetail": {
         "additionalProperties": false,
-        "description": "A user: a :class:`django.contrib.auth.models.User`, without its password and permissions.",
+        "description": "A user of the platform: a person who can sign in to Smarter, such as an employee, a teacher or a student.\n\nA user can belong to several accounts. What a user can do in each of them is described by the ``AccountApiProfile``\nthat they have there. The password is never returned.\n\nThe accounts api, ``/api/v1/accounts/``, which only superusers may call, returns it for each user of an account, and\nas the ``user`` of an ``AccountApiProfile``. Other responses identify a user with an ``AccountApiUser``.\n\n**Fields**\n\n- ``id``: the user's primary key, which the paths of the api use.\n- ``username``, ``firstName``, ``lastName`` and ``email``: who the user is. The names and the email address can be\n  empty.\n- ``isStaff``: whether the user administers all of the accounts that they belong to, and may open the Django admin.\n  To make a user the administrator of one account only, the profile has ``isAccountAdmin``.\n- ``isSuperuser``: whether the user administers the whole platform.",
         "properties": {
           "email": {
             "default": "",
@@ -673,7 +673,7 @@
       },
       "AccountApiUserProfile": {
         "additionalProperties": false,
-        "description": "The owner of a resource: a :class:`smarter.apps.core.account.models.UserProfile`'s user and account.",
+        "description": "The owner of a resource: a user, and the account in which the user owns it.\n\nA person can work in several accounts, for example a consultant with one for each client, or a student with one for\neach course. What they create belongs to them in one of these accounts, so the user alone doesn't identify the\nowner.\n\nEvery resource that a user owns, such as an LLMClient, a plugin or a Secret, is returned by the api with its owner\nin this form.\n\n**Fields**\n\n- ``user``: the user's username and email address.\n- ``account``: the account's number.\n\n``AccountApiProfile`` describes the same membership in full, for administrators.",
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountApiAccount"
@@ -3326,7 +3326,7 @@
       },
       "DataExportOverviewResponse": {
         "additionalProperties": false,
-        "description": "What the Download My Data dialog tells the user before they start: where the link goes, and the limits.",
+        "description": "What a user needs to know before they start a data export: where the link is sent, and the limits.\n\nThe api returns it for the user who sent the request. The web console's Download My Data dialog displays it when the\nuser opens the dialog. If ``latest`` is still in progress, the dialog can show its progress instead of offering a\nnew export.\n\n**Fields**\n\n- ``email``: the address to which the download link is sent. It is empty if the user has no email address, and an\n  export can't be started then.\n- ``linkHours``: how many hours the link works after it is sent.\n- ``exportsPerDay``: how many exports a user may start in 24 hours.\n- ``exportsLeftToday``: how many of them the user may still start now. The 24 hours are counted back from the\n  current time, not from midnight.\n- ``latest``: the user's most recent export, whatever its status, or null if there is none.",
         "properties": {
           "email": {
             "default": "",
@@ -3375,7 +3375,7 @@
       },
       "DataExportStatusResponse": {
         "additionalProperties": false,
-        "description": "A data export's progress, as the web console's Download My Data dialog reads it.",
+        "description": "The progress and result of one data export, which contains the manifests of every resource that a user owns.\n\nThe api returns it when an export is started, and for each later request for that export. An export runs in the\nbackground, so a client requests it repeatedly until ``status`` is ``succeeded`` or ``failed``. The response doesn't\ncontain the download link, because the link is emailed to the user.\n\n**Fields**\n\n- ``id``: identifies the export in later requests.\n- ``status``: ``queued``, ``running``, ``succeeded`` or ``failed``.\n- ``step``: what the export is doing. The steps are, in order: ``queued``, ``inventory`` (finding the user's\n  resources), ``manifests`` (writing the manifests), ``archive`` (creating the zip file), ``upload`` (saving it to\n  private storage), ``email`` (sending the link) and ``done``. If the export fails, ``step`` is the step that\n  failed.\n- ``resourceCount``: how many resources the user owns. It is 0 until the ``inventory`` step is complete.\n- ``manifestCount`` and ``failedCount``: how many manifests have been written, and how many resources have none. A\n  resource without a manifest doesn't make the export fail. The zip file's README lists it.\n- ``sizeBytes``: the size of the zip file, or 0 until it exists.\n- ``email``: the address to which the link is sent.\n- ``createdAt``: when the export was started.\n- ``expiresAt``: when the link stops working, or null until the file has been saved.\n- ``error``: the reason why the export failed, or an empty string. The user can start another export.",
         "properties": {
           "createdAt": {
             "description": "When the export was started, in ISO 8601.",
@@ -16060,7 +16060,7 @@
         "type": "object"
       },
       "SAMAccount": {
-        "description": "Smarter API Manifest - Account.",
+        "description": "The manifest of an account: a group of users who belong together, whatever the group is in the real world.\n\nAn account can stand for a company, a department, a class section, a research lab, or a client of a consultancy.\nUsers belong to it, own resources in it, and share budgets and reports within it. Accounts form a tree, for example\nwith a university above its departments, so a manifest for each of them describes the whole organization.\n\n``smarter apply`` creates or changes the account that a manifest describes, and ``smarter describe`` returns the\nmanifest of an existing one. Only a superuser may do either. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: Account\n    metadata:\n      name: biology_101\n      description: Biology 101, Section 2\n      version: 1.0.0\n    spec:\n      config:\n        companyName: Biology 101, Section 2\n        parent: \"1234-5678-9012\"\n        hasStudents: true\n\n**Fields**\n\n- ``metadata``: the account's name and, optionally, its number.\n- ``spec``: its contact details, its place in the tree, and what it shares.\n- ``status``: what Smarter reports about it, such as when it was created. It is read-only, and ignored in a manifest\n  that is applied.\n\nThe users of the account are not in its manifest: each has a User manifest, which lists the accounts to which the\nperson belongs. A manifest can't delete an account, because the kind has no ``delete`` command.",
         "externalDocs": {
           "description": "The documentation of Account.",
           "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"
@@ -16108,7 +16108,7 @@
         "type": "object"
       },
       "SAMAccountMetadata": {
-        "description": "Smarter API Account Manifest - Metadata class.",
+        "description": "The ``metadata`` of an Account manifest: the account's name and, optionally, its number.\n\n``name`` identifies the account to every command, such as ``smarter describe account acme``. Other manifests refer\nto the account by its number instead, for example in a User's ``spec.accounts``.\n\nSet ``accountNumber`` when an organization applies the same manifests to several platforms, so that its accounts\nhave the same numbers on each of them. The number takes effect only when the manifest creates the account. If it\ndiffers from the number of the existing account, or belongs to another account, the manifest is refused.",
         "properties": {
           "accountNumber": {
             "anyOf": [
@@ -16198,7 +16198,7 @@
         "type": "object"
       },
       "SAMAccountSpec": {
-        "description": "Smarter API Account Manifest Account.spec.",
+        "description": "The ``spec`` of an Account manifest, which contains only ``config``, the account's settings.\n\nAn account's users are not part of its manifest. Each user has a User manifest, whose ``spec.accounts`` lists the\naccounts to which the user belongs.",
         "properties": {
           "config": {
             "$ref": "#/components/schemas/SAMAccountSpecConfig",
@@ -16212,7 +16212,7 @@
         "type": "object"
       },
       "SAMAccountSpecConfig": {
-        "description": "Smarter API Account Manifest Account.spec.config.",
+        "description": "The settings of an account: its contact details, its place in the tree of accounts, and what it shares.\n\nOnly ``companyName`` is required, which is the name of whatever the account stands for, such as ``Acme Corp`` or\n``Biology 101, Section 2``. ``apply`` copies every setting onto the account, so a value that the manifest omits is\nreplaced by its default.\n\n**Contact details**: the name, address and telephone number, and the ``country``, ``language``, ``timezone`` and\n``currency`` that the account uses. The last four must be valid ISO 3166, BCP 47, IANA and ISO 4217 values.\n\n**The tree of accounts**\n\n- ``parent``: the number of the account above this one, such as a department's company. Without it, the account is\n  directly under the Smarter account, which is the root of the tree.\n- ``shareScope``: the number of this account, or of one above it. Every account from there down may read this\n  account's resources. Without it, the account shares nothing.\n- ``useSharedResources``: whether this account, and every account under it, may use what accounts elsewhere in the\n  tree share. The Smarter account's resources are always available.\n\n**Courses**: ``hasStudents`` marks the account of a course, whose users are students. A student has at most one\nactive API key in the account, and receives it by email when an administrator adds them with ``manage.py\ncreate_user``.",
         "properties": {
           "address1": {
             "anyOf": [
@@ -16367,7 +16367,7 @@
         "type": "object"
       },
       "SAMAccountStatus": {
-        "description": "Smarter API Account Manifest - Status class.",
+        "description": "What Smarter reports about an account: when it was created and changed, and who belongs to it.\n\n``smarter describe`` returns it in the manifest of the account. It is read-only: a status in a manifest that is\napplied is ignored.\n\n**Fields**\n\n- ``adminAccount``: the account's own number.\n- ``recordLocator``: identifies the account in Smarter's reports and budgets.\n- ``created`` and ``modified``: when the account was created, and when it last changed.\n- ``dependencies``: the users who belong to the account.",
         "properties": {
           "adminAccount": {
             "description": "Account.status.adminAccount: The designated Smarter admin user for this Account. Read only.",
@@ -16592,7 +16592,7 @@
         "type": "object"
       },
       "SAMBudget": {
-        "description": "Smarter API Manifest - Budget.",
+        "description": "The manifest of a budget: how much may be spent, over what time, and by whom.\n\nA budget might be an allowance of $10 a month for each student of a course, a limit of $10,000 for a client's\nproject, or a rate limit of 50,000 tokens an hour for an application. It is a policy, not a pot of money: each\nperson or resource to which it applies has the whole limit to itself.\n\n``smarter apply`` creates or changes the budget that a manifest describes, which only a superuser may do. ``smarter\ndescribe`` returns its manifest, with what has been spent so far. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: Budget\n    metadata:\n      name: biology_101_allowance\n      description: Each student may spend $10 a month.\n      version: 1.0.0\n    spec:\n      config:\n        unit: cost\n        period: month\n        periodicLimit: 10.00\n        action: block\n      resources:\n        - kind: User\n          name: student1\n\n**Fields**\n\n- ``metadata``: the budget's name, which is unique on the platform, and what the budget is for.\n- ``spec``: the limits, in ``config``, and the people and resources to which they apply, in ``resources``.\n- ``status``: what each of the resources has spent, and whether the budget blocks it now. It is read-only, and\n  ignored in a manifest that is applied.\n\nA user who isn't a superuser can describe only a budget that applies to them, or to something whose budgets they may\nsee.",
         "externalDocs": {
           "description": "The documentation of Budget.",
           "url": "https://docs.smarter.sh/smarter-resources/smarter-budget.html"
@@ -16640,7 +16640,7 @@
         "type": "object"
       },
       "SAMBudgetMetadata": {
-        "description": "Smarter API Budget Manifest - Metadata class.",
+        "description": "The ``metadata`` of a Budget manifest: the budget's name, description, version, tags and annotations.\n\nA budget has no owner, so its ``name`` is unique on the whole platform, not only within an account. Applying a\nmanifest with the name of an existing budget changes that budget. Annotations appear in ``get`` and ``describe``,\nand ``get`` can filter by them.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -16717,7 +16717,7 @@
         "type": "object"
       },
       "SAMBudgetSpec": {
-        "description": "Smarter API Budget Manifest Budget.spec.",
+        "description": "The ``spec`` of a Budget manifest: the limits in ``config``, and the resources to which they apply.\n\n``resources`` is the complete list. ``apply`` attaches the budget to each resource in it, and detaches the budget\nfrom every other, which also unblocks those resources. A budget without resources is valid, and limits nothing until\nsome are added.",
         "properties": {
           "config": {
             "$ref": "#/components/schemas/SAMBudgetSpecConfig",
@@ -16740,7 +16740,7 @@
         "type": "object"
       },
       "SAMBudgetSpecConfig": {
-        "description": "Smarter API Budget Manifest Budget.spec.config: the budget's limits.",
+        "description": "The terms of a budget: how much may be spent, in what time, and what happens when a limit is reached.\n\nAn allowance of $10 a month has a limit per billing period (``periodicLimit``). A project with a fixed price has a\nlimit in total (``absoluteLimit``). A budget can have both, for example $10 a month and no more than $100\naltogether. The limits apply separately to each resource in ``spec.resources``, and a limit of 0 means that there is\nnone.\n\n**Fields**\n\n- ``unit``: ``cost`` for limits in USD, or ``tokens`` for limits in LLM tokens.\n- ``period``: the billing period, ``hour``, ``day``, ``week`` or ``month``. Weeks begin on Monday.\n- ``duration``: the number of billing periods, counted from when the budget is attached, after which it no longer\n  applies.\n- ``action``: ``block`` refuses further charges to the resource at a limit, and ``warn`` only reports it.\n- ``warningThreshold``: the percentage of a limit at which Smarter sends a warning, once per billing period.\n- ``message``: the text that a person reads when the budget blocks their request. Without one, they read a\n  description of the limit that was reached.",
         "properties": {
           "absoluteLimit": {
             "anyOf": [
@@ -16836,7 +16836,7 @@
         "type": "object"
       },
       "SAMBudgetSpecResource": {
-        "description": "Smarter API Budget Manifest Budget.spec.resources[]: a resource that the budget is enforced on.\n\nEither kind and name, with an optional accountNumber, or a recordLocator.",
+        "description": "One entry of a Budget manifest's ``spec.resources``: a resource on which the budget is enforced.\n\nAn entry identifies the resource in one of two ways, never both:\n\n- **By kind and name**, with an optional ``accountNumber``, which defaults to the account of whoever applies the\n  manifest. The ``name`` of an Account is its account number, and that of a User is the username.\n- **By** ``recordLocator``, such as ``llmclient-rc2x``, which identifies any resource.\n\nA User entry limits what the person spends in that one account. ``apply`` fails if the resource does not exist.",
         "properties": {
           "accountNumber": {
             "anyOf": [
@@ -16918,7 +16918,7 @@
         "type": "object"
       },
       "SAMBudgetStatus": {
-        "description": "Smarter API Budget Manifest - Status class.\n\nRead only.",
+        "description": "The ``status`` of a Budget manifest: the budget compared with the actual spending of each of its resources.\n\n``describe`` returns it for an existing budget, and ``apply`` ignores it. ``resources`` contains only the resources\nwhose budgets the user may see, so two users can receive different lists for the same budget. A superuser receives\nall of them.",
         "properties": {
           "created": {
             "description": "The date in which this resource was created. Read only.",
@@ -16971,7 +16971,7 @@
         "type": "object"
       },
       "SAMBudgetStatusResource": {
-        "description": "The budget versus the actual spending of one of the budget's resources.\n\nRead only.",
+        "description": "What one resource has spent against a budget, and whether the budget blocks it now.\n\n``describe`` returns one for each resource to which the budget is attached and that the user may see. The amounts\nare in the budget's ``unit``, USD or tokens, and are measured when the command runs.\n\n**Fields**\n\n- ``startDate``: when the budget was attached. Earlier spending does not count.\n- ``periodicActual`` and ``periodicPercent``: the spending in the current billing period, and its percentage of\n  ``periodicLimit``. The percentage is null if there is no such limit.\n- ``absoluteActual`` and ``absolutePercent``: the same for all spending since ``startDate``, against\n  ``absoluteLimit``.\n- ``expiresAt``: when the budget ceases to apply, or null if it has no ``duration``.\n- ``isLocked`` and ``lockReason``: whether the budget refuses further charges to the resource, and which limit was\n  reached.",
         "properties": {
           "absoluteActual": {
             "anyOf": [
@@ -17895,7 +17895,7 @@
         "type": "object"
       },
       "SAMCustomDomain": {
-        "description": "Smarter API Manifest - CustomDomain.",
+        "description": "A CustomDomain manifest: an internet domain of an organization's own, on which Smarter serves its applications.\n\nAn LLMClient that is deployed on Smarter has an address on the platform's domain by default. With a custom domain,\nthe people who use the application see the organization's own name instead. For example, a company registers\n``example.com``, and its customers chat with the LLMClient ``support`` at ``support.example.com``. A university\nregisters ``ai.example.edu``, and its developers call an LLM provider through the Proxy ``openai`` at\n``openai.ai.example.edu``.\n\nThe organization already owns the domain, and keeps it at its registrar. The manifest only tells Smarter which\ndomain it is. The applications on it are resources of their own: one LLMClient, and any number of Proxies. An\nLLMClient is attached to the domain with the REST API, ``POST /api/v1/llm-clients/<id>/customdomains/<id>``, and a\nProxy names it in the ``spec.customDomain`` of its own manifest.\n\n**From manifest to use**\n\n1. ``smarter apply`` creates or updates the custom domain. Nothing changes in DNS yet.\n2. ``smarter deploy`` registers the domain, which creates its DNS zone.\n3. The organization delegates the domain to Smarter, by adding the NS records in ``status.verificationMessage`` to\n   the domain's DNS settings. This also proves that it controls the domain.\n4. Smarter detects the delegation, and ``status.verificationStatus`` becomes ``Verified``. The LLMClient, if it is\n   deployed, and the Proxies that use the domain are then served on it.\n\n``smarter describe`` returns the manifest with its current ``status`` at every step.\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: CustomDomain\n    metadata:\n      name: example_com\n      description: The domain of our support assistant.\n      version: 1.0.0\n    spec:\n      config:\n        domainName: example.com\n\n**Fields**\n\n- ``metadata``: the name and description of the resource.\n- ``spec``: the domain name, and who may see the resource.\n- ``status``: the state of the domain, such as whether it is verified. Smarter sets it, and ``smarter apply``\n  ignores it.",
         "externalDocs": {
           "description": "The documentation of CustomDomain.",
           "url": "https://docs.smarter.sh/smarter-resources/smarter-custom-domain.html"
@@ -17943,7 +17943,7 @@
         "type": "object"
       },
       "SAMCustomDomainMetadata": {
-        "description": "Smarter API CustomDomain Manifest - Metadata class.",
+        "description": "The metadata of a CustomDomain manifest: how people and other manifests refer to the custom domain.\n\nA custom domain has two names. The domain name, such as ``example.com``, is part of the addresses that visitors\nuse, and belongs to ``spec.config.domainName``. The resource name in the metadata, such as ``example_com``, is\nwhat the owner uses within Smarter: in ``smarter describe``, in the web console's list, and in the\n``spec.customDomain`` of a Proxy that is served on the domain.\n\nIt is the ``metadata`` section of the manifest that ``smarter apply`` sends, and that ``smarter describe``\nreturns.\n\n**Fields**\n\n- ``name``: the name of the resource, in snake_case, which is unique among the owner's custom domains.\n- ``description``, ``version``, ``tags`` and ``annotations``: descriptive information, which has no effect on how\n  the domain is served.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -18020,7 +18020,7 @@
         "type": "object"
       },
       "SAMCustomDomainSpec": {
-        "description": "Smarter API CustomDomain Manifest - CustomDomain.spec.",
+        "description": "The specification of a custom domain: which domain it is, and who in the account may see it.\n\nIt is the part of a CustomDomain manifest that the owner writes, whereas Smarter writes the ``status``. The\nspecification doesn't list the applications on the domain. Each LLMClient or Proxy refers to the custom domain,\nand ``status.dependencies`` lists the ones that do.\n\n**Fields**\n\n- ``config``: the domain name.\n- ``sharing``: ``private``, the default, or ``shared``. Only the owner sees a private custom domain. The members\n  of the owner's account also see a shared one, and can use it for their own Proxies, for example when an\n  administrator registers one domain for a whole department.",
         "properties": {
           "config": {
             "$ref": "#/components/schemas/SAMCustomDomainSpecConfig",
@@ -18051,7 +18051,7 @@
         "type": "object"
       },
       "SAMCustomDomainSpecConfig": {
-        "description": "Smarter API CustomDomain Manifest - CustomDomain.spec.config.",
+        "description": "The configuration of a custom domain: the domain that the organization delegates to Smarter.\n\nIt can be a root domain, or a subdomain that is set aside for Smarter. If the organization delegates a subdomain,\nsuch as ``ai.example.edu``, its website and email on ``example.edu`` are not affected. If it delegates the root\ndomain, Smarter's zone answers for all of the domain's DNS, including the records of any website and email that\nalready use it.\n\nIt is the ``spec.config`` section of a CustomDomain manifest.\n\n**Fields**\n\n- ``domainName``: the domain, e.g. ``llmclients.example.com``. It is converted to lower case, and a trailing dot\n  is removed. It must be a valid host name. Once ``smarter deploy`` has registered the domain, it cannot be\n  changed: create another CustomDomain instead.",
         "properties": {
           "domainName": {
             "description": "CustomDomain.spec.config.domainName[str]. Required. The domain name, e.g. 'llmclients.example.com'. It cannot be changed once the domain has been registered.",
@@ -18066,7 +18066,7 @@
         "type": "object"
       },
       "SAMCustomDomainStatus": {
-        "description": "Smarter API CustomDomain Manifest - Status class.\n\nRead only. Besides ownership, it reports the domain's AWS Route53 hosted zone, whether\nthe domain is verified, and its DNS records. The LLMClient that uses it is reported in\n``dependencies``.",
+        "description": "The current state of a custom domain: whether applications can be served on it, and what is missing if not.\n\nAn organization that registers a domain must wait for a change to DNS, which can take a day to take effect. The\nstatus answers the questions that arise in the meantime: which NS records to add, whether Smarter has seen them,\nand which applications use the domain.\n\n``smarter describe`` returns it as the ``status`` of the manifest. It is read-only: a ``status`` in a manifest\nthat a client applies is ignored.\n\n**Fields**\n\n- ``verificationStatus``: ``Not Verified`` until ``smarter deploy`` registers the domain, ``Verifying`` while\n  Smarter waits for the delegation, then ``Verified`` or ``Failed``. LLMClients and Proxies are served on the\n  domain only while it is ``Verified``.\n- ``verificationMessage``: the step that is incomplete, e.g. the NS records that the owner must add to the DNS\n  settings of the root domain. It is empty once the domain is verified.\n- ``verifiedAt``: the time of the last successful verification. It is empty unless the domain is verified.\n- ``awsHostedZoneId``: the id of the domain's DNS zone, an AWS Route53 hosted zone. It is empty until ``smarter\n  deploy`` registers the domain.\n- ``dnsRecords``: the DNS records that Smarter created in the zone, each as ``<name> <ttl> <type> <value>``.\n- ``dependencies``: the LLMClient and the Proxies that use the domain. The domain cannot be deleted while there\n  are any.\n- ``accountNumber`` and ``username``: the account and the user name of the user who requested the description.\n- ``recordLocator``, ``created`` and ``modified``: the identifier of the resource, and the times at which it was\n  created and last changed.",
         "properties": {
           "accountNumber": {
             "description": "CustomDomain.status.accountNumber: The account owner of this CustomDomain. Read only.",
@@ -28074,7 +28074,7 @@
         "type": "object"
       },
       "SAMUser": {
-        "description": "Smarter API Manifest - User.",
+        "description": "The manifest of a user: a person who can sign in to Smarter, and the accounts to which they belong.\n\nA person has one user on a platform, however many groups they belong to. An instructor who teaches two class\nsections has one User manifest, which lists the accounts of both sections.\n\n``smarter apply`` creates or changes the user that a manifest describes, which only a superuser may do, and\n``smarter describe`` returns the manifest of an existing user. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: User\n    metadata:\n      name: maria\n      username: maria\n      description: Teaches Biology 101\n      version: 1.0.0\n    spec:\n      config:\n        firstName: Maria\n        lastName: Example\n        email: maria@example.com\n        isActive: true\n      accounts:\n        - accountNumber: \"1234-5678-9012\"\n          isAccountAdmin: true\n\n**Fields**\n\n- ``metadata``: the username, and a description of the person's role.\n- ``spec``: the person's name, email address and permissions, in ``config``, and the accounts to which they belong,\n  in ``accounts``.\n- ``status``: what Smarter reports about the user, such as when they joined. It is read-only, and ignored in a\n  manifest that is applied.\n\nA manifest never contains a password. ``spec.config.passwordSecret`` can name a Secret that contains one.",
         "externalDocs": {
           "description": "The documentation of User.",
           "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"
@@ -28122,7 +28122,7 @@
         "type": "object"
       },
       "SAMUserAccountMembership": {
-        "description": "Smarter API User Manifest User.spec.accounts[]: the user's membership of one account.",
+        "description": "One entry of a User manifest's ``spec.accounts``: the person's membership of one account.\n\nA person can belong to several accounts, and have a different role in each. For example, an instructor administers\nthe accounts of the two class sections that she teaches, and is an ordinary member of the evening course in which\nshe is a student. Her manifest then has three entries.\n\n``apply`` creates each membership that is missing, and updates the others. Removing an entry from the manifest does\nnot end the membership, because that would delete every resource that the person owns in the account. An account may\nbe listed only once.",
         "properties": {
           "accountNumber": {
             "description": "User.spec.accounts.accountNumber[str]. The number of an account that the User belongs to.",
@@ -28143,7 +28143,7 @@
         "type": "object"
       },
       "SAMUserMetadata": {
-        "description": "Smarter API User Manifest - Metadata class.",
+        "description": "The ``metadata`` of a User manifest: the identity of the user that the manifest describes.\n\n``username`` is the name with which the person signs in, and ``apply`` gives it to a user that it creates. Every\ncommand finds an existing user by ``name``, so give ``name`` and ``username`` the same value. A username never\nchanges: applying a manifest to an existing user leaves it as it is.\n\nA user has no description, version, tags or annotations of their own. Smarter stores these with each of the user's\nmemberships of an account.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -28226,7 +28226,7 @@
         "type": "object"
       },
       "SAMUserSpec": {
-        "description": "Smarter API User Manifest User.spec.",
+        "description": "The ``spec`` of a User manifest: who the person is, and to which accounts they belong.\n\n``config`` is required, and describes the person. ``accounts`` is optional: without it, the user becomes a member of\nthe account of whoever applies the manifest.\n\n``describe`` includes ``accounts`` only for a superuser, so that the administrators of one account cannot see to\nwhich others a user belongs.",
         "properties": {
           "accounts": {
             "anyOf": [
@@ -28256,7 +28256,7 @@
         "type": "object"
       },
       "SAMUserSpecConfig": {
-        "description": "Smarter API User Manifest User.spec.config.",
+        "description": "The ``spec.config`` of a User manifest: the person's name, email address, status and password.\n\n``apply`` copies these values onto the user, so a value that the manifest omits is replaced by its default.\n\n- ``isActive``: whether the user may sign in. The ``deploy`` and ``undeploy`` commands set the same value.\n- ``isStaff``: whether the user has access to the Django admin site, and administers every account to which they\n  belong. To give someone authority over one account only, use ``isAccountAdmin`` in ``spec.accounts``.\n- ``passwordSecret``: the name of a Secret whose value becomes the user's password each time the manifest is\n  applied. Omit it to leave the password unchanged. ``describe`` always returns null, and never shows which Secret\n  was used.",
         "properties": {
           "email": {
             "description": "User.spec.configuration.email[str]. The email address of the User.",
@@ -28329,7 +28329,7 @@
         "type": "object"
       },
       "SAMUserStatus": {
-        "description": "Smarter API User Manifest - Status class.",
+        "description": "The ``status`` of a User manifest: facts about the user that a manifest cannot set.\n\n``describe`` returns it for an existing user, and ``apply`` ignores it.\n\n**Fields**\n\n- ``account_number``: the number of an account to which the user belongs. A user may belong to several, all of which\n  a superuser sees in ``spec.accounts``.\n- ``username``: the username of the user that the manifest describes.\n- ``created``: the date and time at which the user joined the platform.\n- ``modified``: the user's last sign-in, or the same as ``created`` if they have never signed in.",
         "properties": {
           "account_number": {
             "description": "User.status.account_number: The account owner of this User. Read only.",
@@ -30095,7 +30095,7 @@
       },
       "TokenUsagePoint": {
         "additionalProperties": false,
-        "description": "The tokens and cost of one period of the Token Usage chart.",
+        "description": "One point of a token usage report: the tokens that were used in one hour, day or month, and what they cost.\n\nA ``TokenUsageSeries`` contains one for each period of the range that the client chose. A period in which nothing\nwas charged still has a point, whose numbers are all zero, so that a client can draw the points without filling\ngaps.\n\n**Fields**\n\n- ``period_start``: when the period begins. It ends where the next point begins. The last point covers the current\n  period, which is incomplete.\n- ``records``: the number of charges in the period. This can differ from the number of prompts, because one prompt\n  can cause several LLM calls.\n- ``prompt_tokens`` and ``completion_tokens``: the tokens sent to the LLMs, and the tokens they generated.\n- ``total_tokens``: all tokens charged in the period.\n- ``total_cost``: the price of the tokens in US dollars. A model for which the platform has no price costs nothing.",
         "properties": {
           "completion_tokens": {
             "description": "The tokens of the completions.",
@@ -30142,7 +30142,7 @@
       },
       "TokenUsageSeries": {
         "additionalProperties": false,
-        "description": "The Token Usage chart's points for one window, oldest first.",
+        "description": "A user's token usage over a range of time, such as the last 24 hours, as one point per hour, day or month.\n\n``GET /api/v1/accounts/usage/`` returns it for the user who sent the request, and the Token Usage chart on the web\nconsole's dashboard draws it. It counts what was charged to that user, not to the whole account. The response is\ncached for five minutes, so very recent requests can be missing.\n\n**Fields**\n\n- ``periodicity``: the range that the client requested: ``12_hours``, ``24_hours``, ``7_days``, ``1_month`` or\n  ``1_year``.\n- ``period``: the length of time that each point covers: ``hour``, ``day`` or ``month``. It follows from\n  ``periodicity``. For example, ``7_days`` has one point per ``day``.\n- ``points``: the points, oldest first. The number depends only on ``periodicity``, e.g. 24 for ``24_hours``,\n  because periods without usage are included.",
         "properties": {
           "period": {
             "description": "The period of each point.",

@@ -1,7 +1,7 @@
 {
   "$defs": {
     "SAMCustomDomainMetadata": {
-      "description": "Smarter API CustomDomain Manifest - Metadata class.",
+      "description": "The metadata of a CustomDomain manifest: how people and other manifests refer to the custom domain.\n\nA custom domain has two names. The domain name, such as ``example.com``, is part of the addresses that visitors\nuse, and belongs to ``spec.config.domainName``. The resource name in the metadata, such as ``example_com``, is\nwhat the owner uses within Smarter: in ``smarter describe``, in the web console's list, and in the\n``spec.customDomain`` of a Proxy that is served on the domain.\n\nIt is the ``metadata`` section of the manifest that ``smarter apply`` sends, and that ``smarter describe``\nreturns.\n\n**Fields**\n\n- ``name``: the name of the resource, in snake_case, which is unique among the owner's custom domains.\n- ``description``, ``version``, ``tags`` and ``annotations``: descriptive information, which has no effect on how\n  the domain is served.",
       "properties": {
         "annotations": {
           "anyOf": [
@@ -78,7 +78,7 @@
       "type": "object"
     },
     "SAMCustomDomainSpec": {
-      "description": "Smarter API CustomDomain Manifest - CustomDomain.spec.",
+      "description": "The specification of a custom domain: which domain it is, and who in the account may see it.\n\nIt is the part of a CustomDomain manifest that the owner writes, whereas Smarter writes the ``status``. The\nspecification doesn't list the applications on the domain. Each LLMClient or Proxy refers to the custom domain,\nand ``status.dependencies`` lists the ones that do.\n\n**Fields**\n\n- ``config``: the domain name.\n- ``sharing``: ``private``, the default, or ``shared``. Only the owner sees a private custom domain. The members\n  of the owner's account also see a shared one, and can use it for their own Proxies, for example when an\n  administrator registers one domain for a whole department.",
       "properties": {
         "config": {
           "$ref": "#/$defs/SAMCustomDomainSpecConfig",
@@ -109,7 +109,7 @@
       "type": "object"
     },
     "SAMCustomDomainSpecConfig": {
-      "description": "Smarter API CustomDomain Manifest - CustomDomain.spec.config.",
+      "description": "The configuration of a custom domain: the domain that the organization delegates to Smarter.\n\nIt can be a root domain, or a subdomain that is set aside for Smarter. If the organization delegates a subdomain,\nsuch as ``ai.example.edu``, its website and email on ``example.edu`` are not affected. If it delegates the root\ndomain, Smarter's zone answers for all of the domain's DNS, including the records of any website and email that\nalready use it.\n\nIt is the ``spec.config`` section of a CustomDomain manifest.\n\n**Fields**\n\n- ``domainName``: the domain, e.g. ``llmclients.example.com``. It is converted to lower case, and a trailing dot\n  is removed. It must be a valid host name. Once ``smarter deploy`` has registered the domain, it cannot be\n  changed: create another CustomDomain instead.",
       "properties": {
         "domainName": {
           "description": "CustomDomain.spec.config.domainName[str]. Required. The domain name, e.g. 'llmclients.example.com'. It cannot be changed once the domain has been registered.",
@@ -124,7 +124,7 @@
       "type": "object"
     },
     "SAMCustomDomainStatus": {
-      "description": "Smarter API CustomDomain Manifest - Status class.\n\nRead only. Besides ownership, it reports the domain's AWS Route53 hosted zone, whether\nthe domain is verified, and its DNS records. The LLMClient that uses it is reported in\n``dependencies``.",
+      "description": "The current state of a custom domain: whether applications can be served on it, and what is missing if not.\n\nAn organization that registers a domain must wait for a change to DNS, which can take a day to take effect. The\nstatus answers the questions that arise in the meantime: which NS records to add, whether Smarter has seen them,\nand which applications use the domain.\n\n``smarter describe`` returns it as the ``status`` of the manifest. It is read-only: a ``status`` in a manifest\nthat a client applies is ignored.\n\n**Fields**\n\n- ``verificationStatus``: ``Not Verified`` until ``smarter deploy`` registers the domain, ``Verifying`` while\n  Smarter waits for the delegation, then ``Verified`` or ``Failed``. LLMClients and Proxies are served on the\n  domain only while it is ``Verified``.\n- ``verificationMessage``: the step that is incomplete, e.g. the NS records that the owner must add to the DNS\n  settings of the root domain. It is empty once the domain is verified.\n- ``verifiedAt``: the time of the last successful verification. It is empty unless the domain is verified.\n- ``awsHostedZoneId``: the id of the domain's DNS zone, an AWS Route53 hosted zone. It is empty until ``smarter\n  deploy`` registers the domain.\n- ``dnsRecords``: the DNS records that Smarter created in the zone, each as ``<name> <ttl> <type> <value>``.\n- ``dependencies``: the LLMClient and the Proxies that use the domain. The domain cannot be deleted while there\n  are any.\n- ``accountNumber`` and ``username``: the account and the user name of the user who requested the description.\n- ``recordLocator``, ``created`` and ``modified``: the identifier of the resource, and the times at which it was\n  created and last changed.",
       "properties": {
         "accountNumber": {
           "description": "CustomDomain.status.accountNumber: The account owner of this CustomDomain. Read only.",
@@ -256,7 +256,7 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - CustomDomain.",
+  "description": "A CustomDomain manifest: an internet domain of an organization's own, on which Smarter serves its applications.\n\nAn LLMClient that is deployed on Smarter has an address on the platform's domain by default. With a custom domain,\nthe people who use the application see the organization's own name instead. For example, a company registers\n``example.com``, and its customers chat with the LLMClient ``support`` at ``support.example.com``. A university\nregisters ``ai.example.edu``, and its developers call an LLM provider through the Proxy ``openai`` at\n``openai.ai.example.edu``.\n\nThe organization already owns the domain, and keeps it at its registrar. The manifest only tells Smarter which\ndomain it is. The applications on it are resources of their own: one LLMClient, and any number of Proxies. An\nLLMClient is attached to the domain with the REST API, ``POST /api/v1/llm-clients/<id>/customdomains/<id>``, and a\nProxy names it in the ``spec.customDomain`` of its own manifest.\n\n**From manifest to use**\n\n1. ``smarter apply`` creates or updates the custom domain. Nothing changes in DNS yet.\n2. ``smarter deploy`` registers the domain, which creates its DNS zone.\n3. The organization delegates the domain to Smarter, by adding the NS records in ``status.verificationMessage`` to\n   the domain's DNS settings. This also proves that it controls the domain.\n4. Smarter detects the delegation, and ``status.verificationStatus`` becomes ``Verified``. The LLMClient, if it is\n   deployed, and the Proxies that use the domain are then served on it.\n\n``smarter describe`` returns the manifest with its current ``status`` at every step.\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: CustomDomain\n    metadata:\n      name: example_com\n      description: The domain of our support assistant.\n      version: 1.0.0\n    spec:\n      config:\n        domainName: example.com\n\n**Fields**\n\n- ``metadata``: the name and description of the resource.\n- ``spec``: the domain name, and who may see the resource.\n- ``status``: the state of the domain, such as whether it is verified. Smarter sets it, and ``smarter apply``\n  ignores it.",
   "externalDocs": {
     "description": "The documentation of CustomDomain.",
     "url": "https://docs.smarter.sh/smarter-resources/smarter-custom-domain.html"

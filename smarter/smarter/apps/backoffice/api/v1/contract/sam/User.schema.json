@@ -22,7 +22,7 @@
       "type": "object"
     },
     "SAMUserAccountMembership": {
-      "description": "Smarter API User Manifest User.spec.accounts[]: the user's membership of one account.",
+      "description": "One entry of a User manifest's ``spec.accounts``: the person's membership of one account.\n\nA person can belong to several accounts, and have a different role in each. For example, an instructor administers\nthe accounts of the two class sections that she teaches, and is an ordinary member of the evening course in which\nshe is a student. Her manifest then has three entries.\n\n``apply`` creates each membership that is missing, and updates the others. Removing an entry from the manifest does\nnot end the membership, because that would delete every resource that the person owns in the account. An account may\nbe listed only once.",
       "properties": {
         "accountNumber": {
           "description": "User.spec.accounts.accountNumber[str]. The number of an account that the User belongs to.",
@@ -43,7 +43,7 @@
       "type": "object"
     },
     "SAMUserMetadata": {
-      "description": "Smarter API User Manifest - Metadata class.",
+      "description": "The ``metadata`` of a User manifest: the identity of the user that the manifest describes.\n\n``username`` is the name with which the person signs in, and ``apply`` gives it to a user that it creates. Every\ncommand finds an existing user by ``name``, so give ``name`` and ``username`` the same value. A username never\nchanges: applying a manifest to an existing user leaves it as it is.\n\nA user has no description, version, tags or annotations of their own. Smarter stores these with each of the user's\nmemberships of an account.",
       "properties": {
         "annotations": {
           "anyOf": [
@@ -126,7 +126,7 @@
       "type": "object"
     },
     "SAMUserSpec": {
-      "description": "Smarter API User Manifest User.spec.",
+      "description": "The ``spec`` of a User manifest: who the person is, and to which accounts they belong.\n\n``config`` is required, and describes the person. ``accounts`` is optional: without it, the user becomes a member of\nthe account of whoever applies the manifest.\n\n``describe`` includes ``accounts`` only for a superuser, so that the administrators of one account cannot see to\nwhich others a user belongs.",
       "properties": {
         "accounts": {
           "anyOf": [
@@ -156,7 +156,7 @@
       "type": "object"
     },
     "SAMUserSpecConfig": {
-      "description": "Smarter API User Manifest User.spec.config.",
+      "description": "The ``spec.config`` of a User manifest: the person's name, email address, status and password.\n\n``apply`` copies these values onto the user, so a value that the manifest omits is replaced by its default.\n\n- ``isActive``: whether the user may sign in. The ``deploy`` and ``undeploy`` commands set the same value.\n- ``isStaff``: whether the user has access to the Django admin site, and administers every account to which they\n  belong. To give someone authority over one account only, use ``isAccountAdmin`` in ``spec.accounts``.\n- ``passwordSecret``: the name of a Secret whose value becomes the user's password each time the manifest is\n  applied. Omit it to leave the password unchanged. ``describe`` always returns null, and never shows which Secret\n  was used.",
       "properties": {
         "email": {
           "description": "User.spec.configuration.email[str]. The email address of the User.",
@@ -229,7 +229,7 @@
       "type": "object"
     },
     "SAMUserStatus": {
-      "description": "Smarter API User Manifest - Status class.",
+      "description": "The ``status`` of a User manifest: facts about the user that a manifest cannot set.\n\n``describe`` returns it for an existing user, and ``apply`` ignores it.\n\n**Fields**\n\n- ``account_number``: the number of an account to which the user belongs. A user may belong to several, all of which\n  a superuser sees in ``spec.accounts``.\n- ``username``: the username of the user that the manifest describes.\n- ``created``: the date and time at which the user joined the platform.\n- ``modified``: the user's last sign-in, or the same as ``created`` if they have never signed in.",
       "properties": {
         "account_number": {
           "description": "User.status.account_number: The account owner of this User. Read only.",
@@ -286,7 +286,7 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - User.",
+  "description": "The manifest of a user: a person who can sign in to Smarter, and the accounts to which they belong.\n\nA person has one user on a platform, however many groups they belong to. An instructor who teaches two class\nsections has one User manifest, which lists the accounts of both sections.\n\n``smarter apply`` creates or changes the user that a manifest describes, which only a superuser may do, and\n``smarter describe`` returns the manifest of an existing user. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: User\n    metadata:\n      name: maria\n      username: maria\n      description: Teaches Biology 101\n      version: 1.0.0\n    spec:\n      config:\n        firstName: Maria\n        lastName: Example\n        email: maria@example.com\n        isActive: true\n      accounts:\n        - accountNumber: \"1234-5678-9012\"\n          isAccountAdmin: true\n\n**Fields**\n\n- ``metadata``: the username, and a description of the person's role.\n- ``spec``: the person's name, email address and permissions, in ``config``, and the accounts to which they belong,\n  in ``accounts``.\n- ``status``: what Smarter reports about the user, such as when they joined. It is read-only, and ignored in a\n  manifest that is applied.\n\nA manifest never contains a password. ``spec.config.passwordSecret`` can name a Secret that contains one.",
   "externalDocs": {
     "description": "The documentation of User.",
     "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"

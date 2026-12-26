@@ -1,7 +1,7 @@
 {
   "$defs": {
     "SAMAccountMetadata": {
-      "description": "Smarter API Account Manifest - Metadata class.",
+      "description": "The ``metadata`` of an Account manifest: the account's name and, optionally, its number.\n\n``name`` identifies the account to every command, such as ``smarter describe account acme``. Other manifests refer\nto the account by its number instead, for example in a User's ``spec.accounts``.\n\nSet ``accountNumber`` when an organization applies the same manifests to several platforms, so that its accounts\nhave the same numbers on each of them. The number takes effect only when the manifest creates the account. If it\ndiffers from the number of the existing account, or belongs to another account, the manifest is refused.",
       "properties": {
         "accountNumber": {
           "anyOf": [
@@ -91,7 +91,7 @@
       "type": "object"
     },
     "SAMAccountSpec": {
-      "description": "Smarter API Account Manifest Account.spec.",
+      "description": "The ``spec`` of an Account manifest, which contains only ``config``, the account's settings.\n\nAn account's users are not part of its manifest. Each user has a User manifest, whose ``spec.accounts`` lists the\naccounts to which the user belongs.",
       "properties": {
         "config": {
           "$ref": "#/$defs/SAMAccountSpecConfig",
@@ -105,7 +105,7 @@
       "type": "object"
     },
     "SAMAccountSpecConfig": {
-      "description": "Smarter API Account Manifest Account.spec.config.",
+      "description": "The settings of an account: its contact details, its place in the tree of accounts, and what it shares.\n\nOnly ``companyName`` is required, which is the name of whatever the account stands for, such as ``Acme Corp`` or\n``Biology 101, Section 2``. ``apply`` copies every setting onto the account, so a value that the manifest omits is\nreplaced by its default.\n\n**Contact details**: the name, address and telephone number, and the ``country``, ``language``, ``timezone`` and\n``currency`` that the account uses. The last four must be valid ISO 3166, BCP 47, IANA and ISO 4217 values.\n\n**The tree of accounts**\n\n- ``parent``: the number of the account above this one, such as a department's company. Without it, the account is\n  directly under the Smarter account, which is the root of the tree.\n- ``shareScope``: the number of this account, or of one above it. Every account from there down may read this\n  account's resources. Without it, the account shares nothing.\n- ``useSharedResources``: whether this account, and every account under it, may use what accounts elsewhere in the\n  tree share. The Smarter account's resources are always available.\n\n**Courses**: ``hasStudents`` marks the account of a course, whose users are students. A student has at most one\nactive API key in the account, and receives it by email when an administrator adds them with ``manage.py\ncreate_user``.",
       "properties": {
         "address1": {
           "anyOf": [
@@ -260,7 +260,7 @@
       "type": "object"
     },
     "SAMAccountStatus": {
-      "description": "Smarter API Account Manifest - Status class.",
+      "description": "What Smarter reports about an account: when it was created and changed, and who belongs to it.\n\n``smarter describe`` returns it in the manifest of the account. It is read-only: a status in a manifest that is\napplied is ignored.\n\n**Fields**\n\n- ``adminAccount``: the account's own number.\n- ``recordLocator``: identifies the account in Smarter's reports and budgets.\n- ``created`` and ``modified``: when the account was created, and when it last changed.\n- ``dependencies``: the users who belong to the account.",
       "properties": {
         "adminAccount": {
           "description": "Account.status.adminAccount: The designated Smarter admin user for this Account. Read only.",
@@ -332,7 +332,7 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - Account.",
+  "description": "The manifest of an account: a group of users who belong together, whatever the group is in the real world.\n\nAn account can stand for a company, a department, a class section, a research lab, or a client of a consultancy.\nUsers belong to it, own resources in it, and share budgets and reports within it. Accounts form a tree, for example\nwith a university above its departments, so a manifest for each of them describes the whole organization.\n\n``smarter apply`` creates or changes the account that a manifest describes, and ``smarter describe`` returns the\nmanifest of an existing one. Only a superuser may do either. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: Account\n    metadata:\n      name: biology_101\n      description: Biology 101, Section 2\n      version: 1.0.0\n    spec:\n      config:\n        companyName: Biology 101, Section 2\n        parent: \"1234-5678-9012\"\n        hasStudents: true\n\n**Fields**\n\n- ``metadata``: the account's name and, optionally, its number.\n- ``spec``: its contact details, its place in the tree, and what it shares.\n- ``status``: what Smarter reports about it, such as when it was created. It is read-only, and ignored in a manifest\n  that is applied.\n\nThe users of the account are not in its manifest: each has a User manifest, which lists the accounts to which the\nperson belongs. A manifest can't delete an account, because the kind has no ``delete`` command.",
   "externalDocs": {
     "description": "The documentation of Account.",
     "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"
