@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test SAMBudgetBroker."""
+"""Test :mod:`smarter.apps.core.identity.manifest.brokers.budget`, the broker of Budget manifests."""
 
 import glob
 import os
@@ -47,7 +47,19 @@ EXAMPLE_MANIFESTS_PATH = os.path.join(HERE, "data", "example-manifests")
 
 
 class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
-    """Test the Smarter SAMBudgetBroker."""
+    """
+    Test how a Budget manifest limits resources, who may apply it, and what ``describe()`` reports.
+
+    A Budget is a spending limit, such as $10 per month, that is defined once and attached to any number of resources.
+    Its manifest lists them in ``spec.resources``, each by kind and name or by record locator. Applying the manifest
+    attaches the budget to the listed resources, and detaches it from all others. Only a superuser may apply or delete a
+    budget, but the staff of an account may describe one that is attached to it.
+
+    The class creates an LLMClient, which the test manifest lists together with the account and its ordinary user.
+    ``data/budget.yaml`` is a template, which :meth:`manifest_text` completes with their names, and :meth:`broker_for`
+    returns a broker for a given manifest and API key. The budgets are real rows, and each test deletes its own.
+    Properties and methods are patched only to cause a failure.
+    """
 
     llmclient: LLMClient
 
@@ -75,6 +87,12 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.addCleanup(Budget.objects.filter(name=self.budget_name).delete)
 
     def manifest_text(self, drop_resources: bool = False) -> str:
+        """
+        Return the test manifest as YAML, with the names of the test's budget, account, user and LLMClient.
+
+        :param drop_resources: Whether to omit the User and the LLMClient, which leaves only the Account.
+        :returns: The YAML text.
+        """
         with open(self.manifest_filespec, encoding="utf-8") as f:
             text = f.read()
         text = text.format(
@@ -94,7 +112,13 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         return self._manifest_data
 
     def broker_for(self, text: str, token_key: str = "") -> SAMBudgetBroker:
-        """A broker for a manifest, authenticated with a token: the superuser's by default."""
+        """
+        Return a broker for a manifest, whose request is authenticated with an API key.
+
+        :param text: The manifest, as YAML.
+        :param token_key: The API key. Default: the superuser's.
+        :returns: The broker, which is independent of :attr:`broker`.
+        """
         request = HttpRequest()
         # a plain dict stands in for the request's read-only HttpHeaders.
         request.headers = {"Authorization": f"Token {token_key or self.token_key}"}  # type: ignore[assignment]
@@ -106,11 +130,17 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         return {SAMMetadataKeys.NAME.value: self.budget_name}
 
     def describe(self, broker: SAMBudgetBroker) -> SmarterDictType:
+        """
+        Return the manifest that a broker's ``describe()`` sends to the client.
+
+        :param broker: The broker, which determines the user who makes the request.
+        :returns: The response's ``data``.
+        """
         response = broker.describe(broker.request, **self.kwargs)  # type: ignore[arg-type]
         return json.loads(response.content.decode("utf-8"))["data"]
 
     def test_apply(self):
-        """Test that apply creates the Budget, and attaches it to spec.resources."""
+        """``apply()`` creates the budget, and attaches it to each resource in ``spec.resources``."""
         response = self.broker.apply(self.request, **self.kwargs)
         assert response is not None
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
@@ -125,7 +155,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         )
 
     def test_apply_detaches_removed_resources(self):
-        """Test that resources removed from spec.resources are detached."""
+        """``apply()`` detaches the budget from a resource that was removed from ``spec.resources``."""
         self.broker_for(self.manifest_text()).apply(self.request, **self.kwargs)
         self.broker_for(self.manifest_text(drop_resources=True)).apply(self.request, **self.kwargs)
         budget = Budget.objects.get(name=self.budget_name)
@@ -135,7 +165,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         )
 
     def test_describe(self):
-        """Test that describe returns spec.resources by kind and name, and the spending of each."""
+        """``describe()`` lists each resource by kind and name, with a status for each, none of which is locked."""
         self.broker.apply(self.request, **self.kwargs)
         data = self.describe(self.broker_for(self.manifest_text()))
         self.assertEqual(data["kind"], "Budget")
@@ -153,7 +183,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.assertFalse(any(r["isLocked"] for r in data["status"]["resources"]))
 
     def test_get_and_delete(self):
-        """Test get, and that delete removes the Budget."""
+        """``get()`` returns a list of budgets, and ``delete()`` deletes the budget, which then can't be described."""
         self.broker.apply(self.request, **self.kwargs)
         response = self.broker.get(self.request, **self.kwargs)
         self.assertTrue(self.validate_get(response))
@@ -167,7 +197,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.assertTrue(self.validate_example_manifest(response))
 
     def test_only_superusers_apply(self):
-        """Test that staff, who are not superusers, may describe a Budget attached to their account, but not apply one."""
+        """Staff who aren't superusers may describe a budget that is attached to their account, but not apply one."""
         # API keys, and so the CLI, are only for staff users.
         self.non_admin_user.is_staff = True
         self.non_admin_user.save()
@@ -192,7 +222,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.assertEqual(len(data["spec"]["resources"]), 3)
 
     def test_apply_to_an_api_key(self):
-        """Test that a budget attaches to an API key by name, and describe reports it by kind and name."""
+        """A budget is attached to an API key by name, and ``describe()`` lists the key by kind and name."""
         api_key, _ = SmarterAuthToken.objects.create(
             user_profile=self.user_profile,
             name=f"budget_key_{self.hash_suffix}",
@@ -210,7 +240,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.assertIn(("SmarterAuthToken", api_key.name), kinds)
 
     def test_apply_to_a_static_plugin(self):
-        """Test that a budget attaches to a static plugin by either spelling of its kind, and describe reports the kind."""
+        """A static plugin's current and old kinds are both accepted, and ``describe()`` returns the current one."""
         plugin = PluginMeta.objects.create(
             name=f"budget_plugin_{self.hash_suffix}", user_profile=self.user_profile, plugin_class="static"
         )
@@ -224,7 +254,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
                 self.assertIn((SAMKinds.STATIC_PLUGIN.value, plugin.name), kinds)
 
     def test_resource_kinds(self):
-        """Test that each kind a budget accepts is a SAM kind, every plugin's included, whose model it can find."""
+        """``spec.resources`` accepts only SAM kinds that the broker can find, including every kind of plugin."""
         kinds = set(RESOURCE_KINDS) - {OLD_STATIC_PLUGIN_KIND}
         self.assertLessEqual(kinds, set(SAMKinds.all()))
         self.assertLessEqual({plugin.value for plugin in SAMKinds.all_plugins()}, kinds)
@@ -236,14 +266,14 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
                 self.assertEqual(SAMBudgetSpecResource(kind=kind, name="x").kind, kind)
 
     def test_unknown_resource(self):
-        """Test that a resource that does not exist is refused, and nothing is applied."""
+        """A manifest that lists a resource which doesn't exist is refused, and no budget is saved."""
         text = self.manifest_text().replace(self.llmclient.name, "no_such_llmclient")
         with self.assertRaises(SAMBudgetBrokerError):
             self.broker_for(text).apply(self.request, **self.kwargs)
         self.assertFalse(Budget.objects.filter(name=self.budget_name).exists())
 
     def test_resource_validation(self):
-        """Test that a spec.resources entry is either a kind and name, or a recordLocator."""
+        """A resource is given by a valid kind and a name, or by its ``recordLocator``, but not by both."""
         SAMBudgetSpecResource(kind="LLMClient", name="x")
         SAMBudgetSpecResource(recordLocator="llmclient-abc")
         for fields in (
@@ -256,9 +286,9 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
 
     def test_limits_are_to_the_cent(self):
         """
-        Test that a limit with more than two decimal places is refused.
+        A limit with more than two decimal places is refused.
 
-        The database keeps limits to the cent, so 0.0005 was saved as 0.00, which means no limit.
+        The database stores limits to the cent, so 0.0005 used to be saved as 0.00, which means that there is no limit.
         """
         SAMBudgetSpecConfig(periodicLimit=Decimal("0.01"), absoluteLimit=Decimal("100.25"))
         with self.assertRaises(ValidationError):
@@ -272,7 +302,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.assertFalse(Budget.objects.filter(name=self.budget_name).exists())
 
     def test_example_manifests(self):
-        """Test that the example Budget manifests are valid, with unique names, and detached: they list no resources."""
+        """The published example manifests are valid, have unique names, and list no resources."""
         filespecs = sorted(glob.glob(os.path.join(EXAMPLE_MANIFESTS_PATH, "*.yaml")))
         self.assertGreaterEqual(len(filespecs), 6)
         names = []
@@ -285,7 +315,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.assertEqual(len(names), len(set(names)))
 
     def test_resolve_locator_not_found(self):
-        """Test that a record locator, Account, User or account number that doesn't exist is refused."""
+        """A record locator, Account, User or account number that doesn't exist is refused."""
         broker = self.broker_for(self.manifest_text())
         for resource in (
             SAMBudgetSpecResource(recordLocator="llmclient-rbm90aGluZ3x"),
@@ -305,7 +335,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
                 broker.resolve_account(None)
 
     def test_without_a_budget_manifest_or_user_profile(self):
-        """Test the broker without a Budget, with a cached manifest of the wrong type, and without a user profile."""
+        """Without a budget there is no manifest to describe, and a wrong manifest or a missing profile is an error."""
         broker = self.broker_for(self.manifest_text())
         request = required(broker.request, "broker.request")
         with patch.object(SAMBudgetBroker, "budget", new_callable=PropertyMock, return_value=None):
@@ -328,7 +358,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.assertEqual(broker.logs(request).status_code, 200)
 
     def test_command_guards(self):
-        """Apply needs a manifest, describe a name, and delete a Budget that it can see."""
+        """``apply()`` needs a manifest, ``describe()`` needs a name, and ``delete()`` needs an existing budget."""
         broker = self.broker_for(self.manifest_text())
         request = required(broker.request, "broker.request")
         with patch.object(SAMBudgetBroker, "manifest", new_callable=PropertyMock, return_value=None):

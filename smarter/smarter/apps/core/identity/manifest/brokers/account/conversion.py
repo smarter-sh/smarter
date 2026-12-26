@@ -1,5 +1,23 @@
 # pylint: disable=W0718
-"""The Account broker's conversion between an Account manifest and the Django ORM."""
+"""
+Conversion between an Account manifest and the ``Account`` model, in both directions.
+
+A person who writes a manifest and the database describe the same account differently. The person writes ``companyName``
+and refers to the account above by its number, because that is what they know. The database has a column
+``company_name``, and refers to the other account by a foreign key. The broker needs both forms.
+
+- **From the manifest to the model**, for ``smarter apply``: :meth:`~AccountBrokerConversion.manifest_to_django_orm`
+  returns the model's fields. For example, ``parent: "1234-5678-9012"`` becomes ``{"parent": <Account>}``.
+- **From the model to the manifest**, for ``smarter describe``: :attr:`~AccountBrokerConversion.manifest` builds the
+  manifest of an existing account.
+
+**Rules**
+
+- An address or telephone field that is empty in the database is described with a placeholder, such as ``missing city``.
+  Remove the placeholders before you apply a manifest that ``smarter describe`` returned, because they would be saved.
+- An account is cached by its id, its name and its number. :meth:`~AccountBrokerConversion.cache_invalidations` discards
+  all three after a change.
+"""
 
 from typing import Optional
 
@@ -34,33 +52,30 @@ from .identity import (
 
 
 class AccountBrokerConversion(AccountBrokerIdentity):
-    """Converting between an Account manifest and the Django ORM."""
+    """
+    The part of the Account broker that converts between an Account manifest and an ``Account``.
+
+    It extends :class:`~smarter.apps.core.identity.manifest.brokers.account.identity.AccountBrokerIdentity`, which finds
+    the account. Start with :attr:`manifest`, which the commands use whether the request contained a manifest or only a
+    name.
+
+    :meth:`manifest_to_django_orm` and :meth:`django_orm_to_manifest_dict` are the two directions of the conversion.
+    :meth:`cache_invalidations` must run after every change, because accounts are cached by id, by name and by number.
+    """
 
     @property
     def manifest(self) -> Optional[SAMAccount]:
         """
-        Get the manifest for the Smarter API Account as a Pydantic model.
+        The Account manifest, or None if there is neither manifest data nor an existing account.
 
-        :returns: A `SAMAccount` Pydantic model instance representing the Smarter API Account manifest, or None if not initialized.
+        It is built once, and then kept:
 
-        .. note::
+        1. If the request contains a manifest, it is validated and returned.
+        2. Otherwise, the manifest is built from :attr:`brokered_account`. An empty address or telephone field is
+           represented by a placeholder, such as ``missing city``.
 
-            The top-level manifest model (`SAMAccount`) must be explicitly initialized with manifest data, typically using ``**data`` from the client's manifest data.
-
-        .. tip::
-
-            Child models within the manifest are automatically cascade-initialized by Pydantic, passing ``**data`` to each child's constructor.
-
-        .. warning::
-
-            If the manifest data or its metadata is missing, or if the account is not set, the manifest will not be initialized and None may be returned or an exception raised.
-
-        **Example usage**::
-
-            # Access the manifest property
-            manifest = broker.manifest
-            if manifest:
-                print(manifest.apiVersion, manifest.kind)
+        :raises SAMAccountBrokerError: If the stored manifest is not a ``SAMAccount``.
+        :raises pydantic.ValidationError: If the request's manifest is not valid.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMAccount):
@@ -137,7 +152,17 @@ class AccountBrokerConversion(AccountBrokerIdentity):
     # Transformation methods
     ###########################################################################
     def manifest_to_django_orm(self) -> SmarterDictType:
-        """Transform the Smarter API Account manifest into a Django ORM model."""
+        """
+        Convert the manifest into the fields of an ``Account``.
+
+        The account numbers in ``parent`` and ``shareScope`` are replaced by the accounts that they identify. The result
+        also contains fields that ``apply()`` must not write, such as ``account_number``, which it removes.
+
+        :returns: The fields' values, by their snake_case names.
+        :raises SAMAccountBrokerError: If the manifest is missing or of another kind, or ``parent`` or ``shareScope``
+            names an account that does not exist.
+        :raises SAMBrokerNotReadyError: If the broker has no account, or no user profile.
+        """
         if not isinstance(self.manifest, SAMAccount):
             raise SAMAccountBrokerError(
                 message=f"Invalid manifest type for {self.kind} broker: {type(self.manifest)}",
@@ -182,10 +207,10 @@ class AccountBrokerConversion(AccountBrokerIdentity):
     @staticmethod
     def related_account_number(account_id: Optional[int]) -> Optional[str]:
         """
-        The account number of ``parent`` or ``share_scope``, for a manifest.
+        Return the account number with which a manifest refers to a related account.
 
-        :param account_id: The related account's id, or None.
-        :returns: Its account number, or None.
+        :param account_id: The primary key of the ``parent`` or ``share_scope`` account, or None.
+        :returns: The account's number, or None if there is no such account.
         """
         if account_id is None:
             return None
@@ -197,31 +222,10 @@ class AccountBrokerConversion(AccountBrokerIdentity):
     @camel_case()
     def django_orm_to_manifest_dict(self) -> SmarterDictType:
         """
-        Converts a Django ORM `Account` model instance into a Pydantic-compatible Smarter API Account manifest dictionary.
+        Return the account's manifest as a dictionary with camelCase keys, which ``describe()`` sends to the client.
 
-        :returns: Dictionary formatted for Pydantic model consumption, suitable for serialization and API responses.
-        :rtype: dict
-
-        :raises SAMBrokerNotReadyError: If the broker's account is not set.
-        :raises SAMAccountBrokerError: If the account data is invalid or cannot be converted.
-
-        .. note::
-
-            The output uses camelCase keys for compatibility with Pydantic models and API consumers.
-
-        **Example usage**::
-
-            manifest_dict = broker.django_orm_to_manifest_dict()
-            print(manifest_dict["apiVersion"], manifest_dict["kind"])
-
-        .. seealso::
-
-            - :meth:`manifest_to_django_orm`
-            - :class:`SAMAccount`
-            - :class:`Account`
-
-        .. versionchanged:: 1.0.0
-            Method now ensures camelCase conversion and excludes the primary key field.
+        :returns: The manifest's sections, by key.
+        :raises SAMBrokerNotFoundError: If the account does not exist, or has no manifest.
         """
         if self.brokered_account is None:
             raise SAMBrokerNotFoundError(
@@ -240,10 +244,10 @@ class AccountBrokerConversion(AccountBrokerIdentity):
     @property
     def orm_instance(self) -> Optional[Account]:
         """
-        Return the Django ORM model instance for the broker.
+        The account's database row, or None if the broker has no name or no account has it.
 
-        :return: The Django ORM model instance for the broker.
-        :rtype: Optional[TimestampedModel]
+        It is looked up by name, through the cache, and then kept. A missing account is logged at DEBUG, because the
+        caller decides whether that is an error.
         """
         if self._orm_instance:
             return self._orm_instance
@@ -293,7 +297,13 @@ class AccountBrokerConversion(AccountBrokerIdentity):
             return None
 
     def orm_meta_instance_setter(self) -> None:
-        """Override of parent method to initialize the Django ORM meta model instance for the broker."""
+        """
+        Set the broker's metadata instance, which for this kind is the ``Account`` itself.
+
+        It overrides the base method, which looks for a resource by its owner, because an account has none. The account
+        that :attr:`orm_instance` already found is reused, and otherwise it is looked up by name. If it does not exist,
+        or the lookup fails, the reason is logged, and the metadata instance remains unset.
+        """
         if self._orm_instance:
             logger.debug(
                 "ORM instance is already set. Setting ORM meta instance to ORM instance.",
@@ -327,10 +337,11 @@ class AccountBrokerConversion(AccountBrokerIdentity):
 
     def cache_invalidations(self) -> None:
         """
-        Handle broker specific cache invalidation logic.
+        Discard the cached copies of the account, after it has changed.
 
-        Invalidates
-        the cache for the `Account` and `UserProfile` models.
+        The account is cached separately by primary key, by name and by account number, so each is discarded, and so is
+        the cached profile of an account that has users. The base method then sends the signal that invalidates the
+        caches of other apps.
         """
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         Account.get_cached_object(invalidate=True, pk=self.brokered_account.id)  # type: ignore

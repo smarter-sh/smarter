@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test SAMUserBroker."""
+"""Test :mod:`smarter.apps.core.identity.manifest.brokers.user`, the broker of User manifests."""
 
 import datetime
 import os
@@ -28,14 +28,19 @@ logger = logging.getSmarterLogger(__name__)
 
 class TestSmarterUserBroker(TestSAMBrokerBaseClass):
     """
-    Test the Smarter SAMUserBroker.
+    Test SAMUserBroker's initialization, properties and commands.
 
-    TestSAMBrokerBaseClass provides common setup for SAM broker tests,
-    including SmarterDictType and HttpRequest properties.
+    A User is someone who can sign in to Smarter. A User manifest describes one person, but is saved in two places: its
+    ``spec.config``, such as the email address, on the User, and its metadata, such as the tags, on the UserProfile,
+    which is the person's membership of an account. ``deploy()`` and ``undeploy()`` activate and deactivate the user.
+
+    Each test has its own broker, which is initialized from ``data/user.yaml`` and authenticated with a superuser's API
+    key. The database is real, and only the ``broker_ready`` signal is patched. The rules about who may change a user
+    are tested in ``test_user_broker_permissions``.
     """
 
     def setUp(self):
-        """Test-level setup."""
+        """Configure the base class with the broker's class and the test manifest, and require that it is ready."""
         super().setUp()
         self._broker_class = SAMUserBroker
         self._here = os.path.abspath(os.path.dirname(__file__))
@@ -46,7 +51,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
 
     @property
     def ready(self) -> bool:
-        """Return True if the broker is ready."""
+        """Return True if the base class is ready, after asserting the types of the manifest and the request."""
         if not super().ready:
             return False
 
@@ -61,7 +66,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
 
     @property
     def SAMBrokerClass(self) -> type[SAMUserBroker]:
-        """Return the SAMUserBroker class definition for this test."""
+        """Return the class of the broker under test."""
         return SAMUserBroker
 
     @property
@@ -70,7 +75,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
 
     @property
     def kwargs(self) -> SmarterDictType:
-        """Return default kwargs for broker methods."""
+        """Return the keyword arguments of the broker's commands: the name in the manifest's metadata."""
         if not self.ready:
             raise RuntimeError(f"{self.formatted_class_name}.kwargs accessed before ready state")
         manifest = self.broker.manifest
@@ -81,7 +86,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         }
 
     def test_ready_sends_broker_ready_once(self):
-        """A SAMUserBroker sends broker_ready the first time it is ready, and not again."""
+        """The broker sends the ``broker_ready`` signal the first time that it is ready, and not again."""
         with patch("smarter.apps.core.identity.manifest.brokers.user.identity.broker_ready") as broker_ready:
             broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
             self.assertTrue(broker.ready)
@@ -89,7 +94,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         broker_ready.send.assert_called_once_with(sender=type(broker), broker=broker)
 
     def test_setup(self):
-        """Verify that setup initialized the broker correctly."""
+        """The manifest, request and users are ready, and a broker is created from them."""
         self.assertTrue(self.ready)
 
         self.assertIsNotNone(self.non_admin_user_profile, "Non-admin user profile not initialized in base class setup.")
@@ -113,11 +118,11 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         logger.info("SAMUserBroker initialized successfully for testing.")
 
     def test_is_valid(self):
-        """Test that the is_valid property returns True."""
+        """A broker with a valid manifest is valid."""
         self.assertTrue(self.broker.is_valid)
 
     def test_broker_initialization(self):
-        """Test that the broker initializes with required properties."""
+        """A new broker has the User kind and ORM model."""
         broker: SAMUserBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMUserBroker)
         self.assertEqual(broker.kind, "User")
@@ -125,7 +130,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         self.assertEqual(broker.ORMModelClass.__name__, "User")
 
     def test_account_contact_property(self):
-        """Test account_contact property returns correct AccountContact or None."""
+        """A new broker has no account contact and no profile, and reading the contact doesn't raise."""
         broker: SAMUserBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
 
         # Should be None if user is not authenticated or not set
@@ -147,27 +152,27 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
                 self.fail(f"account_contact property raised: {e}")
 
     def test_initialization_from_class(self):
-        """Test initialization of SAMUserBroker from class."""
+        """A broker created from a request and a manifest dict is ready."""
         broker: SAMUserBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMUserBroker)
         self.assertTrue(broker.ready)
 
     def test_to_json(self):
-        """Test to_json method returns JSON serializable output."""
+        """``to_json()`` returns a dict that serializes to JSON."""
         # ensure that the broker to_json() method returns
         # JSON serializable output.
         d = json.loads(json.dumps(self.broker.to_json()))
         self.assertIsInstance(d, dict)
 
     def test_manifest_initialization(self):
-        """Test that the manifest property can initialize the broker and model."""
+        """A broker is created from another broker's manifest model."""
         # ensure that the broker manifest property can correctly
         # initialize the same broker class.
         broker = self.SAMBrokerClass(self.request, self.broker.manifest)
         self.assertIsInstance(broker, SAMUserBroker)
 
     def test_manifest_model_initialization(self):
-        """Test that the manifest property can initialize a SAMUser model."""
+        """The manifest model is rebuilt from its own dump."""
         # verify that the manifest property
         # can correctly initialize a SAMUser Pydantic model.
         manifest = self.broker.manifest
@@ -176,7 +181,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         self.assertIsInstance(sam_user, SAMUser)
 
     def test_username_property(self):
-        """Test username property returns the correct username or None."""
+        """The username is that of the brokered user, who is looked up by the manifest's name if none is set."""
 
         self.broker.brokered_user = None
         # this will reinitialize from either the manifest or the ORM object
@@ -186,17 +191,17 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         self.assertEqual(self.broker.username, getattr(self.admin_user, "username", None))
 
     def test_formatted_class_name(self):
-        """Test formatted_class_name returns a string containing SAMUserBroker."""
+        """The formatted class name includes SAMUserBroker."""
         name = self.broker.formatted_class_name
         self.assertIsInstance(name, str)
         self.assertIn("SAMUserBroker", name)
 
     def test_kind_property(self):
-        """Test kind property returns 'User'."""
+        """The broker's kind is User."""
         self.assertEqual(self.broker.kind, "User")
 
     def test_manifest_property(self):
-        """Test manifest property returns a SAMUser or None if not ready."""
+        """Reading the manifest doesn't raise."""
         # Should not raise, may return None if not all required fields are set
         try:
             _ = self.broker.manifest
@@ -205,51 +210,19 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
             self.fail(f"manifest property raised: {e}")
 
     def test_manifest_to_django_orm(self):
-        """Test manifest_to_django_orm returns a dict."""
+        """The manifest is converted to a dict of ORM fields."""
         if self.broker.manifest:
             orm_dict = self.broker.manifest_to_django_orm()
             self.assertIsInstance(orm_dict, dict)
 
     def test_django_orm_to_manifest_dict(self):
-        """Test django_orm_to_manifest_dict returns a dict or raises if manifest is not set."""
+        """The ORM instance is converted to a manifest dict."""
         if self.broker.manifest:
             manifest_dict = self.broker.django_orm_to_manifest_dict()
             self.assertIsInstance(manifest_dict, dict)
 
     def test_example_manifest(self):
-        """
-        Test example_manifest method.
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        {
-            "data": {
-                "apiVersion": "smarter.sh/v1",
-                "kind": "User",
-                "metadata": {
-                "name": "test_admin_user_c7f0d65632f0faf2",
-                "description": "no description",
-                "version": "1.0.0",
-                "tags": [],
-                "annotations": [],
-                "username": "test_admin_user_c7f0d65632f0faf2"
-                },
-                "spec": {
-                "config": {
-                    "firstName": "TestAdminFirstName_c7f0d65632f0faf2",
-                    "lastName": "TestAdminLastName_c7f0d65632f0faf2",
-                    "email": "test-admin-c7f0d65632f0faf2@mail.com",
-                    "isStaff": true,
-                    "isActive": true
-                }
-                }
-            },
-            "message": "User example manifest successfully generated",
-            "api": "smarter.sh/v1",
-            "thing": "User",
-            "metadata": {
-                "command": "example_manifest"
-            }
-        }
-        """
+        """``example_manifest()`` returns placeholder values, whose email address belongs to no user."""
         response = self.broker.example_manifest(self.request)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -263,29 +236,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         self.assertFalse(User.objects.filter(email=data["spec"]["config"]["email"]).exists())
 
     def test_get(self):
-        """
-        Test get method. Verify that it returns a SmarterJournaledJsonResponse with expected structure:
-            {
-            "data": {
-                "apiVersion": "smarter.sh/v1",
-                "kind": "User",
-                "metadata": {
-                "count": 1
-                },
-                "kwargs": {},
-                "data": {
-                    "titles": [],
-                    "items": []
-                }
-            },
-            "message": "Users got successfully",
-            "api": "smarter.sh/v1",
-            "thing": "User",
-            "metadata": {
-                "command": "get"
-            }
-            }
-        """
+        """``get()`` returns a list of users, with its titles and items, in a journaled response."""
         response = self.broker.get(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -294,43 +245,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         self.assertTrue(is_valid_response)
 
     def test_apply(self):
-        """
-        Test apply method. Verify that it returns a SmarterJournaledJsonResponse with expected structure:
-            {
-            "data": {
-                "ready": true,
-                "url": "http://testserver/unknown/",
-                "session_key": "74658c7e8820b4ec985c505c30ababa1b573ffe375d680f2277b369a400a38b1",
-                "data": {
-                    "apiVersion": "smarter.sh/v1",
-                    "kind": "User",
-                    "metadata": {
-                        "description": "an example user manifest for the Smarter API User",
-                        "name": "example_user",
-                        "username": "example_user",
-                        "version": "1.0.0",
-                        "tags": [],
-                        "annotations": []
-                    },
-                    "spec": {
-                        "config": {
-                        "email": "joe@mail.com",
-                        "firstName": "John",
-                        "isActive": true,
-                        "isStaff": false,
-                        "lastName": "Doe"
-                        }
-                    }
-                },
-                "message": "User test_admin_user_f7dc06d61589c9c7 applied successfully",
-                "api": "smarter.sh/v1",
-                "thing": "User",
-                "metadata": {
-                "command": "apply"
-                }
-            }
-            }
-        """
+        """``apply()`` saves the manifest's config on the User, and its metadata on the UserProfile."""
         manifest = self.broker.manifest
         assert manifest is not None
         kwargs = {
@@ -428,38 +343,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         )
 
     def test_describe(self):
-        """
-        Stub: test describe method. Verify that it returns a SmarterJournaledJsonResponse with expected structure:
-            {
-            "data": {
-                "apiVersion": "smarter.sh/v1",
-                "kind": "User",
-                "metadata": {
-                "name": "test_admin_user_ec61fb424a68796a",
-                "description": "no description",
-                "version": "1.0.0",
-                "tags": [],
-                "annotations": [],
-                "username": "test_admin_user_ec61fb424a68796a"
-                },
-                "spec": {
-                "config": {
-                    "firstName": "TestAdminFirstName_ec61fb424a68796a",
-                    "lastName": "TestAdminLastName_ec61fb424a68796a",
-                    "email": "test-admin-ec61fb424a68796a@mail.com",
-                    "isStaff": true,
-                    "isActive": true
-                }
-                }
-            },
-            "message": "User test_admin_user_ec61fb424a68796a described successfully",
-            "api": "smarter.sh/v1",
-            "thing": "User",
-            "metadata": {
-                "command": "describe"
-            }
-            }
-        """
+        """``describe()`` succeeds with a journaled response."""
         response = self.broker.describe(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -467,20 +351,10 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         logger.info("Describe response: %s", response.content.decode())
 
     def test_delete(self):
-        """Stub: test delete method."""
+        """A placeholder without assertions: ``delete()`` is not tested here."""
 
     def test_deploy(self):
-        """
-        Test deploy method. Verify that it returns a SmarterJournaledJsonResponse with expected structure:
-            {
-                "message": "User test_admin_user_ec61fb424a68796a deployed successfully",
-                "api": "smarter.sh/v1",
-                "thing": "User",
-                "metadata": {
-                    "command": "deploy"
-                }
-            }
-        """
+        """``deploy()`` succeeds with a journaled response."""
         response = self.broker.deploy(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -488,17 +362,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         logger.info("Deploy response: %s", response.content.decode())
 
     def test_undeploy(self):
-        """
-        Test undeploy method. Verify that it returns a SmarterJournaledJsonResponse with expected structure:
-            {
-                "message": "User test_admin_user_ec61fb424a68796a undeployed successfully",
-                "api": "smarter.sh/v1",
-                "thing": "User",
-                "metadata": {
-                    "command": "undeploy"
-                }
-            }
-        """
+        """``undeploy()`` succeeds with a journaled response."""
         response = self.broker.undeploy(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -506,13 +370,13 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         logger.info("Undeploy response: %s", response.content.decode())
 
     def test_chat_not_implemented(self):
-        """Test prompt method raises not implemented."""
+        """A user can't be prompted: ``prompt()`` is not implemented."""
 
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_delete_user_not_found(self):
-        """Test delete method raises not found for missing user."""
+        """``delete()`` raises SAMBrokerNotFoundError when the broker has no user."""
         # a request without a body, so that the broker has no manifest; HttpRequest types _body as bytes.
         self.request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
         self._broker = self.SAMBrokerClass(self.request)
@@ -520,7 +384,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
             self.broker.delete(self.request, {"name": "nonexistent-user"})
 
     def test_describe_user_not_found(self):
-        """Test describe method raises not found for missing user."""
+        """Always skipped: the fixtures supply a manifest, so a missing user cannot be reproduced."""
         # a request without a body, so that the broker has no manifest; HttpRequest types _body as bytes.
         self.request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
         self._broker = self.SAMBrokerClass(self.request)
@@ -531,14 +395,25 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         )
 
     def test_logs_returns_ok(self):
-        """Stub: test logs method returns ok response."""
+        """``logs()`` succeeds with a journaled response."""
         response = self.broker.logs(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
 
 
 class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
-    """Test the SAMUserBroker branches that the happy-path tests don't reach."""
+    """
+    Test how SAMUserBroker behaves without a name, a manifest or a profile, and when an operation raises.
+
+    The broker looks up a user by name on the whole platform, but describes only a user of the requester's account. A
+    missing name, an unknown username and a user of another account are therefore separate cases. Without a manifest in
+    the request, the broker builds one from the user and their profile, so a user without a profile is an error. Any
+    other failure, such as a user who can't be deleted, is raised as SAMUserBrokerError.
+
+    The broker is initialized as in :class:`TestSmarterUserBroker`. The tests replace its properties with
+    :meth:`patch_property` or a patch of their own, and patch lookups and serializers to return a mock or raise an
+    exception.
+    """
 
     def setUp(self):
         super().setUp()
@@ -551,6 +426,12 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
         return super().broker  # type: ignore[return-value]
 
     def patch_property(self, name: str, value) -> None:
+        """
+        Replace a property of SAMUserBroker until the end of the test.
+
+        :param name: The property's name.
+        :param value: The value that the property returns.
+        """
         patcher = patch.object(SAMUserBroker, name, new_callable=PropertyMock, return_value=value)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -560,7 +441,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
         self.assertEqual(error.get_formatted_err_message, "Smarter API User Manifest Broker Error")
 
     def test_brokered_user_lookups(self):
-        """Without a name there's no brokered user, an unknown name finds none, and a user without one has no profile."""
+        """Without a name, the broker has no user, profile or contact, and an unknown name finds no user."""
         broker = self.broker
         broker._brokered_user = None
         broker._brokered_user_profile = None
@@ -575,7 +456,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
         self.assertIsNone(broker.brokered_user)
 
     def test_orm_meta_instance_setter(self):
-        """The ORM instance is reused, and a user that's missing or can't be read leaves no ORM meta instance."""
+        """The ORM instance is reused, and a user who is missing or can't be read leaves no ORM meta instance."""
         broker = self.broker
         orm_instance = MagicMock(spec=User)
         broker._orm_instance = orm_instance
@@ -629,7 +510,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
             _ = broker.manifest
 
     def test_get_failures(self):
-        """A user profile without a user, or a user that can't be serialized, fails the get."""
+        """``get()`` fails if a profile's user isn't a User, or if the user can't be serialized."""
         broker = self.broker
         module = "smarter.apps.core.identity.manifest.brokers.user.commands"
         with patch(f"{module}.UserProfile.objects.filter", return_value=[MagicMock(cached_user="not a user")]):
@@ -644,7 +525,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
                 broker.get(self.request)
 
     def test_describe_failures(self):
-        """An unknown user, a user of another account, or a manifest that can't be dumped fails the describe."""
+        """``describe()`` fails for an unknown user, a user of another account, and an unserializable manifest."""
         broker = self.broker
         self.assertIsInstance(broker.manifest, SAMUser)
         self.patch_property("brokered_user", MagicMock())

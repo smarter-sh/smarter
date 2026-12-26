@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test SAMUser."""
+"""Test :mod:`smarter.apps.core.identity.manifest.models.user`, the Pydantic models of a User manifest."""
 
 import os
 
@@ -15,13 +15,29 @@ HERE = os.path.abspath(os.path.dirname(__file__))
 
 
 class TestSmarterUserPydanticModel(TestAccountMixin):
-    """Test the Smarter SAMUser Pydantic Model."""
+    """
+    Test which User manifests SAMUser accepts, and that a valid one survives serialization.
+
+    A User manifest describes a person who can sign in, and the accounts to which they belong. SAMUser validates the
+    form of the manifest before the broker uses it. For example, ``spec.accounts`` must list each account only once, by
+    a well-formed account number. Whether the accounts exist is checked later, by the broker.
+
+    The tests use the models alone, without a broker. They change one field at a time of the valid manifest that
+    :meth:`get_good_manifest_data` returns, or read ``data/user-good.yaml``. The tests of empty strings and unknown
+    fields accept either outcome, so they don't define a rule.
+    """
 
     def get_data_full_filepath(self, filename: str) -> str:
+        """
+        Return the path of a file in this directory's ``data`` folder.
+
+        :param filename: The file's name, e.g. ``user-good.yaml``.
+        :returns: The file's full path.
+        """
         return os.path.join(HERE, "data", filename)
 
     def get_good_config_data(self):
-        """Return a valid config dict as per user manifest."""
+        """Return a valid ``spec.config`` of a User."""
         return {
             "email": "joe@mail.com",
             "firstName": "John",
@@ -31,7 +47,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
         }
 
     def get_good_manifest_data(self):
-        """Return a valid manifest dict as per user manifest."""
+        """Return a valid User manifest."""
         return {
             "apiVersion": "smarter.sh/v1",
             "kind": "User",
@@ -54,7 +70,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
         }
 
     def test_accounts(self):
-        """Spec.accounts lists memberships by account number, each at most once, and may be omitted."""
+        """``spec.accounts`` is optional, and lists each account once, by a well-formed account number."""
         data = self.get_good_manifest_data()
         self.assertIsNone(SAMUser(**data).spec.accounts)
 
@@ -78,7 +94,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
             SAMUser(**data)
 
     def test_config_missing_required_fields(self):
-        """Test that a missing required field of spec.config is rejected, and a missing optional one isn't."""
+        """``spec.config`` is rejected without a required field, and accepted without an optional one."""
         for field in self.get_good_config_data():
             bad = self.get_good_manifest_data()
             del bad["spec"]["config"][field]
@@ -89,7 +105,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
                 SAMUser(**bad)
 
     def test_config_invalid_field_types(self):
-        """Test invalid types for each field in spec.config."""
+        """A value of the wrong type is rejected for every field of ``spec.config``."""
         for field, value in self.get_good_config_data().items():
             bad = self.get_good_manifest_data()
             # Use wrong type: str for bool, int for str, etc.
@@ -101,7 +117,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
                 SAMUser(**bad)
 
     def test_config_empty_strings(self):
-        """Test empty string for string fields in spec.config if not allowed."""
+        """An empty string in ``spec.config`` is either accepted or rejected with a ValidationError."""
         for field, value in self.get_good_config_data().items():
             if isinstance(value, str):
                 bad = self.get_good_manifest_data()
@@ -112,7 +128,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
                     pass  # If model forbids empty, this is expected
 
     def test_config_extra_fields(self):
-        """Test extra fields in spec.config."""
+        """An unknown field in ``spec.config`` is either accepted or rejected with a ValidationError."""
         bad = self.get_good_manifest_data()
         bad["spec"]["config"]["extra_field"] = "should not be here"
         try:
@@ -121,7 +137,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
             pass  # If model is strict, this is expected
 
     def test_manifest_initalization_good(self):
-        """Test the manifest initialization with a good user manifest file."""
+        """A valid manifest file is accepted, and serializes to JSON."""
         filespec = self.get_data_full_filepath("user-good.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -129,12 +145,12 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
         sam_user.model_dump_json()
 
     def test_user_model_required_fields(self):
-        """Test that required fields are enforced."""
+        """A manifest without any field is rejected."""
         with self.assertRaises(ValidationError):
             SAMUser()  # type: ignore
 
     def test_user_model_invalid_field_type(self):
-        """Test that invalid field types raise ValidationError."""
+        """A number for the user's email is rejected."""
         filespec = self.get_data_full_filepath("user-good.yaml")
         manifest_data = read_manifest_file(filespec)
         data = manifest_data
@@ -145,7 +161,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
                 SAMUser(**data)
 
     def test_user_model_extra_fields(self):
-        """Test that extra fields are handled as expected (forbid/ignore/allow)."""
+        """An unknown top-level field is either accepted or rejected with a ValidationError."""
         filespec = self.get_data_full_filepath("user-good.yaml")
         manifest_data = read_manifest_file(filespec)
         data = manifest_data
@@ -156,7 +172,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
             pass  # If model is strict, this is expected
 
     def test_user_model_child_validation(self):
-        """Test that child/nested models are validated."""
+        """An invalid email in a manifest's ``profile`` is rejected, if the test manifest has one."""
         filespec = self.get_data_full_filepath("user-good.yaml")
         manifest_data = read_manifest_file(filespec)
         data = manifest_data
@@ -167,7 +183,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
                 SAMUser(**data)
 
     def test_user_model_serialization(self):
-        """Test model serialization to dict and JSON."""
+        """The model serializes to a dict and to JSON."""
         filespec = self.get_data_full_filepath("user-good.yaml")
         manifest_data = read_manifest_file(filespec)
         sam_user = SAMUser(**manifest_data)
@@ -177,7 +193,7 @@ class TestSmarterUserPydanticModel(TestAccountMixin):
         self.assertIsInstance(model_json, str)
 
     def test_user_model_deserialization(self):
-        """Test model can be reconstructed from dict/JSON."""
+        """The model is rebuilt, unchanged, from its JSON."""
         filespec = self.get_data_full_filepath("user-good.yaml")
         manifest_data = read_manifest_file(filespec)
         sam_user = SAMUser(**manifest_data)

@@ -1,5 +1,25 @@
 # pylint: disable=W0718
-"""The smarter cli's commands for Users: apply, get, describe, delete, and those that Users refuse."""
+"""
+The commands of the kind ``User``: what ``smarter apply``, ``get``, ``describe`` and ``delete`` do with a user.
+
+An administrator uses them when people join and leave: to create a user, to see who is in the account, to lock someone
+out, and finally to delete a user who owns nothing any more. Each command is a method of :class:`UserBrokerCommands`. It
+receives the HTTP request that the command line sent, and returns a response, which is recorded in the Smarter Journal.
+
+**Who may do what**
+
+- ``apply``, ``delete``, ``deploy`` and ``undeploy`` are for superusers only. They change the person's user, which every
+  account to which the person belongs has in common.
+- ``get`` and ``describe`` are limited to the users of the account of whoever sends the command.
+
+**Deploying a user**
+
+``undeploy`` deactivates a user, who then can't sign in, and ``deploy`` activates them again. Nothing is deleted, so it
+is the right command for someone who is only absent, or while it is decided what to do with their resources.
+
+A command that fails raises a :class:`~smarter.lib.manifest.broker.SAMBrokerError`, which the API converts into an error
+response.
+"""
 
 import datetime
 from typing import TYPE_CHECKING, Optional
@@ -46,18 +66,26 @@ if TYPE_CHECKING:
 
 
 class UserBrokerCommands(UserBrokerDependencies):
-    """The smarter cli's commands for Users."""
+    """
+    The part of the User broker that implements the commands of the ``smarter`` command line.
+
+    It extends :class:`~smarter.apps.core.identity.manifest.brokers.user.dependencies.UserBrokerDependencies`, and with
+    it every other part, whose methods it combines.
+    :class:`~smarter.apps.core.identity.manifest.brokers.user.SAMUserBroker`, the class that is registered for the kind,
+    adds nothing to it.
+
+    Start with :meth:`apply`, which creates or updates a user, and :meth:`describe`, which returns one as a manifest.
+    :meth:`delete` identifies the user differently from the other commands: by the ``username`` query parameter.
+    """
 
     def example_manifest(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return the SAM `User` model associated with the Smarter API User manifest.
+        Return an example of a User manifest, whose values are all fictitious.
 
-        :returns: a dict representing the SAM `User` model.
-
-        .. seealso::
-
-           - :class:`smarter.apps.core.account.models.User`
-           - :meth:`django_orm_to_manifest_dict`
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data is the example manifest.
         """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         logger.debug("called")
@@ -97,37 +125,14 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def get(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve Smarter API User manifests as a list of serialized Pydantic models.
+        Return the users of the requester's account.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments, including optional filter parameters.
-
-        :returns: A `SmarterJournaledJsonResponse` containing a list of user manifests and metadata.
-
-        .. note::
-
-           If a username is provided in `kwargs`, only manifests for that user are returned; otherwise, all manifests for the account are listed.
-
-        :raises: :class:`SAMUserBrokerError`
-           If serialization fails for any user
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           response = broker.get(request, name="alice")
-           print(response.data["spec"]["items"])
-
-        See Also:
-
-           - :class:`smarter.apps.core.account.serializers.UserSerializer`
-           - :meth:`django_orm_to_manifest_dict`
-           - :class:`smarter.lib.manifest.response.SmarterJournaledJsonResponse`
-           - :class:`smarter.lib.manifest.enum.SamKeys`
-           - :class:`smarter.lib.manifest.enum.SAMMetadataKeys`
-           - :class:`smarter.lib.manifest.enum.SCLIResponseGet`
-           - :class:`smarter.lib.manifest.enum.SCLIResponseGetData`
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: The command's parameters. ``name`` limits the result to one username, and an annotation selector
+            to the users whose profiles match.
+        :returns: The journaled response, with the titles of the columns and one item for each user.
+        :raises SAMUserBrokerError: If a user cannot be serialized.
         """
         command = SmarterJournalCliCommands(self.get.__name__)
         logger.debug("called")
@@ -174,38 +179,19 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def apply(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest data to the Django ORM `User` model and persist changes to the database.
+        Create the user that the manifest describes, or update them if they exist.
 
-        .. note::
+        The user and their memberships are saved in one transaction. A new user is never a superuser. The memberships
+        are those in ``spec.accounts``, or else one in the account of whoever applies the manifest. Finally, the user's
+        cached profiles are discarded.
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
-
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :returns: A `SmarterJournaledJsonResponse` containing the updated user manifest.
-
-        .. attention::
-
-           Fields in the manifest that are not editable (e.g., ``id``, ``date_joined``, ``last_login``, ``username``, ``is_superuser``) are removed before saving to the ORM model.
-
-        :raises: :class:`SAMUserBrokerError`
-           If the user instance is not set or is invalid
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           response = broker.apply(request)
-           print(response.data)
-
-        See Also:
-
-           - :meth:`manifest_to_django_orm`
-           - :class:`smarter.apps.core.account.models.User`
-           - :class:`SAMUserBrokerError`
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data identifies the user by API version, kind and name.
+        :raises SAMBrokerPermissionError: If the applier is not a superuser.
+        :raises SAMUserBrokerError: If the request has no authenticated user or no manifest, or the user cannot be
+            saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         logger.debug("called")
@@ -266,18 +252,12 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def prompt(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Raise an exception, because a user cannot be prompted.
 
-            this is not implemented for the Smarter API User manifest.
-
-        :raises: :class:`SAMBrokerNotImplementedError`
-            Always raised to indicate that the prompt operation is not implemented for this manifest type.
-
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :returns: Never returns; always raises an exception.
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         logger.debug("called")
@@ -285,18 +265,14 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Describe the Smarter API User manifest by retrieving the corresponding Django ORM `User` model instance.
+        Return the manifest of an existing user of the requester's account.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments, including the username to describe.
-
-        :returns: A `SmarterJournaledJsonResponse` containing the user manifest data.
-
-        :raises: :class:`SAMBrokerNotFoundError`
-           If the user with the specified username does not exist or is not associated with the account.
-        :raises: :class:`SAMUserBrokerError`
-           If serialization fails for the user.
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data is the user's manifest, including the status.
+        :raises SAMBrokerNotFoundError: If the user does not exist, or does not belong to the account.
+        :raises SAMUserBrokerError: If the manifest cannot be built.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
         logger.debug("called")
@@ -327,10 +303,13 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def find_described_user(self, command: SmarterJournalCliCommands) -> None:
         """
-        Find the user that :meth:`describe` describes, and the user's profile in the broker's account.
+        Check that the user that :meth:`describe` describes exists, and belongs to the requester's account.
 
-        :param command: The command, for the errors.
-        :raises SAMBrokerNotFoundError: If no user has the username, or the user is not a member of the account.
+        As a side effect, the broker's ``user`` and ``user_profile`` become those of the described user, in place of the
+        requester's.
+
+        :param command: The command that is being processed, which the error reports.
+        :raises SAMBrokerNotFoundError: If no user has the username, or the user does not belong to the account.
         """
         try:
             self._user = User.objects.get(username=self.username)
@@ -350,18 +329,18 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def delete(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the Smarter API User manifest by removing the corresponding Django ORM `User` model instance.
+        Delete the user whose username is in the request's ``username`` query parameter.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments, including the username to delete.
+        The user must own no resources, because deleting a user would delete these too.
 
-        :returns: A `SmarterJournaledJsonResponse` indicating the result of the delete operation.
-
-        :raises: :class:`SAMBrokerNotFoundError`
-           If the user with the specified username does not exist.
-        :raises: :class:`SAMUserBrokerError`
-           If deletion fails for the user.
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data is empty.
+        :raises SAMBrokerPermissionError: If the requester is not a superuser.
+        :raises SAMBrokerNotFoundError: If the broker's user does not exist, or no user has the ``username``.
+        :raises SAMBrokerDependenciesError: If the user still owns resources.
+        :raises SAMUserBrokerError: If the request has no authenticated user, or the user cannot be deleted.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         logger.debug("called")
@@ -402,16 +381,17 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Deploy the Smarter API User manifest by activating the corresponding Django ORM `User` model instance.
+        Activate the user, so that they can sign in.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
+        An active user is left unchanged.
 
-        :raises: :class:`SAMUserBrokerError`
-           If deployment fails for the user.
-
-        :returns: A `SmarterJournaledJsonResponse` indicating the result of the deploy operation.
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data is empty.
+        :raises SAMBrokerPermissionError: If the requester is not a superuser.
+        :raises SAMBrokerNotReadyError: If the user does not exist.
+        :raises SAMUserBrokerError: If the request has no authenticated user, or the user cannot be saved.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         logger.debug("called")
@@ -439,14 +419,19 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Undeploy the Smarter API User manifest by deactivating the corresponding Django ORM `User` model instance.
+        Deactivate the user, so that they can no longer sign in.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
+        An inactive user is left unchanged.
 
-        :raises: :class:`SAMUserBrokerError`
-           If undeployment fails for the user.
+        Nothing is deleted: the user keeps their memberships and resources, and :meth:`deploy` activates them again.
+
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data is empty.
+        :raises SAMBrokerPermissionError: If the requester is not a superuser.
+        :raises SAMBrokerNotReadyError: If the user does not exist.
+        :raises SAMUserBrokerError: If the request has no authenticated user, or the user cannot be saved.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         logger.debug("called")
@@ -474,13 +459,12 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve logs related to the Smarter API User manifest.
+        Return empty logs, because a user has none.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :returns: A `SmarterJournaledJsonResponse` whose logs are empty: a User keeps none.
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose logs are an empty string.
         """
         logger.debug("called")
         return self.json_response_logs()

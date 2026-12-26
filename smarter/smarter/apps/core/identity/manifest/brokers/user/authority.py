@@ -1,4 +1,33 @@
-"""Who may change a User and its memberships, and how the User broker applies them: accounts, fields and password."""
+"""
+Authority over users: who may change a person's user, and how the changes are applied.
+
+A person has one user on the whole platform, but may belong to several accounts. Suppose that the chief executive of a
+company also belongs to the account of a small project. If the project's administrator could change the executive's
+email address or password, they could sign in as the executive, and reach every account of the company. The checks in
+this module prevent that.
+
+**What it provides**
+
+- **The checks**: :meth:`~UserBrokerAuthority.check_authority_over_user` and
+  :meth:`~UserBrokerAuthority.check_authority_over_memberships`.
+- **The changes**: :meth:`~UserBrokerAuthority.apply_user_fields` copies the person's details.
+  :meth:`~UserBrokerAuthority.apply_memberships` creates a membership for each account in ``spec.accounts``, or
+  :meth:`~UserBrokerAuthority.apply_own_account_profile` creates one in the account of whoever applies the manifest, if
+  it lists none.
+
+**Rules**
+
+A superuser may make any change. For anyone else:
+
+- An existing user must already belong to the account of whoever applies the manifest.
+- Only staff may change ``isStaff``. It opens the Django admin site, and makes the person an administrator of every
+  account to which they belong.
+- ``passwordSecret``, which sets the person's password, is refused.
+- Each account in ``spec.accounts`` must be one that the person who applies the manifest administers.
+
+At present, ``apply()`` refuses everyone but superusers before it makes these checks, so they are a second line of
+defense.
+"""
 
 from smarter.apps.core.account.models import (
     Account,
@@ -26,14 +55,28 @@ from .conversion import (
 
 
 class UserBrokerAuthority(UserBrokerConversion):
-    """Who may change a user and its memberships, and applying them: accounts, fields and password."""
+    """
+    The part of the User broker that checks who may change a user, and writes the changes.
+
+    It extends :class:`~smarter.apps.core.identity.manifest.brokers.user.conversion.UserBrokerConversion`, whose
+    ``manifest`` contains the requested changes. Only ``apply()`` uses it, in two steps:
+
+    - **Check**: :meth:`check_authority_over_user` and :meth:`check_authority_over_memberships` raise an exception
+      before anything is written.
+    - **Write**: :meth:`apply_user_fields`, and :meth:`apply_memberships` or :meth:`apply_own_account_profile`, change
+      the user and their profiles. ``apply()`` runs them in one transaction.
+
+    No method removes a membership, because deleting a profile deletes every resource that it owns.
+    """
 
     def check_authority_over_memberships(self, command: SmarterJournalCliCommands) -> None:
         """
-        Refuse ``spec.accounts`` that list an account which the applier doesn't administer, unless a superuser applies it.
+        Check that the applier administers every account in the manifest's ``spec.accounts``.
 
-        :param command: The command, for the error.
-        :raises SAMUserBrokerError: if a listed account isn't one that the applier administers.
+        A superuser passes the check, as does a manifest without ``spec.accounts``.
+
+        :param command: The command that is being processed, which the error reports.
+        :raises SAMUserBrokerError: If the applier does not administer one of the accounts.
         """
         if self.manifest is None or self.manifest.spec.accounts is None:
             return
@@ -54,13 +97,14 @@ class UserBrokerAuthority(UserBrokerConversion):
 
     def apply_memberships(self, brokered_user: User, memberships: list[SAMUserAccountMembership]) -> None:
         """
-        Create each of the user's listed memberships that is missing, and update the others.
+        Create each membership in the list that the user lacks, and update the others.
 
-        A membership that the list omits is left as it is: deleting a profile deletes every resource that it owns.
+        The manifest's description, version, tags and annotations are copied onto every listed profile. A membership
+        that the list omits is left unchanged, because deleting a profile deletes every resource that it owns.
 
-        :param brokered_user: The user, saved.
-        :param memberships: ``spec.accounts``.
-        :raises SAMBrokerNotFoundError: if a listed account doesn't exist.
+        :param brokered_user: The user, who must already be saved.
+        :param memberships: The manifest's ``spec.accounts``.
+        :raises SAMBrokerNotFoundError: If one of the accounts does not exist.
         """
         manifest = required(self.manifest, "manifest")
         tags = set(manifest.metadata.tags) if manifest.metadata.tags else set()
@@ -90,9 +134,11 @@ class UserBrokerAuthority(UserBrokerConversion):
 
     def apply_own_account_profile(self, brokered_user: User) -> None:
         """
-        Create or update the user's profile in the account of whoever applies the manifest, which has no ``spec.accounts``.
+        Create or update the user's profile in the account of whoever applies the manifest.
 
-        :param brokered_user: The user, saved.
+        ``apply()`` calls it for a manifest without ``spec.accounts``.
+
+        :param brokered_user: The user, who must already be saved.
         """
         manifest = required(self.manifest, "manifest")
         # in this account only: brokered_user_profile may be, for a superuser, the user's profile in another one.
@@ -119,11 +165,13 @@ class UserBrokerAuthority(UserBrokerConversion):
 
     def apply_user_fields(self, brokered_user: User) -> None:
         """
-        Copy the manifest's ``spec.config`` onto the user, and set their password if ``passwordSecret`` names a Secret.
+        Copy the manifest's ``spec.config`` onto the user, and set the password if ``passwordSecret`` names a Secret.
 
-        Fields that a manifest may not change, e.g. ``username`` and ``is_superuser``, are left as they are.
+        Fields that a manifest may not change, such as ``username`` and ``is_superuser``, are left unchanged. The user
+        is modified, but not saved.
 
-        :param brokered_user: The user, not yet saved.
+        :param brokered_user: The user.
+        :raises SAMBrokerNotFoundError: If the Secret cannot be used, as :meth:`set_password_from_secret` describes.
         """
         readonly_fields = ["id", "date_joined", "last_login", "username", "is_superuser", "tags", "user_profile"]
         data = self.manifest_to_django_orm()
@@ -141,13 +189,15 @@ class UserBrokerAuthority(UserBrokerConversion):
         """
         Set the user's password to the value of the Secret that ``passwordSecret`` names.
 
-        The Secret is the applier's own, else one of their account's that they manage, never another account's: see
-        :func:`smarter.apps.core.secret.utils.resolve_secret`. Unlike other references, it is not found through the account
-        tree, because its value becomes a credential. Its value is never logged.
+        The Secret must be the applier's own, or one of the applier's account that they manage: see
+        :func:`smarter.apps.core.secret.utils.resolve_secret`. Unlike other references, it is not looked up through the
+        account tree, because its value becomes a credential. The value is never logged. The user is modified, but not
+        saved.
 
-        :param brokered_user: The user, not yet saved.
+        :param brokered_user: The user.
         :param secret_name: The Secret's name.
-        :raises SAMBrokerNotFoundError: if no Secret of that name may be read, or it has no value.
+        :raises SAMBrokerNotFoundError: If the applier has no profile, may use no Secret of that name, or the Secret has
+            no value.
         """
         if not isinstance(self.user_profile, UserProfile):
             raise SAMBrokerNotFoundError(
@@ -177,19 +227,22 @@ class UserBrokerAuthority(UserBrokerConversion):
 
     def check_authority_over_user(self, command: SmarterJournalCliCommands) -> None:
         """
-        Refuse a User manifest that reaches beyond the applier's own account, unless a superuser applies it.
+        Check that the applier may make the manifest's changes to the user.
 
-        A user is found by username across the whole platform. So an account administrator could otherwise change a
-        user of another account, e.g. their email, or deactivate them. And ``isStaff`` sets ``User.is_staff``, which
-        opens the Django admin site and administers every account the user belongs to, so an administrator of one
-        account, through ``UserProfile.is_account_admin``, could otherwise make themselves staff.
+        A user is found by username across the whole platform. Without this check, an administrator of one account
+        could:
 
-        ``passwordSecret`` sets the user's password, so only a superuser may use it: an account's administrator could
-        otherwise take over a user who also belongs to other accounts, e.g. a company's chief executive.
+        - change the email address of a user of another account, or deactivate them;
+        - become staff through ``isStaff``, which sets ``User.is_staff`` and so opens the Django admin site, although
+          their own role is only ``UserProfile.is_account_admin``;
+        - take over a user who also belongs to other accounts, such as a company's chief executive, by setting their
+          password with ``passwordSecret``.
 
-        :param command: The command, for the error.
-        :raises SAMUserBrokerError: if an existing user doesn't belong to the applier's account, a user who isn't
-            staff would change a user's ``is_staff``, or anyone but a superuser sets ``passwordSecret``.
+        A superuser passes the check.
+
+        :param command: The command that is being processed, which the error reports.
+        :raises SAMUserBrokerError: If an existing user does not belong to the applier's account, an applier who is not
+            staff would change ``is_staff``, or the manifest sets ``passwordSecret``.
         """
         if not isinstance(self.user, User):
             return
