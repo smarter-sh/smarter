@@ -1,35 +1,53 @@
 """
-The log service: the platform's pod logs, from the log store.
+The log service: how staff can read what the platform's servers logged, days or months after the event.
 
-The Helm chart keeps the last six months of the logs of the app, the Celery workers, beat and
-MariaDB in `Loki <https://grafana.com/oss/loki/>`__, which `Grafana Alloy
-<https://grafana.com/docs/alloy/latest/>`__ fills. Alloy labels each line with its
-``component`` (the pod's ``app.kubernetes.io/name``, e.g. ``smarter-worker``), ``pod`` and
-``container``, and redacts email addresses, IP addresses, tokens, api keys and passwords
-before it is stored. See ``helm/charts/smarter/values.yaml``.
+A pod's log disappears with the pod, and Kubernetes replaces pods at every deployment. The Helm chart therefore copies
+the logs of the app, the Celery workers, Celery Beat and MariaDB to `Loki <https://grafana.com/oss/loki/>`__, a log
+store that keeps them for six months. This module queries that store.
 
-Loki does not depend on a cloud, so :class:`LogService` is implemented by
-:class:`LokiLogService`, at ``smarter_settings.subsystem_logging_loki_url``, for every cloud provider. Tests and
-local development use :class:`InMemoryLogService`, installed with :func:`configure_logs`.
+`Grafana Alloy <https://grafana.com/docs/alloy/latest/>`__ collects the lines. It labels each with its ``component``
+(the pod's ``app.kubernetes.io/name``, e.g. ``smarter-worker``), its ``pod`` and its ``container``, and redacts email
+addresses, IP addresses, tokens, API keys and passwords before the line is stored.
 
-.. code-block:: python
+**What it provides**
 
-    from datetime import timedelta
+- :class:`LogService`: the operations, available as :data:`smarter.apps.core.infrastructure.services.infrastructure`
+  ``.logs``.
+- :class:`LokiLogService`: the implementation for every cloud, because Loki does not depend on one.
+  :class:`InMemoryLogService` replaces it in the tests, installed with :func:`configure_logs`.
+- :class:`LogQuery`: which lines to read. :class:`LogLine`: a line that was read.
+- :class:`LogLevel`, :func:`parse_level` and :func:`at_least`: the severity of a line, which Loki does not store.
 
-    from smarter.apps.core.infrastructure.services import infrastructure
-    from smarter.apps.core.infrastructure.services.logs import LogQuery
+**How it works**
 
-    lines = infrastructure.logs.query(
-        LogQuery.last(timedelta(hours=1), components=("smarter-worker",), contains=("ERROR",))
-    )
+For example, a member of staff asks an LLM why emails failed in the last hour:
 
-A :class:`LogQuery` is structured, not LogQL: the service builds the query itself, and escapes
-every value, so that a caller, e.g. an LLM's tool call, cannot inject LogQL.
+1. The LLM calls one of the MCPServer's staff-only log tools
+   (:mod:`smarter.apps.backoffice.mcpserver.protocol.tools.logs`), which builds a query:
 
-The MCPServer's staff-only log tools (:mod:`smarter.apps.backoffice.mcpserver.protocol.tools.logs`), through
-:mod:`smarter.apps.backoffice.mcpserver.services.logs`, and its
-help desk snapshot (:mod:`smarter.apps.backoffice.mcpserver.services.helpdesk.users`) are the service's callers. The
-service only reads: nothing is written to Loki, and nothing is cached.
+   .. code-block:: python
+
+       from datetime import timedelta
+
+       from smarter.apps.core.infrastructure.services import infrastructure
+       from smarter.apps.core.infrastructure.services.logs import LogQuery
+
+       query = LogQuery.last(timedelta(hours=1), components=("smarter-worker",), contains=("email",))
+       lines = infrastructure.logs.query(query)
+
+2. :meth:`LogQuery.logql` translates the query to LogQL, the query language of Loki: ``{component=~"smarter-worker"} |~
+   "(?i)email"``.
+3. :class:`LokiLogService` sends it to Loki, at ``smarter_settings.subsystem_logging_loki_url``, and returns the lines,
+   the latest first.
+
+**Rules**
+
+- **A caller cannot write LogQL.** A :class:`LogQuery` consists of separate, validated values, and the service escapes
+  each. An LLM that was manipulated by the text of a log line therefore cannot send a query of its own.
+- **A query returns at most** :data:`MAX_QUERY_LINES` **lines**, and none older than :data:`LOG_RETENTION`.
+- **The service only reads.** Nothing is written to Loki, and nothing is cached.
+- **Loki is optional.** Without it, :attr:`LogService.ready` is False, and a query raises
+  :class:`~smarter.apps.core.infrastructure.exceptions.InfrastructureNotReadyError`.
 """
 
 import re
@@ -62,7 +80,11 @@ MAX_QUERY_LINES = 5000
 """The most lines that one query returns: Loki's default ``max_entries_limit_per_query``."""
 
 REQUEST_TIMEOUT = 30
-"""Seconds to wait for Loki to answer a query, before :class:`LokiLogService` gives up with a :class:`~smarter.apps.core.infrastructure.exceptions.LogServiceError`."""
+"""
+The time to wait for Loki's answer to a query, in seconds.
+
+After it, :class:`LokiLogService` raises :class:`~smarter.apps.core.infrastructure.exceptions.LogServiceError`.
+"""
 
 LABEL_VALUE = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 """
@@ -78,11 +100,17 @@ RE2_SPECIAL = frozenset("\\.+*?()|[]{}^$-")
 
 class LogLevel(StrEnum):
     """
-    The level of a log line, as :func:`parse_level` reads it from the line's text.
+    The severity of an event that a server logged, from routine detail to a failure that needs attention.
 
-    Loki stores lines as text, without a level, so the level is read from the words that the
-    platform's, Celery's and MariaDB's formats put near the start of each line. The values are
-    lower case, as an LLM writes them in a tool call, e.g. ``warning``.
+    A program states the level of each line that it logs: ``debug`` for details that help a developer, ``info`` for
+    normal events, ``warning`` for something unexpected that did not stop the work, ``error`` for work that failed, and
+    ``critical`` for a failure of the program itself. Staff use the level to find the few lines that matter among many.
+
+    Loki stores only the text of a line, so :func:`parse_level` reads the level from the word in the text. Several words
+    can represent one level: MariaDB's ``[Note]`` is ``info``, and ``FATAL`` is ``critical``.
+
+    The values are in lower case because an LLM writes them as arguments of the MCPServer's log tools. The members have
+    no order of their own. :data:`LOG_LEVEL_ORDER` defines it, and :func:`at_least` compares two levels.
     """
 
     DEBUG = "debug"
@@ -115,7 +143,7 @@ LOG_LEVEL_ORDER: tuple[LogLevel, ...] = (
     LogLevel.ERROR,
     LogLevel.CRITICAL,
 )
-"""The levels, least severe first."""
+"""The levels from the least to the most severe, by which :func:`at_least` compares them."""
 
 LOG_LEVEL_RE2: dict[LogLevel, str] = {
     LogLevel.DEBUG: r"\bDEBUG\b",
@@ -134,13 +162,12 @@ return a line whose own level is lower. Callers filter the result again with :fu
 
 def at_least(level: Optional[LogLevel], minimum: LogLevel) -> bool:
     """
-    Return whether a level is at least as severe as a minimum.
+    Return whether a level is as severe as a minimum, or more severe.
 
-    A line without a level, e.g. a traceback's continuation, is not.
-
-    :param level: The line's level, or None.
-    :param minimum: The least severe level, e.g. ``LogLevel.WARNING``.
-    :returns: True if the level is the minimum, or more severe, by :data:`LOG_LEVEL_ORDER`.
+    :param level: The level of a line, or None if the line names none, e.g. a line of a traceback.
+    :param minimum: The least severe level that is accepted, e.g. ``LogLevel.WARNING``.
+    :returns: True if the level is the minimum or more severe, in the order of :data:`LOG_LEVEL_ORDER`. False if the
+        level is None.
     """
     if level is None:
         return False
@@ -151,13 +178,13 @@ def at_least(level: Optional[LogLevel], minimum: LogLevel) -> bool:
 
 def parse_level(line: str) -> Optional[LogLevel]:
     """
-    Return the level of a log line, from its text.
+    Return the level of a log line, which is read from its text.
 
-    The platform's lines put their level near the start, so only the first 120 characters are
-    read, which keeps a message that mentions "ERROR" from making an INFO line an error.
+    Only the first 120 characters are examined. The platform's formats put the level there, and the limit prevents an
+    ``INFO`` line whose message mentions "ERROR" further on from being taken for an error.
 
-    :param line: The line.
-    :returns: The level, or None if the line names none, e.g. a traceback's continuation.
+    :param line: The text of the line.
+    :returns: The level, or None if the text names none, e.g. in a line of a traceback.
     """
     head = line[:120]
     for level, pattern in LOG_LEVEL_PATTERNS:
@@ -168,9 +195,24 @@ def parse_level(line: str) -> Optional[LogLevel]:
 
 class LogLine(BaseModel):
     """
-    One line of a pod's log, with the labels that Alloy gave it.
+    One line that a server of the platform wrote to its log, and which server wrote it.
 
-    It is frozen: a line is read, never changed.
+    For example, ``smarter-worker`` logs that an email was not sent. The log store keeps the text together with the time
+    and the names of the pod and the container, and a query returns them as one ``LogLine``. A traceback of twenty lines
+    is twenty instances, of which only the first normally names a level.
+
+    The log service creates the instances. Lines are only read, so an instance cannot be changed.
+
+    **Fields**
+
+    - ``timestamp``: the time of the line, in UTC.
+    - ``component``: what kind of server wrote the line, e.g. ``smarter`` for the web server or ``mariadb`` for the
+      database. A component normally has several pods.
+    - ``pod`` and ``container``: exactly which server wrote it.
+    - ``line``: the text. Email addresses, IP addresses, tokens, API keys and passwords were redacted before the line
+      was stored, so the originals cannot be recovered.
+
+    ``component``, ``pod`` and ``container`` are empty if the store has no such label for the line.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -192,28 +234,45 @@ class LogLine(BaseModel):
 
     @property
     def level(self) -> Optional[LogLevel]:
-        """The line's level, read from its text by :func:`parse_level`, or None if it names none."""
+        """The level that the text of the line names, or None if it names none.
+
+        See ``parse_level()``.
+        """
         return parse_level(self.line)
 
 
 class LogQuery(BaseModel):
     """
-    A query of the pod logs.
+    A question about the platform's logs, such as "which errors did the workers log in the last hour?".
 
-    Every value is validated, and the service escapes it, so a query cannot carry LogQL of its own.
-    It is frozen, and refuses fields that it does not define. Build one with :meth:`last`, for the
-    most recent period, or with ``start`` and ``end``. :meth:`logql` turns it into LogQL.
+    The MCPServer's log tools and its help desk snapshot create a query from the arguments of a request, and pass it to
+    ``LogService.query()``. ``LogQuery.last()`` creates one for the most recent period. For any other period, give
+    ``start`` and ``end``:
 
-    :param start: The earliest time, in UTC. It may not be earlier than :data:`LOG_RETENTION` ago.
-    :param end: The latest time, in UTC.
-    :param components: The components to read, e.g. ``("smarter", "smarter-worker")``, or all of them.
-    :param pod: One pod's name, or every pod of the components.
-    :param contains: Text that every line must contain, case insensitively.
-    :param pattern: A regular expression (RE2 syntax) that every line must match.
-    :param min_level: The least severe level to return, e.g. ``warning`` for warnings, errors and
-        critical lines. Lines without a level, e.g. a traceback's continuation, are then left out.
-    :param limit: The most lines to return.
-    :param direction: ``backward`` returns the latest lines first, ``forward`` the earliest.
+    .. code-block:: python
+
+        LogQuery.last(timedelta(hours=1), components=("smarter-worker",), min_level=LogLevel.ERROR)
+
+    A line must satisfy every condition of the query. For example, two texts in ``contains`` select the lines that
+    contain both.
+
+    Part of a query usually comes from an LLM, and so from text that nobody has checked. Every value is therefore
+    validated when the query is created, and escaped when it is translated to Loki's query language. A query cannot be
+    changed after that, and an unknown field is refused.
+
+    **Fields**
+
+    - ``start`` and ``end``: the period. A time without a time zone is taken to be UTC. The period cannot start earlier
+      than the 183 days for which lines are kept.
+    - ``components``: the kinds of server, e.g. ``("smarter", "smarter-worker")``. Empty selects all of them.
+    - ``pod``: the name of one pod, or None for every pod.
+    - ``contains``: texts that the line must contain, in upper or lower case.
+    - ``pattern``: a regular expression, in RE2 syntax, that the line must match, or None.
+    - ``min_level``: the least severe level, e.g. ``warning`` for warnings, errors and critical lines. None selects
+      every line. Any other value excludes the lines that name no level, such as the rest of a traceback.
+    - ``limit``: the maximum number of lines, 200 by default and 5000 at most.
+    - ``direction``: which lines to keep if more match, and their order: ``backward`` for the latest first, or
+      ``forward`` for the earliest first.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -250,11 +309,11 @@ class LogQuery(BaseModel):
         """
         Return a query of the most recent period, e.g. the last hour.
 
-        A period longer than :data:`LOG_RETENTION` is shortened to it, since Loki keeps nothing older.
+        A period that is longer than the 183 days for which lines are kept is shortened.
 
-        :param period: How far back to read, at most :data:`LOG_RETENTION`.
-        :param kwargs: The query's other fields.
-        :returns: The query, from ``period`` ago until now.
+        :param period: The length of the period, which ends now.
+        :param kwargs: The other fields of the query, e.g. ``components``.
+        :returns: The query.
         :raises pydantic.ValidationError: If a field is not valid.
         """
         end = datetime.now(timezone.utc)
@@ -267,10 +326,10 @@ class LogQuery(BaseModel):
     @classmethod
     def utc(cls, value: datetime) -> datetime:
         """
-        Return a time in UTC: a time without a time zone is taken to be UTC, and any other is converted.
+        Convert a time to UTC, to which a time without a time zone is assumed to belong.
 
-        :param value: The ``start`` or ``end``.
-        :returns: The time, with the UTC time zone.
+        :param value: The ``start`` or the ``end`` of the query.
+        :returns: The time, in UTC.
         """
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
@@ -280,11 +339,11 @@ class LogQuery(BaseModel):
     @classmethod
     def valid_components(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         """
-        Check that each component is a Kubernetes name, which cannot carry LogQL.
+        Check that each component is a valid Kubernetes name, which cannot contain LogQL.
 
         :param value: The components.
         :returns: The components, unchanged.
-        :raises ValueError: If a component is not a Kubernetes name.
+        :raises ValueError: If a component is not a valid name.
         """
         for component in value:
             if not LABEL_VALUE.match(component):
@@ -295,11 +354,11 @@ class LogQuery(BaseModel):
     @classmethod
     def valid_pod(cls, value: Optional[str]) -> Optional[str]:
         """
-        Check that the pod is a Kubernetes name, which cannot carry LogQL.
+        Check that the pod is a valid Kubernetes name, which cannot contain LogQL.
 
-        :param value: The pod's name, or None.
+        :param value: The name of the pod, or None.
         :returns: The name, unchanged.
-        :raises ValueError: If the name is not a Kubernetes name.
+        :raises ValueError: If it is not a valid name.
         """
         if value is None:
             return None
@@ -311,11 +370,11 @@ class LogQuery(BaseModel):
     @classmethod
     def valid_contains(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         """
-        Check that each text is a single line, of 1 to 200 characters.
+        Check that each text is a single line of 1 to 200 characters.
 
         :param value: The texts.
         :returns: The texts, unchanged.
-        :raises ValueError: If a text is empty, too long, or has a line break.
+        :raises ValueError: If a text is empty, is too long, or contains a line break.
         """
         for text in value:
             if not text:
@@ -330,14 +389,14 @@ class LogQuery(BaseModel):
     @classmethod
     def valid_pattern(cls, value: Optional[str]) -> Optional[str]:
         """
-        Check that the pattern is at most 200 characters, and compiles.
+        Check that the pattern has at most 200 characters and is a valid regular expression.
 
-        It is compiled with Python's :mod:`re`, which accepts nearly all of RE2's syntax. A pattern
-        that RE2 rejects anyway is reported by Loki, as a :class:`LogServiceError`.
+        Python's ``re`` module checks it, and accepts nearly all of the RE2 syntax. A pattern that only Loki rejects
+        causes a ``LogServiceError`` when the query is sent.
 
         :param value: The pattern, or None.
         :returns: The pattern, unchanged.
-        :raises ValueError: If the pattern is too long, or does not compile.
+        :raises ValueError: If the pattern is too long, or is not a valid regular expression.
         """
         if value is None:
             return None
@@ -352,12 +411,12 @@ class LogQuery(BaseModel):
     @model_validator(mode="after")
     def valid_period(self) -> "LogQuery":
         """
-        Check that the period ends after it starts, and starts within the retention period.
+        Check that the period ends after it starts, and starts within the 183 days for which lines are kept.
 
-        Five minutes of grace allow for the time between :meth:`last` and this check.
+        The check allows five minutes more, for the time that passes between the creation of a query and its validation.
 
         :returns: The query, unchanged.
-        :raises ValueError: If the period is empty, or starts too long ago.
+        :raises ValueError: If the end is not later than the start, or the start is too early.
         """
         if self.end <= self.start:
             raise ValueError("end must be later than start")
@@ -369,15 +428,16 @@ class LogQuery(BaseModel):
 
     def logql(self) -> str:
         """
-        Return the query as LogQL, with every value escaped.
+        Translate the query to LogQL, the query language of Loki.
 
-        The stream selector picks the components, as an alternation of their escaped names, or
-        every component, and the pod. Each filter is then a line filter, ``|~``: each ``contains``
-        text, escaped and case insensitive, the ``pattern``, and the levels from ``min_level`` up,
-        as :data:`LOG_LEVEL_RE2`. Every value is escaped for RE2 with :func:`re2_escape`, where it
-        is taken literally, and for a LogQL string with :func:`logql_string`.
+        The components and the pod become the stream selector, in braces. Each other condition becomes a filter, ``|~``,
+        which is a regular expression that the line must match. A value that must be taken literally is escaped with
+        ``re2_escape()``, and everything is then escaped for a LogQL string with ``logql_string()``.
 
-        :returns: e.g. ``{component=~"smarter|smarter-worker"} |~ "(?i)timeout"``.
+        ``start``, ``end``, ``limit`` and ``direction`` are not part of LogQL. They are sent to Loki as separate
+        parameters.
+
+        :returns: The query, e.g. ``{component=~"smarter|smarter-worker"} |~ "(?i)timeout"``.
         """
         if self.components:
             escaped_components = [re2_escape(component) for component in self.components]
@@ -404,13 +464,13 @@ class LogQuery(BaseModel):
 
 def re2_escape(text: str) -> str:
     """
-    Escape text so that an RE2 regular expression matches it literally.
+    Escape a text so that an RE2 regular expression matches it literally.
 
-    Unlike :func:`re.escape`, it escapes only :data:`RE2_SPECIAL`: RE2 rejects an escaped space or
-    letter, which :func:`re.escape` can produce.
+    Python's :func:`re.escape` is not suitable, because it can escape characters that RE2 does not permit to be escaped,
+    such as a space. This function escapes only the characters of :data:`RE2_SPECIAL`.
 
     :param text: The text.
-    :returns: The text, with each special character escaped with a backslash.
+    :returns: The text, with a backslash before each special character.
     """
     escaped_characters = []
     for character in text:
@@ -424,10 +484,10 @@ def re2_escape(text: str) -> str:
 
 def logql_string(value: str) -> str:
     """
-    Escape a value for a LogQL double-quoted string, whose escapes are Go's.
+    Escape a value for use between double quotes in LogQL, whose strings follow the rules of the Go language.
 
     :param value: The value.
-    :returns: The value with backslashes and double quotes escaped.
+    :returns: The value, with its backslashes and double quotes escaped.
     """
     # backslashes first, so that the backslashes added before double quotes are not doubled.
     escaped = value.replace("\\", "\\\\")
@@ -437,11 +497,23 @@ def logql_string(value: str) -> str:
 
 class LogService(InfrastructureService):
     """
-    The platform's pod logs, from the log store: the interface of the facade's ``.logs``.
+    The searchable history of what the platform's servers logged in the last six months.
 
-    :class:`LokiLogService` implements it for every platform, and :class:`InMemoryLogService` for
-    tests and local development. Callers reach it as
-    :data:`smarter.apps.core.infrastructure.services.infrastructure` ``.logs``, never directly.
+    It answers the questions that follow an incident. When did the errors begin? Which server logged them? What happened
+    to this user's request yesterday? ``kubectl logs`` cannot answer them, because it reads only the pods that still
+    exist.
+
+    The callers are the MCPServer's staff-only log tools (:mod:`smarter.apps.backoffice.mcpserver.services.logs`) and
+    its help desk snapshot (:mod:`smarter.apps.backoffice.mcpserver.services.helpdesk.users`). They obtain the service
+    from :data:`smarter.apps.core.infrastructure.services.infrastructure` ``.logs``.
+
+    - :meth:`query` returns the lines that match a :class:`LogQuery`.
+    - :meth:`label_values` returns which components or pods logged anything in a period, so that a caller can learn what
+      it may ask for.
+
+    :class:`LokiLogService` implements the service on every platform, and :class:`InMemoryLogService` in the tests. The
+    platform's logs contain operational details, so a caller must verify that the user is a member of staff. The service
+    does not.
     """
 
     service_name = InfrastructureServiceNames.LOGS
@@ -456,31 +528,38 @@ class LogService(InfrastructureService):
         Return the lines that match a query.
 
         :param query: The query.
-        :returns: At most ``query.limit`` lines, latest first if ``query.direction`` is ``backward``.
-        :raises LogServiceError: If the store could not be reached, or rejected the query.
-        :raises InfrastructureNotReadyError: If there is no log store.
+        :returns: At most ``query.limit`` lines. The latest is first if ``query.direction`` is ``backward``.
+        :raises LogServiceError: If the log store cannot be reached, or rejects the query.
+        :raises InfrastructureNotReadyError: If the platform has no log store.
         """
 
     @abstractmethod
     def label_values(self, label: Literal["component", "pod"], start: datetime, end: datetime) -> list[str]:
         """
-        Return the values of a label in a period, e.g. the pods that logged in the last hour.
+        Return the values of a label in a period, e.g. the names of the pods that logged in the last hour.
 
-        :param label: ``component`` or ``pod``.
-        :param start: The earliest time, in UTC.
-        :param end: The latest time, in UTC.
-        :returns: The values, sorted.
-        :raises LogServiceError: If the store could not be reached.
-        :raises InfrastructureNotReadyError: If there is no log store.
+        :param label: The label: ``component`` or ``pod``.
+        :param start: The beginning of the period, in UTC.
+        :param end: The end of the period, in UTC.
+        :returns: The values, in alphabetical order.
+        :raises LogServiceError: If the log store cannot be reached.
+        :raises InfrastructureNotReadyError: If the platform has no log store.
         """
 
 
 class LokiResultStream(BaseModel):
     """
-    One stream of a Loki ``query_range`` result: its labels, and its lines.
+    The lines of one container, as Loki returns them in the response to a query.
 
-    Each line is ``[nanoseconds, text]``, or ``[nanoseconds, text, metadata]`` when the line has
-    structured metadata.
+    Loki groups lines into streams. A stream contains the lines that have the same labels, so a query that matches the
+    logs of three pods returns at least three streams. ``LokiLogService.query()`` merges them into one list of
+    ``LogLine``.
+
+    **Fields**
+
+    - ``stream``: the labels, e.g. ``{"component": "smarter", "pod": "smarter-6f9c-x2", "container": "smarter"}``.
+    - ``values``: the lines. Each is a list of the time, as a string of nanoseconds since 1970, and the text. A line
+      that has structured metadata has a dict as a third element.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -493,14 +572,24 @@ class LokiResultStream(BaseModel):
 
 
 class LokiQueryData(BaseModel):
-    """The ``data`` of a Loki ``query_range`` response, for a log query."""
+    """
+    The ``data`` of Loki's response to a query: the kind of result, and the result itself.
+
+    It is the middle level of the response, between ``LokiResponse`` and ``LokiResultStream``.
+
+    **Fields**
+
+    - ``resultType``: ``streams`` for a query of log lines. The name is Loki's. Loki has other kinds of result, for
+      queries that calculate a number, which Smarter never sends.
+    - ``result``: one stream for each set of labels that has a matching line, or empty if no line matches.
+    """
 
     model_config = ConfigDict(extra="allow")
 
     resultType: str = "streams"  # noqa: N815 (Loki's name)
-    """The kind of result: ``streams`` for a log query.
+    """The kind of result, which is ``streams`` for a query of log lines.
 
-    Loki's name, in camelCase.
+    The name is Loki's.
     """
 
     result: list[LokiResultStream] = []
@@ -509,9 +598,17 @@ class LokiQueryData(BaseModel):
 
 class LokiResponse(BaseModel):
     """
-    The fields of a Loki api response that the service reads.
+    Loki's response to a query of log lines, as its HTTP API returns it in JSON.
 
-    Loki adds others, e.g. query statistics, which are ignored.
+    ``LokiLogService.query()`` validates each response with this model, so that something that is not a response of
+    Loki, such as the error page of a proxy, causes a ``LogServiceError`` and not an obscure error later.
+
+    **Fields**
+
+    - ``status``: ``success``. Loki reports a failure with an HTTP status instead.
+    - ``data``: the result, or None if the response has none.
+
+    The other fields of the response, e.g. the statistics of the query, are accepted and not used.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -524,7 +621,16 @@ class LokiResponse(BaseModel):
 
 
 class LokiLabelsResponse(BaseModel):
-    """A Loki ``label/<name>/values`` response: the values of one label, e.g. the pods' names."""
+    """
+    Loki's response to a request for the values of a label, e.g. the names of all pods that logged in the last hour.
+
+    ``LokiLogService.label_values()`` validates each response with this model.
+
+    **Fields**
+
+    - ``status``: ``success``. Loki reports a failure with an HTTP status instead.
+    - ``data``: the values, or empty if nothing was logged in the period.
+    """
 
     model_config = ConfigDict(extra="allow")
 
@@ -537,10 +643,10 @@ class LokiLabelsResponse(BaseModel):
 
 def nanoseconds(value: datetime) -> str:
     """
-    Return a time as Unix nanoseconds, as Loki's api takes and returns it.
+    Convert a time to nanoseconds since 1970, the form in which Loki's API expects it.
 
     :param value: The time, with a time zone.
-    :returns: The nanoseconds since the Unix epoch, as a string of digits.
+    :returns: The nanoseconds, as a string of digits.
     """
     seconds = value.timestamp()
     nanoseconds_since_epoch = int(seconds * 1_000_000_000)
@@ -549,9 +655,9 @@ def nanoseconds(value: datetime) -> str:
 
 def from_nanoseconds(value: str) -> datetime:
     """
-    Return a Unix nanoseconds timestamp, from Loki's api, as a UTC time.
+    Convert a time of Loki's API, in nanoseconds since 1970, to a time in UTC.
 
-    :param value: The nanoseconds since the Unix epoch, as a string of digits.
+    :param value: The nanoseconds, as a string of digits.
     :returns: The time, in UTC, to the microsecond.
     """
     seconds = int(value) / 1_000_000_000
@@ -560,34 +666,37 @@ def from_nanoseconds(value: str) -> datetime:
 
 def _line_time(line: LogLine) -> datetime:
     """
-    Return a line's time, the key that the services sort their lines by.
+    Return the time of a line, by which the services sort their lines.
 
     :param line: The line.
-    :returns: When the line was written.
+    :returns: The time at which the line was written.
     """
     return line.timestamp
 
 
 class LokiLogService(LogService):
     """
-    The pod logs, in Loki at ``smarter_settings.subsystem_logging_loki_url``.
+    The platform's logs, read from the Loki server that the Helm chart installs beside the platform.
 
-    It is ready when the url is set. In the unit tests, it refuses to query, unless ``allow_in_tests``
-    is True, e.g. with ``requests`` mocked. Loki is in the platform's namespace, so the url is a
-    private, in-cluster address, and redirects are not followed.
+    :func:`get_logs` creates one instance for each Python process. The service is ready when
+    ``smarter_settings.subsystem_logging_loki_url`` is set, e.g. to ``http://smarter-loki:3100``. The Helm chart sets
+    it, and it is normally empty in local development.
 
-    **Side effects:** every query is an HTTP GET to Loki, and the first success or failure after a
-    change of state sends the infrastructure service's connection signal (see
-    :meth:`~smarter.apps.core.infrastructure.services.base.InfrastructureService.connection_state`).
+    Each call sends one HTTP GET request, and waits at most :data:`REQUEST_TIMEOUT` seconds. The URL is a private
+    address in the cluster, so a redirect to another address is not followed. The first request, and any request after
+    which Loki's availability has changed, sends a connection signal
+    (:meth:`~smarter.apps.core.infrastructure.services.base.InfrastructureService.connection_state`).
 
-    :param allow_in_tests: Query in the unit tests.
+    In the unit tests the service is never ready, unless ``allow_in_tests`` is True.
+
+    :param allow_in_tests: True to permit requests in the unit tests, normally with ``requests`` mocked.
     """
 
     def __init__(self, allow_in_tests: bool = False, **kwargs):
         """
-        Create the service.
+        Create the service. No request is sent.
 
-        :param allow_in_tests: Query in the unit tests, e.g. with ``requests`` mocked.
+        :param allow_in_tests: True to permit requests in the unit tests, normally with ``requests`` mocked.
         :param kwargs: Passed to :class:`~smarter.apps.core.infrastructure.services.base.InfrastructureService`.
         """
         super().__init__(provider_name="loki", **kwargs)
@@ -595,21 +704,25 @@ class LokiLogService(LogService):
 
     @property
     def ready(self) -> bool:
-        """Whether the service can query: ``smarter_settings.subsystem_logging_loki_url`` is set, and it is not a unit test, unless ``allow_in_tests``."""
+        """
+        Whether the platform has a log store, i.e. whether ``smarter_settings.subsystem_logging_loki_url`` is set.
+
+        Loki itself is not contacted. The value is always False in the unit tests, unless ``allow_in_tests`` is True.
+        """
         if running_unit_tests() and not self.allow_in_tests:
             return False
         return bool(smarter_settings.subsystem_logging_loki_url)
 
     def _get(self, path: str, params: dict[str, str]) -> requests.Response:
         """
-        Send a GET to Loki's api.
+        Send a GET request to Loki's API, and record whether Loki could be reached.
 
-        :param path: The api path, e.g. ``/loki/api/v1/query_range``.
-        :param params: The query string.
-        :returns: The response, which is 200.
-        :raises LogServiceError: If Loki could not be reached, or did not answer 200.
+        :param path: The path, e.g. ``/loki/api/v1/query_range``.
+        :param params: The parameters of the query string.
+        :returns: The response, whose HTTP status is 200.
+        :raises LogServiceError: If Loki cannot be reached, or returns another status.
         :raises InfrastructureNotReadyError: If ``smarter_settings.subsystem_logging_loki_url`` is not set.
-        :raises InfrastructureConfigurationError: In the unit tests, unless ``allow_in_tests``.
+        :raises InfrastructureConfigurationError: In the unit tests, unless ``allow_in_tests`` is True.
         """
         refuse_in_unit_tests("Loki", self.allow_in_tests)
         self.require_ready()
@@ -628,18 +741,16 @@ class LokiLogService(LogService):
 
     def query(self, query: LogQuery) -> list[LogLine]:
         """
-        Return the lines that match a query, from Loki's ``query_range`` api.
+        Return the lines that match a query, from Loki's ``query_range`` API.
 
-        Loki returns one stream for each set of labels, each ordered on its own, so the lines of
-        every stream are merged, and sorted by time, in the query's direction.
-
-        **Side effects:** one HTTP GET to Loki, and a DEBUG log of the LogQL and the number of lines.
+        Loki orders the lines only within each stream. The lines of all the streams are therefore merged, and sorted by
+        time again.
 
         :param query: The query.
-        :returns: At most ``query.limit`` lines, latest first if ``query.direction`` is ``backward``.
-        :raises LogServiceError: If Loki could not be reached, rejected the query, or answered with
-            something other than a query response.
-        :raises InfrastructureNotReadyError: If there is no log store.
+        :returns: At most ``query.limit`` lines. The latest is first if ``query.direction`` is ``backward``.
+        :raises LogServiceError: If Loki cannot be reached, rejects the query, or returns something that is not a
+            response to a query.
+        :raises InfrastructureNotReadyError: If the platform has no log store.
         """
         params = {
             "query": query.logql(),
@@ -683,17 +794,14 @@ class LokiLogService(LogService):
 
     def label_values(self, label: Literal["component", "pod"], start: datetime, end: datetime) -> list[str]:
         """
-        Return the values of a label in a period, from Loki's ``label/<name>/values`` api.
+        Return the values of a label in a period, from Loki's ``label/<name>/values`` API.
 
-        **Side effects:** one HTTP GET to Loki.
-
-        :param label: ``component`` or ``pod``.
-        :param start: The earliest time, in UTC.
-        :param end: The latest time, in UTC.
-        :returns: The values, sorted.
-        :raises LogServiceError: If Loki could not be reached, or answered with something other than
-            a label values response.
-        :raises InfrastructureNotReadyError: If there is no log store.
+        :param label: The label: ``component`` or ``pod``.
+        :param start: The beginning of the period, in UTC.
+        :param end: The end of the period, in UTC.
+        :returns: The values, in alphabetical order.
+        :raises LogServiceError: If Loki cannot be reached, or returns something that is not a list of label values.
+        :raises InfrastructureNotReadyError: If the platform has no log store.
         """
         path = f"/loki/api/v1/label/{label}/values"
         params = {"start": nanoseconds(start), "end": nanoseconds(end)}
@@ -709,24 +817,34 @@ class LokiLogService(LogService):
 
 class InMemoryLogService(LogService):
     """
-    Pod logs in memory, for tests and local development: add lines to :attr:`lines`.
+    A substitute for Loki that searches a list of lines in memory, for tests and local development.
 
-    Queries are answered in Python: ``contains`` case insensitively, and ``pattern`` with
-    :mod:`re`, which accepts the RE2 syntax that Loki uses for the patterns that matter here.
+    A test installs it with :func:`configure_logs`, defines what the servers logged, and runs the code that reads the
+    logs:
 
-    Unlike Loki, a ``min_level`` query keeps only the lines whose own level is at least the
-    minimum, which is what callers filter Loki's result down to.
+    .. code-block:: python
 
-    :param ready: Whether the service is ready.
+        logs = InMemoryLogService()
+        logs.lines.append(LogLine(timestamp=now, component="smarter-worker", line="ERROR could not send the email"))
+        configure_logs(lambda: logs)
+        infrastructure.logs.query(LogQuery.last(timedelta(hours=1), contains=("email",)))  # the line
+        logs.queries  # every query, to verify what the code asked for
+        configure_logs(None)
+
+    It is stricter than Loki in one respect. Loki filters by level with an expression that can match anywhere in a line,
+    so it can return a line whose own level is too low. This service compares the real level of each line.
+
+    A ``pattern`` is evaluated with Python's :mod:`re` instead of RE2.
+
+    :param ready: Whether the service is ready. Pass False to test a platform without a log store.
     """
 
     def __init__(self, ready: bool = True, **kwargs):
         """
-        Create the service, with no lines.
+        Create the service, without any lines.
 
-        :param ready: Whether the service is ready. False makes every call raise
-            :class:`~smarter.apps.core.infrastructure.exceptions.InfrastructureNotReadyError`, like a
-            platform without a log store.
+        :param ready: Whether the service is ready. If False, every call raises
+            :class:`~smarter.apps.core.infrastructure.exceptions.InfrastructureNotReadyError`.
         :param kwargs: Passed to :class:`~smarter.apps.core.infrastructure.services.base.InfrastructureService`.
         """
         super().__init__(provider_name="memory", **kwargs)
@@ -743,12 +861,12 @@ class InMemoryLogService(LogService):
 
     def matches(self, query: LogQuery, line: LogLine) -> bool:
         """
-        Return whether a line matches every filter of a query.
+        Return whether a line satisfies every condition of a query.
 
-        :param query: The query.
+        :param query: The query. Its ``limit`` and ``direction`` are ignored.
         :param line: The line.
-        :returns: True if the line is in the query's period, components and pod, contains each text,
-            has at least the minimum level, and matches the pattern.
+        :returns: True if the line is in the period, and matches the components, the pod, the texts, the minimum level
+            and the pattern.
         """
         if line.timestamp < query.start:
             return False
@@ -773,7 +891,7 @@ class InMemoryLogService(LogService):
         Return the lines of :attr:`lines` that match a query, and record the query in :attr:`queries`.
 
         :param query: The query.
-        :returns: At most ``query.limit`` lines, latest first if ``query.direction`` is ``backward``.
+        :returns: At most ``query.limit`` lines. The latest is first if ``query.direction`` is ``backward``.
         :raises InfrastructureNotReadyError: If the service is not ready.
         """
         self.require_ready()
@@ -786,12 +904,12 @@ class InMemoryLogService(LogService):
 
     def label_values(self, label: Literal["component", "pod"], start: datetime, end: datetime) -> list[str]:
         """
-        Return the values of a label among the lines of :attr:`lines` in a period.
+        Return the values of a label among the lines of :attr:`lines` that are in a period.
 
-        :param label: ``component`` or ``pod``.
-        :param start: The earliest time, in UTC.
-        :param end: The latest time, in UTC.
-        :returns: The distinct values, sorted.
+        :param label: The label: ``component`` or ``pod``.
+        :param start: The beginning of the period, in UTC.
+        :param end: The end of the period, in UTC.
+        :returns: The values, without duplicates, in alphabetical order.
         :raises InfrastructureNotReadyError: If the service is not ready.
         """
         self.require_ready()
@@ -812,12 +930,11 @@ _logs: Optional[LogService] = None
 
 def configure_logs(factory: Optional[Callable[[], LogService]]) -> None:
     """
-    Set the factory of the log service that :func:`get_logs` returns.
+    Set the function that creates the log service, normally so that a test can replace Loki.
 
-    The current service is dropped, so that the next :func:`get_logs` creates one with the new
-    factory. Tests install an :class:`InMemoryLogService` this way, and restore the default after.
+    The current service is discarded, and the next call of :func:`get_logs` creates another.
 
-    :param factory: Returns the service, or None to restore the default, :class:`LokiLogService`.
+    :param factory: A function that returns the service, or None to restore the default, :class:`LokiLogService`.
     """
     global _logs_factory, _logs  # pylint: disable=global-statement
     _logs_factory = factory
@@ -826,9 +943,10 @@ def configure_logs(factory: Optional[Callable[[], LogService]]) -> None:
 
 def get_logs() -> LogService:
     """
-    Return the log service, which is created once, by the factory of :func:`configure_logs`.
+    Return the log service of this process, and create it if necessary.
 
-    :returns: The service: the factory's, or a :class:`LokiLogService` by default.
+    :returns: The service that the function given to :func:`configure_logs` created, or a :class:`LokiLogService` by
+        default.
     """
     global _logs  # pylint: disable=global-statement
     if _logs is None:

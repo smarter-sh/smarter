@@ -1,17 +1,35 @@
 """
-The DNS service: zones and records, in any cloud provider's DNS.
+The DNS service: the zones and records with which the hosts of the platform and of its customers are found.
 
-The platform uses :class:`DNSService`, through
-:data:`smarter.apps.core.infrastructure.services.infrastructure` ``.dns``, and the provider's DNS
-is an implementation of it, e.g.
-:class:`~smarter.apps.core.infrastructure.providers.aws.dns.Route53DNSService`.
+Each deployed LLMClient has a host name, and a customer can use a domain of their own. Both require DNS records, in a
+zone that a cloud provider manages. This module creates, finds and deletes the zones and records in the same way for
+every cloud.
 
-A provider implements only the primitives, the abstract ``_`` methods. The operations that the
-platform needs, e.g. :meth:`DNSService.create_domain_a_record`, are built on them here, once,
-along with their signals, so that they behave the same in every cloud.
+**What it provides**
 
-Zones and records are :class:`DNSZone` and :class:`DNSRecord`, whatever the provider's own
-representation. Names never have a trailing dot.
+- :class:`DNSService`: the operations, available as :data:`smarter.apps.core.infrastructure.services.infrastructure`
+  ``.dns``. A provider implements only the primitives, the abstract methods whose names begin with an underscore, e.g.
+  :class:`~smarter.apps.core.infrastructure.providers.aws.dns.Route53DNSService`. The operations are built on them here,
+  once, together with their signals, so they behave the same in every cloud.
+- :class:`DNSZone` and :class:`DNSRecord`: provider-independent descriptions. Their names are in lower case, and never
+  have a trailing dot.
+
+**How it works**
+
+For example, an LLMClient is deployed at ``support.3141-5926-5359.api.example.com``:
+
+1. The deployment task calls :meth:`DNSService.create_domain_a_record`, with the host and its parent domain,
+   ``api.example.com``.
+2. :meth:`DNSService.get_origin_a_record` finds the record that points at the platform's load balancer.
+3. :meth:`DNSService.get_or_create_record` creates a record with the same target for the new host, and waits for it to
+   appear in the zone.
+
+**Rules**
+
+- **Local hosts are refused.** ``localhost`` cannot exist in public DNS. In the local environment, the API domain is
+  replaced by a proxy domain that can (:meth:`DNSService.resolve_domain`).
+- **A Celery task must not sleep.** It passes ``max_attempts=1`` to :meth:`DNSService.get_or_create_record`, and
+  schedules itself again if the record has not appeared (ADR-030, rule 2).
 """
 
 import time
@@ -46,13 +64,40 @@ RESOURCE_TYPE_RECORD = "dns.record"
 
 
 def normalize_name(name: str) -> str:
-    """A DNS name without its trailing dot, in lower case, e.g. ``Example.com.`` -> ``example.com``."""
+    """
+    Return a DNS name in lower case and without its trailing dot.
+
+    :param name: The name, e.g. ``Example.com.``.
+    :returns: The normalized name, e.g. ``example.com``.
+    """
     return str(name).rstrip(".").lower()
 
 
 @dataclass
 class DNSZone:
-    """A DNS zone, e.g. an AWS Route53 hosted zone."""
+    """
+    The part of the internet's directory of names that belongs to one domain, e.g. ``example.com``.
+
+    The Domain Name System (DNS) translates names into addresses. Whoever controls a domain keeps its entries, the DNS
+    records, in a zone, and name servers answer the internet's questions from it. Smarter works with two kinds:
+
+    - the zone of the platform's own API domain, e.g. ``api.example.com``, to which it adds a record for each chatbot
+      that is deployed;
+    - a zone for each domain that a customer registers, e.g. ``acme.example``, so that the customer's chatbots can use
+      it.
+
+    A zone has an effect only if its domain is *delegated* to it: the customer enters the zone's name servers at the
+    company where the domain was bought. A provider's implementation creates an instance when it finds or creates a
+    zone, e.g. an AWS Route53 hosted zone. The names are normalized when the instance is created
+    (:func:`normalize_name`).
+
+    **Fields**
+
+    - ``id``: the provider's id of the zone, e.g. ``Z148QEXAMPLE8V``, which is required to read and change its records.
+    - ``name``: the zone's domain, e.g. ``example.com``.
+    - ``name_servers``: the servers that answer for the zone, to which the domain must be delegated. A provider may omit
+      them when it finds a zone by its domain, as Route53 does. :meth:`DNSService.get_zone_by_id` always includes them.
+    """
 
     id: str
     """The provider's id of the zone, e.g. ``Z148QEXAMPLE8V``."""
@@ -70,7 +115,28 @@ class DNSZone:
 
 @dataclass
 class DNSRecord:
-    """A DNS record set: the values of one name and type."""
+    """
+    One entry of a DNS zone, which says where a name leads or states a fact about it.
+
+    For example:
+
+    - an ``A`` record gives the IP addresses of the server that answers at ``api.example.com``;
+    - a ``CNAME`` record says that a name is another name for a second one;
+    - an ``NS`` record names the servers that are responsible for a domain;
+    - a ``TXT`` record contains free text, often to prove to a third party that one controls the domain.
+
+    The name and the type together identify a record within its :class:`DNSZone`, so a name with two IP addresses is one
+    ``DNSRecord`` with two values. A provider's implementation creates an instance for each record that it reads, and
+    :meth:`DNSService.get_or_create_record` creates one to describe the record that should exist. The name and the type
+    are normalized when the instance is created.
+
+    **Fields**
+
+    - ``name`` and ``type``: e.g. ``api.example.com`` and ``A``.
+    - ``ttl``: how long a resolver may cache the record, in seconds, or None for an alias record.
+    - ``values``: the targets, e.g. IP addresses. The list is empty for an alias record.
+    - ``alias``: a target that only the provider understands, such as an AWS load balancer, instead of values.
+    """
 
     name: str
     """The record's name, e.g. ``api.example.com``."""
@@ -79,10 +145,7 @@ class DNSRecord:
     """The record's type, e.g. ``A``, ``CNAME``, ``NS`` or ``TXT``."""
 
     ttl: Optional[int] = None
-    """Seconds.
-
-    None for an alias record.
-    """
+    """How long a resolver may cache the record, in seconds, or None for an alias record."""
 
     values: list[str] = field(default_factory=list)
     """The record's values, e.g. IP addresses."""
@@ -96,7 +159,14 @@ class DNSRecord:
         self.values = [str(value) for value in self.values]
 
     def same_target(self, other: "DNSRecord") -> bool:
-        """Whether two records point at the same values, or the same alias."""
+        """
+        Return whether another record has the same values, or the same alias.
+
+        The names, the types and the TTLs are not compared, nor is the order of the values.
+
+        :param other: The record to compare with.
+        :returns: True if the targets are the same.
+        """
         if self.alias or other.alias:
             return self.alias == other.alias
         return {v.rstrip(".") for v in self.values} == {v.rstrip(".") for v in other.values}
@@ -104,7 +174,21 @@ class DNSRecord:
 
 class DNSService(InfrastructureService):
     """
-    The DNS service of a cloud provider.
+    The means by which Smarter gives its chatbots and its customers' domains their addresses on the internet.
+
+    A chatbot cannot be reached until a DNS record connects its host name with the platform's load balancer. This
+    service finds, creates and deletes such records, and the zones that contain them, in the DNS of the platform's
+    cloud. The cloud provider creates the service, and :data:`smarter.apps.core.infrastructure.services.infrastructure`
+    ``.dns`` returns it. The most used methods are:
+
+    - :meth:`create_domain_a_record`: point a new host at the platform's load balancer;
+    - :meth:`get_or_create_zone` and :meth:`get_name_servers`: register a customer's domain, and obtain the name servers
+      to which the customer must delegate it;
+    - :meth:`get_or_create_record` and :meth:`delete_record`: manage any other record.
+
+    A subclass implements the primitives, the abstract methods whose names begin with an underscore. The operations
+    validate the domain, call the primitives, send the resource signals and translate the errors, so a primitive does
+    none of these.
 
     :param provider_name: The name of the provider, e.g. ``aws``.
     """
@@ -116,43 +200,90 @@ class DNSService(InfrastructureService):
     """Whether the provider bills for zones, e.g. AWS Route53 bills each hosted zone monthly."""
 
     record_wait_attempts: int = 10
-    """How many times to look for a new record, before :class:`DNSRecordTimeoutError`."""
+    """
+    The maximum number of times to look for a new record.
+
+    After the last one, :class:`DNSRecordTimeoutError` is raised.
+    """
 
     record_wait_seconds: float = 15
-    """Seconds between the attempts."""
+    """The time between two attempts to find a new record, in seconds."""
 
     # --------------------------------------------------------------------------
     # primitives, which a provider implements
     # --------------------------------------------------------------------------
     @abstractmethod
     def _find_zone(self, domain: str) -> Optional[DNSZone]:
-        """Return the zone of a domain, or None."""
+        """
+        Return the zone of a domain.
+
+        :param domain: The domain, normalized.
+        :returns: The zone, or None if it does not exist.
+        """
 
     @abstractmethod
     def _find_zone_by_id(self, zone_id: str) -> Optional[DNSZone]:
-        """Return a zone by its id, or None."""
+        """
+        Return a zone, including its name servers.
+
+        :param zone_id: The provider's id of the zone.
+        :returns: The zone, or None if it does not exist.
+        """
 
     @abstractmethod
     def _create_zone(self, domain: str) -> DNSZone:
-        """Create a public zone for a domain."""
+        """
+        Create a public zone.
+
+        :param domain: The domain, normalized.
+        :returns: The new zone, including its name servers.
+        """
 
     @abstractmethod
     def _delete_zone(self, zone: DNSZone) -> None:
-        """Delete a zone, and its records."""
+        """
+        Delete a zone, together with its records.
+
+        :param zone: The zone.
+        """
 
     @abstractmethod
     def _list_records(self, zone_id: str) -> list[DNSRecord]:
-        """Return a zone's records."""
+        """
+        Return all the records of a zone.
+
+        :param zone_id: The provider's id of the zone.
+        :returns: The records.
+        """
 
     @abstractmethod
     def _upsert_record(self, zone_id: str, record: DNSRecord, create: bool) -> None:
-        """Create a record, or replace the record of the same name and type."""
+        """
+        Create a record, or replace the record that has the same name and type.
+
+        :param zone_id: The provider's id of the zone.
+        :param record: The record.
+        :param create: True if the zone has no such record. A provider can then fail instead of overwriting a record
+            that was created in the meantime.
+        """
 
     @abstractmethod
     def _delete_record(self, zone_id: str, record: DNSRecord) -> None:
-        """Delete a record, as :meth:`_list_records` returned it."""
+        """
+        Delete a record.
+
+        :param zone_id: The provider's id of the zone.
+        :param record: The record, exactly as :meth:`_list_records` returned it.
+        """
 
     def _sleep(self, seconds: float) -> None:
+        """
+        Wait between two attempts.
+
+        Tests override the method, so that they do not wait.
+
+        :param seconds: The duration, in seconds.
+        """
         time.sleep(seconds)
 
     # --------------------------------------------------------------------------
@@ -171,7 +302,12 @@ class DNSService(InfrastructureService):
         return smarter_settings.environment_api_dns_domain
 
     def _proxy_domain(self, domain: str) -> str:
-        """In the local environment, replace the environment's API domain with its proxy domain."""
+        """
+        Replace the environment's API domain with its proxy domain, in the local environment only.
+
+        :param domain: The domain, which may contain the environment's API domain.
+        :returns: The domain as it exists in DNS, or ``domain`` unchanged in every other environment.
+        """
         if (
             smarter_settings.environment == SmarterEnvironments.LOCAL
             and smarter_settings.environment_api_domain in domain
@@ -186,6 +322,12 @@ class DNSService(InfrastructureService):
         return domain
 
     def _refuse_local_host(self, domain: str) -> None:
+        """
+        Raise an exception if a domain is a local host, such as ``localhost``.
+
+        :param domain: The domain.
+        :raises SmarterValueError: If the domain is in ``LOCAL_HOSTS``.
+        """
         host = urlparse(f"http://{domain}").netloc
         if host in LOCAL_HOSTS:
             raise SmarterValueError(f"Domain {host} is prohibited.")
@@ -207,9 +349,14 @@ class DNSService(InfrastructureService):
 
     def resolve_record_name(self, name: str) -> str:
         """
-        Resolve a record's name, as :meth:`resolve_domain` does, but without validating it as a host name.
+        Convert the name of a record to the name that exists in DNS.
 
-        Record names may contain labels that host names may not, e.g. ``_acme-challenge.example.com``.
+        It does the same as :meth:`resolve_domain`, but does not validate the name as a host name, because a record can
+        have labels that a host name cannot, e.g. ``_acme-challenge.example.com``.
+
+        :param name: The record's name.
+        :returns: The name as it exists in DNS, normalized.
+        :raises SmarterValueError: If the name is a local host.
         """
         name = normalize_name(name)
         resolved = self._proxy_domain(name)
@@ -224,8 +371,10 @@ class DNSService(InfrastructureService):
         """
         Return the zone of a domain.
 
-        :param domain: The zone's domain, e.g. ``example.com``.
-        :returns: The zone, or None if it does not exist.
+        :param domain: The zone's domain, e.g. ``example.com``. A subdomain is not resolved to the zone of its parent.
+        :returns: The zone, or None if it does not exist. Its name servers may be empty (:class:`DNSZone`).
+        :raises InfrastructureNotReadyError: If the service is not ready.
+        :raises SmarterValueError: If the domain is invalid, or is a local host.
         """
         self.require_ready()
         domain = self.resolve_domain(domain)
@@ -300,7 +449,13 @@ class DNSService(InfrastructureService):
     # records
     # --------------------------------------------------------------------------
     def list_records(self, zone_id: str) -> list[DNSRecord]:
-        """Return a zone's records."""
+        """
+        Return all the records of a zone.
+
+        :param zone_id: The provider's id of the zone.
+        :returns: The records.
+        :raises InfrastructureNotReadyError: If the service is not ready.
+        """
         self.require_ready()
         with self.operation("list_records"):
             return self._list_records(zone_id)
@@ -333,19 +488,22 @@ class DNSService(InfrastructureService):
         max_attempts: Optional[int] = None,
     ) -> tuple[DNSRecord, bool]:
         """
-        Return a record, and create it, or update its values, if it does not match.
+        Return a record that has the given target, and create or update the record if necessary.
+
+        After a change, the method reads the zone until the record appears in it.
 
         :param zone_id: The provider's id of the zone.
         :param name: The record's name.
         :param record_type: The record's type.
-        :param ttl: Seconds. Ignored for an alias record.
+        :param ttl: The time to live, in seconds. It is ignored for an alias record, and a record whose TTL alone
+            differs is not updated.
         :param values: The record's values, e.g. IP addresses.
-        :param alias: A provider-specific alias target, in place of values.
-        :param max_attempts: How many times to look for a written record, :attr:`record_wait_seconds` apart. A
-            Celery task passes 1, so that it never sleeps, and checks again later itself (ADR-030, rule 2). By
-            default :attr:`record_wait_attempts`, e.g. for a management command. Calling it again finds the
-            record that the first call wrote.
-        :returns: The record, and whether it was created, rather than found or updated.
+        :param alias: A target that only the provider understands, instead of values.
+        :param max_attempts: The number of times to look for the record after it is written, :attr:`record_wait_seconds`
+            apart. The default is :attr:`record_wait_attempts`, which suits a management command. A Celery task passes
+            1, so that it never sleeps, and schedules itself to check again (ADR-030, rule 2). The next call finds the
+            record that the first one wrote.
+        :returns: The record, and True if it was created, or False if it was found or updated.
         :raises DNSRecordTimeoutError: If the record does not appear in the zone in time.
         """
         attempts = max_attempts or self.record_wait_attempts
@@ -407,12 +565,9 @@ class DNSService(InfrastructureService):
     # --------------------------------------------------------------------------
     def get_environment_a_record(self, domain: Optional[str] = None) -> Optional[DNSRecord]:
         """
-        Return the A record of a domain, in its own zone: by default, the environment's domain.
+        Return the A record of a domain, from the zone of the same name.
 
-        The A record of a Smarter environment's domain points at its load balancer. The
-        platform copies it to the hosts that it serves, e.g. each LLMClient's.
-
-        :param domain: The domain, by default ``smarter_settings.environment_platform_domain``.
+        :param domain: The domain. The default is the environment's, ``smarter_settings.environment_platform_domain``.
         :returns: The A record, or None if the domain has no zone or no A record.
         """
         domain = normalize_name(self.resolve_domain(domain or smarter_settings.environment_platform_domain))
@@ -423,15 +578,17 @@ class DNSService(InfrastructureService):
 
     def get_origin_a_record(self, domain: str) -> Optional[DNSRecord]:
         """
-        Return the A record that points at the load balancer, to copy to a host that the load balancer serves.
+        Return the A record that points at the load balancer of a domain, so that it can be copied to another host.
 
-        The environment's own domains may point at a CDN instead: when smarter-infrastructure puts CloudFront in
-        front of the platform and api hosts (``edge_waf_enabled``, issue #1301), it keeps
-        ``origin.<domain>`` pointed at the load balancer, in each one's zone. A host that CloudFront doesn't serve, e.g. a
-        deployed LLMClient's, must copy that one. Without it, the domain's own A record is the load balancer's.
+        A content delivery network (CDN) may serve the domain itself. If smarter-infrastructure places CloudFront in
+        front of the platform and API hosts (``edge_waf_enabled``, issue #1301), their A records point at CloudFront,
+        and it creates ``origin.<domain>`` in the zone of each, which points at the load balancer. A host that
+        CloudFront does not serve, such as that of a deployed LLMClient, must copy the latter. Without a CDN there is no
+        such record, and the domain's own A record points at the load balancer.
 
         :param domain: The domain, e.g. ``api.example.com``.
-        :returns: The A record of ``origin.<domain>``, or else of the domain itself, or None if it has neither.
+        :returns: The A record of ``origin.<domain>`` if it exists, otherwise that of the domain, or None if there is
+            neither.
         """
         domain = normalize_name(self.resolve_domain(domain))
         zone = self.get_zone(domain)
@@ -448,17 +605,18 @@ class DNSService(InfrastructureService):
         self, hostname: str, api_host_domain: str, zone_id: Optional[str] = None
     ) -> tuple[DNSRecord, bool]:
         """
-        Point a host at the load balancer of a parent domain, by copying the parent's origin A record.
+        Point a host at the load balancer of its parent domain, by copying the parent's origin A record.
 
-        e.g. an LLMClient's host, ``example.3141-5926-5359.api.smarter.sh``, points at the load
-        balancer of ``api.smarter.sh``. See :meth:`get_origin_a_record`.
+        For example, the host of an LLMClient, ``example.3141-5926-5359.api.example.com``, points at the load balancer
+        of ``api.example.com``. See :meth:`get_origin_a_record`.
 
-        :param hostname: The host, e.g. ``example.3141-5926-5359.api.smarter.sh``.
-        :param api_host_domain: The parent domain whose A record is copied, e.g. ``api.smarter.sh``.
-            The record is created in its zone, unless ``zone_id`` is given.
-        :param zone_id: The zone in which to create the record, e.g. a custom domain's.
+        :param hostname: The host.
+        :param api_host_domain: The parent domain whose A record is copied.
+        :param zone_id: The zone in which to create the record, e.g. that of a custom domain. The default is the zone of
+            the parent domain, which is created if it does not exist.
         :returns: The record, and whether it was created.
         :raises DNSZoneNotFoundError: If the parent domain has no A record.
+        :raises DNSRecordTimeoutError: If the new record does not appear in the zone in time.
         """
         hostname = normalize_name(self.resolve_domain(hostname))
         api_host_domain = normalize_name(self.resolve_domain(api_host_domain))

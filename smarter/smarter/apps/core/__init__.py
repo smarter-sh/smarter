@@ -4,7 +4,7 @@ The core apps: what every Smarter platform needs before anyone can build an AI a
 A university that gives its students an AI assistant needs more than an LLM. It has to know who the students are, limit
 what they may spend, keep its API keys out of sight, and show afterwards who asked for what. These needs are the same
 for every application, so Smarter meets them once, in the apps of this package. The back office
-(:mod:`smarter.apps.backoffice`) and the front office (:mod:`smarter.apps.frontoffice`) are built on them.
+(:mod:`smarter.apps.backoffice`) and the front office (:mod:`smarter.apps.frontoffice`) are built on top of this core.
 
 **What it provides**
 

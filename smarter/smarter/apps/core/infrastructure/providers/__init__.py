@@ -1,8 +1,27 @@
 """
-The cloud providers, and the one that the platform uses.
+The cloud providers: the companies on whose infrastructure Smarter can run, and the choice of one of them.
 
-``smarter_settings.platform_cloud_provider`` (``SMARTER_PLATFORM_CLOUD_PROVIDER``) names the provider, e.g.
-``aws``, and :func:`get_provider` returns it. Tests replace it with :func:`configure_provider`:
+An organization installs Smarter in its own cloud account, for example with Amazon Web Services. DNS, certificates and
+file storage work differently in every cloud, so each supported cloud has a package or module here that hides the
+differences. The operator selects one with ``SMARTER_PLATFORM_CLOUD_PROVIDER``, and the rest of the platform does not
+know which it is.
+
+**What it provides**
+
+- :mod:`~smarter.apps.core.infrastructure.providers.aws`: Amazon Web Services, the default.
+- :mod:`~smarter.apps.core.infrastructure.providers.memory`: a simulated cloud, for tests and local development.
+- :mod:`~smarter.apps.core.infrastructure.providers.base`: the base class, and the instructions to add another cloud.
+- :func:`get_provider`: the provider that the platform uses. :func:`register_provider` makes one available for
+  selection, and :func:`configure_provider` replaces the selected one in a test.
+
+**How it works**
+
+1. When this package is imported, it registers the two providers under their names, ``aws`` and ``memory``.
+2. Something reads ``infrastructure.dns``, and :func:`get_provider` is called for the first time. It finds the class
+   that is registered as ``smarter_settings.platform_cloud_provider``, and creates the provider.
+3. Every later call returns the same provider, so the process authenticates with the cloud once.
+
+A test installs a provider of its own, and removes it afterwards:
 
 .. code-block:: python
 
@@ -12,6 +31,9 @@ The cloud providers, and the one that the platform uses.
     configure_provider(InMemoryProvider)
     ...
     configure_provider(None)
+
+The platform normally obtains the services of the provider from
+:data:`smarter.apps.core.infrastructure.services.infrastructure`, and not from this package.
 """
 
 from typing import Callable, Optional
@@ -33,24 +55,33 @@ _provider: Optional[CloudProvider] = None
 
 def register_provider(name: str, factory: ProviderFactory) -> None:
     """
-    Register a cloud provider under its name, so that ``smarter_settings.platform_cloud_provider`` can select it.
+    Make a cloud provider available for selection with ``smarter_settings.platform_cloud_provider``.
 
-    :param name: The provider's name, see :class:`~smarter.apps.core.infrastructure.const.CloudProviders`.
-    :param factory: Returns the provider, e.g. its class.
+    A provider that is registered under an existing name replaces the earlier one.
+
+    :param name: The name of the provider, see :class:`~smarter.apps.core.infrastructure.const.CloudProviders`.
+    :param factory: A function that returns the provider, e.g. its class.
     """
     _registry[str(name)] = factory
 
 
 def registered_providers() -> list[str]:
-    """The names of the registered providers."""
+    """
+    Return the names of the providers that can be selected.
+
+    :returns: The names, in alphabetical order, e.g. ``["aws", "memory"]``.
+    """
     return sorted(_registry)
 
 
 def configure_provider(factory: Optional[ProviderFactory]) -> None:
     """
-    Use another provider, e.g. a fake in tests.
+    Replace the platform's cloud provider, normally with a simulated one in a test.
 
-    :param factory: Returns the provider, or None to restore ``smarter_settings.platform_cloud_provider``.
+    The current provider is discarded, and the next call of :func:`get_provider` creates another.
+
+    :param factory: A function that returns the provider, or None to restore the provider that
+        ``smarter_settings.platform_cloud_provider`` names.
     """
     global _provider_factory, _provider  # pylint: disable=global-statement
     _provider_factory = factory
@@ -59,9 +90,11 @@ def configure_provider(factory: Optional[ProviderFactory]) -> None:
 
 def get_provider() -> CloudProvider:
     """
-    Return the cloud provider, which is created once.
+    Return the cloud provider of this process, and create it if necessary.
 
-    :raises InfrastructureConfigurationError: If ``smarter_settings.platform_cloud_provider`` is not registered.
+    :returns: The provider that the function given to :func:`configure_provider` created, or the one that
+        ``smarter_settings.platform_cloud_provider`` names.
+    :raises InfrastructureConfigurationError: If the setting names a provider that is not registered, e.g. ``azure``.
     """
     global _provider  # pylint: disable=global-statement
     if _provider is None:

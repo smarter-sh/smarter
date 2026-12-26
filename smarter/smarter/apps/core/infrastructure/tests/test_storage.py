@@ -1,10 +1,10 @@
 """
-Test :mod:`smarter.apps.core.infrastructure.services.storage`, with the in-memory provider's storage, and.
+Test the private object storage of the platform, in memory and in AWS S3.
 
-:class:`~smarter.apps.core.infrastructure.providers.aws.storage.S3StorageService` with a stubbed S3 client.
-
-The S3 client is a real boto3 client, with fake credentials, whose requests botocore's Stubber answers,
-so nothing reaches AWS. A presigned url is computed locally, without a request.
+The tests cover :mod:`smarter.apps.core.infrastructure.services.storage` with the in-memory provider, and
+:class:`~smarter.apps.core.infrastructure.providers.aws.storage.S3StorageService`. The S3 client is a real boto3 client
+with fake credentials, and botocore's ``Stubber`` supplies its responses, so nothing reaches AWS. A presigned URL is
+computed locally, without a request.
 """
 
 import io
@@ -43,7 +43,11 @@ STORAGE_MODULE = "smarter.apps.core.infrastructure.providers.aws.storage"
 
 
 def s3_client():
-    """Return a real S3 client with fake credentials, for botocore's Stubber."""
+    """
+    Return a real S3 client with fake credentials, for botocore's ``Stubber``.
+
+    :returns: The client.
+    """
     return boto3.client(
         "s3",
         region_name="us-east-1",
@@ -54,7 +58,11 @@ def s3_client():
 
 
 def temporary_credentials() -> RefreshableCredentials:
-    """Return fake temporary credentials, like an IAM role's, which botocore refreshes before they expire."""
+    """
+    Return fake temporary credentials, like those of an IAM role, which botocore renews before they expire.
+
+    :returns: The credentials, which expire in 20 minutes.
+    """
     expiry = datetime.now(timezone.utc) + timedelta(minutes=20)
     metadata = {
         "access_key": "testing",
@@ -70,7 +78,14 @@ def temporary_credentials() -> RefreshableCredentials:
 
 
 class TestInMemoryStorageService(InfrastructureTestBase):
-    """Test the operations of the storage service, with the in-memory provider's."""
+    """
+    Test the operations that the platform's private storage has in every cloud.
+
+    Private storage keeps the files that belong to a person, such as an export of their data. A file can be downloaded
+    only with a presigned URL, which expires after seven days at most. An error of the storage is raised as the
+    platform's own exception, and sends a signal. The tests use the in-memory provider's storage, and simulate an error
+    with its ``fail`` attribute.
+    """
 
     def setUp(self):
         super().setUp()
@@ -83,7 +98,7 @@ class TestInMemoryStorageService(InfrastructureTestBase):
         self.assertEqual(str(self.storage), "memory.storage")
 
     def test_put_presign_and_delete(self):
-        """An object is saved, shared with a presigned url, and deleted."""
+        """An object is saved, shared with a presigned URL, and deleted, even a second time."""
         self.storage.put_object(KEY, b"zip", content_type="application/zip")
         stored = self.storage.objects[KEY]
         self.assertEqual(stored.content, b"zip")
@@ -117,7 +132,7 @@ class TestInMemoryStorageService(InfrastructureTestBase):
         self.assertEqual(self.storage.get_object("b/1.txt"), b"four")
 
     def test_expiry_out_of_range(self):
-        """A presigned url lasts between one second and seven days."""
+        """A presigned URL that would last less than one second or more than seven days is refused."""
         for expires_in in (0, MAX_PRESIGNED_URL_SECONDS + 1):
             with self.assertRaises(StorageServiceError):
                 self.storage.presigned_url(KEY, expires_in=expires_in)
@@ -130,7 +145,7 @@ class TestInMemoryStorageService(InfrastructureTestBase):
         self.assertEqual(self.storage.objects, {})
 
     def test_failures_are_translated(self):
-        """A backend's error is raised as StorageServiceError, and announced with a signal."""
+        """An error of the storage is raised as StorageServiceError, and sends the failure signal."""
         events = self.capture(infrastructure_operation_failed)
         self.storage.fail = "the bucket is gone"
         for call in (
@@ -145,7 +160,14 @@ class TestInMemoryStorageService(InfrastructureTestBase):
 
 
 class TestS3StorageService(InfrastructureTestBase):
-    """Test the S3 implementation of the storage service, with a stubbed client."""
+    """
+    Test the requests with which the platform stores private files in AWS S3.
+
+    Every object is saved encrypted. A presigned URL stops working when the credentials that signed it expire, so with
+    the temporary credentials of an IAM role, the service signs with new ones (#1102). ``setUp()`` creates the service
+    with a stubbed S3 client, which checks the parameters of each request. The tests of how the service creates its own
+    client use a mock session instead.
+    """
 
     def setUp(self):
         super().setUp()
@@ -156,7 +178,7 @@ class TestS3StorageService(InfrastructureTestBase):
         self.storage = S3StorageService(AWSProvider(), bucket=BUCKET, client=self.client)
 
     def test_list_and_copy(self):
-        """S3 lists the objects, and copies one, encrypted."""
+        """Objects are listed by their prefix, and a copy of an object is encrypted."""
         saved_at = datetime(2026, 12, 24, tzinfo=timezone.utc)
         contents = [{"Key": "a/1.txt", "Size": 4, "LastModified": saved_at}]
         self.stubber.add_response("list_objects_v2", {"Contents": contents}, {"Bucket": BUCKET, "Prefix": "a/"})
@@ -175,7 +197,7 @@ class TestS3StorageService(InfrastructureTestBase):
         self.stubber.assert_no_pending_responses()
 
     def test_put_file(self):
-        """A file is uploaded in parts, encrypted."""
+        """A file is uploaded encrypted, with its content type."""
         with tempfile.NamedTemporaryFile() as file, patch.object(self.client, "upload_file") as upload_file:
             self.storage.put_file("a/1.txt", Path(file.name), "text/plain")
         options = {"ContentType": "text/plain", "ServerSideEncryption": "AES256"}
@@ -205,7 +227,7 @@ class TestS3StorageService(InfrastructureTestBase):
         self.stubber.assert_no_pending_responses()
 
     def test_get_a_missing_object(self):
-        """Reading an object that doesn't exist raises the service's error."""
+        """Reading an object that does not exist raises StorageServiceError."""
         self.stubber.add_client_error("get_object", service_error_code="NoSuchKey", http_status_code=404)
         with self.assertRaises(StorageServiceError):
             self.storage.get_object(KEY)
@@ -217,7 +239,7 @@ class TestS3StorageService(InfrastructureTestBase):
         self.stubber.assert_no_pending_responses()
 
     def test_presigned_url(self):
-        """A presigned url is signed with Signature Version 4, expires, and names the download."""
+        """A presigned URL has a Signature Version 4, an expiry, and the name of the downloaded file."""
         url = self.storage.presigned_url(KEY, expires_in=86400, filename="export.zip")
         parsed = urlparse(url)
         query = parse_qs(parsed.query)
@@ -258,7 +280,7 @@ class TestS3StorageService(InfrastructureTestBase):
         self.assertEqual(kwargs["config"].signature_version, "s3v4")
 
     def test_presigned_url_signs_with_fresh_temporary_credentials(self):
-        """With an IAM role's temporary credentials, a url is signed by a client of a new session (#1102)."""
+        """With temporary credentials, a URL is signed by a client of a new session (#1102)."""
         provider = AWSProvider(allow_in_tests=True)
         session = MagicMock()
         session.region_name = "us-east-1"
@@ -284,7 +306,7 @@ class TestS3StorageService(InfrastructureTestBase):
         session.client.return_value.generate_presigned_url.assert_not_called()
 
     def test_presigned_url_with_lasting_credentials(self):
-        """With an access key pair, which doesn't expire, the url is signed by the service's own client."""
+        """With an access key pair, which does not expire, a URL is signed by the service's own client."""
         provider = AWSProvider(allow_in_tests=True)
         session = MagicMock()
         session.get_credentials.return_value = Credentials("testing", "testing")
@@ -302,7 +324,7 @@ class TestS3StorageService(InfrastructureTestBase):
         own_client.generate_presigned_url.assert_called_once()
 
     def test_signing_client_without_session(self):
-        """Without a session to ask, e.g. once the provider's is gone, the service's own client signs."""
+        """Without an AWS session, a URL is signed by the service's own client."""
         provider = AWSProvider(allow_in_tests=True)
         storage = S3StorageService(provider, bucket=BUCKET)
         own_client = MagicMock()
@@ -311,14 +333,14 @@ class TestS3StorageService(InfrastructureTestBase):
             self.assertIs(storage.signing_client(), own_client)
 
     def test_client_without_session(self):
-        """Without AWS credentials there is no client."""
+        """Without an AWS session, the client cannot be created."""
         provider = AWSProvider(allow_in_tests=True)
         with patch.object(AWSProvider, "session", new=None):
             with self.assertRaises(StorageServiceError):
                 _ = S3StorageService(provider).client
 
     def test_refused_in_unit_tests(self):
-        """An AWS provider that isn't allowed in the tests never makes a client, and isn't ready."""
+        """In the unit tests, a provider that is not explicitly allowed is not ready, and creates no client."""
         storage = S3StorageService(AWSProvider())
         self.assertFalse(storage.ready)
         with self.assertRaises(Exception):

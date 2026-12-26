@@ -1,4 +1,10 @@
-"""Django Config for the infrastructure app."""
+"""
+Django configuration: how Django loads the infrastructure app.
+
+Django reads :class:`InfrastructureConfig` when a process starts, and calls its ``ready()`` method after it has loaded
+the models of every app. ``ready()`` imports the app's receivers, without which the services would send their signals,
+but nothing would log them or write the ledger.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -10,9 +16,13 @@ from .const import namespace, presentation_app_name
 
 
 class InfrastructureConfig(SmarterAppConfig):
-    """Django app configuration of the Infrastructure app.
+    """
+    The configuration of the infrastructure app.
 
-    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+    It declares only the app's name and its label in the Django admin. The base class,
+    :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`, provides ``ready()``, which imports the default
+    ``ready_modules``: ``receivers`` and ``signals``. The app has no SAM kind and no feature flag, so it is always
+    enabled.
     """
 
     name = f"smarter.apps.core.{namespace}"

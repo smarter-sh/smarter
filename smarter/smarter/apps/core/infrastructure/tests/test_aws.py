@@ -1,10 +1,9 @@
 """
 Test the AWS provider, :mod:`smarter.apps.core.infrastructure.providers.aws`, and its low-level helpers.
 
-None of these tests reach AWS. The helpers' boto3 clients are fakes, :class:`FakeRoute53Client`
-and :class:`FakeACMClient`, which answer like boto3, the helpers' identity is set, and the
-check that AWS is configured, which calls STS, is patched. boto3.Session is patched, so that a
-test that forgot a fake fails rather than use the container's live AWS credentials.
+None of these tests reach AWS. The helpers use fake boto3 clients, :class:`FakeRoute53Client` and
+:class:`FakeACMClient`, and a fixed identity. ``boto3.Session`` is patched, so that a helper without a fake client gets
+a mock instead of the container's live AWS credentials.
 """
 
 import base64
@@ -70,10 +69,25 @@ BOTO3_SESSION = boto3.Session
 
 
 class NotFoundError(Exception):
-    """A fake boto3 client's NoSuchHostedZone / ResourceNotFoundException."""
+    """
+    The error of the fake clients for a zone or certificate that does not exist.
+
+    boto3 creates its exception classes at run time, as attributes of each client, e.g.
+    ``client.exceptions.NoSuchHostedZone``. The fake clients provide this class there, as Route53's ``NoSuchHostedZone``
+    and as ACM's ``ResourceNotFoundException``, so the helpers' ``except`` clauses work unchanged.
+    """
 
 
 class Paginator:
+    """
+    A fake boto3 paginator, which returns pages from a function.
+
+    AWS returns long lists in pages, and boto3's paginators iterate over them. The fake clients create one of these for
+    each list operation.
+
+    :param pages: A function that receives the arguments of ``paginate()``, and returns the list of pages.
+    """
+
     def __init__(self, pages):
         self.pages = pages
 
@@ -82,7 +96,19 @@ class Paginator:
 
 
 class FakeRoute53Client:
-    """An in-memory Route53 client: hosted zones, their delegation sets, and their record sets."""
+    """
+    An in-memory replacement for boto3's Route53 client, which stores hosted zones and their record sets.
+
+    It returns responses in the format of the Route53 API, so that the tests also cover the helper's conversion of them:
+    names end with a dot, zone ids begin with ``/hostedzone/``, and a new zone has a delegation set and its own NS and
+    SOA records.
+
+    **Attributes**
+
+    - ``zones``: the response of ``get_hosted_zone()`` for each zone, by id, e.g. ``Z1``.
+    - ``records``: the record sets of each zone, by the zone's id.
+    - ``changes``: the action (``CREATE``, ``UPSERT`` or ``DELETE``) and the record set of each change, in order.
+    """
 
     exceptions = MagicMock(NoSuchHostedZone=NotFoundError)
 
@@ -133,7 +159,19 @@ class FakeRoute53Client:
 
 
 class FakeACMClient:
-    """An in-memory ACM client."""
+    """
+    An in-memory replacement for boto3's client of AWS Certificate Manager (ACM), which stores certificates.
+
+    Each requested certificate is a copy of the recorded response in ``data/acm_certificate_detail.json``, with its own
+    ARN and domain, and the status ``PENDING_VALIDATION``. A test issues it by changing its ``Status`` in
+    ``certificates``.
+
+    **Attributes**
+
+    - ``template``: the recorded certificate.
+    - ``certificates``: the certificates, by ARN.
+    - ``requests``: the arguments of each ``request_certificate()`` call.
+    """
 
     exceptions = MagicMock(ResourceNotFoundException=NotFoundError)
 
@@ -183,14 +221,31 @@ AWSHelperType = TypeVar("AWSHelperType", bound=AWSBase)
 
 
 def connect(helper: AWSHelperType, client: Any) -> AWSHelperType:
-    """Give a helper a fake client and identity, so that it is ready without AWS."""
+    """
+    Give a helper a fake client and identity, so that it is ready without a request to AWS.
+
+    :param helper: The helper, e.g. an ``AWSRoute53``.
+    :param client: The fake boto3 client.
+    :returns: The same helper.
+    """
     helper._client = client  # pylint: disable=protected-access
     helper._identity = dict(IDENTITY)  # pylint: disable=protected-access
     return helper
 
 
 class AWSTestBase(InfrastructureTestBase):
-    """Patch boto3.Session, so that no test can reach AWS."""
+    """
+    The base class of the tests of the AWS provider, which prevents them from reaching AWS.
+
+    **What setUp() sets**
+
+    - :attr:`session`: the mock that replaces the ``boto3.Session`` class in the helpers.
+    - ``route53_client``: a new :class:`FakeRoute53Client`.
+    - ``acm_client``: a new :class:`FakeACMClient`.
+
+    The platform's provider remains the in-memory one. A test that needs the AWS provider calls :meth:`aws_provider`,
+    and can assign the result to ``self.provider`` to install it.
+    """
 
     session: MagicMock
 
@@ -203,7 +258,13 @@ class AWSTestBase(InfrastructureTestBase):
         self.acm_client = FakeACMClient()
 
     def aws_provider(self) -> AWSProvider:
-        """An AWS provider whose helpers have fake clients."""
+        """
+        Return an AWS provider that is allowed in the tests, and whose helpers have the fake clients.
+
+        Its DNS and certificate services don't wait between their attempts.
+
+        :returns: The provider. Its EKS helper is not connected: a test that needs one sets ``_eks``.
+        """
         provider = AWSProvider(allow_in_tests=True)
         provider._base = connect(AWSBase(), MagicMock())  # pylint: disable=protected-access
         # aws_session returns None without credentials, as in CI, so give it the patched session.
@@ -218,10 +279,16 @@ class AWSTestBase(InfrastructureTestBase):
 
 
 class TestAWSProvider(AWSTestBase):
-    """Test the AWS provider's authentication, guard, and cluster operations."""
+    """
+    Test the AWS provider: its authentication, its refusal to run in unit tests, and its cluster operations.
+
+    The provider is ready only if AWS accepts the platform's credentials, and it sends a signal when that is determined.
+    It describes the EKS cluster, and lists the cluster, its add-ons and its node groups for the inventory, which gets
+    an empty result instead of an exception if AWS refuses. The EKS helper has a mock client.
+    """
 
     def test_refused_in_unit_tests(self):
-        """The AWS provider never reaches AWS from the unit tests, unless it is allowed to."""
+        """The AWS provider refuses to reach AWS in the unit tests, unless it is explicitly allowed to."""
         provider = AWSProvider()
         self.assertEqual(provider.name, CloudProviders.AWS)
         self.assertFalse(provider.ready)
@@ -315,7 +382,14 @@ class TestAWSProvider(AWSTestBase):
 
 
 class TestRoute53DNSService(AWSTestBase):
-    """Test the platform's DNS operations, through Route53DNSService, the Route53 helper and a fake client."""
+    """
+    Test the DNS operations of the platform on AWS, down to the requests that Route53 would receive.
+
+    The operations themselves are tested with the in-memory provider in
+    :mod:`smarter.apps.core.infrastructure.tests.test_dns`. These tests cover what is specific to Route53: its id and
+    name formats, the quotes around TXT values, alias records, and the action of each change. The provider is an AWS
+    provider with a :class:`FakeRoute53Client`, whose ``changes`` the tests examine.
+    """
 
     # setUp replaces the base's in-memory provider, which configure_provider() reads from self.provider.
     provider: AWSProvider  # type: ignore[assignment]
@@ -352,10 +426,7 @@ class TestRoute53DNSService(AWSTestBase):
         self.assertEqual(record_set["ResourceRecords"], [{"Value": "192.0.2.2"}])
 
     def test_txt_and_validation_records(self):
-        """TXT values are quoted for Route53, and unquoted for the platform.
-
-        CNAME values are not quoted.
-        """
+        """TXT values are quoted for Route53 and unquoted for the platform, and CNAME values are never quoted."""
         zone, _ = self.dns.get_or_create_zone("example.com")
         record, _ = self.dns.get_or_create_record(zone.id, "_acme-challenge.example.com", "TXT", values=["token"])
         self.assertEqual(record.values, ["token"])
@@ -364,7 +435,7 @@ class TestRoute53DNSService(AWSTestBase):
         self.assertEqual(self.route53_client.changes[-1][1]["ResourceRecords"], [{"Value": "_x2.acm-validations.aws."}])
 
     def test_create_domain_a_record_with_alias(self):
-        """The environment's alias A record, e.g. its load balancer, is copied as an alias."""
+        """The environment's alias A record, e.g. of its load balancer, is copied as an alias, without a TTL."""
         zone, _ = self.dns.get_or_create_zone("api.example.com")
         alias = {"HostedZoneId": "ZLB", "DNSName": "lb.elb.amazonaws.com.", "EvaluateTargetHealth": True}
         self.dns.get_or_create_record(zone.id, "api.example.com", "A", alias=alias)
@@ -374,7 +445,7 @@ class TestRoute53DNSService(AWSTestBase):
         self.assertNotIn("TTL", self.route53_client.changes[-1][1])
 
     def test_delete_zone(self):
-        """A zone's own records are deleted first: Route53 refuses to delete a zone that has others."""
+        """A zone's own records are deleted first, because Route53 refuses to delete a zone that still has them."""
         zone, _ = self.dns.get_or_create_zone("example.com")
         self.dns.get_or_create_record(zone.id, "www.example.com", "A", values=["192.0.2.1"])
         self.assertTrue(self.dns.delete_zone("example.com"))
@@ -399,7 +470,14 @@ class TestRoute53DNSService(AWSTestBase):
 
 
 class TestACMCertificateService(AWSTestBase):
-    """Test the platform's certificate operations, through ACMCertificateService, the ACM helper and a fake client."""
+    """
+    Test the certificate operations of the platform on AWS, down to the requests that ACM would receive.
+
+    The tests take a certificate through its whole life: it is requested, its validation record is created in the
+    domain's Route53 zone, it is issued, and it is deleted. The provider is an AWS provider with a
+    :class:`FakeACMClient` and a :class:`FakeRoute53Client`. A test issues a certificate by changing its status in the
+    fake client.
+    """
 
     # setUp replaces the base's in-memory provider, which configure_provider() reads from self.provider.
     provider: AWSProvider  # type: ignore[assignment]
@@ -452,7 +530,14 @@ class TestACMCertificateService(AWSTestBase):
 
 
 class TestAWSHelpers(AWSTestBase):
-    """Test the low-level helpers' readiness checks."""
+    """
+    Test the low-level AWS helpers for Route53, ACM and EKS, without the services that use them.
+
+    A helper that is not ready raises ``AWSNotReadyError`` before any request. The other tests cover the EKS helper: how
+    it configures kubectl, lists the cluster's resources and creates the token with which kubectl authenticates. The
+    settings and the ``aws`` command are patched, and the EKS client is a mock. A token is signed locally with AWS's
+    published example credentials, so no request is needed.
+    """
 
     def test_not_ready(self):
         for helper, attribute in ((AWSRoute53(), "route53"), (AWSCertificateManager(), "acm")):
@@ -546,7 +631,7 @@ class TestAWSHelpers(AWSTestBase):
         eks.client.describe_cluster.assert_not_called()
 
     def test_get_token(self):
-        """The EKS token is an STS GetCallerIdentity url, presigned for the cluster, as aws eks get-token creates."""
+        """The EKS token is a presigned STS GetCallerIdentity URL for the cluster, as ``aws eks get-token`` creates."""
         eks = connect(AWSEks(), MagicMock())
         # boto3.Session is patched; boto3.session.Session is not. Presigning makes no request.
         eks._aws_session = boto3.session.Session(  # pylint: disable=protected-access
@@ -578,7 +663,7 @@ class TestAWSHelpers(AWSTestBase):
                 eks.get_token()
 
     def test_provider_kubernetes_token(self):
-        """The provider returns the EKS token, or None, for kubectl to fall back to its kubeconfig."""
+        """The provider returns the EKS token, or None if there is none, so that kubectl uses its kubeconfig."""
         self.assertIsNone(AWSProvider().get_kubernetes_token())
         provider = self.aws_provider()
         provider._eks = connect(AWSEks(), MagicMock())  # pylint: disable=protected-access
@@ -593,9 +678,23 @@ class TestAWSHelpers(AWSTestBase):
 
 
 class TestAWSBase(AWSTestBase):
-    """Test AWSBase's authentication, session and identity."""
+    """
+    Test how the AWS helpers choose their credentials, open a session and identify the account.
+
+    The platform runs on a developer's computer with a profile or a key pair, and in AWS with the IAM role of its pod.
+    :class:`~smarter.apps.core.infrastructure.providers.aws.helpers.base.AWSBase` selects the credentials from the
+    settings and the environment, and names their source, so that an operator can see which ones are in use. Its
+    identity is requested once from STS, and then cached. Each test creates its helper with :meth:`base`, from fake
+    settings and a controlled environment.
+    """
 
     def settings(self, **overrides) -> MagicMock:
+        """
+        Return fake settings without credentials, in the region ``us-east-1``.
+
+        :param overrides: The settings to change, by name.
+        :returns: The settings.
+        """
         settings = MagicMock(
             aws_access_key_id=None,
             aws_secret_access_key=None,
@@ -608,6 +707,14 @@ class TestAWSBase(AWSTestBase):
         return settings
 
     def base(self, aws_deployed: bool = False, web_identity: bool = False, **settings) -> AWSBase:
+        """
+        Return a helper that was created with these settings and this environment.
+
+        :param aws_deployed: Whether ``AWS_DEPLOYED`` is set, as it is inside AWS.
+        :param web_identity: Whether the pod has an IAM role for its ServiceAccount: see :data:`WEB_IDENTITY`.
+        :param settings: The settings to change, by name.
+        :returns: The helper. The settings and the environment are restored when this method returns.
+        """
         environment = {}
         if aws_deployed:
             environment["AWS_DEPLOYED"] = "1"
@@ -657,14 +764,14 @@ class TestAWSBase(AWSTestBase):
         self.assertIsNone(base.aws_session)
 
     def test_aws_deployed(self):
-        """Inside AWS, IAM role-based security replaces the credentials."""
+        """Inside AWS, the source of the credentials is the IAM role."""
         base = self.base(aws_deployed=True)
         self.assertEqual(base.aws_access_key_id_source, "overridden by IAM role-based security")
         with patch.dict(os.environ, {"AWS_DEPLOYED": "1"}):
             self.assertTrue(base.is_aws_deployed)
 
     def test_web_identity(self):
-        """With IRSA, the session comes from boto3's default credential chain, which assumes the pod's role."""
+        """With an IAM role for service accounts, the session comes from boto3's default credential chain."""
         base = self.base(web_identity=True)
         self.assertTrue(base.authentication_credentials_are_initialized)
         self.assertEqual(base.aws_access_key_id_source, "IAM role for service accounts")
@@ -675,7 +782,7 @@ class TestAWSBase(AWSTestBase):
         logger.warning.assert_not_called()
 
     def test_key_pair_wins_over_web_identity(self):
-        """Static credentials win, as in boto3's default chain, and the source says so."""
+        """A key pair takes precedence over a web identity, as in boto3's default chain, and is named as the source."""
         base = self.base(web_identity=True, aws_access_key_id=MagicMock(), aws_secret_access_key=MagicMock())
         self.assertEqual(base.aws_access_key_id_source, "passed parameter")
 
@@ -742,12 +849,24 @@ class TestAWSBase(AWSTestBase):
 
 
 def client_error(code: str) -> botocore.exceptions.ClientError:
-    """An AWS error with a code, as boto3 raises it."""
+    """
+    Return an AWS error with a code, as boto3 raises it.
+
+    :param code: The error code, e.g. ``AccessDeniedException``, which is also the message.
+    :returns: The exception.
+    """
     return botocore.exceptions.ClientError({"Error": {"Code": code, "Message": code}}, "Operation")
 
 
 class TestAWSEksClusterHealth(AWSTestBase):
-    """Test AWSEks.get_cluster_health() and AWSProvider.get_kubernetes_cluster_health(), with a fake EKS client."""
+    """
+    Test the health report of an EKS cluster, from which staff learn why the cluster is in trouble.
+
+    The report combines the cluster, its node groups, its add-ons and EKS's insights. The mock EKS client describes a
+    cluster with a configuration issue, a degraded node group that cannot launch instances, an add-on with a newer
+    version, and two pages of insights. If one part cannot be read, the report names it in ``errors``, and still
+    contains the others. The settings are patched to name the cluster.
+    """
 
     def setUp(self):
         super().setUp()
@@ -870,7 +989,7 @@ class TestAWSEksClusterHealth(AWSTestBase):
                 self.eks.get_cluster_health()
 
     def test_provider(self):
-        """The provider delegates to the EKS helper, and translates its errors."""
+        """The provider returns the EKS helper's report, and converts its errors to the platform's exceptions."""
         provider = self.aws_provider()
         provider._eks = self.eks  # pylint: disable=protected-access
         self.assertEqual(provider.get_kubernetes_cluster_health().name, "cluster")

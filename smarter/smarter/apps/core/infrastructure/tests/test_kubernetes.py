@@ -1,8 +1,8 @@
 """
 Test :mod:`smarter.apps.core.infrastructure.services.kubernetes`.
 
-kubectl never runs: ``subprocess.run`` is replaced by :class:`FakeKubectl`, which answers like
-kubectl, and the kubeconfig comes from the in-memory provider.
+The real ``kubectl`` never runs: ``subprocess.run`` is replaced by :class:`FakeKubectl`, and the kubeconfig comes from
+the in-memory provider.
 """
 
 import os
@@ -105,11 +105,32 @@ metadata:
 
 
 def completed(returncode: int = 0, stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess:
+    """
+    Return the result of a finished ``kubectl`` command, as ``subprocess.run()`` returns it.
+
+    :param returncode: The exit code, which is 0 for success.
+    :param stdout: The command's output.
+    :param stderr: The command's error output.
+    :returns: The result.
+    """
     return subprocess.CompletedProcess(args=["kubectl"], returncode=returncode, stdout=stdout, stderr=stderr)
 
 
 class FakeKubectl:
-    """Answers kubectl commands from a dict of resources, keyed by (kind, name)."""
+    """
+    A replacement for ``subprocess.run()`` that simulates ``kubectl`` with a cluster in memory.
+
+    The Kubernetes service works by running ``kubectl`` commands. An instance of this class receives each command
+    instead, and supports the verbs that the service uses: ``apply``, ``get``, ``delete`` and ``logs``. ``apply`` only
+    records its manifest, and creates no resource.
+
+    **Attributes**
+
+    - ``resources``: the resources that exist, by kind and name. Initially, only the namespace :data:`NAMESPACE`.
+    - ``commands``: each command that was run, as a list of arguments.
+    - ``applied``: each manifest that was applied.
+    - ``fail``: an error message with which every command fails, or None.
+    """
 
     def __init__(self):
         self.resources: dict[tuple[str, str], SmarterDictType] = {("namespace", NAMESPACE): {"kind": "Namespace"}}
@@ -138,7 +159,7 @@ class FakeKubectl:
 
     def _get_several(self, args: list[str]) -> subprocess.CompletedProcess:
         """
-        Answer ``kubectl get`` of several resources, as kind/name, which kubectl returns as a List.
+        Simulate ``kubectl get`` of several resources, given as kind/name, which returns a List.
 
         :param args: The command's arguments, after ``kubectl``.
         :returns: The List of the resources that exist.
@@ -153,10 +174,10 @@ class FakeKubectl:
 
     def _get(self, args: list[str]) -> subprocess.CompletedProcess:
         """
-        Answer ``kubectl get`` of one resource by kind and name, or of every resource of a kind.
+        Simulate ``kubectl get`` of one resource by kind and name, or of every resource of a kind.
 
         :param args: The command's arguments, after ``kubectl``.
-        :returns: The resource, an empty answer or an error if it doesn't exist, or the kind's items.
+        :returns: The resource, or an empty output or an error if it does not exist, or all resources of the kind.
         """
         kind, rest = args[1], args[2:]
         if rest and not rest[0].startswith("-"):
@@ -171,7 +192,9 @@ class FakeKubectl:
 
     def _delete(self, args: list[str]) -> subprocess.CompletedProcess:
         """
-        Answer ``kubectl delete``: remove the named resource of each of the comma-separated kinds.
+        Simulate ``kubectl delete``: remove the named resource of each of the comma-separated kinds.
+
+        A deletion with a selector succeeds, but removes nothing.
 
         :param args: The command's arguments, after ``kubectl``.
         :returns: Success.
@@ -183,6 +206,20 @@ class FakeKubectl:
 
 
 class KubernetesTestBase(InfrastructureTestBase):
+    """
+    The base class of the tests of the Kubernetes service, which prevents ``kubectl`` from running.
+
+    **What setUp() sets**
+
+    - ``kubectl``: the :class:`FakeKubectl` that replaces ``subprocess.run()`` in the service's module.
+    - ``settings``: the mock that replaces the settings there. The environment's namespace is :data:`NAMESPACE`.
+    - ``kubernetes``: the service to test, with the in-memory provider. It is a
+      :class:`~smarter.apps.core.infrastructure.services.kubernetes.KubectlKubernetesService`.
+
+    A test adds resources to ``self.kubectl.resources``, calls a method of ``self.kubernetes``, and examines
+    ``self.kubectl.commands``.
+    """
+
     def setUp(self):
         super().setUp()
         self.kubectl = FakeKubectl()
@@ -198,7 +235,14 @@ class KubernetesTestBase(InfrastructureTestBase):
 
 
 class TestKubernetesReadiness(KubernetesTestBase):
-    """Test that the cluster is ready once kubectl is configured and the namespace exists."""
+    """
+    Test when the platform considers its Kubernetes cluster ready, and what it reports otherwise.
+
+    The cluster is ready if ``kubectl`` is configured and can read the environment's namespace. ``kubectl`` fails in the
+    same way for a missing namespace, refused credentials and an unreachable cluster, so the service reads its error
+    output to report the real cause. The connection is reported once, by a signal and in the log. The tests run against
+    :class:`FakeKubectl`, with recorded error messages.
+    """
 
     def test_ready(self):
         events = self.capture(infrastructure_connected, infrastructure_connection_failed)
@@ -229,7 +273,7 @@ class TestKubernetesReadiness(KubernetesTestBase):
         self.assertEqual(self.kubernetes.namespace_unverified_reason, error)
 
     def test_refused_credentials(self):
-        """Credentials that the cluster refuses are reported as such, not as a missing namespace (#1105)."""
+        """Credentials that the cluster refuses are reported as such, and not as a missing namespace (#1105)."""
         events = self.capture(infrastructure_connection_failed)
         self.kubectl.fail = UNAUTHORIZED_STDERR
         self.assertFalse(self.kubernetes.ready)
@@ -242,7 +286,7 @@ class TestKubernetesReadiness(KubernetesTestBase):
         self.assertIsNone(self.kubernetes.namespace_unverified_reason)
 
     def test_namespace_problem_without_kubectl(self):
-        """Without a kubeconfig, or in the unit tests, the reason says so, and kubectl doesn't run."""
+        """The reason is that ``kubectl`` is not configured, or is refused in unit tests, and no command runs."""
         self.provider.ready = False
         self.assertEqual(self.kubernetes.namespace_problem(NAMESPACE), "kubectl is not configured for the cluster")
         refused = KubectlKubernetesService()
@@ -252,7 +296,7 @@ class TestKubernetesReadiness(KubernetesTestBase):
         self.assertEqual(self.kubectl.commands, [])
 
     def test_kubectl_namespace_problem(self):
-        """Kubectl's stderr names why the namespace couldn't be read; an unknown failure names every cause."""
+        """The error output of ``kubectl`` determines the cause, and an unknown error lists every possible cause."""
         cases = {
             NOT_FOUND_STDERR: f"the namespace {NAMESPACE} does not exist",
             UNAUTHORIZED_STDERR: "refused kubectl's credentials (Unauthorized)",
@@ -276,7 +320,7 @@ class TestKubernetesReadiness(KubernetesTestBase):
         self.assertIn("the kubeconfig that is already in place", "\n".join(logs.output))
 
     def test_refused_in_unit_tests(self):
-        """Kubectl is refused in the unit tests, unless allowed: the containers' kubeconfig is real."""
+        """The unit tests may not run ``kubectl`` unless allowed, because the containers' kubeconfig is real."""
         kubernetes = KubectlKubernetesService(provider=self.provider)
         self.assertFalse(kubernetes.ready)
         with self.assertRaises(InfrastructureConfigurationError):
@@ -300,7 +344,14 @@ class TestKubernetesReadiness(KubernetesTestBase):
 
 
 class TestKubernetesResources(KubernetesTestBase):
-    """Test the resource operations."""
+    """
+    Test how the platform applies, reads, lists and deletes the resources of its cluster.
+
+    Resources that cost money, such as volumes and load balancers, send billable signals. A manifest is logged without
+    the values of its Secrets. A rejected manifest raises an exception, but the other operations return an empty result
+    if the cluster is not ready or refuses. A deletion of several resources requires a selector, so that it cannot
+    delete everything. The tests run against :class:`FakeKubectl`.
+    """
 
     def test_apply_manifest(self):
         events = self.capture(resource_applied, billable_resource_creating)
@@ -318,7 +369,7 @@ class TestKubernetesResources(KubernetesTestBase):
         self.assertNotIn("sk-test-value", str(logger.mock_calls))
 
     def test_apply_billable_manifest(self):
-        """A manifest's volumes and load balancers are announced as billable resources."""
+        """The volumes and load balancers in a manifest send the signals of billable resources."""
         events = self.capture(billable_resource_creating, billable_resource_created)
         self.kubernetes.apply_manifest(QDRANT_MANIFEST)
         created = [(e["resource_type"], e["resource_name"]) for e in self.sent(events, billable_resource_created)]
@@ -361,7 +412,7 @@ class TestKubernetesResources(KubernetesTestBase):
         self.assertTrue(self.kubernetes.delete_certificate("app.example.com-tls", NAMESPACE))
 
     def test_cluster_scoped_kind(self):
-        """A cluster-scoped kind, e.g. a ClusterIssuer, is read and deleted with no namespace."""
+        """A cluster-scoped kind, e.g. a ClusterIssuer, is read and deleted without a namespace."""
         self.kubectl.resources[("clusterissuer", "example.com")] = {"kind": "ClusterIssuer"}
         issuer = self.kubernetes.get_resource("clusterissuer", "example.com", None)
         self.assertEqual(required(issuer, "example.com")["kind"], "ClusterIssuer")
@@ -409,10 +460,16 @@ class TestKubernetesResources(KubernetesTestBase):
 
 
 class TestBearerToken(KubernetesTestBase):
-    """Test that kubectl uses the provider's bearer token, which is reused until it expires."""
+    """
+    Test that ``kubectl`` authenticates with a token from the cloud provider.
+
+    Creating a token takes time, so one is reused until it expires. Without one, ``kubectl`` uses its kubeconfig. The
+    token is a credential, so it never appears in the log. The provider's token method is patched, and the commands are
+    recorded by :class:`FakeKubectl`.
+    """
 
     def test_without_a_token(self):
-        """A provider without a token leaves kubectl to authenticate with its kubeconfig."""
+        """If the provider has no token, ``kubectl`` authenticates with its kubeconfig."""
         self.kubernetes.get_resource("ingress", "app", NAMESPACE)
         self.assertNotIn("--token", self.kubectl.commands[-1])
 
@@ -431,7 +488,7 @@ class TestBearerToken(KubernetesTestBase):
             self.assertEqual(self.kubectl.commands[-1][-2:], ["--token", "two"])
 
     def test_token_is_not_logged(self):
-        """A failed kubectl call logs its arguments, but never the token."""
+        """The log of a failed ``kubectl`` command contains its arguments, but not the token."""
         with (
             patch.object(self.provider, "get_kubernetes_token", return_value=("secret-token", float("inf"))),
             self.assertLogs(level="WARNING") as logs,
@@ -444,7 +501,14 @@ class TestBearerToken(KubernetesTestBase):
 
 
 class TestInCluster(KubernetesTestBase):
-    """Test that kubectl authenticates as the pod's ServiceAccount in a cluster, and not with the provider."""
+    """
+    Test that ``kubectl`` authenticates as the pod's own ServiceAccount when the platform runs in a cluster.
+
+    Kubernetes gives each pod a token and the address of its API server, so the cloud provider's credentials are not
+    needed. Kubernetes replaces the token regularly, so it is read again for each command. ``setUp()`` simulates a pod:
+    it writes a token to a temporary directory, which replaces the ServiceAccount's directory, and sets the variables
+    that contain the API server's address.
+    """
 
     def setUp(self):
         super().setUp()
@@ -460,6 +524,11 @@ class TestInCluster(KubernetesTestBase):
         self.addCleanup(environment.stop)
 
     def write_token(self, token: str) -> None:
+        """
+        Write a token to the simulated ServiceAccount directory, as Kubernetes does when it replaces the token.
+
+        :param token: The token.
+        """
         with open(os.path.join(self.directory, "token"), "w", encoding="utf-8") as token_file:
             token_file.write(token + "\n")
 
@@ -469,7 +538,7 @@ class TestInCluster(KubernetesTestBase):
             self.assertEqual(in_cluster_server(), "https://[fd00::1]:443")
 
     def test_not_in_cluster(self):
-        """Outside a pod, or in a pod without a token, kubectl uses the provider's credentials."""
+        """Outside a pod, or in a pod without a token, there is no in-cluster API server to use."""
         with patch.dict(os.environ, {}):
             os.environ.pop("KUBERNETES_SERVICE_HOST")
             self.assertIsNone(in_cluster_server())
@@ -477,7 +546,7 @@ class TestInCluster(KubernetesTestBase):
         self.assertIsNone(in_cluster_server())
 
     def test_service_account(self):
-        """The provider writes no kubeconfig and creates no token: the ServiceAccount's are used."""
+        """The ServiceAccount's token is used, so the provider writes no kubeconfig and creates no token."""
         with (
             patch.object(self.provider, "get_kubernetes_token") as get_token,
             self.assertLogs(MODULE, level="INFO") as logs,
@@ -494,7 +563,7 @@ class TestInCluster(KubernetesTestBase):
         self.assertIn("authenticates with the pod's ServiceAccount", "\n".join(logs.output))
 
     def test_token_is_read_on_every_call(self):
-        """The kubelet rotates the token, so a new one is used as soon as it is written."""
+        """A token that Kubernetes has replaced is used by the next command."""
         self.kubernetes.get_resource("ingress", "app", NAMESPACE)
         self.write_token("second-token")
         self.kubernetes.get_resource("ingress", "app", NAMESPACE)
@@ -508,9 +577,22 @@ class TestInCluster(KubernetesTestBase):
 
 
 class TestIngressResources(KubernetesTestBase):
-    """Test the ingress operations that LLMClient deployments use."""
+    """
+    Test the operations with which the deployment of an LLMClient publishes its host on the internet.
+
+    A deployed host needs three resources: an Ingress, a TLS certificate and the Secret that contains it. The deployment
+    verifies them, preferably with one ``kubectl`` command, and waits for cert-manager to issue the certificate. If it
+    is not issued, the log contains the reason. The tests run against :class:`FakeKubectl`, to which :meth:`add_ingress`
+    adds the resources.
+    """
 
     def add_ingress(self, certificate_ready: str = "True"):
+        """
+        Add the Ingress, the Secret and the Certificate of the host ``app.example.com`` to the cluster.
+
+        :param certificate_ready: The status of the certificate's ``Ready`` condition: ``"True"`` or ``"False"``.
+        :returns: The host name.
+        """
         hostname = "app.example.com"
         self.kubectl.resources[("ingress", hostname)] = {"kind": "Ingress"}
         self.kubectl.resources[("secret", f"{hostname}-tls")] = {"kind": "Secret"}
@@ -527,7 +609,7 @@ class TestIngressResources(KubernetesTestBase):
         )
 
     def test_verify_ingress_resources_in_one_call(self):
-        """The Ingress, Certificate and Secret are fetched with one kubectl call, which fetches one cluster token."""
+        """The Ingress, the Certificate and the Secret are read with a single ``kubectl`` command."""
         hostname = self.add_ingress()
         self.assertTrue(self.kubernetes.ready)
         self.kubectl.commands.clear()
@@ -539,7 +621,7 @@ class TestIngressResources(KubernetesTestBase):
         )
 
     def test_get_resources_falls_back(self):
-        """If the one kubectl call fails, each resource is fetched in turn."""
+        """If the single ``kubectl`` command fails, each resource is read separately."""
         hostname = self.add_ingress()
         self.assertTrue(self.kubernetes.ready)
         kubectl = self.kubectl
@@ -554,7 +636,7 @@ class TestIngressResources(KubernetesTestBase):
         self.assertEqual(result, (True, True, True))
 
     def test_get_resources_output(self):
-        """An empty answer finds nothing, invalid json finds nothing, and a single resource is accepted."""
+        """Empty output and invalid JSON contain no resource, and a single resource is accepted without a List."""
         self.assertEqual(self.kubernetes.get_resources([], NAMESPACE), {})
         resources = [("ingress", "app.example.com")]
         for stdout, expected in (
@@ -577,7 +659,7 @@ class TestIngressResources(KubernetesTestBase):
         self.assertEqual(sleep.call_count, 2)
 
     def test_certificate_not_ready_logs_why(self):
-        """The log has cert-manager's reason and message for a certificate that is not issued (issue #1336)."""
+        """The log contains cert-manager's reason and message for a certificate that is not issued (#1336)."""
         self.kubectl.resources[("certificate", "app-tls")] = {
             "kind": "Certificate",
             "status": {
@@ -614,7 +696,13 @@ class TestIngressResources(KubernetesTestBase):
 
 
 class TestFindResources(KubernetesTestBase):
-    """Test find_resources(), which tells a kind with no resources from one that could not be listed."""
+    """
+    Test the method with which the inventory lists the resources of a kind, ``find_resources()``.
+
+    The inventory records missing resources as destroyed, so it must distinguish a kind that has no resources, for which
+    the result is an empty list, from one that could not be listed, for which it is None. This is the case if the
+    cluster is not ready, ``kubectl`` fails, or its output is invalid. The tests run against :class:`FakeKubectl`.
+    """
 
     def test_find_resources(self):
         self.kubectl.resources[("node", "node-1")] = {"metadata": {"name": "node-1"}}
@@ -640,7 +728,13 @@ class TestFindResources(KubernetesTestBase):
 
 
 class TestBillableResources(InfrastructureTestBase):
-    """Test billable_resources() and manifest_kinds()."""
+    """
+    Test the functions that examine a manifest before it is applied.
+
+    They find the resources that cost money, list the kinds for the log, and remove the values of Secrets before the
+    manifest is logged. A manifest that is not valid YAML has no resources and no kinds, and is not logged. The
+    functions need no cluster.
+    """
 
     def test_billable_resources(self):
         self.assertEqual(
@@ -672,10 +766,15 @@ class TestBillableResources(InfrastructureTestBase):
 
 
 class TestTraefikRouterMiddlewares(InfrastructureTestBase):
-    """Test traefik_router_middlewares()."""
+    """
+    Test the annotation that applies the platform's Traefik middlewares to a host.
+
+    An Ingress names its middlewares in an annotation. The function names the redirect to HTTPS and the limits for each
+    client, in the environment's namespace.
+    """
 
     def test_names_every_middleware_in_the_namespace(self):
-        """The https redirect and the per-client limits, in that order, each as the CRD provider names it."""
+        """The HTTPS redirect precedes the two limits for each client, all named as Traefik requires."""
         self.assertEqual(
             traefik_router_middlewares("smarter-platform-test"),
             "smarter-platform-test-https-redirect@kubernetescrd,"
@@ -685,7 +784,13 @@ class TestTraefikRouterMiddlewares(InfrastructureTestBase):
 
 
 class TestConfigureKubernetes(InfrastructureTestBase):
-    """Test that the Kubernetes service can be replaced, and is kept between calls."""
+    """
+    Test which Kubernetes service the platform uses, and how a test replaces it.
+
+    By default the service runs ``kubectl`` with the current cloud provider. It is created once, but created again if
+    the provider changes. ``configure_kubernetes()`` installs another service, and ``configure_kubernetes(None)``
+    restores the default.
+    """
 
     def test_default(self):
         kubernetes = get_kubernetes()
@@ -700,6 +805,7 @@ class TestConfigureKubernetes(InfrastructureTestBase):
         self.assertIsNot(get_kubernetes(), first)
 
     def setUp_other_provider(self):  # pylint: disable=invalid-name
+        """Install another in-memory provider as the platform's cloud provider."""
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.infrastructure.providers import configure_provider
         from smarter.apps.core.infrastructure.providers.memory import InMemoryProvider
@@ -717,12 +823,26 @@ class TestConfigureKubernetes(InfrastructureTestBase):
 
 
 def labeled(kind: str, name: str, namespace: str, **labels: str) -> SmarterDictType:
-    """A resource with labels, as kubectl get -o json returns it."""
+    """
+    Return a resource with labels, in the format of ``kubectl get -o json``.
+
+    :param kind: The kind, e.g. ``Pod``.
+    :param name: The resource's name.
+    :param namespace: Its namespace.
+    :param labels: Its labels.
+    :returns: The resource.
+    """
     return {"kind": kind, "metadata": {"name": name, "namespace": namespace, "labels": labels}}
 
 
 class TestInMemoryKubernetesService(InfrastructureTestBase):
-    """Test InMemoryKubernetesService, the in-memory cluster of the tests."""
+    """
+    Test the in-memory cluster with which other tests replace Kubernetes.
+
+    It must behave like a real cluster: it selects resources by namespace and by label, deleting a missing resource
+    succeeds, and a kind that is absent from ``items`` cannot be listed. ``setUp()`` creates a cluster with a node, and
+    with pods in two namespaces.
+    """
 
     def setUp(self):
         super().setUp()

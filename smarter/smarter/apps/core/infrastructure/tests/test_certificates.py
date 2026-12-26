@@ -20,7 +20,14 @@ from .base import InfrastructureTestBase
 
 
 class TestCertificateService(InfrastructureTestBase):
-    """Test that certificates are requested, validated with DNS, issued and deleted."""
+    """
+    Test the life of a TLS certificate: it is requested, validated with DNS records, issued and deleted.
+
+    A provider issues a certificate only after it finds the validation records that it chose in the domain's zone, which
+    the service creates there. It chooses them a few seconds after the request, so the service waits for them, unless
+    its caller allows a single attempt. The tests use the in-memory provider's certificate and DNS services. Those about
+    waiting also patch the provider's answers and the pause between the attempts.
+    """
 
     def setUp(self):
         super().setUp()
@@ -28,10 +35,7 @@ class TestCertificateService(InfrastructureTestBase):
         self.dns = self.provider.dns
 
     def test_get_or_create_certificate(self):
-        """A certificate is requested once.
-
-        Certificates are free, so there is no billable signal.
-        """
+        """A certificate is requested once, without a billable signal, because certificates are free."""
         events = self.capture(billable_resource_creating, resource_created)
         self.assertIsNone(self.certificates.get_certificate_id("example.com"))
         certificate_id, created = self.certificates.get_or_create_certificate("Example.com.")
@@ -71,7 +75,7 @@ class TestCertificateService(InfrastructureTestBase):
         self.assertEqual(len(records), 1)
 
     def test_wait_for_validation_records(self):
-        """The provider generates validation records a few seconds after the request."""
+        """The service waits for the validation records, which a provider generates a few seconds after the request."""
         self.certificates.validation_wait_attempts = 3
         pending = Certificate(id="cert", domain_name="example.com", status="PENDING_VALIDATION")
         ready = Certificate(
@@ -98,7 +102,7 @@ class TestCertificateService(InfrastructureTestBase):
                 self.certificates.wait_for_validation_records("cert")
 
     def test_one_attempt_never_sleeps(self):
-        """A Celery task looks once, and checks again later itself (ADR-030, rule 2)."""
+        """With one attempt, as in a Celery task, the service raises an error instead of waiting (ADR-030, rule 2)."""
         with (
             patch.object(self.certificates, "_describe_certificate", return_value=None),
             patch.object(self.certificates, "_sleep") as sleep,

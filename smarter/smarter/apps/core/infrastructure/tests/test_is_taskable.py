@@ -1,7 +1,7 @@
 """
 Test :func:`smarter.apps.core.infrastructure.services.is_taskable`.
 
-The infrastructure services are mocked: nothing is read.
+The infrastructure services are mocks, so no provider is contacted.
 """
 
 from unittest.mock import MagicMock, patch
@@ -13,11 +13,17 @@ MODULE = "smarter.apps.core.infrastructure.services"
 
 
 class TestIsTaskable(SmarterTestBase):
-    """Test is_taskable()."""
+    """
+    Test whether the platform may start the Celery tasks that change DNS and ingresses.
+
+    Such a task can succeed only if the platform has a working cloud provider and DNS service, so it checks this first.
+    The cloud's certificate service does not matter, because cert-manager issues the certificates. Each case replaces
+    the infrastructure services with a mock from :meth:`infrastructure`.
+    """
 
     def infrastructure(self, ready=True, dns=True, certificates=True) -> MagicMock:
         """
-        Return stand-in infrastructure services.
+        Return a mock of the infrastructure services.
 
         :param ready: Whether the cloud provider is ready.
         :param dns: Whether the DNS service is ready.
@@ -31,7 +37,7 @@ class TestIsTaskable(SmarterTestBase):
         return infrastructure
 
     def test_is_taskable(self):
-        """A request is taskable only when the provider and DNS are both ready: certificates come from cert-manager."""
+        """The tasks may run only if the provider and DNS are both ready, whatever the certificate service's state."""
         for kwargs, expected in (
             ({}, True),
             ({"ready": False}, False),
