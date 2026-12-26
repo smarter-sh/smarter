@@ -1,6 +1,7 @@
-"""Load the tool that opens a conversation's attached files.
+"""
+Load the toolkit with which the LLM reopens a conversation's attachments.
 
-:mod:`smarter.apps.backoffice.llmtool.toolkit_loaders` lists this loader (ADR-050).
+The loader is registered in :mod:`smarter.apps.backoffice.llmtool.toolkit_loaders` (ADR-050).
 """
 
 from typing import Optional
@@ -13,10 +14,10 @@ from .toolkit import AttachmentToolkit, attached_tokens
 
 def load_toolkit(host: ToolkitHost) -> Optional[AttachmentToolkit]:
     """
-    Load the tool, for a conversation in which the person attached a file.
+    Load the attachment toolkit, if the conversation contains any attachments.
 
     :param host: The prompt's harness.
-    :returns: The toolkit, or None for a conversation without files, or a model that can't call tools.
+    :returns: The toolkit, or None if the conversation has no attachments or the model does not support tool calls.
     """
     prompt = host.prompt
     if prompt is None or not isinstance(host.messages, list):

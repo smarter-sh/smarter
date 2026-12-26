@@ -50,7 +50,7 @@ help you find what you need:
 - :doc:`Resources <smarter-resources>` has one page for each kind of resource that a manifest can
   declare, such as an LLMClient, a Plugin or a Guardrail: what it is for, a complete example
   manifest, and its technical reference.
-- Smarter's own apps are in three groups, and so are their pages. The :doc:`Front Office <smarter-frontoffice>` is what
+- The pages of the resources are in three groups, as Smarter's own apps are. The :doc:`Front Office <smarter-frontoffice>` is what
   people use, starting with the LLMClient. The :doc:`Back Office <smarter-backoffice>` is the machinery behind it: models,
   tools, data and guardrails. The :doc:`Core <smarter-core>` is the foundation of both: users, accounts, permissions,
   budgets and the journal.
@@ -119,12 +119,6 @@ Learn how Smarter itself is developed, and how you can contribute:
    smarter-platform
    smarter-framework
    smarter-resources
-   smarter-frontoffice
-   smarter-backoffice
-   smarter-core
-   smarter-development
-   adr
-   contributors
 
 .. toctree::
    :hidden:

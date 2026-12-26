@@ -7,7 +7,8 @@ thanks, a quiz's score and whether it passed, and, for a quiz that shows the ans
 scored answer with the right one (:func:`answers_review`, :func:`review_item`).
 
 A quiz may limit how often a person takes it, with ``maxAttempts``: :func:`attempts_left` counts a signed-in person's
-attempts on the LLMClient. An anonymous person's attempts can't be told apart, so the limit doesn't apply to them.
+attempts on the LLMClient. An anonymous person's attempts can't be told apart, so the limit doesn't apply to them. A
+quiz with ``requireSignIn`` doesn't start for an anonymous person, so its limit holds for everyone who takes it.
 """
 
 from typing import Optional
@@ -88,7 +89,7 @@ def result_text(run: InterviewSession) -> str:
 
     A quiz's says the score and whether it passes, and, if the quiz shows them at the end, each scored answer and the
     right one. Every other mode's thanks the person: see :data:`~smarter.apps.frontoffice.interview.steps.const.CLOSING_TEXTS`, and what
-    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.interview.modes.InterviewModesMixin.result_lines`
+    :meth:`~smarter.apps.frontoffice.interview.runner.modes.InterviewModes.result_lines`
     adds.
 
     :param run: The run, which is over.
@@ -208,8 +209,8 @@ def attempts_left(interview: Interview, llmclient_id: int, end_user: str) -> boo
     """
     Return whether a person may start a quiz again.
 
-    Only a known user is counted. An anonymous person may start it in every chat session: see
-    https://github.com/smarter-sh/smarter/issues/1320.
+    Only a known user is counted. An anonymous person may start it in every chat session, unless the quiz has
+    ``requireSignIn`` (issue #1320).
 
     :param interview: The Interview.
     :param llmclient_id: The id of the LLMClient that holds it.

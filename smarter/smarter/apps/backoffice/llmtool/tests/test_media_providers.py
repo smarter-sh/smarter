@@ -15,7 +15,7 @@ from smarter.apps.backoffice.provider.models import Provider, ProviderApis
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.common.exceptions import SmarterConfigurationError
 
-PROVIDER_API_FOR = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api.provider_api_for"
+PROVIDER_API_FOR = "smarter.apps.backoffice.provider.services.text_completion.apis.base.provider_api_for"
 """The function that builds a Provider's api, which :func:`media_client` imports when it is called."""
 
 

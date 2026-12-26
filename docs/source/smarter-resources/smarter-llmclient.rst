@@ -15,6 +15,15 @@ large language model, managing the prompts, conversation state, tool execution,
 configuration, security, and runtime behavior required to transform a foundation
 model into a reliable, production-ready application.
 
+.. image:: /_static/resources/llmclient.svg
+   :alt: On the left: A model, from any Provider; Instructions, in your own words; Tools and data, Plugins,
+         MCPClients; Rules, Guardrails, Budgets. In the middle, LLMClient: Runs the conversation; Calls the tools;
+         Applies the rules; Records every answer. On the right: The workbench, while you build it; Its own web
+         address, once you deploy it; Your website, WordPress, Shopify, ...; Your own software, through the API. One
+         short manifest brings all of the parts together.
+   :width: 100%
+   :class: img-bottom-margin
+
 LLMClients support both interactive conversations with human users and fully
 automated workflows. In addition to orchestrating requests to a language model,
 they leverage the Smarter Plugin architecture to invoke tools, retrieve data
@@ -222,7 +231,7 @@ later prompt of that model.
         threshold: 0.8
         keepRecentTurns: 2
         clearToolResults: true
-        model: gpt-5-nano
+        model: gpt-6-luna
         instructions: Keep every course code and price exactly.
 
 Every setting is optional, and an LLMClient without the block compacts with these defaults:

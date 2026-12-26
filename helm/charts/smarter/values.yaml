@@ -1387,8 +1387,12 @@ alloy:
         // Alloy's expressions are RE2: no lookahead or lookbehind. They are tested by
         // helm/charts/smarter/tests/test_alloy_redact.py, which reads them from this file.
         loki.process "redact" {
+          // An email address, but not a scanner's Java or OGNL payload in a url, such as
+          // $%7B@java.lang.Runtime@getRuntime() (#1319). The class name is matched outside the
+          // capture group, which stage.replace then leaves as it is. Neither java.lang nor
+          // java.util is an internet domain, so no real address is missed.
           stage.replace {
-            expression = "([\\w.+-]+@[\\w-]+\\.[\\w.-]+)"
+            expression = "[\\w.+-]*@java\\.(?:lang|util)\\.\\w+|([\\w.+-]+@[\\w-]+\\.[\\w.-]+)"
             replace    = "<email>"
           }
           // Every pod's lines but the egress proxy's: its lines hold no user's address, only

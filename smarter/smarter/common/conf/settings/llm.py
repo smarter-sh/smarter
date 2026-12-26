@@ -37,7 +37,7 @@ class LLMSettings(BaseModel):
     :default: 5
     :raises SmarterConfigurationError: If the value is not a positive integer.
 
-    see: :meth:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.SmarterHarness.harness`
+    see: :meth:`smarter.apps.backoffice.harness.harness.SmarterHarness.harness`
     """
 
     @before_field_validator("max_tool_rounds")
@@ -101,7 +101,7 @@ class LLMSettings(BaseModel):
     When a request would pass 80% of this budget (an LLMClient's ``spec.config.compaction.threshold``), the harness
     compacts the conversation: it clears the results of old tool calls, then has the LLM summarize the older turns,
     and sends the summary in their place (see
-    :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.compaction`). A model whose
+    :mod:`smarter.apps.backoffice.harness.base.compaction`). A model whose
     context window is smaller gets its window instead. An LLMClient's ``spec.config.compaction.maxContextTokens``
     replaces this budget, up to the model's window. The default, 32,000, sends about as much as the 100,000
     characters to which Smarter once cut a conversation.

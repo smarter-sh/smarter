@@ -1,8 +1,9 @@
 """
-Set up the database server that holds the databases of its users' apps (ADR-054).
+Initialize the database server that hosts app databases (ADR-054).
 
-``manage.py initialize_platform`` runs it, as the database server's administrator. It installs the stored procedures
-with which Smarter manages the apps' databases, and the account that may call them and do nothing else.
+The command connects as the server's administrator, and installs the stored procedures with which Smarter manages app
+databases, together with a dedicated account whose only privilege is to execute them. ``manage.py initialize_platform``
+runs it.
 """
 
 from smarter.apps.backoffice.storage.exceptions import AppStorageError
@@ -13,19 +14,22 @@ from smarter.lib.django.management.base import SmarterCommand
 
 class Command(SmarterCommand):
     """
-    Django manage.py initialize_app_storage command.
+    The ``manage.py initialize_app_storage`` command.
 
-    It is safe to run again: the apps' databases are left as they are.
+    The command is idempotent, and does not modify existing app databases.
     """
 
     help = "Set up the database server for the databases of users' apps."
 
     def handle(self, *args, **options):
         """
-        Install the procedures and the account.
+        Install the stored procedures, and the account that executes them.
+
+        The command fails if ``SMARTER_SUBSYSTEM_SQL_ROOT_PASSWORD`` is not set, or if the database server rejects a
+        statement.
 
         :param args: Unused.
-        :param options: The parsed command line options.
+        :param options: The parsed command-line options, which are unused.
         """
         self.handle_begin()
         password = smarter_settings.subsystem_sql_root_password

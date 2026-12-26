@@ -370,24 +370,37 @@ class KubernetesService(InfrastructureService):
         return self._certificate_ready(self.get_resource("certificate", name, namespace), name, namespace)
 
     def _certificate_ready(self, certificate: Optional[SmarterDictType], name: str, namespace: str) -> bool:
-        """Whether a cert-manager Certificate exists, and its Ready condition is True."""
+        """
+        Whether a cert-manager Certificate exists, and its Ready condition is True.
+
+        For a certificate that isn't ready, the condition's ``reason`` and ``message`` are logged: they are where
+        cert-manager explains a failed issuance, e.g. an ACME rate limit or a pending order (issue #1336).
+
+        :param certificate: The Certificate, or None if it doesn't exist.
+        :param name: The Certificate's name.
+        :param namespace: The Certificate's namespace.
+        :returns: True if it is issued.
+        """
         if certificate is None:
             return False
         status = certificate.get("status") or {}
         conditions = status.get("conditions") or []
-        ready = None
+        ready_condition: SmarterDictType = {}
         for condition in conditions:
             if condition.get("type") == "Ready":
-                ready = condition.get("status")
+                ready_condition = condition
                 break
+        ready = ready_condition.get("status")
         if str(ready).lower() == "true":
             logger.info("certificate %s %s is issued", namespace, name)
             return True
         logger.warning(
-            "certificate %s %s is not ready: %s",
+            "certificate %s %s is not ready: %s, reason: %s, message: %s",
             namespace,
             name,
             ready,
+            ready_condition.get("reason"),
+            ready_condition.get("message"),
         )
         return False
 

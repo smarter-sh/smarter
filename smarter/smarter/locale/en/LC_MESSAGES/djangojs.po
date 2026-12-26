@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 02:49+0000\n"
+"POT-Creation-Date: 2026-12-25 21:43+0000\n"
 "PO-Revision-Date: 2026-10-16 19:22+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: English\n"
@@ -49,7 +49,7 @@ msgstr ""
 msgid "With periods over the limit"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/components/BudgetDetail.tsx, packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-common/src/reports/resource/ResourceSummary.tsx, packages/smarter-guardrail-reports/src/components/GuardrailDetail.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-provider-list/src/components/ModelCosts/ModelCostDetail.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/components/BudgetDetail.tsx, packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-common/src/reports/resource/ResourceSummary.tsx, packages/smarter-guardrail-reports/src/components/GuardrailDetail.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-provider-list/src/components/ModelCosts/ModelCostDetail.tsx, packages/smarter-storage-list/src/components/StoredDataTable.tsx, packages/smarter-storage-list/src/lib/format.ts
 msgid "Never"
 msgstr ""
 
@@ -57,7 +57,7 @@ msgstr ""
 msgid "Account number"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/components/BudgetDetail.tsx, packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-account-reports/src/lib/latency.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-apply-manifest/src/components/RepositoryApply/ManifestTable.tsx, packages/smarter-authtoken-list/src/components/DetailView/Component.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-dashboard/src/components/RecentActivity/EntryDetail.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-reports/src/components/GuardrailDetail.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/lib/reports.ts, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/Usage/reports.ts, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-tool-call-approvals/src/components/ApprovalsTable.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx, packages/smarter-vectorstore-list/src/components/DocumentsSection/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/components/BudgetDetail.tsx, packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-account-reports/src/lib/latency.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-apply-manifest/src/components/RepositoryApply/ManifestTable.tsx, packages/smarter-authtoken-list/src/components/DetailView/Component.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-dashboard/src/components/RecentActivity/EntryDetail.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-reports/src/components/GuardrailDetail.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/lib/reports.ts, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/Usage/reports.ts, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-storage-list/src/components/StoredDataTable.tsx, packages/smarter-tool-call-approvals/src/components/ApprovalsTable.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx, packages/smarter-vectorstore-list/src/components/DocumentsSection/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
 msgid "Status"
 msgstr ""
 
@@ -85,7 +85,7 @@ msgstr ""
 msgid "Parent"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ResourceDetail/DetailFields.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-console/src/components/AccountForm.tsx, packages/smarter-console/src/components/NewUserForm.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ResourceDetail/DetailFields.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-console/src/components/AccountForm.tsx, packages/smarter-console/src/components/NewUserForm.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx
 msgid "Created"
 msgstr ""
 
@@ -181,7 +181,7 @@ msgstr ""
 msgid "Month"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountSummary.tsx, packages/smarter-account-reports/src/components/FailedRequests.tsx, packages/smarter-account-reports/src/components/UsersReport.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/components/Skeleton/Component.tsx, packages/smarter-common/src/reports/controls.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-console/src/routes/ReportsPage.tsx, packages/smarter-dashboard/src/components/TokenUsage/Chart.tsx, packages/smarter-dashboard-user-menu/src/components/ChangeProfile/Component.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-guardrail-reports/src/components/EventsList.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx, packages/smarter-proxy-list/src/components/CustomDomain/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountSummary.tsx, packages/smarter-account-reports/src/components/FailedRequests.tsx, packages/smarter-account-reports/src/components/UsersReport.tsx, packages/smarter-app-builder/src/components/DeboardDialog.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/components/Skeleton/Component.tsx, packages/smarter-common/src/reports/controls.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-console/src/routes/ReportsPage.tsx, packages/smarter-dashboard/src/components/TokenUsage/Chart.tsx, packages/smarter-dashboard-user-menu/src/components/ChangeProfile/Component.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-guardrail-reports/src/components/EventsList.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx, packages/smarter-proxy-list/src/components/CustomDomain/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
 msgid "Loading…"
 msgstr ""
 
@@ -318,7 +318,7 @@ msgstr ""
 msgid "Students"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/components/ClassProgress.tsx, packages/smarter-account-reports/src/lib/progress.ts
+#. Translators: used in packages/smarter-account-reports/src/components/ClassProgress.tsx, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-app-builder/src/components/TeamPanel.tsx
 msgid "Not started"
 msgstr ""
 
@@ -349,7 +349,7 @@ msgid ""
 "not as Not started."
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-apply-manifest/src/components/RepositoryApply/ManifestTable.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-common/src/reports/resource/ResourceSummary.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/DetailView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionDetailView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-app-builder/src/components/dialogs.tsx, packages/smarter-apply-manifest/src/components/RepositoryApply/ManifestTable.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-common/src/reports/resource/ResourceSummary.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/DetailView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionDetailView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-storage-list/src/components/StoredDataTable.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
 msgid "Name"
 msgstr ""
 
@@ -638,7 +638,7 @@ msgstr ""
 msgid "Warn"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-llmclient-architecture/src/App.tsx
+#. Translators: used in packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-llmclient-architecture/src/components/ArchitectureCanvas.tsx
 msgid "%(count)s resource"
 msgid_plural "%(count)s resources"
 msgstr[0] ""
@@ -718,7 +718,7 @@ msgstr[1] ""
 msgid "Owner"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-authtoken-list/src/components/DetailView/Component.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-cli-reports/src/lib/reports.ts, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/reports/resource/ResourceSummary.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx
+#. Translators: used in packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-authtoken-list/src/components/DetailView/Component.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-cli-reports/src/lib/reports.ts, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/reports/resource/ResourceSummary.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-storage-list/src/components/StoredDataSections.tsx
 msgid "Last used"
 msgstr ""
 
@@ -734,7 +734,7 @@ msgstr ""
 msgid "All requests"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-account-reports/src/lib/latency.ts, packages/smarter-cli-reports/src/components/Reports.tsx, packages/smarter-cli-reports/src/lib/reports.ts
+#. Translators: used in packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-account-reports/src/lib/latency.ts, packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-cli-reports/src/components/Reports.tsx, packages/smarter-cli-reports/src/lib/reports.ts
 msgid "Commands"
 msgstr ""
 
@@ -746,7 +746,7 @@ msgstr ""
 msgid "Limits"
 msgstr ""
 
-#. Translators: used in packages/smarter-account-reports/src/lib/errors.ts
+#. Translators: used in packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-storage-list/src/components/LoginSection.tsx
 msgid "Server"
 msgstr ""
 
@@ -1088,6 +1088,1889 @@ msgstr ""
 msgid "The journal is off, so there is no recent activity to show."
 msgstr ""
 
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"The smarter command works in one folder on your computer, and calls %(host)s "
+"over an encrypted connection."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "Your app's folder"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "this one, and no other"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "The smarter command"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "while its window is open"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "encrypted, and always called from your side"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "What you are about to install, and why"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"It is reasonable to be careful with software that somebody asks you to "
+"install, so here is what this program does. It is called the Smarter command-"
+"line interface, or CLI for short: a small program without windows or "
+"buttons, which you use by typing its name, smarter, in a terminal."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"Most services of this kind have one. Amazon Web Services is the best known "
+"example: you can manage everything on its web pages, and you can also "
+"install its AWS CLI, which lets your own computer work with your AWS "
+"account. Microsoft Azure, Google Cloud and GitHub each have one too. The "
+"Smarter CLI does the same for Smarter."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"It is useful well beyond App Builder. What you manage on the pages of the "
+"web console, you can also manage with the CLI: create, change, deploy and "
+"delete assistants and everything that they are made of, talk with them, and "
+"read their logs. This is how power users work with Smarter, because a "
+"command is quicker than a page, and can be repeated or made part of a "
+"script. You don't need to learn any of that now."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "Why App Builder needs it"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"This page can't open the files on your computer, and that is a good thing: "
+"your browser keeps every web page away from them. To work in a folder with "
+"you, App Builder needs a helper on your side of that wall, one that you "
+"start, that you can watch, and that you can stop. The CLI is that helper."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"You can also do without it. App Builder designs, writes and applies your app "
+"without a folder, and your app is kept here. You need the folder only to "
+"have the files on your computer, and for Commit, Push and Pull."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "What it connects to"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"One address: %(host)s, the Smarter that you are using now. It reports to "
+"nobody else, and sends no statistics about you. When you click Push or Pull, "
+"git, a separate program, connects to GitHub."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"It always makes the call itself, over the same encrypted kind of connection "
+"as your bank's website. It opens no way into your computer, so nobody can "
+"connect to it from outside, and your firewall stays as it is."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"It proves who you are with an API key, which it keeps in a file in your own "
+"user folder. You can cancel the key here at any time."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "What it sends"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"The text files in your app's folder, and their names, so that App Builder "
+"sees what you see. It also sends the state of git there, the folder's name "
+"and your computer's name, and the results of the commands that you allow."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"Smarter keeps those files with your app, as it does now. What App Builder "
+"reads of them also goes to the AI service that answers you, just as your "
+"messages in the chat do."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"By itself, it never reads or sends a file outside of that folder. Inside it, "
+"it leaves out .env files and files whose names end in .private.yaml, which "
+"are where passwords belong, and whatever you tell git to ignore. Don't put "
+"anything else in the folder that you wouldn't show App Builder."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "What it can do on your computer"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"By itself, it creates and changes files in your app's folder only. A file "
+"that you changed in the meantime isn't overwritten: App Builder asks you "
+"what to do."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"It can run commands there. A short list of everyday ones, such as git "
+"status, runs without asking. App Builder shows you any other one in the chat "
+"first, and it runs only if you agree. Some, such as those that act as your "
+"computer's administrator, never run."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"You decide which is which: the rules are a file in your folder, .claude/"
+"settings.local.json, and App Builder can't change it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"A command that you agree to can do whatever you can do on your computer, so "
+"read it first. If it isn't clear, say no, and ask App Builder what it is for."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"Your answers reach it through this website, so connect your computer only to "
+"a Smarter that is run by people you trust."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "How to stop it, and how to remove it"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"It works only while its window is open, and lists there each file that it "
+"changes and each command that it runs. Close the window, and it stops. It "
+"doesn't start by itself, with your computer or otherwise."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "To remove it from your computer, run this:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "To cancel its key, even from another computer:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid "Your API keys"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx
+msgid ""
+"You don't have to take our word for any of this. The CLI is free and open "
+"source, so anyone can read exactly what it does, and your IT department is "
+"welcome to."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AboutCli.tsx, packages/smarter-didyouknow/src/lib/facts.ts
+msgid "Read its source code"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx, packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-common/src/components/ResourceTree/status.ts, packages/smarter-manifest-editor/src/App.tsx
+msgid "Applied"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx, packages/smarter-app-builder/src/components/TeamPanel.tsx, packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-common/src/components/ResourceTree/status.ts, packages/smarter-custom-domain-list/src/components/StatusBar/VerificationBadge.tsx, packages/smarter-dashboard/src/components/SlackActivity/Component.tsx, packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-storage-list/src/components/ScriptsTab.tsx, packages/smarter-storage-list/src/components/StatusBadge.tsx, packages/smarter-tool-call-approvals/src/lib/status.ts, packages/smarter-vectorstore-list/src/lib/format.tsx
+msgid "Failed"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "Not applied"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "There was nothing left to apply."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "Your app is on the platform."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "Some of your app could not be applied."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "Try it in the workbench"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx, packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Tell App Builder in the chat, and it will help you to put this right."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "Smarter creates or updates these on the platform, in your account:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx, packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "New"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx, packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Changed"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid ""
+"Your app needs %(count)s password or key that you haven't entered yet. Enter "
+"it first, under Passwords and keys."
+msgid_plural ""
+"Your app needs %(count)s passwords or keys that you haven't entered yet. "
+"Enter them first, under Passwords and keys."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "Apply this app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "Everything in your app is on the platform already, as it is here."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid ""
+"There is nothing to apply yet. App Builder writes your app's parts once the "
+"design is agreed."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ApplyDialog.tsx
+msgid "Applying…"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx
+msgid "Designing"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx
+msgid "Not applied yet"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx
+msgid "Changes to apply"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx
+msgid "Your apps"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx
+msgid "Last worked on"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/DetailView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-storage-list/src/components/StoredDataTable.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx
+msgid "Description"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-console/src/routes/DocsLayout.tsx
+msgid "Manifests"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-storage-list/src/components/StoredDataTable.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
+msgid "Operations"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx
+msgid "You have no apps yet."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx
+msgid "No app matches your search."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-app-builder/src/components/StatusBar.tsx
+msgid "%(applied)s of %(total)s applied"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-common/src/components/ResourceToolbar/Component.tsx, packages/smarter-custom-domain-list/src/components/Toolbar/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmhost-compute-list/src/components/Toolbar/Component.tsx, packages/smarter-proxy-list/src/components/Toolbar/Component.tsx, packages/smarter-vectorstore-list/src/components/DocumentsSection/Component.tsx
+msgid "Actions"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx
+msgid "Open this app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-app-builder/src/components/dialogs.tsx
+msgid "Rename this app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/AppsTable.tsx, packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Delete this app and everything in it"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ArchitectureView.tsx
+msgid "The app's resources appear here as App Builder writes their manifests."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ArchitectureView.tsx
+msgid "What this app is built from"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ChatHint.tsx
+msgid "Two quicker ways to explain"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ChatHint.tsx
+msgid ""
+"Prefer to talk? Press the microphone, say what you have in mind, and read it "
+"over before you send it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ChatHint.tsx
+msgid ""
+"Show App Builder what you work with. Press the plus, or drop files here: "
+"documents, spreadsheets, pictures, emails, recordings, code or database "
+"scripts."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ChatHint.tsx
+msgid "Close the hint"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-app-builder/src/Projects.tsx
+msgid "Tour"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "What App Builder is, and how to use it"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-app-builder/src/components/DeboardDialog.tsx, packages/smarter-app-builder/src/components/FolderGuide.tsx, packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Connect a folder"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Your app's folder on your computer is connected"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Keep your app in a folder on your own computer too"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Pull"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Get the changes that are on GitHub"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Commit"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Save a version of the app's files in git"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Push"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Send your commits to GitHub"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Rename"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Forget"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Delete this conversation for good, and keep the app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Deboard"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Take this app and its data out of Smarter"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx
+msgid "Delete"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-apply-manifest/src/components/RepositoryApply/RunView.tsx, packages/smarter-manifest-editor/src/components/Toolbar/Component.tsx
+msgid "Apply"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx
+msgid "Create your app on the platform, or update it there"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/CommandBar.tsx, packages/smarter-app-builder/src/Project.tsx
+msgid "All apps"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"%(count)s file changed both in your folder and here. App Builder helps you "
+"to choose a version."
+msgid_plural ""
+"%(count)s files changed both in your folder and here. App Builder helps you "
+"to choose a version of each."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "%(count)s changed file isn't committed yet. Use Commit."
+msgid_plural "%(count)s changed files aren't committed yet. Use Commit."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"Your folder isn't linked to a repository on GitHub. Git and GitHub, on the "
+"left, shows how."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "%(count)s commit isn't on GitHub yet. Use Push."
+msgid_plural "%(count)s commits aren't on GitHub yet. Use Push."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "%(count)s commit is on GitHub and not in your folder. Use Pull."
+msgid_plural ""
+"%(count)s commits are on GitHub and not in your folder. Use Pull."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"Your folder isn't connected, so App Builder can't tell whether GitHub has "
+"the newest version of your app. The download below has every file either way."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "GitHub has the newest version of every file."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Comparing your files with the platform…"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Copying your app's databases…"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Copying the files that your app keeps…"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Saving the download…"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx, packages/smarter-apply-manifest/src/components/RepositoryApply/RunView.tsx
+msgid "Waiting to start…"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "It was never applied."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "The file changed since it was applied."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "The file was deleted, and the platform still has what it made."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "The platform doesn't have it any more, or has it under another name."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Smarter could not compare it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "It was changed on the platform: %(fields)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Your app's files and the platform agree."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"Your app's files and the platform disagree on these. Apply, or tell App "
+"Builder in the chat, to put it right, and then prepare the download again."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Differences"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "It has your app's files, and all of the data in %(names)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "It has your app's files. Smarter keeps no data for your app."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "These are empty: %(names)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"It was made on %(time)s, and what your app saved after that isn't in it. "
+"Your passwords and keys are listed by name only."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"The link of this download has expired. Prepare it again to get a new one."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Download (%(size)s MB)"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Prepare it again"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "The download could not be made. Please try again."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"One zip file with every file of your app, a complete SQL copy of each of its "
+"databases, and every file that it keeps. Smarter compares your app's files "
+"with the platform on the way."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Prepare the download"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Your app is no longer on the platform."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"Some of your app is still on the platform, because something else uses it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Removed"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Kept"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"This project is still here, so you can apply your app again. Delete removes "
+"the project, with its conversation."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"This deletes everything that your app made on the platform. It stops working "
+"for everyone who uses it, and its databases and files are deleted. Smarter "
+"keeps a last copy of those for 30 days, which an administrator of the "
+"platform can bring back."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"The passwords and keys that you entered stay in your Secrets, in case "
+"something else uses them."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "I have opened the download, and it has what I need."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Remove this app from Smarter"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Take this app out of Smarter"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "Your app and its data are yours. Take them with you whenever you like."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "1. Your files on GitHub"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "2. Everything in one download"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid "3. Remove it from Smarter"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/DeboardDialog.tsx
+msgid ""
+"This is up to you, and possible once you have downloaded your app, so that "
+"nothing is lost."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/dialogs.tsx
+msgid "Delete this app?"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/dialogs.tsx
+msgid ""
+"%(name)s, its conversation, its files, its design, and its requirements and "
+"decisions are deleted for good."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/dialogs.tsx
+msgid "Forget this conversation?"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/dialogs.tsx
+msgid ""
+"Everything that you and App Builder said in this session is deleted for "
+"good, with the notes that it made, and a new one starts."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/dialogs.tsx
+msgid ""
+"The app stays as it is: its files, its design, its requirements and "
+"decisions."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/dialogs.tsx
+msgid ""
+"The platform's audit journal keeps its own record, which only administrators "
+"read."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/Editor.tsx
+msgid "Your folder"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/Editor.tsx, packages/smarter-app-builder/src/components/GitGuide.tsx, packages/smarter-app-builder/src/components/SideBar.tsx
+msgid "Git and GitHub"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/Editor.tsx
+msgid "Open the design"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/Editor.tsx
+msgid "Open the architecture"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/Editor.tsx
+msgid "Editor"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/Editor.tsx
+msgid "Open files"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/Editor.tsx
+msgid "Close %(name)s"
+msgstr ""
+
+#. Translators: the letters are those of a code editor: new, modified, deleted.
+#. Translators: used in packages/smarter-app-builder/src/components/FileTree.tsx
+msgid "New: not on the platform yet"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FileTree.tsx
+msgid "Modified since it was applied to the platform"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FileTree.tsx
+msgid "Deleted here, and still on the platform"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FileTree.tsx
+msgid "Files"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FileTree.tsx
+msgid "The app's files appear here as soon as App Builder has prepared them."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FileView.tsx
+msgid "It could not be applied: %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Open PowerShell as an administrator"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"PowerShell is a window in which you type commands, and every Windows "
+"computer has it. Press the Windows key and type PowerShell. Right-click "
+"Windows PowerShell in the list, choose Run as administrator, and answer Yes."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"To run a command from this page, click its Copy button, click in the "
+"PowerShell window, press Ctrl and V together, and then press Enter. Run one "
+"at a time."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"The window shows a line that ends in >. That line means that it is waiting "
+"for you. When it comes back after a command, the command is done."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Open Terminal"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Terminal is a window in which you type commands, and every Mac has it. Press "
+"Command and the space bar together, type Terminal, and press Return."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"To run a command from this page, click its Copy button, click in the "
+"Terminal window, press Command and V together, and then press Return. Run "
+"one at a time."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"The window shows a line that ends in %. That line means that it is waiting "
+"for you. When it comes back after a command, the command is done."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Install %(manager)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"%(manager)s is a free program that installs other programs. You may have it "
+"already. To find out, run this. If the answer is a number, go on to step 3:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Copy the command that looks for it"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "If the answer is an error, install it with this:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Copy the command that installs it"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"It asks for the password that you sign in to your Mac with. Nothing appears "
+"while you type it, which is normal: type it, and press Return. When it asks "
+"you to press Return to continue, do. It can take several minutes."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"It says Installation successful! If it then lists Next steps, copy the "
+"commands under them into the window and run them too. Then close Terminal, "
+"and open it again."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"After a minute or two, the line that ends in > is back. Close PowerShell, "
+"and open it as an administrator again."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Install the smarter command"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"This installs the Smarter CLI that is described above. It works with git, "
+"the program that keeps every version of your files, and you get that along "
+"with it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Copy the command that installs the smarter command"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Now close PowerShell, and open it again the ordinary way: press the Windows "
+"key, type PowerShell, and press Enter."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"The remaining steps don't need an administrator, and an administrator's "
+"window would put your folder among Windows' own files."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Then check that it is there:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Copy the command that checks the installation"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "It answers with a list of commands. One of them is app."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Save your API key"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"An API key is a long password that lets the smarter command work as you. "
+"Click the button, name the key after this computer, e.g. My laptop, and "
+"click OK. Your new key appears, and below it a command with the key already "
+"in it. Copy that whole command, and run it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"It repeats each value that it saves, and shows ******** in place of the key."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Smarter shows a key only once. Treat it like a password: don't share it, and "
+"never paste it into the chat. If you lose it, make a new one here."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "I have an API key already, e.g. from an email"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Run this command, with your own key in place of %(placeholder)s:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Copy the command that saves your API key"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Check that Smarter knows you"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Copy the command that checks your API key"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "It answers with your own name and account."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"It makes the folder for you, inside your own user folder. To see it, open "
+"File Explorer, type %USERPROFILE% in the address bar, and press Enter."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"It makes the folder for you, inside your home folder. To see it, open "
+"Finder, and choose Home in the Go menu."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Copy the command that connects the folder"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"It says Connected, and this page changes by itself. Leave the window open "
+"for as long as you work: the folder is connected until you close it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "If something goes wrong"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "It says that smarter, git or choco is not recognized"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "It says command not found"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"A window knows only the programs that were there when it opened. Close it, "
+"open a new one, and try again. If that doesn't help, repeat the step that "
+"installs the program."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "It says unknown command \"app\""
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Your smarter command is an older one. Update it, in a PowerShell window "
+"opened as an administrator:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Your smarter command is an older one. Update it:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Copy the command that updates the smarter command"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "It says that your API key is invalid, or that you aren't authorized"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Part of the key was probably left out. Make a new key in step 4, and copy "
+"the whole command with its Copy button."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Your computer doesn't let you install programs"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"It may be managed by your employer or school. Ask the people who look after "
+"it to install git and the smarter command, and send them this page: %(url)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Anything else"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Tell App Builder in the chat which step you are at, and paste what the "
+"window says, without your API key. It helps you from there. Your app is safe "
+"here meanwhile."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Connect the folder"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"This is the command that you come back to. Run it each time you want to work "
+"with your folder:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Your app is kept here, and it can live in a folder on your own computer too. "
+"App Builder then works in that folder with you: you can open the files in "
+"any program, and Commit, Push and Pull work."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Your computer"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Linux, and other ways to install"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Connect %(name)s again"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Press the Windows key, type PowerShell, and press Enter. Then run this in "
+"the window that opens:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"Press Command and the space bar together, type Terminal, and press Return. "
+"Then run this in the window that opens:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "What the smarter command does, and what it connects to"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Set up another computer"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "How to set it up"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"There are six steps, and you need no experience with any of this. The first "
+"five are needed only once on each computer, and take about fifteen minutes. "
+"After that, connecting your folder is one command."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Waiting for your folder. This page notices when it is connected."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Your app is in the folder %(name)s on %(computer)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Your app is in the folder %(name)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid "Your folder is connected"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"What App Builder writes appears there at once, and what you change there "
+"reaches App Builder. It asks you in the chat before it runs a command that "
+"you haven't allowed."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/FolderGuide.tsx
+msgid ""
+"To disconnect it, press Ctrl and C together in the window in which the "
+"command runs, or close that window. Your files stay. To connect it again, "
+"open a new window and run the same command:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid ""
+"A commit saves a version of your app's files in git, with a note that says "
+"what changed and why. You can always go back to it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid ""
+"A push sends your commits to GitHub, so that they are safe there, and your "
+"colleagues can see them."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid ""
+"A pull gets the commits that are on GitHub and not yet on your computer, "
+"e.g. a colleague's."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Nothing changed since the last commit."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Changed files"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Done."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid ""
+"This command works on the copy of your app that is on your own computer, so "
+"connect a folder there first."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "What did you change, and why?"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitDialog.tsx
+msgid "Running git on your computer…"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "Create a GitHub account"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid ""
+"A free account is enough. If your organization uses GitHub already, ask for "
+"access to it instead."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "Sign up at github.com"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "Install git on your computer"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "Accept the installer's suggestions. On a Mac, git may be there already."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "Download git"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "Create an empty repository for this app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid ""
+"Name it, for example, %(name)s, and choose Private unless you want everyone "
+"to read it. Leave the README, .gitignore and license options off, because "
+"your app brings its own files."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "New repository"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "Tell App Builder where it is"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid ""
+"Paste the repository's address into the chat, and App Builder notes it with "
+"your decisions. Ask it about anything here that isn't clear."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid ""
+"Your app is a folder of files, and the folder is a git repository. Git "
+"remembers every version of every file, so you can always see what changed, "
+"when and why, and go back. GitHub keeps a copy of the repository online, "
+"where it is safe, and where colleagues can work on it with you."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid ""
+"This is how professional software is kept, and setting it up is part of "
+"making an app. You do it once, in about fifteen minutes."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/GitGuide.tsx
+msgid "Watch the video"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid ""
+"The administrator of this Smarter chooses it for everybody who uses App "
+"Builder, so you can't change it yourself. If you think that another one "
+"would suit your work better, ask them:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid ""
+"You may change it. The change is for everybody who uses App Builder here, "
+"not only for you. A more capable model asks better questions and writes "
+"better designs, and each person's messages then cost more. It must be a "
+"model that can call tools, because App Builder does all of its work with "
+"them."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "Change it now"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid ""
+"Choose a provider in the list, and note its name exactly as it is written "
+"there. Click it to see the name of its default model. The provider's own "
+"website lists its other models."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "The providers"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "Open App Builder's own manifest, the text that describes it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "App Builder's manifest"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid ""
+"Find these two lines, and replace what comes after each colon. Both are in "
+"the section named prompt, with App Builder's long instructions between them. "
+"Leave the other provider line, in the section named media, as it is: it is "
+"for the microphone. A model belongs to one provider, so if you change the "
+"provider, change the model too:"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid ""
+"Click Save, at the top of the editor. If it refuses, it says why, and "
+"nothing has changed."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid ""
+"Come back here. The new names appear in the title in a few seconds, and your "
+"next message goes to the new model."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "Make it last"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid ""
+"Each time Smarter is updated, it sets App Builder up again from the "
+"platform's settings, which undoes the change above. To keep it, ask whoever "
+"installs Smarter to set these two, with your new values: in the env section "
+"of the Helm chart's values, or in the .env file on a developer's computer."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "Copy the settings"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid ""
+"The LLM provider, its owner, and the model that answers you. Click to see "
+"how to change them."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "The model that answers you"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "App Builder uses the model %(model)s of the provider %(provider)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/ModelButton.tsx
+msgid "The provider is set up on this Smarter by its owner, %(owner)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/RecordsPanel.tsx
+msgid "Nothing has been recorded yet."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/RecordsPanel.tsx
+msgid "Requirements"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/RecordsPanel.tsx
+msgid "Decisions"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/RecordsPanel.tsx
+msgid "App Builder's notes"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/SecretsPanel.tsx, packages/smarter-manifest-editor/src/App.tsx
+msgid "Saved"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/SecretsPanel.tsx
+msgid "Enter a new value to replace it"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/SecretsPanel.tsx, packages/smarter-console/src/components/EditorParts.tsx, packages/smarter-manifest-editor/src/components/Toolbar/Component.tsx, packages/smarter-proxy-list/src/components/CustomDomain/Component.tsx
+msgid "Save"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/SecretsPanel.tsx
+msgid "It could not be saved: %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/SecretsPanel.tsx
+msgid ""
+"Your app needs these passwords or keys. Enter each one here, and never in "
+"the chat. Smarter saves it encrypted, and App Builder never sees it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/SideBar.tsx
+msgid "Views"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/SideBar.tsx
+msgid "%(view)s: %(count)s to enter"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/StatusBar.tsx
+msgid "No folder connected"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/StatusBar.tsx
+msgid "%(count)s file to commit"
+msgid_plural "%(count)s files to commit"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/StatusBar.tsx
+msgid "%(count)s to push"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/StatusBar.tsx
+msgid "%(count)s to pull"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/StatusBar.tsx
+msgid "%(count)s file changed both here and in your folder: ask App Builder"
+msgid_plural ""
+"%(count)s files changed both here and in your folder: ask App Builder"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/StatusBar.tsx, packages/smarter-apply-manifest/src/components/RepositoryApply/RecentRuns.tsx
+msgid "%(count)s failed"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/StatusBar.tsx
+msgid "%(count)s requirements and decisions"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/StatusBar.tsx
+msgid "Last worked on %(when)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "Planner"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "Writer"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "Researcher"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "Reviewer"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx, packages/smarter-common/src/components/ResourceTree/status.ts, packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts
+msgid "In progress"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-onboarding/src/components/Tour/Component.tsx, packages/smarter-storage-list/src/components/ScriptsTab.tsx
+msgid "Done"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "The team needs an answer from you"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "The team has finished"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "You stopped the team"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "The team could not finish"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "The team is planning the work"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "The planner is reading the results: %(done)s of %(total)s steps done"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "The team is at work: %(done)s of %(total)s steps done"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "App Builder's team"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "Stop the team"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "Close the plan"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/TeamPanel.tsx
+msgid "App Builder is writing to you about it…"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx
+msgid "People call our clinic all night."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx
+msgid "What should it never answer?"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx
+msgid "Doses. That takes a vet."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx
+msgid "Assistant"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx
+msgid "Knowledge"
+msgstr ""
+
+#. Translators: the tab of the Console that shows what the LLMClient's guardrails do to a prompt.
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx, packages/smarter-console/src/lib/reports.ts, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-guardrail-list/src/App.tsx, packages/smarter-guardrail-reports/src/components/GuardrailSummary.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-llmclient-architecture/src/components/GettingStarted.tsx, packages/smarter-llmclient-deployment/src/components/SmarterProject.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-proxy-list/src/App.tsx, packages/smarter-workbench/src/components/Console/Component.tsx, packages/smarter-workbench/src/components/WorkbenchTour/steps.ts
+msgid "Guardrails"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx
+msgid "Web page"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx
+msgid ""
+"A conversation flows through Smarter, and comes out as a complete "
+"application."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx
+msgid "Your words"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx, packages/smarter-app-builder/src/Projects.tsx, packages/smarter-console/src/lib/sidebar.ts
+msgid "App Builder"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/Hero.tsx
+msgid "Your app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "You know the work. App Builder knows how to build it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"App Builder is a chat with a solution architect. Describe the AI application "
+"that you need, as you would to a consultant, and the two of you design it "
+"together. You bring what no software can know: your field, your clients, and "
+"what a good answer sounds like. App Builder brings the engineering, and "
+"writes a complete application, ready for real use, without a line of "
+"programming from you."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "One conversation, from an idea to a working app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"It works the way a good first meeting with an architect does. The "
+"conversation never closes, so you can come back next month, say what should "
+"change, and carry on from there."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "You talk"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"App Builder asks one question at a time: who will use the app, what they "
+"will ask, which information it needs, and what it must never do."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "It writes the design"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Your requirements, your decisions and their reasons become a design document "
+"in plain language, which grows beside the chat as you speak."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "It builds the app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Once you agree with the design, App Builder writes every part of the "
+"application, and Smarter checks each one as it is saved."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "You try it"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"With your permission it goes live on this Smarter platform, for you to try. "
+"Then say what you would like to be different."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "What you say becomes a real part of the app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Smarter apps are assembled from ready-made parts, called resources, and each "
+"is described in a short text file, its manifest. App Builder chooses the "
+"parts and writes the manifests. They are the same ones that professional "
+"developers use, so nothing has to be built again when your app grows."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "“Answer pet owners after we close.”"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"An LLMClient: the assistant itself, with its knowledge, its manner and its "
+"instructions."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "“Look it up in our own records.”"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Plugins and Connections, which reach your databases, documents, web services "
+"and the web."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "“Never recommend a dose.”"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Guardrails, which check every question and every answer before anyone sees "
+"it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "“Billing questions are a different job.”"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Several assistants, each with a specialty, and an Orchestrator that brings "
+"in the right one."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "Your app lives in git and GitHub"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"An app is a folder of files, kept the way professional software is: in a git "
+"repository, with a copy on GitHub. Creating and setting up that repository "
+"is part of making an app. If you have never done it, App Builder takes you "
+"through it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "Git remembers"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Every version of every file, with who changed it and why, so that you can "
+"always go back."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "GitHub keeps it safe"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"A private copy online, which outlives any laptop, and which you share only "
+"with whom you choose."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "Others can join"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"A colleague, or a developer whom you hire one day, finds everything where "
+"they expect it."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "There is a guide"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"The git icon at the left edge of the page opens it: four steps, about "
+"fifteen minutes, once."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "The decisions stay yours"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"App Builder explains the choices, with the advantages and drawbacks of each, "
+"and tells you which one it recommends. Then it waits for you."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "Nothing runs without your permission"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Before it puts anything on the platform, App Builder says what will change, "
+"and asks."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "Your apps are your own"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Other people who use this console, your account's administrators included, "
+"don't see them."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "Passwords have their own place"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "Enter them in the form that App Builder prepares, never in the chat."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid "Everything is open to you"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/pages.ts
+msgid ""
+"Each file that App Builder writes is on the page, for you, or a colleague, "
+"to read."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx, packages/smarter-common/src/components/ResourceDetail/Component.tsx, packages/smarter-common/src/lib/modalDialogue.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx, packages/smarter-workbench/src/components/DocsDialog/Component.tsx
+msgid "Close"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx
+msgid "Welcome to App Builder"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx, packages/smarter-onboarding/src/components/Tour/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
+msgid "Step %(step)s of %(steps)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
+msgid "Go to step %(step)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx
+msgid "Skip"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx, packages/smarter-onboarding/src/components/Tour/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
+msgid "Back"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx
+msgid "Start designing"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx, packages/smarter-common/src/components/ResourceDetail/Component.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-onboarding/src/components/Tour/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
+msgid "Next"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/TourDialog.tsx
+msgid "Show me around"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid "The conversation"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid ""
+"This is where the work happens. App Builder's answers have a dot, which is "
+"green for a step that it completed. The newest message is at the bottom. On "
+"a large job, App Builder's team works in the background, and its plan is "
+"shown above your message."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid "Your message"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid ""
+"Write as you would to a colleague, and press Enter to send. The microphone "
+"writes down what you say. The plus attaches your files, such as a price "
+"list, a policy, a screenshot or a database script, and App Builder reads "
+"them. You can also paste or drop them here."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid "The files of your app"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid ""
+"Everything that your app consists of. The name of the app is at the top. You "
+"never have to open any of them, but nothing is hidden from you."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid "The file that you are reading"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid ""
+"The design opens here as soon as App Builder has written it. Read it now and "
+"then, and say in the chat what isn't right."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid "Files, decisions and passwords"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid ""
+"These icons switch between the files, your requirements and decisions with "
+"their reasons, and, when your app needs any, its passwords and keys."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid "The commands"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/tour/windows.ts
+msgid ""
+"Apply puts your app on the platform, once you have read what it will do. The "
+"others keep versions of your app in git, rename or delete it, and forget "
+"this conversation. Deboard hands you your app with all of its data, whenever "
+"you want to take it elsewhere. Tour brings this introduction back at any "
+"time."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/components/Workspace.tsx
+msgid "Resize the side bar"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/lib/views.ts
+msgid "Requirements and decisions"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/lib/views.ts
+msgid "Passwords and keys"
+msgstr ""
+
+#. Translators: the view of the app's files, as VS Code calls it.
+#. Translators: used in packages/smarter-app-builder/src/lib/views.ts
+msgid "Explorer"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Project.tsx
+msgid "Resize the chat"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Project.tsx
+msgid "The app failed to load: %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Projects.tsx
+msgid ""
+"Describe the AI application that you need, in your own words. App Builder "
+"asks about what matters, explains your choices, and writes the design with "
+"you. Your apps and their conversations are private to you."
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Projects.tsx
+msgid "The app could not be created: %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Projects.tsx
+msgid "Your apps failed to load: %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Projects.tsx
+msgid "Search your apps"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Projects.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-common/src/components/TabbedListView/Component.tsx
+msgid "Load the list again, with the latest changes"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Projects.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/components/TabbedListView/Component.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-extension-console/src/components/ExtensionList.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-tool-call-approvals/src/App.tsx
+msgid "Refresh"
+msgstr ""
+
+#. Translators: used in packages/smarter-app-builder/src/Projects.tsx
+msgid "New app"
+msgstr ""
+
 #. Translators: used in packages/smarter-apply-manifest/src/App.tsx, packages/smarter-manifest-editor/src/components/Toolbar/Component.tsx
 msgid "Manifest editor"
 msgstr ""
@@ -1214,16 +3097,8 @@ msgstr ""
 msgid "Loading your recent runs…"
 msgstr ""
 
-#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-manifest-editor/src/App.tsx
-msgid "Applied"
-msgstr ""
-
 #. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
 msgid "Skipped"
-msgstr ""
-
-#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-custom-domain-list/src/components/StatusBar/VerificationBadge.tsx, packages/smarter-dashboard/src/components/SlackActivity/Component.tsx, packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-tool-call-approvals/src/lib/status.ts, packages/smarter-vectorstore-list/src/lib/format.tsx
-msgid "Failed"
 msgstr ""
 
 #. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-llmhost-list/src/lib/status.ts, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-vectorstore-list/src/lib/format.tsx
@@ -1295,10 +3170,6 @@ msgid "%(count)s skipped"
 msgstr ""
 
 #. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/RecentRuns.tsx
-msgid "%(count)s failed"
-msgstr ""
-
-#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/RecentRuns.tsx
 msgid "%(count)s pending"
 msgstr ""
 
@@ -1312,14 +3183,6 @@ msgstr ""
 
 #. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/RunView.tsx, packages/smarter-llmclient-deployment/src/components/NextSteps.tsx
 msgid "Clone"
-msgstr ""
-
-#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/RunView.tsx, packages/smarter-manifest-editor/src/components/Toolbar/Component.tsx
-msgid "Apply"
-msgstr ""
-
-#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/RunView.tsx
-msgid "Waiting to start…"
 msgstr ""
 
 #. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/RunView.tsx
@@ -1453,7 +3316,7 @@ msgstr ""
 msgid "Whether the key may be used. A request with an inactive key is refused."
 msgstr ""
 
-#. Translators: used in packages/smarter-authtoken-list/src/components/DetailView/Component.tsx, packages/smarter-connection-list/src/components/DetailView/Component.tsx, packages/smarter-guardrail-list/src/components/DetailView/Component.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/DetailView/Component.tsx, packages/smarter-llmtool-list/src/components/DetailView/Component.tsx, packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter-secret-list/src/components/DetailView/Component.tsx, packages/smarter-vectorsearch-list/src/components/DetailView/Component.tsx, packages/smarter-vectorstore-list/src/lib/format.tsx
+#. Translators: used in packages/smarter-authtoken-list/src/components/DetailView/Component.tsx, packages/smarter-common/src/components/ResourceTree/status.ts, packages/smarter-connection-list/src/components/DetailView/Component.tsx, packages/smarter-guardrail-list/src/components/DetailView/Component.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/DetailView/Component.tsx, packages/smarter-llmtool-list/src/components/DetailView/Component.tsx, packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter-secret-list/src/components/DetailView/Component.tsx, packages/smarter-storage-list/src/components/StatusBadge.tsx, packages/smarter-vectorsearch-list/src/components/DetailView/Component.tsx, packages/smarter-vectorstore-list/src/lib/format.tsx
 msgid "Ready"
 msgstr ""
 
@@ -1475,10 +3338,6 @@ msgid ""
 "its public identifier."
 msgstr ""
 
-#. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/DetailView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx
-msgid "Description"
-msgstr ""
-
 #. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-common/src/components/MetadataChips/Component.tsx, packages/smarter-common/src/components/ResourceDetail/DetailFields.tsx
 msgid "Tags"
 msgstr ""
@@ -1489,10 +3348,6 @@ msgstr ""
 
 #. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
 msgid "Updated"
-msgstr ""
-
-#. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
-msgid "Operations"
 msgstr ""
 
 #. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx
@@ -1672,10 +3527,6 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#. Translators: used in packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx
-msgid "Delete"
-msgstr ""
-
 #. Translators: used in packages/smarter-budget-list/src/components/BudgetList/Component.tsx
 msgid "This budget is not attached to any resource that you may see."
 msgstr ""
@@ -1700,14 +3551,6 @@ msgstr[1] ""
 
 #. Translators: used in packages/smarter-budget-list/src/components/BudgetList/Component.tsx
 msgid "Failed to delete the budget (%(status)s)."
-msgstr ""
-
-#. Translators: used in packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-common/src/components/TabbedListView/Component.tsx
-msgid "Load the list again, with the latest changes"
-msgstr ""
-
-#. Translators: used in packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/components/TabbedListView/Component.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-extension-console/src/components/ExtensionList.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-tool-call-approvals/src/App.tsx
-msgid "Refresh"
 msgstr ""
 
 #. Translators: used in packages/smarter-budget-list/src/components/BudgetList/Component.tsx
@@ -2929,16 +4772,8 @@ msgstr ""
 msgid "Next (→)"
 msgstr ""
 
-#. Translators: used in packages/smarter-common/src/components/ResourceDetail/Component.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-onboarding/src/components/Tour/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
-msgid "Next"
-msgstr ""
-
 #. Translators: used in packages/smarter-common/src/components/ResourceDetail/Component.tsx
 msgid "Close (Esc)"
-msgstr ""
-
-#. Translators: used in packages/smarter-common/src/components/ResourceDetail/Component.tsx, packages/smarter-common/src/lib/modalDialogue.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx, packages/smarter-workbench/src/components/DocsDialog/Component.tsx
-msgid "Close"
 msgstr ""
 
 #. Translators: used in packages/smarter-common/src/components/ResourceDetail/Component.tsx
@@ -3008,11 +4843,11 @@ msgid_plural "%(name)s uses %(count)s resources, %(levels)s levels deep."
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: used in packages/smarter-common/src/components/ResourceDetail/tabs.tsx, packages/smarter-llmclient-architecture/src/App.tsx
+#. Translators: used in packages/smarter-common/src/components/ResourceDetail/tabs.tsx, packages/smarter-llmclient-architecture/src/components/ArchitectureCanvas.tsx
 msgid "Expand all"
 msgstr ""
 
-#. Translators: used in packages/smarter-common/src/components/ResourceDetail/tabs.tsx, packages/smarter-llmclient-architecture/src/App.tsx
+#. Translators: used in packages/smarter-common/src/components/ResourceDetail/tabs.tsx, packages/smarter-llmclient-architecture/src/components/ArchitectureCanvas.tsx
 msgid "Collapse all"
 msgstr ""
 
@@ -3040,10 +4875,6 @@ msgstr[1] ""
 
 #. Translators: used in packages/smarter-common/src/components/ResourceDetail/tabs.tsx
 msgid "What uses %(name)s"
-msgstr ""
-
-#. Translators: used in packages/smarter-common/src/components/ResourceToolbar/Component.tsx, packages/smarter-custom-domain-list/src/components/Toolbar/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmhost-compute-list/src/components/Toolbar/Component.tsx, packages/smarter-proxy-list/src/components/Toolbar/Component.tsx, packages/smarter-vectorstore-list/src/components/DocumentsSection/Component.tsx
-msgid "Actions"
 msgstr ""
 
 #. Translators: used in packages/smarter-common/src/components/ResourceToolbar/Component.tsx, packages/smarter-custom-domain-list/src/components/Toolbar/Component.tsx, packages/smarter-proxy-list/src/components/Toolbar/Component.tsx
@@ -3147,6 +4978,46 @@ msgid "Limits what it may spend"
 msgstr ""
 
 #. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "Asks people questions, step by step"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "What people can order, with its prices"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "The app's own tables"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "Holds the tables' rows"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "The app's own files"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "Holds the files"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "Leads its address to the platform"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "Encrypts what is sent to its address"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "Passes the requests for its address on to it"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
+msgid "Everything that the app is built from"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/kinds.ts
 msgid "A SAM resource"
 msgstr ""
 
@@ -3160,6 +5031,62 @@ msgstr ""
 
 #. Translators: used in packages/smarter-common/src/components/ResourceTree/ResourceCard.tsx
 msgid "Open the manifest of %(name)s in a new tab"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Planned"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "It isn't on the platform yet"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Its manifest changed since it was applied"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "The platform has it as its manifest says"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Left over"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Its manifest was deleted, and it is still on the platform"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Not found"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "The platform has no such resource"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Smarter is making it"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "It is in use"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Smarter couldn't make it"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts, packages/smarter-guardrail-reports/src/lib/labels.ts, packages/smarter-manifest-editor/src/App.tsx
+msgid "Deleted"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "Its data was deleted"
+msgstr ""
+
+#. Translators: used in packages/smarter-common/src/components/ResourceTree/status.ts
+msgid "%(used)s of %(limit)s"
 msgstr ""
 
 #. Translators: used in packages/smarter-common/src/components/TabbedListView/AnnotationSelectorBox.tsx
@@ -4079,10 +6006,6 @@ msgstr ""
 msgid "Saved."
 msgstr ""
 
-#. Translators: used in packages/smarter-console/src/components/EditorParts.tsx, packages/smarter-manifest-editor/src/components/Toolbar/Component.tsx, packages/smarter-proxy-list/src/components/CustomDomain/Component.tsx
-msgid "Save"
-msgstr ""
-
 #. Translators: used in packages/smarter-console/src/components/EditUserForm.tsx
 msgid ""
 "Adding or removing an account is saved at once. A user who is added is sent "
@@ -4117,7 +6040,7 @@ msgstr ""
 msgid "Last name"
 msgstr ""
 
-#. Translators: used in packages/smarter-console/src/components/EditUserForm.tsx, packages/smarter-console/src/components/NewUserForm.tsx
+#. Translators: used in packages/smarter-console/src/components/EditUserForm.tsx, packages/smarter-console/src/components/NewUserForm.tsx, packages/smarter-storage-list/src/components/LoginSection.tsx
 msgid "Username"
 msgstr ""
 
@@ -4252,7 +6175,7 @@ msgid ""
 "Leave it empty to make one from their name, e.g. alovelace for Ada Lovelace."
 msgstr ""
 
-#. Translators: used in packages/smarter-console/src/components/NewUserForm.tsx, packages/smarter-console/src/components/SignInForm.tsx, packages/smarter-console/src/routes/RegisterPage.tsx
+#. Translators: used in packages/smarter-console/src/components/NewUserForm.tsx, packages/smarter-console/src/components/SignInForm.tsx, packages/smarter-console/src/routes/RegisterPage.tsx, packages/smarter-storage-list/src/components/LoginSection.tsx
 msgid "Password"
 msgstr ""
 
@@ -4918,11 +6841,6 @@ msgstr ""
 msgid "token access authentication unused"
 msgstr ""
 
-#. Translators: the tab of the Console that shows what the LLMClient's guardrails do to a prompt.
-#. Translators: used in packages/smarter-console/src/lib/reports.ts, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-guardrail-list/src/App.tsx, packages/smarter-guardrail-reports/src/components/GuardrailSummary.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-llmclient-architecture/src/components/GettingStarted.tsx, packages/smarter-llmclient-deployment/src/components/SmarterProject.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-proxy-list/src/App.tsx, packages/smarter-workbench/src/components/Console/Component.tsx, packages/smarter-workbench/src/components/WorkbenchTour/steps.ts
-msgid "Guardrails"
-msgstr ""
-
 #. Translators: used in packages/smarter-console/src/lib/reports.ts
 msgid "What did each guardrail catch, and what awaits review?"
 msgstr ""
@@ -5100,6 +7018,18 @@ msgid "Dashboard"
 msgstr ""
 
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts
+msgid "Prompt Passthrough"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
+msgid "Apply Manifest"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-terminal-emulator/src/components/Hero/Component.tsx, packages/smarter-terminal-emulator/src/components/Terminal/Component.tsx
+msgid "Terminal"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
 msgid "Front Office"
 msgstr ""
 
@@ -5127,22 +7057,6 @@ msgstr ""
 msgid "Back Office"
 msgstr ""
 
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-llmclient-list/src/components/ListView/Component.tsx
-msgid "Workbench"
-msgstr ""
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
-msgid "Prompt Passthrough"
-msgstr ""
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
-msgid "Apply Manifest"
-msgstr ""
-
-#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-terminal-emulator/src/components/Hero/Component.tsx, packages/smarter-terminal-emulator/src/components/Terminal/Component.tsx
-msgid "Terminal"
-msgstr ""
-
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts
 msgid "Models"
 msgstr ""
@@ -5165,6 +7079,18 @@ msgstr ""
 
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts
 msgid "RAG"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts
+msgid "App Storage"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-storage-list/src/DatabaseList.tsx
+msgid "Databases"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-storage-list/src/FileStoreList.tsx
+msgid "File Stores"
 msgstr ""
 
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts
@@ -5331,10 +7257,6 @@ msgstr ""
 msgid ""
 "The social account you tried to associate is already linked to another user "
 "on this platform."
-msgstr ""
-
-#. Translators: used in packages/smarter-console/src/routes/DocsLayout.tsx
-msgid "Manifests"
 msgstr ""
 
 #. Translators: used in packages/smarter-console/src/routes/DocsLayout.tsx, packages/smarter-console/src/routes/DocsPages.tsx
@@ -5619,7 +7541,7 @@ msgstr ""
 msgid "Something went wrong."
 msgstr ""
 
-#. Translators: used in packages/smarter-console/src/routes/RouteError.tsx, packages/smarter-llmclient-architecture/src/App.tsx
+#. Translators: used in packages/smarter-console/src/routes/RouteError.tsx, packages/smarter-llmclient-architecture/src/components/ArchitectureCanvas.tsx
 msgid "Reload"
 msgstr ""
 
@@ -5921,10 +7843,6 @@ msgid "Failed to load the latest blog posts: %(error)s"
 msgstr ""
 
 #. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
-msgid "New"
-msgstr ""
-
-#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
 msgid "Read the blog"
 msgstr ""
 
@@ -6192,7 +8110,7 @@ msgstr ""
 msgid "Build status"
 msgstr ""
 
-#. Translators: used in packages/smarter-dashboard/src/components/ServiceHealth/Component.tsx, packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-dashboard/src/components/ServiceHealth/Component.tsx, packages/smarter-storage-list/src/components/LoginSection.tsx, packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
 msgid "Database"
 msgstr ""
 
@@ -6523,10 +8441,6 @@ msgstr ""
 
 #. Translators: used in packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx
 msgid "Request my data"
-msgstr ""
-
-#. Translators: used in packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-onboarding/src/components/Tour/Component.tsx
-msgid "Done"
 msgstr ""
 
 #. Translators: used in packages/smarter-dashboard-user-menu/src/components/DataExport/steps.ts
@@ -6909,10 +8823,6 @@ msgid ""
 "Smarter's authors created their own Django base model, "
 "MetaDataWithOwnershipModel, which gives each AI resource its name, "
 "description, version, tags and owner."
-msgstr ""
-
-#. Translators: used in packages/smarter-didyouknow/src/lib/facts.ts
-msgid "Read its source code"
 msgstr ""
 
 #. Translators: used in packages/smarter-didyouknow/src/lib/facts.ts
@@ -7488,7 +9398,7 @@ msgstr ""
 msgid "sha256"
 msgstr ""
 
-#. Translators: used in packages/smarter-extension-console/src/components/ExtensionPage.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
+#. Translators: used in packages/smarter-extension-console/src/components/ExtensionPage.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-storage-list/src/components/ScriptsTab.tsx
 msgid "Running"
 msgstr ""
 
@@ -8055,10 +9965,6 @@ msgstr ""
 msgid "Escalate"
 msgstr ""
 
-#. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts, packages/smarter-manifest-editor/src/App.tsx
-msgid "Deleted"
-msgstr ""
-
 #. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
 msgid "Monitoring"
 msgstr ""
@@ -8371,10 +10277,6 @@ msgid "Started"
 msgstr ""
 
 #. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts
-msgid "In progress"
-msgstr ""
-
-#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts
 msgid "Timed out"
 msgstr ""
 
@@ -8494,22 +10396,22 @@ msgstr ""
 msgid "No runs yet."
 msgstr ""
 
-#. Translators: used in packages/smarter-llmclient-architecture/src/App.tsx
+#. Translators: used in packages/smarter-llmclient-architecture/src/components/ArchitectureCanvas.tsx
 msgid "%(count)s level deep"
 msgid_plural "%(count)s levels deep"
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: used in packages/smarter-llmclient-architecture/src/App.tsx
+#. Translators: used in packages/smarter-llmclient-architecture/src/components/ArchitectureCanvas.tsx
 msgid "Fetch the tree again, after a manifest was changed"
 msgstr ""
 
-#. Translators: used in packages/smarter-llmclient-architecture/src/App.tsx
+#. Translators: used in packages/smarter-llmclient-architecture/src/components/ArchitectureCanvas.tsx
 msgid ""
 "A locked card is a resource that you can't read, such as another account's."
 msgstr ""
 
-#. Translators: used in packages/smarter-llmclient-architecture/src/App.tsx
+#. Translators: used in packages/smarter-llmclient-architecture/src/components/ArchitectureCanvas.tsx
 msgid "Who owns a resource, and who may read it"
 msgstr ""
 
@@ -9825,10 +11727,6 @@ msgid "App name"
 msgstr ""
 
 #. Translators: used in packages/smarter-llmclient-list/src/components/DetailView/Component.tsx
-msgid "Assistant"
-msgstr ""
-
-#. Translators: used in packages/smarter-llmclient-list/src/components/DetailView/Component.tsx
 msgid "Placeholder"
 msgstr ""
 
@@ -10015,6 +11913,10 @@ msgstr ""
 
 #. Translators: used in packages/smarter-llmclient-list/src/components/ListView/Component.tsx
 msgid "Open the prompt workbench of %(name)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-llmclient-list/src/components/ListView/Component.tsx
+msgid "Workbench"
 msgstr ""
 
 #. Translators: used in packages/smarter-llmclient-list/src/components/StatusBar/Component.tsx
@@ -11176,10 +13078,6 @@ msgid "%(kind)s %(name)s saved"
 msgstr ""
 
 #. Translators: used in packages/smarter-manifest-editor/src/App.tsx
-msgid "Saved"
-msgstr ""
-
-#. Translators: used in packages/smarter-manifest-editor/src/App.tsx
 msgid "%(kind)s %(name)s created"
 msgstr ""
 
@@ -11584,7 +13482,7 @@ msgstr ""
 msgid "Whether the MCPClient is ready to serve requests."
 msgstr ""
 
-#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx, packages/smarter-storage-list/src/components/ScriptsTab.tsx
 msgid "Approved"
 msgstr ""
 
@@ -11792,15 +13690,7 @@ msgid "Got it"
 msgstr ""
 
 #. Translators: used in packages/smarter-onboarding/src/components/Tour/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
-msgid "Step %(step)s of %(steps)s"
-msgstr ""
-
-#. Translators: used in packages/smarter-onboarding/src/components/Tour/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
 msgid "Skip tour"
-msgstr ""
-
-#. Translators: used in packages/smarter-onboarding/src/components/Tour/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
-msgid "Back"
 msgstr ""
 
 #. Translators: used in packages/smarter-orchestrator-list/src/App.tsx
@@ -11867,10 +13757,6 @@ msgstr ""
 
 #. Translators: used in packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
 msgid "Succeeded"
-msgstr ""
-
-#. Translators: used in packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
-msgid "Cancelled"
 msgstr ""
 
 #. Translators: used in packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
@@ -13381,6 +15267,368 @@ msgstr ""
 msgid "The log stream disconnected. Reconnecting..."
 msgstr ""
 
+#. Translators: used in packages/smarter-storage-list/src/components/BackupSection.tsx
+msgid "Backups"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/BackupSection.tsx
+msgid "Take a copy with you"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/BackupSection.tsx
+msgid ""
+"Smarter backs the database up every night, and before each SQL script. You "
+"can also have a complete backup of your own."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/BackupSection.tsx
+msgid "Email me a backup"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/BackupSection.tsx
+msgid "A link to your backup will arrive by email in a few minutes."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseDetail.tsx
+msgid "Your app's connection"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseDetail.tsx
+msgid "SqlConnection"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseDetail.tsx
+msgid "The app's SqlPlugins name it to read and change the data."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Edit: Open the YAML manifest that defines this database"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Clone: Make a new, empty database with the same limit and lifecycle"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Rename: Rename this database"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Delete: Delete this database and its data"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid ""
+"Delete: You can't delete this database, because SqlPlugins use it, or you "
+"don't have permission to delete it"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Clone Database"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid ""
+"Make a new, empty database with the limit and the lifecycle of %(name)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Provide the new database's name."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Rename Database"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Rename database %(name)s. Its data stays where it is."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Provide the database's new name."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Enter new database name"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Delete Database"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Are you sure you want to delete database %(name)s?"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "All of its data is deleted. Smarter keeps a final backup for 30 days."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "An error occurred while performing the operation on database %(name)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Failed to clone database (%(status)s): %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Successfully cloned database"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Failed to rename database (%(status)s): %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Successfully renamed database"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Failed to delete database (%(status)s): %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/DatabaseToolbar.tsx
+msgid "Successfully deleted database"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Edit: Open the YAML manifest that defines this file store"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Clone: Make a new, empty file store with the same limit and lifecycle"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Rename: Rename this file store"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Delete: Delete this file store and its data"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid ""
+"Delete: You can't delete this file store, because FileLibraryPlugins use it, "
+"or you don't have permission to delete it"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Clone File Store"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid ""
+"Make a new, empty file store with the limit and the lifecycle of %(name)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Provide the new file store's name."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Rename File Store"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Rename file store %(name)s. Its data stays where it is."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Provide the file store's new name."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Enter new file store name"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Delete File Store"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Are you sure you want to delete file store %(name)s?"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "All of its files are deleted. Smarter keeps a final copy for 30 days."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid ""
+"An error occurred while performing the operation on file store %(name)s."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Failed to clone file store (%(status)s): %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Successfully cloned file store"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Failed to rename file store (%(status)s): %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Successfully renamed file store"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Failed to delete file store (%(status)s): %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/FileStoreToolbar.tsx
+msgid "Successfully deleted file store"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/LoginSection.tsx
+msgid "Port"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/LoginSection.tsx
+msgid "Copy the password"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/LoginSection.tsx
+msgid "Your login"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/LoginSection.tsx
+msgid "Open the database with your own tools"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/LoginSection.tsx
+msgid ""
+"This login may do anything in this one database. Use it with a program such "
+"as MySQL Workbench or DBeaver. No AI ever sees its password."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/LoginSection.tsx
+msgid "Show my login"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/ScriptsTab.tsx
+msgid "Waiting for you"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/ScriptsTab.tsx
+msgid "Approve and run"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/ScriptsTab.tsx
+msgid "Run %(script)s?"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/ScriptsTab.tsx
+msgid ""
+"Smarter backs the database up, then runs the script once. A script that has "
+"run can't be changed."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/ScriptsTab.tsx
+msgid ""
+"There are no scripts yet. App Builder writes them, and you approve each one "
+"before it runs."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/ScriptsTab.tsx
+msgid ""
+"These scripts, in this order, made the database's tables. Read each new one "
+"before you approve it."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StatusBadge.tsx
+msgid "Being created"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StatusBadge.tsx
+msgid "Data deleted"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StatusBadge.tsx
+msgid "Full"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StoredDataSections.tsx
+msgid "Space"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StoredDataSections.tsx, packages/smarter-storage-list/src/components/StoredDataTable.tsx, packages/smarter-storage-list/src/components/Usage.tsx
+msgid "Space used"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StoredDataSections.tsx
+msgid "Measured"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StoredDataSections.tsx, packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx
+msgid "Lifecycle"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StoredDataSections.tsx, packages/smarter-storage-list/src/components/StoredDataTable.tsx
+msgid "Data is deleted"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StoredDataSections.tsx
+msgid "Next deletion"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/StoredDataSections.tsx
+msgid "Smarter emails the owner 30 days and 7 days before."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/components/Usage.tsx
+msgid "%(size)s of %(limit)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/DatabaseList.tsx
+msgid "Your Databases"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/DatabaseList.tsx
+msgid "Shared Databases"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/DatabaseList.tsx
+msgid "SQL Scripts"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/DatabaseList.tsx
+msgid ""
+"A Database is where an app keeps its records, such as appointments or "
+"orders. Smarter creates it, backs it up every night, and deletes it when its "
+"manifest says so. App Builder designs its tables with you, in SQL scripts "
+"that you approve."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/FileStoreList.tsx
+msgid "Your File Stores"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/FileStoreList.tsx
+msgid "Shared File Stores"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/FileStoreList.tsx
+msgid ""
+"A FileStore is a private folder for the text files that an app makes, such "
+"as notes and reports. Smarter creates it, and deletes its files when its "
+"manifest says so."
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/lib/format.ts
+msgid "On a date"
+msgstr ""
+
+#. Translators: used in packages/smarter-storage-list/src/lib/format.ts
+msgid "After %(days)s day without use"
+msgid_plural "After %(days)s days without use"
+msgstr[0] ""
+msgstr[1] ""
+
 #. Translators: used in packages/smarter-terminal-emulator/src/components/Terminal/Component.tsx
 msgid "connecting"
 msgstr ""
@@ -13915,10 +16163,6 @@ msgid "Statistics"
 msgstr ""
 
 #. Translators: used in packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx
-msgid "Lifecycle"
-msgstr ""
-
-#. Translators: used in packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx
 msgid "Last snapshot"
 msgstr ""
 
@@ -14239,10 +16483,6 @@ msgstr ""
 
 #. Translators: used in packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
 msgid "You can take this tour again at any time from the user menu."
-msgstr ""
-
-#. Translators: used in packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
-msgid "Go to step %(step)s"
 msgstr ""
 
 #. Translators: used in packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx

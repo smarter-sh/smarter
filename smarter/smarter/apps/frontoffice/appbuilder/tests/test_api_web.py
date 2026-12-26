@@ -13,6 +13,7 @@ from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.platform.console.app import ConsoleAppView
 from smarter.apps.core.secret.models import Secret
+from smarter.apps.frontoffice.appbuilder import chats
 from smarter.apps.frontoffice.appbuilder.api.web import contract, views
 from smarter.apps.frontoffice.appbuilder.api.web.urls import (
     AppBuilderApiWebReverseNames as Names,
@@ -69,7 +70,7 @@ class TestAppBuilderApi(TestAppProjectBase):
         AppFile.objects.create(project=project, path=DESIGN_PATH, content="# Plan", written_at=timezone.now())
         AppRecord.objects.create(project=project, key="1", kind="decision", text="English.", reason="Most of them.")
         AppRecord.objects.create(project=project, key="2", kind="decision", text="Old.", status="withdrawn")
-        with patch.object(views, "app_builder_llmclient", return_value=self.llmclient):
+        with patch.object(chats, "app_builder_llmclient", return_value=self.llmclient):
             opened = contract.AppProjectDetail.model_validate(self.post(Names.detail, item.id).json())
             again = contract.AppProjectDetail.model_validate(self.post(Names.detail, item.id).json())
         self.assertEqual(opened.chat, again.chat)
@@ -127,7 +128,7 @@ class TestAppBuilderApi(TestAppProjectBase):
         value = "hunter2-correct-horse"
 
         def opened() -> contract.AppProjectDetail:
-            with patch.object(views, "app_builder_llmclient", return_value=self.llmclient):
+            with patch.object(chats, "app_builder_llmclient", return_value=self.llmclient):
                 return contract.AppProjectDetail.model_validate(self.post(Names.detail, project.hashed_id).json())
 
         detail = opened()
@@ -212,7 +213,7 @@ class TestAppBuilderApi(TestAppProjectBase):
         AppFile.objects.create(project=project, path=DESIGN_PATH, content="# Plan", written_at=timezone.now())
         response = self.post(Names.forget, project.hashed_id)
         self.assertEqual(response.json()["id"], project.hashed_id)
-        with patch.object(views, "app_builder_llmclient", return_value=self.llmclient):
+        with patch.object(chats, "app_builder_llmclient", return_value=self.llmclient):
             opened = contract.AppProjectDetail.model_validate(self.post(Names.detail, project.hashed_id).json())
         self.assertNotEqual(opened.chat.session_key, old_key)
         self.assertEqual(opened.design, "# Plan")
@@ -273,7 +274,7 @@ class TestAppBuilderApi(TestAppProjectBase):
 
     def test_a_platform_without_app_builders_llmclient(self):
         project = self.new_project()
-        with patch.object(views, "app_builder_llmclient", return_value=None):
+        with patch.object(chats, "app_builder_llmclient", return_value=None):
             response = self.post(Names.detail, project.hashed_id)
         self.assertEqual(response.status_code, HTTPStatus.SERVICE_UNAVAILABLE)
 

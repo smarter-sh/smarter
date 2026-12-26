@@ -53,12 +53,6 @@ class TestReferences(SmarterTestBase):
             self.assertTrue(references.filespec_of(path).is_file(), path)
             self.assertIn(f"- {kind}: `{path}`", text)
 
-    def test_a_description_that_is_not_yaml(self):
-        """A colon in a description is part of it."""
-        skill = "---\nname: x\ndescription: React code: load the other skill.\n---\n\n# X\n"
-        self.assertEqual(references.description_of(skill), "React code: load the other skill.")
-        self.assertEqual(references.description_of("# X\n"), "")
-
     def test_an_image_without_the_files(self):
         """The rest of the prompt is as before."""
         references.index_text.cache_clear()

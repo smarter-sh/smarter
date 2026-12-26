@@ -1,7 +1,11 @@
 """
-The emails about an app's storage: it is nearly full or full, its data will be deleted, and its data was deleted.
+Email notifications about stored data (ADR-054).
 
-Each is written in its owner's language. An email names the resource, and never holds a password or any stored data.
+Owners are notified when their storage is nearly full or full, when their data is scheduled for deletion, when it has
+been deleted, and when a backup that they requested is ready. For each of these events a function builds a
+:class:`Notice`, and :func:`send` renders and emails it in the owner's language.
+
+An email identifies the resource by name. It never contains a password or any of the stored data.
 """
 
 from collections.abc import Callable
@@ -24,27 +28,27 @@ from .models import Database, StoredData
 logger = logging.getSmarterLogger(__name__)
 
 TEMPLATE = "storage/email/notice.html"
-"""The template of every one of these emails."""
+"""The template that renders all of these emails."""
 
 
 @dataclass(frozen=True)
 class Notice:
-    """What an email says."""
+    """The content of a notification email."""
 
     subject: str
     title: str
     paragraphs: tuple[str, ...]
     button: str = ""
     url: str = ""
-    """Where the button leads, by default the resource's page in the web console."""
+    """The target of the button, or an empty string for the resource's page in the web console."""
 
 
 def kind_words(stored: StoredData) -> str:
     """
-    Return what the resource is, in the language of the moment.
+    Return the display name of a resource's kind, in the active language.
 
-    :param stored: The Database or the FileStore.
-    :returns: ``database`` or ``file store``.
+    :param stored: The Database or FileStore.
+    :returns: The translation of ``database`` or ``file store``.
     """
     if isinstance(stored, Database):
         return _("database")
@@ -53,10 +57,10 @@ def kind_words(stored: StoredData) -> str:
 
 def console_page_of(stored: StoredData) -> str:
     """
-    Return the address of a resource's page in the web console.
+    Return the absolute URL of a resource's page in the web console.
 
-    :param stored: The Database or the FileStore.
-    :returns: The url.
+    :param stored: The Database or FileStore.
+    :returns: The URL, or that of the console's home page if the resource has no page.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.console.console_pages import console_url
@@ -67,9 +71,9 @@ def console_page_of(stored: StoredData) -> str:
 
 def nearly_full(stored: StoredData) -> Notice:
     """
-    Say that the storage is nearly full.
+    Build the notice that a resource is nearly full.
 
-    :param stored: The Database or the FileStore.
+    :param stored: The Database or FileStore.
     :returns: The notice.
     """
     words = {"kind": kind_words(stored), "name": stored.name, "percent": stored.percent_used}
@@ -87,9 +91,9 @@ def nearly_full(stored: StoredData) -> Notice:
 
 def full(stored: StoredData) -> Notice:
     """
-    Say that the storage is full.
+    Build the notice that a resource is full.
 
-    :param stored: The Database or the FileStore.
+    :param stored: The Database or FileStore.
     :returns: The notice.
     """
     words = {"kind": kind_words(stored), "name": stored.name}
@@ -107,9 +111,9 @@ def full(stored: StoredData) -> Notice:
 
 def deletion_ahead(stored: StoredData) -> Notice:
     """
-    Say when the data will be deleted, and how to keep it.
+    Build the notice that a resource's data is scheduled for deletion, which explains how to prevent it.
 
-    :param stored: The Database or the FileStore, which has a date of deletion.
+    :param stored: The Database or FileStore, which must have a deletion date.
     :returns: The notice.
     """
     words = {
@@ -138,9 +142,11 @@ def deletion_ahead(stored: StoredData) -> Notice:
 
 def deleted(stored: StoredData) -> Notice:
     """
-    Say that the data was deleted, and how long its backup is kept.
+    Build the notice that a resource's data was deleted.
 
-    :param stored: The Database or the FileStore.
+    It states how long the final backup is retained, if there is one.
+
+    :param stored: The Database or FileStore.
     :returns: The notice.
     """
     words = {"kind": kind_words(stored), "name": stored.name, "days": FINAL_BACKUP_DAYS}
@@ -157,11 +163,11 @@ def deleted(stored: StoredData) -> Notice:
 
 def backup_ready(stored: StoredData, url: str, minutes: int) -> Notice:
     """
-    Give the owner the link to a backup that they asked for.
+    Build the notice that a backup requested by the owner is ready to download.
 
     :param stored: The Database.
-    :param url: The link.
-    :param minutes: How long it works.
+    :param url: The presigned URL of the backup.
+    :param minutes: The lifetime of the URL, in minutes.
     :returns: The notice.
     """
     words = {"name": stored.name, "minutes": minutes}
@@ -180,12 +186,15 @@ def backup_ready(stored: StoredData, url: str, minutes: int) -> Notice:
 
 def send(stored: StoredData, write: Callable[[], Optional[Notice]], private: bool = False) -> bool:
     """
-    Email a notice to the owner of a Database or a FileStore, in their language.
+    Email a notice to the owner of a Database or FileStore, in the owner's language.
 
     :param stored: The resource.
-    :param write: Writes the notice, once the owner's language is active.
-    :param private: Whether the email holds a link that is only the owner's, so that the platform's admin gets no copy.
-    :returns: True if it was sent. An owner without an email address gets none.
+    :param write: A callable that builds the notice. It is called after the owner's language is activated, so that the
+        text is translated. If it returns None, no email is sent.
+    :param private: Whether the email contains a link that is intended for the owner only, in which case the platform's
+        administrator is not sent a blind copy.
+    :returns: True if the email was sent, or False if sending failed, there was no notice, or the owner has no email
+        address.
     """
     owner = stored.user_profile
     user = owner.user

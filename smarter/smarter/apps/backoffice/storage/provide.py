@@ -1,4 +1,9 @@
-"""Have what a Database or a FileStore needs created, whether its manifest was applied or it was cloned."""
+"""
+Provision the storage of a Database or FileStore.
+
+:func:`provide` is called whenever a resource might lack its storage: when its manifest is applied, and when it is
+created by cloning another. It does nothing if the storage already exists.
+"""
 
 from typing import Union
 
@@ -12,9 +17,11 @@ from .tasks.queue import queue_provision_database
 
 def provide_database(database: Database) -> None:
     """
-    Have a worker create a Database's database, unless it exists.
+    Queue the creation of a Database's database, unless it is already complete.
 
-    :param database: The Database, which is saved.
+    The status of the Database is pending until a Celery worker has created the database.
+
+    :param database: The Database, which must already be saved.
     """
     if is_complete(database):
         return
@@ -27,9 +34,11 @@ def provide_database(database: Database) -> None:
 
 def provide_file_store(file_store: FileStore) -> None:
     """
-    Give a FileStore its folder, which exists as soon as a file is in it.
+    Assign a folder to a FileStore, unless it already has one, and mark the FileStore as ready.
 
-    :param file_store: The FileStore, which is saved.
+    No request to object storage is necessary, because a folder is only a key prefix, and needs no explicit creation.
+
+    :param file_store: The FileStore, which must already be saved.
     """
     if file_store.is_ready and file_store.folder:
         return
@@ -44,9 +53,11 @@ def provide_file_store(file_store: FileStore) -> None:
 
 def provide(stored: Union[Database, FileStore]) -> None:
     """
-    Create what a resource needs, or have a worker create it, if it doesn't have it.
+    Provision the storage of a resource, if it does not exist.
 
-    :param stored: The Database or the FileStore, which is saved.
+    The database of a Database is created asynchronously, whereas a FileStore is ready immediately.
+
+    :param stored: The Database or FileStore, which must already be saved.
     """
     if isinstance(stored, Database):
         provide_database(stored)

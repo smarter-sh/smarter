@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 580" width="1200" height="580" role="img" aria-labelledby="t d">
+<title id="t">Describe what you need, and design it together</title>
+<desc id="d">The person: Our clinic misses calls at night. The assistant: An assistant can answer them. Which ones need a person? The person: Only the emergencies. The assistant: Then I recommend that it sends those to your vet on call. What comes of the conversation: A design that you can read: What the app does, for whom, and why (Design.md); The manifests, written for you: Checked by Smarter as they are saved (LLMClient  Guardrail); An assistant that works: Created when you agree, and ready to try (Apply). App Builder asks, advises and writes. You decide.</desc>
+<rect width="1200" height="580" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Describe what you need, and design it together</text>
+<rect x="2" y="70" width="476" height="420" rx="18" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<path d="M2,120 v-32 a18,18 0 0 1 18,-18 h440 a18,18 0 0 1 18,18 v32 z" fill="#1C2A4A"/>
+<text x="24" y="103" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="start">App Builder</text>
+<rect x="89" y="148" width="371" height="51" rx="18" fill="#2F6FE8"/>
+<text x="109" y="180" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Our clinic misses calls at night.</text>
+<rect x="20" y="213" width="331" height="78" rx="18" fill="#F3F6FA"/>
+<text x="40" y="245" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">An assistant can answer them.</text>
+<text x="40" y="272" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Which ones need a person?</text>
+<rect x="208" y="305" width="252" height="51" rx="18" fill="#2F6FE8"/>
+<text x="228" y="337" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Only the emergencies.</text>
+<rect x="20" y="370" width="341" height="78" rx="18" fill="#F3F6FA"/>
+<text x="40" y="402" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Then I recommend that it sends</text>
+<text x="40" y="429" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">those to your vet on call.</text>
+<polyline points="502,280 564,280" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M564,267 L578,280 L564,293 z" fill="#8FA3CC"/>
+<polyline points="644,140 644,420" fill="none" stroke="#C9D1DF" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="644" cy="140" r="46" fill="#FFFFFF"/>
+<circle cx="644" cy="140" r="38" fill="#F7931E"/>
+<g transform="translate(621.2,117.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="706" y="124" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="start">A design that you can read</text>
+<text x="706" y="154" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="start">What the app does, for whom, and why</text>
+<text x="706" y="183" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">Design.md</text>
+<circle cx="644" cy="280" r="46" fill="#FFFFFF"/>
+<circle cx="644" cy="280" r="38" fill="#2F6FE8"/>
+<g transform="translate(621.2,257.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></g>
+<text x="706" y="264" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="start">The manifests, written for you</text>
+<text x="706" y="294" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="start">Checked by Smarter as they are saved</text>
+<text x="706" y="323" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">LLMClient  Guardrail</text>
+<circle cx="644" cy="420" r="46" fill="#FFFFFF"/>
+<circle cx="644" cy="420" r="38" fill="#14A39E"/>
+<g transform="translate(621.2,397.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="706" y="404" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="start">An assistant that works</text>
+<text x="706" y="434" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="start">Created when you agree, and ready to try</text>
+<text x="706" y="463" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">Apply</text>
+<rect x="0" y="520" width="1200" height="56" rx="28" fill="#F3F6FA"/>
+<text x="600" y="556" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">App Builder asks, advises and writes. You decide.</text>
+</svg>

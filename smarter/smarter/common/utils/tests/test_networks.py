@@ -1,6 +1,10 @@
 """Test :mod:`smarter.common.utils.networks`, the address allowlists of API keys and the operations endpoint."""
 
-from smarter.common.utils.networks import address_in_networks, normalized_networks
+from smarter.common.utils.networks import (
+    address_in_networks,
+    network_of,
+    normalized_networks,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
@@ -19,6 +23,19 @@ class TestNetworks(SmarterTestBase):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     normalized_networks([value])
+
+    def test_network_of(self):
+        """An IPv4 address belongs to its /24, an IPv6 address to its /64, and a malformed one to none."""
+        cases = {
+            "8.8.4.4": "8.8.4.0/24",
+            "::ffff:8.8.4.4": "8.8.4.0/24",
+            "2001:4860:4860:1::8888": "2001:4860:4860:1::/64",
+            "garbage": None,
+            "": None,
+        }
+        for address, expected in cases.items():
+            with self.subTest(address=address):
+                self.assertEqual(network_of(address), expected)
 
     def test_matching(self):
         """IPv4 and IPv6 addresses match their own family's ranges; an IPv4 address written as IPv6 matches IPv4."""

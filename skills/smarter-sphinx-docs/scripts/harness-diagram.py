@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Draw the illustration of the prompt harness, smarter.apps.backoffice.provider.services.text_completion.lib.harness.
+Draw the illustration of the prompt harness, smarter.apps.backoffice.harness.
 
 Usage: harness-diagram.py [output folder]   (default: docs/source/_static, from the repository root)
 
@@ -167,7 +167,7 @@ def header(svg: Svg) -> None:
     svg.text(
         WIDTH - 40,
         58,
-        "smarter.apps.backoffice.provider.services.text_completion.lib.harness",
+        "smarter.apps.backoffice.harness",
         size=12.5,
         color=FAINT,
         anchor="end",

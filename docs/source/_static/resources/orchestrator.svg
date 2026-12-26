@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 626" width="1200" height="626" role="img" aria-labelledby="t d">
+<title id="t">Five ways for LLMClients to work together</title>
+<desc id="d">sequential: One after another. Each works on the last one's answer. parallel: All at once. Each answers the same request. supervisor: One leads the others. It plans the work and hands it out. router: An LLM chooses. It reads the request and picks one. semantic_router: Your examples choose. The nearest in meaning wins. summarizer: And one sums up. It may follow any of the five. Every step of a run is recorded.</desc>
+<rect width="1200" height="626" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Five ways for LLMClients to work together</text>
+<rect x="0" y="70" width="384" height="228" rx="16" fill="#F3F6FA"/>
+<polyline points="82,132 302,132" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="82" cy="132" r="23" fill="#F3F6FA"/>
+<circle cx="82" cy="132" r="19" fill="#F7931E"/>
+<circle cx="192" cy="132" r="23" fill="#F3F6FA"/>
+<circle cx="192" cy="132" r="19" fill="#14A39E"/>
+<circle cx="302" cy="132" r="23" fill="#F3F6FA"/>
+<circle cx="302" cy="132" r="19" fill="#2F6FE8"/>
+<text x="192" y="214" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">One after another</text>
+<text x="192" y="242" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">Each works on the last one's answer</text>
+<text x="141" y="273" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">sequential</text>
+<rect x="408" y="70" width="384" height="228" rx="16" fill="#F3F6FA"/>
+<polyline points="520,132 680,98" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="520,132 680,132" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="520,132 680,166" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="520" cy="132" r="23" fill="#F3F6FA"/>
+<circle cx="520" cy="132" r="19" fill="#1C2A4A"/>
+<circle cx="680" cy="98" r="16" fill="#F3F6FA"/>
+<circle cx="680" cy="98" r="12" fill="#F7931E"/>
+<circle cx="680" cy="132" r="16" fill="#F3F6FA"/>
+<circle cx="680" cy="132" r="12" fill="#14A39E"/>
+<circle cx="680" cy="166" r="16" fill="#F3F6FA"/>
+<circle cx="680" cy="166" r="12" fill="#2F6FE8"/>
+<text x="600" y="214" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">All at once</text>
+<text x="600" y="242" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">Each answers the same request</text>
+<text x="559" y="273" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">parallel</text>
+<rect x="816" y="70" width="384" height="228" rx="16" fill="#F3F6FA"/>
+<polyline points="1008,106 908,162" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="908" cy="162" r="19" fill="#F3F6FA"/>
+<circle cx="908" cy="162" r="15" fill="#F7931E"/>
+<polyline points="1008,106 1008,162" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1008" cy="162" r="19" fill="#F3F6FA"/>
+<circle cx="1008" cy="162" r="15" fill="#14A39E"/>
+<polyline points="1008,106 1108,162" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1108" cy="162" r="19" fill="#F3F6FA"/>
+<circle cx="1108" cy="162" r="15" fill="#2F6FE8"/>
+<circle cx="1008" cy="106" r="23" fill="#F3F6FA"/>
+<circle cx="1008" cy="106" r="19" fill="#1C2A4A"/>
+<text x="1008" y="214" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">One leads the others</text>
+<text x="1008" y="242" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">It plans the work and hands it out</text>
+<text x="957" y="273" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">supervisor</text>
+<rect x="0" y="314" width="384" height="228" rx="16" fill="#F3F6FA"/>
+<polyline points="112,376 282,342" fill="none" stroke="#C9D1DF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="112,376 282,376" fill="none" stroke="#F7931E" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="112,376 282,410" fill="none" stroke="#C9D1DF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="282" cy="342" r="16" fill="#F3F6FA"/>
+<circle cx="282" cy="342" r="12" fill="#C9D1DF"/>
+<circle cx="282" cy="376" r="16" fill="#F3F6FA"/>
+<circle cx="282" cy="376" r="12" fill="#F7931E"/>
+<circle cx="282" cy="410" r="16" fill="#F3F6FA"/>
+<circle cx="282" cy="410" r="12" fill="#C9D1DF"/>
+<circle cx="112" cy="376" r="23" fill="#F3F6FA"/>
+<circle cx="112" cy="376" r="19" fill="#1C2A4A"/>
+<text x="192" y="458" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">An LLM chooses</text>
+<text x="192" y="486" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">It reads the request and picks one</text>
+<text x="161" y="517" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">router</text>
+<rect x="408" y="314" width="384" height="228" rx="16" fill="#F3F6FA"/>
+<polyline points="520,376 690,342" fill="none" stroke="#F7931E" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="520,376 690,376" fill="none" stroke="#C9D1DF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="520,376 690,410" fill="none" stroke="#C9D1DF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="690" cy="342" r="16" fill="#F3F6FA"/>
+<circle cx="690" cy="342" r="12" fill="#F7931E"/>
+<circle cx="690" cy="376" r="16" fill="#F3F6FA"/>
+<circle cx="690" cy="376" r="12" fill="#C9D1DF"/>
+<circle cx="690" cy="410" r="16" fill="#F3F6FA"/>
+<circle cx="690" cy="410" r="12" fill="#C9D1DF"/>
+<circle cx="520" cy="376" r="23" fill="#F3F6FA"/>
+<circle cx="520" cy="376" r="19" fill="#1C2A4A"/>
+<text x="600" y="458" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">Your examples choose</text>
+<text x="600" y="486" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">The nearest in meaning wins</text>
+<text x="523" y="517" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">semantic_router</text>
+<rect x="816" y="314" width="384" height="228" rx="16" fill="#F3F6FA"/>
+<polyline points="1088,376 928,342" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="1088,376 928,376" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="1088,376 928,410" fill="none" stroke="#8FA3CC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1088" cy="376" r="23" fill="#F3F6FA"/>
+<circle cx="1088" cy="376" r="19" fill="#F2B705"/>
+<circle cx="928" cy="342" r="16" fill="#F3F6FA"/>
+<circle cx="928" cy="342" r="12" fill="#F7931E"/>
+<circle cx="928" cy="376" r="16" fill="#F3F6FA"/>
+<circle cx="928" cy="376" r="12" fill="#14A39E"/>
+<circle cx="928" cy="410" r="16" fill="#F3F6FA"/>
+<circle cx="928" cy="410" r="12" fill="#2F6FE8"/>
+<text x="1008" y="458" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">And one sums up</text>
+<text x="1008" y="486" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="middle">It may follow any of the five</text>
+<text x="957" y="517" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">summarizer</text>
+<rect x="0" y="564" width="1200" height="56" rx="28" fill="#F3F6FA"/>
+<text x="600" y="600" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">One objective goes in, one result comes out, and every step between them is recorded</text>
+</svg>

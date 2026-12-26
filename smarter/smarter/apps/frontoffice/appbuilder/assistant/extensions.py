@@ -1,8 +1,9 @@
 """
-The Smarter Extensions that a person's app can use, which App Builder's LLM reads in every prompt (ADR-052).
+List the Smarter Extensions that are available to the user's app, for inclusion in every system prompt (ADR-052).
 
-An Extension is what an app uses when no SAM kind does the job, e.g. ``weather`` for a forecast. Which ones there are is
-the platform's operator's choice, so App Builder reads them from this platform rather than from its guidance.
+An app uses an Extension for a capability that no SAM kind provides, such as ``weather`` for a forecast. The platform's
+operator decides which Extensions to install, so the list is read from the platform rather than from the project's
+guidance.
 """
 
 from typing import Optional
@@ -11,15 +12,16 @@ from smarter.apps.backoffice.llmtool.models import Extension
 from smarter.apps.core.account.models import Account
 
 NO_EXTENSIONS = "(None are installed.)"
-"""What the LLM reads when the platform has no Extension for the person's account."""
+"""The placeholder that the LLM receives when no Extensions are available to the user's account."""
 
 
 def extensions_text(account: Optional[Account]) -> str:
     """
-    Describe the Extensions that an account may use.
+    List the installed Extensions that an account is permitted to use.
 
-    :param account: The person's account.
-    :returns: A line for each: its slug, which an LLMClient's ``spec.extensions`` lists, and what it does.
+    :param account: The user's account.
+    :returns: One line for each Extension, with its description and its slug, which is the value to list in an
+        LLMClient's ``spec.extensions``. Extensions that the operator has disabled are included, and marked as such.
     """
     lines = []
     for extension in Extension.objects.filter(installed_version__isnull=False).order_by("slug"):

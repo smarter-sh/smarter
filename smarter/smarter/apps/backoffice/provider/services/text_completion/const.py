@@ -2,7 +2,7 @@
 Constants of OpenAI's api: the object types and endpoints that Smarter's validators accept, and OpenAI's models.
 
 :class:`OpenAIObjectTypes` and :class:`OpenAIEndPoint` are the values that
-:mod:`smarter.apps.backoffice.provider.services.text_completion.validators` accepts for an object type and an
+:mod:`smarter.apps.backoffice.harness.validators` accepts for an object type and an
 endpoint: chat completions only, since ``openai`` 1.0 serves the rest through its own clients.
 :data:`VALID_CHAT_COMPLETION_MODELS` lists OpenAI's chat models that aren't deprecated, which a plugin manifest's
 ``spec.prompt.model`` is validated against, and which the model capability table

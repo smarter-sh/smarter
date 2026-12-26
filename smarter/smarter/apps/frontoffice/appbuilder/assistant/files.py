@@ -1,8 +1,10 @@
 """
-The tools with which App Builder's LLM works on a project's files: its skills, its manifests and its Secrets' names.
+The tools with which App Builder's LLM works on a project's files: its skills, manifests and Secret requests.
 
-Every file is read and written as the project's permissions allow. A manifest is saved only if the platform would accept it
-(:func:`~smarter.apps.frontoffice.appbuilder.manifests.check_manifest`).
+All reads and writes of files are subject to the project's permission rules. A manifest is saved only if it passes the
+platform's own validation (:func:`~smarter.apps.frontoffice.appbuilder.manifests.check_manifest`).
+
+If a folder is connected, changes are written to it first, and then to the project's copy on the platform.
 """
 
 from typing import Literal, Optional
@@ -49,21 +51,21 @@ from .tools import (
 )
 
 ConflictOwner = Literal["person", "other"]
-"""Whose the resource is that a manifest would replace: the person's own, or somebody else's."""
+"""The owner of the resource that a manifest would replace: the user (``person``) or somebody else (``other``)."""
 
 
 COMMAND_DENIED = (
     "command: the rules on the person's computer deny this command, so it didn't run. If it is needed, tell the person what "
     "it does and why, and give it to them to run themselves."
 )
-"""What the LLM is told of a command that isn't run."""
+"""The error message that the LLM receives when a command is denied."""
 
 
 class FileTools:
     """
-    The tools of one prompt that work on its project's files.
+    The file tools of a prompt.
 
-    :param context: The project, as the prompt reads and changes it.
+    :param context: The state of the project.
     """
 
     def __init__(self, context: ProjectContext):
@@ -71,10 +73,10 @@ class FileTools:
 
     def open_skill(self, request: OpenSkillArguments) -> AppToolResult:
         """
-        Return a skill of the project.
+        Return the content of one of the project's skills.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM, with the skill's text.
+        :returns: The tool result, with the content of the skill's ``SKILL.md``.
         """
         skills = self.context.guidance.skills
         skill = skills.get(request.name)
@@ -84,10 +86,11 @@ class FileTools:
 
     def read(self, request: ReadFileArguments) -> AppToolResult:
         """
-        Return one of the project's files.
+        Return the content of a project file.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM, with the file's text.
+        :returns: The tool result, with the file's text, or with both versions of a file that has a synchronization
+            conflict.
         """
         file = self.context.files.get(request.path)
         if file is None or file.is_deleted:
@@ -101,12 +104,12 @@ class FileTools:
 
     def both_versions(self, folder: ConnectedFolder, path: str, file: ProjectFile) -> AppToolResult:
         """
-        Return the two versions of a file that changed on both sides.
+        Return both versions of a file that has a synchronization conflict.
 
-        :param folder: The person's folder.
+        :param folder: The connected folder.
         :param path: The file's path.
-        :param file: The project's version.
-        :returns: What the tool tells the LLM.
+        :param file: The platform's version of the file.
+        :returns: The tool result, with the text of the folder's version followed by that of the platform's.
         """
         theirs = folder.read(path)
         if theirs.status != "done":
@@ -117,13 +120,13 @@ class FileTools:
 
     def put(self, path: str, content: str, kind: str = "", name: str = "") -> AppToolResult:
         """
-        Write a file, in the person's folder first if one is connected.
+        Write a file to the connected folder, if there is one, and then to the project.
 
-        :param path: Its path.
-        :param content: Its whole text.
-        :param kind: A manifest's kind, or empty.
-        :param name: A manifest's name, or empty.
-        :returns: What the tool tells the LLM.
+        :param path: The file's path.
+        :param content: The complete new text.
+        :param kind: The manifest's kind, or an empty string if the file is not a manifest.
+        :param name: The manifest's name, or an empty string if the file is not a manifest.
+        :returns: The tool result.
         """
         context = self.context
         if context.folder is not None:
@@ -139,11 +142,12 @@ class FileTools:
 
     def not_written(self, path: str, result: OperationResult) -> AppToolResult:
         """
-        Return why a file wasn't written or deleted in the person's folder.
+        Report that a file could not be written to, or deleted from, the connected folder.
 
         :param path: The file's path.
-        :param result: What the cli said.
-        :returns: What the tool tells the LLM. If the person changed the file meanwhile, that is its new text.
+        :param result: The outcome that the CLI reported.
+        :returns: The tool result. If the user has modified the file since it was last read, the result includes its
+            current text.
         """
         if result.status != "changed":
             return invalid(f"path: {path} wasn't changed: {result.message or result.status}")
@@ -159,19 +163,19 @@ class FileTools:
 
     def write(self, request: WriteManifestArguments) -> AppToolResult:
         """
-        Write a manifest.
+        Write a complete manifest.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         return self.save(request.path, request.content)
 
     def edit(self, request: EditManifestArguments) -> AppToolResult:
         """
-        Replace one passage of a manifest.
+        Replace a passage of a manifest.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         file = self.context.manifests.get(request.path)
         if file is None:
@@ -183,11 +187,11 @@ class FileTools:
 
     def other_path(self, path: str, identity: ManifestIdentity) -> Optional[str]:
         """
-        Return the path of another manifest of the project that declares the same resource.
+        Find another manifest of the project that declares the same resource.
 
-        :param path: The path of the manifest that is written.
-        :param identity: Its kind and name.
-        :returns: The other path, or None.
+        :param path: The path of the manifest that is being written.
+        :param identity: The manifest's kind and name.
+        :returns: The path of the other manifest, or None if there is none.
         """
         for other, file in self.context.manifests.items():
             if other != path and (file.kind, file.name) == (identity.kind, identity.name):
@@ -196,11 +200,11 @@ class FileTools:
 
     def save(self, path: str, content: str) -> AppToolResult:
         """
-        Check a manifest, and save it.
+        Validate a manifest, and save it if it is valid.
 
-        :param path: Its path.
-        :param content: Its whole text.
-        :returns: What the tool tells the LLM: everything to correct, if the platform wouldn't accept it.
+        :param path: The manifest's path.
+        :param content: The manifest's complete text.
+        :returns: The tool result, with the validation errors if the manifest was rejected.
         """
         context = self.context
         refusal = context.refusal("Edit", path)
@@ -224,8 +228,10 @@ class FileTools:
         """
         Delete a manifest from the project.
 
+        The resource that the manifest declares is not deleted from the platform.
+
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         context = self.context
         refusal = context.refusal("Edit", request.path)
@@ -249,10 +255,10 @@ class FileTools:
 
     def keep_version(self, request: KeepVersionArguments) -> AppToolResult:
         """
-        Keep one version of a file that changed on both sides.
+        Resolve a synchronization conflict by keeping one version of the file.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         context = self.context
         folder = context.folder
@@ -288,13 +294,13 @@ class FileTools:
         folder: ConnectedFolder, path: str, theirs: Optional[str], kept: Optional[str]
     ) -> Optional[OperationResult]:
         """
-        Replace the folder's version of a file with the project's.
+        Replace the folder's version of a file with the platform's.
 
-        :param folder: The person's folder.
+        :param folder: The connected folder.
         :param path: The file's path.
-        :param theirs: The folder's text, or None if it has no such file.
-        :param kept: The project's text, or None if it deleted the file.
-        :returns: What became of it, or None if there was nothing to do.
+        :param theirs: The text of the folder's version, or None if the file does not exist there.
+        :param kept: The text of the platform's version, or None if the file was deleted there.
+        :returns: The outcome of the operation, or None if neither side has the file.
         """
         if kept is not None:
             return folder.write(path, kept, theirs)
@@ -304,11 +310,11 @@ class FileTools:
 
     def run_command(self, request: RunCommandArguments, is_always: bool) -> AppToolResult:
         """
-        Run a command in the person's folder.
+        Run a command in the connected folder.
 
         :param request: The tool's arguments.
-        :param is_always: Whether the person agreed to this command for good.
-        :returns: What the tool tells the LLM, with what the command printed.
+        :param is_always: Whether the user approved this command permanently.
+        :returns: The tool result, with the command's output and exit code.
         """
         folder = self.context.folder
         if folder is None:
@@ -316,7 +322,7 @@ class FileTools:
         decision = folder.decide(request.command)
         if decision == "deny":
             return invalid(COMMAND_DENIED)
-        # the prompt waited for the person before it called this, if their rules say to ask.
+        # if the rules require the user's approval, the harness obtained it before calling this tool.
         result = folder.command(request.command, is_approved=decision == "ask", is_always=is_always)
         if result.status == "denied":
             return invalid(COMMAND_DENIED)
@@ -330,10 +336,10 @@ class FileTools:
 
     def request_secret(self, request: RequestSecretArguments) -> AppToolResult:
         """
-        Ask the person for a Secret, in a form that the page shows them.
+        Request a Secret from the user, which the console prompts for in a separate form.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         context = self.context
         context.secrets.setdefault(request.name, False)
@@ -344,10 +350,11 @@ class FileTools:
 
     def conflict_owner(self, file: ProjectFile) -> Optional[ConflictOwner]:
         """
-        Return whose resource a manifest would replace, if this app didn't make that resource.
+        Identify the owner of an existing resource that a manifest would replace and that the app did not create.
 
         :param file: The manifest.
-        :returns: Its owner, or None if applying the manifest replaces nothing, or what this app made.
+        :returns: The owner, or None if there is no conflict, either because no such resource exists or because the app
+            created it.
         """
         person = self.context.user_profile
         owner = existing_owner(person, ManifestIdentity(kind=file.kind, name=file.name))
@@ -361,12 +368,12 @@ class FileTools:
 
     def conflict(self, path: str, file: ProjectFile, replaces: list[str]) -> str:
         """
-        Return why applying a manifest would change a resource that isn't this app's.
+        Describe the conflict between a manifest and an existing resource that the app did not create.
 
         :param path: The manifest's path.
         :param file: The manifest.
-        :param replaces: The names of the person's own resources that they want replaced.
-        :returns: What the LLM is told, or empty.
+        :param replaces: The names of the user's own resources that the user has agreed to replace.
+        :returns: An error message for the LLM, or an empty string if there is no conflict.
         """
         owner = self.conflict_owner(file)
         if owner is None:
@@ -382,10 +389,10 @@ class FileTools:
 
     def problems(self, request: ApplyArguments) -> list[str]:
         """
-        Return why these manifests can't be applied.
+        Check whether manifests can be applied.
 
         :param request: The tool's arguments.
-        :returns: What the LLM is told of each problem, or an empty list.
+        :returns: An error message for each manifest that cannot be applied, or an empty list.
         """
         manifests = self.context.manifests
         found = []
@@ -401,10 +408,10 @@ class FileTools:
 
     def record_apply(self, applied: AppliedManifest) -> ManifestResult:
         """
-        Record what became of applying a manifest.
+        Record the outcome of applying a manifest, and send the corresponding signal.
 
-        :param applied: What the platform said.
-        :returns: What the LLM is told of it.
+        :param applied: The outcome.
+        :returns: The outcome in the form that is returned to the LLM.
         """
         context = self.context
         file = context.files[applied.path]
@@ -434,10 +441,12 @@ class FileTools:
 
     def apply(self, request: ApplyArguments) -> AppToolResult:
         """
-        Apply manifests to the platform, once the person has allowed it.
+        Apply manifests to the platform, after the user has approved the call.
+
+        If any of the manifests cannot be applied, none of them is.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM, with what became of each manifest.
+        :returns: The tool result, with the outcome of each manifest.
         """
         problems = self.problems(request)
         if problems:
@@ -449,24 +458,25 @@ class FileTools:
 
     def apply_and_record(self, paths: list[str]) -> list[ManifestResult]:
         """
-        Apply manifests to the platform, and record what became of each one.
+        Apply manifests to the platform, and record the outcome of each.
 
-        :param paths: The paths of manifests that the project has.
-        :returns: What became of each one, in the order in which they were applied.
+        :param paths: The paths of the manifests, all of which must exist in the project.
+        :returns: The outcome of each manifest, in the order in which they were applied.
         """
         context = self.context
         project_id = context.project_id
         contents = {path: context.files[path].content for path in paths}
         app_apply_initiated.send(sender=self.__class__, project_id=project_id, count=len(contents))
+        results: list[ManifestResult] = []
         try:
-            applied_manifests = apply_manifests(context.user_profile, contents)
+            # record each outcome before applying the next manifest, so that the page can display progress.
+            for applied in apply_manifests(context.user_profile, contents):
+                result = self.record_apply(applied)
+                results.append(result)
         except Exception:
-            app_apply_failed.send(sender=self.__class__, project_id=project_id, count=len(contents))
+            applied_count = len([result for result in results if result.status == APPLIED])
+            app_apply_failed.send(sender=self.__class__, project_id=project_id, count=len(contents) - applied_count)
             raise
-        results = []
-        for applied in applied_manifests:
-            result = self.record_apply(applied)
-            results.append(result)
         failed = [result for result in results if result.status != APPLIED]
         if failed:
             app_apply_failed.send(sender=self.__class__, project_id=project_id, count=len(failed))

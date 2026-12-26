@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 580" width="1200" height="580" role="img" aria-labelledby="t d">
+<title id="t">Every conversation, message by message</title>
+<desc id="d">A conversation's messages, saved in order: 1. The person: Do you teach Python?. 2. The LLM calls a tool: Search the course catalogue. 3. The tool's result: Two courses found. 4. The LLM: Yes, we have two courses.. 5. Smarter's note: What it did for this prompt. What you can do with it: Continue it: The next prompt reads what was said before; Look into it: See each tool that was called, and what it returned; Let it go: Deleted after 90 days, or after the time you set.</desc>
+<rect width="1200" height="580" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Every conversation, message by message</text>
+<rect x="2" y="72" width="626" height="420" rx="16" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<polyline points="96,116 96,448" fill="none" stroke="#C9D1DF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="36" y="125" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#5B6478" text-anchor="middle">1</text>
+<circle cx="96" cy="118" r="33" fill="#FFFFFF"/>
+<circle cx="96" cy="118" r="27" fill="#2F6FE8"/>
+<g transform="translate(79.8,101.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.5 2.5-6 6-6s6 2.5 6 6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.5c2 .8 3.5 2.8 3.5 5.5"/></g>
+<text x="144" y="113" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="start">The person</text>
+<text x="144" y="139" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">Do you teach Python?</text>
+<text x="36" y="207" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#5B6478" text-anchor="middle">2</text>
+<circle cx="96" cy="200" r="33" fill="#FFFFFF"/>
+<circle cx="96" cy="200" r="27" fill="#F7931E"/>
+<g transform="translate(79.8,183.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></g>
+<text x="144" y="195" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="start">The LLM calls a tool</text>
+<text x="144" y="221" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">Search the course catalogue</text>
+<text x="36" y="289" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#5B6478" text-anchor="middle">3</text>
+<circle cx="96" cy="282" r="33" fill="#FFFFFF"/>
+<circle cx="96" cy="282" r="27" fill="#14A39E"/>
+<g transform="translate(79.8,265.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></g>
+<text x="144" y="277" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="start">The tool's result</text>
+<text x="144" y="303" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">Two courses found</text>
+<text x="36" y="371" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#5B6478" text-anchor="middle">4</text>
+<circle cx="96" cy="364" r="33" fill="#FFFFFF"/>
+<circle cx="96" cy="364" r="27" fill="#F7931E"/>
+<g transform="translate(79.8,347.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></g>
+<text x="144" y="359" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="start">The LLM</text>
+<text x="144" y="385" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">Yes, we have two courses.</text>
+<text x="36" y="453" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#5B6478" text-anchor="middle">5</text>
+<circle cx="96" cy="446" r="33" fill="#FFFFFF"/>
+<circle cx="96" cy="446" r="27" fill="#F2B705"/>
+<g transform="translate(79.8,429.8) scale(1.350)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="144" y="441" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="start">Smarter's note</text>
+<text x="144" y="467" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">What it did for this prompt</text>
+<polyline points="648,282 704,282" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M704,269 L718,282 L704,295 z" fill="#8FA3CC"/>
+<rect x="740" y="72" width="460" height="134" rx="16" fill="#F3F6FA"/>
+<circle cx="798" cy="139" r="34" fill="#1C2A4A"/>
+<g transform="translate(777.6,118.6) scale(1.700)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="854" y="117" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1C2A4A" text-anchor="start">Continue it</text>
+<text x="854" y="148" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">The next prompt reads what</text>
+<text x="854" y="174" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">was said before</text>
+<rect x="740" y="215" width="460" height="134" rx="16" fill="#F3F6FA"/>
+<circle cx="798" cy="282" r="34" fill="#1C2A4A"/>
+<g transform="translate(777.6,261.6) scale(1.700)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></g>
+<text x="854" y="260" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1C2A4A" text-anchor="start">Look into it</text>
+<text x="854" y="291" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">See each tool that was called,</text>
+<text x="854" y="317" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">and what it returned</text>
+<rect x="740" y="358" width="460" height="134" rx="16" fill="#F3F6FA"/>
+<circle cx="798" cy="425" r="34" fill="#1C2A4A"/>
+<g transform="translate(777.6,404.6) scale(1.700)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2"/></g>
+<text x="854" y="403" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1C2A4A" text-anchor="start">Let it go</text>
+<text x="854" y="434" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">Deleted after 90 days, or</text>
+<text x="854" y="460" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#5B6478" text-anchor="start">after the time you set</text>
+<rect x="0" y="520" width="1200" height="56" rx="28" fill="#F3F6FA"/>
+<text x="600" y="556" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">Each message is saved once, in its place in the conversation</text>
+</svg>

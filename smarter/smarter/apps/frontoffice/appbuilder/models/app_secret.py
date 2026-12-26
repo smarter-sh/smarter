@@ -1,4 +1,4 @@
-"""The AppSecret model: a Secret that a project's app needs, by name, which the person enters in a form of the page."""
+"""The AppSecret model, which stores the name of a Secret that a project's app requires."""
 
 from django.db import models
 
@@ -7,18 +7,18 @@ from smarter.lib.django.models import TimestampedModel
 from .app_project import AppProject
 
 MAXIMUM_SECRET_NAME_LENGTH = 50
-"""The most characters of a Secret's name: SAM's own limit of ``metadata.name``."""
+"""The maximum length of a Secret's name, in characters, which is SAM's limit for ``metadata.name``."""
 
 MAXIMUM_SECRET_DESCRIPTION_LENGTH = 500
-"""The most characters of what a Secret is for."""
+"""The maximum length of a Secret's description, in characters."""
 
 
 class AppSecret(TimestampedModel):
     """
-    A Secret that a project's app needs, e.g. the password of the clinic's database.
+    A Secret that a project's app requires, e.g. the password of a clinic's database.
 
-    It holds the Secret's name and what it is for, never its value: the person types that in a form of the page, which
-    saves it in a :class:`~smarter.apps.core.secret.models.Secret` of theirs
+    This model stores the Secret's name and purpose, never its value. The user enters the value in a form on the project
+    page, which saves it in a :class:`~smarter.apps.core.secret.models.Secret` that the user owns
     (:func:`smarter.apps.frontoffice.appbuilder.secrets.save_secret`).
     """
 
@@ -30,10 +30,10 @@ class AppSecret(TimestampedModel):
 
     project = models.ForeignKey(AppProject, on_delete=models.CASCADE, related_name="secrets")
 
-    #: The Secret's name, by which the manifests refer to it.
+    #: The Secret's name, by which the app's manifests reference it.
     name = models.CharField(max_length=MAXIMUM_SECRET_NAME_LENGTH)
 
-    #: What it is for, and where the person finds it.
+    #: The Secret's purpose, and where the user can obtain its value.
     description = models.CharField(max_length=MAXIMUM_SECRET_DESCRIPTION_LENGTH, default="", blank=True)
 
     def __str__(self) -> str:

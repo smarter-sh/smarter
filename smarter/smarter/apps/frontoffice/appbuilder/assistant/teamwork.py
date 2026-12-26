@@ -1,20 +1,22 @@
-"""The tools with which App Builder's LLM starts its team, answers it and stops it."""
+"""
+The tools with which App Builder's LLM starts its team, answers the team's questions, and cancels its run.
+
+The team is an Orchestrator that builds the app in the background (:mod:`smarter.apps.frontoffice.appbuilder.team`).
+"""
 
 from smarter.apps.backoffice.orchestrator.supervisor import (
     RunNotWaitingError,
     answer_run,
-    cancel_run,
 )
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.frontoffice.appbuilder.signals import (
     app_team_answered,
-    app_team_cancelled,
     app_team_refused,
     app_team_started,
 )
 from smarter.apps.frontoffice.appbuilder.team import (
     TeamRefusedError,
-    is_unfinished,
+    cancel_latest_run,
     latest_run,
     start_run,
 )
@@ -24,14 +26,14 @@ from .context import ProjectContext
 from .tools import AnswerTeamArguments, CancelTeamArguments, StartTeamArguments
 
 NO_RUN = "Your team isn't at work on this app."
-"""What the LLM is told when there is nothing to stop."""
+"""The error message that the LLM receives when there is no active run to cancel."""
 
 
 class TeamTools:
     """
-    The tools of one prompt that work with the team.
+    The team tools of a prompt.
 
-    :param context: The project, as the prompt reads and changes it.
+    :param context: The state of the project.
     """
 
     def __init__(self, context: ProjectContext):
@@ -39,10 +41,10 @@ class TeamTools:
 
     def start(self, request: StartTeamArguments) -> AppToolResult:
         """
-        Start the team.
+        Start a run of the team.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         if not self.context.design:
             return invalid("The team works from docs/Design.md, and nothing is written there yet. Write it first.")
@@ -61,10 +63,10 @@ class TeamTools:
 
     def answer(self, request: AnswerTeamArguments) -> AppToolResult:
         """
-        Answer the team's question.
+        Answer the question that the team's run is waiting on, so that the run resumes.
 
         :param request: The tool's arguments.
-        :returns: What the tool tells the LLM.
+        :returns: The tool result.
         """
         run = latest_run(self.context.prompt_id)
         try:
@@ -78,15 +80,14 @@ class TeamTools:
 
     def cancel(self, request: CancelTeamArguments) -> AppToolResult:
         """
-        Cancel the team's run.
+        Cancel the team's active run.
 
-        :param request: The tool's arguments, which are none.
-        :returns: What the tool tells the LLM.
+        :param request: The tool's arguments, of which there are none.
+        :returns: The tool result.
         """
-        run = latest_run(self.context.prompt_id)
-        if run is None or not is_unfinished(run) or not cancel_run(run.pk):
+        run = cancel_latest_run(self.context.project_id, self.context.prompt_id)
+        if run is None:
             return invalid(NO_RUN)
-        app_team_cancelled.send(sender=self.__class__, project_id=self.context.project_id, run_id=run.pk)
         return AppToolResult(status="saved", message="The run is cancelled. The files that it wrote are still there.")
 
 

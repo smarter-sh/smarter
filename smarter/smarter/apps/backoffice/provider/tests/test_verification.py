@@ -34,7 +34,7 @@ from smarter.apps.backoffice.provider.models import (
     ProviderStatus,
     ProviderVerification,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
     ProviderRejection,
 )
 from smarter.apps.backoffice.provider.verification import provider as provider_checks

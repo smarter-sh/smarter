@@ -12,6 +12,7 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from .models import OrchestrationRun, OrchestrationStep, Orchestrator
 from .models.orchestration_run import OrchestrationRunStatus
 from .signals import (
+    orchestration_plan_changed,
     orchestration_run_answered,
     orchestration_run_finished,
     orchestration_run_queued,
@@ -63,6 +64,18 @@ def orchestration_run_queued_receiver(sender, run: OrchestrationRun, **kwargs):
     :param kwargs: Other signal arguments (unused).
     """
     logger.info("queued run %s of orchestrator %s", run.pk, run.orchestrator_id)  # type: ignore[attr-defined]
+
+
+@receiver(orchestration_plan_changed, dispatch_uid="orchestration_plan_changed")
+def orchestration_plan_changed_receiver(sender, run: OrchestrationRun, **kwargs):
+    """
+    Log, at DEBUG, that a run's plan changed, but not what it says.
+
+    :param sender: The function that sent the signal, ``save_plan()``.
+    :param run: The run.
+    :param kwargs: Other signal arguments (unused).
+    """
+    logger.debug("the plan of run %s changed", run.pk)
 
 
 @receiver(orchestration_run_waiting, dispatch_uid="orchestration_run_waiting")

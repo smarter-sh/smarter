@@ -1,14 +1,14 @@
 """
-Celery tasks of the App Builder app, and how everything else queues them.
+Celery tasks of the App Builder app, and the functions that queue them.
 
-- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.projects`: save what App Builder writes in a project, and delete the
-  projects that nobody has worked on for longer than the operator keeps them.
-- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.deboard`: make the file with which a person takes their app out of
+- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.projects`: saves changes to a project, and purges projects that have
+  been idle for longer than the operator's retention period.
+- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.deboard`: builds the archive with which a user exports an app from
   Smarter.
-- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.repositories`: generate a project's repository from
+- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.repositories`: generates a project's repository with
   smarter-cookiecutter.
-- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.queue`: the ``queue_*`` functions, the one place that queues these
-  tasks (ADR-030, rule 10). Celery Beat sends ``purge_app_projects`` by its name.
+- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.queue`: the ``queue_*`` functions. All other code must queue these
+  tasks through them (ADR-030, rule 10). The exception is ``purge_app_projects``, which Celery Beat schedules by name.
 """
 
 from .queue import (

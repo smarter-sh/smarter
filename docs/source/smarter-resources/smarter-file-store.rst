@@ -8,6 +8,14 @@ A Smarter **FileStore** is a private folder for the text files that an AI applic
 forms that it fills in, the reports that it writes. Applying its manifest creates the folder, with a size limit and a date on
 which its files are deleted. You need no cloud account of your own.
 
+.. image:: /_static/resources/file-store.svg
+   :alt: The person: Please write up today's visit. The assistant: Rex: sprained paw, a week's rest. The person: Yes,
+         save it. The assistant: Saved. The app's private folder now has a new file, visit-2026-12-22.md. Private:
+         You need no cloud account of your own. A size limit: Smarter warns you at 80% full. Separate tools: To find
+         files, to save and to delete them. An end date: You choose when the files are deleted.
+   :width: 100%
+   :class: img-bottom-margin
+
 Files that you already keep somewhere stay there: a :doc:`FileLibraryPlugin <llmtool/plugin/file-library>` can read
 them from your own bucket or cloud drive. Records with fields, such as appointments and orders, go in a
 :doc:`Database <smarter-database>`.

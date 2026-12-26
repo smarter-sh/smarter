@@ -9,6 +9,16 @@ graded assignments and rubrics, capstone projects and reading lists, so that an 
 take a plan, set the dates, and teach it. Paths in the courses are relative to the root of the
 `smarter <https://github.com/smarter-sh/smarter>`__ repository.
 
+.. image:: /_static/landing/course-map.svg
+   :alt: The 23 course designs. For everyone, with no programming: prompt engineering, AI applications, AI governance
+         and AI economics. Software development: back end, front end, full stack, API design, Extensions and AI
+         features. Engineering practice: secure software, software quality, documentation, architecture, agentic coding
+         and open source. Platform operations: Docker, Kubernetes, infrastructure as code and self-hosted models. Three
+         master classes of 18 hours: Django, AI application development, and Python with agentic AI. Every design
+         includes schedules, graded assignments, rubrics, capstone projects and reading lists.
+   :width: 100%
+   :class: img-bottom-margin
+
 The course designs come in two kinds:
 
 - :doc:`micro-courses`: 20 short courses, each on one subject, for students who are new to it.

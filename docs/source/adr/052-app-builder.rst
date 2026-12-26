@@ -203,3 +203,4 @@ Related ADRs
 - :doc:`ADR-051: A Prompt Compacts Its Conversation, and Its History Keeps Every Message <051-compaction>`
 - :doc:`ADR-053: A Worker Prepares an Attached File, and the Thread Holds a Link to It <053-attachments>`
 - :doc:`ADR-054: An App Has a Database and Files of Its Own, With Limits and an End Date <054-app-storage>`
+- :doc:`ADR-055: App Builder's Page Follows an App Through Streamed Events <055-live-events>`

@@ -1,24 +1,25 @@
 """
-The commands of the ``smarter`` command-line interface that a person copies from an email or a page.
+Generate the ``smarter`` command lines that emails and web pages display for users to copy.
 
-Each is one line, which works in every shell: macOS and Linux continue a line with a backslash, and Windows doesn't.
+Each command is a single line, because line continuation is not portable: the shells of macOS and Linux use a backslash,
+and those of Windows do not.
 """
 
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 
 API_KEY_PLACEHOLDER = "YOUR_API_KEY"
-"""What stands for the key in a command that is shown before there is one."""
+"""The placeholder displayed in place of an API key that has not been created yet."""
 
 
 def cli_environment_flag() -> str:
     """
-    Return the flag that points the ``smarter`` command at this platform, with the space before it.
+    Return the option that selects this platform's environment, if the ``smarter`` command requires one.
 
-    The command finds a deployed platform by its domain, which ``smarter configure --root_domain`` saves. A
-    developer's own platform has no domain, so each command names it.
+    The command locates a deployed platform by its domain, which ``smarter configure --root_domain`` saves. A platform
+    that runs on a developer's computer has no domain, so every command must specify the environment explicitly.
 
-    :returns: `` --environment local`` on a developer's computer, or an empty string.
+    :returns: `` --environment local``, including the leading space, in the local environment, or else an empty string.
     """
     if smarter_settings.environment == SmarterEnvironments.LOCAL:
         return " --environment local"
@@ -27,12 +28,13 @@ def cli_environment_flag() -> str:
 
 def cli_configure_command(account_number: str, api_key: str = API_KEY_PLACEHOLDER) -> str:
     """
-    Return the ``smarter configure`` command that saves a key, ready to paste.
+    Return the ``smarter configure`` command that saves an API key.
 
-    It leaves the username out, because the command needs none, and released versions refuse one with an ``@`` or a dot.
+    The command omits the username, which is not required, and which released versions of the cli reject if it contains
+    an ``@`` or a period.
 
-    :param account_number: The number of the account that the key acts in.
-    :param api_key: The key itself, which nothing logs, or :data:`API_KEY_PLACEHOLDER`.
+    :param account_number: The number of the account to which the API key belongs.
+    :param api_key: The API key, which must never be logged, or :data:`API_KEY_PLACEHOLDER`.
     :returns: The command.
     """
     environment_flag = cli_environment_flag()
@@ -48,7 +50,7 @@ def cli_configure_command(account_number: str, api_key: str = API_KEY_PLACEHOLDE
 
 def cli_check_command() -> str:
     """
-    Return the command that says whose key was saved.
+    Return the command that verifies the saved API key, by displaying the user and account to which it belongs.
 
     :returns: The command.
     """

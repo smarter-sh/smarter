@@ -15,7 +15,8 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMDatabaseStatusScript(BaseModel):
-    """One of the numbered SQL scripts that made the database what it is.
+    """
+    A numbered SQL script that defines or changes the structure of the database.
 
     Read only.
     """
@@ -33,7 +34,7 @@ class SAMDatabaseStatus(SAMStoredDataStatus):
     """
     Smarter API Database Manifest - Status class.
 
-    Read only. It names the Secret that holds the owner's password, and never shows a password.
+    Read only. It includes the name of the Secret that holds the owner's password, but never a password itself.
     """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

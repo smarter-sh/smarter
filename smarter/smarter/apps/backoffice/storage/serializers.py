@@ -1,5 +1,10 @@
 # pylint: disable=missing-class-docstring
-"""Serializers of the storage app."""
+"""
+Django REST Framework serializers of the storage app.
+
+They provide the rows of the web console's Database and FileStore lists, and the output of the ``get`` command of the
+kinds' brokers. All of their fields are read only, because the resources are changed by applying manifests.
+"""
 
 from django.urls import reverse
 from rest_framework import serializers
@@ -12,7 +17,8 @@ from .models import Database, FileStore, StoredData
 
 
 class StoredDataSerializer(MetaDataWithOwnershipModelSerializer):
-    """What the Database and FileStore lists have in common.
+    """
+    Base class for the Database and FileStore serializers.
 
     All fields are read only.
     """
@@ -26,9 +32,9 @@ class StoredDataSerializer(MetaDataWithOwnershipModelSerializer):
 
     def get_fields(self):
         """
-        Return the serializer's fields, all made read-only.
+        Return the serializer's fields, all of which are made read only.
 
-        :returns: The fields, by name.
+        :returns: The fields, keyed by name.
         """
         fields = super().get_fields()
         for field in fields.values():
@@ -37,14 +43,14 @@ class StoredDataSerializer(MetaDataWithOwnershipModelSerializer):
 
     def detail_view_name(self) -> str:
         """
-        Return the url name of the kind's manifest page.
+        Return the URL name of the kind's manifest page.
 
-        :returns: The name, of the app's reverse names.
+        :returns: The URL name, as defined in ``StorageReverseNames``, without its namespace.
         """
         raise NotImplementedError
 
     def get_manifest_url(self, obj: StoredData) -> str:
-        """The URL of the resource's detail view, which renders its manifest."""
+        """Return the URL of the resource's manifest page in the web console."""
         # pylint: disable=C0415
         from .urls import StorageReverseNames
 
@@ -53,9 +59,10 @@ class StoredDataSerializer(MetaDataWithOwnershipModelSerializer):
 
 
 class DatabaseSerializer(StoredDataSerializer):
-    """Serializer for the Database model.
+    """
+    Serializer for the Database model.
 
-    It names the Secret with the owner's password, and never shows a password.
+    It includes the name of the Secret that holds the owner's password, but never a password itself.
     """
 
     connection_name = serializers.SerializerMethodField()
@@ -68,18 +75,18 @@ class DatabaseSerializer(StoredDataSerializer):
         exclude = ["connection", "owner_password"]
 
     def detail_view_name(self) -> str:
-        """Return the url name of a Database's manifest page."""
+        """Return the URL name of the Database manifest page."""
         # pylint: disable=C0415
         from .urls import StorageReverseNames
 
         return StorageReverseNames.database_detailview
 
     def get_connection_name(self, obj: Database) -> str:
-        """The name of the SqlConnection with the app's login, or empty until the database exists."""
+        """Return the name of the SqlConnection that holds the app's login, or an empty string if there is none."""
         return obj.connection.name if obj.connection else ""
 
     def get_owner_password_secret(self, obj: Database) -> str:
-        """The name of the Secret with the owner's password, or empty until the database exists."""
+        """Return the name of the Secret that holds the owner's password, or an empty string if there is none."""
         return obj.owner_password.name if obj.owner_password else ""
 
 
@@ -92,7 +99,7 @@ class FileStoreSerializer(StoredDataSerializer):
         exclude = ["folder"]
 
     def detail_view_name(self) -> str:
-        """Return the url name of a FileStore's manifest page."""
+        """Return the URL name of the FileStore manifest page."""
         # pylint: disable=C0415
         from .urls import StorageReverseNames
 

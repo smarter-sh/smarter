@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="t d">
+<title id="t">Describe a system once, and use it by name</title>
+<desc id="d">On the left: Sales assistant, through a SqlPlugin; Support assistant, through a SqlPlugin; Order tracker, through an ApiPlugin. In the middle, Connection: Where the system is; How to sign in; How long to wait; A Secret for its password. On the right: Your database, with a SqlConnection; Your REST API, with an ApiConnection. When the system moves or its password changes, you change it here, for every application.</desc>
+<rect width="1200" height="560" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Describe a system once, and use it by name</text>
+<polyline points="338,155 394.0,155 450,234" fill="none" stroke="#F7931E" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="338" cy="155" r="38" fill="#FFFFFF"/>
+<circle cx="338" cy="155" r="32" fill="#F7931E"/>
+<g transform="translate(318.8,135.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="288" y="152" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="end">Sales assistant</text>
+<text x="288" y="178" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="end">through a SqlPlugin</text>
+<polyline points="338,278 394.0,278 450,278" fill="none" stroke="#14A39E" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="338" cy="278" r="38" fill="#FFFFFF"/>
+<circle cx="338" cy="278" r="32" fill="#14A39E"/>
+<g transform="translate(318.8,258.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="288" y="275" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="end">Support assistant</text>
+<text x="288" y="301" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="end">through a SqlPlugin</text>
+<polyline points="338,401 394.0,401 450,322" fill="none" stroke="#2F6FE8" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="338" cy="401" r="38" fill="#FFFFFF"/>
+<circle cx="338" cy="401" r="32" fill="#2F6FE8"/>
+<g transform="translate(318.8,381.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h3l2.5 11h9.5l2.5-8H7"/><circle cx="10" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></g>
+<text x="288" y="398" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="end">Order tracker</text>
+<text x="288" y="424" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="end">through an ApiPlugin</text>
+<polyline points="862,186 806.0,186 750,256" fill="none" stroke="#1C2A4A" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="862" cy="186" r="38" fill="#FFFFFF"/>
+<circle cx="862" cy="186" r="32" fill="#1C2A4A"/>
+<g transform="translate(842.8,166.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></g>
+<text x="912" y="183" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Your database</text>
+<text x="912" y="209" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="start">with a SqlConnection</text>
+<polyline points="862,370 806.0,370 750,300" fill="none" stroke="#1C2A4A" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="862" cy="370" r="38" fill="#FFFFFF"/>
+<circle cx="862" cy="370" r="32" fill="#1C2A4A"/>
+<g transform="translate(842.8,350.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></g>
+<text x="912" y="367" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Your REST API</text>
+<text x="912" y="393" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="start">with an ApiConnection</text>
+<rect x="442" y="88" width="316" height="380" rx="20" fill="#1C2A4A"/>
+<text x="600" y="142" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#FFFFFF" text-anchor="middle">Connection</text>
+<rect x="482" y="164" width="236" height="2" fill="#4A5B80"/>
+<path d="M470,208 l5,5 l10,-11" fill="none" stroke="#FFC47A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="498" y="214" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#FFFFFF" text-anchor="start">Where the system is</text>
+<path d="M470,275 l5,5 l10,-11" fill="none" stroke="#FFC47A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="498" y="281" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#FFFFFF" text-anchor="start">How to sign in</text>
+<path d="M470,343 l5,5 l10,-11" fill="none" stroke="#FFC47A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="498" y="349" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#FFFFFF" text-anchor="start">How long to wait</text>
+<path d="M470,410 l5,5 l10,-11" fill="none" stroke="#FFC47A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="498" y="416" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#FFFFFF" text-anchor="start">A Secret for its password</text>
+<rect x="0" y="498" width="1200" height="56" rx="28" fill="#F3F6FA"/>
+<text x="600" y="534" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">When the system moves or its password changes, you change it here, for every application</text>
+</svg>

@@ -227,7 +227,7 @@ rsvg-convert -w 1875 docs/source/_static/deployment/aws-request-path.svg -o <scr
 ```
 
 The harness illustration, `docs/source/_static/harness.svg`, at the top of
-`docs/source/smarter-resources/provider/services/text_completion/lib/harness.rst`, shows one prompt through
+`docs/source/smarter-resources/smarter-harness.rst`, shows one prompt through
 `SmarterHarness.harness()`: its five steps, the answers that skip the LLM, the tool calls that wait for a person or an
 approver, the `ProviderApi`s, the toolkits, and the `lifecycle/` and `base/` mixins.
 [scripts/harness-diagram.py](scripts/harness-diagram.py) draws it, with drawing code of its own. Update it when a step,
@@ -277,6 +277,48 @@ when a security control is added or a gap closes, with the ADR's inventory:
 skills/smarter-sphinx-docs/scripts/adr-030-diagrams.py
 skills/smarter-sphinx-docs/scripts/adr-016-diagrams.py
 rsvg-convert -w 1875 docs/source/_static/adr-030/queues.svg -o <scratchpad>/queues.png
+```
+
+Every top-level page of the sidebar has a professional graphic inside the fold: right after its first paragraph, and
+wider than it is tall. On `docs/source/smarter-resources.rst` it is `docs/source/_static/smarter-resources.svg`, which
+shows what an organization gains by building on Smarter's resources, with the SAM kinds behind each benefit.
+[scripts/resource-value-diagram.py](scripts/resource-value-diagram.py) draws it from its `BENEFITS` list, with the
+functions of `proxy-diagrams.py`. Update it when a kind is renamed or a benefit changes:
+
+```console
+skills/smarter-sphinx-docs/scripts/resource-value-diagram.py
+rsvg-convert -w 1500 docs/source/_static/smarter-resources.svg -o <scratchpad>/smarter-resources.png
+```
+
+Six more pages open with a picture in `docs/source/_static/landing/`, and
+[scripts/landing-page-diagrams.py](scripts/landing-page-diagrams.py) draws them, one function each. A new course design,
+case study or app changes its picture too:
+
+| Picture            | Page                                            | Shows                                                  |
+| ------------------ | ----------------------------------------------- | ------------------------------------------------------ |
+| `student-path.svg` | `smarter-instructor.rst`                        | A student's path from a first class to live production |
+| `course-map.svg`   | `smarter-instructors/example-courses/index.rst` | Every course design, by subject                        |
+| `case-studies.svg` | `case-studies/index.rst`                        | Each case's problem and solution                       |
+| `front-office.svg` | `smarter-frontoffice.rst`                       | A chat, and what people do in the front office         |
+| `back-office.svg`  | `smarter-backoffice.rst`                        | The work between a question and its answer             |
+| `core.svg`         | `smarter-core.rst`                              | The questions that the core answers for every resource |
+
+```console
+skills/smarter-sphinx-docs/scripts/landing-page-diagrams.py
+rsvg-convert -w 1400 docs/source/_static/landing/core.svg -o <scratchpad>/core.png
+```
+
+The pages of the front-office and back-office apps open with a picture of what the resource is for, in
+`docs/source/_static/resources/`: `app-builder`, `catalog`, `interview`, `llmclient`, `api`, `connection`, `guardrail`,
+`mcpclient`, `mcpserver`, `orchestrator`, `prompt`, `provider`, `database`, `file-store` and `visitor`.
+[scripts/resource-page-diagrams.py](scripts/resource-page-diagrams.py) draws them, and its docstring says which function
+draws which. Each states a claim, so check it against the code when the resource changes, e.g. when an Orchestrator gains a
+strategy (`voting` and `debate` are left out because the runtime refuses them) or a Guardrail a stage. The picture goes
+after the page's first paragraph, or its first sentences if the paragraph is long, so that it is inside the fold:
+
+```console
+skills/smarter-sphinx-docs/scripts/resource-page-diagrams.py
+rsvg-convert -w 1200 docs/source/_static/resources/guardrail.svg -o <scratchpad>/guardrail.png
 ```
 
 The Proxy page, `docs/source/smarter-resources/smarter-proxy.rst`, is the landing page of the

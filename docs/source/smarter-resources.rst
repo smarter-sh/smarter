@@ -3,7 +3,20 @@ Smarter AI Resource Reference
 
 Smarter is a governed platform for building LLM-powered applications. Every capability in Smarter —
 from calling a model, to running a tool, to storing a credential — is expressed as a declarative
-**Resource**.
+**Resource**. You describe your application's Resources, and everything around them is already there, down to
+the :doc:`reports <smarter-platform/system-administration/costs-and-auditing/usage-reports>`.
+
+.. image:: _static/smarter-resources.svg
+   :alt: A small block, your application, described in a conversation with App Builder or in a few YAML manifests,
+         stands on a much larger one: what Smarter provides for every application. One Proxy for all of your
+         organization's AI (Proxy, Provider); budgets that stop spending at the limit (Budget); a complete audit
+         trail of prompts, answers and costs (Prompt); guardrails on prompts, tools and answers (Guardrail);
+         security at every layer (Secret, SmarterAuthToken); your organization chart, each part with its own access
+         (Account, User); your databases, APIs and documents (SqlPlugin, ApiPlugin, Vectorstore); a chat window, web
+         address and certificate (LLMClient, CustomDomain); and capacity that scales with demand (LLMHost,
+         LLMHostCompute). Below them, reports on all of it: who uses what, how much, and what it costs.
+   :width: 100%
+   :class: img-bottom-margin
 
 What sets Smarter apart is how those Resources are created: entirely through a
 :doc:`Smarter Application Manifest (SAM) <smarter-framework/smarter-manifests>`, a plain
@@ -99,6 +112,14 @@ toward different parts of the stack, without needing to understand the whole thi
 - **Data scientists** work in the Model Connectivity layer, deploying and evaluating models and retrieval pipelines through :doc:`smarter-resources/smarter-llmhost` and :doc:`smarter-resources/smarter-vectorstore`.
 - **DevOps engineers** work in the Access & Governance layer, provisioning :doc:`smarter-resources/smarter-secret` and :doc:`smarter-resources/smarter-llmhost` infrastructure through the :doc:`Smarter CLI <smarter-platform/system-administration/tools/cli>`, :doc:`GitHub Actions <smarter-framework/developer-reference/devops/ci-cd>`, and `Kubernetes <https://artifacthub.io/packages/helm/project-smarter/smarter>`_.
 - **Cloud engineers** work alongside DevOps in Access & Governance and Model Connectivity, using Smarter's :doc:`infrastructure services <smarter-framework/technologies/infrastructure>`, on :doc:`AWS <smarter-framework/technologies/aws>` and :doc:`Kubernetes <smarter-framework/technologies/kubernetes>`, to scale self-hosted infrastructure.
+
+.. toctree::
+   :hidden:
+   :maxdepth: 1
+
+   smarter-frontoffice
+   smarter-backoffice
+   smarter-core
 
 Every Kind of Resource
 ----------------------

@@ -1,9 +1,12 @@
 """
-What a FileLibraryPlugin does with an app's own files, in its FileStore (ADR-054).
+Write operations of a FileLibraryPlugin on the files in an app's FileStore (ADR-054).
 
-A plugin whose source is ``fileStore`` finds files as any other does, or, by its manifest's ``access``, saves them or
-deletes them. The LLM passes the file's path and its text, and learns whether it worked: a refusal, e.g. of a file that
-doesn't fit, is an answer that the LLM can act on, never an exception.
+A plugin whose source is ``fileStore`` either finds files, as a plugin with any other source does, or saves or deletes
+them, depending on the ``access`` in its manifest. This module implements saving and deleting: the tool's description
+and parameters, and its execution (:func:`change`).
+
+The LLM passes a file's path and, to save the file, its text. An operation that is refused, e.g. because the file would
+exceed the FileStore's limit, returns an error message to which the LLM can respond, rather than raising an exception.
 """
 
 from typing import TYPE_CHECKING
@@ -34,34 +37,37 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__)
 
 UNAVAILABLE = "The files can't be reached at the moment. Nothing was changed."
-"""What the LLM is told when the storage fails, whose own error may name the bucket."""
+"""The error returned to the LLM when the storage service fails.
+
+It replaces the service's own error message, which may include the name of the bucket.
+"""
 
 SAVE_HELP = (
     "Saves a text file, in place of the one that has the same path, if any. Pass the whole file. The answer says "
     "whether a file was replaced, or why nothing was saved."
 )
-"""What the LLM is told about a plugin that writes."""
+"""The usage instructions appended to the tool description of a plugin that saves files."""
 
 DELETE_HELP = "Deletes a file. The answer says whether it was deleted, or why it wasn't."
-"""What the LLM is told about a plugin that deletes."""
+"""The usage instructions appended to the tool description of a plugin that deletes files."""
 
 
 def changes_files(plugin_data: "PluginDataFileLibrary") -> bool:
     """
-    Return whether a plugin saves or deletes files, rather than finds them.
+    Return whether a plugin saves or deletes files, as opposed to finding them.
 
     :param plugin_data: The plugin's configuration.
-    :returns: True if it does.
+    :returns: True if the plugin's ``access`` is anything other than ``read``.
     """
     return plugin_data.access != FileLibraryAccess.READ.value
 
 
 def description(plugin_data: "PluginDataFileLibrary") -> str:
     """
-    Return the tool description of a plugin that changes files.
+    Return the tool description of a plugin that saves or deletes files.
 
     :param plugin_data: The plugin's configuration.
-    :returns: The manifest's description, and how to call the tool.
+    :returns: The description from the manifest, followed by the usage instructions for the plugin's ``access``.
     """
     help_text = SAVE_HELP if plugin_data.access == FileLibraryAccess.WRITE.value else DELETE_HELP
     return f"{(plugin_data.description or '').strip()} {help_text}".strip()
@@ -69,10 +75,10 @@ def description(plugin_data: "PluginDataFileLibrary") -> str:
 
 def parameters(plugin_data: "PluginDataFileLibrary") -> SmarterDictType:
     """
-    Return the parameters of the function of a plugin that changes files, as a JSON Schema.
+    Return the JSON Schema of the tool parameters of a plugin that saves or deletes files.
 
     :param plugin_data: The plugin's configuration.
-    :returns: The file's path, and, to save it, its content.
+    :returns: The schema, with a ``path`` property and, for a plugin that saves files, a ``content`` property.
     """
     properties: SmarterDictType = {
         "path": {
@@ -92,13 +98,13 @@ def parameters(plugin_data: "PluginDataFileLibrary") -> SmarterDictType:
 
 def file_store_of(plugin_data: "PluginDataFileLibrary") -> "FileStore":
     """
-    Return the FileStore of a plugin.
+    Return a plugin's FileStore, read from the database.
 
-    It is read from the database, because the plugin's configuration is cached, and may hold one whose files are gone.
+    The plugin's configuration is cached, and may therefore refer to a FileStore that has since been deleted.
 
     :param plugin_data: The plugin's configuration.
     :returns: The FileStore.
-    :raises AppStorageRefusedError: If it was deleted.
+    :raises AppStorageRefusedError: If the FileStore has been deleted.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.storage.models import FileStore
@@ -111,13 +117,13 @@ def file_store_of(plugin_data: "PluginDataFileLibrary") -> "FileStore":
 
 def save(plugin_data: "PluginDataFileLibrary", path: str, content: object) -> SmarterDictType:
     """
-    Save a text file, for :func:`change`.
+    Save a text file to a plugin's FileStore, replacing any existing file at the same path.
 
     :param plugin_data: The plugin's configuration.
-    :param path: The file's path.
-    :param content: Its text.
-    :returns: The path, and whether a file was replaced.
-    :raises AppStorageRefusedError: If the text is missing or too long, or the file can't be saved.
+    :param path: The file's path within the FileStore.
+    :param content: The file's text, as passed by the LLM.
+    :returns: The path, as ``saved``, and whether an existing file was replaced, as ``replaced``.
+    :raises AppStorageRefusedError: If the content is missing, not text or too long, or the FileStore refuses the file.
     """
     if not isinstance(content, str) or len(content) > MAX_SAVED_CHARACTERS:
         raise AppStorageRefusedError(f"content must be text, of at most {MAX_SAVED_CHARACTERS} characters.")
@@ -127,11 +133,11 @@ def save(plugin_data: "PluginDataFileLibrary", path: str, content: object) -> Sm
 
 def change(plugin_data: "PluginDataFileLibrary", arguments: SmarterDictType) -> SmarterDictType:
     """
-    Save or delete a file, as the plugin's ``access`` says.
+    Execute a tool call that saves or deletes a file, according to the plugin's ``access``.
 
     :param plugin_data: The plugin's configuration.
-    :param arguments: What the LLM passed: ``path``, and ``content`` to save.
-    :returns: What was done, or an ``error`` that the LLM can act on.
+    :param arguments: The arguments passed by the LLM: ``path`` and, to save a file, ``content``.
+    :returns: The outcome, or a dict with an ``error`` message for the LLM if the operation was refused or failed.
     """
     try:
         path = files.clean_path(str(arguments.get("path") or ""))

@@ -1,4 +1,4 @@
-"""Dev view for working on the template of the email that brings a student their API key."""
+"""Development view that previews the email that delivers an API key to a student."""
 
 from datetime import timedelta
 
@@ -17,15 +17,16 @@ from smarter.lib.typing import SmarterDictType
 
 class EmailApiKeyView(EmailPreviewView):
     """
-    Dev view for working on the template of the email that brings a student their API key, with a made-up key.
+    Preview the API key email with a fictitious key, for use while developing its template.
 
     http://localhost:9357/authtoken/email/api-key/larry/
+
     http://localhost:9357/authtoken/email/api-key/larry/?language=es
     """
 
     @property
     def email_template(self) -> str:
-        """The email's template."""
+        """The path of the email's template."""
         return API_KEY_EMAIL_TEMPLATE
 
     def email_context(self, first_name: str) -> SmarterDictType:
@@ -33,7 +34,7 @@ class EmailApiKeyView(EmailPreviewView):
         Return the context of the email's template.
 
         :param first_name: The recipient's first name.
-        :returns: The context, with a made-up key.
+        :returns: The context, which contains a fictitious API key.
         """
         api_key = StudentApiKey(
             token=SecretStr("0123456789abcdef" * 4),

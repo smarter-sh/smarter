@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "smarter.apps.backoffice.connection",
     "smarter.apps.backoffice.console",
     "smarter.apps.backoffice.guardrail",
+    "smarter.apps.backoffice.harness",
     "smarter.apps.backoffice.llmhost",
     "smarter.apps.backoffice.llmtool",
     "smarter.apps.backoffice.mcpclient",

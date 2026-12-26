@@ -97,6 +97,20 @@ Example::
     orchestration_step_failed.send(sender=self.__class__, run=run, step=step)
 """
 
+orchestration_plan_changed = Signal()
+"""
+Sent when a ``supervisor`` run's plan changes: its planner wrote or revised it, or one of its steps started or ended.
+
+It is sent in the transaction that saves the plan. ``orchestration_step_succeeded`` comes earlier, before the plan says so.
+
+Arguments:
+    run (OrchestrationRun): The run, whose ``plan`` is the new one.
+
+Example::
+
+    orchestration_plan_changed.send(sender=save_plan, run=run)
+"""
+
 orchestration_run_waiting = Signal()
 """
 Sent when a run stops to ask the person who started it a question.

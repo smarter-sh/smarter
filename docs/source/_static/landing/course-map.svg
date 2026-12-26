@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 726" width="1200" height="726" role="img" aria-labelledby="t d">
+<title id="t">23 free course designs, ready to teach</title>
+<desc id="d">20 micro courses in four subjects. For everyone: Prompt engineering, AI applications, AI governance, AI economics. Software development: Back end, Front end, Full stack, API design, Extensions, AI features. Engineering practice: Secure software, Software quality, Documentation, Architecture, Agentic coding, Open source. Platform operations: Docker, Kubernetes, Infrastructure as code, Self-hosted models. Three master classes of 18 hours: Django, AI application development, Python with agentic AI. Every design includes schedules, graded assignments, rubrics, capstone projects, reading lists.</desc>
+<rect width="1200" height="726" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">23 free course designs, ready to teach</text>
+<rect x="0" y="66" width="288" height="376" rx="14" fill="#F3F6FA"/>
+<path d="M0,150 v-70 a14,14 0 0 1 14,-14 h260 a14,14 0 0 1 14,14 v70 z" fill="#F7931E"/>
+<text x="22" y="103" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#FFFFFF" text-anchor="start">For everyone</text>
+<text x="22" y="131" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">No programming needed</text>
+<circle cx="32" cy="183" r="6" fill="#F7931E"/>
+<text x="52" y="190" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Prompt engineering</text>
+<circle cx="32" cy="228" r="6" fill="#F7931E"/>
+<text x="52" y="235" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">AI applications</text>
+<circle cx="32" cy="273" r="6" fill="#F7931E"/>
+<text x="52" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">AI governance</text>
+<circle cx="32" cy="318" r="6" fill="#F7931E"/>
+<text x="52" y="325" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">AI economics</text>
+<rect x="304" y="66" width="288" height="376" rx="14" fill="#F3F6FA"/>
+<path d="M304,150 v-70 a14,14 0 0 1 14,-14 h260 a14,14 0 0 1 14,14 v70 z" fill="#2F6FE8"/>
+<text x="326" y="103" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#FFFFFF" text-anchor="start">Software development</text>
+<text x="326" y="131" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Python and JavaScript</text>
+<circle cx="336" cy="183" r="6" fill="#2F6FE8"/>
+<text x="356" y="190" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Back end</text>
+<circle cx="336" cy="228" r="6" fill="#2F6FE8"/>
+<text x="356" y="235" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Front end</text>
+<circle cx="336" cy="273" r="6" fill="#2F6FE8"/>
+<text x="356" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Full stack</text>
+<circle cx="336" cy="318" r="6" fill="#2F6FE8"/>
+<text x="356" y="325" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">API design</text>
+<circle cx="336" cy="363" r="6" fill="#2F6FE8"/>
+<text x="356" y="370" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Extensions</text>
+<circle cx="336" cy="408" r="6" fill="#2F6FE8"/>
+<text x="356" y="415" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">AI features</text>
+<rect x="608" y="66" width="288" height="376" rx="14" fill="#F3F6FA"/>
+<path d="M608,150 v-70 a14,14 0 0 1 14,-14 h260 a14,14 0 0 1 14,14 v70 z" fill="#14A39E"/>
+<text x="630" y="103" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#FFFFFF" text-anchor="start">Engineering practice</text>
+<text x="630" y="131" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">How good teams work</text>
+<circle cx="640" cy="183" r="6" fill="#14A39E"/>
+<text x="660" y="190" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Secure software</text>
+<circle cx="640" cy="228" r="6" fill="#14A39E"/>
+<text x="660" y="235" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Software quality</text>
+<circle cx="640" cy="273" r="6" fill="#14A39E"/>
+<text x="660" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Documentation</text>
+<circle cx="640" cy="318" r="6" fill="#14A39E"/>
+<text x="660" y="325" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Architecture</text>
+<circle cx="640" cy="363" r="6" fill="#14A39E"/>
+<text x="660" y="370" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Agentic coding</text>
+<circle cx="640" cy="408" r="6" fill="#14A39E"/>
+<text x="660" y="415" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Open source</text>
+<rect x="912" y="66" width="288" height="376" rx="14" fill="#F3F6FA"/>
+<path d="M912,150 v-70 a14,14 0 0 1 14,-14 h260 a14,14 0 0 1 14,14 v70 z" fill="#D9461E"/>
+<text x="934" y="103" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#FFFFFF" text-anchor="start">Platform operations</text>
+<text x="934" y="131" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Running it for real</text>
+<circle cx="944" cy="183" r="6" fill="#D9461E"/>
+<text x="964" y="190" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Docker</text>
+<circle cx="944" cy="228" r="6" fill="#D9461E"/>
+<text x="964" y="235" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Kubernetes</text>
+<circle cx="944" cy="273" r="6" fill="#D9461E"/>
+<text x="964" y="280" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Infrastructure as code</text>
+<circle cx="944" cy="318" r="6" fill="#D9461E"/>
+<text x="964" y="325" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="start">Self-hosted models</text>
+<rect x="0" y="458" width="1200" height="142" rx="14" fill="#1C2A4A"/>
+<text x="30" y="498" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="start">Master classes</text>
+<text x="222" y="498" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="start">18 hours each, for experienced developers</text>
+<rect x="30" y="520" width="369" height="56" rx="10" fill="#34456C"/>
+<text x="214.5" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">Django</text>
+<rect x="415" y="520" width="370" height="56" rx="10" fill="#34456C"/>
+<text x="600.0" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">AI application development</text>
+<rect x="801" y="520" width="369" height="56" rx="10" fill="#34456C"/>
+<text x="985.5" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">Python with agentic AI</text>
+<text x="600" y="640" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">Every design includes</text>
+<rect x="134" y="660" width="133" height="46" rx="23" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="2.5"/>
+<text x="200" y="690" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#1C2A4A" text-anchor="middle">Schedules</text>
+<rect x="280" y="660" width="234" height="46" rx="23" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="2.5"/>
+<text x="397" y="690" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#1C2A4A" text-anchor="middle">Graded assignments</text>
+<rect x="528" y="660" width="110" height="46" rx="23" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="2.5"/>
+<text x="583" y="690" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#1C2A4A" text-anchor="middle">Rubrics</text>
+<rect x="652" y="660" width="222" height="46" rx="23" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="2.5"/>
+<text x="764" y="690" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#1C2A4A" text-anchor="middle">Capstone projects</text>
+<rect x="889" y="660" width="178" height="46" rx="23" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="2.5"/>
+<text x="978" y="690" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#1C2A4A" text-anchor="middle">Reading lists</text>
+</svg>

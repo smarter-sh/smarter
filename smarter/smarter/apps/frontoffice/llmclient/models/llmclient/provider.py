@@ -19,7 +19,7 @@ def validate_provider(value):
     :returns: None
     """
     # pylint: disable=C0415
-    from smarter.apps.backoffice.provider.services.text_completion.providers import (
+    from smarter.apps.backoffice.harness.providers import (
         smarter_compatible_client,
     )
 

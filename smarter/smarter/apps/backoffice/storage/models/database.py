@@ -1,4 +1,9 @@
-"""The Database model: an app's own MariaDB database (ADR-054)."""
+"""
+The Database model, which represents the dedicated MariaDB database of an app (ADR-054).
+
+The model records the location of the database and its credentials. :mod:`smarter.apps.backoffice.storage.databases`
+creates and deletes the database itself.
+"""
 
 from typing import Optional
 
@@ -13,10 +18,11 @@ from .stored_data import StoredData
 
 class Database(StoredData):
     """
-    An app's own database, which Smarter creates when its manifest is applied.
+    The dedicated database of an app, which Smarter provisions when the manifest is applied.
 
-    It has two logins. The app's is an SqlConnection of the owner's, which SqlPlugins name. The person's own has its
-    password in a Secret of theirs. The LLM sees neither.
+    The database has two logins. The app's login can only read and modify rows. It is stored in a SqlConnection that
+    belongs to the owner, and that SqlPlugins reference. The owner's login has full control of the database, and its
+    password is stored in a Secret that belongs to the owner. Neither login is ever disclosed to an LLM.
     """
 
     # pylint: disable=C0115
@@ -48,18 +54,18 @@ class Database(StoredData):
         help_text="The Secret with the password of the person's login, which may do anything in this database.",
     )
 
-    #: The foreign keys' columns, which Django adds. Declared for type checkers.
+    #: The columns of the foreign keys, which Django creates. Declared here for type checkers.
     connection_id: Optional[int]
     owner_password_id: Optional[int]
 
     @property
     def default_limit_mb(self) -> int:
-        """The platform's default limit for a database, in megabytes."""
+        """The platform's default size limit for a database, in megabytes."""
         return smarter_settings.app_storage_database_default_mb
 
     @property
     def owner_username(self) -> str:
-        """The person's login, or empty until the database exists."""
+        """The owner's database login, or an empty string if the database has not been created."""
         if not self.database_name:
             return ""
         return f"{self.database_name}_owner"

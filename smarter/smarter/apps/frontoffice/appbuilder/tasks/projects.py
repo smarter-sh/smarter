@@ -1,9 +1,10 @@
 """
-Celery tasks that save what App Builder writes in a project, and that delete idle projects.
+Celery tasks that save changes to projects, and that purge idle projects.
 
-The assistant's tools queue the writes (:mod:`smarter.apps.frontoffice.appbuilder.assistant.toolkit`), so that no prompt
-waits for the database. Each returns False for a project that was deleted in the meantime. What they save is private to the
-person, so only ids are logged.
+App Builder's tools (:mod:`smarter.apps.frontoffice.appbuilder.assistant.toolkit`) and folder synchronization
+(:mod:`smarter.apps.frontoffice.appbuilder.folder.sync`) queue these tasks, so that a request does not wait for database
+writes. Each task that saves a change returns False if the project has been deleted in the meantime. The data is private
+to the user, so only ids are logged.
 """
 
 import datetime
@@ -30,6 +31,7 @@ from smarter.apps.frontoffice.appbuilder.models import (
 from smarter.apps.frontoffice.appbuilder.models.app_file import content_digest
 from smarter.apps.frontoffice.appbuilder.projects import delete_project
 from smarter.apps.frontoffice.appbuilder.signals import (
+    app_apply_recorded,
     app_file_deleted,
     app_file_saved,
     app_manifests_changed,
@@ -52,10 +54,10 @@ QUEUE = smarter_settings.app_llmclient_tasks_celery_task_queue
 
 def lock_project(project_id: int) -> Optional[AppProject]:
     """
-    Return a project, locked until the transaction ends, so that two workers don't write in it at once.
+    Return a project, and lock its row until the end of the transaction, to serialize concurrent writes to the project.
 
     :param project_id: The project's id.
-    :returns: The project, or None if it was deleted.
+    :returns: The project, or None if it has been deleted.
     """
     project = AppProject.objects.select_for_update().filter(pk=project_id).first()
     if project is None:
@@ -65,11 +67,11 @@ def lock_project(project_id: int) -> Optional[AppProject]:
 
 def moment(text: str) -> datetime.datetime:
     """
-    Return the moment that a task was given, in ISO 8601.
+    Parse a timestamp from a task's arguments.
 
-    :param text: The date and time.
-    :returns: The moment.
-    :raises SmarterValueError: If the text isn't a date and time.
+    :param text: The timestamp, in ISO 8601 format.
+    :returns: The timestamp.
+    :raises SmarterValueError: If the text is not a valid timestamp.
     """
     parsed = parse_datetime(text)
     if parsed is None:
@@ -79,14 +81,14 @@ def moment(text: str) -> datetime.datetime:
 
 def write_file(project_id: int, path: str, written_at: str, **fields: Union[str, bool]) -> bool:
     """
-    Save a file of a project as it was at one moment, unless a later version of it was saved already.
+    Save a version of a project file, unless the same or a later version has already been saved.
 
     :param project_id: The project's id.
     :param path: The file's path in the app's repository.
-    :param written_at: The moment, in ISO 8601.
-    :param fields: The file's fields at that moment, e.g. ``content``.
+    :param written_at: The time at which this version was written, in ISO 8601 format.
+    :param fields: The values of the model fields to set, e.g. ``content``.
     :returns: True if the file was saved.
-    :raises SmarterValueError: If ``written_at`` isn't a date and time.
+    :raises SmarterValueError: If ``written_at`` is not a valid timestamp.
     """
     written = moment(written_at)
     with transaction.atomic():
@@ -101,13 +103,13 @@ def write_file(project_id: int, path: str, written_at: str, **fields: Union[str,
             return False
         for name, value in fields.items():
             setattr(file, name, value)
-        # the error was the earlier version's.
+        # clear the error, which applied to the previous version.
         file.apply_error = ""
         file.written_at = written
         file.save()
         if MANIFEST_PATH.fullmatch(path) is not None:
             app_manifests_changed.send(sender=write_file, project_id=project.pk, project=project)
-        # saves its updated_at, by which the projects are listed.
+        # update updated_at, which determines the order of the project list.
         project.save()
     signal = app_file_deleted if file.is_deleted else app_file_saved
     signal.send(sender=write_file, project_id=project_id, file_id=file.pk)
@@ -125,17 +127,17 @@ def save_app_file(
     is_in_folder: bool = False,
 ) -> bool:
     """
-    Save a file of a project, unless a later version of it was saved already.
+    Save a version of a project file, unless the same or a later version has already been saved.
 
     :param project_id: The project's id.
     :param path: The file's path in the app's repository.
-    :param content: The file's whole text.
-    :param written_at: When App Builder wrote it, in ISO 8601.
-    :param kind: A manifest's kind, or empty.
-    :param name: A manifest's name, or empty.
-    :param is_in_folder: Whether the connected folder has this version already.
+    :param content: The complete text of the file.
+    :param written_at: The time at which App Builder wrote it, in ISO 8601 format.
+    :param kind: The manifest's kind, or empty for any other file.
+    :param name: The manifest's name, or empty for any other file.
+    :param is_in_folder: Whether the connected folder already contains this version.
     :returns: True if the file was saved.
-    :raises SmarterValueError: If ``written_at`` isn't a date and time.
+    :raises SmarterValueError: If ``written_at`` is not a valid timestamp.
     """
     fields: dict[str, Union[str, bool]] = {"content": content, "kind": kind, "name": name, "is_deleted": False}
     if is_in_folder:
@@ -146,17 +148,17 @@ def save_app_file(
 @app.task(name=f"{TASK_NAME_PREFIX}.delete_app_file", queue=QUEUE)
 def delete_app_file(project_id: int, path: str, written_at: str, is_in_folder: bool = False) -> bool:
     """
-    Mark a file of a project as deleted, unless it was written again since.
+    Mark a project file as deleted, unless a later version has already been saved.
 
-    Its row stays, so that an earlier write that arrives later doesn't bring the file back, and so that the project knows
-    which resource the manifest left on the platform.
+    The row is kept, so that a delayed write of an earlier version does not restore the file, and so that the project
+    retains a reference to the resource that the manifest created on the platform.
 
     :param project_id: The project's id.
     :param path: The file's path in the app's repository.
-    :param written_at: When App Builder deleted it, in ISO 8601.
-    :param is_in_folder: Whether it was deleted from the connected folder already.
-    :returns: True if it was marked.
-    :raises SmarterValueError: If ``written_at`` isn't a date and time.
+    :param written_at: The time at which App Builder deleted it, in ISO 8601 format.
+    :param is_in_folder: Whether the file has already been deleted from the connected folder.
+    :returns: True if the file was marked as deleted.
+    :raises SmarterValueError: If ``written_at`` is not a valid timestamp.
     """
     fields: dict[str, Union[str, bool]] = {"content": "", "is_deleted": True}
     if is_in_folder:
@@ -166,12 +168,12 @@ def delete_app_file(project_id: int, path: str, written_at: str, is_in_folder: b
 
 def set_identity(file: AppFile) -> None:
     """
-    Set a file's kind and name from its text, if it is a manifest.
+    Update a file's kind and name from its text, if the file is a manifest.
 
-    A person may be in the middle of changing a manifest in their editor. One that can't be read keeps the kind and name
-    that it had, and the platform says what is wrong with it when it is applied.
+    A manifest that cannot be parsed, e.g. because the user is still editing it, keeps its previous kind and name. The
+    error is reported when the manifest is applied.
 
-    :param file: The file, whose content changed.
+    :param file: The file, whose content has changed. It is modified, but not saved.
     """
     if MANIFEST_PATH.fullmatch(file.path) is None:
         return
@@ -189,15 +191,18 @@ def save_app_folder_files(
     project_id: int, folder_id: str, contents: dict[str, Optional[str]], agreed: dict[str, str], written_at: str
 ) -> bool:
     """
-    Save what a connected folder changed, and what it and the project agree on.
+    Save the changes that were made in a connected folder.
+
+    This also updates the recorded digests of files that are already identical on both sides.
 
     :param project_id: The project's id.
-    :param folder_id: The folder's id. If another one was connected meanwhile, nothing is saved.
-    :param contents: The text of each file that the folder changed, by its path, or None for one that it deleted.
-    :param agreed: The digest of each other file that both sides have, by its path, or empty for one that neither has.
-    :param written_at: When the folder sent it, in ISO 8601.
-    :returns: True if it was saved.
-    :raises SmarterValueError: If ``written_at`` isn't a date and time.
+    :param folder_id: The folder's id. If a different folder has been connected in the meantime, nothing is saved.
+    :param contents: The text of each file that changed in the folder, by path, or None for a file that was deleted.
+    :param agreed: The digest of each file that is already identical on both sides, by path, or empty for a file that
+        neither side has.
+    :param written_at: The time at which the platform received the changes, in ISO 8601 format.
+    :returns: True if the task completed, or False if the project was deleted or is connected to a different folder.
+    :raises SmarterValueError: If ``written_at`` is not a valid timestamp.
     """
     written = moment(written_at)
     changed: list[AppFile] = []
@@ -209,7 +214,7 @@ def save_app_folder_files(
         for path, content in contents.items():
             file = rows.get(path) or AppFile(project=project, path=path, written_at=written)
             if file.pk and file.written_at > written:
-                # App Builder wrote it since: the next comparison says what to do.
+                # App Builder has written a later version: the next synchronization resolves the difference.
                 continue
             file.is_deleted = content is None
             file.content = content or ""
@@ -228,7 +233,7 @@ def save_app_folder_files(
                 AppFile.objects.filter(pk=row.pk).update(synced_digest=digest)
         if contents:
             app_manifests_changed.send(sender=save_app_folder_files, project_id=project.pk, project=project)
-            # saves its updated_at, by which the projects are listed.
+            # update updated_at, which determines the order of the project list.
             project.save()
     for file in changed:
         signal = app_file_deleted if file.is_deleted else app_file_saved
@@ -241,20 +246,20 @@ def save_app_apply(
     project_id: int, path: str, content: str, written_at: str, kind: str, name: str, error: str = ""
 ) -> bool:
     """
-    Save what became of applying a manifest.
+    Save the outcome of applying a manifest.
 
-    A worker may run this before :func:`save_app_file` has saved the manifest of the same prompt, so it is given the
-    manifest too, and creates its row.
+    This task may run before the :func:`save_app_file` task that the same prompt queued for the manifest. It therefore
+    receives the manifest as well, and creates the file's row if it does not exist yet.
 
     :param project_id: The project's id.
     :param path: The manifest's path in the app's repository.
-    :param content: The manifest, as it was applied.
-    :param written_at: When App Builder wrote it, in ISO 8601.
-    :param kind: Its kind.
-    :param name: Its name.
-    :param error: Why it wasn't applied, or empty if it was.
-    :returns: True if it was saved.
-    :raises SmarterValueError: If ``written_at`` isn't a date and time.
+    :param content: The text of the manifest that was applied.
+    :param written_at: The time at which App Builder wrote the manifest, in ISO 8601 format.
+    :param kind: The manifest's kind.
+    :param name: The manifest's name.
+    :param error: The error message if the manifest could not be applied, or empty if it was applied.
+    :returns: True if the outcome was saved.
+    :raises SmarterValueError: If ``written_at`` is not a valid timestamp.
     """
     changes: SmarterDictType = {"apply_error": error}
     if not error:
@@ -266,24 +271,25 @@ def save_app_apply(
         project = lock_project(project_id)
         if project is None:
             return False
-        _, is_new = AppFile.objects.update_or_create(
+        file, is_new = AppFile.objects.update_or_create(
             project=project, path=path, defaults=changes, create_defaults={**changes, **manifest}
         )
         if is_new:
             app_manifests_changed.send(sender=save_app_apply, project_id=project.pk, project=project)
         project.save()
+    app_apply_recorded.send(sender=save_app_apply, project_id=project_id, file_id=file.pk, is_applied=not error)
     return True
 
 
 @app.task(name=f"{TASK_NAME_PREFIX}.save_app_secret", queue=QUEUE)
 def save_app_secret(project_id: int, name: str, description: str) -> bool:
     """
-    Save that a project's app needs a Secret, whose value the person enters in the page.
+    Record that a project's app requires a Secret, whose value the user enters on the project page.
 
     :param project_id: The project's id.
     :param name: The Secret's name.
-    :param description: What it is for.
-    :returns: True if it was saved.
+    :param description: The Secret's purpose.
+    :returns: True if the record was saved.
     """
     with transaction.atomic():
         project = lock_project(project_id)
@@ -300,18 +306,20 @@ def save_app_record(project_id: int, key: str, kind: str, text: str, reason: str
     """
     Save a requirement, a decision or a note of a project.
 
+    The task is idempotent: running it again updates the existing record.
+
     :param project_id: The project's id.
-    :param key: The record's key in its project.
-    :param kind: One of :class:`AppRecord.Kind`'s values.
-    :param text: What is required, or was decided.
-    :param reason: Why, or empty.
-    :returns: True if it was saved, also when it already had been.
+    :param key: The record's key, which is unique within the project.
+    :param kind: One of the values of :class:`AppRecord.Kind`.
+    :param text: The text of the record.
+    :param reason: The rationale, or empty.
+    :returns: True if the record was saved.
     """
     with transaction.atomic():
         project = lock_project(project_id)
         if project is None:
             return False
-        # a record that was withdrawn before this task ran exists already: only its text is filled in.
+        # if the record was withdrawn before this task ran, the row already exists, and keeps its status.
         AppRecord.objects.update_or_create(
             project=project, key=key, defaults={"kind": kind, "text": text, "reason": reason}
         )
@@ -325,13 +333,13 @@ def withdraw_app_record(project_id: int, key: str, reason: str) -> bool:
     """
     Mark a requirement, a decision or a note of a project as withdrawn.
 
-    A worker may run this before :func:`save_app_record` has saved a record of the same prompt. The record is then
-    created, withdrawn, and the later task fills in its text.
+    This task may run before the :func:`save_app_record` task that the same prompt queued for the record. In that case
+    it creates the record as withdrawn, and the later task fills in the remaining fields.
 
     :param project_id: The project's id.
-    :param key: The record's key in its project.
-    :param reason: Why it no longer holds.
-    :returns: True if it was withdrawn.
+    :param key: The record's key, which is unique within the project.
+    :param reason: The reason that the record no longer applies.
+    :returns: True if the record was withdrawn.
     """
     changes = {"status": AppRecord.Status.WITHDRAWN, "withdrawn_reason": reason}
     with transaction.atomic():
@@ -352,12 +360,12 @@ def withdraw_app_record(project_id: int, key: str, reason: str) -> bool:
 @app.task(name=f"{TASK_NAME_PREFIX}.describe_app_project", queue=QUEUE)
 def describe_app_project(project_id: int, name: str, description: str) -> bool:
     """
-    Name and describe a project, once App Builder has learned what the app is.
+    Set a project's name and description, once App Builder has determined what the app does.
 
     :param project_id: The project's id.
     :param name: The app's name.
-    :param description: What it does, in a sentence or two.
-    :returns: True if it was saved.
+    :param description: The app's purpose, in one or two sentences.
+    :returns: True if the project was saved.
     """
     with transaction.atomic():
         project = lock_project(project_id)
@@ -373,15 +381,14 @@ def describe_app_project(project_id: int, name: str, description: str) -> bool:
 @app.task(name=f"{TASK_NAME_PREFIX}.purge_app_projects", queue=QUEUE)
 def purge_app_projects(days: Optional[int] = None) -> int:
     """
-    Delete the projects that nobody has worked on for ``days``, with their conversations.
+    Delete projects that have been idle for more than ``days`` days, including their conversations.
 
-    Celery Beat runs it daily.
+    A project is idle if neither the project nor its conversation has changed during that period. Celery Beat runs this
+    task daily.
 
-    A project is idle when neither it nor its conversation has changed since.
-
-    :param days: The number of days to keep an idle project, or 0 to keep every project. Defaults to
+    :param days: The retention period, in days, or 0 to keep all projects. Defaults to
         ``smarter_settings.app_appbuilder_project_max_age``.
-    :returns: The number of projects deleted.
+    :returns: The number of projects that were deleted.
     """
     if days is None:
         days = smarter_settings.app_appbuilder_project_max_age

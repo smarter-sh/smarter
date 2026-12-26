@@ -1,8 +1,9 @@
 """
-The contract between the platform and ``smarter app connect``: the JSON that they exchange, as Pydantic models.
+The contract between the platform and ``smarter app connect``: Pydantic models of the JSON messages that they exchange.
 
-The cli sends every request, over HTTPS, and answers what it is asked. :data:`CONTRACT_VERSION` rises when a cli that
-doesn't know of a change would do the wrong thing, and the platform then tells an older cli to update.
+The CLI initiates every request, over HTTPS, and receives operations to perform in the responses.
+:data:`CONTRACT_VERSION` must be incremented for any change that a CLI unaware of it would handle incorrectly. The
+platform rejects a CLI whose contract version differs from its own, and instructs the user to update the CLI.
 """
 
 from typing import Literal, Optional
@@ -18,40 +19,42 @@ from smarter.apps.frontoffice.appbuilder.models.app_project import (
 )
 
 CONTRACT_VERSION = 1
-"""The version of this contract, which the cli names when it connects."""
+"""The version of this contract, which the CLI specifies when it connects."""
 
 MAXIMUM_FOLDER_FILES = 2_000
-"""The most files of a folder that App Builder keeps a copy of."""
+"""The maximum number of files in a folder that App Builder synchronizes."""
 
 MAXIMUM_SENT_FILES = 50
-"""The most files whose text the cli sends in one request."""
+"""The maximum number of files whose content the CLI may send in a single request."""
 
 MAXIMUM_OUTPUT_LENGTH = 30_000
-"""The most characters of a command's output that the cli sends."""
+"""The maximum length, in characters, of the command output that the CLI sends."""
 
 MAXIMUM_COMMAND_LENGTH = 4_000
-"""The most characters of a command."""
+"""The maximum length of a command, in characters."""
 
 ID_PATTERN = r"^[0-9a-f]{32}$"
-"""The form of the ids of folders, connections and operations: a UUID, as 32 hexadecimal characters."""
+"""The format of folder, connection and operation ids: a UUID, as 32 hexadecimal characters."""
 
 DIGEST_PATTERN = r"^[0-9a-f]{64}$|^$"
-"""The form of a file's digest: a SHA-256, as 64 hexadecimal characters, or empty for no file."""
+"""The format of a file digest: a SHA-256 hash, as 64 hexadecimal characters, or an empty string if there is no file."""
 
 OperationKind = Literal["read", "write", "delete", "bash"]
-"""What the cli is asked to do."""
+"""The operations that the CLI can perform."""
 
 OperationStatus = Literal["done", "ask", "denied", "refused", "changed", "failed", "timeout"]
-"""
-What became of an operation.
+"""The outcome of an operation.
 
-- ``done``: it ran. A command that ran may still have failed: see its exit code.
-- ``ask``: the permissions on the person's computer say to ask them first, and the platform didn't say that they agreed.
-- ``denied``: the permissions deny it.
-- ``refused``: the cli never does this, whatever the permissions say, e.g. write outside of the folder.
-- ``changed``: the file isn't as App Builder last read it, so it was left alone. ``content`` is what it holds now.
-- ``failed``: the computer couldn't do it.
-- ``timeout``: the command ran for too long, and was stopped.
+- ``done``: the operation was performed. A command may nevertheless have failed: check its exit code.
+- ``ask``: the permission rules on the user's computer require approval, and the platform did not indicate that the user
+  had given it.
+- ``denied``: a permission rule denies the operation.
+- ``refused``: the CLI never performs this operation, regardless of the permission rules, e.g. writing outside of the
+  folder.
+- ``changed``: the file has changed since App Builder last read it, so it was not modified. ``content`` is its current
+  text.
+- ``failed``: an error occurred on the user's computer.
+- ``timeout``: the command exceeded its time limit and was terminated.
 """
 
 
@@ -63,7 +66,7 @@ class GitChange(AppBuilderModel):
 
 
 class GitState(AppBuilderModel):
-    """The folder's git repository."""
+    """The state of the folder's git repository."""
 
     branch: str = Field(default="", max_length=255)
     remote: str = Field(
@@ -76,13 +79,13 @@ class GitState(AppBuilderModel):
 
 
 class FolderRequest(AppBuilderModel):
-    """What every request of the cli names."""
+    """Base class of the CLI's requests, all of which identify a project."""
 
     project_id: str = Field(..., max_length=100, description="The project's hashed id, as its page's url has it.")
 
 
 class ConnectRequest(FolderRequest):
-    """Connect a folder to a project."""
+    """A request to connect a folder to a project."""
 
     contract_version: int = Field(..., ge=1, description="The version of the contract that the cli knows.")
     client_version: str = Field(..., max_length=50, description="The cli's own version.")
@@ -94,7 +97,7 @@ class ConnectRequest(FolderRequest):
 
 
 class ConnectResponse(AppBuilderModel):
-    """The folder is connected, in place of any other that the project had."""
+    """Confirmation that the folder is connected, replacing any previous connection of the project."""
 
     connection_id: str
     project_name: str
@@ -105,20 +108,20 @@ class ConnectResponse(AppBuilderModel):
 
 
 class ConnectedRequest(FolderRequest):
-    """What every request of a connected cli names."""
+    """Base class of the requests of a connected CLI, which also identify the connection."""
 
     connection_id: str = Field(..., pattern=ID_PATTERN)
 
 
 class FolderFile(AppBuilderModel):
-    """A file, with its text."""
+    """A file and its text."""
 
     path: str = Field(..., min_length=1, max_length=MAXIMUM_PATH_LENGTH)
     content: str = Field(..., max_length=MAXIMUM_FILE_LENGTH)
 
 
 class SyncRequest(ConnectedRequest):
-    """What the folder has now."""
+    """The current state of the folder."""
 
     files: dict[str, str] = Field(
         ...,
@@ -141,20 +144,20 @@ class SyncRequest(ConnectedRequest):
 
 
 class FileToWrite(FolderFile):
-    """A file to write in the folder."""
+    """A file that the CLI must write to the folder."""
 
     expected_digest: str = Field(..., description="Write it only if the file has this digest, or is missing if empty.")
 
 
 class FileToDelete(AppBuilderModel):
-    """A file to delete from the folder."""
+    """A file that the CLI must delete from the folder."""
 
     path: str
     expected_digest: str = Field(..., description="Delete it only if the file has this digest.")
 
 
 class SyncResponse(AppBuilderModel):
-    """What to change in the folder, and what to send."""
+    """The changes that the CLI must make to the folder, and the files that it must send."""
 
     write: list[FileToWrite]
     delete: list[FileToDelete]
@@ -165,7 +168,7 @@ class SyncResponse(AppBuilderModel):
 
 
 class Operation(AppBuilderModel):
-    """What the cli is asked to do in the folder."""
+    """An operation for the CLI to perform in the folder."""
 
     id: str
     kind: OperationKind
@@ -184,13 +187,13 @@ class Operation(AppBuilderModel):
 
 
 class NextResponse(AppBuilderModel):
-    """What to do next, or nothing: the cli then asks again."""
+    """The next operation, or null if there is none yet, in which case the CLI polls again."""
 
     operation: Optional[Operation]
 
 
 class OperationResult(AppBuilderModel):
-    """What became of an operation."""
+    """The outcome of an operation."""
 
     status: OperationStatus
     message: str = Field(default="", max_length=2_000, description="Why, for every status but done.")
@@ -200,20 +203,20 @@ class OperationResult(AppBuilderModel):
 
 
 class ResultRequest(ConnectedRequest):
-    """The answer to an operation."""
+    """A request that submits the result of an operation."""
 
     operation_id: str = Field(..., pattern=ID_PATTERN)
     result: OperationResult
 
 
 class FolderAccepted(AppBuilderModel):
-    """The answer to a request that has nothing to return."""
+    """An acknowledgement of a request that returns no data."""
 
     accepted: Literal[True] = True
 
 
 class FolderError(AppBuilderModel):
-    """The answer to a request that failed."""
+    """The response to a request that was rejected."""
 
     error: str
     code: Literal["invalid", "not_found", "expired", "replaced", "update_cli"] = Field(
@@ -234,7 +237,7 @@ FOLDER_MODELS: tuple[type[AppBuilderModel], ...] = (
     FolderAccepted,
     FolderError,
 )
-"""The models whose JSON the cli and the platform exchange."""
+"""The models of the messages that the CLI and the platform exchange."""
 
 __all__ = [
     "CONTRACT_VERSION",

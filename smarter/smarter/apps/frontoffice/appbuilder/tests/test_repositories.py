@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from smarter.apps.frontoffice.appbuilder import repositories
+from smarter.apps.frontoffice.appbuilder.assistant.context import ProjectContext
 from smarter.apps.frontoffice.appbuilder.const import ARCHITECTURE_PATH, DESIGN_PATH
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.tasks import repositories as tasks
@@ -22,6 +23,14 @@ QUESTIONS = {
 }
 
 
+SKILL = """---
+name: {{ cookiecutter.project_slug }}-development
+description: Start here for any change to the {{ cookiecutter.project_name }} repository.
+---
+"""
+"""The project's own skill, whose header is written as smarter-cookiecutter's is."""
+
+
 def write_template(root: Path) -> None:
     """Write a template that has a file of each kind that matters here."""
     repository = root / "{{cookiecutter.repository_name}}"
@@ -32,7 +41,7 @@ def write_template(root: Path) -> None:
         / "post_gen_project.py": ('import os\nos.makedirs(".claude")\nos.symlink("../skills", ".claude/skills")\n'),
         repository / "CLAUDE.md": "# {{ cookiecutter.project_name }}: {{ cookiecutter.project_description }}",
         repository / DESIGN_PATH: "# {{ cookiecutter.project_name }}",
-        repository / "skills" / "{{cookiecutter.project_slug}}-development" / "SKILL.md": "a skill",
+        repository / "skills" / "{{cookiecutter.project_slug}}-development" / "SKILL.md": SKILL,
         repository / "src" / "core" / ".gitkeep": "",
     }
     for filespec, content in files.items():
@@ -96,6 +105,15 @@ class TestRepositories(TestAppProjectBase):
         self.assertTrue(tasks.generate_app_repository(project.pk))
         text = self.paths(project)["CLAUDE.md"]
         self.assertEqual(text, "# 6 * 7 % raw % # x #: Costs 6 * 7 . New line cookiecutter")
+
+    def test_names_that_are_not_yaml(self):
+        """Whatever an app is called, its next prompt has the project's skill."""
+        for name in ["Clinic: Front Desk", "Clinic #1 - 'night' line", '"Quoted" & more: 100%', "[Beta] *Vet* line"]:
+            with self.subTest(name=name):
+                project = self.new_project(name)
+                self.assertTrue(tasks.generate_app_repository(project.pk))
+                context = ProjectContext.from_project(project, 0)
+                self.assertIn(f"any change to the {name} repository.", context.guidance.instructions())
 
     def test_a_rename_while_it_is_generated(self):
         project = self.new_project()

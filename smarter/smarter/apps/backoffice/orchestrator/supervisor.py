@@ -1,18 +1,23 @@
 """
-Run the ``supervisor`` strategy: a planner writes a plan, assistants carry it out, and the planner reads what they answered.
+Execute the plan of a ``supervisor`` run, in which a planner delegates work to assistants and evaluates their answers.
 
-Each step of the plan is a Celery task of its own, so steps that don't wait for each other run together, up to
-:data:`~smarter.apps.backoffice.orchestrator.const.MAX_STEPS_AT_ONCE`, and a run between two of them holds no worker:
+The planner and the assistants are LLMClients. Each step of the plan is a separate Celery task, so independent steps run
+concurrently, up to :data:`~smarter.apps.backoffice.orchestrator.const.MAX_STEPS_AT_ONCE`, and a run does not occupy a
+worker between tasks:
 
 .. code-block:: text
 
-    take_turn()        the planner answers: a plan, a question, or the result
-      start_steps()      queue the steps that wait for no other
-        carry_out_step()   ask one assistant, keep its answer, then start_steps() again
-      continue_run()     nothing is left to start: tell the planner what became of the steps, and take_turn()
+    take_turn()              the planner returns a plan, a question, or the final result
+      start_steps()          queue the steps whose dependencies have succeeded
+        carry_out_plan_step()  send one step to its assistant, save the answer, and call start_steps() again
+      continue_run()         when no step is running or ready, report the outcomes to the planner with take_turn()
 
-A run that asks the person who started it a question is ``waiting``, until :func:`answer_run` continues it. Every change of
-a run's plan or status is made while its row is locked, because several workers carry out one run.
+``take_turn()``, ``carry_out_plan_step()`` and ``continue_run()`` are functions of
+:mod:`smarter.apps.backoffice.orchestrator.runtime`.
+
+When the planner asks a question of the user who started the run, the run's status is ``waiting`` until
+:func:`answer_run` resumes it. Because several workers may process the same run, its row is locked for every change to its
+plan or status.
 """
 
 from typing import Optional
@@ -35,6 +40,7 @@ from .plan import (
     PlanStepStatus,
 )
 from .signals import (
+    orchestration_plan_changed,
     orchestration_run_answered,
     orchestration_run_finished,
     orchestration_run_waiting,
@@ -43,7 +49,7 @@ from .signals import (
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ORCHESTRATOR])
 
 UNFINISHED = (OrchestrationRunStatus.PENDING, OrchestrationRunStatus.RUNNING, OrchestrationRunStatus.WAITING)
-"""The statuses of a run that hasn't ended."""
+"""The statuses of a run that has not ended."""
 
 PROTOCOL = (
     'Answer with only JSON. To have work done: {"plan": [{"key": "1", "title": "<what the assistant is doing, in a few words, e.g. Writing the tests>", '
@@ -53,25 +59,28 @@ PROTOCOL = (
     'assistant one thing: {"next": "<the assistant\'s name>", "message": "<what to ask it>"}. When the objective is '
     'achieved, or can\'t be: {"done": true, "result": "<the final answer>"}.'
 )
-"""How a supervisor's planner answers, which every message to it repeats."""
+"""The response format that the planner must follow, which is included in every message to it."""
 
 QUESTION_PROTOCOL = (
     'When you can\'t go on without the person who started this: {"question": "<what to ask them>"}. Ask only what nobody '
     "else can answer."
 )
-"""What the planner is told besides, in a run that a conversation started, whose person can answer."""
+"""The additional response format with which the planner asks the user a question.
+
+It is offered only in a run that was started from a conversation, because no user is available to answer in any other.
+"""
 
 
 class RunNotWaitingError(Exception):
-    """An answer for a run that asks nothing."""
+    """Raised when an answer is submitted to a run that is not waiting for one."""
 
 
 def protocol(run: OrchestrationRun) -> str:
     """
-    Return how the planner answers.
+    Return the response format to send to a run's planner.
 
     :param run: The run.
-    :returns: The protocol, with questions only if somebody can answer them.
+    :returns: :data:`PROTOCOL`, followed by :data:`QUESTION_PROTOCOL` if the run was started from a conversation.
     """
     if run.prompt_id is None:  # type: ignore[attr-defined]
         return PROTOCOL
@@ -83,32 +92,33 @@ def plan_of(run: OrchestrationRun) -> OrchestrationPlan:
     Return a run's plan.
 
     :param run: The run.
-    :returns: The plan, empty until the planner writes it.
+    :returns: The plan, which is empty until the planner has written one.
     """
     return OrchestrationPlan.model_validate(run.plan or {})
 
 
 def save_plan(run: OrchestrationRun, plan: OrchestrationPlan) -> None:
     """
-    Save a run's plan.
+    Save a run's plan, and send the ``orchestration_plan_changed`` signal.
 
-    The caller holds the lock of the run's row.
+    The caller must hold the lock on the run's row.
 
     :param run: The run.
     :param plan: The plan.
     """
     run.plan = plan.model_dump(mode="json")
     run.save(update_fields=["plan", "updated_at"])
+    orchestration_plan_changed.send(sender=save_plan, run=run)
 
 
 def locked_run(run_id: int) -> Optional[OrchestrationRun]:
     """
-    Lock a run that is under way.
+    Lock the row of a run that is in progress.
 
-    The caller is in a transaction.
+    The caller must be in a transaction, which holds the lock until it ends.
 
-    :param run_id: The run's id.
-    :returns: The run, or None if it has ended, waits, or was deleted.
+    :param run_id: The id of the run.
+    :returns: The run, or None if it does not exist or its status is not ``running``.
     """
     runs = OrchestrationRun.objects.select_for_update().filter(pk=run_id, status=OrchestrationRunStatus.RUNNING)
     return runs.first()
@@ -116,11 +126,11 @@ def locked_run(run_id: int) -> Optional[OrchestrationRun]:
 
 def planned_step(entry: object) -> OrchestrationPlanStep:
     """
-    Read one step of a plan, as the planner wrote it.
+    Parse a step of a plan from the planner's response.
 
-    :param entry: The step's JSON.
+    :param entry: The step's decoded JSON.
     :returns: The step.
-    :raises PlanProblemError: If it isn't one.
+    :raises PlanProblemError: If the entry is not a valid step.
     """
     if not isinstance(entry, dict):
         raise PlanProblemError("A step of the plan is not an object.")
@@ -145,13 +155,13 @@ def planned_steps(
     run: OrchestrationRun, plan: OrchestrationPlan, decision: SmarterDictType
 ) -> list[OrchestrationPlanStep]:
     """
-    Read the steps of the planner's decision: a whole plan, or the one assistant to ask next.
+    Parse the steps in the planner's response, which contains either a plan or a single request to one assistant.
 
     :param run: The run.
-    :param plan: Its plan so far.
-    :param decision: The decision.
-    :returns: The steps.
-    :raises PlanProblemError: If it has none.
+    :param plan: The run's current plan.
+    :param decision: The planner's decoded response.
+    :returns: The steps. A single request is converted to a plan of one step.
+    :raises PlanProblemError: If the response contains no steps, or a step is not valid.
     """
     entries = decision.get("plan")
     if isinstance(entries, list) and entries:
@@ -165,12 +175,14 @@ def planned_steps(
 
 def adopt_plan(run_id: int, decision: SmarterDictType, llmclients: list[str]) -> None:
     """
-    Make the planner's decision the run's plan.
+    Update a run's plan with the steps in the planner's response.
 
-    :param run_id: The run's id.
-    :param decision: The decision.
-    :param llmclients: The names of the assistants that may be asked.
-    :raises PlanProblemError: If the plan can't be carried out.
+    This has no effect if the run is no longer in progress.
+
+    :param run_id: The id of the run.
+    :param decision: The planner's decoded response.
+    :param llmclients: The names of the assistants to which steps may be assigned.
+    :raises PlanProblemError: If the resulting plan is not valid.
     """
     with transaction.atomic():
         run = locked_run(run_id)
@@ -183,9 +195,11 @@ def adopt_plan(run_id: int, decision: SmarterDictType, llmclients: list[str]) ->
 
 def start_steps(run_id: int) -> None:
     """
-    Queue the steps that may start, or the planner's next turn when nothing runs and nothing can start.
+    Queue the steps that are ready to start, or the planner's next turn if no step is running or ready.
 
-    :param run_id: The run's id.
+    This has no effect if the run is no longer in progress.
+
+    :param run_id: The id of the run.
     """
     # pylint: disable=import-outside-toplevel
     from .tasks.queue import queue_carry_out_plan_step, queue_continue_orchestration_run
@@ -209,10 +223,12 @@ def start_steps(run_id: int) -> None:
 
 def ask_person(run_id: int, question: str) -> None:
     """
-    Stop a run until the person who started it answers.
+    Suspend a run until the user who started it answers a question.
 
-    :param run_id: The run's id.
-    :param question: What the planner asks.
+    Sends the ``orchestration_run_waiting`` signal.
+
+    :param run_id: The id of the run.
+    :param question: The planner's question.
     """
     with transaction.atomic():
         run = locked_run(run_id)
@@ -226,11 +242,13 @@ def ask_person(run_id: int, question: str) -> None:
 
 def answer_run(run_id: int, answer: str) -> None:
     """
-    Continue a run that waits, with the person's answer.
+    Resume a waiting run with the user's answer.
 
-    :param run_id: The run's id.
-    :param answer: What they answered.
-    :raises RunNotWaitingError: If it asks nothing.
+    Queues the planner's next turn, and sends the ``orchestration_run_answered`` signal.
+
+    :param run_id: The id of the run.
+    :param answer: The user's answer.
+    :raises RunNotWaitingError: If the run is not waiting for an answer.
     """
     # pylint: disable=import-outside-toplevel
     from .tasks.queue import queue_continue_orchestration_run
@@ -251,10 +269,11 @@ def cancel_run(run_id: int) -> bool:
     """
     Cancel a run.
 
-    No other step starts, and the answer of one that is under way is dropped.
+    No further steps are started, and the answer of any step in progress is discarded. Sends the
+    ``orchestration_run_finished`` signal.
 
-    :param run_id: The run's id.
-    :returns: True if this cancelled it, False if it had ended.
+    :param run_id: The id of the run.
+    :returns: True if the run was cancelled, or False if it had already ended or does not exist.
     """
     with transaction.atomic():
         run = OrchestrationRun.objects.select_for_update().filter(pk=run_id, status__in=UNFINISHED).first()
@@ -276,13 +295,14 @@ def step_question(
     run: OrchestrationRun, plan: OrchestrationPlan, step: OrchestrationPlanStep, instructions: Optional[str]
 ) -> str:
     """
-    Return the message that a step sends to its assistant.
+    Compose the message that a step sends to its assistant.
 
     :param run: The run.
-    :param plan: Its plan.
+    :param plan: The run's plan.
     :param step: The step.
-    :param instructions: The assistant's ``config.instructions``, if any.
-    :returns: The objective, the answers that the step builds on, the instructions, and what the planner asks.
+    :param instructions: The ``config.instructions`` of the assistant's harness, if any.
+    :returns: The run's objective, the answers of the steps on which this one depends, the instructions, and the
+        planner's request.
     """
     # pylint: disable=import-outside-toplevel
     from .runtime import StepOutput, step_message
@@ -296,12 +316,12 @@ def step_question(
 
 def finish_step(run_id: int, key: str, answer: str, failed: bool) -> None:
     """
-    Keep what became of a step, unless its run has ended meanwhile.
+    Record the outcome of a step, unless the run is no longer in progress.
 
-    :param run_id: The run's id.
+    :param run_id: The id of the run.
     :param key: The step's key.
-    :param answer: What the assistant answered, or why it failed.
-    :param failed: Whether it failed.
+    :param answer: The assistant's answer, or the reason for the failure.
+    :param failed: Whether the step failed.
     """
     with transaction.atomic():
         run = locked_run(run_id)
@@ -319,12 +339,15 @@ def finish_step(run_id: int, key: str, answer: str, failed: bool) -> None:
 
 def news_lines(run: OrchestrationRun, plan: OrchestrationPlan, answer: str) -> list[str]:
     """
-    Return what the planner is told at its next turn, and mark it as told.
+    Compose the message for the planner's next turn, and mark the outcomes that it contains as reported.
+
+    The steps are marked only in ``plan``, which the caller must save.
 
     :param run: The run.
-    :param plan: Its plan.
-    :param answer: The person's answer to the planner's question, or empty.
-    :returns: The message's paragraphs.
+    :param plan: The run's plan, which is modified.
+    :param answer: The user's answer to the planner's question, or an empty string.
+    :returns: The paragraphs of the message: the user's answer, the outcomes of finished steps, any steps that are
+        blocked by a failure, and the response format.
     """
     lines = []
     if answer:

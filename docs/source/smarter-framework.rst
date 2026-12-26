@@ -62,3 +62,4 @@ To work on Smarter itself, see :doc:`smarter-development`.
    smarter-framework/extensibility
    smarter-framework/vs-code-extension
    smarter-framework/open-source-packages
+   smarter-development

@@ -5,7 +5,7 @@ A prompt is charged to the Provider that answers it, the LLMClient, the user who
 and the Smarter API key that authenticated it, if one did. :func:`prompt_budget_resources` lists those that there
 are, in one place, so that its two readers never disagree:
 
-- :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.lifecycle.begin.BeginPromptMixin.authorize_budgets`
+- :meth:`~smarter.apps.backoffice.harness.lifecycle.begin.BeginPromptMixin.authorize_budgets`
   checks each one's budgets before the harness calls the LLM, through core's charge authorization;
 - the web console's budgets diagram (:mod:`smarter.apps.backoffice.console.diagrams.budget_checks`) draws them.
 

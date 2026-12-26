@@ -1,9 +1,10 @@
 """
-Keep a connected folder and a project's own files the same.
+Synchronize a connected folder with the project's stored files.
 
-The folder is the source of truth, and the table is its copy. :attr:`AppFile.synced_digest` is what both had when they last
-agreed, so it says which side changed since. A file that changed on one side only is copied to the other. One that changed
-on both is left alone on both, and App Builder asks the person about it.
+The folder is the source of truth, and the :class:`~smarter.apps.frontoffice.appbuilder.models.AppFile` table is a copy
+of it. :attr:`AppFile.synced_digest` records the content that both sides had when they were last in sync, which reveals
+the side that has changed since. A file that changed on only one side is copied to the other. A file that changed on
+both sides is a conflict: neither copy is modified, and App Builder asks the user how to resolve it.
 """
 
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from smarter.apps.frontoffice.appbuilder.const import (
 from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.apps.frontoffice.appbuilder.models.app_file import content_digest
 from smarter.apps.frontoffice.appbuilder.signals import (
+    app_folder_changed,
     app_folder_conflicted,
     app_folder_synced,
 )
@@ -27,20 +29,21 @@ from .channel import FolderConnection, save_connection
 from .contract import FileToDelete, FileToWrite, SyncRequest, SyncResponse
 
 NO_FILE = ""
-"""The digest of a file that a side doesn't have."""
+"""The digest that represents a missing file."""
 
 Difference = Literal["none", "to_folder", "to_project", "conflict"]
-"""Where a file is to be copied, if the two sides differ."""
+"""The direction in which a file must be copied, ``none`` if both sides are identical, or ``conflict``."""
 
 
 def is_safe_path(path: str) -> bool:
     """
-    Return whether a path stays inside of the folder, and isn't git's own or a private file.
+    Return whether a path is inside the folder, and is neither git's or the CLI's own nor a private file.
 
-    The cli checks it again, on the person's computer. git ignores the private files, so that the cli never names one.
+    This is a second line of defense. The CLI performs its own checks on the user's computer, and does not report
+    private files, because git ignores them.
 
-    :param path: A path that the cli sent.
-    :returns: True if the project may keep the file.
+    :param path: A path that the CLI sent.
+    :returns: True if the project may store the file.
     """
     if not path or path.startswith("/") or "\\" in path or "\0" in path:
         return False
@@ -52,24 +55,24 @@ def is_safe_path(path: str) -> bool:
 
 @dataclass(frozen=True)
 class ProjectSide:
-    """What the project knows of a file."""
+    """The project's state of a file, for comparison with the folder."""
 
     digest: str = NO_FILE
-    """The digest of its own copy, or empty if it has none."""
+    """The digest of the project's copy, or empty if it has none."""
 
     synced_digest: str = NO_FILE
-    """What both sides had when they last agreed, or empty if they never did."""
+    """The digest that both sides had when they were last in sync, or empty if they never were."""
 
     is_as_generated: bool = False
-    """Whether its copy is the template's, which nobody has changed."""
+    """Whether the project's copy is still exactly as the template generated it."""
 
     @classmethod
     def from_model(cls, file: AppFile) -> "ProjectSide":
         """
-        Read what the project knows of a file from its row.
+        Create an instance from a database row.
 
         :param file: The row.
-        :returns: The project's side.
+        :returns: The project's state of the file.
         """
         digest = NO_FILE if file.is_deleted else content_digest(file.content)
         return cls(digest=digest, synced_digest=file.synced_digest, is_as_generated=file.is_as_generated)
@@ -77,49 +80,49 @@ class ProjectSide:
 
 def difference_of(path: str, project: ProjectSide, folder_digest: str) -> Difference:
     """
-    Return where a file is to be copied.
+    Determine the direction in which a file must be copied.
 
     :param path: The file's path.
-    :param project: What the project knows of it.
-    :param folder_digest: The digest of the folder's file, or empty if it has none.
-    :returns: The direction, or ``conflict`` if both sides changed.
+    :param project: The project's state of the file.
+    :param folder_digest: The digest of the folder's copy, or empty if it has none.
+    :returns: The direction, ``none`` if both sides are identical, or ``conflict`` if both changed.
     """
     if project.digest == folder_digest:
         return "none"
     if path == PERMISSIONS_PATH and folder_digest != NO_FILE:
-        # the person's own computer always decides what may happen on it.
+        # the user's own computer is always authoritative for what may run on it.
         return "to_project"
     if path == ARCHITECTURE_PATH and project.digest != NO_FILE:
-        # Smarter draws it from the manifests, so its own is always the right one.
+        # Smarter generates the diagram from the manifests, so the project's copy is always authoritative.
         return "to_folder"
     if folder_digest == project.synced_digest:
         return "to_folder"
     if project.digest == project.synced_digest:
         return "to_project"
     if project.is_as_generated and project.synced_digest == NO_FILE:
-        # a folder that had a file of its own before it was connected, e.g. a README, keeps it.
+        # preserve a file, e.g. a README, that the folder already contained before it was connected.
         return "to_project"
     return "conflict"
 
 
 @dataclass
 class SyncPlan:
-    """What to do so that both sides are the same."""
+    """The actions that synchronize the two sides."""
 
     to_folder: list[str] = field(default_factory=list)
     to_project: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
     agreed: list[str] = field(default_factory=list)
-    """The files that are the same on both sides, which the project didn't know yet."""
+    """The files that are identical on both sides, but whose recorded ``synced_digest`` is out of date."""
 
 
 def plan_sync(project: dict[str, ProjectSide], folder: dict[str, str]) -> SyncPlan:
     """
-    Compare a project's files with a folder's.
+    Compare a project's files with those of a folder.
 
-    :param project: What the project knows of each file, by its path.
-    :param folder: The digest of each of the folder's files, by its path.
-    :returns: What to do.
+    :param project: The project's state of each file, by path.
+    :param folder: The digest of each of the folder's files, by path.
+    :returns: The actions that synchronize them.
     """
     plan = SyncPlan()
     for path in sorted({*project, *folder}):
@@ -139,15 +142,16 @@ def plan_sync(project: dict[str, ProjectSide], folder: dict[str, str]) -> SyncPl
 
 def connect_folder(project: AppProject, folder_id: str, folder_name: str) -> bool:
     """
-    Remember which folder a project is connected to.
+    Record the folder that a project is connected to.
 
-    What the project and another folder last agreed on says nothing about this one, so it is forgotten. Otherwise, a new
-    and empty folder would look as if the person had deleted every file.
+    If it is not the folder that was last connected, the recorded ``synced_digest`` of every file is cleared, because it
+    does not apply to the new folder. Otherwise, an empty folder would appear to be one from which the user had deleted
+    every file.
 
     :param project: The project.
     :param folder_id: The folder's id.
     :param folder_name: The folder's name.
-    :returns: True if the project wasn't last connected to this folder.
+    :returns: True if the folder is not the one that was last connected to the project.
     """
     is_new = project.folder_id != folder_id
     if not is_new and project.folder_name == folder_name:
@@ -165,13 +169,13 @@ def save_folder_changes(
     project: AppProject, request: SyncRequest, rows: dict[str, AppFile], plan: SyncPlan
 ) -> set[str]:
     """
-    Queue the saving of what the folder sent, and of what both sides agree on.
+    Queue a task that saves the files that the folder sent, and the digests of files that are already identical.
 
     :param project: The project.
-    :param request: What the folder has.
+    :param request: The current state of the folder.
     :param rows: The project's files, by path.
-    :param plan: What is to be done.
-    :returns: The paths of the files that the project now has as the folder does.
+    :param plan: The actions that synchronize the two sides.
+    :returns: The paths of the files that the task updates to match the folder, including deletions.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.frontoffice.appbuilder.tasks.queue import (
@@ -181,7 +185,7 @@ def save_folder_changes(
     wanted = set(plan.to_project)
     contents: dict[str, Optional[str]] = {}
     for file in request.contents:
-        # a file that changed again since the cli read it is sent with a later request.
+        # skip a file that changed after the CLI computed its digest: a later request sends it again.
         if file.path in wanted and content_digest(file.content) == request.files.get(file.path):
             contents[file.path] = file.content
     for path in plan.to_project:
@@ -198,12 +202,15 @@ def save_folder_changes(
 
 def sync_folder(project: AppProject, connection: FolderConnection, request: SyncRequest) -> SyncResponse:
     """
-    Compare a folder with its project, save what the folder sent, and say what the cli does next.
+    Compare a folder with its project, save the files that it sent, and return the changes that the CLI must make.
+
+    This also updates the saved connection, and sends signals if the folder's state changed, files were exchanged, or
+    new conflicts were found.
 
     :param project: The project.
-    :param connection: Its connection.
-    :param request: What the folder has now.
-    :returns: What to write, delete and send, and the files that changed on both sides.
+    :param connection: The project's connection.
+    :param request: The current state of the folder.
+    :returns: The files to write, delete and send, and the files in conflict.
     """
     rows = {file.path: file for file in AppFile.objects.filter(project=project)}
     folder = {path: digest for path, digest in request.files.items() if is_safe_path(path)}
@@ -221,13 +228,16 @@ def sync_folder(project: AppProject, connection: FolderConnection, request: Sync
         else:
             write.append(FileToWrite(path=path, content=file.content, expected_digest=expected_digest))
     send = [path for path in plan.to_project if path not in saved]
+    before = (connection.is_synced, connection.git, connection.conflicts)
     connection.is_synced = not write and not delete and not send
     connection.rules = request.rules
     connection.git = request.git
     new_conflicts = set(plan.conflicts) - set(connection.conflicts)
     connection.conflicts = plan.conflicts
     save_connection(project.pk, connection)
-    # the cli compares the folder every few seconds, and mostly finds nothing to exchange.
+    if before != (connection.is_synced, connection.git, connection.conflicts):
+        app_folder_changed.send(sender=sync_folder, project_id=project.pk)
+    # the CLI synchronizes every few seconds, usually without any changes, so send the signal only if there were some.
     sent = len(write) + len(delete)
     if saved or sent:
         app_folder_synced.send(sender=sync_folder, project_id=project.pk, received=len(saved), sent=sent)

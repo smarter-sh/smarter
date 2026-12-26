@@ -1,8 +1,9 @@
 """
-The person's connected folder, as one prompt works in it.
+Operations on the folder that the user has connected to a project, for the duration of a prompt.
 
-While a folder is connected it is the source of truth, so a file is written there first, and only if it is still as App
-Builder last read it. The cli on the person's computer has the last word on everything.
+While a folder is connected, it is the source of truth for the project's files. A file is therefore written there first,
+and only if it is unchanged since App Builder last read it. The CLI on the user's computer makes the final decision on
+whether to carry out each operation.
 """
 
 from typing import Optional
@@ -30,21 +31,21 @@ from smarter.apps.frontoffice.appbuilder.signals import (
 from .permissions import Decision
 
 COMMAND_SECONDS = 120
-"""How long a command may run."""
+"""The timeout, in seconds, of a command."""
 
 FILE_SECONDS = 30
-"""How long reading or writing a file may take."""
+"""The timeout, in seconds, of an operation that reads, writes or deletes a file."""
 
 NOT_CONNECTED = "The person's folder is no longer connected. Ask them whether smarter app connect still runs."
-"""What the LLM is told when the cli stopped during the prompt."""
+"""The error message that the LLM receives when the CLI disconnects during a prompt."""
 
 
 class ConnectedFolder:
     """
-    A project's folder on the person's computer.
+    A folder on the user's computer that is connected to a project.
 
     :param project_id: The project's id.
-    :param connection: The folder, as the cli last described it.
+    :param connection: The folder's state, as most recently reported by the CLI.
     """
 
     def __init__(self, project_id: int, connection: FolderConnection):
@@ -54,10 +55,10 @@ class ConnectedFolder:
     @classmethod
     def of_project(cls, project_id: int) -> Optional["ConnectedFolder"]:
         """
-        Return a project's folder.
+        Return the folder that is connected to a project.
 
         :param project_id: The project's id.
-        :returns: The folder, or None if none is connected, or the cli hasn't compared it with the project yet.
+        :returns: The folder, or None if no folder is connected or its initial synchronization has not completed.
         """
         connection = connection_of(project_id)
         if connection is None or not connection.is_synced:
@@ -66,10 +67,12 @@ class ConnectedFolder:
 
     def run(self, operation: Operation) -> OperationResult:
         """
-        Do something in the folder.
+        Run an operation in the folder, and wait for its outcome.
+
+        Signals are sent when the operation starts, and when it succeeds or fails.
 
         :param operation: The operation.
-        :returns: What became of it.
+        :returns: The outcome. Its status is ``failed`` if the folder is no longer connected.
         """
         event = {"project_id": self.project_id, "operation_id": operation.id, "kind": operation.kind}
         app_folder_operation_initiated.send(sender=self.__class__, **event)
@@ -77,7 +80,7 @@ class ConnectedFolder:
             result = run_operation(self.project_id, operation)
         except FolderNotConnectedError:
             result = OperationResult(status="failed", message=NOT_CONNECTED)
-        # only a command has an exit code, which is 0 if it succeeded.
+        # only commands have an exit code. A command that ran but returned a nonzero exit code counts as failed.
         if result.status == "done" and not result.exit_code:
             app_folder_operation_succeeded.send(sender=self.__class__, **event)
         else:
@@ -88,10 +91,14 @@ class ConnectedFolder:
         """
         Write a file.
 
-        :param path: Its path.
-        :param content: Its new text.
-        :param expected: The text that it must still have, or None if there must be no file.
-        :returns: What became of it. The person agreed already, if the rules say to ask them.
+        The operation is marked as approved, because the user's approval, if the permission rules require it, is
+        obtained before the tool runs.
+
+        :param path: The file's path.
+        :param content: The new text.
+        :param expected: The text that the file must currently have for the write to proceed, or None if it must not
+            exist.
+        :returns: The outcome of the operation.
         """
         expected_digest = NO_FILE if expected is None else content_digest(expected)
         operation = Operation(
@@ -109,9 +116,9 @@ class ConnectedFolder:
         """
         Delete a file.
 
-        :param path: Its path.
-        :param expected: The text that it must still have.
-        :returns: What became of it.
+        :param path: The file's path.
+        :param expected: The text that the file must currently have for the deletion to proceed.
+        :returns: The outcome of the operation.
         """
         operation = Operation(
             id=new_id(),
@@ -127,17 +134,20 @@ class ConnectedFolder:
         """
         Read a file.
 
-        :param path: Its path.
-        :returns: What became of it, with the file's text.
+        :param path: The file's path.
+        :returns: The outcome of the operation, which includes the file's text.
         """
         return self.run(Operation(id=new_id(), kind="read", path=path, timeout_seconds=FILE_SECONDS))
 
     def decide(self, command: str) -> Decision:
         """
-        Return what the person's rules say of a command.
+        Evaluate the user's permission rules for a command.
+
+        The result determines whether to request the user's approval. It is not authoritative: the CLI evaluates the
+        rules again, using the file on the user's computer.
 
         :param command: The command line.
-        :returns: The decision. The cli makes its own, from the file on the person's computer.
+        :returns: The decision.
         """
         return decide_command(self.connection.rules, command)
 
@@ -146,9 +156,9 @@ class ConnectedFolder:
         Run a command in the folder.
 
         :param command: The command line.
-        :param is_approved: Whether the person agreed to it.
-        :param is_always: Whether they agreed to it for good.
-        :returns: What became of it.
+        :param is_approved: Whether the user approved the command.
+        :param is_always: Whether the user approved the command permanently.
+        :returns: The outcome of the operation.
         """
         operation = Operation(
             id=new_id(),
@@ -162,9 +172,9 @@ class ConnectedFolder:
 
     def instructions(self) -> str:
         """
-        Return what the LLM reads about the folder.
+        Describe the folder for the system prompt.
 
-        :returns: Its name, its repository's state, and the files that changed on both sides.
+        :returns: The folder's name, the state of its git repository, and any files that have synchronization conflicts.
         """
         git = self.connection.git
         lines = [
@@ -205,6 +215,6 @@ NO_FOLDER = (
     "install it to design and apply an app. They make the API key in step 4 of the guide: never ask for it, and if they paste "
     "it here, ask them to delete that key and to make a new one."
 )
-"""What the LLM reads while no folder is connected."""
+"""The instructions that the system prompt contains while no folder is connected."""
 
 __all__ = ["COMMAND_SECONDS", "NOT_CONNECTED", "NO_FOLDER", "ConnectedFolder"]

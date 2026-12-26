@@ -1,12 +1,13 @@
 """
-Django URL patterns for the storage app's web console pages.
+URL configuration for the storage app's web console pages.
 
-- ``/storage/``, the Databases
-- ``/storage/databases/<hashed_id>/``
-- ``/storage/file-stores/``
-- ``/storage/file-stores/<hashed_id>/``
+- ``/storage/``: the list of Databases
+- ``/storage/databases/<hashed_id>/``: the manifest page of a Database
+- ``/storage/file-stores/``: the list of FileStores
+- ``/storage/file-stores/<hashed_id>/``: the manifest page of a FileStore
 
-The endpoints that the pages call are at ``/api/web/storage/`` (:mod:`smarter.apps.backoffice.storage.api.web.urls`).
+The API endpoints that these pages call are at ``/api/web/storage/``
+(:mod:`smarter.apps.backoffice.storage.api.web.urls`).
 """
 
 from django.urls import path
@@ -21,7 +22,7 @@ app_name = namespace
 
 
 class StorageReverseNames:
-    """Reverse view names for the storage app's console pages."""
+    """Reverse URL names for the storage app's web console pages."""
 
     namespace = namespace
 

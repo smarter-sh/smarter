@@ -108,6 +108,9 @@ Which Signals to Use
   ``provider_suspended``. Each app declares its signals in its ``signals.py`` module, for example
   :mod:`smarter.apps.frontoffice.llmclient.signals`, and documents their arguments there. Most pass the resource itself, for
   example ``llmclient=`` or ``guardrail=``.
+- **The harness's signals** follow one prompt from start to finish, for example ``prompt_prepared``,
+  ``llm_tool_round_started``, ``prompt_paused``, ``prompt_answered_locally`` and ``prompt_finished``. See
+  :doc:`/smarter-resources/smarter-harness`.
 
 The signals of each app, with their arguments:
 
@@ -122,6 +125,7 @@ The signals of each app, with their arguments:
        :doc:`Connection </smarter-resources/connection/signals>` |
        :doc:`Console </smarter-framework/developer-reference/smarter-console/signals>` |
        :doc:`Guardrail </smarter-resources/guardrail/signals>` |
+       :doc:`Harness </smarter-resources/harness/signals>` |
        :doc:`LLMHost </smarter-resources/llmhost/signals>` |
        :doc:`LLMTool </smarter-resources/llmtool/signals>` |
        :doc:`MCPClient </smarter-resources/mcpclient/signals>` |
