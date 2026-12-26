@@ -1,4 +1,4 @@
-"""Test App Builder's tools for an app's own database, on the stack's own MariaDB."""
+"""Test App Builder's tools for an app's own database, on the MariaDB server of the Docker stack."""
 
 from unittest.mock import patch
 
@@ -23,7 +23,7 @@ SQL = "CREATE TABLE visits (id INT PRIMARY KEY);"
 
 
 class TestDatabaseTools(TestAppProjectBase, TestStorageBase):
-    """App Builder runs scripts in the database of its app."""
+    """Test that App Builder runs scripts in the database of its app."""
 
     def setUp(self):
         super().setUp()

@@ -1,12 +1,49 @@
 """
-Build the tree of an app's resources from its manifests.
+The plan: how Smarter determines, from the manifests alone, which resources an app has and how they are connected.
 
-A manifest refers to the resources that it uses by name, as an LLMClient refers to its plugins. :data:`REFERENCES`
-holds the fields of each kind that do so, which smarter-types defines. The root of the tree is the app, and its
-children are the resources that no other resource of the app refers to.
+A manifest names the resources that it uses. For example, the manifest of an LLMClient lists the names of its Guardrails
+in ``spec.guardrails``. ``plan.py`` follows these references from manifest to manifest, and builds a tree: the app is
+the root, and beneath each resource are the resources that it uses. The diagram in the app's repository and the
+interactive tree in the web console both start from this tree.
 
-The tree is derived from the manifests alone, without consulting the platform, so the same manifests always produce the
-same tree.
+**What it provides**
+
+- :data:`REFERENCES` lists the fields in which each kind names other resources. :func:`architecture_references` derives
+  the list from ``SAMKinds``, in the ``smarter_types`` package, so a new kind is included as soon as ``SAMKinds``
+  defines it.
+- :func:`planned_manifest` reads one manifest, and returns the references in it as a :class:`PlannedManifest`.
+- :class:`AppPlan` combines the manifests of an app, and builds the tree of :class:`PlanNode` objects.
+
+**How it works**
+
+For example, a clinic's app has the manifests of an LLMClient, of the Guardrail that the LLMClient uses, and of a
+Database. The LLMClient is to be deployed. :meth:`AppPlan.tree` returns this tree:
+
+.. code-block:: text
+
+   App Clinic Front Desk
+     Database clinic
+       MariaDB database
+     LLMClient clinic_front_desk
+       Guardrail no_medical_advice
+       DNS record
+       TLS certificate
+       Kubernetes ingress
+
+1. The Database and the LLMClient are directly beneath the app, because no other manifest refers to them.
+   :meth:`AppPlan.top_manifests` finds them.
+2. The Guardrail is beneath the LLMClient, because the LLMClient's manifest names the Guardrail.
+3. The remaining nodes are infrastructure that Smarter creates by itself: :data:`DEPLOYMENT_KINDS` for an LLMClient that
+   is to be deployed, and :data:`STORAGE_KINDS` for a Database or a FileStore.
+
+**Limits**
+
+- A resource that several others use appears beneath each of them. After :data:`MAXIMUM_NODES` declared resources,
+  :class:`AppPlan` stops expanding the tree.
+- Two LLMClients can call each other. A resource that is already among its own ancestors becomes a leaf, so that the
+  tree is finite.
+- ``plan.py`` never consults the platform. The same manifests therefore always produce the same tree, whether or not
+  they were applied.
 """
 
 from collections.abc import Iterable, Iterator
@@ -98,7 +135,13 @@ A path traverses lists implicitly: ``config.harnesses.llmClientName`` is that fi
 
 @dataclass(frozen=True)
 class Reference:
-    """A reference from a manifest to another resource: its name, and the kinds that the field may refer to."""
+    """
+    A reference from a manifest to another resource.
+
+    ``name`` is the resource's name. ``kinds`` lists every kind that the resource may be. A field such as an LLMClient's
+    ``spec.plugins`` accepts any kind of plugin, so the manifest alone does not always determine the exact kind.
+    :meth:`AppPlan.declared` finds the manifest that a reference refers to.
+    """
 
     kinds: tuple[str, ...]
     name: str
@@ -106,7 +149,12 @@ class Reference:
 
 @dataclass(frozen=True)
 class PlannedManifest:
-    """The properties of a manifest that are needed to build the tree."""
+    """
+    One manifest of the app, reduced to the properties that determine its place in the tree.
+
+    :func:`planned_manifest` creates a :class:`PlannedManifest` from a manifest's YAML. A manifest that is not valid
+    YAML has no references, and still appears in the tree.
+    """
 
     path: str
     identity: ManifestIdentity
@@ -123,7 +171,12 @@ class PlannedManifest:
 
 @dataclass
 class PlanNode:
-    """A node of the resource tree."""
+    """
+    A node of the tree: a resource of the app, a resource that the app uses, or infrastructure that Smarter creates.
+
+    ``path`` distinguishes the three. Only a resource that the app declares has a ``path``, that of its manifest.
+    ``children`` contains the resources that the resource uses, and its infrastructure.
+    """
 
     kinds: tuple[str, ...]
     """The resource's kind or, if the app does not declare the resource, every kind that it may be."""
@@ -225,7 +278,16 @@ def planned_manifest(path: str, identity: ManifestIdentity, content: str) -> Pla
 
 
 class AppPlan:
-    """Builds an app's resource tree from its manifests."""
+    """
+    The manifests of one app, from which :meth:`tree` builds the tree of the app's resources.
+
+    - :meth:`declared` finds the manifest that a reference refers to.
+    - :meth:`top_manifests` returns the resources directly beneath the app.
+    - :meth:`node` builds the part of the tree beneath one resource.
+    - :meth:`tree` returns the entire tree.
+
+    Create a new :class:`AppPlan` for each tree, because an instance counts the nodes that it has built.
+    """
 
     def __init__(self, name: str, manifests: Iterable[PlannedManifest]):
         """

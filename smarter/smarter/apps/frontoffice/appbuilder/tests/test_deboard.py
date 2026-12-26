@@ -1,4 +1,4 @@
-"""Test Deboard: the file that takes an app out of Smarter, on the stack's own MariaDB, and the app's removal."""
+"""Test Deboard, on the MariaDB server of the Docker stack: exporting an app with its data, and removing it."""
 
 import gzip
 import io
@@ -56,7 +56,7 @@ SECRET_VALUE = "not-to-be-seen"
 
 
 class TestDeboard(TestAppProjectBase, TestStorageBase, TestLLMClientQueuedTasksMixin):
-    """A person applies an app, downloads it, and removes it."""
+    """Test that a user can apply an app, download it, and remove it."""
 
     def setUp(self):
         super().setUp()

@@ -1,4 +1,4 @@
-"""Test App Builder's team: starting it, its members' tools, and deleting what it leaves behind."""
+"""Test App Builder's team: starting it, its members' tools, and deleting its members' conversations."""
 
 from datetime import timedelta
 from typing import Optional
@@ -45,7 +45,7 @@ from .base_classes import WRITER_TOOLS, TestAppBuilderTeamBase
 
 
 class TestAppBuilderTeam(TestAppBuilderTeamBase):
-    """What App Builder and its team do for a project."""
+    """Test what App Builder and its team do for a project."""
 
     def load(self, prompt: Prompt, user: Optional[object] = None) -> tuple[Optional[toolkit.AppBuilderToolkit], str]:
         """Load the tools for a prompt, and return them with the instructions that the LLM got."""

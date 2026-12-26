@@ -1,12 +1,22 @@
 """
-Define the contract of App Builder's public API, as Pydantic models.
+The contract of the public API: the format on which programs outside the platform rely.
 
 The models are part of the platform's OpenAPI document, and of its compatibility promise: a released field is neither
 renamed nor removed. The JSON uses camelCase field names.
 
-Requests, and the responses that have nothing to do with the web console's page, use the models of
-:mod:`smarter.apps.frontoffice.appbuilder.api.web.contract`. :data:`APP_BUILDER_API_MODELS` lists them, so that a change to
-one appears in ``openapi.json``. The models in this module replace those that are shaped by the page.
+**Where the models are defined**
+
+The web console's API has its own contract, in :mod:`smarter.apps.frontoffice.appbuilder.api.web.contract`. Some of its
+models contain details that only the console's page needs, such as the commands that connect a folder. ``contract.py``
+defines a separate model in place of each of these:
+
+- :class:`AppBuilderApiProject` is a project in the list of the user's projects.
+- :class:`AppBuilderApiProjectDetail` is a project in detail, and contains an :class:`AppBuilderApiChat`, the
+  :class:`AppBuilderApiManifest` of each manifest, and an :class:`AppBuilderApiFolder`.
+
+For everything else, the public API uses the models of the web console's contract. A change to one of those models
+therefore also changes the public API. :data:`APP_BUILDER_API_MODELS` lists the models of the public API, so that such a
+change appears in ``openapi.json``.
 """
 
 from datetime import datetime

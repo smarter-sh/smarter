@@ -1,8 +1,25 @@
 """
-Track the progress of an app's Deboard archive in Redis.
+Progress: how Smarter keeps track of the archive that a worker is building.
 
-The state is temporary: it expires at about the same time as the archive itself, which private storage deletes after one
-day. If Redis loses its data, the user must request a new archive.
+Building an archive can take several minutes. A Celery worker does the work, while the web console displays the
+progress. The two run in different processes, and share the state of the archive in Redis, as a :class:`DeboardPack`. A
+project has at most one archive at a time.
+
+**How it works**
+
+1. The user requests an archive. :func:`begin_pack` creates the state, with the status ``waiting``. If an archive is
+   already in progress, :func:`begin_pack` returns the state of that one instead.
+2. The worker calls :func:`save_pack` at the start of each step. The status is ``running``, and then ``ready`` or
+   ``failed``.
+3. The web console reads the state with :func:`pack_of`.
+4. The user downloads the archive, and :func:`mark_downloaded` records it. From then on, the user may remove the app.
+5. After the app has been removed, :func:`forget_pack` deletes the state.
+
+**Expiry**
+
+The state is temporary. The state of a finished archive expires after one day, at about the time when private storage
+deletes the archive itself. The state of an unfinished archive expires after :data:`UNFINISHED_SECONDS`, so that an
+archive whose worker was stopped does not block the next one. If Redis loses its data, the user requests a new archive.
 """
 
 import datetime
@@ -52,7 +69,17 @@ PackStep = Literal["", "comparing", "databases", "files", "saving"]
 
 
 class DeboardPack(AppBuilderModel):
-    """The state of a Deboard archive."""
+    """
+    The state of one archive: its progress, its contents, and its download link.
+
+    :func:`begin_pack` creates a :class:`DeboardPack`, the worker fills in the fields while it builds the archive, and
+    Redis stores it as JSON. ``pack_id`` identifies the archive, so that a worker can tell whether the user has since
+    requested another one.
+
+    ``url`` gives access to all of the app's data. It is never logged, and
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppDeboard`, the version that the web console
+    receives, omits it.
+    """
 
     pack_id: str
     status: PackStatus = "waiting"

@@ -1,9 +1,30 @@
 """
-The contract between the platform and ``smarter app connect``: Pydantic models of the JSON messages that they exchange.
+The contract with the Smarter CLI: the JSON messages that synchronize a folder with a project.
 
-The CLI initiates every request, over HTTPS, and receives operations to perform in the responses.
-:data:`CONTRACT_VERSION` must be incremented for any change that a CLI unaware of it would handle incorrectly. The
+``smarter app connect`` runs on the user's computer, and its release may be older or newer than the platform's.
+``contract.py`` defines each message between the two as a Pydantic model, so that both sides agree on every field.
+
+**How it works**
+
+The CLI sends every request, over HTTPS, and the platform answers each one:
+
+- :class:`ConnectRequest` connects the folder. :class:`ConnectResponse` contains the ``connection_id``, which every
+  later request includes.
+- :class:`SyncRequest` reports the files in the folder. :class:`SyncResponse` lists the files that the CLI must write,
+  delete and send.
+- :class:`ConnectedRequest` requests the next operation. :class:`NextResponse` contains an :class:`Operation`, such as a
+  command to run.
+- :class:`ResultRequest` submits an :class:`OperationResult`. :class:`FolderAccepted` acknowledges it.
+
+If the platform rejects a request, it answers with a :class:`FolderError`, whose ``code`` identifies the reason.
+
+**Changing the contract**
+
+Increment :data:`CONTRACT_VERSION` for any change that a CLI unaware of the change would handle incorrectly. The
 platform rejects a CLI whose contract version differs from its own, and instructs the user to update the CLI.
+
+The models are part of the platform's OpenAPI document. Pydantic adds the docstring of each model to the document, so
+write it for the developers of API clients, and run ``make api-contract`` after a change.
 """
 
 from typing import Literal, Optional

@@ -1,9 +1,35 @@
 """
-Detect differences between an app's repository and its resources on the platform.
+Differences: how Smarter finds out whether an app's files still describe what is on the platform.
 
-App Builder records the digest of each manifest when it is applied, which reveals manifests that changed afterwards.
-Comparing an applied manifest with the platform's current description of the resource reveals whether the resource was
-modified or deleted by other means, e.g. in the web console.
+The manifests in an app's repository describe the app's resources. The two can diverge: a user edits a manifest without
+applying it, or changes an LLMClient in the web console. A user who takes the app elsewhere takes the manifests, and
+needs to know what they lack. The README of the Deboard archive therefore lists every difference that ``differences.py``
+finds.
+
+**How it works**
+
+:func:`differences_of` checks each manifest of the app, in two steps:
+
+1. **Has the manifest changed since it was applied?** App Builder records a digest of each manifest that it applies.
+   :func:`difference_of` compares the digest with the current text, which finds the manifests that are ``new``,
+   ``modified`` or ``deleted``.
+2. **Has the resource changed since it was applied?** If the manifest is unchanged, :func:`compare_applied` compares it
+   with the platform's current description of the resource, field by field.
+
+For example, a user changes the greeting of the clinic's LLMClient in the web console. The manifest still has the old
+greeting:
+
+.. code-block:: python
+
+   manifest = {"config": {"prompt": {"appWelcomeMessage": "Hello"}}}
+   described = {"config": {"prompt": {"appWelcomeMessage": "Welcome", "defaultMaxTokens": 2048}}}
+   different_fields(manifest, described, "spec")  # ["spec.config.prompt.appWelcomeMessage"]
+
+:func:`different_fields` ignores ``defaultMaxTokens``, because a field that only the platform has is a default value. It
+also ignores differences that have no effect, such as the order of a list of names, or the number ``1`` and the text
+``"1"``.
+
+An :class:`AppDifference` names the fields that differ, and never includes their values.
 """
 
 from decimal import Decimal, InvalidOperation

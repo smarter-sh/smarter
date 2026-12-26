@@ -1,10 +1,29 @@
 """
-Views of App Builder's public API (ADR-057).
+The endpoints of the public API: how other programs read and change a user's projects (ADR-057).
 
-Each request is authenticated with an API key, and acts on behalf of the key's user. A project is private to its owner: for
-any other user, a superuser included, the response is ``404``, exactly as for a project that does not exist. The
-conversation itself uses the chat API of App Builder's LLMClient. Errors have Django REST framework's
-``{"detail": ...}`` body.
+Each view authenticates the API key, validates the request, and calls the App Builder module that does the work. The web
+console's API calls the same modules, so both APIs follow the same rules.
+
+**How it works**
+
+For example, a user continues to work on the clinic's app in VS Code:
+
+1. The Smarter extension requests the list of the user's projects from :class:`AppBuilderProjectsV1ApiView`.
+2. The user chooses the clinic's app, and :class:`AppBuilderProjectV1ApiView` returns the state of the project.
+3. The extension sends the user's prompts to the chat API of App Builder's LLMClient. The ``chat`` field of the project
+   contains the path of the chat API and the key of the session.
+4. App Builder writes a manifest, and :class:`AppBuilderEventsV1ApiView` notifies the extension, which then requests the
+   project again.
+5. The user applies the app, and :class:`AppBuilderApplyV1ApiView` returns the outcome of each manifest.
+
+**Privacy**
+
+Each request acts on behalf of the API key's user. A project is private to its owner: for any other user, a superuser
+included, the response is ``404``, exactly as for a project that does not exist.
+
+**Errors**
+
+The body of an error is ``{"detail": ...}``, as is usual for Django REST framework.
 """
 
 from http import HTTPStatus
@@ -58,21 +77,40 @@ RequestModel = TypeVar("RequestModel", bound=AppBuilderModel)
 
 
 class AppBuilderUnavailableError(APIException):
-    """Raised when the platform cannot answer now, e.g. because App Builder has not been initialized."""
+    """
+    Raised when the platform cannot answer now.
+
+    The response has the status ``503``.
+
+    Either App Builder has not been initialized on this platform, or the server has reached its limit of open event
+    streams.
+    """
 
     status_code = HTTPStatus.SERVICE_UNAVAILABLE
     default_code = "unavailable"
 
 
 class AppBuilderConflictError(APIException):
-    """Raised when the state of the project does not allow the operation."""
+    """
+    Raised when the state of the project does not allow the operation.
+
+    The response has the status ``409``.
+
+    For example, the client cancels the team's run, and the team has no active run.
+    """
 
     status_code = HTTPStatus.CONFLICT
     default_code = "conflict"
 
 
 class AppBuilderV1ApiView(APIView):
-    """Base class of the views, which authenticates the API key and finds the user's project."""
+    """
+    Base class of the views, which provides what every endpoint needs.
+
+    - :meth:`owner` returns the API key's user.
+    - :meth:`project` returns the user's project, or raises ``NotFound``.
+    - :meth:`body` validates the body of the request.
+    """
 
     authentication_classes = (SmarterTokenAuthentication,)
     permission_classes = (SmarterAuthenticatedPermissionClass,)
@@ -122,7 +160,11 @@ class AppBuilderV1ApiView(APIView):
 
 
 class AppBuilderProjectsV1ApiView(AppBuilderV1ApiView):
-    """The user's projects: ``/api/v1/app-builder/``."""
+    """
+    The user's projects: ``/api/v1/app-builder/``.
+
+    ``GET`` lists the projects, and ``POST`` creates one.
+    """
 
     def get(self, request: Request) -> Response:
         """
@@ -162,7 +204,11 @@ class AppBuilderProjectsV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderProjectV1ApiView(AppBuilderV1ApiView):
-    """One project: ``GET /api/v1/app-builder/<hashed_id>/``."""
+    """
+    One project: ``GET /api/v1/app-builder/<hashed_id>/``.
+
+    The response contains the state of the project's conversation, files, manifests, Secrets, folder and team.
+    """
 
     def get(self, request: Request, hashed_id: str) -> Response:
         """
@@ -203,7 +249,11 @@ class AppBuilderRenameV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderFileV1ApiView(AppBuilderV1ApiView):
-    """Read a file: ``GET /api/v1/app-builder/<hashed_id>/file/?path=<path>``."""
+    """
+    Read a file: ``GET /api/v1/app-builder/<hashed_id>/file/?path=<path>``.
+
+    The response contains the project's copy of the file. A connected folder may contain a more recent version.
+    """
 
     def get(self, request: Request, hashed_id: str) -> Response:
         """
@@ -223,7 +273,11 @@ class AppBuilderFileV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderSecretsV1ApiView(AppBuilderV1ApiView):
-    """Save a Secret: ``POST /api/v1/app-builder/<hashed_id>/secrets/``."""
+    """
+    Save a Secret: ``POST /api/v1/app-builder/<hashed_id>/secrets/``.
+
+    App Builder must have requested the Secret. The response never contains the value.
+    """
 
     def post(self, request: Request, hashed_id: str) -> Response:
         """
@@ -247,7 +301,11 @@ class AppBuilderSecretsV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderApplyV1ApiView(AppBuilderV1ApiView):
-    """Apply manifests: ``POST /api/v1/app-builder/<hashed_id>/apply/``."""
+    """
+    Apply manifests: ``POST /api/v1/app-builder/<hashed_id>/apply/``.
+
+    The response contains the outcome of each manifest, including those that failed.
+    """
 
     def post(self, request: Request, hashed_id: str) -> Response:
         """
@@ -264,7 +322,11 @@ class AppBuilderApplyV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderTeamCancelV1ApiView(AppBuilderV1ApiView):
-    """Cancel the team's run: ``POST /api/v1/app-builder/<hashed_id>/team/cancel/``."""
+    """
+    Cancel the team's run: ``POST /api/v1/app-builder/<hashed_id>/team/cancel/``.
+
+    The project keeps the files that the team has written.
+    """
 
     def post(self, request: Request, hashed_id: str) -> Response:
         """
@@ -283,7 +345,12 @@ class AppBuilderTeamCancelV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderEventsV1ApiView(AppBuilderV1ApiView):
-    """Stream a project's events: ``GET /api/v1/app-builder/<hashed_id>/events/``."""
+    """
+    Stream a project's events: ``GET /api/v1/app-builder/<hashed_id>/events/``.
+
+    The connection remains open, and delivers an event for each change to the project.
+    :mod:`smarter.apps.frontoffice.appbuilder.live` explains the events.
+    """
 
     def perform_content_negotiation(self, request: Request, force: bool = False) -> tuple[BaseRenderer, str]:
         """

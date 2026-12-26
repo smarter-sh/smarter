@@ -1,4 +1,4 @@
-"""Test App Builder's signals, and the story that its receivers tell in the log."""
+"""Test App Builder's signals, and the log entries that their receivers write."""
 
 import logging
 import re
@@ -31,7 +31,7 @@ class TestAppBuilderReceiversArguments(ReceiversTestMixin, TestAppBuilderQueuedT
 
 
 class TestAppBuilderSignals(TestAppProjectBase):
-    """Whatever App Builder does, it announces, and the log tells it."""
+    """Test that App Builder sends a signal for each event, and that the receivers log it."""
 
     def setUp(self):
         super().setUp()

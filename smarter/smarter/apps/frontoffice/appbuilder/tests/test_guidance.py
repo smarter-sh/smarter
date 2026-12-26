@@ -1,4 +1,4 @@
-"""Test what App Builder reads of the guidance in a project's repository."""
+"""Test how App Builder reads the guidance in a project's repository."""
 
 from smarter.apps.frontoffice.appbuilder.assistant.guidance import (
     Guidance,

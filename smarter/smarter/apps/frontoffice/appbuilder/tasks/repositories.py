@@ -1,8 +1,24 @@
 """
-The Celery task that generates a project's repository with smarter-cookiecutter, and saves its files with the project.
+Generating a repository: the Celery task that creates a project's first files.
 
-The task runs when a project is created, so that the project's guidance is available to App Builder from the start of
-the conversation. It runs again when the app is named or renamed, because the generated files include the name.
+App Builder follows the instructions in a project's ``CLAUDE.md`` and skills, so a new project needs these files as soon
+as possible. Smarter generates them from a template, which the worker downloads.
+:mod:`smarter.apps.frontoffice.appbuilder.repositories` explains the template.
+
+**How it works**
+
+:func:`generate_app_repository` runs when a project is created, and again when the app is named or renamed, because the
+generated files include the name:
+
+1. If the project already has both a repository and manifests, the task keeps the repository. The names of the app's
+   resources start with a prefix that is derived from the app's name, and the manifests already use the prefix.
+2. :func:`generate_and_save` generates the files. If the app was renamed in the meantime, :func:`generate_and_save`
+   discards them, and a later task generates the files with the new name.
+3. :func:`save_generated_files` saves the files. A file that was modified since an earlier generation keeps its text,
+   and the template's new text is saved beside it, in ``AppFile.generated_content``.
+
+If the generation fails, for example because GitHub is unreachable, Celery retries the task up to
+:data:`MAXIMUM_RETRIES` times.
 """
 
 from celery import current_task

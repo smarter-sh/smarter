@@ -1,4 +1,4 @@
-"""Test an app's architecture: the plan of its manifests, the picture of it, and when the picture is drawn again."""
+"""Test an app's architecture: the plan of its manifests, the diagram, and when the diagram is redrawn."""
 
 import datetime
 from typing import Optional
@@ -68,7 +68,7 @@ def schema_has(schema: SmarterDictType, part: SmarterDictType, keys: list[str]) 
 
 
 class TestArchitecture(TestAppProjectBase):
-    """What the manifests say is one tree, which the repository's picture and the page both show."""
+    """Test that the repository's diagram and the page display the same tree, which the manifests determine."""
 
     def setUp(self):
         super().setUp()

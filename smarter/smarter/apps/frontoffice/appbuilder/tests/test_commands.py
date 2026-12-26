@@ -1,4 +1,4 @@
-"""Test App Builder's management commands, and the manifests of the resources that it is made of."""
+"""Test App Builder's management commands, and the manifests of App Builder's own resources."""
 
 import tempfile
 from pathlib import Path
@@ -30,7 +30,7 @@ SEARCH_SECRET_NAME = "brave_search_api_key"
 
 
 class TestAppBuilderCommands(CommandTestBase):
-    """Test initialize_app_builder and export_app_builder_schema."""
+    """Test ``initialize_app_builder`` and ``export_app_builder_schema``."""
 
     def test_initialize_app_builder(self):
         """The manifests apply, twice, as the Smarter admin's, with the LLM that the operator chose."""

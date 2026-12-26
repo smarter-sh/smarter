@@ -25,7 +25,7 @@ ADR = "docs/source/adr/054-app-storage.rst"
 
 
 class TestReferences(SmarterTestBase):
-    """The files are those that the Dockerfile copied into the image that runs the tests."""
+    """Test the references, with the files that the Dockerfile copied into the image that runs the tests."""
 
     def test_every_prompt_lists_each_adr_and_skill(self):
         """An ADR or a skill that is added to the repository reaches App Builder without any other change."""

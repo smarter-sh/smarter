@@ -1,4 +1,4 @@
-"""Test App Builder's tools, what its LLM reads about a project, and who is offered them."""
+"""Test App Builder's tools, what its LLM reads about a project, and which LLMClients receive the tools."""
 
 import datetime
 from typing import Optional, Union
@@ -201,7 +201,7 @@ class TestAppBuilderToolkit(TestAppBuilderQueuedTasksMixin):
 
 
 class TestListApps(TestAppProjectBase):
-    """Test what the LLM learns of the person's other apps, from which it offers the one that they mean."""
+    """Test what the LLM learns about the user's other apps, from which it identifies the one that they mean."""
 
     def test_lists_the_persons_apps(self):
         described = self.new_project("Clinic assistant")
@@ -238,7 +238,7 @@ class TestListApps(TestAppProjectBase):
 
 
 class TestToolkitLoader(TestAppProjectBase):
-    """Test who is offered the tools, and what the prompt learns of the project."""
+    """Test which LLMClients receive the tools, and what the prompt includes about the project."""
 
     def load(
         self, user: Optional[User], prompt, model: str = "gpt-test"

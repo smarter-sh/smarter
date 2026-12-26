@@ -1,4 +1,4 @@
-"""Test the events of App Builder's page: which signals become one, what they hold, and who may read them."""
+"""Test the events of App Builder's page: which signals produce one, what it contains, and who may receive it."""
 
 import asyncio
 from http import HTTPStatus
@@ -35,7 +35,7 @@ PATH = "src/frontoffice/llm-clients/private-name.yaml"
 
 
 class EventsMixin:
-    """Collect the events that a test's code publishes, in place of Redis."""
+    """Collect the events that a test publishes, in place of Redis."""
 
     published: list[tuple[str, AppEvent]]
 
@@ -62,7 +62,7 @@ class EventsMixin:
 
 
 class TestAppEvents(EventsMixin, TestAppProjectBase):
-    """Test which signals become events."""
+    """Test which signals produce events."""
 
     def setUp(self):
         super().setUp()
@@ -170,7 +170,7 @@ class TestTeamEvents(EventsMixin, TestAppBuilderTeamBase):
 
 
 class TestAppEventsApi(TestAppProjectBase):
-    """Test who may open the stream, with the browser's session."""
+    """Test who may open the stream, with the browser session."""
 
     def setUp(self):
         super().setUp()

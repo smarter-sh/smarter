@@ -1,15 +1,38 @@
 """
-Convert Django signals into the events that update App Builder's page.
+From signal to event: how changes on the server become notifications in the browser.
 
-Only the signals listed in this module are forwarded to the browser, so a new signal remains internal to the server until it
-is explicitly added here. To forward another of App Builder's signals, add it to :data:`ANNOUNCEMENTS`.
+App Builder and other Smarter apps send Django signals when something happens to a user's app. ``receivers.py`` receives
+the signals that matter to App Builder's page, converts each into an
+:class:`~smarter.apps.frontoffice.appbuilder.live.contract.AppEvent`, and publishes the event to the stream of the
+project.
 
-Each receiver runs in the process that sent the signal, either a web server or a Celery worker. It publishes an
-:class:`~smarter.apps.frontoffice.appbuilder.live.contract.AppEvent` through Redis, which delivers it to the web server
-process that holds the browser's connection (see :mod:`smarter.lib.django.http.event_stream`).
+**Which signals become events**
 
-Events are published only after the current database transaction commits. A page that reloads the project in response to an
-event is therefore guaranteed to see the change, and a transaction that is rolled back produces no event.
+- **App Builder's own signals.** :data:`ANNOUNCEMENTS` lists them, with the event that each one produces.
+- **The signals of the team's run**, from the Orchestrator. :data:`RUN_ANNOUNCEMENTS` lists them.
+- **The tool calls of the team's members**, from :func:`team_tool_requested`. The event names only the category of the
+  work, such as ``writing``.
+- **The responses that App Builder writes without a prompt from the user**, from :func:`platform_turn`.
+- **The changes to an applied resource**, from :func:`resource_saved`. For example, Smarter verifies the DNS record of
+  an LLMClient.
+
+Every other signal remains internal to the server. To forward another of App Builder's signals, add it to
+:data:`ANNOUNCEMENTS`.
+
+**How it works**
+
+:func:`connect` connects the receivers to their signals when Django starts. A receiver runs in the process that sent the
+signal, often a Celery worker, whereas the browser is connected to a web server. :func:`announce` therefore publishes
+the event through Redis, which delivers it to the web server (see :mod:`smarter.lib.django.http.event_stream`).
+
+:func:`announce` publishes an event only after the current database transaction commits. A page that requests the
+project in response to the event is therefore guaranteed to receive the change, and a transaction that is rolled back
+produces no event.
+
+**Privacy**
+
+An event contains only identifiers and statuses. The signal of a tool call includes the arguments that the LLM wrote,
+and :func:`team_tool_requested` never forwards them.
 """
 
 import functools
@@ -47,7 +70,12 @@ from .contract import (
 
 
 class Announcement(NamedTuple):
-    """One of App Builder's signals, which must have a ``project_id`` argument, and the event that it produces."""
+    """
+    One of App Builder's signals, and the event that it produces.
+
+    :data:`ANNOUNCEMENTS` contains one :class:`Announcement` for each signal, from which :func:`receiver_of` creates the
+    receiver. The signal must have a ``project_id`` argument.
+    """
 
     signal: Signal
     kind: AppEventKind

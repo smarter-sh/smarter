@@ -1,9 +1,10 @@
 """
-Views of App Builder's pages, which are part of the single-page web console (ADR-035).
+The pages of App Builder in the web console: the list of projects, and the page of one project.
 
-These views serve only the console application. The pages load their data from
-:mod:`smarter.apps.frontoffice.appbuilder.api.web`, which returns ``404`` for a project that does not belong to the
-user.
+The web console is a single-page React application (ADR-035). Each view in ``pages.py`` returns the same application,
+and the application displays the page that belongs to the URL. The views therefore contain no data. The application
+loads the projects from :mod:`smarter.apps.frontoffice.appbuilder.api.web`, which returns ``404`` for a project that
+belongs to another user.
 """
 
 from smarter.apps.core.platform.console.app import ConsoleAppView
@@ -14,7 +15,7 @@ class AppBuilderView(ConsoleAppView):
 
 
 class AppBuilderProjectView(ConsoleAppView):
-    """The page of a single project, at ``/app-builder/<hashed_id>/``."""
+    """The page of a single project, with its conversation, files and architecture, at ``/app-builder/<hashed_id>/``."""
 
 
 __all__ = ["AppBuilderProjectView", "AppBuilderView"]

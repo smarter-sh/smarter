@@ -1,10 +1,50 @@
 """
-Synchronize a connected folder with the project's stored files.
+Synchronization: how Smarter determines which copy of a file is the current one.
 
-The folder is the source of truth, and the :class:`~smarter.apps.frontoffice.appbuilder.models.AppFile` table is a copy
-of it. :attr:`AppFile.synced_digest` records the content that both sides had when they were last in sync, which reveals
-the side that has changed since. A file that changed on only one side is copied to the other. A file that changed on
-both sides is a conflict: neither copy is modified, and App Builder asks the user how to resolve it.
+While a folder is connected, each file of an app exists twice: in the user's folder, and in the project, as a row of the
+:class:`~smarter.apps.frontoffice.appbuilder.models.AppFile` table. The user edits the folder's copy, and App Builder
+may change the project's copy. ``sync.py`` compares the two, and copies each change to the other side without
+overwriting anyone's work.
+
+**How it works**
+
+The CLI regularly sends the digest of each file in the folder. A digest is a short code that is computed from the text
+of the file, and that changes when the text changes. :func:`sync_folder` processes each request:
+
+1. :func:`plan_sync` compares each file with the project's copy. :func:`difference_of` determines the direction in which
+   to copy it.
+2. :func:`save_folder_changes` queues the Celery task that saves the files that changed in the folder.
+3. The response lists the files that the CLI must write, delete, and send in its next request.
+
+**How Smarter determines which side has changed**
+
+``AppFile.synced_digest`` is the digest that both copies had when they were last identical. A copy with a different
+digest has changed since. In the following example, both copies had the digest ``a``:
+
+.. code-block:: python
+
+   # The user edited the file in the folder.
+   difference_of(path, ProjectSide(digest="a", synced_digest="a"), "b")  # "to_project"
+
+   # App Builder changed the file in the project.
+   difference_of(path, ProjectSide(digest="b", synced_digest="a"), "a")  # "to_folder"
+
+   # Both copies changed.
+   difference_of(path, ProjectSide(digest="b", synced_digest="a"), "c")  # "conflict"
+
+If there is a conflict, Smarter changes neither copy, and App Builder asks the user which version to keep.
+
+**Exceptions**
+
+- **The permission rules**: the folder's copy takes precedence, because the user decides what may run on their computer.
+- **The architecture diagram**: the project's copy takes precedence, because Smarter generates the diagram.
+- **Files that the folder contained before it was connected**: the user's own ``README.md``, for example, takes
+  precedence over the one that Smarter generated from the template.
+
+**Security**
+
+:func:`is_safe_path` rejects every path outside the folder, the internal files of git and of the CLI, and private files
+such as ``.env``. The CLI performs its own checks on the user's computer.
 """
 
 from dataclasses import dataclass, field
@@ -55,7 +95,12 @@ def is_safe_path(path: str) -> bool:
 
 @dataclass(frozen=True)
 class ProjectSide:
-    """The project's state of a file, for comparison with the folder."""
+    """
+    The project's copy of one file, for comparison with the folder's copy.
+
+    :meth:`from_model` creates a :class:`ProjectSide` from a row of the database. A :class:`ProjectSide` with its
+    default values represents a file that exists only in the folder.
+    """
 
     digest: str = NO_FILE
     """The digest of the project's copy, or empty if it has none."""
@@ -107,7 +152,12 @@ def difference_of(path: str, project: ProjectSide, folder_digest: str) -> Differ
 
 @dataclass
 class SyncPlan:
-    """The actions that synchronize the two sides."""
+    """
+    The actions that synchronize a folder with its project, as lists of file paths.
+
+    :func:`plan_sync` creates the plan, and :func:`sync_folder` carries it out. A file that needs no action is in none
+    of the lists.
+    """
 
     to_folder: list[str] = field(default_factory=list)
     to_project: list[str] = field(default_factory=list)

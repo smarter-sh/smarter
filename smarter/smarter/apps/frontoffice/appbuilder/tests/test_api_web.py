@@ -1,4 +1,4 @@
-"""Test the App Builder page's api, its contract, its page and its links, as the console uses them."""
+"""Test the API of App Builder's page, its contract, the page itself, and the links to it."""
 
 from http import HTTPStatus
 from unittest.mock import patch
@@ -41,7 +41,7 @@ from .base_classes import GUARDRAIL, TestAppProjectBase
 
 
 class TestAppBuilderApi(TestAppProjectBase):
-    """Test the api with the browser's session of an ordinary user."""
+    """Test the API with the browser session of an ordinary user."""
 
     client: Client
 

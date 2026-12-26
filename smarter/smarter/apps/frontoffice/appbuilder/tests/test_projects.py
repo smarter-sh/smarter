@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.frontoffice.appbuilder.projects`: a person's projects, which nobody else finds."""
+"""Test :mod:`smarter.apps.frontoffice.appbuilder.projects`, and that each project is private to its owner."""
 
 import datetime
 from unittest.mock import patch

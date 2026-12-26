@@ -1,16 +1,39 @@
 """
-Django signal receivers of the App Builder app.
+The audit log: how Smarter records what happened to each app, and starts the work that follows from it.
 
-The receivers write an audit trail of App Builder's activity to the log. Each entry begins with the app's id, so
-searching the log for ``app 42:`` returns the complete history of app 42, in order. Two other apps log their own parts
-of that history: the Orchestrator logs the activity of each LLMClient of the team, by the id of the run, and the
-prompt app logs each tool call.
+App Builder sends a Django signal for every event in the life of an app, such as a saved file or an applied manifest.
+``receivers.py`` has one receiver for each signal in :mod:`~smarter.apps.frontoffice.appbuilder.signals`, and nearly
+every receiver writes a log entry. An operator who investigates a problem can therefore reconstruct what happened to an
+app, and in which order.
 
-Three receivers also perform work: creating or renaming an app queues the generation of its repository, and changing
-an app's manifests redraws its architecture diagram.
+**How to read the log**
 
-The content that a user creates in an app is private. Only ids, kinds and counts are logged, and never a name, a path,
-a command or an exception's message.
+The message of each entry begins with the app's id. To read the history of app 42, search the log for ``app 42:``. For
+example, after a user creates an app and App Builder writes the first manifest, the log contains these messages:
+
+.. code-block:: text
+
+   app 42: created
+   app 42: generating its repository from smarter-cookiecutter
+   app 42: generated its repository, 38 files
+   app 42: its conversation started, session 1077
+   app 42: wrote a valid LLMClient manifest
+   app 42: drew its architecture
+   app 42: saved file 5120
+
+Two other apps log parts of the same history. The Orchestrator logs the activity of each LLMClient of the team, by the
+id of the run, which :func:`app_team_started_receiver` logs beside the app's id. The prompt app logs each tool call.
+
+**What the receivers do besides logging**
+
+- :func:`app_created_receiver` and :func:`app_renamed_receiver` queue the Celery task that generates the app's
+  repository.
+- :func:`app_manifests_changed_receiver` redraws the app's architecture diagram.
+
+**Privacy**
+
+What a user builds is private. The receivers log only ids, kinds, counts and statuses. They never log a name, a path, a
+command, the value of a Secret, or the message of an exception, which may quote any of these.
 """
 
 # pylint: disable=W0613

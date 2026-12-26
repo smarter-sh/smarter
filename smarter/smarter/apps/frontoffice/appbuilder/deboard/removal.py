@@ -1,10 +1,30 @@
 """
-Remove an app from Smarter by deleting the resources that it created, after the user has downloaded its data.
+Removal: how Smarter deletes an app's resources, without losing the user's data.
 
-Each resource is deleted by its broker, as with ``smarter delete``. A resource that is still in use is therefore kept,
-and the reason is reported to the user. Smarter retains a final backup of each Database, and the files of each
-FileStore, for 30 days. The project itself, its conversation, and the Secrets that the user entered are not deleted: the
-user deletes those separately.
+A user who no longer needs an app on Smarter can remove it. Smarter deletes every resource that the app created, such as
+its LLMClients, Guardrails and Databases. Deleting a Database deletes its data, so Smarter first checks that the user
+has downloaded the app.
+
+**How it works**
+
+:func:`remove_app` removes an app, in three steps:
+
+1. :func:`check_download` checks that the user has downloaded an archive, and that the archive accounts for every
+   Database and FileStore of the app. If it does not, :func:`remove_app` raises a :class:`RemovalRefusedError`, and
+   deletes nothing.
+2. :func:`delete_resources` deletes the resources, in the reverse of the order in which they were applied: an LLMClient
+   before the Guardrail that it uses. Each kind's broker deletes the resource, exactly as ``smarter delete`` does.
+3. :func:`remove_app` records that the manifests of the deleted resources are no longer applied.
+
+If another resource still uses one of the app's resources, the broker refuses to delete it. For example, a second
+LLMClient of the user's may use the clinic's Guardrail. Smarter then keeps the Guardrail, deletes the others, and
+reports the reason to the user, who can try again later.
+
+**What remains**
+
+- The project, with its files and its conversation, and the Secrets that the user entered. The user deletes these
+  separately.
+- A final backup of each Database, and the files of each FileStore, for 30 days.
 """
 
 from typing import Literal
@@ -26,7 +46,12 @@ from .state import forget_pack, pack_of
 
 
 class RemovalRefusedError(Exception):
-    """Raised when an app cannot be removed because its current data has not been downloaded."""
+    """
+    Raised when the user has not downloaded the app's current data, so that removing the app could destroy it.
+
+    This is the case if the user never downloaded an archive, if the archive has expired, or if the app has a Database
+    or FileStore that was created after the archive was built. Smarter has deleted nothing when it raises the error.
+    """
 
 
 class AppRemovedItem(AppBuilderModel):

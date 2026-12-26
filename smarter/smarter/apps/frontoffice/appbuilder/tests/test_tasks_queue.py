@@ -1,4 +1,4 @@
-"""Test App Builder's tasks: what they save, in whatever order they run, and the one place that queues them."""
+"""Test App Builder's tasks: what they save, in whatever order they run, and that only ``queue.py`` queues them."""
 
 import datetime
 from unittest.mock import patch
@@ -27,7 +27,7 @@ KEEP_DAYS = 10000
 
 
 class TestAppBuilderTasks(QueueConventionTests, TestAppProjectBase):
-    """Every App Builder task is queued by queue.py, or sent by Celery Beat, and saves what it should."""
+    """Test that ``queue.py`` or Celery Beat starts every task, and that each task saves the correct data."""
 
     queue_module = queue
     tasks_package = tasks

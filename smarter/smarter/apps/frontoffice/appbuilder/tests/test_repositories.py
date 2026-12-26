@@ -52,7 +52,7 @@ def write_template(root: Path) -> None:
 
 
 class TestRepositories(TestAppProjectBase):
-    """Test what is generated, and what is kept when it is generated again."""
+    """Test which files are generated, and which are kept when the repository is generated again."""
 
     folder: tempfile.TemporaryDirectory
 

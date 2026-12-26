@@ -1,5 +1,7 @@
 """
-Build the Deboard archive: a zip file that contains an app's repository, SQL dumps of its Databases, and its files.
+The archive: how Smarter packs an app and its data into one zip file.
+
+The archive contains everything that the user needs in order to run the app elsewhere, or to keep a copy of it:
 
 .. code-block:: text
 
@@ -9,7 +11,25 @@ Build the Deboard archive: a zip file that contains an app's repository, SQL dum
       databases/clinic.sql.gz        a complete SQL dump of each Database
       files/clinic_documents/...     every file of each FileStore
 
-Secrets are listed in the README by name only. Their values are not exported.
+**How it works**
+
+:func:`build_pack` builds the archive in a temporary folder on the worker, and reports each step to its caller, so that
+the web console can display the progress:
+
+1. ``comparing``: it compares the app's manifests with the platform, for the README.
+2. ``databases``: :func:`add_repository` adds the app's files, and :func:`add_databases` adds a dump of each Database.
+3. ``files``: :func:`add_files` adds the files of each FileStore. :func:`readme_text` then writes the README.
+4. ``saving``: it uploads the archive to private storage, and creates the link with which the user downloads the
+   archive.
+
+A Database or a FileStore that is empty has no entry in the archive. The README names it, so that the user does not
+mistake it for missing data.
+
+**Security**
+
+The archive omits the value of every Secret. The README lists the names of the Secrets, and the user enters the values
+again wherever the app runs next. The archive is in private storage, under a random name, and the download link expires
+after :data:`~smarter.apps.frontoffice.appbuilder.deboard.state.LINK_SECONDS` seconds.
 """
 
 import datetime

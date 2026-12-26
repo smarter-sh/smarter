@@ -1,10 +1,30 @@
 # pylint: disable=W0613
 """
-Views of the web console's App Builder page api: the signed-in user's projects.
+The endpoints of App Builder's page: how the web console reads and changes the signed-in user's projects.
 
-Each is a POST, as the console's other apis are, except the stream of a project's events. A project belongs to one person, whatever their role in the account: anyone
-else, a superuser included, gets a 404, as for a project that doesn't exist. The conversation itself goes through the chat
-api of App Builder's LLMClient.
+Each view handles one kind of request from the page. The view validates the request, calls the App Builder module that
+does the work, and returns a model from :mod:`~smarter.apps.frontoffice.appbuilder.api.web.contract` as JSON.
+
+**How it works**
+
+For example, the user clicks the Apply button:
+
+1. The page sends a POST request with the paths of the manifests that the user selected.
+2. :class:`AppBuilderApiView` identifies the signed-in user, and finds the project that the URL names.
+3. :class:`AppApplyApiView` validates the body, and calls
+   :func:`~smarter.apps.frontoffice.appbuilder.applies.apply_project`.
+4. The page displays the outcome of each manifest.
+
+Every endpoint accepts only POST, as in the web console's other APIs, except :class:`AppEventsApiView`, which streams
+the project's events in response to a GET request.
+
+The conversation itself uses the chat API of App Builder's LLMClient. :class:`AppProjectDetailApiView` returns the path
+of the chat API and the key of the session.
+
+**Privacy**
+
+A project is private to its owner. For any other user, whatever their role in the account, the response is ``404``,
+exactly as for a project that does not exist.
 """
 
 from http import HTTPStatus
@@ -109,7 +129,11 @@ def not_signed_in() -> JsonResponse:
 
 
 class AppBuilderApiView(SmarterAuthenticatedWebView):
-    """The base class of the App Builder api's views, which finds the signed-in user, and their project."""
+    """
+    Base class of the views, which finds the signed-in user and the user's project.
+
+    A subclass implements :meth:`answer` if its URL names no project, and :meth:`answer_project` if its URL names one.
+    """
 
     http_method_names = ["post"]
 
@@ -202,7 +226,12 @@ class AppProjectCreateApiView(AppBuilderApiView):
 
 
 class AppProjectDetailApiView(AppBuilderApiView):
-    """One project: ``POST /api/web/appbuilder/projects/<hashed_id>/``."""
+    """
+    One project: ``POST /api/web/appbuilder/projects/<hashed_id>/``.
+
+    The response contains everything that the page of the project displays, except its architecture. The first request
+    also creates the project's chat session.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -268,7 +297,12 @@ class AppFileApiView(AppBuilderApiView):
 
 
 class AppArchitectureApiView(AppBuilderApiView):
-    """Show what an app is built from, and runs on: ``POST /api/web/appbuilder/projects/<hashed_id>/architecture/``."""
+    """
+    The architecture of an app: ``POST /api/web/appbuilder/projects/<hashed_id>/architecture/``.
+
+    The response contains the tree of the app's resources and their infrastructure, with the status of each on the
+    platform.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -283,9 +317,10 @@ class AppArchitectureApiView(AppBuilderApiView):
 
 class AppEventsApiView(SmarterAuthenticatedWebView):
     """
-    Send what happens to a project, as it happens: ``GET /api/web/appbuilder/projects/<hashed_id>/events/``.
+    Stream a project's events: ``GET /api/web/appbuilder/projects/<hashed_id>/events/``.
 
-    It is the one GET of this api, because that is all that a browser's ``EventSource`` sends. It changes nothing.
+    The view accepts GET, because a browser's ``EventSource`` sends no other request. The request changes nothing.
+    :mod:`smarter.apps.frontoffice.appbuilder.live` explains the events.
     """
 
     http_method_names = ["get"]
@@ -323,7 +358,11 @@ class AppEventsApiView(SmarterAuthenticatedWebView):
 
 
 class AppSecretSaveApiView(AppBuilderApiView):
-    """Save a Secret's value: ``POST /api/web/appbuilder/projects/<hashed_id>/secrets/save/``."""
+    """
+    Save a Secret's value: ``POST /api/web/appbuilder/projects/<hashed_id>/secrets/save/``.
+
+    App Builder must have requested the Secret. The value is saved encrypted, and is never returned or logged.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -352,7 +391,11 @@ class AppSecretSaveApiView(AppBuilderApiView):
 
 
 class AppApplyApiView(AppBuilderApiView):
-    """Apply an app's manifests: ``POST /api/web/appbuilder/projects/<hashed_id>/apply/``."""
+    """
+    Apply an app's manifests: ``POST /api/web/appbuilder/projects/<hashed_id>/apply/``.
+
+    The response contains the outcome of each manifest, including those that failed.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -374,7 +417,11 @@ class AppApplyApiView(AppBuilderApiView):
 
 
 class AppGitApiView(AppBuilderApiView):
-    """Run git in the user's folder: ``POST /api/web/appbuilder/projects/<hashed_id>/git/``."""
+    """
+    Commit, push or pull in the user's folder: ``POST /api/web/appbuilder/projects/<hashed_id>/git/``.
+
+    The Smarter CLI runs git on the user's computer, so the folder must be connected.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -398,7 +445,7 @@ class AppGitApiView(AppBuilderApiView):
 
 
 class AppDeboardApiView(AppBuilderApiView):
-    """How far an app's download is: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/``."""
+    """The status of an app's archive: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/``."""
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -412,7 +459,11 @@ class AppDeboardApiView(AppBuilderApiView):
 
 
 class AppDeboardPrepareApiView(AppBuilderApiView):
-    """Prepare an app's download: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/prepare/``."""
+    """
+    Request a new archive of an app: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/prepare/``.
+
+    A Celery worker builds the archive. If one is already in progress, the view returns its status instead.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -429,7 +480,11 @@ class AppDeboardPrepareApiView(AppBuilderApiView):
 
 
 class AppDeboardDownloadApiView(AppBuilderApiView):
-    """Download an app: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/download/``."""
+    """
+    The link that downloads an app's archive: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/download/``.
+
+    The view also records the download, after which the user may remove the app.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -448,7 +503,11 @@ class AppDeboardDownloadApiView(AppBuilderApiView):
 
 
 class AppRemoveApiView(AppBuilderApiView):
-    """Remove an app from Smarter: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/remove/``."""
+    """
+    Remove an app from Smarter: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/remove/``.
+
+    The view deletes the resources that the app created on the platform, and keeps the project.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -468,7 +527,11 @@ class AppRemoveApiView(AppBuilderApiView):
 
 
 class AppTeamCancelApiView(AppBuilderApiView):
-    """Stop the team: ``POST /api/web/appbuilder/projects/<hashed_id>/team/cancel/``."""
+    """
+    Cancel the team's run: ``POST /api/web/appbuilder/projects/<hashed_id>/team/cancel/``.
+
+    The project keeps the files that the team has written.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -485,7 +548,11 @@ class AppTeamCancelApiView(AppBuilderApiView):
 
 
 class AppSessionForgetApiView(AppBuilderApiView):
-    """Delete a project's conversation: ``POST /api/web/appbuilder/projects/<hashed_id>/forget/``."""
+    """
+    Delete a project's conversation: ``POST /api/web/appbuilder/projects/<hashed_id>/forget/``.
+
+    The project keeps its files, requirements and decisions.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -500,7 +567,11 @@ class AppSessionForgetApiView(AppBuilderApiView):
 
 
 class AppProjectDeleteApiView(AppBuilderApiView):
-    """Delete a project: ``POST /api/web/appbuilder/projects/<hashed_id>/delete/``."""
+    """
+    Delete a project and its conversation: ``POST /api/web/appbuilder/projects/<hashed_id>/delete/``.
+
+    The resources that the app created on the platform are kept. :class:`AppRemoveApiView` deletes those.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """

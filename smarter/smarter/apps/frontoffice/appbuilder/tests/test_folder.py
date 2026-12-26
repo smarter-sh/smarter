@@ -1,4 +1,4 @@
-"""Test a project's connected folder: the cli's api, the comparison of both sides, and the tools that work in it."""
+"""Test a project's connected folder: the CLI's API, the synchronization, and the tools that work in the folder."""
 
 import threading
 from http import HTTPStatus
@@ -60,7 +60,7 @@ RULES = {
 
 
 class TestCommands(TestAppProjectBase):
-    """Test what the rules say of a command."""
+    """Test the decisions of the permission rules on commands."""
 
     def test_every_case(self):
         """The cases that the cli's own tests read too."""

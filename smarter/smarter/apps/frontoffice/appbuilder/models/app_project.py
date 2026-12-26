@@ -1,4 +1,11 @@
-"""The AppProject model: one app that a person builds with App Builder, and their one conversation about it."""
+"""
+The project: an app that a user builds with App Builder.
+
+:class:`AppProject` is the table to which everything else about an app refers: its files, its records, and the names of
+its Secrets. To create, find, open or delete a project, use the functions in
+:mod:`smarter.apps.frontoffice.appbuilder.projects`, which keep each project private to its owner and send the signals
+on which other modules depend.
+"""
 
 from django.db import models
 
@@ -18,11 +25,16 @@ MAXIMUM_FOLDER_NAME_LENGTH = 255
 
 class AppProject(TimestampedModel):
     """
-    An app that a person builds with App Builder.
+    An app that a user builds with App Builder, and the user's one conversation about it.
 
-    It is private to that person: nobody else's requests find it. It has one chat session, which
-    :attr:`~smarter.apps.backoffice.prompt.models.Prompt.is_permanent` keeps from the prompt history's purge, and
-    which is deleted with the project (:func:`smarter.apps.frontoffice.appbuilder.projects.delete_project`).
+    ``user_profile`` is the project's owner, in the account that is charged for the conversation. The project is private
+    to its owner.
+
+    ``prompt`` is the chat session of the conversation, or None before the user first opens the project, and after the
+    user deletes the conversation. :attr:`~smarter.apps.backoffice.prompt.models.Prompt.is_permanent` exempts the
+    session from the purge of old prompt history.
+
+    ``folder_id`` and ``folder_name`` identify the folder on the user's computer that was last connected to the project.
     """
 
     # pylint: disable=C0115

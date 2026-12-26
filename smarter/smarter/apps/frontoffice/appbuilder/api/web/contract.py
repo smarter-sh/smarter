@@ -1,12 +1,30 @@
 """
-Define the API contract of the web console's App Builder page, as Pydantic models.
+The contract with the web console: the format of everything that App Builder's page sends and receives.
 
-The views in :mod:`smarter.apps.frontoffice.appbuilder.api.web.views` build every response from these models, and validate
-every request body against them. The JSON uses camelCase field names.
+The page is a React application in a repository of its own, so the two sides must agree on the name and the type of
+every field. ``contract.py`` defines each request and response as a Pydantic model, from which the web console generates
+its TypeScript types. The JSON uses camelCase field names.
 
-``manage.py export_app_builder_schema`` exports the models' JSON Schema to ``app-builder.schema.json``, in the same directory
-as this module, and the web console generates its TypeScript types from that file (``make app-builder-contract``). A unit test
-fails if the committed schema is out of date.
+**What it provides**
+
+- **The list of the user's apps**: :class:`AppProjectPage`, which contains an :class:`AppProjectRow` for each app.
+- **The page of one app**: :class:`AppProjectDetail`, which contains the models of each part of the page, such as
+  :class:`AppChat`, :class:`AppManifestItem`, :class:`AppFolder` and :class:`AppTeamRun`.
+- **The user's commands**: a model for each request and its result, such as :class:`AppApplyRequest` and
+  :class:`AppApplyResult`.
+
+The views in :mod:`smarter.apps.frontoffice.appbuilder.api.web.views` build every response from these models, and
+validate every request body against them.
+
+**Changing the contract**
+
+Pydantic adds the docstring of each model, and the ``description`` of each field, to the JSON Schema. Write them for the
+developers of API clients, in plain text. After any change, including a change to a docstring:
+
+1. Run ``make app-builder-contract``, which exports the JSON Schema to ``app-builder.schema.json``, in the same
+   directory as this module. A unit test fails if the committed schema is out of date.
+2. Run ``make api-contract``, because the public API uses some of the models, and ``openapi.json`` contains them.
+3. Update the web console's copy of the schema.
 """
 
 import shlex

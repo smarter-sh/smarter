@@ -1,4 +1,4 @@
-"""Test App Builder's guidance, permissions, manifests, Secrets and apply, as one prompt uses them."""
+"""Test App Builder's guidance, permissions, manifests, Secrets and apply, as a prompt uses them."""
 
 import datetime
 from typing import Optional

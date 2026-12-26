@@ -1,10 +1,26 @@
 """
-Views of the ``smarter app connect`` API (ADR-052, decision 2).
+The endpoints of ``smarter app connect``: how the platform answers the Smarter CLI (ADR-052, decision 2).
 
-Like the CLI's other commands, each view accepts a POST request that is authenticated with an API key, and acts on
-behalf of the key's user. A project is private to its owner: for any other user the response is ``404``, exactly as for
-a project that does not exist. Responses are not journaled, because they contain the user's files, and the conversation
-already records every operation.
+While ``smarter app connect`` runs on the user's computer, the CLI sends POST requests to these endpoints, authenticated
+with the user's API key. The views validate the requests, and :mod:`smarter.apps.frontoffice.appbuilder.folder` does the
+work.
+
+**How it works**
+
+1. :class:`FolderApiView` validates the body of the request, and finds the project among those of the API key's user.
+2. :class:`ConnectedApiView` verifies that the request belongs to the project's current connection.
+   :class:`AppConnectApiView`, which creates the connection, omits this step.
+3. The view does the work, and returns a model from :mod:`~smarter.apps.frontoffice.appbuilder.folder.contract`, which
+   :class:`FolderApiView` converts to JSON.
+
+A view rejects a request by raising a :class:`FolderRefusedError`. For example, if the user connects a second folder to
+the same project, the next request from the first folder receives the status ``409``, with the code ``replaced``.
+
+**Privacy**
+
+A project is private to its owner. For any other user the response is ``404``, exactly as for a project that does not
+exist. Unlike the responses to the CLI's other commands, these responses are not journaled, because they contain the
+user's files, and the conversation already records every operation.
 """
 
 from http import HTTPStatus
@@ -60,7 +76,9 @@ RequestModel = TypeVar("RequestModel", bound=FolderRequest)
 
 class FolderRefusedError(Exception):
     """
-    Raised to reject a request with an error response.
+    Raised by a view to reject a request.
+
+    :class:`FolderApiView` catches the exception, and returns ``error`` to the CLI as the body of the response.
 
     :param error: The body of the response.
     :param status: The HTTP status of the response.
@@ -84,7 +102,10 @@ def not_found() -> FolderRefusedError:
 
 class FolderApiView(APIView, Generic[RequestModel]):
     """
-    Base class of the views, which validates the request, finds the user's project, and returns a JSON response.
+    Base class of the views, which does what every request has in common.
+
+    :meth:`post` validates the request, finds the user's project, and returns the result or the error as JSON. A
+    subclass sets ``request_model``, and implements :meth:`answer`.
 
     :cvar request_model: The Pydantic model that validates the request body.
     """
@@ -130,7 +151,12 @@ class FolderApiView(APIView, Generic[RequestModel]):
 
 
 class AppConnectApiView(FolderApiView[ConnectRequest]):
-    """Connect a folder to a project, replacing any existing connection."""
+    """
+    Connect a folder to a project, replacing any existing connection.
+
+    ``smarter app connect`` sends this request first. If the CLI implements a different version of the contract than the
+    platform, the response is ``426``, and the user must update the CLI.
+    """
 
     request_model = ConnectRequest
 
@@ -167,7 +193,12 @@ ConnectedModel = TypeVar("ConnectedModel", bound=ConnectedRequest)
 
 
 class ConnectedApiView(FolderApiView[ConnectedModel], Generic[ConnectedModel]):
-    """Base class of the views that require an open connection."""
+    """
+    Base class of the views that require an open connection.
+
+    :meth:`answer` rejects a request if the connection has expired, or if another connection has replaced it. A subclass
+    implements :meth:`answer_connected`, which receives the project's connection.
+    """
 
     def answer(self, project: AppProject, message: ConnectedModel) -> AppBuilderModel:
         """
@@ -202,7 +233,13 @@ class ConnectedApiView(FolderApiView[ConnectedModel], Generic[ConnectedModel]):
 
 
 class AppSyncApiView(ConnectedApiView[SyncRequest]):
-    """Synchronize the folder with the project."""
+    """
+    Synchronize the folder with the project.
+
+    The request contains the digest of each file in the folder.
+    :func:`~smarter.apps.frontoffice.appbuilder.folder.sync.sync_folder` compares the digests with the project, and
+    determines which files the CLI must write, delete and send.
+    """
 
     request_model = SyncRequest
 
@@ -221,7 +258,12 @@ class AppSyncApiView(ConnectedApiView[SyncRequest]):
 
 
 class AppNextApiView(ConnectedApiView[ConnectedRequest]):
-    """Long-poll for the next operation to perform in the folder."""
+    """
+    Long-poll for the next operation to perform in the folder.
+
+    The response is delayed until App Builder requests an operation, or until
+    :data:`~smarter.apps.frontoffice.appbuilder.folder.channel.POLL_SECONDS` seconds have passed.
+    """
 
     request_model = ConnectedRequest
 
@@ -240,7 +282,7 @@ class AppNextApiView(ConnectedApiView[ConnectedRequest]):
 
 
 class AppResultApiView(ConnectedApiView[ResultRequest]):
-    """Receive the result of an operation."""
+    """Receive the result of an operation, and deliver it to the App Builder tool that is waiting for it."""
 
     request_model = ResultRequest
 
@@ -261,7 +303,11 @@ class AppResultApiView(ConnectedApiView[ResultRequest]):
 
 
 class AppDisconnectApiView(ConnectedApiView[ConnectedRequest]):
-    """Close the connection."""
+    """
+    Close the connection between the folder and the project.
+
+    The folder and the project both keep their files.
+    """
 
     request_model = ConnectedRequest
 

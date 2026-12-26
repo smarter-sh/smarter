@@ -1,10 +1,24 @@
 """
-Apply the manifests of the resources that make up Smarter App Builder (ADR-052).
+Installing App Builder: how a platform gets the resources that make up App Builder (ADR-052).
 
-The manifests are in this repository, in ``smarter/apps/frontoffice/appbuilder/data/manifests/``: App Builder's
-LLMClient, the Orchestrator and LLMClients of its team, the MCPClient that provides access to Smarter's documentation,
-the WebsearchPlugin, and the Guardrails. ``manage.py initialize_platform`` runs this command on behalf of the Smarter
-admin, whose resources are available to every account.
+App Builder is built from Smarter's own resources, whose manifests are in
+``smarter/apps/frontoffice/appbuilder/data/manifests/``, in this repository:
+
+- the LLMClient that users talk to;
+- the Orchestrator and the LLMClients of App Builder's team;
+- the MCPClient that provides access to Smarter's documentation;
+- the WebsearchPlugin, which searches the web and reads web pages;
+- the Guardrails.
+
+``manage.py initialize_app_builder`` applies the manifests on behalf of the Smarter admin, whose resources are available
+to every account. ``manage.py initialize_platform`` runs the command. Until the command has run, the page of a project
+displays a message that App Builder is not set up.
+
+**A platform without a search key**
+
+Web search requires a key for the Brave Search API, which not every platform has. If the Secret with the key does not
+exist, :meth:`Command.without_missing_search` removes the search from the WebsearchPlugin's manifest, and App Builder
+can only read web pages. To enable the search later, create the Secret, and run the command again.
 """
 
 import copy
@@ -41,9 +55,9 @@ MANIFESTS_PATH = "smarter/smarter/apps/frontoffice/appbuilder/data/manifests"
 
 class Command(RepositoryLoader):
     """
-    Django manage.py initialize_app_builder command.
+    The ``manage.py initialize_app_builder`` command, which creates or updates App Builder's own resources.
 
-    It discovers, orders and applies the manifests in the same way as ``manage.py load_from_github``. The command is
+    The command discovers, orders and applies the manifests in the same way as ``manage.py load_from_github``. It is
     idempotent. Running it again also updates App Builder's resources if the operator has since chosen a different
     provider or model.
     """

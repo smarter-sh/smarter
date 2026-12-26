@@ -91,7 +91,7 @@ class ApiKeyMixin(OpenApiResponseMixin, TestAppProjectBase):
 
 
 class TestAppBuilderV1Api(ApiKeyMixin):
-    """Test the API as the owner of a project, and as everybody else."""
+    """Test the public API as the owner of a project, and as other users."""
 
     def test_create_open_and_rename(self):
         """A program creates a project, finds the chat of its conversation, and renames it."""
@@ -250,7 +250,7 @@ class TestAppBuilderV1Api(ApiKeyMixin):
 
 
 class TestAppBuilderV1Team(ApiKeyMixin, TestAppBuilderTeamBase):
-    """Test the team's run."""
+    """Test the team's run through the public API."""
 
     def test_cancel(self):
         run = self.started()

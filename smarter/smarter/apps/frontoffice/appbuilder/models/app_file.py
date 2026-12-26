@@ -1,4 +1,21 @@
-"""The AppFile model, which stores a file of a project, such as its design document or a manifest."""
+"""
+The files of an app: how Smarter stores a repository in its database.
+
+Each project has a repository, which contains the design document, the manifests, and the instructions for AI agents.
+Connecting a folder is optional, so the database contains the full text of every file, as one :class:`AppFile` each.
+
+**How Smarter detects changes**
+
+Smarter often needs to know whether a file has changed since a particular event. For each event, :class:`AppFile` stores
+a digest of the file's text at the time, which :func:`content_digest` computes. If the digest of the current text is
+different, the file has changed since:
+
+- ``applied_digest``: since the manifest was applied to the platform. :func:`manifest_state` compares the two, and
+  returns a :data:`ManifestState`, such as ``modified``.
+- ``generated_digest``: since Smarter generated the file from the template.
+- ``synced_digest``: since the file was identical to the copy in the user's folder.
+  :mod:`smarter.apps.frontoffice.appbuilder.folder.sync` explains the comparison.
+"""
 
 import hashlib
 from typing import Literal, Optional
@@ -55,10 +72,17 @@ class AppFile(TimestampedModel):
     """
     A file of a project, identified by its path in the app's repository, e.g. ``docs/Design.md``.
 
-    Celery tasks write these rows (:mod:`smarter.apps.frontoffice.appbuilder.tasks.projects`). Tasks may run out of
-    order, so each write specifies the time at which it was made, and is discarded if :attr:`written_at` shows that the
-    row already has a later version. For the same reason, the row of a deleted file is kept, and marked with
-    :attr:`is_deleted`.
+    If the file is a manifest, ``kind`` and ``name`` identify the resource that the manifest declares, and :attr:`state`
+    compares the manifest with the version that was last applied. For any other file, ``kind`` and ``name`` are empty.
+
+    **Writing a file.** Celery tasks write these rows (:mod:`smarter.apps.frontoffice.appbuilder.tasks.projects`), and
+    may run out of order. Each write therefore specifies the time at which it was made, and is discarded if
+    :attr:`written_at` shows that the row already has a later version. For the same reason, the row of a deleted file is
+    kept, and marked with :attr:`is_deleted`.
+
+    **The template's text.** App Builder follows ``CLAUDE.md`` and the skills as Smarter generated them, even if the
+    files have changed since. Call :meth:`keep_template_text` before each change of ``content``, so that
+    :attr:`template_text` still returns the generated text.
     """
 
     # pylint: disable=C0115

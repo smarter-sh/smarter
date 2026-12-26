@@ -1,8 +1,29 @@
 """
-The project page's Commit, Push and Pull commands, which run git in the user's connected folder.
+Commit, Push and Pull: how a user saves an app with git from the web console.
 
-Clicking a command counts as the user's approval, so the CLI does not request it again. A ``deny`` rule in the project's
-permissions still takes precedence.
+Many of App Builder's users have never used git. The page of a project offers three commands, Commit, Push and Pull,
+which run git in the user's connected folder. To commit, the user only describes the change.
+
+**How it works**
+
+For example, the user describes a change as "Change the clinic's opening hours", and clicks Commit:
+
+1. The web console's API calls :func:`run_git`.
+2. :func:`problem_of` checks the most recently reported state of the repository. If nothing has changed since the last
+   commit, :func:`problem_of` returns a message for the user, and git does not run.
+3. :func:`commands_of` returns the command lines: the first stages every change, and the second commits the changes with
+   the user's message.
+4. :func:`run_commands` sends the command lines to the CLI one at a time, and stops at the first that fails.
+5. :func:`refusal_of` converts a failure into a message for the user. The page displays the message together with git's
+   output.
+
+Pull only fast-forwards the branch. If the local and the remote branch have diverged, git reports a problem, and changes
+nothing.
+
+**Permissions**
+
+The user's click counts as approval, so the CLI does not request approval again. A ``deny`` rule in the folder's
+permissions still prevents the command.
 """
 
 import shlex
@@ -26,7 +47,7 @@ GitCommand = Literal["commit", "push", "pull"]
 
 @dataclass(frozen=True)
 class GitOutcome:
-    """The outcome of a git command."""
+    """The outcome of one of the page's git commands, which :func:`run_git` returns and the page displays."""
 
     succeeded: bool
     message: str = ""

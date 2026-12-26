@@ -1,4 +1,11 @@
-"""The base class of the Pydantic models that define App Builder's web console and CLI APIs."""
+"""
+The base of App Builder's API contracts: what every request and response has in common.
+
+App Builder exchanges JSON with the web console, with the Smarter CLI and with the clients of its public API. Pydantic
+models define each of these contracts, and every model is a subclass of :class:`AppBuilderModel`, so that all of the
+contracts follow the same rules. ``contract_base.py`` imports nothing else from App Builder, so any of its modules can
+import it without a circular import.
+"""
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel

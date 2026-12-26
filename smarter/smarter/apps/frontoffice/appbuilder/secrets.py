@@ -1,9 +1,28 @@
 """
-Manage the Secrets of a user's app, whose values are sent only from the user to Smarter (ADR-052).
+Passwords and API keys: how a user gives an app its credentials without showing them to the LLM.
 
-App Builder's LLM requests a Secret by name. The project page then displays a form for its value, and the form's API
-calls this module to encrypt the value and save it in a Secret that the user owns. This module never logs a value,
-returns one, or includes one in an error message.
+An app often needs a credential, such as the password of a clinic's database. A user who typed the password into the
+chat would send it to the LLM's provider, and the password would remain in the conversation. App Builder's LLM therefore
+asks for a Secret by its name, and the user enters the value in a form in the web console (ADR-052).
+
+**How it works**
+
+1. App Builder's LLM uses its ``smarter_app_request_secret`` tool, with a name such as ``clinic_db_password``, and a
+   description that tells the user where to find the value. Smarter saves the name and the description as an
+   :class:`~smarter.apps.frontoffice.appbuilder.models.AppSecret`.
+2. The page of the project displays a form for the Secret.
+3. The user enters the value, and :func:`save_secret` encrypts the value and saves it in a
+   :class:`~smarter.apps.core.secret.models.Secret` that the user owns.
+4. App Builder writes ``clinic_db_password``, the name, into the app's manifests. The platform reads the value when it
+   needs the credential.
+
+:func:`saved_names` returns which of the requested Secrets already have a value, so that App Builder and the page know
+what is missing.
+
+**Security**
+
+``secrets.py`` never logs a value, never returns one, and never includes one in an error message. :func:`save_secret`
+accepts only a Secret that App Builder requested for the project.
 """
 
 from collections.abc import Iterable

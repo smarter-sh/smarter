@@ -1,4 +1,4 @@
-"""Base classes of the App Builder app's tests."""
+"""Base classes of App Builder's tests, which provide projects, an LLMClient, and stand-ins for the Celery tasks."""
 
 from unittest.mock import MagicMock, patch
 
@@ -90,7 +90,7 @@ class TestAppBuilderQueuedTasksMixin(SmarterTestBase):
 
 
 class TestAppProjectBase(TestAccountMixin, TestAppBuilderQueuedTasksMixin):
-    """An LLMClient in place of App Builder's own, and projects of the account's ordinary user."""
+    """Provide projects of the account's ordinary user, and an LLMClient in place of App Builder's own."""
 
     llmclient: LLMClient
 
@@ -124,7 +124,7 @@ WRITER_TOOLS = [tools_module.READ_FILE, tools_module.WRITE_MANIFEST, tools_modul
 
 
 class TestAppBuilderTeamBase(TestAppProjectBase, TestOrchestratorQueuedTasksMixin):
-    """A project whose person has App Builder's team build the app."""
+    """Provide a project whose app is built by App Builder's team."""
 
     members: list[LLMClient]
     orchestrator: Orchestrator
