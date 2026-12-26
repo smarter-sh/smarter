@@ -4,16 +4,32 @@
 The Smarter Project |smarter-version|
 =====================================
 
-Smarter is a secure, cost-effective and resilient open-source and completely free platform that gives you a simple
-means of **taking control of the existing AI services in your organization**, with
-:doc:`Smarter Proxy Service <smarter-resources/smarter-proxy>`.
+The Smarter Project is a free, open-source platform for governing the AI that your organization already uses, and for
+building your own AI applications. An LLM is easy to call. The work lies in everything around it: deciding who may use
+it, what it may spend, which data it can reach and what it must never say, and keeping a record that will answer an
+auditor's questions years from now. Smarter does that work once, for every AI application you have, on infrastructure
+that you control. There are two flagship products, both built on the same enterprise-ready foundation:
 
-Thereon, your team can build new, governed AI applications **without writing code**. Business-focused AI applications
-that securely search the web, query your corporate databases, call your APIs and use any MCP server. Smarter provides
-the means of **self-hosting** your own :doc:`LLMs <smarter-resources/smarter-llmhost>` and
-:doc:`vector databases <smarter-resources/smarter-vectorstore>` -- on your own infrastructure -- so that your prompts
-and your documents never leave your network. Smarter is also a comprehensive instructional **platform for teaching your
-workforce** how to build component-based AI applications, with
+**Smarter Proxy Service, for the AI that you already have.** Your teams are probably using OpenAI, Anthropic, Google
+Gemini and others today, each with its own account, its own keys and its own bill. The
+:doc:`Proxy <smarter-resources/smarter-proxy>` brings all of them under one roof, with budgets that stop spending at the
+limit, access control, guardrails on every prompt and answer, and reports of who uses what. It is easy to set up, because
+your applications stay as they are: each one gets a new address and a new key.
+
+**Smarter App Builder, for the AI that you aspire to build.** Tell :doc:`App Builder <smarter-framework/smarter-app-builder>`
+about the problem in your own words, as you would tell a consultant. It asks about your users, your data and your limits,
+recommends a design, and builds the application with you: one that can search the web, query your databases, call your
+APIs, use MCP servers and hand work to other AI agents. You bring the knowledge of your field, and no code.
+
+Beneath both is the same solid foundation. Everything in Smarter, from a
+:doc:`chatbot <smarter-resources/smarter-llmclient>` to a :doc:`budget <smarter-resources/smarter-budget>` to a
+:doc:`self-hosted LLM <smarter-resources/smarter-llmhost>`, is a :doc:`resource <smarter-resources>` described in a short,
+readable :doc:`YAML manifest <smarter-framework/smarter-manifests>`. App Builder writes these files for you, an analyst
+can read them, and an engineer can manage them with git. Whoever writes them, the same budgets,
+:doc:`guardrails <smarter-resources/smarter-guardrail>` and :doc:`audit trail <smarter-platform/system-administration/costs-and-auditing/smarter-journal>` apply.
+
+That also makes Smarter a complete **platform for teaching AI**. Students build working applications from the first hour,
+on the same platform that they can use at work, with
 :doc:`23 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate training, universities and
 bootcamps.
 
@@ -21,7 +37,8 @@ New to Smarter?
 ---------------
 
 - **From scratch:** :doc:`Why Smarter <smarter-overview>` | :doc:`Installation <smarter-platform/installation>` | `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__
-- **Take control:** :doc:`Smarter Proxy Service <smarter-resources/smarter-proxy>` is the quickest, most effective way to take immediate control of the AI services already running in your organization. Moves OpenAI, Anthropic, Gemini and other providers behind a single, common checkpoint, with budgets, guardrails and an audit trail. See: `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__
+- **Control the AI you have:** :doc:`Smarter Proxy Service <smarter-resources/smarter-proxy>` | `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__
+- **Build a new AI application:** :doc:`Smarter App Builder <smarter-framework/smarter-app-builder>`
 - **Tutorial, Your First AI Application:** `Part 1: A chatbot in the workbench <https://blog.smarter.sh/2026/11/23/first-ai-application-part-1-workbench/>`__ | `Part 2: The YAML manifest <https://blog.smarter.sh/2026/11/23/first-ai-application-part-2-yaml-manifest/>`__ | `Part 3: Calling a REST API <https://blog.smarter.sh/2026/11/23/first-ai-application-part-3-rest-api/>`__ | `Part 4: Querying a SQL database <https://blog.smarter.sh/2026/11/23/first-ai-application-part-4-sql-database/>`__ | `Part 5: Guardrails <https://blog.smarter.sh/2026/11/23/first-ai-application-part-5-guardrails/>`__ | `Part 6: Searching documents with a Vectorstore <https://blog.smarter.sh/2026/11/23/first-ai-application-part-6-vectorstore/>`__ | `Part 7: Deploying and embedding a chatbot <https://blog.smarter.sh/2026/11/23/first-ai-application-part-7-deploy-embed/>`__ | `Part 8: Budgets and the Journal <https://blog.smarter.sh/2026/11/23/first-ai-application-part-8-budgets/>`__
 - **Advanced tutorials:** `Build a Smarter Extension in Python <https://blog.smarter.sh/2026/11/01/smarter-extension-cookiecutter-how-to/>`__
 - **More tutorials:** `Tutorials on the Smarter blog <https://blog.smarter.sh/category/tutorials/>`__ | :doc:`Video tutorials <external-links/youtube>`
