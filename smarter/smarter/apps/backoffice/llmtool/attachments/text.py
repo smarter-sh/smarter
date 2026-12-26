@@ -1,4 +1,9 @@
-"""Join and decode the text of an attached document."""
+"""
+Decode text files, and assemble the extracted text of every type of document.
+
+:func:`plain_text` reads files that are themselves text. :func:`joined` enforces the maximum length of a document's
+text, and is also used by the modules that extract text from other formats, such as :mod:`~.pdf` and :mod:`~.office`.
+"""
 
 from collections.abc import Iterable
 from typing import Optional
@@ -7,15 +12,15 @@ from .const import DOCUMENT_PART_CHARACTERS, MAX_DOCUMENT_CHARACTERS
 from .sql import without_rows
 
 TRUNCATED_TEXT = "[The rest of the file is left out: it is too long.]"
-"""The last line of a document whose text is longer than :data:`~.const.MAX_DOCUMENT_CHARACTERS`."""
+"""The final line of a document whose text was truncated to :data:`~.const.MAX_DOCUMENT_CHARACTERS`."""
 
 
 def joined(lines: Iterable[str]) -> str:
     """
-    Join lines of text until a document is as long as it may be.
+    Join lines into a single text, truncated to :data:`~.const.MAX_DOCUMENT_CHARACTERS`.
 
-    :param lines: The lines, which are read only as far as they are needed.
-    :returns: The text, which ends with :data:`TRUNCATED_TEXT` if some of it was left out.
+    :param lines: The lines. An iterator is consumed only until the maximum length is reached.
+    :returns: The text, which ends with :data:`TRUNCATED_TEXT` if it was truncated.
     """
     kept: list[str] = []
     length = 0
@@ -26,26 +31,29 @@ def joined(lines: Iterable[str]) -> str:
             kept.append(TRUNCATED_TEXT)
             break
         kept.append(line)
-        # the line, and the line break after it.
+        # add 1 for the line break that follows the line.
         length += len(line) + 1
     text = "\n".join(kept)
-    # a database can't store the character 0, which some PDFs' text has.
+    # remove NUL characters, which the text of some PDFs contains and the database cannot store.
     return text.replace("\x00", "").strip()
 
 
 def decoded(content: bytes) -> Optional[str]:
     """
-    Decode a file that is text, whatever its extension: notes, CSV, JSON, YAML, HTML, source code.
+    Decode the contents of a text file, such as notes, CSV, JSON, YAML, HTML or source code.
 
-    :param content: The file's bytes.
-    :returns: The text, or None if the file isn't text.
+    The file is decoded as UTF-16 if it has that encoding's byte order mark, and otherwise as UTF-8 or, failing that,
+    Windows-1252.
+
+    :param content: The file's contents.
+    :returns: The text, or None if the file is not text.
     """
     encodings = ["utf-8-sig", "cp1252"]
-    # a file that Windows saved as "Unicode" starts with one of these pairs of bytes, its byte order mark.
+    # these are the byte order marks of UTF-16, the encoding that some Windows programs call "Unicode".
     if content.startswith((b"\xff\xfe", b"\xfe\xff")):
         encodings = ["utf-16"]
     elif b"\x00" in content:
-        # no text has the byte 0, and nearly every other kind of file does.
+        # a NUL byte indicates a binary file: it does not occur in UTF-8 or Windows-1252 text.
         return None
     for encoding in encodings:
         try:
@@ -58,12 +66,13 @@ def decoded(content: bytes) -> Optional[str]:
 
 def plain_text(content: bytes, name: str = "") -> Optional[str]:
     """
-    Return the text of a file that is text, as long as it may be.
+    Return the text of a text file, truncated to :data:`~.const.MAX_DOCUMENT_CHARACTERS`.
 
-    :param content: The file's bytes.
-    :param name: The file's name. A long SQL file loses most of its rows: see
+    :param content: The file's contents.
+    :param name: The file's name. If it ends in ``.sql`` and the text is longer than
+        :data:`~.const.DOCUMENT_PART_CHARACTERS`, most of the rows are omitted: see
         :mod:`smarter.apps.backoffice.llmtool.attachments.sql`.
-    :returns: The text, or None if the file isn't text.
+    :returns: The text, or None if the file is not text.
     """
     text = decoded(content)
     if text is None:

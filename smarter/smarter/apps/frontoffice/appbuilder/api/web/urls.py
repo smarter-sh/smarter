@@ -7,6 +7,7 @@ These are mounted at ``/api/web/appbuilder/`` while ``smarter_settings.app_appbu
 - ``projects/create/``: create one.
 - ``projects/<hashed_id>/``: one project, with its chat session, its design and its decisions.
 - ``projects/<hashed_id>/file/``: the text of one of its files.
+- ``projects/<hashed_id>/events/``: what happens to it, as it happens.
 - ``projects/<hashed_id>/secrets/save/``: save the value of a Secret that the app needs.
 - ``projects/<hashed_id>/apply/``: apply its manifests to the platform.
 - ``projects/<hashed_id>/git/``: commit, push or pull in its folder on the user's computer.
@@ -33,6 +34,7 @@ from .views import (
     AppDeboardApiView,
     AppDeboardDownloadApiView,
     AppDeboardPrepareApiView,
+    AppEventsApiView,
     AppFileApiView,
     AppGitApiView,
     AppProjectCreateApiView,
@@ -70,6 +72,7 @@ class AppBuilderApiWebReverseNames:
     rename = to_snake_case(AppProjectRenameApiView.__name__)
     file = to_snake_case(AppFileApiView.__name__)
     architecture = to_snake_case(AppArchitectureApiView.__name__)
+    events = to_snake_case(AppEventsApiView.__name__)
     save_secret = to_snake_case(AppSecretSaveApiView.__name__)
     apply = to_snake_case(AppApplyApiView.__name__)
     git = to_snake_case(AppGitApiView.__name__)
@@ -96,6 +99,7 @@ urlpatterns = [
         AppArchitectureApiView.as_view(),
         name=AppBuilderApiWebReverseNames.architecture,
     ),
+    path("projects/<str:hashed_id>/events/", AppEventsApiView.as_view(), name=AppBuilderApiWebReverseNames.events),
     path(
         "projects/<str:hashed_id>/secrets/save/",
         AppSecretSaveApiView.as_view(),

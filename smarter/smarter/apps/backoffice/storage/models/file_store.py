@@ -1,4 +1,9 @@
-"""The FileStore model: an app's own private folder of files (ADR-054)."""
+"""
+The FileStore model, which represents the private file storage of an app (ADR-054).
+
+The model records the folder that holds the files. :mod:`smarter.apps.backoffice.storage.files` reads and writes the
+files themselves.
+"""
 
 from django.db import models
 
@@ -8,7 +13,12 @@ from .stored_data import StoredData
 
 
 class FileStore(StoredData):
-    """An app's own files, in a folder of the platform's private bucket that only this app's tools reach."""
+    """
+    The private file storage of an app.
+
+    The files are stored in a dedicated folder of the platform's private bucket, and the app accesses them through
+    FileLibraryPlugins.
+    """
 
     # pylint: disable=C0115
     class Meta:
@@ -25,7 +35,7 @@ class FileStore(StoredData):
 
     @property
     def default_limit_mb(self) -> int:
-        """The platform's default limit for an app's files, in megabytes."""
+        """The platform's default size limit for a FileStore, in megabytes."""
         return smarter_settings.app_storage_files_default_mb
 
 

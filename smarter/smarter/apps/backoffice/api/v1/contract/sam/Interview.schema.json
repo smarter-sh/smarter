@@ -368,7 +368,7 @@
             }
           ],
           "default": null,
-          "description": "Interview.spec.quiz.maxAttempts[int]: how often a person may take the quiz. Defaults to any number.",
+          "description": "Interview.spec.quiz.maxAttempts[int]: how often a signed-in person may take the quiz. An anonymous person's attempts are not counted: see requireSignIn. Defaults to any number.",
           "title": "Maxattempts"
         },
         "passingScore": {
@@ -378,6 +378,12 @@
           "minimum": 0,
           "title": "Passingscore",
           "type": "integer"
+        },
+        "requireSignIn": {
+          "default": false,
+          "description": "Interview.spec.quiz.requireSignIn[bool]: whether only a signed-in person may take the quiz, so that maxAttempts holds for everyone who takes it. An anonymous person is asked to sign in. Defaults to False.",
+          "title": "Requiresignin",
+          "type": "boolean"
         },
         "showAnswers": {
           "default": "atEnd",

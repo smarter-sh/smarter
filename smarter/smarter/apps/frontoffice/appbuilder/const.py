@@ -1,4 +1,4 @@
-"""Constants for the App Builder app."""
+"""Constants of the App Builder app."""
 
 import os
 
@@ -6,63 +6,68 @@ from django.utils.translation import gettext_noop
 
 namespace = "appbuilder"
 presentation_app_name = gettext_noop("App Builder")
-"""The app's name as people read it, e.g. in the Django admin.
+"""The display name of the app, e.g. in the Django admin.
 
-Translated where it is shown.
+It is marked for translation here, and translated where it is displayed.
 """
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 
 MANIFESTS_FOLDER = os.path.join(HERE, "data", "manifests")
-"""The manifests of the resources that App Builder is made of."""
+"""The directory that contains the manifests of App Builder's own resources."""
 
 TASK_NAME_PREFIX = "smarter.apps.appbuilder.tasks"
-"""The prefix of the Celery names of the app's tasks, e.g. ``smarter.apps.appbuilder.tasks.save_app_file``."""
+"""The prefix of the names of the app's Celery tasks, e.g. ``smarter.apps.appbuilder.tasks.save_app_file``."""
 
 APP_BUILDER_LLMCLIENT_NAME = "smarter_app_builder"
-"""The name of App Builder's LLMClient, which the Smarter admin owns."""
+"""The name of App Builder's LLMClient, which is owned by the Smarter admin."""
 
 APP_BUILDER_TEAM_NAME = "app_builder_team"
-"""The name of the Orchestrator of App Builder's team, which the Smarter admin owns."""
+"""The name of the Orchestrator that runs App Builder's team, which is owned by the Smarter admin."""
 
 TEAM_MEMBER_PREFIX = "app_builder_"
-"""The start of the name of each LLMClient of the team, e.g. ``app_builder_writer``."""
+"""The prefix of the names of the team's LLMClients, e.g. ``app_builder_writer``."""
 
 APP_BUILDER_USER_AGENT = "smarter-app-builder"
-"""The user agent of a project's chat session, which says what opened it."""
+"""The user agent recorded on a project's chat session, which identifies App Builder as its origin."""
 
 DESIGN_PATH = "docs/Design.md"
-"""The path of an app's design document, in its project and in its repository."""
+"""The path of an app's design document, relative to the root of its repository."""
 
 ARCHITECTURE_PATH = "docs/ARCHITECTURE.svg"
-"""The path of the picture of what an app is built from, which Smarter draws from its manifests."""
+"""The path of the app's architecture diagram, which Smarter generates from the app's manifests."""
 
 GUIDANCE_PATH = "CLAUDE.md"
-"""The path of the file that tells an AI agent how to work in the app's repository."""
+"""The path of the file that contains the repository's instructions for AI agents."""
 
 SKILLS_FOLDER = "skills/"
-"""The folder of the repository's Agent Skills."""
+"""The directory that contains the repository's Agent Skills."""
 
 SKILL_FILE_NAME = "SKILL.md"
-"""The name of the file that each skill's own folder has."""
+"""The name of the file that defines a skill, in the skill's own directory."""
 
 KINDS_SKILL = "smarter-app-kinds"
-"""The skill that is the catalogue of Smarter's kinds, which every prompt has in full."""
+"""The name of the skill that catalogues Smarter's resource kinds, which is included in full in every prompt."""
 
 PERMISSIONS_PATH = ".claude/settings.local.json"
-"""The path of the rules of what an AI agent may do."""
+"""The path of the file that defines the permissions of AI agents in the repository."""
 
 MAXIMUM_FILE_LENGTH = 60_000
-"""The most characters of one of a project's files."""
+"""The maximum length of a project file, in characters."""
 
 TOOL_ROUNDS = 40
-"""The most rounds of tool calls in one of App Builder's answers.
+"""The maximum number of rounds of tool calls in a single response from App Builder.
 
-It reads skills, schemas and files, writes a design and its manifests, and corrects what the checks refuse.
+The limit is high because one response may read skills, schemas and files, write a design and its manifests, and correct
+validation errors.
 """
 
 DEFAULT_PROJECT_NAME = gettext_noop("Untitled app")
-"""The name of a project until the person, or App Builder, names it."""
+"""The name of a project until the user, or App Builder, names it."""
 
 GIT_REMINDER_DAYS = 90
-"""How long after they last made an app a person is told about git and GitHub again, in days."""
+"""The period, in days, during which App Builder does not repeat its introduction to git and GitHub.
+
+The period starts when the user creates a project. See
+:func:`~smarter.apps.frontoffice.appbuilder.projects.explains_git`.
+"""

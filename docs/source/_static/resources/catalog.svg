@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 580" width="1200" height="580" role="img" aria-labelledby="t d">
+<title id="t">Every price comes from the Catalog</title>
+<desc id="d">The Catalog lists what a pizzeria sells: a margherita, medium for 12.00 or large for 15.50; mushrooms for 1.25; olives, which are sold out; and a cola for 2.00. The person: A large margherita for $5? The assistant: A large one is $15.50. Would you like a drink? The person: Yes, and two colas. The order: one large margherita, 15.50, and two colas, 4.00, a total of 19.50. The LLM talks with the customer. Smarter knows the prices and adds them up.</desc>
+<rect width="1200" height="580" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Every price comes from the Catalog</text>
+<text x="165" y="92" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">What you sell</text>
+<text x="605" y="92" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">What the customer says</text>
+<text x="1040" y="92" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">What they pay</text>
+<rect x="2" y="110" width="328" height="366" rx="16" fill="#FFFFFF" stroke="#F7931E" stroke-width="3"/>
+<circle cx="42" cy="152" r="22" fill="#F7931E"/>
+<g transform="translate(28.8,138.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="76" y="158" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="600" fill="#2558BF" xml:space="preserve">pizza_menu</text>
+<text x="24" y="208" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#1C2A4A" text-anchor="start">Margherita</text>
+<text x="306" y="208" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end"></text>
+<text x="44" y="242" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Medium</text>
+<text x="306" y="242" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end">12.00</text>
+<text x="44" y="276" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Large</text>
+<text x="306" y="276" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end">15.50</text>
+<text x="24" y="310" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#1C2A4A" text-anchor="start">Toppings</text>
+<text x="306" y="310" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end"></text>
+<text x="44" y="344" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Mushrooms</text>
+<text x="306" y="344" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end">1.25</text>
+<text x="44" y="378" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#8FA3CC" text-anchor="start">Olives</text>
+<text x="306" y="378" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#8FA3CC" text-anchor="end">sold out</text>
+<text x="24" y="412" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#1C2A4A" text-anchor="start">Drinks</text>
+<text x="306" y="412" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end"></text>
+<text x="44" y="446" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Cola</text>
+<text x="306" y="446" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end">2.00</text>
+<polyline points="344,293 378,293" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M378,280 L392,293 L378,306 z" fill="#8FA3CC"/>
+<rect x="406" y="110" width="398" height="366" rx="18" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<path d="M406,160 v-32 a18,18 0 0 1 18,-18 h362 a18,18 0 0 1 18,18 v32 z" fill="#1C2A4A"/>
+<text x="428" y="143" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="start">Order your pizza</text>
+<rect x="485" y="184" width="301" height="51" rx="18" fill="#2F6FE8"/>
+<text x="505" y="216" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">A large margherita for $5?</text>
+<rect x="424" y="249" width="272" height="78" rx="18" fill="#F3F6FA"/>
+<text x="444" y="281" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">A large one is $15.50.</text>
+<text x="444" y="308" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Would you like a drink?</text>
+<rect x="554" y="341" width="232" height="51" rx="18" fill="#2F6FE8"/>
+<text x="574" y="373" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Yes, and two colas.</text>
+<polyline points="820,293 854,293" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M854,280 L868,293 L854,306 z" fill="#8FA3CC"/>
+<rect x="882" y="110" width="316" height="366" rx="16" fill="#FFFFFF" stroke="#14A39E" stroke-width="3"/>
+<circle cx="922" cy="152" r="22" fill="#14A39E"/>
+<g transform="translate(908.8,138.8) scale(1.100)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h3l2.5 11h9.5l2.5-8H7"/><circle cx="10" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></g>
+<text x="956" y="159" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Your order</text>
+<text x="906" y="226" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">1  Large margherita</text>
+<text x="1174" y="226" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end">15.50</text>
+<text x="906" y="268" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">2  Cola</text>
+<text x="1174" y="268" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="end">4.00</text>
+<rect x="906" y="298" width="268" height="2.5" fill="#C9D1DF"/>
+<text x="906" y="346" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="start">Total</text>
+<text x="1174" y="346" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="25" font-weight="700" fill="#1C2A4A" text-anchor="end">19.50</text>
+<text x="906" y="412" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">Added up by Smarter,</text>
+<text x="906" y="438" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="start">to the cent</text>
+<rect x="0" y="510" width="1200" height="56" rx="28" fill="#F3F6FA"/>
+<text x="600" y="546" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">The LLM talks with the customer. Smarter knows the prices and adds them up.</text>
+</svg>

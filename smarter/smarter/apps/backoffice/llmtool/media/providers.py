@@ -58,10 +58,10 @@ def media_client(provider: Provider) -> openai.OpenAI:
     """
     # imported here, because the harness, which offers the media tools, imports this module.
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+    from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
         provider_api_for,
     )
-    from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api import (
+    from smarter.apps.backoffice.provider.services.text_completion.apis.openai import (
         OpenAIChatCompletionsApi,
     )
 

@@ -1,18 +1,20 @@
 """
-App Builder's pages, which the single-page console serves (ADR-035): the user's projects, and one project.
+Views of App Builder's pages, which are part of the single-page web console (ADR-035).
 
-Their api is :mod:`smarter.apps.frontoffice.appbuilder.api.web`, which answers 404 for a project that isn't the user's.
+These views serve only the console application. The pages load their data from
+:mod:`smarter.apps.frontoffice.appbuilder.api.web`, which returns ``404`` for a project that does not belong to the
+user.
 """
 
 from smarter.apps.core.platform.console.app import ConsoleAppView
 
 
 class AppBuilderView(ConsoleAppView):
-    """The user's projects, ``/app-builder/``."""
+    """The list of the user's projects, at ``/app-builder/``."""
 
 
 class AppBuilderProjectView(ConsoleAppView):
-    """One project: the chat with App Builder, and the design document, ``/app-builder/<hashed_id>/``."""
+    """The page of a single project, at ``/app-builder/<hashed_id>/``."""
 
 
 __all__ = ["AppBuilderProjectView", "AppBuilderView"]

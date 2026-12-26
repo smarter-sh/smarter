@@ -1,8 +1,10 @@
 """
-What only a Database's owner may do in the web console: see their login, approve its scripts, and get a backup.
+Web console API endpoints that are restricted to the owner of a Database.
 
-Each answers 404 for a Database that isn't the user's, as if it didn't exist. A superuser gets no more than anybody else:
-the data is its owner's.
+They return the owner's login credentials, list and approve the Database's SQL scripts, and email a backup.
+
+Each returns ``404`` for a Database that belongs to another user, so that its existence is not disclosed. Superusers
+have no additional access, because the data belongs to the Database's owner.
 """
 
 from http import HTTPStatus
@@ -31,48 +33,53 @@ logger = logging.getSmarterLogger(__name__)
 
 def answer(model: BaseModel) -> JsonResponse:
     """
-    Return a model as a response.
+    Serialize a Pydantic model as a JSON response.
 
     :param model: The model.
-    :returns: The response.
+    :returns: The response, with status ``200``.
     """
     return JsonResponse(model.model_dump(mode="json"))
 
 
 def refusal(message: str, status: HTTPStatus) -> JsonResponse:
     """
-    Return why something can't be done.
+    Return an error response.
 
-    :param message: What the person reads.
-    :param status: The response's status.
+    :param message: The error message, which the console displays to the user.
+    :param status: The HTTP status of the response.
     :returns: The response.
     """
     return JsonResponse({"error": message}, status=status)
 
 
 class DatabaseApiView(SmarterAuthenticatedNeverCachedWebView):
-    """The base class of the views of one Database of the user's."""
+    """
+    Base class for the views that operate on a single Database, which must belong to the user.
+
+    Subclasses implement :meth:`act`.
+    """
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
         """
-        Do what the view does.
+        Process the request.
 
         :param request: The request.
-        :param database: The user's Database.
-        :param kwargs: The url's other parameters.
+        :param database: The Database, which belongs to the user.
+        :param kwargs: The remaining URL parameters.
         :returns: The response.
-        :raises AppStorageRefusedError: If it can't be done as things stand.
+        :raises AppStorageRefusedError: If the operation conflicts with the current state of the Database.
         """
         raise NotImplementedError
 
     def post(self, request: HttpRequest, *args, database_id: int, **kwargs) -> JsonResponse:
         """
-        Find the user's Database, and do what the view does.
+        Look up the user's Database, and delegate the request to :meth:`act`.
 
         :param request: The request.
-        :param database_id: The Database's id.
-        :param kwargs: The url's other parameters.
-        :returns: The response: 404 if the Database isn't the user's, 409 if it can't be done as things stand.
+        :param database_id: The primary key of the Database.
+        :param kwargs: The remaining URL parameters.
+        :returns: The response of :meth:`act`, ``404`` if the user has no such Database, or ``409`` if the operation
+            conflicts with the current state of the Database.
         """
         database: Optional[Database] = None
         if self.user_profile is not None:
@@ -86,7 +93,7 @@ class DatabaseApiView(SmarterAuthenticatedNeverCachedWebView):
 
 
 class DatabaseLoginApiView(DatabaseApiView):
-    """Show the owner their own login."""
+    """Return the login credentials of the Database's owner."""
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
         if not database.is_ready:
@@ -103,7 +110,11 @@ class DatabaseLoginApiView(DatabaseApiView):
 
 
 class DatabaseBackupApiView(DatabaseApiView):
-    """Email the owner a link to a backup, which a worker makes."""
+    """
+    Request a backup of the Database.
+
+    A Celery worker creates the backup, and emails the owner a download link.
+    """
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
         if not database.is_ready and not database.final_backup:
@@ -113,7 +124,7 @@ class DatabaseBackupApiView(DatabaseApiView):
 
 
 class DatabaseScriptsApiView(DatabaseApiView):
-    """List a Database's scripts, with their SQL."""
+    """List the scripts of the Database, including their SQL."""
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
         rows = [DatabaseScriptRow.from_model(script) for script in DatabaseScript.objects.filter(database=database)]
@@ -121,7 +132,11 @@ class DatabaseScriptsApiView(DatabaseApiView):
 
 
 class DatabaseScriptApproveApiView(DatabaseApiView):
-    """Approve a script that the owner has read, and have a worker run it."""
+    """
+    Approve a script that the owner has reviewed, and queue its execution.
+
+    The request body is a :class:`~smarter.apps.backoffice.storage.contract.DatabaseScriptApproval`.
+    """
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
         try:

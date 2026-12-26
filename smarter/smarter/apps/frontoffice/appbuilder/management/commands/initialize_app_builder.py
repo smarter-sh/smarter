@@ -1,9 +1,10 @@
 """
-Apply the manifests of the resources that Smarter App Builder is made of (ADR-052).
+Apply the manifests of the resources that make up Smarter App Builder (ADR-052).
 
-They are in this repository, in ``smarter/apps/frontoffice/appbuilder/data/manifests/``: App Builder's LLMClient, the
-MCPClient with which it reads Smarter's documentation, its web search, and its Guardrails. ``manage.py initialize_platform`` runs this
-command, for the Smarter admin, whose resources every account may use.
+The manifests are in this repository, in ``smarter/apps/frontoffice/appbuilder/data/manifests/``: App Builder's
+LLMClient, the Orchestrator and LLMClients of its team, the MCPClient that provides access to Smarter's documentation,
+the WebsearchPlugin, and the Guardrails. ``manage.py initialize_platform`` runs this command on behalf of the Smarter
+admin, whose resources are available to every account.
 """
 
 import copy
@@ -32,24 +33,29 @@ from smarter.lib import logging
 logger = logging.getSmarterLogger(__name__)
 
 SOURCE_REPOSITORY_URL = "https://github.com/smarter-sh/smarter"
-"""The repository that holds the manifests, which each resource is annotated with."""
+"""The URL of the repository that contains the manifests, which is recorded in each resource's annotations."""
 
 MANIFESTS_PATH = "smarter/smarter/apps/frontoffice/appbuilder/data/manifests"
-"""The manifests' folder in that repository."""
+"""The path of the manifests' directory in that repository."""
 
 
 class Command(RepositoryLoader):
     """
     Django manage.py initialize_app_builder command.
 
-    It finds, orders and applies the manifests as ``manage.py load_from_github`` does a repository's. Applying is
-    idempotent, so it also gives App Builder the provider and model that the operator chose since.
+    It discovers, orders and applies the manifests in the same way as ``manage.py load_from_github``. The command is
+    idempotent. Running it again also updates App Builder's resources if the operator has since chosen a different
+    provider or model.
     """
 
     help = "Apply the manifests of Smarter App Builder's own resources, as the Smarter admin."
 
     def add_arguments(self, parser):
-        """Add the arguments."""
+        """
+        Add the command-line arguments.
+
+        :param parser: The argument parser.
+        """
         parser.add_argument(
             "--username",
             type=str,
@@ -59,25 +65,25 @@ class Command(RepositoryLoader):
 
     def source_annotations(self, path: str) -> AnnotationsMap:
         """
-        Return the annotations that say where a resource came from.
+        Return the annotations that record the origin of a resource.
 
-        :param path: The manifest's file, relative to the manifests' folder.
-        :returns: The repository, and the file's path in it.
+        :param path: The manifest's path, relative to the manifests' directory.
+        :returns: Annotations with the repository, and the manifest's path in it.
         """
         annotations = super().source_annotations(f"{MANIFESTS_PATH}/{path}")
         return annotations
 
     def without_missing_search(self, item: RepositoryManifest, owner: UserProfile) -> RepositoryManifest:
         """
-        Return a manifest that applies on a platform without a Brave Search api key.
+        Remove the web search from the WebsearchPlugin's manifest if the platform has no Brave Search API key.
 
-        App Builder's WebsearchPlugin searches the web, which takes the key, and reads web pages, which takes none. On a
-        platform without the key's Secret, the plugin reads pages only. Running this command again, once the
-        Secret exists, adds the search.
+        The plugin provides web search, which requires the key, and reading of web pages, which does not. If the Secret
+        that stores the key does not exist, the plugin is applied without web search. Run this command again after
+        creating the Secret to enable it.
 
         :param item: The manifest.
-        :param owner: The user profile that will own the resource, who must be able to use the Secret.
-        :returns: A copy without ``spec.websearchData.search`` if its Secret doesn't exist, or the manifest itself.
+        :param owner: The user profile that will own the resource, and that must have access to the Secret.
+        :returns: The manifest itself, or a copy without ``spec.websearchData.search`` if the Secret does not exist.
         """
         if item.error or item.kind != SAMKinds.WEBSEARCH_PLUGIN.value:
             return item
@@ -98,8 +104,8 @@ class Command(RepositoryLoader):
         Apply the manifests.
 
         :param args: Unused.
-        :param options: The parsed command line options.
-        :raises CommandError: If the user isn't of the Smarter account, or a manifest failed to apply.
+        :param options: The parsed command-line options.
+        :raises CommandError: If the user does not belong to the Smarter account, or if a manifest could not be applied.
         """
         self.handle_begin()
         app_builder_initialization_initiated.send(sender=self.__class__)

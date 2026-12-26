@@ -13,6 +13,7 @@ declares its ``steps``, and Smarter, not the LLM, chooses each step and keeps th
         passingScore: 70      # percent
         showAnswers: atEnd    # or never, afterEach
         maxAttempts: 3        # without it, any number
+        requireSignIn: true   # or false, the default
         timeLimitMinutes: 20  # without it, no limit
       steps:
         - name: lists

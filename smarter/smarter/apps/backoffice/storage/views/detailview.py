@@ -1,16 +1,17 @@
 """
-The manifest pages of a Database and of a FileStore, which the single-page console serves (ADR-035).
+Web console manifest pages for Databases and FileStores.
 
-The console shows the resource's manifest in the manifest editor, from the dashboard's resource api,
-:mod:`smarter.apps.backoffice.console.resource_detail`, which finds it by its record locator if the user may read it.
+Both paths are served by the single-page console (ADR-035), which displays the resource in its manifest editor. The
+console retrieves the manifest from the resource detail API (:mod:`smarter.apps.backoffice.console.resource_detail`),
+which looks up the resource by its record locator, and verifies that the user has permission to read it.
 """
 
 from smarter.apps.core.platform.console.app import ConsoleAppView
 
 
 class DatabaseDetailView(ConsoleAppView):
-    """A Database's manifest page."""
+    """The manifest page of a Database."""
 
 
 class FileStoreDetailView(ConsoleAppView):
-    """A FileStore's manifest page."""
+    """The manifest page of a FileStore."""

@@ -1,8 +1,9 @@
 """
-What an app's repository and the platform disagree on.
+Detect differences between an app's repository and its resources on the platform.
 
-App Builder knows what it applied last. The platform's own description of each resource says whether somebody has changed
-or deleted it since, e.g. in the web console.
+App Builder records the digest of each manifest when it is applied, which reveals manifests that changed afterwards.
+Comparing an applied manifest with the platform's current description of the resource reveals whether the resource was
+modified or deleted by other means, e.g. in the web console.
 """
 
 from decimal import Decimal, InvalidOperation
@@ -22,24 +23,23 @@ from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 from smarter.lib.typing import SmarterDictType
 
 DifferenceState = Literal["new", "modified", "deleted", "missing", "changed", "unknown"]
-"""
-How a manifest and its resource differ.
+"""How a manifest differs from its resource.
 
 - ``new``: the manifest was never applied.
-- ``modified``: the manifest changed since it was applied.
-- ``deleted``: the manifest was deleted, and its resource is still on the platform.
-- ``missing``: the manifest was applied, and the person has no such resource now. Somebody deleted it, or the manifest gives
-  it another name now.
-- ``changed``: the resource was changed on the platform since.
-- ``unknown``: the resource can't be read, so nobody knows.
+- ``modified``: the manifest was modified after it was last applied.
+- ``deleted``: the manifest was deleted, but its resource still exists on the platform.
+- ``missing``: the manifest was applied, but the user no longer owns such a resource, because the resource was deleted
+  or the manifest now specifies another name.
+- ``changed``: the resource was modified on the platform after the manifest was applied.
+- ``unknown``: the comparison failed, because the resource or the manifest could not be read.
 """
 
 PLATFORM_FIELDS = frozenset({"deployed"})
-"""The fields that the platform sets by itself, when an LLMClient is deployed."""
+"""Fields that are excluded from the comparison, because the platform sets them when an LLMClient is deployed."""
 
 
 class AppDifference(AppBuilderModel):
-    """A manifest that differs from its resource."""
+    """A difference between a manifest and its resource."""
 
     state: DifferenceState
     path: str = Field(..., description="The manifest's path in the app's repository.")
@@ -53,11 +53,12 @@ class AppDifference(AppBuilderModel):
 
 def same_value(first: JsonValue, second: JsonValue) -> bool:
     """
-    Whether two values of a field mean the same.
+    Return whether two values of a field are equivalent.
 
     :param first: The manifest's value.
     :param second: The platform's value.
-    :returns: True if they are equal, or are the same but for one being written as text, or are both empty.
+    :returns: True if the values are equal, if they differ only in type (e.g. a number and its text representation), or
+        if both are empty.
     """
     empty: tuple[JsonValue, ...] = (None, "", [], {})
     if first in empty and second in empty:
@@ -65,7 +66,7 @@ def same_value(first: JsonValue, second: JsonValue) -> bool:
     first_text = str(first).strip()
     second_text = str(second).strip()
     if isinstance(first, bool) or isinstance(second, bool):
-        # a header's value is saved as text: True as "True".
+        # header values are stored as text, e.g. "True" for True.
         return first_text.lower() == second_text.lower()
     if first_text == second_text:
         return True
@@ -77,9 +78,11 @@ def same_value(first: JsonValue, second: JsonValue) -> bool:
 
 def plain_name(name: str) -> str:
     """
-    Return a field's name in the one form of ``searchType`` and ``search_type``, both of which some manifests accept.
+    Normalize a field name for comparison.
 
-    :param name: The name.
+    Some manifests accept both the camelCase and the snake_case form of a name, e.g. ``searchType`` and ``search_type``.
+
+    :param name: The field name.
     :returns: The name in lower case, without underscores.
     """
     return name.replace("_", "").lower()
@@ -87,12 +90,12 @@ def plain_name(name: str) -> str:
 
 def without_order(values: list[JsonValue]) -> list[JsonValue]:
     """
-    Return a list in an order of its own, if it is one of names, e.g. an LLMClient's guardrails.
+    Sort a list of strings, e.g. the names of an LLMClient's guardrails, so that it can be compared regardless of order.
 
-    The platform lists the names in another order than the manifest does.
+    The platform may return names in a different order than the manifest lists them.
 
     :param values: The list.
-    :returns: The names, sorted, or the same list if it holds anything else.
+    :returns: The sorted strings, or the original list if it contains any other type.
     """
     names = [value for value in values if isinstance(value, str)]
     if len(names) != len(values):
@@ -102,14 +105,14 @@ def without_order(values: list[JsonValue]) -> list[JsonValue]:
 
 def different_fields(manifest: JsonValue, described: JsonValue, path: str) -> list[str]:
     """
-    Return the fields of a manifest that the platform has another value of.
+    Return the paths of the manifest's fields whose values differ on the platform.
 
-    A field that only the platform's description has is a default, and is left out.
+    Fields that are present only in the platform's description are defaults, and are ignored.
 
     :param manifest: The manifest, or a part of it.
-    :param described: The same part of the platform's description.
-    :param path: Where that part is, e.g. ``spec.config``.
-    :returns: The fields' paths.
+    :param described: The corresponding part of the platform's description.
+    :param path: The path of that part, e.g. ``spec.config``.
+    :returns: The paths of the fields.
     """
     fields = []
     if isinstance(manifest, dict):
@@ -133,12 +136,14 @@ def different_fields(manifest: JsonValue, described: JsonValue, path: str) -> li
 
 def compared(manifest: SmarterDictType, described: SmarterDictType) -> list[str]:
     """
-    Return the fields of a manifest that the platform has another value of.
+    Compare a manifest with the platform's description of its resource.
+
+    Only ``spec`` and ``metadata.description`` are compared. Other metadata, such as tags, annotations and the version,
+    does not affect the behavior of the resource.
 
     :param manifest: The manifest.
     :param described: The platform's description of the resource.
-    :returns: The fields' paths. The tags, the annotations and the version, which change nothing of what the resource does,
-        aren't compared.
+    :returns: The paths of the fields that differ.
     """
     metadata = manifest.get("metadata") or {}
     description = {key: value for key, value in metadata.items() if key == "description"}
@@ -149,11 +154,11 @@ def compared(manifest: SmarterDictType, described: SmarterDictType) -> list[str]
 
 def compare_applied(project: AppProject, file: AppFile) -> tuple[Optional[DifferenceState], list[str]]:
     """
-    Compare a manifest that is as it was applied with its resource.
+    Compare a manifest that has not changed since it was applied with its resource.
 
     :param project: The project.
     :param file: The manifest.
-    :returns: How they differ, or None if they don't, and the fields that do.
+    :returns: The state, or None if there is no difference, and the paths of the fields that differ.
     """
     resource = own_resource(project.user_profile, ManifestIdentity(kind=file.kind, name=file.name))
     if resource is None:
@@ -195,10 +200,10 @@ def difference_of(project: AppProject, file: AppFile) -> Optional[AppDifference]
 
 def differences_of(project: AppProject) -> list[AppDifference]:
     """
-    Compare an app's repository with the platform.
+    Compare all of an app's manifests with the platform.
 
     :param project: The project.
-    :returns: Each manifest that differs from its resource, by path. Empty if they agree.
+    :returns: The differences, ordered by path.
     """
     differences = []
     for file in AppFile.objects.filter(project=project).exclude(kind="").order_by("path"):

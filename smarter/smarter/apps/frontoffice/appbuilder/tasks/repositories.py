@@ -1,8 +1,8 @@
 """
-The Celery task that generates a project's repository from smarter-cookiecutter, and saves its files with the project.
+The Celery task that generates a project's repository with smarter-cookiecutter, and saves its files with the project.
 
-It runs when a project is created, so that App Builder has the project's guidance from the first message, and again when
-the app gets its name, which the files mention.
+The task runs when a project is created, so that the project's guidance is available to App Builder from the start of
+the conversation. It runs again when the app is named or renamed, because the generated files include the name.
 """
 
 from celery import current_task
@@ -26,17 +26,19 @@ from smarter.workers.celery import app
 from .projects import QUEUE, lock_project
 
 MAXIMUM_RETRIES = 3
-"""How often a generation that failed is tried again, e.g. because GitHub couldn't be reached."""
+"""The maximum number of times that a failed generation is retried, e.g. when GitHub is unreachable."""
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 
 
 def save_generated_files(project: AppProject, files: dict[str, str]) -> None:
     """
-    Save a generated repository's files, and keep every file that was changed since an earlier generation.
+    Save the files of a generated repository, without overwriting files that were modified since an earlier generation.
 
-    :param project: The project, locked.
-    :param files: Each file's text, by its path.
+    Unmodified files that the new generation no longer contains are deleted.
+
+    :param project: The project, whose row must be locked.
+    :param files: The text of each file, by path.
     """
     created_at = project.created_at or timezone.now()
     existing = {file.path: file for file in AppFile.objects.filter(project=project)}
@@ -44,7 +46,7 @@ def save_generated_files(project: AppProject, files: dict[str, str]) -> None:
     for path, content in files.items():
         file = existing.get(path)
         if file is None:
-            # a new file is as old as the project, so that anything that a prompt writes replaces it.
+            # use the project's creation time, so that any version written by a prompt is later and replaces this one.
             new_file = AppFile(
                 project=project,
                 path=path,
@@ -59,19 +61,19 @@ def save_generated_files(project: AppProject, files: dict[str, str]) -> None:
             file.save()
     AppFile.objects.bulk_create(new_files)
     for path, file in existing.items():
-        # e.g. the skill whose folder has the app's earlier name.
+        # for example, the skill whose directory name contains the app's previous name.
         if path not in files and file.is_as_generated:
             file.delete()
 
 
 def generate_and_save(project: AppProject) -> int:
     """
-    Generate a project's repository, and save its files.
+    Generate a project's repository and save its files.
 
-    :param project: The project, as it was when the generation started.
-    :returns: How many files the repository has, or 0 if the project was deleted or renamed meanwhile, so that nothing was
-        saved.
-    :raises cookiecutter.exceptions.CookiecutterException: If the template can't be read, or refuses an answer.
+    :param project: The project, as read before the generation started.
+    :returns: The number of generated files, or 0 if nothing was saved because the project was deleted, or its template
+        variables changed in the meantime, e.g. because it was renamed.
+    :raises cookiecutter.exceptions.CookiecutterException: If the template cannot be retrieved, or rejects a value.
     """
     project_id = project.pk
     answers = answers_of(project)
@@ -97,10 +99,10 @@ def generate_and_save(project: AppProject) -> int:
 )
 def generate_app_repository(project_id: int) -> bool:
     """
-    Generate a project's repository, unless its manifests have settled what it is called.
+    Generate a project's repository, unless the project already has both a repository and manifests.
 
-    The resources' names start with a prefix that comes from the app's name, so a project that has both its repository and
-    a manifest keeps the name that they were made with.
+    The names of an app's resources start with a prefix that is derived from the app's name. Once a project has
+    manifests, its repository therefore keeps the name with which they were written.
 
     :param project_id: The project's id.
     :returns: True if the files were saved.
@@ -116,14 +118,14 @@ def generate_app_repository(project_id: int) -> bool:
         with transaction.atomic():
             named = lock_project(project_id)
             if named is not None:
-                # the picture shows the app's name.
+                # regenerate the architecture diagram, which displays the app's name.
                 app_manifests_changed.send(sender=generate_app_repository, project_id=project_id, project=named)
         return False
     app_repository_initiated.send(sender=generate_app_repository, project_id=project_id)
     try:
         count = generate_and_save(project)
     except Exception as e:
-        # Celery retries a task that a worker runs, but not one that is called as a function.
+        # Celery retries a task only if a worker runs it, not if it is called directly as a function.
         request = current_task.request
         will_retry = not request.called_directly and request.retries < MAXIMUM_RETRIES
         app_repository_failed.send(

@@ -1,4 +1,9 @@
-"""Constants for the storage app."""
+"""
+Constants for the storage app.
+
+They define the names shared with the stored procedures and the private bucket, and the thresholds and intervals of the
+storage lifecycle (ADR-054).
+"""
 
 from pathlib import Path
 
@@ -6,19 +11,22 @@ from django.utils.translation import gettext_noop
 
 namespace = "storage"
 presentation_app_name = gettext_noop("Storage")
-"""The app's name as people read it, e.g. in the Django admin.
+"""The app's display name, e.g. in the Django admin.
 
-Translated where it is shown.
+It is marked for translation here, and translated where it is displayed.
 """
 
 PROCEDURES_PATH = Path(__file__).parent / "data" / "app-databases.sql"
-"""The stored procedures that manage the apps' databases."""
+"""The path of the SQL file that defines the stored procedures for managing app databases."""
 
 PROCEDURES_DATABASE = "smarter_app_storage"
-"""The database that holds the stored procedures, and nothing else."""
+"""The name of the database that contains the stored procedures, and nothing else."""
 
 STORAGE_ACCOUNT = "smarter_app_storage"
-"""The database account that Smarter calls the stored procedures as, and the name of the Secret with its password."""
+"""The database account with which Smarter calls the stored procedures.
+
+It is also the name of the Secret that holds the account's password.
+"""
 
 GRANTED_PROCEDURES = (
     "create_app_database",
@@ -27,52 +35,63 @@ GRANTED_PROCEDURES = (
     "drop_app_database",
     "app_database_sizes",
 )
-"""The procedures that :data:`STORAGE_ACCOUNT` may call.
+"""The stored procedures that :data:`STORAGE_ACCOUNT` has permission to execute.
 
-It may not call the helpers that they call themselves.
+It has no permission to execute the helper procedures that these call internally.
 """
 
 APP_DATABASE_PREFIX = "app_"
-"""How the name of every app's database begins, which the stored procedures check too."""
+"""The prefix of the name of every app database.
+
+The stored procedures reject any name without it.
+"""
 
 TASK_NAME_PREFIX = "smarter.apps.storage.tasks"
-"""The prefix of the Celery names of the app's tasks, e.g. ``smarter.apps.storage.tasks.provision_database``."""
+"""The prefix of the app's Celery task names, e.g. ``smarter.apps.storage.tasks.provision_database``."""
 
 MEGABYTE = 1024 * 1024
-"""The bytes of a megabyte, in which a manifest gives a limit."""
+"""The number of bytes in a megabyte, the unit in which manifests specify size limits."""
 
 WARNING_PERCENT = 80
-"""How full, in percent of its limit, a database or a file store is when its owner is warned."""
+"""The storage utilization, as a percentage of the limit, at which the owner is warned."""
 
 FIRST_NOTICE_DAYS = 30
-"""How many days before a deletion its owner is first told."""
+"""The number of days before a scheduled deletion at which the owner is first notified."""
 
 FINAL_NOTICE_DAYS = 7
-"""How many days before a deletion its owner is told for the last time.
+"""The number of days before a scheduled deletion at which the owner receives the final notice.
 
-Nothing is deleted sooner after it, whatever the manifest's date.
+It is also the minimum notice period: data is never deleted sooner than this after the final notice, regardless of the
+date in the manifest.
 """
 
 MIN_UNUSED_DAYS = 60
-"""The fewest days without use after which a manifest may have data deleted.
+"""The minimum number of days of inactivity that a manifest may specify before its data is deleted.
 
-It leaves a month between the last use and the first notice.
+It guarantees at least 30 days between the last use of the data and the first deletion notice.
 """
 
 FINAL_BACKUP_DAYS = 30
-"""How many days the final backup of deleted storage is kept.
+"""The retention period, in days, of the final backup of deleted storage.
 
-The bucket's lifecycle rule for :data:`DELETED_PREFIX` deletes it.
+It is enforced by the bucket's lifecycle rule for :data:`DELETED_PREFIX`.
 """
 
 BACKUP_PREFIX = "app-storage/backups"
-"""Where the private bucket holds the nightly backups of the apps' databases, and those that precede a script."""
+"""The key prefix, in the private bucket, of database backups.
+
+These are the nightly backups, those taken before a script runs, and those that an owner requests.
+"""
 
 DELETED_PREFIX = "app-storage/deleted"
-"""Where the private bucket holds the final backups of deleted databases, and the files of deleted file stores."""
+"""The key prefix, in the private bucket, of deleted data that is retained temporarily.
+
+It holds the final backups of deleted databases, the files of deleted FileStores, and copies of individual files that
+were replaced or deleted.
+"""
 
 FILES_PREFIX = "app-storage/files"
-"""Where the private bucket holds the folder of each FileStore."""
+"""The key prefix, in the private bucket, under which each FileStore has its folder."""
 
 MAX_FILE_PATH_LENGTH = 512
-"""The longest path, in characters, of a file inside its FileStore."""
+"""The maximum length, in characters, of a file's path within its FileStore."""

@@ -84,10 +84,10 @@ def send_message(
     :raises SmarterLLMClientPromptError: If the prompt failed.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.prompt.experiments import session_settings
-    from smarter.apps.backoffice.provider.services.text_completion.providers import (
+    from smarter.apps.backoffice.harness.providers import (
         smarter_compatible_client,
     )
+    from smarter.apps.backoffice.prompt.experiments import session_settings
 
     llmclient = session.llmclient
     logger.debug("prompting LLMClient %s", llmclient.name)
@@ -149,10 +149,10 @@ def send_decision(
     :raises SmarterLLMClientPromptError: If the prompt failed, e.g. because the call no longer waits in the thread.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.prompt.experiments import session_settings
-    from smarter.apps.backoffice.provider.services.text_completion.providers import (
+    from smarter.apps.backoffice.harness.providers import (
         smarter_compatible_client,
     )
+    from smarter.apps.backoffice.prompt.experiments import session_settings
 
     llmclient = session.llmclient
     settings = session_settings(session)

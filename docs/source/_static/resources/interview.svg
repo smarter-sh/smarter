@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 590" width="1200" height="590" role="img" aria-labelledby="t d">
+<title id="t">The same questions, by the same rules, for everyone</title>
+<desc id="d">A chat asks: How much programming have you done? The person rates it from 1 to 5. The Interview's rule: after 1 or 2 it ends, and after 3 to 5 it asks what they have built. Smarter decides: which question comes next; which answers are right; what the score is. The LLM grades an answer in the person's own words, and fills in a step from the answers before it. An Interview can be: survey, quiz, order, booking, application, triage, attestation, poll, checklist.</desc>
+<rect width="1200" height="590" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">The same questions, by the same rules, for everyone</text>
+<rect x="2" y="74" width="446" height="402" rx="18" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
+<path d="M2,124 v-32 a18,18 0 0 1 18,-18 h410 a18,18 0 0 1 18,18 v32 z" fill="#1C2A4A"/>
+<text x="24" y="107" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="start">Course finder</text>
+<rect x="28" y="150" width="394" height="10" rx="5" fill="#E6EAF1"/>
+<rect x="28" y="150" width="250" height="10" rx="5" fill="#14A39E"/>
+<text x="28" y="190" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="start">Question 3 of 5</text>
+<text x="28" y="240" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="26" font-weight="700" fill="#1C2A4A" text-anchor="start">How much programming</text>
+<text x="28" y="274" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="26" font-weight="700" fill="#1C2A4A" text-anchor="start">have you done?</text>
+<circle cx="60" cy="338" r="31" fill="#FFFFFF" stroke="#C9D1DF" stroke-width="3"/>
+<text x="60" y="346" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">1</text>
+<circle cx="142" cy="338" r="31" fill="#FFFFFF" stroke="#C9D1DF" stroke-width="3"/>
+<text x="142" y="346" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">2</text>
+<circle cx="224" cy="338" r="31" fill="#FFFFFF" stroke="#C9D1DF" stroke-width="3"/>
+<text x="224" y="346" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">3</text>
+<circle cx="306" cy="338" r="31" fill="#F7931E" stroke="#F7931E" stroke-width="3"/>
+<text x="306" y="346" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+<circle cx="388" cy="338" r="31" fill="#FFFFFF" stroke="#C9D1DF" stroke-width="3"/>
+<text x="388" y="346" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#1C2A4A" text-anchor="middle">5</text>
+<text x="28" y="410" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="start">None</text>
+<text x="422" y="410" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="end">I do it for a living</text>
+<polyline points="470,160 512,160" fill="none" stroke="#8FA3CC" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M512,147 L526,160 L512,173 z" fill="#8FA3CC"/>
+<polyline points="590,160 700,112 960,112" fill="none" stroke="#F7931E" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="590,160 700,208 1130,208" fill="none" stroke="#8FA3CC" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="582" cy="160" r="46" fill="#FFFFFF"/>
+<circle cx="582" cy="160" r="38" fill="#1C2A4A"/>
+<g transform="translate(559.2,137.2) scale(1.900)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8v8M18 10.5c0 4-6 3-11 6"/></g>
+<rect x="748" y="91" width="104" height="42" rx="21" fill="#FFFFFF" stroke="#C9D1DF" stroke-width="3"/>
+<text x="800" y="119" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#1C2A4A" text-anchor="middle">3 to 5</text>
+<rect x="748" y="187" width="104" height="42" rx="21" fill="#FFFFFF" stroke="#C9D1DF" stroke-width="3"/>
+<text x="800" y="215" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#1C2A4A" text-anchor="middle">1 or 2</text>
+<rect x="900" y="84" width="300" height="56" rx="28" fill="#F3F6FA"/>
+<text x="1050.0" y="119" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">What have you built?</text>
+<rect x="1010" y="180" width="190" height="56" rx="28" fill="#F3F6FA"/>
+<text x="1105.0" y="215" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">The end</text>
+<rect x="490" y="268" width="370" height="208" rx="16" fill="#1C2A4A"/>
+<text x="516" y="312" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="start">Smarter decides</text>
+<circle cx="524" cy="349" r="5" fill="#FFC47A"/>
+<text x="542" y="356" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Which question comes next</text>
+<circle cx="524" cy="389" r="5" fill="#FFC47A"/>
+<text x="542" y="396" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">Which answers are right</text>
+<circle cx="524" cy="429" r="5" fill="#FFC47A"/>
+<text x="542" y="436" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">What the score is</text>
+<rect x="876" y="268" width="324" height="208" rx="16" fill="#F3F6FA"/>
+<text x="902" y="312" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1C2A4A" text-anchor="start">The LLM helps</text>
+<circle cx="908" cy="349" r="5" fill="#F7931E"/>
+<text x="926" y="356" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Grades an answer in</text>
+<text x="926" y="382" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">the person's own words</text>
+<circle cx="908" cy="413" r="5" fill="#F7931E"/>
+<text x="926" y="420" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">Fills in a step from</text>
+<text x="926" y="446" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#1C2A4A" text-anchor="start">the answers before it</text>
+<rect x="0" y="512" width="92" height="48" rx="24" fill="#F3F6FA"/>
+<text x="46" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Survey</text>
+<rect x="127" y="512" width="72" height="48" rx="24" fill="#F3F6FA"/>
+<text x="163" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Quiz</text>
+<rect x="233" y="512" width="82" height="48" rx="24" fill="#F3F6FA"/>
+<text x="274" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Order</text>
+<rect x="349" y="512" width="103" height="48" rx="24" fill="#F3F6FA"/>
+<text x="400" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Booking</text>
+<rect x="486" y="512" width="144" height="48" rx="24" fill="#F3F6FA"/>
+<text x="558" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Application</text>
+<rect x="665" y="512" width="92" height="48" rx="24" fill="#F3F6FA"/>
+<text x="711" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Triage</text>
+<rect x="792" y="512" width="144" height="48" rx="24" fill="#F3F6FA"/>
+<text x="864" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Attestation</text>
+<rect x="970" y="512" width="72" height="48" rx="24" fill="#F3F6FA"/>
+<text x="1006" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Poll</text>
+<rect x="1076" y="512" width="124" height="48" rx="24" fill="#F3F6FA"/>
+<text x="1138" y="543" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="600" fill="#1C2A4A" text-anchor="middle">Checklist</text>
+</svg>

@@ -15,13 +15,13 @@ from openai.types.chat.chat_completion_message import ChatCompletionMessage
 from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
+from smarter.apps.backoffice.harness.harness import (
+    SmarterHarness,
+)
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.harness import (
-    SmarterHarness,
-)
 from smarter.apps.core.account.models import Budget, Charge, ChargeTypes
 from smarter.apps.core.account.models.budget import get_resource_lock_message
 from smarter.apps.frontoffice.llmclient.models import LLMClient
@@ -34,9 +34,7 @@ from .base_classes import TestAccountQueuedTasksMixin
 from .mixins import TestAccountMixin
 
 SYSTEM_ROLE = "You are a helpful assistant."
-CREATE_PATCH = (
-    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.api.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.apis.openai.openai.chat.completions.create"
 
 
 def completion(content: str) -> ChatCompletion:

@@ -88,7 +88,9 @@ than Django's. The full chain is ``MIDDLEWARE`` in
 - **Sensitive file blocking.** Requests for ``.env``, ``.git`` and similar files are answered with
   the platform's ordinary 404, so a scanner can't tell that it was noticed. An address that sends 5
   such requests gets HTTP 429 for its next ones for 10 minutes, and an address throttled twice in a
-  day is held for 24 hours. Only these probes are throttled: the address's ordinary requests are
+  day is held for 24 hours. A scan that is spread over several addresses is counted by network too:
+  after 10 such requests from one /24 (or an IPv6 /64), all of its addresses get the 429 for their
+  next ones for 10 minutes. Only these probes are throttled: the address's ordinary requests are
   served as usual, because many real users can share one address (a campus network, an office's
   proxy, a mobile carrier), and one machine's probes must not lock all of them out. See
   `sensitive_files.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/sensitive_files.py>`__.

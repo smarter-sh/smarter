@@ -1,12 +1,12 @@
 """
-URL configuration for the storage app's endpoints in the web console's api, at ``/api/web/storage/``.
+URL configuration for the storage app's web console API endpoints, at ``/api/web/storage/``.
 
-``databases/`` and ``file-stores/`` each have the list api and its clone, rename and delete actions. A Database also has
-its owner's login, its scripts, their approval, and a backup by email
+``databases/`` and ``file-stores/`` each provide a list endpoint, and clone, rename and delete actions. ``databases/``
+also provides endpoints that return the owner's login credentials, list and approve SQL scripts, and email a backup
 (:mod:`smarter.apps.backoffice.storage.views.databases`).
 
-These endpoints are part of Smarter's Django-React integration: the console calls them with the browser's Django session
-and CSRF token. See :doc:`/smarter-framework/developer-reference/react-integration`.
+These endpoints are part of Smarter's Django-React integration: the console authenticates with the browser's Django
+session and CSRF token. See :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
 from django.urls import path, re_path
@@ -35,7 +35,7 @@ app_name = namespace
 
 
 class StorageApiWebReverseNames:
-    """Reverse view names for the storage app's endpoints in the web console's api."""
+    """Reverse URL names for the storage app's web console API endpoints."""
 
     namespace = f"{path_namespace}:{namespace}"
 

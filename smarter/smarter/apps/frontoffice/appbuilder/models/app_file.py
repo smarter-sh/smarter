@@ -1,4 +1,4 @@
-"""The AppFile model: one file of a project, e.g. its design document, or a manifest."""
+"""The AppFile model, which stores a file of a project, such as its design document or a manifest."""
 
 import hashlib
 from typing import Literal, Optional
@@ -10,22 +10,21 @@ from smarter.lib.django.models import TimestampedModel
 from .app_project import AppProject
 
 MAXIMUM_PATH_LENGTH = 255
-"""The most characters of a file's path."""
+"""The maximum length of a file's path, in characters."""
 
 ManifestState = Literal["new", "modified", "applied", "deleted"]
-"""
-How a manifest compares with what App Builder last applied to the platform.
+"""The state of a manifest relative to the version that App Builder last applied to the platform.
 
 - ``new``: it was never applied.
-- ``modified``: it changed since it was applied.
-- ``applied``: it is as it was applied.
-- ``deleted``: it was deleted from the project, and the resource that it made is still on the platform.
+- ``modified``: it was modified after it was last applied.
+- ``applied``: it is identical to the version that was last applied.
+- ``deleted``: it was deleted from the project after it was applied, so its resource may still exist on the platform.
 """
 
 
 def content_digest(content: str) -> str:
     """
-    Return a file's SHA-256, by which a manifest is compared with what was applied.
+    Return the SHA-256 digest of a file's text, which is used to detect changes.
 
     :param content: The file's text.
     :returns: The digest, as 64 hexadecimal characters.
@@ -36,12 +35,12 @@ def content_digest(content: str) -> str:
 
 def manifest_state(content: str, applied_digest: str, is_deleted: bool) -> Optional[ManifestState]:
     """
-    Return how a manifest compares with what was last applied.
+    Return the state of a manifest relative to the version that was last applied.
 
-    :param content: The manifest, as the project has it.
-    :param applied_digest: The digest of what was last applied, or empty if it never was.
-    :param is_deleted: Whether it was deleted from the project.
-    :returns: The state, or None for a manifest that was deleted before it was ever applied, of which nothing is left.
+    :param content: The manifest's current text in the project.
+    :param applied_digest: The digest of the version that was last applied, or empty if it was never applied.
+    :param is_deleted: Whether the manifest was deleted from the project.
+    :returns: The state, or None if the manifest was deleted without ever having been applied.
     """
     if is_deleted:
         return "deleted" if applied_digest else None
@@ -54,11 +53,12 @@ def manifest_state(content: str, applied_digest: str, is_deleted: bool) -> Optio
 
 class AppFile(TimestampedModel):
     """
-    A file of a project, by its path in the app's repository, e.g. ``docs/Design.md``.
+    A file of a project, identified by its path in the app's repository, e.g. ``docs/Design.md``.
 
-    App Builder's worker writes it (:func:`smarter.apps.frontoffice.appbuilder.tasks.projects.save_app_file`). Two
-    writes of one prompt may reach two workers in either order, so each names the moment it was made, and
-    :attr:`written_at` keeps an earlier one from replacing a later one. For the same reason a deleted file keeps its row.
+    Celery tasks write these rows (:mod:`smarter.apps.frontoffice.appbuilder.tasks.projects`). Tasks may run out of
+    order, so each write specifies the time at which it was made, and is discarded if :attr:`written_at` shows that the
+    row already has a later version. For the same reason, the row of a deleted file is kept, and marked with
+    :attr:`is_deleted`.
     """
 
     # pylint: disable=C0115
@@ -69,23 +69,24 @@ class AppFile(TimestampedModel):
 
     project = models.ForeignKey(AppProject, on_delete=models.CASCADE, related_name="files")
 
-    #: The file's path, relative to the repository's root.
+    #: The file's path, relative to the root of the repository.
     path = models.CharField(max_length=MAXIMUM_PATH_LENGTH)
 
     #: The file's text.
     content = models.TextField(default="", blank=True)
 
-    #: When App Builder wrote this content, or deleted the file.
+    #: The time at which this version of the file was written, or the file was deleted.
     written_at = models.DateTimeField()
 
-    #: The digest of the content that the template generated (:func:`content_digest`), or empty for any other file.
+    #: The digest (:func:`content_digest`) of the text that was generated from the template, or empty for any other
+    #: file.
     generated_digest = models.CharField(max_length=64, default="", blank=True)
 
-    #: The digest of the content that the connected folder and this row last both had, or empty
-    #: (:mod:`smarter.apps.frontoffice.appbuilder.folder.sync`).
+    #: The digest that this row and the connected folder's copy had when they were last in sync, or empty if they never
+    #: were (:mod:`smarter.apps.frontoffice.appbuilder.folder.sync`).
     synced_digest = models.CharField(max_length=64, default="", blank=True)
 
-    #: Whether App Builder deleted the file.
+    #: Whether the file was deleted from the project.
     is_deleted = models.BooleanField(default=False)
 
     #: A manifest's kind, e.g. ``LLMClient``, or empty for any other file.
@@ -94,23 +95,26 @@ class AppFile(TimestampedModel):
     #: A manifest's ``metadata.name``, or empty for any other file.
     name = models.CharField(max_length=255, default="", blank=True)
 
-    #: The digest of the content that was last applied to the platform (:func:`content_digest`), or empty.
+    #: The digest (:func:`content_digest`) of the manifest that was last applied to the platform, or empty.
     applied_digest = models.CharField(max_length=64, default="", blank=True)
 
-    #: When it was last applied, or null.
+    #: The time at which the manifest was last applied successfully, or null.
     applied_at = models.DateTimeField(null=True, blank=True)
 
-    #: Why the last attempt to apply it failed, or empty.
+    #: The error message of the last attempt to apply the manifest, or empty if it succeeded or the file changed since.
     apply_error = models.TextField(default="", blank=True)
 
     @property
     def state(self) -> Optional[ManifestState]:
-        """How the file, if it is a manifest, compares with what was applied: see :func:`manifest_state`."""
+        """The state of a manifest relative to the version that was last applied.
+
+        See :func:`manifest_state`.
+        """
         return manifest_state(self.content, self.applied_digest, self.is_deleted)
 
     @property
     def is_as_generated(self) -> bool:
-        """Whether the template generated the file, and nothing has changed it since."""
+        """Whether the file was generated from the template and has not been modified since."""
         if self.is_deleted or not self.generated_digest:
             return False
         return content_digest(self.content) == self.generated_digest

@@ -60,7 +60,7 @@ def screened_toolkit(host: ToolkitHost, mcpclients: list[MCPClient]) -> MCPToolk
     Load the MCP tools of the prompt, screened by the LLMClient's definition Guardrails, if it has any.
 
     The Guardrails' LLM calls, e.g. an LLM judge's, are charged as the other stages' are: see
-    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.guardrails.GuardrailsMixin.charged_guardrail_calls`.
+    :meth:`~smarter.apps.backoffice.harness.base.guardrails.GuardrailsMixin.charged_guardrail_calls`.
 
     :param host: The prompt's harness.
     :param mcpclients: The LLMClient's active MCPClients.

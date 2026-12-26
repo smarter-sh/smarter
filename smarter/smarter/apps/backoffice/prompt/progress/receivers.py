@@ -5,16 +5,16 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from django.dispatch import receiver
 
-from smarter.apps.backoffice.mcpclient.signals import (
-    mcpclient_tool_called,
-    mcpclient_tool_failed,
-    mcpclient_tool_responded,
-)
-from smarter.apps.backoffice.prompt.signals import (
+from smarter.apps.backoffice.harness.signals import (
     chat_plugin_called,
     chat_request,
     llm_tool_requested,
     llm_tool_responded,
+)
+from smarter.apps.backoffice.mcpclient.signals import (
+    mcpclient_tool_called,
+    mcpclient_tool_failed,
+    mcpclient_tool_responded,
 )
 from smarter.lib.typing import SmarterDictType
 

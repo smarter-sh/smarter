@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="t d">
+<title id="t">A model becomes an application</title>
+<desc id="d">On the left: A model, from any Provider; Instructions, in your own words; Tools and data, Plugins, MCPClients; Rules, Guardrails, Budgets. In the middle, LLMClient: Runs the conversation; Calls the tools; Applies the rules; Records every answer. On the right: The workbench, while you build it; Its own web address, once you deploy it; Your website, WordPress, Shopify, ...; Your own software, through the API. One short manifest brings all of the parts together.</desc>
+<rect width="1200" height="560" fill="#FFFFFF"/>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">A model becomes an application</text>
+<polyline points="338,139 394.0,139 450,212" fill="none" stroke="#F7931E" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="338" cy="139" r="38" fill="#FFFFFF"/>
+<circle cx="338" cy="139" r="32" fill="#F7931E"/>
+<g transform="translate(318.8,119.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></g>
+<text x="288" y="136" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="end">A model</text>
+<text x="288" y="162" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="end">from any Provider</text>
+<polyline points="338,232 394.0,232 450,256" fill="none" stroke="#F2B705" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="338" cy="232" r="38" fill="#FFFFFF"/>
+<circle cx="338" cy="232" r="32" fill="#F2B705"/>
+<g transform="translate(318.8,212.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="288" y="229" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="end">Instructions</text>
+<text x="288" y="255" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="end">in your own words</text>
+<polyline points="338,324 394.0,324 450,300" fill="none" stroke="#2F6FE8" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="338" cy="324" r="38" fill="#FFFFFF"/>
+<circle cx="338" cy="324" r="32" fill="#2F6FE8"/>
+<g transform="translate(318.8,304.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></g>
+<text x="288" y="321" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="end">Tools and data</text>
+<text x="288" y="347" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="end">Plugins, MCPClients</text>
+<polyline points="338,417 394.0,417 450,344" fill="none" stroke="#14A39E" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="338" cy="417" r="38" fill="#FFFFFF"/>
+<circle cx="338" cy="417" r="32" fill="#14A39E"/>
+<g transform="translate(318.8,397.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="288" y="414" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="end">Rules</text>
+<text x="288" y="440" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="end">Guardrails, Budgets</text>
+<polyline points="862,139 806.0,139 750,212" fill="none" stroke="#1C2A4A" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="862" cy="139" r="38" fill="#FFFFFF"/>
+<circle cx="862" cy="139" r="32" fill="#1C2A4A"/>
+<g transform="translate(842.8,119.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/></g>
+<text x="912" y="136" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">The workbench</text>
+<text x="912" y="162" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="start">while you build it</text>
+<polyline points="862,232 806.0,232 750,256" fill="none" stroke="#1C2A4A" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="862" cy="232" r="38" fill="#FFFFFF"/>
+<circle cx="862" cy="232" r="32" fill="#1C2A4A"/>
+<g transform="translate(842.8,212.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></g>
+<text x="912" y="229" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Its own web address</text>
+<text x="912" y="255" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="start">once you deploy it</text>
+<polyline points="862,324 806.0,324 750,300" fill="none" stroke="#1C2A4A" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="862" cy="324" r="38" fill="#FFFFFF"/>
+<circle cx="862" cy="324" r="32" fill="#1C2A4A"/>
+<g transform="translate(842.8,304.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/></g>
+<text x="912" y="321" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Your website</text>
+<text x="912" y="347" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="start">WordPress, Shopify, ...</text>
+<polyline points="862,417 806.0,417 750,344" fill="none" stroke="#1C2A4A" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="862" cy="417" r="38" fill="#FFFFFF"/>
+<circle cx="862" cy="417" r="32" fill="#1C2A4A"/>
+<g transform="translate(842.8,397.8) scale(1.600)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></g>
+<text x="912" y="414" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Your own software</text>
+<text x="912" y="440" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18.5" font-weight="400" fill="#5B6478" text-anchor="start">through the API</text>
+<rect x="442" y="88" width="316" height="380" rx="20" fill="#1C2A4A"/>
+<text x="600" y="142" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#FFFFFF" text-anchor="middle">LLMClient</text>
+<rect x="482" y="164" width="236" height="2" fill="#4A5B80"/>
+<path d="M470,208 l5,5 l10,-11" fill="none" stroke="#FFC47A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="498" y="214" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#FFFFFF" text-anchor="start">Runs the conversation</text>
+<path d="M470,275 l5,5 l10,-11" fill="none" stroke="#FFC47A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="498" y="281" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#FFFFFF" text-anchor="start">Calls the tools</text>
+<path d="M470,343 l5,5 l10,-11" fill="none" stroke="#FFC47A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="498" y="349" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#FFFFFF" text-anchor="start">Applies the rules</text>
+<path d="M470,410 l5,5 l10,-11" fill="none" stroke="#FFC47A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="498" y="416" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19.5" font-weight="400" fill="#FFFFFF" text-anchor="start">Records every answer</text>
+<rect x="0" y="498" width="1200" height="56" rx="28" fill="#F3F6FA"/>
+<text x="600" y="534" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#1C2A4A" text-anchor="middle">One short manifest brings all of the parts together</text>
+</svg>

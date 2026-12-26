@@ -1,4 +1,4 @@
-"""The base class of the models of App Builder's apis: the web console's and the cli's."""
+"""The base class of the Pydantic models that define App Builder's web console and CLI APIs."""
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
@@ -7,7 +7,7 @@ from smarter.lib.typing import SmarterDictType
 
 
 class AppBuilderModel(BaseModel):
-    """The base class of the contracts' models: camelCase JSON, and no fields that a model doesn't define."""
+    """Base class of the API contract models, which serializes to camelCase JSON and rejects undefined fields."""
 
     model_config = ConfigDict(
         extra="forbid",
@@ -15,13 +15,13 @@ class AppBuilderModel(BaseModel):
         validate_by_name=True,
         validate_by_alias=True,
         serialize_by_alias=True,
-        # a response always has every field, so the schema, and the TypeScript types generated
-        # from it, mark the fields that have defaults as required too.
+        # a response always includes every field, so fields with defaults are also marked as required in the schema, and
+        # hence in the TypeScript types that are generated from it.
         json_schema_serialization_defaults_required=True,
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the api returns it."""
+        """Return the model as a JSON-serializable dictionary with camelCase keys, as the API returns it."""
         return self.model_dump(mode="json")
 
 

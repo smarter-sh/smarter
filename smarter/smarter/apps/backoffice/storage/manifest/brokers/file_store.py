@@ -1,4 +1,10 @@
-"""Smarter API FileStore Manifest handler."""
+"""
+Broker for FileStore manifests (ADR-054).
+
+The behavior shared with Databases is implemented in
+:mod:`smarter.apps.backoffice.storage.manifest.brokers.stored_data`. This module adds the relationship between a
+FileStore and the FileLibraryPlugins that use it.
+"""
 
 from rest_framework.serializers import ModelSerializer
 
@@ -20,7 +26,7 @@ from .stored_data import SAMStoredDataBroker
 
 
 class SAMFileStoreBroker(SAMStoredDataBroker[FileStore]):
-    """Broker for FileStore manifests: an app's own private folder of files (ADR-054)."""
+    """Broker for FileStore manifests, each of which describes the private file storage of an app (ADR-054)."""
 
     ORMMetaModelClass = FileStore
     model = FileStore
@@ -30,7 +36,7 @@ class SAMFileStoreBroker(SAMStoredDataBroker[FileStore]):
 
     @property
     def SerializerClass(self) -> type[ModelSerializer]:
-        """The Django ORM model serializer class for the FileStore."""
+        """The Django REST Framework serializer class for the FileStore model."""
         return FileStoreSerializer
 
     @property
@@ -40,11 +46,11 @@ class SAMFileStoreBroker(SAMStoredDataBroker[FileStore]):
 
     @classmethod
     def dependents(cls, instance: FileStore) -> SAMDependents:
-        """Return the resources that use a FileStore: the FileLibraryPlugins whose source it is.
+        """
+        Return the resources that depend on a FileStore: the FileLibraryPlugins that use it as their source.
 
         :param instance: The FileStore.
-        :return: The FileLibraryPlugins.
-        :rtype: SAMDependents
+        :returns: The FileLibraryPlugins.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.llmtool.models import (
@@ -57,11 +63,11 @@ class SAMFileStoreBroker(SAMStoredDataBroker[FileStore]):
 
     @classmethod
     def references(cls, instance: FileStore) -> SAMDependents:
-        """Return the resources that a FileStore uses: none.
+        """
+        Return the resources that a FileStore references, of which there are none.
 
         :param instance: The FileStore.
-        :return: An empty list.
-        :rtype: SAMDependents
+        :returns: An empty list.
         """
         return []
 

@@ -107,7 +107,14 @@ class TestSmarterInterviewBroker(TestSAMBrokerBaseClass):
         interview = self.interview()
         self.assertEqual((interview.mode, interview.start), ("quiz", "lists"))
         self.assertEqual(
-            interview.quiz, {"passingScore": 70, "showAnswers": "atEnd", "maxAttempts": 3, "timeLimitMinutes": 20}
+            interview.quiz,
+            {
+                "passingScore": 70,
+                "showAnswers": "atEnd",
+                "maxAttempts": 3,
+                "requireSignIn": True,
+                "timeLimitMinutes": 20,
+            },
         )
         self.assertEqual([step["name"] for step in interview.steps], ["lists", "lists_easier", "explain_loop"])
         self.assertEqual(

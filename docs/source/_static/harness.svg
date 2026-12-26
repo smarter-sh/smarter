@@ -14,7 +14,7 @@
 <rect x="0" y="0" width="1680" height="1116" rx="0" fill="#f6f8fb" stroke="#f6f8fb" stroke-width="1.0"/>
 <text x="40" y="58" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="30" font-weight="800" fill="#14213d" text-anchor="start" letter-spacing="-0.4">The prompt harness</text>
 <text x="40" y="86" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#5b6780" text-anchor="start">One prompt of a chat session, from the person's message to the LLM's answer, for every LLMClient and every provider.</text>
-<text x="1640" y="58" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#8a94a8" text-anchor="end">smarter.apps.backoffice.provider.services.text_completion.lib.harness</text>
+<text x="1640" y="58" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#8a94a8" text-anchor="end">smarter.apps.backoffice.harness</text>
 <text x="40" y="140" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#8a94a8" text-anchor="start" letter-spacing="1.2">PROMPTED FROM</text>
 <rect x="40" y="156" width="170" height="30" rx="8" fill="#ffffff" stroke="#d5dbe6" stroke-width="1.0"/>
 <text x="125" y="176" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#14213d" text-anchor="middle">Smarter Chat</text>

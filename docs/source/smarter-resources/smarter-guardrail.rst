@@ -8,13 +8,22 @@ The Smarter Guardrail app is responsible for enforcing constraints on the intera
 between an application and a large language model. Rather than relying solely
 on prompt instructions such as "do not reveal sensitive information" or
 "respond only in JSON," guardrails validate inputs, outputs, and execution
-state before information is accepted or returned. They may sanitize user input,
-reject prompt injection attempts, enforce schema validation, filter unsafe or
-out-of-scope responses, verify citations, limit tool access, or require
-structured output that conforms to predefined contracts. Guardrails operate as
-deterministic software controls surrounding the probabilistic behavior of the model,
-ensuring that business rules and security requirements are enforced independently
-of the LLM's reasoning.
+state before information is accepted or returned.
+
+.. image:: /_static/resources/guardrail.svg
+   :alt: Between the person and the LLM: Input: Hides personal data, stops a jailbreak; Output: Withholds what nobody
+         should read. Between the LLM and its tools: Definitions: What a tool says about itself; Arguments: What the
+         LLM sends out; Tool results: What somebody else wrote. The rules are software, so they hold whatever the LLM
+         is told.
+   :width: 100%
+   :class: img-bottom-margin
+
+They may sanitize user input, reject prompt injection attempts, enforce schema
+validation, filter unsafe or out-of-scope responses, verify citations, limit
+tool access, or require structured output that conforms to predefined contracts.
+Guardrails operate as deterministic software controls surrounding the
+probabilistic behavior of the model, ensuring that business rules and security
+requirements are enforced independently of the LLM's reasoning.
 
 A Smarter **Guardrail** is a manifest-declared control that inspects the text passing between a
 user and an LLM, and acts on what it finds. Each Guardrail runs on one or more **stages** of a prompt:

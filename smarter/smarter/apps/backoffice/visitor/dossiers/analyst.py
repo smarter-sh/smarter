@@ -131,7 +131,7 @@ def analysis_completion(llmclient: LLMClient, messages: list[ChatCompletionMessa
     from smarter.apps.backoffice.provider.models import (
         get_cached_active_provider_for_user,
     )
-    from smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.api import (
+    from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
         provider_api_for,
     )
 

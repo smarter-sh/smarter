@@ -1,15 +1,19 @@
 """
-Whose turn it is in a chat session: whether a prompt of it runs now, and whether the platform sent it.
+Coordinate the prompts of a chat session, which may be sent by the user or by the platform itself.
 
-Smarter itself may send a session's next prompt, e.g. App Builder's, to report what its team did while the person was
-away. Two prompts at once would write over each other's messages, so:
+Smarter sometimes sends a session's next prompt on its own initiative, e.g. when App Builder reports what its team
+accomplished while the user was away. Concurrent prompts in the same session would overwrite each other's messages, so
+they are coordinated as follows:
 
-- every prompt says that it runs, for its length (:func:`answering`), and a worker that wants to send one waits until none
-  does (:func:`is_answering`);
-- a person's prompt waits, for a while, until one that the platform sent has ended.
+- Every prompt registers itself as running for its duration (:func:`answering`). A worker that intends to send a
+  platform prompt first waits until no prompt is running (:func:`is_answering`).
+- A user's prompt waits for a running platform prompt to finish, for up to :data:`MAXIMUM_WAIT_SECONDS`.
 
-The message of a prompt that the platform sent names its source in ``smarter_source``. The chat doesn't show it, because the
-person didn't write it. The states are in Redis, and expire if their process dies.
+The user message of a platform prompt identifies its source in the ``smarter_source`` field. The chat does not display
+the message, because the user did not write it.
+
+The state is stored in Redis with an expiry, so that a process that terminates abnormally does not block the session
+indefinitely.
 """
 
 import time
@@ -23,29 +27,40 @@ from cache_results import lazy_cache
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import SmarterDictType
 
+from .signals import platform_turn_changed
+
 KEY_PREFIX = "smarter.prompt.turn"
-"""The start of every Redis key of a session's turns."""
+"""The prefix of all Redis keys that store the state of a session's prompts."""
 
 RUNNING_SECONDS = 20 * 60
-"""How long a prompt counts as running if its process dies before it ends."""
+"""The expiry, in seconds, of the Redis keys that mark a prompt as running.
+
+It limits how long a session remains blocked if the prompt's process terminates without removing them.
+"""
 
 COUNT_SECONDS = 60 * 60 * 24
-"""How long the count of the platform's prompts is kept."""
+"""The expiry, in seconds, of a session's count of platform prompts.
+
+Each platform prompt renews it.
+"""
 
 MAXIMUM_WAIT_SECONDS = 90
-"""How long a person's prompt waits for one that the platform sent."""
+"""The maximum time, in seconds, that a user's prompt waits for a platform prompt to finish.
+
+The user's prompt then proceeds regardless.
+"""
 
 POLL_SECONDS = 1
-"""How often it looks."""
+"""The interval, in seconds, between checks while a user's prompt waits."""
 
 _source: ContextVar[str] = ContextVar("smarter_prompt_source", default="")
 
 
 def running_key(session_id: int) -> str:
     """
-    Return the Redis key of the prompt that runs in a session.
+    Return the Redis key that marks a session as having a running prompt.
 
-    :param session_id: The session's Prompt id.
+    :param session_id: The id of the session's Prompt.
     :returns: The key.
     """
     return f"{KEY_PREFIX}.{session_id}.running"
@@ -53,9 +68,9 @@ def running_key(session_id: int) -> str:
 
 def platform_key(session_id: int) -> str:
     """
-    Return the Redis key of the prompt that the platform sent in a session, and that runs.
+    Return the Redis key that marks a session as having a running platform prompt.
 
-    :param session_id: The session's Prompt id.
+    :param session_id: The id of the session's Prompt.
     :returns: The key.
     """
     return f"{KEY_PREFIX}.{session_id}.platform"
@@ -63,9 +78,9 @@ def platform_key(session_id: int) -> str:
 
 def count_key(session_id: int) -> str:
     """
-    Return the Redis key of how many prompts of the platform's have ended in a session.
+    Return the Redis key of the number of platform prompts that have finished in a session.
 
-    :param session_id: The session's Prompt id.
+    :param session_id: The id of the session's Prompt.
     :returns: The key.
     """
     return f"{KEY_PREFIX}.{session_id}.count"
@@ -73,39 +88,41 @@ def count_key(session_id: int) -> str:
 
 def current_source() -> str:
     """
-    Return what sent the prompt that runs in this context.
+    Return the source of the prompt that is running in the current context.
 
-    :returns: The source, e.g. ``team``, or empty for a person's prompt.
+    :returns: The source, e.g. ``team``, or an empty string for a user's prompt.
     """
     return _source.get()
 
 
 def is_answering(session_id: int) -> bool:
     """
-    Return whether a prompt of a session runs now, whoever sent it.
+    Return whether a prompt is running in a session, regardless of who sent it.
 
-    :param session_id: The session's Prompt id.
-    :returns: True if one does.
+    :param session_id: The id of the session's Prompt.
+    :returns: True if a prompt is running.
     """
     return lazy_cache.get(running_key(session_id)) is not None
 
 
 def is_answering_platform(session_id: int) -> bool:
     """
-    Return whether a prompt that the platform sent runs now in a session.
+    Return whether a platform prompt is running in a session.
 
-    :param session_id: The session's Prompt id.
-    :returns: True if one does.
+    :param session_id: The id of the session's Prompt.
+    :returns: True if a platform prompt is running.
     """
     return lazy_cache.get(platform_key(session_id)) is not None
 
 
 def platform_turns(session_id: int) -> int:
     """
-    Return how many prompts of the platform's have ended in a session, by which its page knows to read it again.
+    Return the number of platform prompts that have finished in a session.
 
-    :param session_id: The session's Prompt id.
-    :returns: The count, which starts again from 0 after a day without one.
+    A change in the count indicates to the session's page that it must reload the conversation.
+
+    :param session_id: The id of the session's Prompt.
+    :returns: The count, which resets to 0 after :data:`COUNT_SECONDS` without a platform prompt.
     """
     count = lazy_cache.get(count_key(session_id))
     return count if isinstance(count, int) else 0
@@ -113,9 +130,9 @@ def platform_turns(session_id: int) -> int:
 
 def wait_for_platform(session_id: int) -> None:
     """
-    Wait until no prompt of the platform's runs in a session, for :data:`MAXIMUM_WAIT_SECONDS` at most.
+    Block until no platform prompt is running in a session, or :data:`MAXIMUM_WAIT_SECONDS` have elapsed.
 
-    :param session_id: The session's Prompt id.
+    :param session_id: The id of the session's Prompt.
     """
     deadline = time.monotonic() + MAXIMUM_WAIT_SECONDS
     while is_answering_platform(session_id) and time.monotonic() < deadline:
@@ -125,21 +142,26 @@ def wait_for_platform(session_id: int) -> None:
 @contextmanager
 def answering(session_id: int, source: str = "") -> Generator[None]:
     """
-    Say that a prompt of a session runs, for the length of the block.
+    Mark a prompt as running in a session for the duration of a ``with`` block.
 
-    :param session_id: The session's Prompt id.
-    :param source: What sent it, e.g. ``team``, or empty for a person's, which first waits for the platform's.
+    A user's prompt first waits for any running platform prompt (:func:`wait_for_platform`). A platform prompt sends the
+    ``platform_turn_changed`` signal when it starts and when it finishes, and increments the session's count.
+
+    :param session_id: The id of the session's Prompt.
+    :param source: The source of a platform prompt, e.g. ``team``, or an empty string for a user's prompt.
     :yields: Nothing.
     """
     if not source:
         wait_for_platform(session_id)
-    # a random id, so that a prompt that ends doesn't end another's turn.
+    # a unique id, so that a prompt removes only the keys that it set itself, and not those of a later prompt.
     turn = uuid.uuid4().hex
     keys = [running_key(session_id)]
     if source:
         keys.append(platform_key(session_id))
     for key in keys:
         lazy_cache.set(key, turn, timeout=RUNNING_SECONDS)
+    if source:
+        platform_turn_changed.send(sender=answering, session_id=session_id, is_answering=True)
     token = _source.set(source)
     try:
         yield
@@ -150,14 +172,16 @@ def answering(session_id: int, source: str = "") -> Generator[None]:
         for key in keys:
             if lazy_cache.get(key) == turn:
                 lazy_cache.delete(key)
+        if source:
+            platform_turn_changed.send(sender=answering, session_id=session_id, is_answering=False)
 
 
 def is_from_platform(message: SmarterDictType) -> bool:
     """
-    Return whether a user message was sent by the platform, so that no person wrote it.
+    Return whether a message is a user message that the platform, rather than the user, wrote.
 
     :param message: A message of a thread.
-    :returns: True if it names a source.
+    :returns: True if the message has the user role and identifies a source.
     """
     is_user = message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.USER_MESSAGE_KEY
     return is_user and bool(message.get(OpenAIMessageKeys.SMARTER_SOURCE_KEY))

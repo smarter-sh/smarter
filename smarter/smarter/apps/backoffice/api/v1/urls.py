@@ -76,6 +76,7 @@ from smarter.apps.core.platform.sam.apps import SamAppUrls, sam_app_urlpatterns
 from smarter.apps.core.secret.api.v1 import urls as secret_urls
 from smarter.apps.core.secret.const import namespace as secret_namespace
 from smarter.apps.frontoffice.appbuilder.api.cli import urls as appbuilder_cli_urls
+from smarter.apps.frontoffice.appbuilder.api.v1 import urls as appbuilder_urls
 from smarter.apps.frontoffice.doodle.api.v1 import urls as doodle_urls
 from smarter.apps.frontoffice.doodle.const import namespace as doodle_namespace
 from smarter.apps.frontoffice.llmclient.api.v1 import urls as llmclient_urls
@@ -151,5 +152,6 @@ Each app's endpoints are mounted only if its ``smarter_settings.enable_<app>`` f
 if smarter_settings.app_appbuilder_enable:
     # before cli/, so that its own routes are found first.
     urlpatterns.insert(0, path("cli/app/", include(appbuilder_cli_urls, namespace=appbuilder_cli_urls.app_name)))
+    urlpatterns.append(path("app-builder/", include(appbuilder_urls, namespace=appbuilder_urls.app_name)))
 
 urlpatterns += sam_app_urlpatterns(smarter_settings, SAM_APP_API_URLS, "API")

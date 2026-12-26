@@ -1,10 +1,12 @@
-"""The error of a file that a person attached."""
+"""The exception raised when an attached file is rejected or cannot be processed."""
 
 
 class AttachmentError(Exception):
-    """A file can't be attached.
+    """
+    Raised when a file cannot be attached.
 
-    Its message tells the person why, in their words, and never repeats the file's name or contents.
+    The message is shown to the user. It states the reason in non-technical language, and never includes the file's name
+    or contents.
     """
 
 

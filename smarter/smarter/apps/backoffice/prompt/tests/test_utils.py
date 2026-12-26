@@ -8,6 +8,14 @@ from openai.types.chat import (
 )
 from openai.types.chat.chat_completion_message_function_tool_call_param import Function
 
+from smarter.apps.backoffice.harness.utils import (
+    exception_response_factory,
+    get_content_for_role,
+    get_request_body,
+    http_response_factory,
+    pair_tool_messages,
+    parse_request,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
@@ -15,14 +23,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     pending_tool_calls,
     tool_calls_of,
     tool_rounds_since_user,
-)
-from smarter.apps.backoffice.provider.services.text_completion.utils import (
-    exception_response_factory,
-    get_content_for_role,
-    get_request_body,
-    http_response_factory,
-    pair_tool_messages,
-    parse_request,
 )
 from smarter.lib import json
 from smarter.lib.openai.enum import OpenAIMessageKeys

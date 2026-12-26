@@ -35,7 +35,7 @@ Behavior
 - Ends the stream when the server process is told to stop (``SIGTERM`` or
     ``SIGINT``), e.g. when a deploy replaces the pod, so that uvicorn's graceful
     shutdown doesn't wait for it and then cancel it, and the browser reconnects
-    to a server that is still running. See :func:`_watch_for_shutdown`.
+    to a server that is still running. See :mod:`smarter.lib.django.http.shutdown`.
 - Closes the Redis Pub/Sub connection when the stream terminates.
 
 SSE payload format
@@ -53,10 +53,7 @@ See Also
 
 import asyncio
 import json as std_json  # one-line JSON: smarter.lib.json.dumps always indents
-import signal
-import threading
 from http import HTTPStatus
-from types import FrameType
 from typing import TYPE_CHECKING, Any, AsyncIterator, Iterator, Optional, Union
 
 from django.contrib.auth.decorators import login_required
@@ -68,6 +65,8 @@ from smarter.apps.core.account.models import get_resolved_user
 from smarter.common.conf import smarter_settings
 from smarter.common.utils import mask_identifier
 from smarter.lib import logging
+from smarter.lib.django.http.event_stream import event_stream_response
+from smarter.lib.django.http.shutdown import is_shutting_down, watch_for_shutdown
 from smarter.lib.logging.redis_log_handler import (
     build_channel,
     get_user_context,
@@ -95,76 +94,6 @@ shutting down. It is well below uvicorn's 30 second graceful shutdown
 (``--timeout-graceful-shutdown`` in the Helm chart's ``deployment-api.yaml``), so an open stream
 never holds a stopping pod until uvicorn cancels it (#1127).
 """
-
-SHUTDOWN_SIGNALS = (signal.SIGTERM, signal.SIGINT)
-"""The signals that tell the server process to stop, as uvicorn handles them."""
-
-_shutdown_state = {"watching": False, "shutting_down": False}
-"""
-Whether :func:`_watch_for_shutdown` has installed its signal handlers in this process, and whether.
-
-one of them has been called since.
-"""
-
-
-def _is_shutting_down() -> bool:
-    """
-    Return True when the server process has been told to stop.
-
-    :return: True after a :data:`SHUTDOWN_SIGNALS` signal reached this process.
-    :rtype: bool
-    """
-    return _shutdown_state["shutting_down"]
-
-
-def _chain_shutdown_handler(sig: signal.Signals) -> None:
-    """
-    Install a handler of one signal that notes the shutdown, then calls the server's own handler.
-
-    The handler is installed only over a handler that the server installed, such as uvicorn's
-    ``Server.handle_exit``. When the signal still has its default action (or is ignored), the
-    process isn't run by a server that shuts down gracefully, and that action is left alone.
-
-    :param sig: The signal.
-    :type sig: signal.Signals
-    """
-    previous_handler = signal.getsignal(sig)
-    if not callable(previous_handler):
-        logger.debug("%s has no server handler, so streams don't watch for it.", sig.name)
-        return
-
-    def handle_shutdown(signum: int, frame: Optional[FrameType]) -> None:
-        # A plain assignment: a signal handler must not take a lock that the
-        # interrupted code may hold.
-        _shutdown_state["shutting_down"] = True
-        previous_handler(signum, frame)
-
-    signal.signal(sig, handle_shutdown)
-
-
-def _watch_for_shutdown() -> None:
-    """
-    Note when the server process is told to stop, so that open streams can end (#1127).
-
-    On ``SIGTERM``, e.g. when a deploy replaces the pod, uvicorn stops accepting connections, but
-    waits for open responses to finish, for up to its graceful shutdown timeout, and then cancels
-    them, which logs ``Exception in ASGI application`` with a ``CancelledError`` traceback. A log
-    stream never finishes on its own, so each stream ends itself instead, when
-    :func:`_is_shutting_down` says so.
-
-    Python only lets the main thread install signal handlers. Under uvicorn the stream runs in the
-    event loop, on the main thread, after uvicorn has installed its own handlers, which the new
-    ones call. Elsewhere, e.g. under Django's development server, which runs each request in a
-    thread of its own, nothing is installed, and streams end only when the client disconnects.
-    The handlers are installed once per process.
-    """
-    if _shutdown_state["watching"]:
-        return
-    if threading.current_thread() is not threading.main_thread():
-        return
-    for sig in SHUTDOWN_SIGNALS:
-        _chain_shutdown_handler(sig)
-    _shutdown_state["watching"] = True
 
 
 def _decode_redis_payload(raw: Union[bytes, bytearray, str, None]) -> str:
@@ -551,7 +480,7 @@ async def _log_event_stream(
     after its current wait for a message (at most
     :data:`STREAM_POLL_SECONDS`), so that uvicorn's graceful shutdown doesn't
     have to cancel it. The browser reconnects to a server that is still
-    running. See :func:`_watch_for_shutdown`.
+    running. See :mod:`smarter.lib.django.http.shutdown`.
 
     The generator ensures that the Redis Pub/Sub connection is properly closed
     when the stream is terminated, even if exceptions occur during streaming.
@@ -568,7 +497,7 @@ async def _log_event_stream(
     """
     try:
         logger.debug("started.")
-        _watch_for_shutdown()
+        watch_for_shutdown()
         # Ask the browser to retry quickly if disconnected.
         yield "retry: 3000\n\n"
 
@@ -595,7 +524,7 @@ async def _log_event_stream(
                 )
                 return
 
-            if _is_shutting_down():
+            if is_shutting_down():
                 # The server is stopping: end the stream before uvicorn's graceful
                 # shutdown cancels it, and let the browser reconnect to another server.
                 logger.info("the server is shutting down: ending the stream, so that the browser reconnects.")
@@ -699,7 +628,4 @@ def stream_user_logs(request: HttpRequest) -> Union[StreamingHttpResponse, HttpR
         )
 
     event_stream = _log_event_stream(redis_cache, pubsub, channel, min_level, request_id, session_key)
-    response = StreamingHttpResponse(event_stream, content_type="text/event-stream")
-    response["Cache-Control"] = "no-cache"
-    response["X-Accel-Buffering"] = "no"
-    return response
+    return event_stream_response(event_stream)

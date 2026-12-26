@@ -100,6 +100,7 @@ class TestInterviewManifest(SmarterTestBase):
         self.assertEqual(rules.passingScore, 70)
         self.assertEqual(rules.showAnswers, "atEnd")
         self.assertIsNone(rules.maxAttempts)
+        self.assertFalse(rules.requireSignIn)
         self.assertIsNone(rules.timeLimitMinutes)
         self.assertEqual(spec.steps[0].score, 1)
 

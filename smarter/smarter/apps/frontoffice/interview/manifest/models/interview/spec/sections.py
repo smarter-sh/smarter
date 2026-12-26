@@ -44,7 +44,17 @@ class SAMInterviewSpecQuiz(SAMInterviewSpecPart):
         default=None,
         ge=1,
         le=MAX_ATTEMPTS,
-        description=f"{class_identifier}.maxAttempts[int]: how often a person may take the quiz. Defaults to any number.",
+        description=(
+            f"{class_identifier}.maxAttempts[int]: how often a signed-in person may take the quiz. An anonymous "
+            "person's attempts are not counted: see requireSignIn. Defaults to any number."
+        ),
+    )
+    requireSignIn: bool = Field(
+        default=False,
+        description=(
+            f"{class_identifier}.requireSignIn[bool]: whether only a signed-in person may take the quiz, so that "
+            "maxAttempts holds for everyone who takes it. An anonymous person is asked to sign in. Defaults to False."
+        ),
     )
     timeLimitMinutes: Optional[int] = Field(
         default=None,

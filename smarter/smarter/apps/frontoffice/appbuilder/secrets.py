@@ -1,8 +1,9 @@
 """
-The Secrets of a person's app, whose values go from the person to Smarter and nowhere else (ADR-052).
+Manage the Secrets of a user's app, whose values are sent only from the user to Smarter (ADR-052).
 
-App Builder's LLM asks for a Secret by its name. The page shows the person a form for it, and the form's api saves the
-value here, encrypted, in a Secret of the person's. Nothing here logs a value, returns one, or puts one in an error.
+App Builder's LLM requests a Secret by name. The project page then displays a form for its value, and the form's API
+calls this module to encrypt the value and save it in a Secret that the user owns. This module never logs a value,
+returns one, or includes one in an error message.
 """
 
 from collections.abc import Iterable
@@ -17,11 +18,11 @@ from .signals import app_secret_saved
 
 def saved_names(user_profile: UserProfile, names: Iterable[str]) -> set[str]:
     """
-    Return which of these Secrets a person has.
+    Return which of the given Secrets a user already has.
 
-    :param user_profile: The person.
-    :param names: The Secrets' names.
-    :returns: The names of those that exist.
+    :param user_profile: The user.
+    :param names: The names to look up.
+    :returns: The names of the Secrets that exist.
     """
     secrets = Secret.objects.filter(user_profile=user_profile, name__in=list(names))
     return set(secrets.values_list("name", flat=True))
@@ -29,13 +30,13 @@ def saved_names(user_profile: UserProfile, names: Iterable[str]) -> set[str]:
 
 def save_secret(project: AppProject, name: str, value: str) -> Optional[AppSecret]:
     """
-    Save the value of a Secret that a project's app needs, in a Secret of the person's, encrypted.
+    Encrypt the value of a Secret that an app requires, and save it in a Secret that the project's owner owns.
 
-    :param project: The person's project.
+    :param project: The project.
     :param name: The Secret's name.
-    :param value: Its value. White space around it, which copying a key often adds, is left out.
-    :returns: The project's record of the Secret, or None if App Builder never asked for a Secret of that name: the page
-        saves no other.
+    :param value: The value. Leading and trailing whitespace, which is often copied along with a key, is removed.
+    :returns: The project's record of the Secret, or None if App Builder has not requested a Secret of this name, in
+        which case nothing is saved.
     :raises SmarterValueError: If the value is empty.
     """
     requested = AppSecret.objects.filter(project=project, name=name).first()
@@ -45,7 +46,7 @@ def save_secret(project: AppProject, name: str, value: str) -> Optional[AppSecre
     if secret is None:
         secret = Secret(user_profile=project.user_profile, name=name, description=requested.description)
     secret.encrypted_value = Secret.encrypt(value.strip())
-    # the expiry was the old value's.
+    # clear the expiry, which applied to the previous value.
     secret.expires_at = None
     secret.save()
     app_secret_saved.send(sender=save_secret, project_id=project.pk, secret_id=secret.pk)

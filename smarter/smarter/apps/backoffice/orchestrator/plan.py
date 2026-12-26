@@ -1,8 +1,10 @@
 """
-The plan of a ``supervisor`` run: the steps that its planner wrote, which come first, and what became of each.
+The plan of a ``supervisor`` run: its steps, their dependencies, and the status and answer of each.
 
-A run keeps its plan in ``OrchestrationRun.plan``. A step that waits for no other may run beside others, so the plan, and
-not the order in which it lists them, says what runs when. See :mod:`smarter.apps.backoffice.orchestrator.supervisor`.
+The run's planner, an LLMClient, writes the plan, which is stored in ``OrchestrationRun.plan``. The order of execution
+is determined by the dependencies between steps (:attr:`OrchestrationPlanStep.after`) rather than by their order in the
+list: steps that do not depend on each other may run concurrently. See
+:mod:`smarter.apps.backoffice.orchestrator.supervisor` for the execution of a plan.
 """
 
 from collections.abc import Collection
@@ -14,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class PlanStepStatus(StrEnum):
-    """What became of a plan's step."""
+    """The status of a step in a plan."""
 
     PLANNED = "planned"
     RUNNING = "running"
@@ -24,11 +26,15 @@ class PlanStepStatus(StrEnum):
 
 
 class PlanProblemError(ValueError):
-    """A plan that can't be carried out, with what the planner should correct."""
+    """
+    Raised when a plan cannot be executed.
+
+    The message is sent to the planner, and describes what it must correct.
+    """
 
 
 class OrchestrationPlanStep(BaseModel):
-    """One step of a plan: what one assistant is asked."""
+    """A step in a plan: a single request to one LLMClient."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -45,7 +51,7 @@ class OrchestrationPlanStep(BaseModel):
 
     @property
     def seconds(self) -> Optional[int]:
-        """How long it took, or None until it has finished."""
+        """The step's duration, rounded to the nearest second, or None if it has not finished."""
         if self.started_at is None or self.ended_at is None:
             return None
         elapsed = self.ended_at - self.started_at
@@ -53,12 +59,12 @@ class OrchestrationPlanStep(BaseModel):
 
     @property
     def is_finished(self) -> bool:
-        """Whether it was carried out, well or not."""
+        """Whether the step has been executed, whether it succeeded or failed."""
         return self.status in (PlanStepStatus.SUCCEEDED, PlanStepStatus.FAILED)
 
 
 class OrchestrationPlan(BaseModel):
-    """The steps of a run, in the order in which the planner wrote them."""
+    """The steps of a run, in the order in which the planner listed them."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -66,10 +72,10 @@ class OrchestrationPlan(BaseModel):
 
     def step(self, key: str) -> Optional[OrchestrationPlanStep]:
         """
-        Return the step of a key.
+        Look up a step by its key.
 
-        :param key: The key.
-        :returns: The step, or None.
+        :param key: The step's key.
+        :returns: The step, or None if the plan has no step with that key.
         """
         for step in self.steps:
             if step.key == key:
@@ -78,16 +84,16 @@ class OrchestrationPlan(BaseModel):
 
     def with_status(self, status: PlanStepStatus) -> list[OrchestrationPlanStep]:
         """
-        Return the steps of one status.
+        Return the steps that have a given status.
 
         :param status: The status.
-        :returns: The steps, in the plan's order.
+        :returns: The matching steps, in the plan's order.
         """
         return [step for step in self.steps if step.status == status]
 
     def ready(self) -> list[OrchestrationPlanStep]:
         """
-        Return the steps that may start now: those planned whose earlier steps all succeeded.
+        Return the steps that are ready to start: planned steps whose dependencies have all succeeded.
 
         :returns: The steps, in the plan's order.
         """
@@ -96,7 +102,7 @@ class OrchestrationPlan(BaseModel):
 
     def news(self) -> list[OrchestrationPlanStep]:
         """
-        Return the finished steps that the planner hasn't been told about.
+        Return the finished steps whose outcome has not yet been reported to the planner.
 
         :returns: The steps, in the plan's order.
         """
@@ -104,13 +110,14 @@ class OrchestrationPlan(BaseModel):
 
     def revise(self, steps: list[OrchestrationPlanStep], llmclients: Collection[str]) -> None:
         """
-        Replace the steps that haven't started with those of a new plan.
+        Replace the steps that have not started with those of a revised plan.
 
-        A new plan may repeat the steps that were carried out already, which are left as they are.
+        The revised plan may repeat steps that have already started. These are identified by their keys, and are left
+        unchanged.
 
-        :param steps: The new plan's steps.
-        :param llmclients: The names of the LLMClients that may be asked.
-        :raises PlanProblemError: If the new plan can't be carried out. The plan is then unchanged.
+        :param steps: The steps of the revised plan.
+        :param llmclients: The names of the LLMClients to which steps may be assigned.
+        :raises PlanProblemError: If the revised plan is not valid, in which case the existing plan is unchanged.
         """
         kept = [step for step in self.steps if step.status != PlanStepStatus.PLANNED]
         known = {step.key for step in kept}
@@ -127,7 +134,7 @@ class OrchestrationPlan(BaseModel):
         self.steps = kept + added
 
     def cancel(self) -> None:
-        """Mark every step that isn't finished as cancelled."""
+        """Mark every unfinished step as cancelled."""
         for step in self.steps:
             if not step.is_finished:
                 step.status = PlanStepStatus.CANCELLED
@@ -135,11 +142,11 @@ class OrchestrationPlan(BaseModel):
 
 def check_order(steps: list[OrchestrationPlanStep], known: set[str]) -> None:
     """
-    Check that steps can all be carried out, one after another.
+    Verify that the dependencies between steps can be satisfied.
 
-    :param steps: The steps.
-    :param known: The keys of the steps that come before all of them.
-    :raises PlanProblemError: If a step waits for one that doesn't exist, or that waits for it in turn.
+    :param steps: The steps to verify.
+    :param known: The keys of the steps that already exist in the plan, on which the new steps may depend.
+    :raises PlanProblemError: If a step depends on one that does not exist, or the dependencies are circular.
     """
     reached = set(known)
     waiting = list(steps)

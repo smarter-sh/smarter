@@ -6,16 +6,26 @@ Overview
 
 A Connection is a Smarter resource type that defines and stores the credentials
 and configuration needed to access an external system on which an AI application
-depends — most commonly a relational database or a REST API. Like every Smarter resource, a
-Connection is declared through a manifest conforming to the Smarter Application
-Manifest (SAM) specification, with apiVersion, kind, metadata, and spec sections.
-The spec captures the connection details required to establish a session with the
-target system: engine/driver, network location, authentication credentials, and
-pooling or timeout behavior, depending on the connection type. Once applied, a
-Connection exists as a named, reusable resource that other resources in the
-platform — such as Plugins or data-driven applications — can reference by name
-to read from or write to that backend, without needing to redeclare connection
-details in every dependent resource.
+depends — most commonly a relational database or a REST API.
+
+.. image:: /_static/resources/connection.svg
+   :alt: On the left: Sales assistant, through a SqlPlugin; Support assistant, through a SqlPlugin; Order tracker,
+         through an ApiPlugin. In the middle, Connection: Where the system is; How to sign in; How long to wait; A
+         Secret for its password. On the right: Your database, with a SqlConnection; Your REST API, with an
+         ApiConnection. When the system moves or its password changes, you change it here, for every application.
+   :width: 100%
+   :class: img-bottom-margin
+
+Like every Smarter resource, a Connection is declared through a manifest
+conforming to the Smarter Application Manifest (SAM) specification, with
+apiVersion, kind, metadata, and spec sections. The spec captures the connection
+details required to establish a session with the target system: engine/driver,
+network location, authentication credentials, and pooling or timeout behavior,
+depending on the connection type. Once applied, a Connection exists as a named,
+reusable resource that other resources in the platform — such as Plugins or
+data-driven applications — can reference by name to read from or write to that
+backend, without needing to redeclare connection details in every dependent
+resource.
 
 Connections exist to separate how to reach a system from what to do with it once
 connected. This separation keeps credentials centralized and governed in one place,
