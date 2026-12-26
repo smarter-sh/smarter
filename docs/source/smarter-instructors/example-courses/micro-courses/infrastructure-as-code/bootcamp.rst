@@ -106,8 +106,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - 45
      - **Lecture 4: Security by design.** Why the cluster sits on a private network, public and
        private subnets, NAT, security groups, Calico network policies with default-deny ingress, IAM
-       roles for service accounts, ``allowed_account_ids``, least privilege, and the repository's
-       own unencrypted remote state as a finding to fix.
+       roles for service accounts, a role that another AWS account may assume and the external id
+       that protects it, ``allowed_account_ids``, least privilege, and the repository's own
+       unencrypted remote state as a finding to fix.
        :doc:`/smarter-platform/installation/production-deployment`.
    * - 7
      - 45
@@ -257,8 +258,9 @@ infrastructure repository.
 
 Students write a module that a team like Smarter's could use, for example an S3 bucket for database
 backups with encryption, lifecycle rules and a least-privilege IAM policy for a Kubernetes service
-account, or a CloudWatch billing alarm with email notification. It includes examples and
-automated checks.
+account, a CloudWatch billing alarm with email notification, or the read-only policy and
+cross-account role, with its external id, that a :doc:`FileLibraryPlugin
+</smarter-resources/llmtool/plugin/file-library>` needs. It includes examples and automated checks.
 
 **What students turn in:**
 

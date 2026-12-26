@@ -125,6 +125,15 @@ Beyond the Twelve Factors
        `lib/django/middleware/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/middleware>`__,
        `llmtool/plugin/safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__,
        `guardrail/services/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/pipeline.py>`__
+   * - The model as an unreliable component
+     - Smarter gives an LLM the work that it does well and keeps the rest in code. An Interview's
+       rules choose the next step; a Catalog's cart is priced by code, while the LLM only asks for
+       changes; and an application's Database has a login that can change rows and no tables.
+       :doc:`ADR 039 </adr/039-catalogs-and-orders>` lists four designs that were rejected, and
+       :doc:`ADR 054 </adr/054-app-storage>` six.
+     - `interview/engine/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/interview/engine>`__,
+       `catalog/cart/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/catalog/cart>`__,
+       `storage/server.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/storage/server.py>`__
    * - Extensibility
      - New resource kinds register a broker. New plugin types subclass ``PluginBase``. New tools
        ship as Extensions, Python packages that a superuser installs at run time, without a

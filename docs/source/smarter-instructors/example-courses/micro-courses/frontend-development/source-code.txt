@@ -99,6 +99,15 @@ Build, Integration and the Chat
      - `smarter.sh-chat: src/components/ <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter.sh-chat/src/components>`__,
        `src/lib/api.ts <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/react/packages/smarter.sh-chat/src/lib/api.ts>`__,
        `smarter-serverlogs: src/lib/logStream.ts <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/react/packages/smarter-serverlogs/src/lib/logStream.ts>`__
+   * - Questions and carts in a chat
+     - An Interview's step is drawn as a pair, a list of options, a rating, a text box or a
+       checklist, and an order's cart as one line that opens to show its items. Once answered, a
+       question stays in the thread with its answer marked. These components are newer than release
+       v0.42.10, so the links are to smarter-console's ``main``.
+       :doc:`/smarter-resources/smarter-interview`.
+     - `ContentChoice/Component.tsx <https://github.com/smarter-sh/smarter-console/blob/main/packages/smarter.sh-chat/src/components/ContentChoice/Component.tsx>`__,
+       `Cart/Component.tsx <https://github.com/smarter-sh/smarter-console/blob/main/packages/smarter.sh-chat/src/components/Cart/Component.tsx>`__,
+       `ContentChoice/Component.test.tsx <https://github.com/smarter-sh/smarter-console/blob/main/packages/smarter.sh-chat/src/components/ContentChoice/Component.test.tsx>`__
    * - Types from the server
      - The chat API's TypeScript types are generated from a JSON Schema that Django exports from
        Pydantic models, so the two sides cannot drift silently.

@@ -111,14 +111,17 @@ The Back End
    * - 9. Conversations and multi-step prompts
      - Prompts and their history saved by a mixin of the handler, a first request and a second
        request after tool calls, and the Orchestrator's runs and steps for workflows of several
-       LLMClients.
+       LLMClients. The Interview's engine chooses each step of a structured conversation by rules,
+       without the LLM.
      - `apps/backoffice/prompt/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/prompt/models>`__
        (``prompt.py``, ``prompt_history.py``),
        `apps/backoffice/provider/services/text_completion/lib/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/mixins.py>`__,
        `apps/backoffice/harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/harness>`__
        (``prep_first_request()``, ``prep_second_request()``),
        `apps/backoffice/orchestrator/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/orchestrator/models>`__,
-       :doc:`/smarter-resources/smarter-orchestrator`
+       :doc:`/smarter-resources/smarter-orchestrator`, `apps/frontoffice/interview/engine/rules.py
+       <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/engine/rules.py>`__,
+       :doc:`/smarter-resources/smarter-interview`
 
 Making the LLM Do Things
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -132,12 +135,13 @@ Making the LLM Do Things
      - Where to look
    * - 10. Tool calls
      - Extension tools whose JSON Schema definitions are generated from Pydantic models, the
-       handler's tool call loop, and plugins whose tools query a database or an API.
-       `Commit 5a378b47f <https://github.com/smarter-sh/smarter/commit/5a378b47fc8cae82d60f82875486528d1cce8ac8>`__
-       (item 7) fixed the OpenAI 400 error for a ``tool`` message without its call, and
-       `commit 533f0c54c <https://github.com/smarter-sh/smarter/commit/533f0c54c421293a59bbdd94827d7b3abe83ee30>`__
-       fixed SQL injection through a tool's arguments.
-       :doc:`ADR 008 </adr/008-function-calling>`.
+       handler's tool call loop, plugins whose tools query a database or an API, and a cart's tools,
+       whose request models are also their JSON Schemas. `Commit 5a378b47f
+       <https://github.com/smarter-sh/smarter/commit/5a378b47fc8cae82d60f82875486528d1cce8ac8>`__
+       (item 7) fixed the OpenAI 400 error for a ``tool`` message without its call, and `commit
+       533f0c54c
+       <https://github.com/smarter-sh/smarter/commit/533f0c54c421293a59bbdd94827d7b3abe83ee30>`__
+       fixed SQL injection through a tool's arguments. :doc:`ADR 008 </adr/008-function-calling>`.
      - `apps/backoffice/llmtool/extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit.py>`__,
        `apps/backoffice/llmtool/extension/toolkit_loader.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit_loader.py>`__
        (``load_toolkit()``),
@@ -146,7 +150,9 @@ Making the LLM Do Things
        `apps/backoffice/harness/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/harness/utils.py>`__
        (``pair_tool_messages()``),
        `apps/backoffice/llmtool/plugin/database/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/database/>`__,
-       `apps/backoffice/llmtool/plugin/api/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/api/>`__
+       `apps/backoffice/llmtool/plugin/api/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/api/>`__,
+       `apps/frontoffice/interview/llm/cart.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/llm/cart.py>`__,
+       `apps/frontoffice/catalog/cart/pricing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/cart/pricing.py>`__
    * - 11. Mutating the system prompt
      - A plugin that adds its own system prompt when it is selected; a Markdown note added to the
        copy of the messages that is sent, never to the saved history; and MCP servers'

@@ -116,12 +116,13 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Lecture 6
      - **Results and errors for an LLM.** Results that need no guessing, ``ExtensionToolError``
        messages written for the LLM, and what ``toolkit.py`` does with invalid arguments,
-       exceptions, timeouts and non-JSON. The LLM's arguments as untrusted input: the
-       calculator's ``evaluator.py``.
-       The same principles in another protocol: "Tools for an LLM" in the case study `The Smarter
-       Project MCP Server <https://smarter.sh/case-studies/mcp-server>`__ ("Errors teach",
-       "Arguments can't be wrong"), and "Make a mistake on purpose" in its "Lab 2: Call the
-       server".
+       exceptions, timeouts and non-JSON. The LLM's arguments as untrusted input: the calculator's
+       ``evaluator.py``. A tool may also have code for a reader: an :doc:`Interview
+       </smarter-resources/smarter-interview>` calls one to check an answer or quote an order, and
+       acts on the ``status`` in its result. The same principles in another protocol: "Tools for an
+       LLM" in the case study `The Smarter Project MCP Server
+       <https://smarter.sh/case-studies/mcp-server>`__ ("Errors teach", "Arguments can't be wrong"),
+       and "Make a mistake on purpose" in its "Lab 2: Call the server".
    * - 2
      - Live session 2
      - Review of Assignment 1. Designing an arguments model together, and watching the LLM use it.
@@ -334,12 +335,14 @@ Capstone A: A Published Extension
 **Learning objective.** Build, test, release and publish an Extension that gives an LLM an
 ability it lacks, to the standard of the official Extensions.
 
-Students build an Extension around a real service or computation, with at least two tools,
-settings including a secret, and a SAM resource or waffle switch. It is tested
-in CI, released by its workflow, and documented for administrators. They install it from its
-GitHub release on a clean platform, and show LLMClients using it. A capstone that submits its
-Extension to the Smarter registry agrees this with the maintainers in an issue on
-``extensions-registry`` first, and follows :doc:`/smarter-framework/extensions/publishing`.
+Students build an Extension around a real service or computation, with at least two tools, settings
+including a secret, and a SAM resource or waffle switch. One suitable pair is a validator and a
+quote for an :doc:`Interview </smarter-resources/smarter-interview>` that takes orders, such as an
+address check and a shipping price. It is tested in CI, released by its workflow, and documented for
+administrators. They install it from its GitHub release on a clean platform, and show LLMClients
+using it. A capstone that submits its Extension to the Smarter registry agrees this with the
+maintainers in an issue on ``extensions-registry`` first, and follows
+:doc:`/smarter-framework/extensions/publishing`.
 
 **What students turn in:**
 

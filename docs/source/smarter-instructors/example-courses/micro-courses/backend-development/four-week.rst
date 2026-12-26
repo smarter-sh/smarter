@@ -123,14 +123,15 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 3
      - Lecture 8
      - **Manifests and brokers.** The :doc:`broker model </smarter-framework/smarter-broker-model>`,
-       from YAML to Pydantic to the Django model and back.
+       from YAML to Pydantic to the Django model and back. Two kinds that share an abstract model,
+       Database and FileStore, in the ``storage`` app.
    * - 3
      - Lecture 9
-     - **Testing.** Django's test runner, ``SmarterTestBase``, fixtures, cleanup without
-       transaction rollback, mocking external calls, and coverage. "Keeping the cloud out of the
-       tests" in the case study `What Happens When You Click Deploy
-       <https://smarter.sh/case-studies/deploy>`__ shows why the containers' real credentials make
-       fakes and a guard necessary.
+     - **Testing.** Django's test runner, ``SmarterTestBase``, fixtures, cleanup without transaction
+       rollback, mocking external calls, and coverage. Logic that needs no database to test:
+       ``priced_line()`` in the catalog app. "Keeping the cloud out of the tests" in the case study
+       `What Happens When You Click Deploy <https://smarter.sh/case-studies/deploy>`__ shows why the
+       containers' real credentials make fakes and a guard necessary.
    * - 3
      - Live session 3
      - Review of Assignment 2. Live addition of a field, with tests. Capstone proposals discussed.
@@ -141,10 +142,11 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 4
      - Lecture 11
      - **Background work.** Celery tasks, named queues, the beat schedule in
-       ``workers/celerybeat.py``, retries, and why tasks must be idempotent.
-       :doc:`ADR 030 </adr/030-task-queues>`. Pre-reading: "Waiting without blocking, and without
-       racing" in the deploy case study, a Celery task that reschedules itself instead of
-       sleeping; its discussion question on a hundred people deploying at once opens the lecture.
+       ``workers/celerybeat.py``, retries, and why tasks must be idempotent. The catalog app's
+       ``load_due_catalogs`` and its queue function, read line by line. :doc:`ADR 030
+       </adr/030-task-queues>`. Pre-reading: "Waiting without blocking, and without racing" in the
+       deploy case study, a Celery task that reschedules itself instead of sleeping; its discussion
+       question on a hundred people deploying at once opens the lecture.
    * - 4
      - Lecture 12
      - **Caching and performance.** Redis, ``@cache_results``, what to cache and what never to

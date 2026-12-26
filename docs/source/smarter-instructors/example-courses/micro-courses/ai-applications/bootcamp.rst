@@ -4,18 +4,16 @@ Building AI Applications: Classroom Bootcamp
 An eight-hour classroom bootcamp on the architecture of AI applications: retrieval, tool calling,
 structured data, MCP servers and multi-agent workflows. Every component is a resource declared in a
 YAML manifest, so the bootcamp covers the whole landscape without teaching a programming language.
-Students work on the resources that ship with every Smarter installation: `nineteen built-in
-LLMClients
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/llm-clients>`__,
-from the bare ``simple`` assistant to ``research_analyst``, which searches the web through an `Exa
-MCP server
-<https://github.com/smarter-sh/example-manifests/blob/main/smarter/mcp-clients/exa.yaml>`__,
+Students work on the resources that ship with every Smarter installation: `twenty-six built-in
+LLMClients <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llm-clients>`__, from
+the bare ``simple`` assistant to ``research_analyst``, which searches the web through an `Exa MCP
+server <https://github.com/smarter-sh/example-manifests/blob/main/smarter/mcp-clients/exa.yaml>`__,
 reads pages and PDFs, and checks its citations with guardrails; `twenty-eight MCP clients
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/mcp-clients>`__
-for services such as GitHub, Notion and Stripe; `Vectorstores
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/vectorstores>`__
-on Qdrant and Pinecone; and an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>` with
-six coordination strategies. See :doc:`../course-formats` for the standard bootcamp day, the grading
+<https://github.com/smarter-sh/example-manifests/tree/main/smarter/mcp-clients>`__ for services such
+as GitHub, Notion and Stripe; `Vectorstores
+<https://github.com/smarter-sh/example-manifests/tree/main/smarter/vectorstores>`__ on Qdrant and
+Pinecone; and an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>` with five
+coordination strategies. See :doc:`../course-formats` for the standard bootcamp day, the grading
 scale and the course policies, and :doc:`../ai-applications` for an overview of the subject.
 
 At a Glance
@@ -41,8 +39,8 @@ Learning Objectives
 
 By the end of the bootcamp, students can:
 
-1. Describe the parts of an AI application: model, instructions, knowledge, tools, guardrails and
-   orchestration.
+1. Describe the parts of an AI application: model, instructions, knowledge, data, tools, guardrails
+   and orchestration, and say which decisions belong to the model and which to rules.
 2. Build a retrieval-augmented assistant that answers from documents, with citations.
 3. Let a model answer questions about structured data, and explain the risks of doing so.
 4. Connect an assistant to external systems through plugins and MCP servers.
@@ -73,10 +71,12 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Content
    * - 1
      - 45
-     - **Lecture 1: Anatomy of an AI application.** The model, the system prompt, knowledge, tools,
-       guardrails and orchestration, and how each appears as a Smarter resource. A tour of the
-       built-in ``simple``, ``customer_support`` and ``research_analyst`` LLMClients, from a bare
-       model to a complete application.
+     - **Lecture 1: Anatomy of an AI application.** The model, the system prompt, knowledge, data,
+       tools, guardrails and orchestration, and how each appears as a Smarter resource. The question
+       to ask of every design: which decisions does the model make? A tour of the built-in
+       ``simple``, ``customer_support`` and ``research_analyst`` LLMClients, from a bare model to a
+       complete application. It ends with ``stackademy_enrollment``, which takes an order whose
+       prices the model can't change.
    * - 2
      - 45
      - **Lab 1: Read an application.** In pairs, take the ``research_analyst`` manifest apart:
@@ -101,10 +101,12 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        and a SkillPlugin teaches the model a schema so that it writes SQL for a person to review
        (the ``data_analyst`` LLMClient). A :doc:`Connection </smarter-resources/smarter-connection>`
        with a read-only database user, its password in a :doc:`Secret
-       </smarter-resources/smarter-secret>`, and how wrong answers still happen.
-       Pre-reading: the case study `Stackademy Online Coding Academy
-       <https://smarter.sh/case-studies/stackademy>`__, whose "Lab 1: Talk to Stanley" asks the
-       same questions of a SQL Plugin advisor and an API Plugin advisor.
+       </smarter-resources/smarter-secret>`, and how wrong answers still happen. Data that the
+       application collects itself, such as bookings, goes in a :doc:`Database
+       </smarter-resources/smarter-database>`, whose two logins let the model's tools change rows
+       and never a table. Pre-reading: the case study `Stackademy Online Coding Academy
+       <https://smarter.sh/case-studies/stackademy>`__, whose "Lab 1: Talk to Stanley" asks the same
+       questions of a SQL Plugin advisor and an API Plugin advisor.
    * - 6
      - 45
      - **Lecture 4: Tools and MCP.** Function calling, :doc:`API
@@ -122,14 +124,16 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        Produces Assignment 3.
    * - 8
      - 45
-     - **Lecture 5: Orchestration.** Workflows and agents, routing, and when several specialized
-       assistants beat one general one. The :doc:`Orchestrator
-       </smarter-resources/smarter-orchestrator>` resource.
+     - **Lecture 5: Who decides the next step?** Three answers, each a resource. In an
+       :doc:`Interview </smarter-resources/smarter-interview>`, rules decide, which suits an order,
+       a quiz or an intake, and ``office_hours`` and ``help_desk`` show it. In an :doc:`Orchestrator
+       </smarter-resources/smarter-orchestrator>`, a workflow or a router decides among specialized
+       assistants. In a single assistant with tools, the model decides. When each is worth its cost.
    * - 9
      - 45
      - **Lab 4: One assistant or several?** Build a two-step workflow (for example research, then
-       write) as one LLMClient and as an Orchestrator, and compare tokens, time and output.
-       Ungraded.
+       write) as one LLMClient and as an Orchestrator, and compare tokens, time and output. A pair
+       that finishes early asks which steps could be an Interview's, at no cost in tokens. Ungraded.
    * - 10
      - 45
      - **Lecture 6: Production concerns.** Guardrails, budgets, the journal, evaluation and
@@ -260,8 +264,9 @@ Capstone A: A Knowledge Assistant for an Organization
 one tool, and show with evidence that it is accurate.
 
 Students pick an organization (real, with permission, or fictional with realistic documents) and
-build an assistant that answers questions from its documents and takes one action, such as
-searching the web for current information or calling a public API.
+build an assistant that answers questions from its documents and takes one action, such as searching
+the web for current information, calling a public API, or taking a booking or an order with an
+:doc:`Interview </smarter-resources/smarter-interview>`.
 
 **What students turn in:**
 
@@ -310,7 +315,9 @@ assistant.
 
 Students choose a job with clear steps, such as screening job applications against criteria and
 drafting replies, or researching a topic and writing a briefing. They build it as one LLMClient
-and as an Orchestrator of two or three specialized ones, and compare the two on ten inputs.
+and as an Orchestrator of two or three specialized ones, and compare the two on ten inputs. When the
+job's steps never vary, as in an intake form, one of the two designs may be an :doc:`Interview
+</smarter-resources/smarter-interview>`.
 
 **What students turn in:**
 

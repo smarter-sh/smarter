@@ -127,7 +127,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        allowlist beats a blocklist for news. Phase 3's trends (`commit 2e6cb0806
        <https://github.com/smarter-sh/smarter/commit/2e6cb0806c126bcdf064f278d785f2901665aaa8>`__):
        ``region_trends()``, ``is_a_person()`` and ``is_an_occasion()``, fetched with
-       ``safe_http.py`` and cached.
+       ``safe_http.py`` and cached. The same rule where money is at stake: in an order, the model
+       asks for a cart line, and ``priced_line()`` accepts and prices it, or returns every problem
+       for the model to fix (:doc:`ADR 039 </adr/039-catalogs-and-orders>`).
    * - 2
      - Live session 2
      - Review of Assignment 1. Writing a management command that prompts the editor, together,
@@ -347,12 +349,12 @@ its safety in code, and a person in the loop.
 
 In their fork of Smarter, or in a Django project of their own that prompts a Smarter platform,
 students build a feature in which an LLMClient makes a choice or writes something that users see:
-a tip of the day picked from the documentation, a suggested description for a new resource, or a
-summary of an account's week. It must work without the model, give the model a menu or a schema,
-check every answer in code, judge what code can't check with a Guardrail, record what was asked
-and answered, let a person approve or override what is new, have a switch, and say on the page
-when an AI made it. A feature meant for Smarter itself must be agreed with the maintainers in a
-GitHub issue first.
+a tip of the day picked from the documentation, a suggested description for a new resource, a
+summary of an account's week, or a cart filled from a short price list. It must work without the
+model, give the model a menu or a schema, check every answer in code, judge what code can't check
+with a Guardrail, record what was asked and answered, let a person approve or override what is new,
+have a switch, and say on the page when an AI made it. A feature meant for Smarter itself must be
+agreed with the maintainers in a GitHub issue first.
 
 **What students turn in:**
 

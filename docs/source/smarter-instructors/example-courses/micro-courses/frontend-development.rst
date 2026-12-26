@@ -36,6 +36,13 @@ having to understand all of them:
   `@smarter.sh/ui-chat <https://www.npmjs.com/package/@smarter.sh/ui-chat>`__, with TypeScript
   types `generated <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/react/packages/smarter.sh-chat/src/contract.gen.ts>`__
   from the server's Pydantic contract.
+- **Chat that is more than text.** When an LLMClient holds an :doc:`Interview
+  </smarter-resources/smarter-interview>`, the chat shows a question with buttons, a rating, a
+  checklist or an order's cart in place of a paragraph to type an answer to: `ContentChoice
+  <https://github.com/smarter-sh/smarter-console/tree/main/packages/smarter.sh-chat/src/components/ContentChoice>`__
+  and `Cart
+  <https://github.com/smarter-sh/smarter-console/tree/main/packages/smarter.sh-chat/src/components/Cart>`__.
+  Each has stories and tests, and each must work with a keyboard, a mouse and a swipe.
 
 The console is styled with the Keen Bootstrap theme, by an explicit decision
 (:doc:`ADR 026 </adr/026-keen>`), so students also learn to work within a design system rather than
@@ -46,8 +53,8 @@ rules of hooks; TypeScript for props, state, events and API responses; the web c
 workspace; components in isolation with Storybook, args, controls and Mock Service Worker; styling
 with Bootstrap, and responsive layout; accessibility, from semantic HTML to WCAG 2.2; server data,
 session authentication and CSRF; context and custom hooks; testing with Vitest and Testing
-Library; Vite, the build manifest and bundle size; Django integration; and the chat interface,
-from Server-Sent Events to embedding it in a page of one's own.
+Library; Vite, the build manifest and bundle size; Django integration; and the chat interface, from
+Server-Sent Events and structured questions to embedding it in a page of one's own.
 
 **Look at.**
 

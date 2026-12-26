@@ -52,6 +52,12 @@ Comparing Models and Hosting
      - An LLMClient's ``provider`` and ``defaultModel`` are two lines of its manifest, so the
        same tasks run on another provider's model with no other change.
      - `llmclient-simple.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-simple.yaml>`__
+   * - Replacing the model with rules
+     - An Interview's fixed steps are asked and scored by Smarter, without a model call. Only a
+       written answer's grading, a step that the model fills in, and an order's cart use tokens, and
+       each is charged. :doc:`/smarter-resources/smarter-interview`.
+     - `llmclient-help-desk.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-help-desk.yaml>`__,
+       `support-triage.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/interviews/support-triage.yaml>`__
    * - Providers
      - Each LLM provider that Smarter can call is a Provider resource, and new providers that
        speak the OpenAI protocol are added with a manifest.
@@ -98,3 +104,8 @@ Controlling Spending
        ``budget_exceeded`` signal and a lock when a limit is reached.
      - `account/signals.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/signals.py>`__,
        `account/models/budget.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/budget.py>`__
+   * - Storage with a limit and an end date
+     - A Database or FileStore for one application has a size limit, a warning at 80%, and a
+       required date or period after which its data is deleted, so storage that nobody uses stops
+       costing money. :doc:`/smarter-resources/smarter-database`.
+     - `storage/lifecycle.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/storage/lifecycle.py>`__

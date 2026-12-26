@@ -21,7 +21,7 @@ Tools and Extensibility
      - `harness/base/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/harness/base>`__
    * - Plugins and Extensions
      - Two ways to add a tool, for two kinds of people. A Plugin is a SAM manifest that
-       configures one of six built-in tool patterns; an Extension is a Python package that a
+       configures one of seven built-in tool patterns; an Extension is a Python package that a
        platform superuser installs at run time. :doc:`/smarter-framework/extensibility` compares
        them line by line.
      - `apps/backoffice/llmtool/plugin/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/plugin>`__,
@@ -113,6 +113,15 @@ Writing an Extension
        returned to the LLM as ``{"error": ...}`` rather than failing the prompt, and a broken
        Extension is skipped and reported.
      - `extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/toolkit.py>`__
+   * - Tools that an Interview calls
+     - An Interview's ``validator.tool``, ``quote.tool`` and ``submit.tool`` name any of the
+       LLMClient's tools, and Smarter calls them without asking the LLM. The JSON result's
+       ``status`` decides what happens: ``valid``, ``invalid`` with a reason, or ``suggestions``;
+       ``quoted`` with charges, or ``rejected``. Stackademy's enrollment uses three API Plugins,
+       which an Extension can replace. :doc:`/smarter-resources/smarter-interview`.
+     - `interview/modes/validations.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/modes/validations.py>`__,
+       `interview/modes/quotes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/modes/quotes.py>`__,
+       `stackademy-enrollment.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/interviews/stackademy-enrollment.yaml>`__
    * - Settings and secrets
      - Settings are declared in ``pyproject.toml`` and configured by a superuser. Values are
        coerced to their declared types, and a ``secret`` setting is a Smarter Secret, encrypted at

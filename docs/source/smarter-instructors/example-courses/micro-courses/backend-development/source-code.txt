@@ -57,6 +57,17 @@ the labs change. Every app in ``apps/`` has the same layout.
      - The ``secret`` app, small enough to map completely in a lab, with Fernet encryption in its
        model.
      - `apps/core/secret/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/secret>`__
+   * - Two kinds, one abstract model
+     - The ``storage`` app holds the Database and FileStore kinds. ``StoredData``, an abstract
+       model, gives both their size limit, lifecycle and status, and each adds what is its own.
+       :doc:`ADR 054 </adr/054-app-storage>`.
+     - `storage/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/storage/models>`__
+   * - Domain logic without Django
+     - ``priced_line()`` checks one line of an order's cart against its Catalog, and returns the
+       priced line or every problem with it. Money is a ``Decimal``, never a float. :doc:`ADR 039
+       </adr/039-catalogs-and-orders>`.
+     - `catalog/cart/pricing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/cart/pricing.py>`__,
+       `catalog/cart/tests/test_pricing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/cart/tests/test_pricing.py>`__
 
 The Request Path
 ~~~~~~~~~~~~~~~~
@@ -119,6 +130,12 @@ Beyond the Request
        and vector databases. :doc:`ADR 030 </adr/030-task-queues>`.
      - `workers/celery.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/workers/celery.py>`__,
        `workers/celerybeat.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/workers/celerybeat.py>`__
+   * - A complete pair of tasks
+     - Beat runs ``load_due_catalogs`` every five minutes, which queues a load for each Catalog
+       whose contents are due for a refresh from another system. Tasks are queued from one module,
+       after the transaction commits, by id.
+     - `catalog/tasks/load.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/tasks/load.py>`__,
+       `catalog/tasks/queue.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/tasks/queue.py>`__
    * - Caching
      - ``@cache_results`` builds a cache key from the function and its arguments, stores results
        in Redis, and can invalidate them. :doc:`ADR 018 </adr/018-caching>`.

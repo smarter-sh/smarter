@@ -114,7 +114,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        </adr/031-pydantic-over-json>`). Always offering ``default``. Asking for a ``reason``.
        ``check_decision()`` enforcing in code what the prompt asks, and ``has_blocked_word()``
        with the Plugins' language matching in ``nlp.py``. Filtering what goes into the prompt:
-       ``region_trends()`` and its allowlist of occasions.
+       ``region_trends()`` and its allowlist of occasions. The same rule where money is at stake: in
+       an order, the model asks for a cart line, and ``priced_line()`` accepts and prices it, or
+       returns every problem for the model to fix (:doc:`ADR 039 </adr/039-catalogs-and-orders>`).
    * - 6
      - 45
      - **Lecture 4: Judges and sanitizers.** What code can't check: tone. The ``llm_judge``
@@ -284,10 +286,10 @@ and its safety in code.
 In their fork of Smarter, or in a Django project of their own that prompts a Smarter platform,
 students build a small feature in which an LLMClient makes a choice or writes something that
 users see: a tip of the day picked from the documentation, a suggested description for a new
-resource, or a summary of an account's week. It must work without the model, give the model a
-menu or a schema, check every answer in code, record what was asked and answered, and have a
-switch. A feature meant for Smarter itself must be agreed with the maintainers in a GitHub issue
-first.
+resource, a summary of an account's week, or a cart filled from a short price list. It must work
+without the model, give the model a menu or a schema, check every answer in code, record what was
+asked and answered, and have a switch. A feature meant for Smarter itself must be agreed with the
+maintainers in a GitHub issue first.
 
 **What students turn in:**
 

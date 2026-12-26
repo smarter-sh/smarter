@@ -98,7 +98,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **A menu, not a blank page.** ``editor_request()`` and the Pydantic contract (:doc:`ADR
        031 </adr/031-pydantic-over-json>`); ``default`` always on offer; a ``reason`` for every
        choice; ``parse_answer()`` and ``check_decision()``; ``has_blocked_word()``; and the trends
-       filter, ``region_trends()``, as an allowlist on the way in.
+       filter, ``region_trends()``, as an allowlist on the way in. The same rule where money is at
+       stake: in an order, the model asks for a cart line, and ``priced_line()`` accepts and prices
+       it, or returns every problem for the model to fix (:doc:`ADR 039
+       </adr/039-catalogs-and-orders>`).
    * - 1
      - Live session 1 (90 min)
      - The editor in the workbench, live, with its example prompts and a request the class writes
@@ -257,10 +260,10 @@ and its safety in code.
 In their fork of Smarter, or in a Django project of their own that prompts a Smarter platform,
 students build a small feature in which an LLMClient makes a choice or writes something that
 users see: a tip of the day picked from the documentation, a suggested description for a new
-resource, or a summary of an account's week. It must work without the model, give the model a
-menu or a schema, check every answer in code, record what was asked and answered, and have a
-switch. A feature meant for Smarter itself must be agreed with the maintainers in a GitHub issue
-first.
+resource, a summary of an account's week, or a cart filled from a short price list. It must work
+without the model, give the model a menu or a schema, check every answer in code, record what was
+asked and answered, and have a switch. A feature meant for Smarter itself must be agreed with the
+maintainers in a GitHub issue first.
 
 **What students turn in:**
 

@@ -32,6 +32,10 @@ to be right:
 - **A person has the last word.** New drawings wait for a superuser's approval in the admin, every
   prompt is kept, each part has a switch, and the page says when an AI chose its doodle:
   `admin.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/admin.py>`__.
+- **The same division of work, with money in it.** An order in Smarter Chat lets the model fill a
+  cart through tools, while code checks every line and computes every price: `pricing.py
+  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/cart/pricing.py>`__.
+  Students compare a feature that chooses with one that sells.
 
 .. image:: https://cdn.smarter.sh/docs/smarter-instructors/example-courses/micro-courses/ai-features/signin-panel.png
    :alt: The Doodle on the production sign-in page: an LLMClient chat window joined to icons for a Plugin, a Guardrail, a database and a Secret, with fireworks and confetti, the caption Happy Independence Day!, and the note Drawn by a Smarter AI application. Learn how
@@ -56,6 +60,9 @@ and testing a feature whose models are patched out.
 - `prompting/
   <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/llmclient/prompting>`__,
   how the platform's own code prompts an LLMClient.
+- `apps/frontoffice/catalog/cart/
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/catalog/cart>`__,
+  a cart that a model fills and code prices, for comparison.
 - `smarter-doodle <https://github.com/smarter-sh/smarter/tree/v0.42.10/smarter/react/packages/smarter-doodle>`__,
   the React app on the sign-in page.
 

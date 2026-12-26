@@ -102,14 +102,17 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 5 (30 min)
      - **Models, migrations and tests.** Adding a field, migrations, ``SmarterTestBase``, and
-       running tests in the container. "Keeping the cloud out of the tests" in the case study
-       `What Happens When You Click Deploy <https://smarter.sh/case-studies/deploy>`__ shows why
-       the containers' real credentials make fakes and a guard necessary.
+       running tests in the container. Domain logic that needs no database to test:
+       ``priced_line()`` in the catalog app. "Keeping the cloud out of the tests" in the case study
+       `What Happens When You Click Deploy <https://smarter.sh/case-studies/deploy>`__ shows why the
+       containers' real credentials make fakes and a guard necessary.
    * - 2
      - Lecture 6 (30 min)
      - **Beyond the request.** Management commands, Celery tasks, the beat scheduler, caching with
-       ``@cache_results``, and signals. "Waiting without blocking, and without racing" in the
-       deploy case study is a Celery task that reschedules itself instead of sleeping.
+       ``@cache_results``, and signals. The catalog app's ``tasks/`` shows Beat finding what is due,
+       and a queue function that waits for the commit. "Waiting without blocking, and without
+       racing" in the deploy case study is a Celery task that reschedules itself instead of
+       sleeping.
    * - 2
      - Live session 2 (90 min)
      - Capstone presentations: each student walks through their pull request for 5 minutes, with

@@ -129,6 +129,14 @@ Trust Nothing the Model Says
        Wikipedia link or none. A refused choice is recorded, and the region keeps the calendar's
        doodle.
      - `editor.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/editor.py>`__
+   * - A second case: the cart
+     - An order's model may only ask for changes to a cart. Each call is validated by a Pydantic
+       request model, checked against the Catalog and priced in exact decimals, and a refused call
+       comes back with every problem at once, so that the model can correct it in one attempt. The
+       cart is priced again at checkout. :doc:`ADR 039 </adr/039-catalogs-and-orders>`.
+     - `catalog/cart/pricing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/cart/pricing.py>`__,
+       `interview/llm/cart.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/llm/cart.py>`__,
+       `llmclient-coffee-bar.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-coffee-bar.yaml>`__
    * - Blocked topics
      - ``has_blocked_word()`` refuses mourning, war, politics, accidents, crimes and the like, with
        the same language matching as the Plugins' selectors: plurals, typos and WordNet synonyms,

@@ -2,17 +2,17 @@ Software Architecture: Two-Week Online Course
 =============================================
 
 A two-week online course on software architecture, taught on a large system that records why it
-is built the way it is: Smarter's thirty-one :doc:`Architecture Decision Records </adr>`, and the
-`code <https://github.com/smarter-sh/smarter>`__ that implements them. The course is organized
-around the principles that working architects share as a vocabulary, above all
-`The Twelve-Factor App <https://12factor.net/>`__, which :doc:`ADR 004 </adr/004-12-factor>` makes
-binding on every pull request, and alongside it infrastructure as code, horizontal scalability,
-zero trust, extensibility and explicit data models. Every principle is traced to the files that
-implement it, listed under `Principles in the Source Code`_. There are six 30-minute recorded
-lectures and a 90-minute live session each week. Week 1 covers describing and reading an
-architecture and its decisions, and week 2 covers the twelve factors, styles, patterns and
-evolution. See :doc:`../course-formats` for the format, the grading scale and the course policies,
-and :doc:`../software-architecture` for an overview of the subject.
+is built the way it is: Smarter's more than fifty :doc:`Architecture Decision Records </adr>`, and
+the `code <https://github.com/smarter-sh/smarter>`__ that implements them. The course is organized
+around the principles that working architects share as a vocabulary, above all `The Twelve-Factor
+App <https://12factor.net/>`__, which :doc:`ADR 004 </adr/004-12-factor>` makes binding on every
+pull request, and alongside it infrastructure as code, horizontal scalability, zero trust,
+extensibility and explicit data models. Every principle is traced to the files that implement it,
+listed under `Principles in the Source Code`_. There are six 30-minute recorded lectures and a
+90-minute live session each week. Week 1 covers describing and reading an architecture and its
+decisions, and week 2 covers the twelve factors, styles, patterns and evolution. See
+:doc:`../course-formats` for the format, the grading scale and the course policies, and
+:doc:`../software-architecture` for an overview of the subject.
 
 At a Glance
 -----------
@@ -80,8 +80,9 @@ The file references in the lectures are listed in full under `Principles in the 
      - **Architecture Decision Records.** Nygard's format, and readings of
        :doc:`ADR 001 on Django </adr/001-django>`,
        :doc:`ADR 004 on the twelve-factor app </adr/004-12-factor>` (an ADR that adopts a whole
-       methodology), :doc:`ADR 005 on manifests </adr/005-manifests>` and
-       :doc:`ADR 024 on the broker model </adr/024-broker-model>`.
+       methodology), :doc:`ADR 005 on manifests </adr/005-manifests>`, :doc:`ADR 024 on the broker
+       model </adr/024-broker-model>` and :doc:`ADR 054 on an application's own storage
+       </adr/054-app-storage>`, for its rejected alternatives and admitted drawbacks.
    * - 1
      - Live session 1 (90 min)
      - Groups draw Smarter's container diagram together, and compare. Start Assignment 1.
@@ -108,15 +109,16 @@ The file references in the lectures are listed in full under `Principles in the 
      - Lecture 6 (30 min)
      - **Zero trust and evolution.** Every API call authenticated, every query filtered by owner,
        secrets encrypted, network policies, server-side request forgery blocked, and the model
-       treated as untrusted. Then technical debt, API versioning
-       (:doc:`ADR 023 </adr/023-api-versioning>`, and "Breaking changes and versions" in the case
-       study `One Contract, Five Clients <https://smarter.sh/case-studies/api-contract>`__),
-       feature flags (:doc:`ADR 022 </adr/022-feature-flags>`), fitness functions in CI, and
-       architecture when coding agents write much of the code and the conventions live in
-       ``CLAUDE.md`` and ``skills/``. Pre-reading: "Five success factors", "The antipattern" and
-       "Fixing it" in the case study `Converge or Diverge: AI Coding Agents
-       <https://smarter.sh/case-studies/ai-coding-agents>`__, and its question on why skills are
-       read far more often than ADRs.
+       treated as untrusted. Where to draw the line around the model: :doc:`ADR 039
+       </adr/039-catalogs-and-orders>`, in which an LLM fills a cart and code prices it. Then
+       technical debt, API versioning (:doc:`ADR 023 </adr/023-api-versioning>`, and "Breaking
+       changes and versions" in the case study `One Contract, Five Clients
+       <https://smarter.sh/case-studies/api-contract>`__), feature flags (:doc:`ADR 022
+       </adr/022-feature-flags>`), fitness functions in CI, and architecture when coding agents
+       write much of the code and the conventions live in ``CLAUDE.md`` and ``skills/``.
+       Pre-reading: "Five success factors", "The antipattern" and "Fixing it" in the case study
+       `Converge or Diverge: AI Coding Agents <https://smarter.sh/case-studies/ai-coding-agents>`__,
+       and its question on why skills are read far more often than ADRs.
    * - 2
      - Live session 2 (90 min)
      - Capstone presentations (about 5 minutes each, with 2 minutes of questions).

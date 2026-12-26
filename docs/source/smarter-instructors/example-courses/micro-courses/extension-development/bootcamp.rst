@@ -118,11 +118,13 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        added timezones and units. ``ExtensionToolError`` messages written for the LLM, and what
        the toolkit does with every other failure. The LLM's arguments as untrusted input: the
        calculator's ``evaluator.py`` and its exponent cap. Testing with ``call_tool()`` and
-       ``tool_context()``, and mocking the services. :doc:`/smarter-framework/extensions/testing`.
-       The same principles in another protocol: "Tools for an LLM" in the case study `The Smarter
-       Project MCP Server <https://smarter.sh/case-studies/mcp-server>`__ ("Errors teach",
-       "Arguments can't be wrong"), and "Make a mistake on purpose" in its "Lab 2: Call the
-       server".
+       ``tool_context()``, and mocking the services. :doc:`/smarter-framework/extensions/testing`. A
+       tool may also have code for a reader: an :doc:`Interview
+       </smarter-resources/smarter-interview>` calls one to check an answer or quote an order, and
+       acts on the ``status`` in its result. The same principles in another protocol: "Tools for an
+       LLM" in the case study `The Smarter Project MCP Server
+       <https://smarter.sh/case-studies/mcp-server>`__ ("Errors teach", "Arguments can't be wrong"),
+       and "Make a mistake on purpose" in its "Lab 2: Call the server".
    * - 7
      - 45
      - **Lab 3: Tests.** Students test their tool with ``call_tool()``: a success, invalid
@@ -278,10 +280,12 @@ Capstone A: An Extension for a Real Need
 with settings an administrator configures.
 
 Students build an Extension around a real service or computation, such as a public transit API,
-a currency converter with a configurable source, or a domain calculator for their own field. It
-has at least two tools or one tool and a secret setting, a result the LLM can interpret without
-guessing, tests with every service mocked, and a module docstring for administrators. They install
-its archive on their platform and show an LLMClient using it.
+a currency converter with a configurable source, a domain calculator for their own field, or the
+tool that checks an answer or quotes an order for an :doc:`Interview
+</smarter-resources/smarter-interview>`. It has at least two tools or one tool and a secret setting,
+a result the LLM can interpret without guessing, tests with every service mocked, and a module
+docstring for administrators. They install its archive on their platform and show an LLMClient using
+it.
 
 **What students turn in:**
 
