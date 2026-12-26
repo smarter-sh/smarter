@@ -97,7 +97,7 @@ Sensitive resource detection supports:
 Examples of protected resources include:
 
 - ``.env``, and its copies (``.env1``, ``.env_copy``)
-- ``wp-config.php``
+- ``wp-config.php``, and its copies under other names (``wp-config.txt``)
 - ``settings.py``
 - ``.git/``
 - ``id_rsa``
@@ -110,6 +110,7 @@ Examples of protected resources include:
   ``*.save``, ``*.orig``)
 - credentials in dotfiles (``.git-credentials``, ``.bash_history``, gcloud's ``.config``), and Spring
   Boot's ``actuator``
+- Vite's build folder (``.vite/manifest.json``), outside ``/static/``
 
 Probes of a host that Smarter doesn't serve, which
 :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
@@ -449,6 +450,11 @@ SENSITIVE_FILES = frozenset(
         # package managers' folders: Composer's registry tokens (auth.json), and installed npm packages.
         ".composer",
         "node_modules",
+        # copies of wp-config.php under another name, e.g. /wp-config.txt, which a web server sends as
+        # plain text, and Vite's build folder, whose manifest maps a single-page app's bundles. The
+        # console's own build is under /static/, which the amnesty patterns exempt (issue #1344).
+        "wp-config.*",
+        ".vite",
     }
 )
 
@@ -938,7 +944,7 @@ def loggable_path(path: str) -> str:
     A scanner writes a probe's path, and :meth:`SmarterBlockSensitiveFilesMiddleware.normalize_path`
     decodes it: ``%0A`` becomes a newline, and ``%E2%80%A8`` Unicode's line separator. Logged as it
     is, such a path splits its log entry in two, or forges a second one (issue #1327). Each such
-    character is written as its Python escape instead, e.g. ``\n`` or ``\u2028``. Every other
+    character is written as its Python escape instead, e.g. ``\n`` or `` ``. Every other
     character, non-ASCII ones included, is kept. The normalization turns backslashes into slashes,
     so an escape in the log is never one that the scanner wrote.
 
@@ -951,7 +957,7 @@ def loggable_path(path: str) -> str:
             characters.append(character)
             continue
         # the unicode_escape codec writes a character as a Python string literal would: a newline
-        # becomes the two characters backslash and n, and U+2028 the six characters \u2028.
+        # becomes the two characters backslash and n, and U+2028 the six characters  .
         escaped = character.encode("unicode_escape").decode("ascii")
         characters.append(escaped)
     loggable = "".join(characters)
