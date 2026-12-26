@@ -10379,7 +10379,7 @@
         "type": "string"
       },
       "PermissionRules": {
-        "description": "The ``permissions`` object of the settings file.\n\nClaude Code defines further settings, which App Builder ignores.",
+        "description": "The ``allow``, ``ask`` and ``deny`` lists of rules, in the ``permissions`` object of ``.claude/settings.local.json``.\n\nApp Builder ignores the other settings that Claude Code defines for the ``permissions`` object.",
         "properties": {
           "allow": {
             "items": {
