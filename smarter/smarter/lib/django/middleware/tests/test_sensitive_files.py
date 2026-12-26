@@ -127,6 +127,9 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/config.php.orig",
             "/.composer/auth.json",
             "/node_modules/.package-lock.json",
+            # issue #1344: copies of wp-config.php under another name, and Vite's build manifest.
+            "/wp-config.txt",
+            "/.vite/manifest.json",
         ]:
             with self.subTest(sensitive=sensitive):
                 req = self.make_request(sensitive)
@@ -161,6 +164,8 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/docs/manifest/sqlconnection/",
             "/admin/journal/samjournal",
             "/admin/journal/samjournal/foo/bar",
+            # the console's own Vite build, under /static/ (issue #1344).
+            "/static/react/.vite/manifest.json",
         ]:
             with self.subTest(amnesty=amnesty):
                 req = self.make_request(amnesty)
@@ -471,6 +476,9 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "config.php.orig",
             "old",
             "hold",
+            "wp-config.txt",
+            "wp-config",
+            "wp-configuration",
         ]
         for sample in samples:
             expected = any(fnmatch.fnmatch(sample, pattern) for pattern in GLOB_MATCHES)
@@ -493,6 +501,8 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/old/",
             "/save/",
             "/hold/",
+            "/vite/",
+            "/manifest.json",
         ):
             with self.subTest(path=path):
                 self.assertFalse(is_sensitive_path(path))
