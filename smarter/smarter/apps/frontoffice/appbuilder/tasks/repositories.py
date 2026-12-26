@@ -35,7 +35,8 @@ def save_generated_files(project: AppProject, files: dict[str, str]) -> None:
     """
     Save the files of a generated repository, without overwriting files that were modified since an earlier generation.
 
-    Unmodified files that the new generation no longer contains are deleted.
+    A modified file keeps its text, and the template's new text is saved beside it, because App Builder follows the
+    template's ``CLAUDE.md`` and skills. Unmodified files that the new generation no longer contains are deleted.
 
     :param project: The project, whose row must be locked.
     :param files: The text of each file, by path.
@@ -55,15 +56,25 @@ def save_generated_files(project: AppProject, files: dict[str, str]) -> None:
                 written_at=created_at,
             )
             new_files.append(new_file)
-        elif file.is_as_generated and file.content != content:
-            file.content = content
-            file.generated_digest = content_digest(content)
+        elif file.is_as_generated:
+            if file.content != content:
+                file.content = content
+                file.generated_digest = content_digest(content)
+                file.save()
+        elif file.generated_content != content:
+            file.generated_content = content
             file.save()
     AppFile.objects.bulk_create(new_files)
     for path, file in existing.items():
         # for example, the skill whose directory name contains the app's previous name.
-        if path not in files and file.is_as_generated:
+        if path in files:
+            continue
+        if file.is_as_generated:
             file.delete()
+        elif file.generated_content:
+            # the file is the user's own now: the template no longer has it.
+            file.generated_content = ""
+            file.save()
 
 
 def generate_and_save(project: AppProject) -> int:

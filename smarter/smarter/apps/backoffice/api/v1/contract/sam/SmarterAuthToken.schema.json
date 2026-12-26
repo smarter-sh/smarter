@@ -208,6 +208,10 @@
     }
   },
   "description": "Smarter API Manifest - SmarterAuthToken.",
+  "externalDocs": {
+    "description": "The documentation of SmarterAuthToken.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-authtoken.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

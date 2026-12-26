@@ -134,6 +134,10 @@ class TestSharedInUse(TestAccountMixin):
         self.assertTrue(stops_when_not_shared(provider, SAMKinds.LLM_CLIENT.value))
         self.assertFalse(stops_when_not_shared(provider, SAMKinds.PROXY.value))
         self.assertFalse(stops_when_not_shared(SAMKinds.SECRET.value, SAMKinds.MCP_CLIENT.value))
+        # a Catalog looks its source up by name for each load.
+        for source in (SAMKinds.SQL_PLUGIN, SAMKinds.MCP_CLIENT):
+            self.assertTrue(stops_when_not_shared(source.value, SAMKinds.CATALOG.value))
+            self.assertFalse(stops_when_not_shared(source.value, SAMKinds.LLM_CLIENT.value))
 
     def create_provider(self, user_profile: UserProfile) -> Provider:
         """Create an active Provider, always of the same name."""

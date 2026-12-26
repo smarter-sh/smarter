@@ -2,8 +2,8 @@
 Build the tree of an app's resources from its manifests.
 
 A manifest refers to the resources that it uses by name, as an LLMClient refers to its plugins. :data:`REFERENCES`
-defines which fields of each kind hold such references. The root of the tree is the app, and its children are the
-resources that no other resource of the app refers to.
+holds the fields of each kind that do so, which smarter-types defines. The root of the tree is the app, and its
+children are the resources that no other resource of the app refers to.
 
 The tree is derived from the manifests alone, without consulting the platform, so the same manifests always produce the
 same tree.
@@ -55,91 +55,44 @@ A resource appears once beneath each resource that uses it, so a small number of
 tree. Beyond this limit, resources are added as leaves.
 """
 
-SECRET = (SAMKinds.SECRET.value,)
-PROVIDER = (SAMKinds.PROVIDER.value,)
-LLM_CLIENT = (SAMKinds.LLM_CLIENT.value,)
-GUARDRAIL = (SAMKinds.GUARDRAIL.value,)
 CUSTOM_DOMAIN = (SAMKinds.CUSTOM_DOMAIN.value,)
-API_CONNECTION = (SAMKinds.API_CONNECTION.value,)
-PLUGINS = (
-    SAMKinds.STATIC_PLUGIN.value,
-    SAMKinds.API_PLUGIN.value,
-    SAMKinds.SKILL_PLUGIN.value,
-    SAMKinds.SQL_PLUGIN.value,
-    SAMKinds.WEBSEARCH_PLUGIN.value,
-    SAMKinds.IMAGE_SEARCH_PLUGIN.value,
-    SAMKinds.FILE_LIBRARY_PLUGIN.value,
-)
-PLUGIN_REFERENCES: dict[str, tuple[str, ...]] = {"prompt.provider": PROVIDER}
+PLUGINS = tuple(kind.value for kind in SAMKinds.all_plugins())
 
-REFERENCES: dict[str, dict[str, tuple[str, ...]]] = {
-    SAMKinds.LLM_CLIENT.value: {
-        "config.prompt.provider": PROVIDER,
-        "config.experiment.variants.prompt.provider": PROVIDER,
-        "config.media.images.provider": PROVIDER,
-        "config.media.speech.provider": PROVIDER,
-        "config.media.transcription.provider": PROVIDER,
-        "config.prompt.customDomain.domain_name": CUSTOM_DOMAIN,
-        "config.interview": (SAMKinds.INTERVIEW.value,),
-        "config.agents.llmClients.name": LLM_CLIENT,
-        "plugins": PLUGINS,
-        "extensions": (EXTENSION_KIND,),
-        "mcpClients": (SAMKinds.MCP_CLIENT.value,),
-        "vectorsearches": (SAMKinds.VECTORSEARCH.value,),
-        "guardrails": GUARDRAIL,
-        "apiKey": SECRET,
-        "config.authentication.secret": SECRET,
-    },
-    SAMKinds.ORCHESTRATOR.value: {"config.harnesses.llmClientName": LLM_CLIENT},
-    SAMKinds.INTERVIEW.value: {"order.catalog": (SAMKinds.CATALOG.value,)},
-    SAMKinds.STATIC_PLUGIN.value: PLUGIN_REFERENCES,
-    SAMKinds.SKILL_PLUGIN.value: PLUGIN_REFERENCES,
-    SAMKinds.API_PLUGIN.value: {**PLUGIN_REFERENCES, "connection": API_CONNECTION},
-    # Smarter creates an SqlConnection of the same name for each Database, so a plugin's connection may be either.
-    SAMKinds.SQL_PLUGIN.value: {
-        **PLUGIN_REFERENCES,
-        "connection": (SAMKinds.SQL_CONNECTION.value, SAMKinds.DATABASE.value),
-    },
-    SAMKinds.WEBSEARCH_PLUGIN.value: {**PLUGIN_REFERENCES, "websearchData.search.apiKey": SECRET},
-    SAMKinds.IMAGE_SEARCH_PLUGIN.value: {**PLUGIN_REFERENCES, "imageSearchData.apiKey": SECRET},
-    SAMKinds.FILE_LIBRARY_PLUGIN.value: {
-        **PLUGIN_REFERENCES,
-        "fileLibraryData.source.fileStore.name": (SAMKinds.FILE_STORE.value,),
-        "fileLibraryData.source.dropbox.clientSecret": SECRET,
-        "fileLibraryData.source.oneDrive.clientSecret": SECRET,
-        "fileLibraryData.source.googleDrive.serviceAccountKey": SECRET,
-        "fileLibraryData.source.s3.cloudfront.privateKey": SECRET,
-    },
-    SAMKinds.API_CONNECTION.value: {"connection.apiKey": SECRET, "connection.proxyPassword": SECRET},
-    SAMKinds.SQL_CONNECTION.value: {
-        "connection.password": SECRET,
-        "connection.proxyPassword": SECRET,
-        "connection.sslKey": SECRET,
-    },
-    SAMKinds.MCP_CLIENT.value: {"config.credentials": SECRET, "config.oauth.clientSecret": SECRET},
-    SAMKinds.GUARDRAIL.value: {"config.provider": PROVIDER},
-    SAMKinds.VECTORSEARCH.value: {
-        "config.vectorstore_name": (SAMKinds.VECTORSTORE.value,),
-        "config.auth_secret_name": SECRET,
-    },
-    SAMKinds.VECTORSTORE.value: {"connection": API_CONNECTION, "embeddings.provider": PROVIDER},
-    SAMKinds.PROVIDER.value: {"provider.api_key": SECRET},
-    SAMKinds.PROXY.value: {
-        "provider": PROVIDER,
-        "apiKey": SECRET,
-        "customDomain": CUSTOM_DOMAIN,
-        "guardrails": GUARDRAIL,
-    },
-    SAMKinds.LLM_HOST.value: {
-        "compute": (SAMKinds.LLM_HOST_COMPUTE.value,),
-        "model.tokenSecret": SECRET,
-        "network.apiKeySecret": SECRET,
-    },
-}
+PEOPLE = (SAMKinds.ACCOUNT, SAMKinds.USER)
+"""The kinds that say whose a resource is, or who may use it, and so are not part of what an app is built from."""
+
+
+def architecture_references() -> dict[str, dict[str, tuple[str, ...]]]:
+    """
+    Return the references that make up an app's tree, out of those that smarter-types defines for every kind.
+
+    ``SAMKinds.references`` is the definition of which fields of a kind name other resources. The tree leaves out:
+
+    - a Budget's, because a budget limits the resources that it names, and does not use them,
+    - the references to an Account or a User (:data:`PEOPLE`).
+
+    It adds an LLMClient's ``extensions``, which name Smarter Extensions. Those are not SAM resources.
+
+    :returns: Each kind's fields, by path, and the kinds that each field may refer to.
+    """
+    references: dict[str, dict[str, tuple[str, ...]]] = {}
+    for kind in SAMKinds:
+        if kind == SAMKinds.BUDGET:
+            continue
+        fields: dict[str, tuple[str, ...]] = {}
+        for path, named_kinds in kind.references.items():
+            if named_kinds[0] not in PEOPLE:
+                fields[path] = tuple(named_kind.value for named_kind in named_kinds)
+        references[kind.value] = fields
+    references[SAMKinds.LLM_CLIENT.value]["extensions"] = (EXTENSION_KIND,)
+    return references
+
+
+REFERENCES = architecture_references()
 """The fields of each kind's ``spec`` that refer to other resources, and the kinds that each field may refer to.
 
 A path traverses lists implicitly: ``config.harnesses.llmClientName`` is that field of every item in
-``config.harnesses``. Kinds that are not listed here refer to no other resources.
+``config.harnesses``.
 """
 
 
@@ -380,6 +333,7 @@ __all__ = [
     "INGRESS_KIND",
     "MARIADB_KIND",
     "MAXIMUM_NODES",
+    "PEOPLE",
     "PLUGINS",
     "REFERENCES",
     "S3_KIND",
@@ -389,6 +343,7 @@ __all__ = [
     "PlanNode",
     "PlannedManifest",
     "Reference",
+    "architecture_references",
     "planned_manifest",
     "references_of",
     "says_deployed",

@@ -65,8 +65,8 @@ summary:
    (`../smarter-types`), the package that the platform and the Python SDK
    share. `SAMKinds` is the single definition of which kinds exist:
 
-   - add the member to `SAMKinds` in `src/smarter_types/kinds.py`, with its
-     place in `apply_order()`,
+   - add the member to `SAMKinds` in `src/smarter_types/kinds/sam_kinds.py`, and
+     its row in the other modules of that folder, e.g. its place in `apply_order.py`,
    - add the thing to `SmarterJournalThings` in `src/smarter_types/journal.py`
      as `SAMKinds.<NAME>.value`, and its `choices()` entry,
    - release smarter-types, then raise its version in the platform's

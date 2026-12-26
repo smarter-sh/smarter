@@ -559,6 +559,10 @@
     }
   },
   "description": "Smarter API Manifest - ApiPlugin Model.",
+  "externalDocs": {
+    "description": "The documentation of ApiPlugin.",
+    "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/api.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

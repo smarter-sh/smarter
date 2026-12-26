@@ -1,6 +1,6 @@
 """
 Smarter.apps.backoffice.harness.providers
-========================================
+=========================================
 
 Service-level entry point for text completions supporting multiple LLM provider companies.
 This module provides a unified interface for accessing and managing prompt completion providers,

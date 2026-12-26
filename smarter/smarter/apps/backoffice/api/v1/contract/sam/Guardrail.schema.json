@@ -535,6 +535,10 @@
     }
   },
   "description": "Smarter API Manifest - Guardrail.",
+  "externalDocs": {
+    "description": "The documentation of Guardrail.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-guardrail.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

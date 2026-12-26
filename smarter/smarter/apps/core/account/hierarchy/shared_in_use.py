@@ -3,13 +3,14 @@ What stops being shared with an account when its ``use_shared_resources`` is tur
 
 Turning the setting off changes what the account, and every account under it, may read from then on
 (:mod:`smarter.apps.core.account.hierarchy.sharing`). It doesn't undo what they built before: an LLMClient keeps the plugins and
-guardrails that it is linked to, so that a live app doesn't break, or lose a guardrail, without anyone noticing. Two uses
+guardrails that it is linked to, so that a live app doesn't break, or lose a guardrail, without anyone noticing. Three uses
 are checked each time, though, and stop:
 
 - an Orchestrator's LLMClients: whoever starts a run must be able to read every one.
 - a Provider that is named, e.g. by an LLMClient, rather than linked: the name is looked up for each prompt.
+- the plugin or MCPClient that a Catalog is loaded from, whose name is looked up for each load.
 
-:func:`shared_in_use` lists both, for whoever is about to turn it off. It finds them with each kind's own
+:func:`shared_in_use` lists them, for whoever is about to turn it off. It finds them with each kind's own
 ``dependents()``, which a broker also uses to refuse a delete.
 
 The list isn't cached. It is read once, by someone who is deciding whether to save, and a stale one could leave out what is
@@ -127,6 +128,9 @@ def stops_when_not_shared(kind: str, user_kind: str) -> bool:
     """
     if kind == SAMKinds.PROVIDER.value:
         return user_kind not in LINKS_TO_A_PROVIDER
+    if user_kind == SAMKinds.CATALOG.value:
+        # a Catalog only uses its source: a plugin or an MCPClient, which it names.
+        return True
     return kind == SAMKinds.LLM_CLIENT.value and user_kind == SAMKinds.ORCHESTRATOR.value
 
 

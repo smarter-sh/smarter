@@ -467,6 +467,10 @@
     }
   },
   "description": "Smarter API Manifest - WebsearchPlugin Model.",
+  "externalDocs": {
+    "description": "The documentation of WebsearchPlugin.",
+    "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/websearch.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

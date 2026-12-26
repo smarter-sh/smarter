@@ -207,6 +207,8 @@ RESOURCE_MODELS = {
     "ApiPlugin": "llmtool.PluginMeta",
     "SkillPlugin": "llmtool.PluginMeta",
     "SqlPlugin": "llmtool.PluginMeta",
+    "Plugin": "llmtool.PluginMeta",
+    # another spelling of Plugin, which budgets' manifests may still use.
     "StaticPlugin": "llmtool.PluginMeta",
     "WebsearchPlugin": "llmtool.PluginMeta",
     "ImageSearchPlugin": "llmtool.PluginMeta",

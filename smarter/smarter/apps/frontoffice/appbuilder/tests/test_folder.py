@@ -250,6 +250,16 @@ class TestFolder(TestAppProjectBase):
             with self.subTest(path=path, side=side, folder=folder_digest):
                 self.assertEqual(difference_of(path, side, folder_digest), expected)
 
+    def test_a_folder_with_its_own_claude_md(self):
+        """The project gets the person's text, and App Builder keeps the template's."""
+        self.file(GUIDANCE_PATH, "Read the ADRs.", generated_digest=content_digest("Read the ADRs."))
+        self.connect()
+        folder = {GUIDANCE_PATH: "Mine."}
+        self.sync(folder, send=folder)
+        context = ProjectContext.from_project(self.project, 1)
+        self.assertEqual(context.files[GUIDANCE_PATH].content, "Mine.")
+        self.assertEqual(context.guidance.claude_md, "Read the ADRs.")
+
     def test_files_that_the_cli_leaves_alone(self):
         """A file that is too long, or that the person's rules deny, is neither deleted nor written."""
         self.connect()

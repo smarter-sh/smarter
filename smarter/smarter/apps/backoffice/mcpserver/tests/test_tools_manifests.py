@@ -11,6 +11,7 @@ from smarter.apps.backoffice.mcpserver.protocol.tools.manifests import (
     ValidateManifestTool,
 )
 from smarter.apps.backoffice.mcpserver.services import manifests as schemas
+from smarter.apps.core.platform.sam.kinds import SAMKinds
 
 from .base_classes import MCPServerTestBase
 
@@ -31,8 +32,8 @@ class TestManifestTools(MCPServerTestBase):
         """Without a kind, the kinds are listed."""
         text = GetManifestSchemaTool(self.single()).call({})
         self.assertIn("# Smarter resource kinds", text)
-        self.assertIn("- LLMClient", text)
-        self.assertIn("- Secret", text)
+        for kind in (SAMKinds.LLM_CLIENT, SAMKinds.SECRET):
+            self.assertIn(f"- {kind.value}: {kind.summary} {kind.docs_url}", text)
 
     def test_manifest_schema(self):
         """A kind's result has its example in YAML, its schema's url and its fields, without status."""
@@ -44,6 +45,7 @@ class TestManifestTools(MCPServerTestBase):
             "smarter/smarter/apps/backoffice/api/v1/contract/sam/Secret.schema.json",
             text,
         )
+        self.assertIn(f"Documentation: {SAMKinds.SECRET.docs_url}", text)
         self.assertIn("- `spec.config.value` (string, required): The unencrypted value of the Secret.", text)
         self.assertNotIn("`status", text)
         self.assertNotIn("more fields", text)

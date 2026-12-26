@@ -119,7 +119,8 @@ The contract is code, in :mod:`smarter.apps.backoffice.api.v1.contract`:
        manifests with, and the kind's example manifest, rendered by the cli's example-manifest view.
    * - ``sam/<Kind>.schema.json``
      - The committed schemas, one per kind. Each is exactly the ``data`` of the cli's
-       ``json-schema/<Kind>/`` response.
+       ``json-schema/<Kind>/`` response. Its ``externalDocs.url`` is the address of the kind's page on
+       docs.smarter.sh, for a client that links to the documentation, such as an editor or an AI agent.
    * - ``sam/<Kind>.example.json``
      - The committed example manifests, one per kind: the ``data`` of the cli's
        ``example-manifest/<Kind>/`` response, without its read-only ``status``, whose timestamps

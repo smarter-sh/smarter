@@ -1,6 +1,10 @@
 Getting Started with Claude-Powered Coding in Smarter
 =====================================================
 
+This guide connects Smarter to one of Anthropic's Claude models and uses it to write, explain and refactor code. You define
+Anthropic as a :doc:`Provider </smarter-resources/smarter-provider>`, describe the model and what it can do, and then send
+it a coding request. It is a draft for a prerelease feature: see :doc:`/smarter-framework/guides/claude-code`.
+
 .. contents:: Table of Contents
    :depth: 2
    :local:

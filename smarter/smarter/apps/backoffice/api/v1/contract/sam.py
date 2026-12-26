@@ -6,8 +6,9 @@ The JSON Schemas of the SAM manifests, one per kind, generated from their Pydant
 date.
 
 - A schema is exactly the ``data`` of the cli's ``json-schema/<Kind>/`` response, so a client may
-  read either. The SDKs generate their manifest models from them, and
-  :mod:`smarter.apps.backoffice.api.v1.contract.openapi` includes them in the OpenAPI document.
+  read either. Its ``externalDocs`` links to the kind's documentation. The SDKs generate their
+  manifest models from the schemas, and :mod:`smarter.apps.backoffice.api.v1.contract.openapi`
+  includes them in the OpenAPI document.
 - An example is the ``data`` of the cli's ``example-manifest/<Kind>/`` response, without its
   read-only ``status``, whose timestamps change on every request. The SDKs test their generated
   models against them, and a test checks that each example is valid under its kind's schema.
@@ -19,6 +20,7 @@ import os
 from django.test import RequestFactory
 from pydantic import BaseModel
 
+from smarter.apps.core.platform.sam.schemas import manifest_schema
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
@@ -56,7 +58,7 @@ def sam_schema(kind: str) -> SmarterDictType:
     :rtype: SmarterDictType
     :raises KeyError: If ``kind`` is not a SAM kind.
     """
-    return sam_models()[kind].model_json_schema()
+    return manifest_schema(kind, sam_models()[kind])
 
 
 def sam_schema_json(kind: str) -> str:

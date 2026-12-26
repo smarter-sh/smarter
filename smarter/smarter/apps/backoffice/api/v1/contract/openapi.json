@@ -16061,6 +16061,10 @@
       },
       "SAMAccount": {
         "description": "Smarter API Manifest - Account.",
+        "externalDocs": {
+          "description": "The documentation of Account.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -16415,6 +16419,10 @@
       },
       "SAMApiConnection": {
         "description": "Smarter API Connection Manifest - ApiConnection Model.",
+        "externalDocs": {
+          "description": "The documentation of ApiConnection.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-connection.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -16490,6 +16498,10 @@
       },
       "SAMApiPlugin": {
         "description": "Smarter API Manifest - ApiPlugin Model.",
+        "externalDocs": {
+          "description": "The documentation of ApiPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/api.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -16581,6 +16593,10 @@
       },
       "SAMBudget": {
         "description": "Smarter API Manifest - Budget.",
+        "externalDocs": {
+          "description": "The documentation of Budget.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-budget.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -16841,8 +16857,16 @@
                 "enum": [
                   "Account",
                   "User",
+                  "SmarterAuthToken",
                   "ApiConnection",
                   "SqlConnection",
+                  "Plugin",
+                  "ApiPlugin",
+                  "SkillPlugin",
+                  "SqlPlugin",
+                  "WebsearchPlugin",
+                  "ImageSearchPlugin",
+                  "FileLibraryPlugin",
                   "LLMClient",
                   "LLMHost",
                   "LLMHostCompute",
@@ -16851,14 +16875,7 @@
                   "Provider",
                   "Proxy",
                   "Vectorsearch",
-                  "ApiPlugin",
-                  "SkillPlugin",
-                  "SqlPlugin",
-                  "StaticPlugin",
-                  "WebsearchPlugin",
-                  "ImageSearchPlugin",
-                  "FileLibraryPlugin",
-                  "SmarterAuthToken"
+                  "StaticPlugin"
                 ],
                 "type": "string"
               },
@@ -17068,6 +17085,10 @@
       },
       "SAMCatalog": {
         "description": "Smarter API Manifest - Catalog.",
+        "externalDocs": {
+          "description": "The documentation of Catalog.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-catalog.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -17875,6 +17896,10 @@
       },
       "SAMCustomDomain": {
         "description": "Smarter API Manifest - CustomDomain.",
+        "externalDocs": {
+          "description": "The documentation of CustomDomain.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-custom-domain.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -18153,6 +18178,10 @@
       },
       "SAMDatabase": {
         "description": "Smarter API Manifest - Database.",
+        "externalDocs": {
+          "description": "The documentation of Database.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-database.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -18638,6 +18667,10 @@
       },
       "SAMFileLibraryPlugin": {
         "description": "Smarter API Manifest - FileLibraryPlugin Model.",
+        "externalDocs": {
+          "description": "The documentation of FileLibraryPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/file-library.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -18858,6 +18891,10 @@
       },
       "SAMFileStore": {
         "description": "Smarter API Manifest - FileStore.",
+        "externalDocs": {
+          "description": "The documentation of FileStore.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-file-store.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -19181,6 +19218,10 @@
       },
       "SAMGuardrail": {
         "description": "Smarter API Manifest - Guardrail.",
+        "externalDocs": {
+          "description": "The documentation of Guardrail.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-guardrail.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -19737,6 +19778,10 @@
       },
       "SAMImageSearchPlugin": {
         "description": "Smarter API Manifest - ImageSearchPlugin Model.",
+        "externalDocs": {
+          "description": "The documentation of ImageSearchPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/image-search.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -19821,6 +19866,10 @@
       },
       "SAMInterview": {
         "description": "Smarter API Manifest - Interview.",
+        "externalDocs": {
+          "description": "The documentation of Interview.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-interview.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -21168,6 +21217,10 @@
       },
       "SAMLLMClient": {
         "description": "Smarter API Manifest - LLMClient.",
+        "externalDocs": {
+          "description": "The documentation of LLMClient.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-llmclient.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -23288,6 +23341,10 @@
       },
       "SAMLLMHost": {
         "description": "Smarter API Manifest - LLMHost.",
+        "externalDocs": {
+          "description": "The documentation of LLMHost.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-llmhost.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -23332,6 +23389,10 @@
       },
       "SAMLLMHostCompute": {
         "description": "Smarter API Manifest - LLMHostCompute.",
+        "externalDocs": {
+          "description": "The documentation of LLMHostCompute.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-llmhost.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -24810,6 +24871,10 @@
       },
       "SAMMCPClient": {
         "description": "Smarter API Manifest - MCPClient.",
+        "externalDocs": {
+          "description": "The documentation of MCPClient.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-mcpclient.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -25493,6 +25558,10 @@
       },
       "SAMOrchestrator": {
         "description": "Smarter API Manifest - Orchestrator.",
+        "externalDocs": {
+          "description": "The documentation of Orchestrator.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-orchestrator.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -26062,6 +26131,10 @@
       },
       "SAMPrompt": {
         "description": "Smarter API Manifest - Prompt.",
+        "externalDocs": {
+          "description": "The documentation of Prompt.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-prompt.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -26300,6 +26373,10 @@
       },
       "SAMProvider": {
         "description": "A Provider manifest: its metadata, its spec and its read-only status.",
+        "externalDocs": {
+          "description": "The documentation of Provider.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-provider.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -26773,6 +26850,10 @@
       },
       "SAMProxy": {
         "description": "Smarter API Manifest - Proxy.",
+        "externalDocs": {
+          "description": "The documentation of Proxy.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-proxy.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27145,6 +27226,10 @@
       },
       "SAMSecret": {
         "description": "Smarter API Manifest - Secret.",
+        "externalDocs": {
+          "description": "The documentation of Secret.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-secret.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27397,6 +27482,10 @@
       },
       "SAMSkillPlugin": {
         "description": "Smarter API Manifest - Skill Connection Model.",
+        "externalDocs": {
+          "description": "The documentation of SkillPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/skill.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27482,6 +27571,10 @@
       },
       "SAMSmarterAuthToken": {
         "description": "Smarter API Manifest - SmarterAuthToken.",
+        "externalDocs": {
+          "description": "The documentation of SmarterAuthToken.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-authtoken.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27711,6 +27804,10 @@
       },
       "SAMSqlConnection": {
         "description": "Smarter API Manifest - SqlConnection Model.",
+        "externalDocs": {
+          "description": "The documentation of SqlConnection.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-connection.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27786,6 +27883,10 @@
       },
       "SAMSqlPlugin": {
         "description": "Smarter API Manifest - Sql Connection Model.",
+        "externalDocs": {
+          "description": "The documentation of SqlPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/sql.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27877,6 +27978,10 @@
       },
       "SAMStaticPlugin": {
         "description": "Smarter API Manifest - Plugin.",
+        "externalDocs": {
+          "description": "The documentation of Plugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/static.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27970,6 +28075,10 @@
       },
       "SAMUser": {
         "description": "Smarter API Manifest - User.",
+        "externalDocs": {
+          "description": "The documentation of User.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -28278,6 +28387,10 @@
       },
       "SAMVectorsearch": {
         "description": "Smarter API Manifest - Vectorsearch.",
+        "externalDocs": {
+          "description": "The documentation of Vectorsearch.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-vectorsearch.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -28591,6 +28704,10 @@
       },
       "SAMVectorstore": {
         "description": "Smarter API Manifest - Vectorstore.",
+        "externalDocs": {
+          "description": "The documentation of Vectorstore.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-vectorstore.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -29331,6 +29448,10 @@
       },
       "SAMWebsearchPlugin": {
         "description": "Smarter API Manifest - WebsearchPlugin Model.",
+        "externalDocs": {
+          "description": "The documentation of WebsearchPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/websearch.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

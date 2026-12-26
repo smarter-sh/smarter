@@ -719,6 +719,10 @@
     }
   },
   "description": "Smarter API Manifest - Vectorstore.",
+  "externalDocs": {
+    "description": "The documentation of Vectorstore.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-vectorstore.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

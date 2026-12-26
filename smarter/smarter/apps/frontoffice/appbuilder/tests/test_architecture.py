@@ -11,6 +11,7 @@ from django.utils import timezone
 from pydantic import JsonValue
 
 from smarter.apps.backoffice.api.v1.contract.sam import sam_schema
+from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.frontoffice.appbuilder.api.web.urls import (
@@ -97,11 +98,33 @@ class TestArchitecture(TestAppProjectBase):
 
     def test_every_reference_is_a_field_of_its_kind(self):
         """A field that a kind renames would silently lose the resources that it names."""
-        for kind, fields in plan.REFERENCES.items():
-            schema = sam_schema(kind)
+        for kind, fields in [*SAMKinds.all_references().items(), *plan.REFERENCES.items()]:
+            schema = sam_schema(SAMKinds(kind).value)
             for path in fields:
                 with self.subTest(kind=kind, path=path):
                     self.assertTrue(schema_has(schema, schema["properties"]["spec"], path.split(".")))
+
+    def test_which_references_are_in_the_tree(self):
+        """Those of smarter-types, without a Budget's and those to people, and with an LLMClient's extensions."""
+        self.assertNotIn(SAMKinds.BUDGET.value, plan.REFERENCES)
+        llmclient = plan.REFERENCES[SAMKinds.LLM_CLIENT.value]
+        self.assertEqual(llmclient["plugins"], plan.PLUGINS)
+        self.assertEqual(llmclient["extensions"], (plan.EXTENSION_KIND,))
+        self.assertEqual(llmclient["apiKey"], (SAMKinds.AUTH_TOKEN.value,))
+        for path in ("config.approval.approvers", "config.agents.llmClients.accountNumber"):
+            self.assertIn(path, SAMKinds.LLM_CLIENT.references)
+            self.assertNotIn(path, llmclient)
+
+    def test_a_certificates_key_is_not_a_reference(self):
+        """A SqlConnection's sslKey is the key itself, which must never become the name of a node."""
+        spec: JsonValue = {"connection": {"password": "clinic_password", "sslKey": "the key's PEM content"}}
+        references = plan.references_of(SAMKinds.SQL_CONNECTION.value, spec)
+        self.assertEqual([reference.name for reference in references], ["clinic_password"])
+
+    def test_a_catalog_uses_its_source(self):
+        """The plugin that a Catalog reads its items from is beneath the Catalog."""
+        nodes = [planned("Catalog", "menu", {"source": {"plugin": "dishes"}}), planned("SqlPlugin", "dishes")]
+        self.assertEqual(shape(plan.AppPlan("X", nodes).tree()), {"X": [{"menu": ["dishes"]}]})
 
     def test_what_an_app_is_built_from(self):
         """Each resource is beneath the one that uses it, and what nothing uses is beneath the app."""
@@ -207,11 +230,22 @@ class TestArchitecture(TestAppProjectBase):
         secret.encrypted_value = Secret.encrypt("not-to-be-seen")
         secret.save()
         self.addCleanup(secret.delete)
+        # an LLMClient's apiKey names a Smarter api key, and its authentication a Secret.
+        api_key, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
+            user=self.non_admin_user,
+            user_profile=self.non_admin_user_profile,
+            name=f"desk_api_key_{self.hash_suffix}",
+            description="Test API Key",
+        )
+        self.addCleanup(api_key.delete)
         spec: JsonValue = {
-            "apiKey": secret.name,
+            "apiKey": api_key.name,
             "guardrails": ["nobody_made_this"],
             "extensions": ["nobody-made-this"],
-            "config": {"prompt": {"deployed": True, "customDomain": {"domain_name": "nobody.example"}}},
+            "config": {
+                "prompt": {"deployed": True, "customDomain": {"domain_name": "nobody.example"}},
+                "authentication": {"secret": secret.name},
+            },
         }
         self.save(DESK, manifest("LLMClient", "desk", spec), "LLMClient", "desk")
         [desk] = self.live()["children"]
@@ -224,13 +258,15 @@ class TestArchitecture(TestAppProjectBase):
                 "nobody-made-this": "missing",
                 "nobody_made_this": "missing",
                 secret.name: None,
+                api_key.name: None,
                 plan.DNS_KIND: "planned",
                 plan.TLS_KIND: "planned",
                 plan.INGRESS_KIND: "planned",
             },
         )
-        [key] = [child for child in desk["children"] if child["name"] == secret.name]
-        self.assertTrue(key["recordLocator"].startswith("secret-"))
+        locators = {child["name"]: child["recordLocator"] for child in desk["children"]}
+        self.assertEqual(locators[secret.name], secret.record_locator)
+        self.assertEqual(locators[api_key.name], api_key.record_locator)
 
     def test_how_far_a_deployment_is(self):
         """What the deployment recorded says what the platform has, and nothing asks the cluster."""

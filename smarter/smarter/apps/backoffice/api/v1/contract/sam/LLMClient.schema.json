@@ -2099,6 +2099,10 @@
     }
   },
   "description": "Smarter API Manifest - LLMClient.",
+  "externalDocs": {
+    "description": "The documentation of LLMClient.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-llmclient.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

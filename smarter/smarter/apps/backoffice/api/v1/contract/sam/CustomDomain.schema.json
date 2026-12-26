@@ -257,6 +257,10 @@
     }
   },
   "description": "Smarter API Manifest - CustomDomain.",
+  "externalDocs": {
+    "description": "The documentation of CustomDomain.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-custom-domain.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

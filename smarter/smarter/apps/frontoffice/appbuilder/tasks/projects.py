@@ -101,6 +101,7 @@ def write_file(project_id: int, path: str, written_at: str, **fields: Union[str,
         elif file.written_at >= written:
             logger.debug("project %s: file %s has this version, or a later one", project_id, file.pk)
             return False
+        file.keep_template_text()
         for name, value in fields.items():
             setattr(file, name, value)
         # clear the error, which applied to the previous version.
@@ -216,6 +217,7 @@ def save_app_folder_files(
             if file.pk and file.written_at > written:
                 # App Builder has written a later version: the next synchronization resolves the difference.
                 continue
+            file.keep_template_text()
             file.is_deleted = content is None
             file.content = content or ""
             file.synced_digest = "" if content is None else content_digest(content)

@@ -119,7 +119,8 @@ one (decision 17). It never proposes other custom code or another product.
     - ``CLAUDE.md`` lists the ADRs that govern manifests, and when to read each.
     - Smarter's own ``CLAUDE.md``, skills, ADRs and documentation are part of the image, so App Builder reads those of
       the version that it runs on. Every prompt lists each skill and each ADR, and two tools search and read them, with
-      Smarter's source code. The MCPServer's public tools read GitHub, for the project's other repositories.
+      Smarter's source code and the installed ``smarter_types`` package, which defines the kinds. The
+      MCPServer's public tools read GitHub, for the project's other repositories.
     - ``settings.local.json`` decides each operation on a file, on the server too. The server runs no command, so the
       rules for ``bash`` apply once a folder is connected.
 

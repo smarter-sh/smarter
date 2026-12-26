@@ -15,6 +15,7 @@ from smarter.apps.core.manifest.broker import (
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
+    rows_that_find,
 )
 from smarter.apps.core.secret.manifest.enum import (
     SAMSecretMetadataKeys,
@@ -30,6 +31,7 @@ from smarter.apps.core.secret.manifest.models.secret.status import SAMSecretStat
 from smarter.apps.core.secret.manifest.transformers.secret import SecretTransformer
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.serializers import SecretSerializer
+from smarter.apps.core.secret.utils import usable_secret
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.utils.decorators import camel_case
@@ -839,10 +841,14 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
     def dependents(cls, instance: Secret) -> SAMDependents:
         """Return the resources that use a Secret.
 
+        Most refer to it with a foreign key. An ImageSearchPlugin, a FileLibraryPlugin, an LLMHost's model and an
+        MCPClient's OAuth client name it, and depend on it when the name finds it.
+
         :param instance: The Secret.
         :type instance: Secret
         :return: The LLMClients, ApiConnections, SqlConnections, Databases, Providers, Proxies, LLMHosts, MCPClients,
-            WebsearchPlugins, Vectorstores and Vectorsearches that refer to the Secret.
+            WebsearchPlugins, ImageSearchPlugins, FileLibraryPlugins, Vectorstores and Vectorsearches that refer to the
+            Secret.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
@@ -852,8 +858,13 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             ApiConnection,
             SqlConnection,
         )
+        from smarter.apps.backoffice.llmhost.manifest.brokers.llmhost import (
+            SAMLLMHostBroker,
+        )
         from smarter.apps.backoffice.llmhost.models import LLMHost
         from smarter.apps.backoffice.llmtool.models import (
+            PluginDataFileLibrary,
+            PluginDataImageSearch,
             PluginDataWebsearch,
             PluginMeta,
         )
@@ -869,6 +880,31 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         plugins = PluginMeta.objects.filter(
             id__in=PluginDataWebsearch.objects.filter(search_api_key=instance).values("plugin_id")
         )
+
+        def secret_of(plugin: PluginMeta) -> Optional[Secret]:
+            """The Secret that a plugin finds by this Secret's name."""
+            return usable_secret(name, plugin.user_profile.user)
+
+        name = instance.name or ""
+        image_searches = PluginDataImageSearch.objects.filter(api_key_secret_name__iexact=name)
+        file_libraries = PluginDataFileLibrary.objects.filter(
+            Q(cloudfront_private_key_secret_name__iexact=name)
+            | Q(oauth_client_secret_secret_name__iexact=name)
+            | Q(service_account_key_secret_name__iexact=name)
+        )
+        image_search_plugins = PluginMeta.objects.filter(id__in=image_searches.values("plugin_id"))
+        file_library_plugins = PluginMeta.objects.filter(id__in=file_libraries.values("plugin_id"))
+        image_search_users = rows_that_find(image_search_plugins, instance, secret_of)
+        file_library_users = rows_that_find(file_library_plugins, instance, secret_of)
+
+        hosts_with_token = LLMHost.objects.filter(spec__model__tokenSecret__iexact=name)
+        found_hosts = rows_that_find(hosts_with_token, instance, SAMLLMHostBroker.model_token_secret)
+        llmhost_pks = [llmhost.pk for llmhost in found_hosts]
+
+        # an MCPClient's OAuth client has a Secret of the MCPClient's own owner, and no other.
+        is_oauth_client_secret = Q(user_profile_id=instance.user_profile_id) & (  # type: ignore[attr-defined]
+            Q(oauth__config__clientSecret__iexact=name) | Q(oauth__server__clientSecret__iexact=name)
+        )
         return [
             (SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(authentication_secret=instance)),
             (
@@ -882,9 +918,11 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             (SAMKinds.DATABASE.value, Database.objects.filter(owner_password=instance)),
             (SAMKinds.PROVIDER.value, Provider.objects.filter(api_key=instance)),
             (SAMKinds.PROXY.value, Proxy.objects.filter(api_key_secret=instance)),
-            (SAMKinds.LLM_HOST.value, LLMHost.objects.filter(api_key_secret=instance)),
-            (SAMKinds.MCP_CLIENT.value, MCPClient.objects.filter(credentials=instance)),
+            (SAMKinds.LLM_HOST.value, LLMHost.objects.filter(Q(api_key_secret=instance) | Q(pk__in=llmhost_pks))),
+            (SAMKinds.MCP_CLIENT.value, MCPClient.objects.filter(Q(credentials=instance) | is_oauth_client_secret)),
             (SAMKinds.WEBSEARCH_PLUGIN.value, plugins),
+            (SAMKinds.IMAGE_SEARCH_PLUGIN.value, image_search_users),
+            (SAMKinds.FILE_LIBRARY_PLUGIN.value, file_library_users),
             (SAMKinds.VECTORSTORE.value, VectorstoreMeta.objects.filter(api_key_secret=instance)),
             (SAMKinds.VECTORSEARCH.value, Vectorsearch.objects.filter(auth_secret=instance)),
         ]

@@ -1,11 +1,45 @@
 """
-Apply a project's manifests to the platform, on behalf of the project's owner and in their account.
+Applying the app: how the manifests that App Builder wrote become resources on the platform.
 
-Manifests are applied by the loader behind the web console's Apply page
-(:class:`~smarter.apps.backoffice.api.repositories.apply.RepositoryApplyLoader`), which reads the project's files
-instead of a cloned repository. They are therefore applied in dependency order, and are subject to the same brokers and
-permission checks as any other manifest. The failure of one manifest does not prevent the others from being applied, and
-LLMClients are never deployed.
+App Builder plans an app as a set of SAM manifests, which are YAML text files. Applying a manifest creates the SAM resource that the
+manifest declares, such as an LLMClient or a Guardrail, or updates the resource if it already exists.
+
+The user can apply an app in two ways:
+
+- **In the chat.** App Builder uses its ``smarter_app_apply`` tool, and Smarter asks the user for approval before the tool runs.
+- **With the Apply button**, at the top of App Builder's page. The button opens a dialog that lists the resources that Smarter will
+  create or update. When the user agrees, Smarter applies the manifests, and the dialog displays the outcome of each one.
+
+**How it works**
+
+:func:`apply_manifests` applies the app, whether the user approves the tool or clicks the button. Its input is the project's
+manifests, which Smarter keeps in its database, so the user needs neither a GitHub repository nor a connected folder.
+:func:`apply_manifests` writes the manifests to a temporary folder, and :class:`ProjectApplyLoader` applies every manifest in the
+temporary folder, by the following rules:
+
+- **Dependency order.** Smarter applies a Guardrail before the LLMClient that uses the Guardrail, whatever the order in which the
+  LLM lists the manifests.
+- **The owner's permissions.** The project's owner owns every resource that App Builder creates, in the owner's account.
+- **One outcome per manifest.** If a manifest fails, Smarter reports the reason, and continues with the remaining manifests.
+- **Deployment is a separate step.** Smarter creates a new LLMClient undeployed. The user tests the LLMClient in the workbench, at
+  :func:`workbench_url`, before they deploy it.
+
+For example, the following Python code applies a Guardrail and the LLMClient that uses the Guardrail:
+
+.. code-block:: python
+
+   contents = {
+       "src/frontoffice/llm-clients/clinic-front-desk.yaml": llmclient_yaml,
+       "src/backoffice/guardrails/no-medical-advice.yaml": guardrail_yaml,
+   }
+   for applied in apply_manifests(project.user_profile, contents):
+       print(applied.path, applied.status)
+
+   # src/backoffice/guardrails/no-medical-advice.yaml applied
+   # src/frontoffice/llm-clients/clinic-front-desk.yaml applied
+
+:func:`apply_manifests` yields the outcome of each manifest before it applies the next one, so that App Builder's page in the web
+console can display progress.
 """
 
 import os
@@ -23,7 +57,15 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 
 # pylint: disable=too-many-ancestors
 class ProjectApplyLoader(RepositoryApplyLoader):
-    """A repository loader that applies the files of an App Builder project instead of a cloned repository."""
+    """
+    Finds the manifests in a folder, puts them in dependency order, and applies them.
+
+    :class:`ProjectApplyLoader` inherits all of this from :class:`~smarter.apps.backoffice.api.repositories.apply.RepositoryApplyLoader`,
+    which applies the manifests of a GitHub repository. ``RepositoryApplyLoader`` also annotates each resource with the URL of the
+    repository. :class:`ProjectApplyLoader` omits the annotation, because an App Builder project's manifests are in Smarter's database.
+
+    :param user_profile: The project's owner, in the project's account.
+    """
 
     def __init__(self, user_profile: UserProfile):
         super().__init__(None, user_profile)
@@ -40,7 +82,11 @@ class ProjectApplyLoader(RepositoryApplyLoader):
 
 @dataclass(frozen=True)
 class AppliedManifest:
-    """The outcome of applying a manifest."""
+    """
+    The outcome of applying one manifest: applied, skipped or failed, and the reason.
+
+    :func:`apply_manifests` yields one :class:`AppliedManifest` for each manifest.
+    """
 
     path: str
     status: str

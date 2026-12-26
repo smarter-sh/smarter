@@ -294,6 +294,10 @@
     }
   },
   "description": "Smarter API Connection Manifest - ApiConnection Model.",
+  "externalDocs": {
+    "description": "The documentation of ApiConnection.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-connection.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

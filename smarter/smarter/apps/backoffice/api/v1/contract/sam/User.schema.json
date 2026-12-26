@@ -287,6 +287,10 @@
     }
   },
   "description": "Smarter API Manifest - User.",
+  "externalDocs": {
+    "description": "The documentation of User.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

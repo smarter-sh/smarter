@@ -4,7 +4,7 @@
 from typing import List, Optional, Type, Union
 
 from django.core import serializers
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.forms.models import model_to_dict
 from django.http import HttpRequest
 from pydantic import BaseModel
@@ -41,6 +41,7 @@ from smarter.apps.core.manifest.broker import (
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
+    rows_that_find,
 )
 from smarter.apps.core.manifest.models import AbstractSAMBase
 from smarter.lib import json, logging
@@ -495,32 +496,38 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     @classmethod
     def dependents(cls, instance: PluginMeta) -> SAMDependents:
-        """Return the LLMClients that use a plugin.
+        """Return the LLMClients that use a plugin, and the Catalogs that are loaded from it.
 
         :param instance: The PluginMeta.
         :type instance: PluginMeta
-        :return: The LLMClients that list the plugin in their ``spec.plugins``.
+        :return: The LLMClients that list the plugin in their ``spec.plugins``, and the Catalogs whose
+            ``spec.source.plugin`` finds it.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
+        from smarter.apps.frontoffice.catalog.models import Catalog
+        from smarter.apps.frontoffice.catalog.sources import source_plugin
         from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientPlugin
 
         llmclients = LLMClient.objects.filter(
             id__in=LLMClientPlugin.objects.filter(plugin_meta=instance).values("llmclient_id")
         )
-        return [(SAMKinds.LLM_CLIENT.value, llmclients)]
+        named = Catalog.objects.filter(source__plugin__iexact=instance.name)
+        catalogs = rows_that_find(named, instance, source_plugin)
+        return [(SAMKinds.LLM_CLIENT.value, llmclients), (SAMKinds.CATALOG.value, catalogs)]
 
     @classmethod
     def references(cls, instance: PluginMeta) -> SAMDependents:
         """Return the resources that a plugin uses.
 
         Every plugin uses the Provider that its ``spec.prompt.provider`` names. An SqlPlugin and an
-        ApiPlugin also use their Connection, and a WebsearchPlugin the Secret of its search api key.
+        ApiPlugin also use their Connection, a WebsearchPlugin and an ImageSearchPlugin the Secret of their search
+        api key, and a FileLibraryPlugin its FileStore, or the Secret that opens its files' source.
 
         :param instance: The plugin's PluginMeta.
         :type instance: PluginMeta
-        :return: Its Provider, Connection and Secret, of those that it has.
+        :return: Its Provider, Connection, FileStore and Secrets, of those that it has.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
@@ -530,6 +537,8 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         )
         from smarter.apps.backoffice.llmtool.models import (
             PluginDataApi,
+            PluginDataFileLibrary,
+            PluginDataImageSearch,
             PluginDataSql,
             PluginDataWebsearch,
             PluginPrompt,
@@ -537,8 +546,27 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         from smarter.apps.backoffice.provider.manifest.brokers.provider import (
             SAMProviderBroker,
         )
+        from smarter.apps.backoffice.storage.models import FileStore
         from smarter.apps.core.platform.sam.kinds import SAMKinds
         from smarter.apps.core.secret.models import Secret
+        from smarter.apps.core.secret.utils import usable_secret
+
+        # these plugins name their Secrets, and find them each time that they are called.
+        secret_names: List[Optional[str]] = []
+        for image_search in PluginDataImageSearch.objects.filter(plugin=instance):
+            secret_names.append(image_search.api_key_secret_name)
+        file_store_ids = []
+        for file_library in PluginDataFileLibrary.objects.filter(plugin=instance):
+            file_store_ids.append(file_library.file_store_id)  # type: ignore[attr-defined]
+            secret_names.append(file_library.cloudfront_private_key_secret_name)
+            secret_names.append(file_library.oauth_client_secret_secret_name)
+            secret_names.append(file_library.service_account_key_secret_name)
+        secret_ids = []
+        for secret_name in secret_names:
+            secret = usable_secret(secret_name, instance.user_profile.user) if secret_name else None
+            if secret is not None:
+                secret_ids.append(secret.pk)
+        websearch_secret_ids = PluginDataWebsearch.objects.filter(plugin=instance).values("search_api_key_id")
 
         provider_name = PluginPrompt.objects.filter(plugin=instance).values_list("provider", flat=True).first()
         return [
@@ -557,10 +585,9 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             ),
             (
                 SAMKinds.SECRET.value,
-                Secret.objects.filter(
-                    id__in=PluginDataWebsearch.objects.filter(plugin=instance).values("search_api_key_id")
-                ),
+                Secret.objects.filter(Q(id__in=websearch_secret_ids) | Q(id__in=secret_ids)),
             ),
+            (SAMKinds.FILE_STORE.value, FileStore.objects.filter(pk__in=[pk for pk in file_store_ids if pk])),
         ]
 
     @property

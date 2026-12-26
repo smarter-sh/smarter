@@ -218,8 +218,16 @@
               "enum": [
                 "Account",
                 "User",
+                "SmarterAuthToken",
                 "ApiConnection",
                 "SqlConnection",
+                "Plugin",
+                "ApiPlugin",
+                "SkillPlugin",
+                "SqlPlugin",
+                "WebsearchPlugin",
+                "ImageSearchPlugin",
+                "FileLibraryPlugin",
                 "LLMClient",
                 "LLMHost",
                 "LLMHostCompute",
@@ -228,14 +236,7 @@
                 "Provider",
                 "Proxy",
                 "Vectorsearch",
-                "ApiPlugin",
-                "SkillPlugin",
-                "SqlPlugin",
-                "StaticPlugin",
-                "WebsearchPlugin",
-                "ImageSearchPlugin",
-                "FileLibraryPlugin",
-                "SmarterAuthToken"
+                "StaticPlugin"
               ],
               "type": "string"
             },
@@ -466,6 +467,10 @@
     }
   },
   "description": "Smarter API Manifest - Budget.",
+  "externalDocs": {
+    "description": "The documentation of Budget.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-budget.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

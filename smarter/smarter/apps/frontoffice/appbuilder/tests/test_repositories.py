@@ -4,6 +4,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from django.utils import timezone
+
 from smarter.apps.frontoffice.appbuilder import repositories
 from smarter.apps.frontoffice.appbuilder.assistant.context import ProjectContext
 from smarter.apps.frontoffice.appbuilder.const import ARCHITECTURE_PATH, DESIGN_PATH
@@ -97,6 +99,30 @@ class TestRepositories(TestAppProjectBase):
 
         AppFile.objects.filter(project=project, path="src/core/.gitkeep").update(kind="Guardrail", name="a")
         self.assertFalse(tasks.generate_app_repository(project.pk))
+
+    def test_the_template_beside_a_changed_file(self):
+        """A file that the person changed, or already had, keeps its text, and the template's is kept for App Builder."""
+        project = self.new_project("Clinic assistant")
+        AppFile.objects.create(project=project, path="CLAUDE.md", content="Mine.", written_at=timezone.now())
+        self.assertFalse(ProjectContext.from_project(project, 0).guidance.is_ready)
+        self.assertTrue(tasks.generate_app_repository(project.pk))
+        skill = AppFile.objects.get(project=project, path="skills/clinic-assistant-development/SKILL.md")
+        skill.keep_template_text()
+        skill.content = "My skill."
+        skill.save()
+        self.assertEqual(self.paths(project)["CLAUDE.md"], "Mine.")
+        context = ProjectContext.from_project(project, 0)
+        self.assertTrue(context.guidance.claude_md.startswith("# Clinic assistant: "))
+        self.assertIn("clinic-assistant-development", context.guidance.skills)
+
+        # after a rename, App Builder has the template's new text, and the skill with the earlier name is the person's.
+        AppProject.objects.filter(pk=project.pk).update(name="Vet line")
+        self.assertTrue(tasks.generate_app_repository(project.pk))
+        self.assertEqual(self.paths(project)["CLAUDE.md"], "Mine.")
+        self.assertEqual(self.paths(project)[skill.path], "My skill.")
+        context = ProjectContext.from_project(project, 0)
+        self.assertTrue(context.guidance.claude_md.startswith("# Vet line: "))
+        self.assertEqual(list(context.guidance.skills), ["vet-line-development"])
 
     def test_a_name_that_is_code(self):
         """Cookiecutter renders its answers as Jinja templates: a person's text must never run."""

@@ -532,6 +532,10 @@
     }
   },
   "description": "Smarter API Manifest - MCPClient.",
+  "externalDocs": {
+    "description": "The documentation of MCPClient.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-mcpclient.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

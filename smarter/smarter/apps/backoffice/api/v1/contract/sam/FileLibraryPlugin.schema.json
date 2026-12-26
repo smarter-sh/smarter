@@ -745,6 +745,10 @@
     }
   },
   "description": "Smarter API Manifest - FileLibraryPlugin Model.",
+  "externalDocs": {
+    "description": "The documentation of FileLibraryPlugin.",
+    "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/file-library.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

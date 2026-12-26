@@ -52,6 +52,7 @@ from smarter.apps.backoffice.mcpclient.tests.base_classes import (
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.core.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.core.secret.tests.factories import secret_factory
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
@@ -168,6 +169,9 @@ class TestOpenApiDocument(ApiV1CliTestBase):
                     f"{ref}'s kind is not the const {kind}. If openapi.json is current, cli_schemas() in "
                     f"{CONTRACT} no longer adds the const: restore it (see 'Design decisions' in {SKILL}). "
                     f"Otherwise: {REGENERATE}",
+                )
+                self.assertEqual(
+                    schemas[ref.rsplit("/", 1)[-1]]["externalDocs"]["url"], SAMKinds(kind).docs_url, REGENERATE
                 )
 
     def test_every_route_is_documented(self):

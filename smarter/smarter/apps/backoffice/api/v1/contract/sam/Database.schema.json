@@ -492,6 +492,10 @@
     }
   },
   "description": "Smarter API Manifest - Database.",
+  "externalDocs": {
+    "description": "The documentation of Database.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-database.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

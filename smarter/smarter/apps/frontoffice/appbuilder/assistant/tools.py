@@ -1,10 +1,47 @@
 """
-The definitions of App Builder's tools: their function names, argument models, descriptions and progress messages.
+Tool descriptions: what the LLM reads to decide which tool to call, when, and with which arguments.
 
-Much of the text in this module is sent to the LLM, which decides from it when and how to call each tool: the
-descriptions in :data:`TOOLS` and :data:`FOLDER_TOOLS`, the ``description`` of each field and, because Pydantic includes
-it in the JSON Schema, the docstring of each argument model. Changing any of them changes the LLM's instructions. The
-user sees only the progress messages, which :func:`display_names` returns.
+With every message, Smarter sends the LLM a description of each of App Builder's tools. The LLM chooses its tools from the descriptions
+alone. If a description is unclear, the LLM uses the wrong tool, or uses the right tool at the wrong time. ``tools.py`` defines four
+things for each tool:
+
+- **The tool's name**, such as ``smarter_app_write_manifest``.
+- **The tool's description**, which tells the LLM what the tool does and when to use the tool. :data:`TOOLS` contains the descriptions.
+  :data:`FOLDER_TOOLS` contains the descriptions of the tools that App Builder has only while the user has a folder connected.
+- **The tool's arguments**, which a Pydantic model defines. For example, :class:`WriteManifestArguments` defines the arguments of
+  ``smarter_app_write_manifest``.
+- **The tool's progress message**, such as "Writing a manifest", which the chat displays to the user while the tool runs.
+  :func:`display_names` returns the progress messages, in the user's language.
+
+.. warning::
+
+   The docstring of an argument model is part of App Builder's instructions. Pydantic adds the docstring, and the ``description`` of each
+   field, to the JSON Schema that Smarter sends to the LLM. If you change the docstring of an argument model, you change how App Builder
+   behaves.
+
+For example, Smarter sends the LLM the following JSON Schema for the arguments of ``smarter_app_search_history``. The first
+``description`` is the docstring of :class:`SearchHistoryArguments`, and the second is the ``description`` of its ``query`` field:
+
+.. code-block:: json
+
+   {
+     "description": "What to search the conversation for.",
+     "properties": {
+       "query": {
+         "description": "A few words that the message holds.",
+         "maxLength": 200,
+         "minLength": 2,
+         "type": "string"
+       }
+     },
+     "required": ["query"]
+   }
+
+**Adding a tool**
+
+1. Add the tool's name, argument model, description and progress message to ``tools.py``.
+2. Write the Python method that does the tool's work. For example, the methods of the tools for manifests are in ``files.py``.
+3. Add the argument model and the method to ``AppBuilderToolkit.run()``, in ``toolkit.py``.
 """
 
 from typing import Literal, Optional
@@ -157,8 +194,8 @@ class SearchReferencesArguments(ToolArguments):
     query: str = Field(min_length=2, max_length=200, description="A few words, e.g. FileStore write access.")
     folder: str = Field(
         default="",
-        description="Search only this folder, e.g. docs/source/smarter-resources, skills, or smarter/smarter/apps. "
-        "Leave it out to search them all.",
+        description="Search only this folder, e.g. docs/source/smarter-resources, skills, smarter/smarter/apps, or "
+        "smarter_types. Leave it out to search them all.",
     )
 
 

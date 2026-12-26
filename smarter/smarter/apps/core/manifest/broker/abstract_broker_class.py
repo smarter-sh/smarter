@@ -66,6 +66,7 @@ from smarter.apps.core.manifest.models import (
 )
 from smarter.apps.core.platform.models import MetaDataModel
 from smarter.apps.core.platform.sam import registry
+from smarter.apps.core.platform.sam.schemas import manifest_schema
 from smarter.common.api import SmarterApiVersions
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
@@ -86,7 +87,7 @@ from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.keys import unknown_keys
 from smarter.lib.manifest.parsing import read_manifest_file
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.typing import SmarterDictType, required
 
 inflect_engine = inflect.engine()
 
@@ -238,6 +239,27 @@ def rows_with_pk(manager: "models.Manager[RowT]", pk: Optional[int]) -> "models.
         return manager.none()
     rows = manager.filter(pk=pk)
     return rows
+
+
+def rows_that_find(
+    rows: Iterable[RowT], instance: models.Model, find: Callable[[RowT], Optional[models.Model]]
+) -> Iterator[RowT]:
+    """Yield the rows whose reference by name finds a resource.
+
+    A manifest names some resources without a foreign key, e.g. a Catalog names the plugin that it is loaded from.
+    Several accounts may have a resource of that name, so a row that holds the name only depends on the one that
+    is found for the row's owner. A broker's :meth:`AbstractBroker.dependents` uses it for such references, with the
+    same lookup that Smarter uses when it reads the resource.
+
+    :param rows: The rows that hold the resource's name.
+    :param instance: The resource, e.g. a Secret.
+    :param find: Returns the resource that a row finds by that name, or None.
+    :return: The rows that find ``instance``.
+    """
+    for row in rows:
+        found = find(row)
+        if found is not None and found == instance:
+            yield row
 
 
 def first_arg_of_type(args: Iterable[object], types: Union[type, Tuple[type, ...]]) -> Any:
@@ -1869,7 +1891,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         )
 
     def schema(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the published JSON schema for the Pydantic model.
+        """Return the published JSON schema for the Pydantic model, with a link to the kind's documentation.
 
         :param request: The HTTP request object.
         :param args: Additional positional arguments.
@@ -1878,8 +1900,8 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
 
-        model = self.SAMModelClass
-        data = model.model_json_schema()
+        kind = required(self.kind, "kind")
+        data = manifest_schema(kind, self.SAMModelClass)
 
         return self.json_response_ok(command=command, data=data)
 

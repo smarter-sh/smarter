@@ -11,7 +11,7 @@ unless they start with `docs/`.
 | ----------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Journal thing     | smarter-types `src/smarter_types/journal.py`                        | `SmarterJournalThings.CUSTOM_DOMAIN = SAMKinds.CUSTOM_DOMAIN.value` and its `choices()` |
 | Journal migration | `apps/core/journal/migrations/`                                     | `0007_alter_samjournal_thing_custom_domain.py`                                          |
-| SAM kind          | smarter-types `src/smarter_types/kinds.py`                          | `SAMKinds.CUSTOM_DOMAIN = "CustomDomain"`, with its place in `apply_order()`            |
+| SAM kind          | smarter-types `src/smarter_types/kinds/sam_kinds.py`                | `SAMKinds.CUSTOM_DOMAIN = "CustomDomain"`, with its place in `apply_order()`            |
 | Kind constant     | `apps/frontoffice/llmclient/manifest/models/custom_domain/const.py` | `MANIFEST_KIND = SAMKinds.CUSTOM_DOMAIN.value`                                          |
 
 ## 2. Manifest (Pydantic)
@@ -65,7 +65,7 @@ and JSON Schema from the cli api, through its broker. `apps/core/docs/urls.py` h
 | Step           | File                                                                                                                         |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Manifest       | `smarter/custom-domains/example-com.yaml` in [smarter-sh/example-manifests](https://github.com/smarter-sh/example-manifests) |
-| Apply order    | smarter-types `src/smarter_types/kinds.py`: `SAMKinds.apply_order()`                                                         |
+| Apply order    | smarter-types `src/smarter_types/kinds/apply_order.py`: `SAMKinds.apply_order()`                                             |
 | Platform setup | `apps/frontoffice/platform_admin/management/commands/initialize_platform.py`: `call_command("load_from_github", url=...)`    |
 
 ## 8. Sphinx

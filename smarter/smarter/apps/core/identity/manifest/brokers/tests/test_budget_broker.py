@@ -9,7 +9,9 @@ from unittest.mock import PropertyMock, patch
 from django.http import HttpRequest
 from pydantic import ValidationError
 
+from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.core.account.models import Budget
+from smarter.apps.core.account.models.budget import RESOURCE_MODELS
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.identity.manifest.brokers.budget import (
     SAMBudgetBroker,
@@ -17,10 +19,13 @@ from smarter.apps.core.identity.manifest.brokers.budget import (
 )
 from smarter.apps.core.identity.manifest.models.budget.model import SAMBudget
 from smarter.apps.core.identity.manifest.models.budget.spec import (
+    OLD_STATIC_PLUGIN_KIND,
+    RESOURCE_KINDS,
     SAMBudgetSpecConfig,
     SAMBudgetSpecResource,
 )
 from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
+from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json, logging
@@ -203,6 +208,32 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         data = self.describe(self.broker_for(text))
         kinds = {(r["kind"], r["name"]) for r in data["spec"]["resources"]}
         self.assertIn(("SmarterAuthToken", api_key.name), kinds)
+
+    def test_apply_to_a_static_plugin(self):
+        """Test that a budget attaches to a static plugin by either spelling of its kind, and describe reports the kind."""
+        plugin = PluginMeta.objects.create(
+            name=f"budget_plugin_{self.hash_suffix}", user_profile=self.user_profile, plugin_class="static"
+        )
+        self.addCleanup(PluginMeta.objects.filter(pk=plugin.pk).delete)
+        for kind in (SAMKinds.STATIC_PLUGIN.value, OLD_STATIC_PLUGIN_KIND):
+            with self.subTest(kind=kind):
+                text = self.manifest_text() + f"    - kind: {kind}\n      name: {plugin.name}\n"
+                self.broker_for(text).apply(self.request, **self.kwargs)
+                data = self.describe(self.broker_for(text))
+                kinds = {(r["kind"], r["name"]) for r in data["spec"]["resources"]}
+                self.assertIn((SAMKinds.STATIC_PLUGIN.value, plugin.name), kinds)
+
+    def test_resource_kinds(self):
+        """Test that each kind a budget accepts is a SAM kind, every plugin's included, whose model it can find."""
+        kinds = set(RESOURCE_KINDS) - {OLD_STATIC_PLUGIN_KIND}
+        self.assertLessEqual(kinds, set(SAMKinds.all()))
+        self.assertLessEqual({plugin.value for plugin in SAMKinds.all_plugins()}, kinds)
+        # the broker finds an Account and a User itself.
+        found_by_the_broker = {SAMKinds.ACCOUNT.value, SAMKinds.USER.value}
+        self.assertEqual(set(RESOURCE_KINDS), set(RESOURCE_MODELS) | found_by_the_broker)
+        for kind in RESOURCE_KINDS:
+            with self.subTest(kind=kind):
+                self.assertEqual(SAMBudgetSpecResource(kind=kind, name="x").kind, kind)
 
     def test_unknown_resource(self):
         """Test that a resource that does not exist is refused, and nothing is applied."""

@@ -10,15 +10,15 @@ in any language generate code from. It is **generated, never edited by hand**,
 from the platform's own Pydantic models, and committed, so that it is versioned
 with the code and a breaking change shows up in a pull request's diff.
 
-| File or module            | What it is                                                                                                | Generated from                                                                                   |
-| ------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `sam/<Kind>.schema.json`  | One JSON Schema per SAM kind. Exactly the `data` of `POST /api/v1/cli/json-schema/<Kind>/`                | The kind's SAM model: `Brokers.get_broker(kind)._pydantic_model.model_json_schema()`             |
-| `sam/<Kind>.example.json` | One example manifest per kind, without its read-only `status`                                             | The broker's `example_manifest()`, rendered in-process by the cli's public example-manifest view |
-| `openapi.json`            | OpenAPI 3.1 document of the cli api, the chat api, and the REST families in `DOCUMENTED_URLCONFS`         | `openapi/`, from the SAM models, the journal and chat contracts, and `models.py`                 |
-| `sam.py`                  | Builds and writes the schemas and examples                                                                |                                                                                                  |
-| `models.py`               | `CliApi*`: the `data` of cli responses that aren't manifests. `OpenApi*`: the document itself             |                                                                                                  |
-| `openapi/`                | The package that assembles the document. See [The openapi package](#the-openapi-package)                  |                                                                                                  |
-| `tests/`                  | Fail when a file is stale, when an example is invalid, or when a real response doesn't match the document |                                                                                                  |
+| File or module            | What it is                                                                                                | Generated from                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `sam/<Kind>.schema.json`  | One JSON Schema per SAM kind. Exactly the `data` of `POST /api/v1/cli/json-schema/<Kind>/`                | The kind's SAM model, and its `docs_url` in smarter-types, as `externalDocs`: `manifest_schema()` |
+| `sam/<Kind>.example.json` | One example manifest per kind, without its read-only `status`                                             | The broker's `example_manifest()`, rendered in-process by the cli's public example-manifest view  |
+| `openapi.json`            | OpenAPI 3.1 document of the cli api, the chat api, and the REST families in `DOCUMENTED_URLCONFS`         | `openapi/`, from the SAM models, the journal and chat contracts, and `models.py`                  |
+| `sam.py`                  | Builds and writes the schemas and examples                                                                |                                                                                                   |
+| `models.py`               | `CliApi*`: the `data` of cli responses that aren't manifests. `OpenApi*`: the document itself             |                                                                                                   |
+| `openapi/`                | The package that assembles the document. See [The openapi package](#the-openapi-package)                  |                                                                                                   |
+| `tests/`                  | Fail when a file is stale, when an example is invalid, or when a real response doesn't match the document |                                                                                                   |
 
 The docs page is `docs/source/smarter-framework/smarter-api/api-contract.rst`.
 

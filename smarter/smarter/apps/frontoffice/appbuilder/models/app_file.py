@@ -82,6 +82,10 @@ class AppFile(TimestampedModel):
     #: file.
     generated_digest = models.CharField(max_length=64, default="", blank=True)
 
+    #: The text that was generated from the template, if the file was changed or deleted since. It is empty for a file that
+    #: is as generated, whose :attr:`content` is the template's text, and for a file that is not the template's.
+    generated_content = models.TextField(default="", blank=True)
+
     #: The digest that this row and the connected folder's copy had when they were last in sync, or empty if they never
     #: were (:mod:`smarter.apps.frontoffice.appbuilder.folder.sync`).
     synced_digest = models.CharField(max_length=64, default="", blank=True)
@@ -118,6 +122,22 @@ class AppFile(TimestampedModel):
         if self.is_deleted or not self.generated_digest:
             return False
         return content_digest(self.content) == self.generated_digest
+
+    @property
+    def template_text(self) -> str:
+        """The text that the template generated, or an empty string if the file is not the template's."""
+        if self.is_as_generated:
+            return self.content
+        return self.generated_content
+
+    def keep_template_text(self) -> None:
+        """
+        Keep the template's text, before the file is changed or deleted.
+
+        App Builder follows the template's ``CLAUDE.md`` and skills, whatever the file contains later. Call this method
+        before each change of :attr:`content`. The row is modified, but not saved.
+        """
+        self.generated_content = self.template_text
 
     def __str__(self) -> str:
         return f"AppFile {self.pk} of project {self.project_id}"  # type: ignore[attr-defined]

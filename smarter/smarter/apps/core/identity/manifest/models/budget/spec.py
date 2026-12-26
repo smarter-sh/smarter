@@ -34,6 +34,7 @@ from decimal import Decimal
 from typing import ClassVar, Literal, Optional
 
 from pydantic import Field, model_validator
+from smarter_types import SAMKinds
 
 from smarter.apps.core.manifest.models import (
     AbstractSAMSpecBase,
@@ -51,31 +52,19 @@ from .const import (
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
+OLD_STATIC_PLUGIN_KIND = "StaticPlugin"
+"""Another spelling of the kind ``Plugin``, which manifests may still use.
+
+Budgets accepted only this one at first, although a static plugin's kind is ``Plugin``.
+"""
+
 RESOURCE_KINDS = (
-    "Account",
-    "User",
-    "ApiConnection",
-    "SqlConnection",
-    "LLMClient",
-    "LLMHost",
-    "LLMHostCompute",
-    "MCPClient",
-    "Orchestrator",
-    "Provider",
-    "Proxy",
-    "Vectorsearch",
-    "ApiPlugin",
-    "SkillPlugin",
-    "SqlPlugin",
-    "StaticPlugin",
-    "WebsearchPlugin",
-    "ImageSearchPlugin",
-    "FileLibraryPlugin",
-    "SmarterAuthToken",
+    *(kind.value for kind in SAMKinds.BUDGET.references["resources.name"]),
+    OLD_STATIC_PLUGIN_KIND,
 )
 """The kinds of resource that a budget can be attached to by kind and name.
 
-A SmarterAuthToken is an API key.
+They are the kinds that smarter-types says a Budget may refer to. A SmarterAuthToken is an API key.
 """
 
 

@@ -1,8 +1,37 @@
 """
-Full-text search of a project's conversation, which its chat session retains permanently.
+Recall: how App Builder retrieves what was said earlier in the conversation.
 
-In a long conversation, the LLM receives only the most recent messages verbatim, and a summary of the older ones
-(ADR-051). It uses this search to retrieve the exact wording of earlier messages.
+A conversation about an app can continue for weeks. In a long conversation, Smarter sends the LLM the most recent messages in full, and
+a summary of the older messages (ADR-051). The summary omits details that App Builder may need later, such as a clinic's opening
+hours. Smarter stores every message in the database, so App Builder can look up a detail instead of asking the user again. App Builder
+does so with its ``smarter_app_search_history`` tool.
+
+**How it works**
+
+The LLM gives the ``smarter_app_search_history`` tool a few search terms. :func:`search_history` loads the entire conversation from
+the database, and :func:`search_thread` searches the messages that the user and App Builder wrote:
+
+1. :func:`search_thread` counts how many of the search terms each message contains.
+2. :func:`search_thread` selects the messages with the highest counts, at most :data:`MAXIMUM_MATCHES`. If two messages have the same
+   count, the more recent message ranks higher.
+3. :func:`excerpt` shortens each long message to the part around the first search term that it contains.
+4. :func:`search_thread` returns the selected messages in chronological order.
+
+For example, App Builder needs the clinic's opening hours, which the user gave in the first message of the conversation. The search
+finds the first message because it contains two of the three search terms, "clinic" and "open":
+
+.. code-block:: python
+
+   from smarter.lib.openai.messages import assistant_message, user_message
+
+   thread = [
+       user_message("The clinic is open from 8 to 18, and closed on Sunday."),
+       assistant_message("Thank you. Who answers emergencies?"),
+       user_message("The doctor on call."),
+   ]
+   matches = search_thread(thread, "clinic open hours")
+   matches[0].position  # 1
+   matches[0].text  # "The clinic is open from 8 to 18, and closed on Sunday."
 """
 
 from typing import cast
@@ -31,7 +60,11 @@ SPOKEN_ROLES = (OpenAIMessageKeys.USER_MESSAGE_KEY, OpenAIMessageKeys.ASSISTANT_
 
 
 class HistoryMatch(BaseModel):
-    """A message that matches a search."""
+    """
+    A message that matches a search: its text, its author, and its position in the conversation.
+
+    If two messages contradict each other, the LLM compares their positions to determine which message is more recent.
+    """
 
     position: int = Field(description="The message's place in the conversation, counting from 1.")
     role: str = Field(description="Who wrote it: user, the person, or assistant, you.")
