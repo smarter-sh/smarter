@@ -1,21 +1,36 @@
 """
-Pydantic models of the Smarter Journal api contract.
+The JSON of a journaled response and of a journal entry, as Pydantic models.
 
-They describe the envelope that :class:`smarter.apps.core.journal.http.SmarterJournaledJsonResponse`
-adds to every journaled response, the error body of
-:class:`smarter.apps.core.journal.http.SmarterJournaledJsonErrorResponse`, and a journal entry, a
-:class:`smarter.apps.core.journal.models.SAMJournal` row.
+A program that calls Smarter has to know three things about any response: whether it succeeded, what went wrong if it
+didn't, and which record to quote when someone asks for help. Every journaled response has them in the same place,
+whichever command or kind of resource it is about. These models define that place.
 
-These models are the contract's single source of truth:
+**What it provides**
 
-- the journaled responses are built from them, by :mod:`smarter.apps.core.journal.http`,
-- the JSON Schema in ``journal-contract.schema.json`` is generated from them (``manage.py
-  export_journal_contract_schema``), for the clients that read journaled responses, such as the
-  ``smarter`` cli.
+- **Every response**: :class:`SAMJournalApiEnvelope` is the ``api`` and ``metadata`` that Smarter adds to the view's own
+  data, and :class:`SAMJournalApiMetadata` names the command, the thing and the journal entry's key.
+- **A response that failed**: :class:`SAMJournalApiErrorResponse` and its :class:`SAMJournalApiErrorBody`.
+- **Either of them**, for a client that validates what it receives: :class:`SAMJournalApiResponse`.
+- **The journal's REST API**: :class:`SAMJournalApiPage` is a page of :class:`SAMJournalApiEntrySummary`, and
+  :class:`SAMJournalApiEntry` is one entry with its documents.
+- **A stored entry**: :class:`SAMJournalApiOrmModel` has the fields of a
+  :class:`~smarter.apps.core.journal.models.SAMJournal` row.
 
-The envelope and the error body allow extra fields, because each view adds its own data beside
-them. The model of a journal entry (:class:`SAMJournalApiOrmModel`) has exactly the row's fields.
-Adding a field is backward compatible. Removing or renaming one that is declared here is not.
+**How it works**
+
+:mod:`smarter.apps.core.journal.http` builds each response with the models, and
+:mod:`smarter.apps.core.journal.api.v1.views` each answer of the REST API. Two schemas are generated from them:
+``journal-contract.schema.json``, from :data:`CONTRACT_MODELS`, and the API's OpenAPI document, which includes
+:data:`JOURNAL_API_MODELS`.
+
+**Rules**
+
+- Adding a field is compatible. Removing or renaming one breaks existing clients.
+- The models of responses allow extra fields, because each view adds its own data beside them. The models of entries
+  forbid them.
+- The things and the commands are written out as ``Literal`` types. A test fails if they differ from the choices of
+  :class:`~smarter.apps.core.journal.models.SAMJournal`.
+- The docstrings of the classes are published in the schemas, so they are written for the developers of clients.
 """
 
 from datetime import datetime
@@ -104,7 +119,13 @@ See :meth:`smarter.apps.core.journal.enum.SmarterJournalCliCommands.choices`.
 
 
 class SAMJournalApiModel(BaseModel):
-    """Base class of the contract's models of responses, which allow extra fields."""
+    """
+    The common behavior of the models of a response: a field that the model doesn't define is accepted and kept.
+
+    A journaled response contains the fields of the contract, and beside them whatever the command itself returns, such
+    as the manifest of a resource. A client that validates a response with one of these models therefore finds every
+    field of the response in the result, and continues to work when a later version of Smarter adds one.
+    """
 
     model_config = ConfigDict(extra="allow")
 
@@ -116,10 +137,24 @@ class SAMJournalApiModel(BaseModel):
 
 class SAMJournalApiMetadata(SAMJournalApiModel):
     """
-    The ``metadata`` of a journaled response: its command and thing, and, when the journal is enabled, the key of its journal entry.
+    What a journaled response is about, and where its record is: the ``metadata`` of the response.
 
-    ``command`` and ``thing`` are the strings of the values that the view passed, which may be
-    ``"None"`` when it passed none, so they are not limited to the journal's choices.
+    For example, the response to ``smarter describe guardrail no_medical_advice`` contains::
+
+        {"command": "describe", "thing": "Guardrail", "key": "4f1c...e9a2"}
+
+    Keep the ``key``. An administrator can find the exact request and response with it, at ``/api/v1/journal/<key>/``.
+    The record is saved shortly after the response is sent, so it may take a moment to appear.
+
+    **Fields**
+
+    - ``command``: what was done, e.g. ``apply`` or ``prompt``.
+    - ``thing``: the kind of resource, e.g. ``Guardrail``.
+    - ``key``: 64 hexadecimal characters. It is absent while the platform's journal is off, or if the request could not
+      be recorded.
+
+    ``command`` and ``thing`` can be the text ``None``, for a response that concerns no command or no kind of resource,
+    such as that of ``smarter version``.
     """
 
     command: str = Field(..., description="The journal's command, e.g. apply.")
@@ -132,7 +167,22 @@ class SAMJournalApiMetadata(SAMJournalApiModel):
 
 
 class SAMJournalApiEnvelope(SAMJournalApiModel):
-    """The fields that every journaled response adds beside the view's own data."""
+    """
+    The two fields that Smarter adds to a journaled response: the version of the API, and what the response is about.
+
+    The rest of the response depends on the command. For example, the response to ``smarter describe`` has the
+    resource's manifest in ``data``, beside::
+
+        {"api": "smarter.sh/v1", "metadata": {"command": "describe", "thing": "Guardrail", "key": "4f1c...e9a2"}}
+
+    A client can read these two fields without knowing which command was sent. A response whose body is a JSON list has
+    neither, because a list can't contain them.
+
+    **Fields**
+
+    - ``api``: the version of the API, e.g. ``smarter.sh/v1``.
+    - ``metadata``: the command, the kind of resource, and the key of the record in the Smarter Journal.
+    """
 
     api: str = Field(default=SmarterApiVersions.V1, description='The api version, e.g. "smarter.sh/v1".')
     metadata: SAMJournalApiMetadata = Field(..., description="The journal's command and thing, and its entry's key.")
@@ -140,30 +190,45 @@ class SAMJournalApiEnvelope(SAMJournalApiModel):
     @classmethod
     def build(cls, command: object, thing: object) -> "SAMJournalApiEnvelope":
         """
-        The envelope of a response, without a journal key.
+        Create the envelope of a response that has no journal key yet.
 
-        :param command: The command that the view passed, e.g. a ``SmarterJournalCliCommands``, a string, or None.
-        :param thing: The thing that the view passed, e.g. a ``SmarterJournalThings``, a string, or None.
+        :param command: The command that the view passed: a ``SmarterJournalCliCommands``, a string, or None, which
+            becomes ``"None"``.
+        :param thing: The thing that the view passed: a ``SmarterJournalThings``, a string, or None, which becomes
+            ``"None"``.
         :returns: The envelope.
         """
         return cls(metadata=SAMJournalApiMetadata(command=str(command), thing=str(thing)))
 
     def dump(self) -> dict[str, JsonValue]:
         """
-        The envelope as the JSON keys that a journaled response adds: ``api`` and ``metadata``.
+        Return the envelope as the keys that are added to a response: ``api`` and ``metadata``.
 
-        The metadata's ``key`` is left out until the journal entry is saved.
-
-        :returns: The envelope's keys.
+        :returns: The keys and their values, as JSON. The metadata has no ``key`` while it is None.
         """
         return self.model_dump(mode="json", exclude_none=True)
 
 
 class SAMJournalApiErrorBody(SAMJournalApiModel):
     """
-    The ``error`` of a journaled error response: the same shape for every error of the cli and the other journaled apis.
+    Why a request failed: the ``error`` of a journaled response.
 
-    The field names are the values of :class:`smarter.apps.core.journal.enum.SmarterJournalApiResponseErrorKeys`.
+    Every error of the command-line API, and of the other APIs that are journaled, has this form, so one function of a
+    client can display all of them. Show ``description`` to the user, and decide with ``status`` whether to send the
+    request again.
+
+    **Fields**
+
+    - ``errorClass``: the type of the error, e.g. ``SAMBrokerNotFoundError``.
+    - ``description``: an explanation for a person, or null.
+    - ``status``: the HTTP status of the response, e.g. 404.
+    - ``args``: what the error was about, normally the URL of the request, e.g.
+      ``url=https://example.com/api/v1/cli/apply/``.
+    - ``cause``: the error that led to this one, with its type, or ``Python Exception`` if there was none.
+    - ``context``, ``thing`` and ``command``: what the request was for. ``context`` combines the other two in one text,
+      e.g. ``thing=Guardrail, command=describe``.
+    - ``stacktrace``: where in Smarter's code the error happened, which helps when reporting a bug. It is absent from
+      the responses that a web browser may receive.
     """
 
     errorClass: str = Field(..., description="The name of the exception's class, e.g. SAMBrokerNotFoundError.")
@@ -181,32 +246,38 @@ class SAMJournalApiErrorBody(SAMJournalApiModel):
 
 class SAMJournalApiErrorResponse(SAMJournalApiModel):
     """
-    The body of a journaled error response.
+    The body of a journaled response to a request that failed.
 
-    :class:`SAMJournalApiEnvelope`'s ``api`` and ``metadata`` are added beside ``error``.
+    A client recognizes a failure by the ``error`` key, or by the HTTP status of the response, which is the same as
+    ``error.status``. The response also has the ``api`` and ``metadata`` of every journaled response
+    (``SAMJournalApiEnvelope``). An administrator can find the failed request with ``metadata.key``.
+
+    **Fields**
+
+    - ``error``: what went wrong.
     """
 
     error: SAMJournalApiErrorBody
 
     def dump(self, include_stack_trace: bool = True) -> dict[str, JsonValue]:
         """
-        The error response's JSON.
+        Return the error response as JSON.
 
         :param include_stack_trace: Whether the error includes its ``stacktrace``.
-        :returns: The response's ``error`` key.
+        :returns: The ``error`` key and its value.
         """
         exclude = None if include_stack_trace else {"error": {"stacktrace"}}
         return self.model_dump(mode="json", exclude=exclude)
 
     def with_note(self, note: Optional[str]) -> "SAMJournalApiErrorResponse":
         """
-        A copy of the error response whose description starts with a note for the client.
+        Return a copy of the error response, whose description begins with a note for the client.
 
-        The note is meant for the person who reads the response, e.g. where to report a bug, and is
-        left out of the log, where it adds nothing and where Grafana Alloy redacts its email address
-        as personal data.
+        The note is for the person who reads the response, e.g. where to report a bug. The original remains unchanged,
+        because it is logged, and the note is useless in the log: Grafana Alloy would redact its email address as
+        personal data.
 
-        :param note: The note, or None for an unchanged copy.
+        :param note: The note, or None for a copy without one.
         :returns: The copy.
         """
         if not note:
@@ -219,7 +290,17 @@ class SAMJournalApiErrorResponse(SAMJournalApiModel):
 
 
 class SAMJournalApiResponse(SAMJournalApiEnvelope):
-    """A journaled response: the envelope, beside the view's own data, e.g. ``data`` or ``error``."""
+    """
+    Any journaled response, whether the request succeeded or failed.
+
+    Validate a response with it if you don't know yet how the request ended. Then check ``error``: it is null or absent
+    if the request succeeded. The command's own result, such as ``data`` or ``message``, is among the additional fields.
+
+    **Fields**
+
+    - ``api`` and ``metadata``: the version of the API, and what the response is about.
+    - ``error``: the reason for a failure, or null.
+    """
 
     error: Optional[SAMJournalApiErrorBody] = Field(None, description="The error of an error response.")
 
@@ -231,10 +312,24 @@ class SAMJournalApiResponse(SAMJournalApiEnvelope):
 
 class SAMJournalApiOrmModel(BaseModel):
     """
-    A journal entry: a :class:`smarter.apps.core.journal.models.SAMJournal` row.
+    One record of the Smarter Journal exactly as the platform stores it, with snake_case names.
 
-    Its fields are exactly the row's fields, so extra fields are forbidden. It is built from the row by
-    :meth:`from_model`.
+    The Smarter Journal is the platform's audit log. Each record is one request to the API: who sent it, what it asked
+    for, what the platform answered, and how long that took. The journal's REST API returns ``SAMJournalApiEntry``
+    instead, whose names are in camelCase, and whose ``user`` is a username rather than an id.
+
+    **Fields**
+
+    - ``key``: the record's id, which the client received in the ``metadata`` of the response.
+    - ``created_at``: when the response was made.
+    - ``user``: the id of the user who made the request, or null for an anonymous request.
+    - ``command`` and ``thing``: the verb and the noun of the request, e.g. ``apply`` and ``Guardrail``.
+    - ``request`` and ``response``: the request with its credentials redacted, and the JSON body of the response.
+    - ``status_code``: the HTTP status of the response.
+    - ``resource_locator``: identifies the resource to which the request was sent, e.g. ``llmclient-rc2x``, or empty.
+    - ``api_key_locator``: identifies the Smarter API key that authenticated the request. It is empty for a user who was
+      signed in to the web console.
+    - ``duration_ms``: how long the request took, in milliseconds, or null if it isn't known.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -264,10 +359,11 @@ class SAMJournalApiOrmModel(BaseModel):
     @classmethod
     def from_model(cls, journal: "SAMJournal") -> "SAMJournalApiOrmModel":
         """
-        The model of a journal entry.
+        Create the model from a row of the journal.
 
         :param journal: The journal entry.
-        :returns: Its model.
+        :returns: The model.
+        :raises pydantic.ValidationError: If the entry's thing or command is not one of the contract's, e.g. blank.
         """
         # model_validate(), not cls(...): a row's thing and command are strs, which Pydantic validates
         # against the Literals of their choices.
@@ -295,10 +391,19 @@ class SAMJournalApiOrmModel(BaseModel):
 
 class SAMJournalApiEntrySummary(BaseModel):
     """
-    A journal entry, as the journal's list returns it: without its request and response documents.
+    One line of the journal's list: who made a request, when, what it was, and how it ended.
 
-    It is the output of :class:`smarter.apps.core.journal.serializers.SAMJournalMiniSerializer`, in
-    camelCase. Unlike :class:`SAMJournalApiOrmModel`, its ``user`` is the username.
+    ``GET /api/v1/journal/`` returns a page of these. They omit the request and the response, which can be large. To
+    read them, request the entry by its ``key``, at ``/api/v1/journal/<key>/``, which returns a ``SAMJournalApiEntry``.
+
+    **Fields**, whose names are in camelCase in the JSON:
+
+    - ``key``: the entry's id.
+    - ``createdAt``: when the response was made.
+    - ``user``: the username of the person who made the request, or whose API key did. It is null for an anonymous
+      request.
+    - ``command`` and ``thing``: the verb and the noun of the request, e.g. ``apply`` and ``Guardrail``.
+    - ``statusCode``: the HTTP status of the response. 400 or more means that the request failed.
     """
 
     model_config = ConfigDict(
@@ -319,10 +424,10 @@ class SAMJournalApiEntrySummary(BaseModel):
     @classmethod
     def summary_fields(cls, journal: "SAMJournal") -> SmarterDictType:
         """
-        Return the fields of a journal entry that both of the REST api's models have.
+        Return the fields that a summary and a complete entry have in common.
 
-        :param journal: The journal entry, whose ``user`` should be fetched with it.
-        :returns: The fields, by name.
+        :param journal: The journal entry. Fetch its ``user`` in the same query, to avoid another one.
+        :returns: The fields, by their snake_case names.
         """
         username = None
         user = journal.user
@@ -340,22 +445,28 @@ class SAMJournalApiEntrySummary(BaseModel):
     @classmethod
     def from_model(cls, journal: "SAMJournal") -> "SAMJournalApiEntrySummary":
         """
-        The REST api's summary of a journal entry.
+        Create the summary of a journal entry.
 
-        :param journal: The journal entry, whose ``user`` should be fetched with it.
-        :returns: Its model.
+        :param journal: The journal entry. Fetch its ``user`` in the same query, to avoid another one.
+        :returns: The summary.
+        :raises pydantic.ValidationError: If the entry's thing or command is not one of the contract's, e.g. blank.
         """
         return cls(**cls.summary_fields(journal))
 
 
 class SAMJournalApiEntry(SAMJournalApiEntrySummary):
     """
-    A journal entry, as the journal's REST api returns it by its key: with its request and response documents.
+    The complete record of one request: who made it, exactly what was sent, and exactly what was answered.
 
-    It is the output of :class:`smarter.apps.core.journal.serializers.SAMJournalSerializer`, in camelCase.
-    The request document holds the request's url, an allowlist of its headers, and its body, with its
-    credentials redacted: never the caller's cookies or api key. See
-    :class:`~smarter.lib.django.http.serializers.HttpAnonymousRequestSerializer`.
+    ``GET /api/v1/journal/<key>/`` returns it, to superusers only. It has the fields of ``SAMJournalApiEntrySummary``,
+    and the two documents:
+
+    - ``request``: the HTTP request, with its URL, its method, some of its headers and its body. Passwords, tokens and
+      other credentials in the body are replaced with asterisks, and the headers never include the caller's cookies or
+      API key. A body that is larger than 1 MB is replaced with its size.
+    - ``response``: the JSON body of the response.
+
+    The documents contain what people wrote, and what an LLM answered. Handle them as private data.
     """
 
     request: SAMJournalApiJson = Field(..., description="SAMJournal.request: the serialized http request.")
@@ -364,16 +475,28 @@ class SAMJournalApiEntry(SAMJournalApiEntrySummary):
     @classmethod
     def from_model(cls, journal: "SAMJournal") -> "SAMJournalApiEntry":
         """
-        The REST api's model of a journal entry.
+        Create the complete record of a journal entry, with its documents.
 
-        :param journal: The journal entry, whose ``user`` should be fetched with it.
-        :returns: Its model.
+        :param journal: The journal entry. Fetch its ``user`` in the same query, to avoid another one.
+        :returns: The record.
+        :raises pydantic.ValidationError: If the entry's thing or command is not one of the contract's, e.g. blank.
         """
         return cls(**cls.summary_fields(journal), request=journal.request, response=journal.response)
 
 
 class SAMJournalApiPage(BaseModel):
-    """One page of the journal's entries, newest first unless sorted, and a description of the page."""
+    """
+    One page of the journal's list of requests, and what a client needs to request the others.
+
+    ``GET /api/v1/journal/`` returns it. Without parameters, it is the first page, with the 25 newest entries.
+
+    **Fields**
+
+    - ``objects``: the entries of the page, without their documents. The newest is first, unless the request chose
+      another order.
+    - ``pagination``: the number of the page, the number of pages and entries in total, the search and the order that
+      were applied, and the columns by which the list can be sorted.
+    """
 
     model_config = ConfigDict(extra="forbid")
 

@@ -1,4 +1,4 @@
-"""Test the SmarterJournaledJsonResponse class."""
+"""Test the journaled JSON responses and the errors that they log."""
 
 from http import HTTPStatus
 from unittest.mock import Mock, patch
@@ -23,7 +23,13 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestSmarterJournaledJsonResponse(SmarterTestBase):
-    """Test the SmarterJournaledJsonResponse class."""
+    """
+    Test that SmarterJournaledJsonResponse queues a journal entry only while the journal is on.
+
+    The tests cover an authenticated user, an anonymous one, and the waffle switch off. The switch, the API key lookup
+    and the function that queues the entry are patched, so nothing is saved; ``test_journaled_response_enabled`` tests
+    the saved entries.
+    """
 
     # a Mock request isn't authenticated by an API key, but its auto-created attributes look like one.
     @patch("smarter.apps.core.journal.http.authenticated_api_key", return_value=None)
@@ -121,7 +127,13 @@ class TestSmarterJournaledJsonResponse(SmarterTestBase):
 
 
 class TestSmarterJournaledJsonErrorResponse(SmarterTestBase):
-    """Test the SmarterJournaledJsonErrorResponse class."""
+    """
+    Test what an error response sends to the client, and what it logs.
+
+    A server error is logged at ERROR with its stack trace, which may be omitted from the response. A note for the
+    client is sent but never logged, and a session key in the url is masked in both. The tests read the messages from a
+    patched logger.
+    """
 
     @patch("smarter.apps.core.journal.http.logger")
     def test_error_response(self, mock_logger):
@@ -250,7 +262,12 @@ class TestSmarterJournaledJsonErrorResponse(SmarterTestBase):
 
 
 class TestWarnIfUnlinkedPrompt(SmarterTestBase):
-    """An LLMClient prompt journaled outside a journal context is logged, because its charges can't be attributed."""
+    """
+    Test that an LLMClient prompt that is journaled outside a journal context is logged.
+
+    Without a context, the prompt's entry and its charges have no key in common, so the charges can't be attributed to
+    it. The tests patch the logger and the journal's switch.
+    """
 
     def test_an_llmclient_prompt_outside_a_context_is_logged(self):
         with patch("smarter.apps.core.journal.http.logger") as logger:

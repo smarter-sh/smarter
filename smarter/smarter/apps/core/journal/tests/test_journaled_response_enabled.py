@@ -34,7 +34,13 @@ from smarter.lib.unittest.narrowing import json_object
 
 
 class TestJournaledResponses(TestAccountMixin):
-    """Test the journaled responses, and that each is journaled, for an authenticated and an anonymous request."""
+    """
+    Test the journal entry that each journaled response saves, and that a journal failure never fails a response.
+
+    An entry has the request, the response, the user, the API key that authenticated the request, its duration, and the
+    key and resource of the current journal context. :meth:`setUp` turns the journal's switch on and saves each entry
+    immediately, instead of queuing it; :meth:`journal` returns the entry of a response, found by its key.
+    """
 
     smarter_auth_token: SmarterAuthToken
     token_key: str

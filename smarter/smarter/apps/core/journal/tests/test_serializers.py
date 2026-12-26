@@ -16,7 +16,11 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestSAMJournalSerializers(SmarterTestBase):
-    """Test the journal's serializers, for an anonymous request's entry."""
+    """
+    Test that the journal's serializers return the fields of the contract, in camelCase.
+
+    :meth:`setUp` saves an entry of an anonymous LLMClient prompt, which has no user to serialize.
+    """
 
     def setUp(self):
         super().setUp()

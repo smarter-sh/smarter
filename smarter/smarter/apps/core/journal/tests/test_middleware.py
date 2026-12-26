@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.journal.middleware`, which notes when each request started."""
+"""Test SmarterRequestTimerMiddleware, which records when each request started."""
 
 import time
 
@@ -15,12 +15,17 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 def ok(request: HttpRequest) -> HttpResponse:
-    """The next middleware's response, which these tests don't look at."""
+    """Return an empty response, in place of the next middleware."""
     return HttpResponse()
 
 
 class TestSmarterRequestTimerMiddleware(SmarterTestBase):
-    """The middleware notes when a request started, before any other does its work."""
+    """
+    Test that the start of a request is recorded before any other middleware runs.
+
+    A journal entry's duration is measured from that time, so the middleware must come first in the settings, and a
+    Django REST Framework request must return the start of the request that it wraps.
+    """
 
     def test_the_start(self):
         request = RequestFactory().get("/")

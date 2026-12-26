@@ -29,7 +29,14 @@ QUEUE = "smarter.apps.core.journal.tasks.queue"
 
 
 class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
-    """Test that a queued journal entry is saved once, with the response's key and time."""
+    """
+    Test that a queued journal entry is saved exactly once, with the key and time of its response.
+
+    A response queues a record of itself, and the worker saves it. A retry must not save the entry again, a failure is
+    signaled only when it won't be retried, and an entry that can't be queued is saved immediately. :meth:`record`
+    builds a record, :meth:`delay` returns the stand-in of the task's ``delay``, and :meth:`broker_down` makes it fail
+    as it does when the broker is unreachable.
+    """
 
     def record(self) -> SAMJournalEntryRecord:
         """A new entry, which is deleted after the test."""
@@ -163,7 +170,7 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
         self.assertEqual(entry.response, record.response)
 
     def test_the_record_is_copied_when_queued(self):
-        """Test that a change to the response after it is queued doesn't reach the journal."""
+        """A change to the response after it is queued doesn't affect the journal."""
         record = self.record()
         with transaction.atomic():
             queue_journal_entry(record)
@@ -172,7 +179,7 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
         self.assertEqual(payload["response"], {"data": {"a": 1}})
 
     def test_queue_journal_entry_without_a_broker(self):
-        """Test that an entry that can't be queued is saved now."""
+        """An entry that can't be queued is saved immediately."""
         record = self.record()
         self.broker_down()
         with self.assertLogs(QUEUE, level="WARNING"):

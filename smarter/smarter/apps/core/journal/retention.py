@@ -1,12 +1,30 @@
 """
-How long the SAM journal keeps its entries, and the token charges of their requests.
+Retention: how long the journal keeps its entries, and how the old ones are deleted.
 
-An entry lives for ``smarter_settings.platform_journal_retention_months`` months (``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``,
-12 by default). The :class:`~smarter.apps.core.account.models.Charge` rows that carry an entry's key
-(``Charge.journal_key``) live exactly as long: the usage reports of Providers and Proxies join the two, so neither is
-kept without the other. A charge without a key, e.g. while the journal is off, is aggregated and deleted every hour,
-as it always was. :func:`prune_journal` deletes both; Celery Beat runs it every day
-(:func:`smarter.apps.core.journal.tasks.retention.prune_journal_entries`).
+An organization keeps its audit records for as long as its policy or the law demands, and not longer, because they
+contain what people wrote. The entries also occupy space in the database. Each platform therefore has a retention, in
+months: ``smarter_settings.platform_journal_retention_months``, which an operator sets with
+``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``. The default is 12.
+
+**What it provides**
+
+- :func:`prune_journal` deletes what is older than the retention, and returns a :class:`JournalPruneResult`.
+- :func:`retention_cutoff` returns the time before which entries are deleted. The usage reports use it too, so that they
+  don't start on a day whose entries may be gone.
+
+**How it works**
+
+For example, on 1 May 2026, with a retention of 12 months:
+
+1. Celery Beat sends the daily task :func:`~smarter.apps.core.journal.tasks.retention.prune_journal_entries`, which
+   calls :func:`prune_journal`.
+2. The cutoff is 1 May 2025, at the same time of day. The entries that were created before it are deleted.
+3. The charges (:class:`~smarter.apps.core.account.models.Charge`) from before the cutoff that belong to a journal entry
+   are deleted too. The usage reports join the two, so neither is useful without the other.
+
+A charge without an entry, e.g. one that was created while the journal was off, is not deleted here. It is deleted
+within hours, as soon as it has been added to the hourly totals. The totals are kept, so an organization still knows
+what it spent after the details are gone.
 """
 
 from dataclasses import dataclass
@@ -28,7 +46,18 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 @dataclass
 class JournalPruneResult:
-    """What :func:`prune_journal` deleted."""
+    """
+    What one run of the journal's daily cleanup deleted.
+
+    :func:`prune_journal` returns it. The Celery task that runs the cleanup reports the number of entries as its own
+    result, and the tests compare the numbers with what they created.
+
+    **Fields**
+
+    - ``cutoff``: the time that separated old from new. Everything that was deleted was created before it.
+    - ``entries``: the number of journal entries that were deleted.
+    - ``charges``: the number of charges that were deleted because they belonged to a journaled request.
+    """
 
     cutoff: datetime
     entries: int = 0
@@ -37,10 +66,10 @@ class JournalPruneResult:
 
 def retention_cutoff(now: Optional[datetime] = None) -> datetime:
     """
-    The oldest time that the journal keeps: now, less the retention's months.
+    Return the time before which journal entries and their charges are deleted.
 
-    :param now: The time to count back from, by default now.
-    :returns: The cutoff. Entries and charges created before it are deleted.
+    :param now: The time from which to count back the months of the retention. The default is the current time.
+    :returns: The cutoff.
     """
     if now is None:
         now = timezone.now()
@@ -51,10 +80,10 @@ def retention_cutoff(now: Optional[datetime] = None) -> datetime:
 
 def prune_journal(now: Optional[datetime] = None) -> JournalPruneResult:
     """
-    Delete the journal entries older than the retention, and the charges of their requests.
+    Delete the journal entries that are older than the retention, and the charges of journaled requests that are.
 
-    :param now: The time to count back from, by default now.
-    :returns: What was deleted.
+    :param now: The time from which to count back. The default is the current time.
+    :returns: The cutoff, and how many rows of each were deleted.
     """
     # the account app imports the journal, so its Charge model is looked up by name.
     charge_model = apps.get_model("account", "Charge")

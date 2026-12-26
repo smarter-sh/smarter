@@ -20761,7 +20761,7 @@
       },
       "SAMJournalApiEntry": {
         "additionalProperties": false,
-        "description": "A journal entry, as the journal's REST api returns it by its key: with its request and response documents.\n\nIt is the output of :class:`smarter.apps.core.journal.serializers.SAMJournalSerializer`, in camelCase.\nThe request document holds the request's url, an allowlist of its headers, and its body, with its\ncredentials redacted: never the caller's cookies or api key. See\n:class:`~smarter.lib.django.http.serializers.HttpAnonymousRequestSerializer`.",
+        "description": "The complete record of one request: who made it, exactly what was sent, and exactly what was answered.\n\n``GET /api/v1/journal/<key>/`` returns it, to superusers only. It has the fields of ``SAMJournalApiEntrySummary``,\nand the two documents:\n\n- ``request``: the HTTP request, with its URL, its method, some of its headers and its body. Passwords, tokens and\n  other credentials in the body are replaced with asterisks, and the headers never include the caller's cookies or\n  API key. A body that is larger than 1 MB is replaced with its size.\n- ``response``: the JSON body of the response.\n\nThe documents contain what people wrote, and what an LLM answered. Handle them as private data.",
         "properties": {
           "command": {
             "description": "SAMJournal.command.",
@@ -20890,7 +20890,7 @@
       },
       "SAMJournalApiEntrySummary": {
         "additionalProperties": false,
-        "description": "A journal entry, as the journal's list returns it: without its request and response documents.\n\nIt is the output of :class:`smarter.apps.core.journal.serializers.SAMJournalMiniSerializer`, in\ncamelCase. Unlike :class:`SAMJournalApiOrmModel`, its ``user`` is the username.",
+        "description": "One line of the journal's list: who made a request, when, what it was, and how it ended.\n\n``GET /api/v1/journal/`` returns a page of these. They omit the request and the response, which can be large. To\nread them, request the entry by its ``key``, at ``/api/v1/journal/<key>/``, which returns a ``SAMJournalApiEntry``.\n\n**Fields**, whose names are in camelCase in the JSON:\n\n- ``key``: the entry's id.\n- ``createdAt``: when the response was made.\n- ``user``: the username of the person who made the request, or whose API key did. It is null for an anonymous\n  request.\n- ``command`` and ``thing``: the verb and the noun of the request, e.g. ``apply`` and ``Guardrail``.\n- ``statusCode``: the HTTP status of the response. 400 or more means that the request failed.",
         "properties": {
           "command": {
             "description": "SAMJournal.command.",
@@ -21009,7 +21009,7 @@
       },
       "SAMJournalApiEnvelope": {
         "additionalProperties": true,
-        "description": "The fields that every journaled response adds beside the view's own data.",
+        "description": "The two fields that Smarter adds to a journaled response: the version of the API, and what the response is about.\n\nThe rest of the response depends on the command. For example, the response to ``smarter describe`` has the\nresource's manifest in ``data``, beside::\n\n    {\"api\": \"smarter.sh/v1\", \"metadata\": {\"command\": \"describe\", \"thing\": \"Guardrail\", \"key\": \"4f1c...e9a2\"}}\n\nA client can read these two fields without knowing which command was sent. A response whose body is a JSON list has\nneither, because a list can't contain them.\n\n**Fields**\n\n- ``api``: the version of the API, e.g. ``smarter.sh/v1``.\n- ``metadata``: the command, the kind of resource, and the key of the record in the Smarter Journal.",
         "properties": {
           "api": {
             "default": "smarter.sh/v1",
@@ -21030,7 +21030,7 @@
       },
       "SAMJournalApiErrorBody": {
         "additionalProperties": true,
-        "description": "The ``error`` of a journaled error response: the same shape for every error of the cli and the other journaled apis.\n\nThe field names are the values of :class:`smarter.apps.core.journal.enum.SmarterJournalApiResponseErrorKeys`.",
+        "description": "Why a request failed: the ``error`` of a journaled response.\n\nEvery error of the command-line API, and of the other APIs that are journaled, has this form, so one function of a\nclient can display all of them. Show ``description`` to the user, and decide with ``status`` whether to send the\nrequest again.\n\n**Fields**\n\n- ``errorClass``: the type of the error, e.g. ``SAMBrokerNotFoundError``.\n- ``description``: an explanation for a person, or null.\n- ``status``: the HTTP status of the response, e.g. 404.\n- ``args``: what the error was about, normally the URL of the request, e.g.\n  ``url=https://example.com/api/v1/cli/apply/``.\n- ``cause``: the error that led to this one, with its type, or ``Python Exception`` if there was none.\n- ``context``, ``thing`` and ``command``: what the request was for. ``context`` combines the other two in one text,\n  e.g. ``thing=Guardrail, command=describe``.\n- ``stacktrace``: where in Smarter's code the error happened, which helps when reporting a bug. It is absent from\n  the responses that a web browser may receive.",
         "properties": {
           "args": {
             "$ref": "#/components/schemas/JsonValue",
@@ -21107,7 +21107,7 @@
       },
       "SAMJournalApiErrorResponse": {
         "additionalProperties": true,
-        "description": "The body of a journaled error response.\n\n:class:`SAMJournalApiEnvelope`'s ``api`` and ``metadata`` are added beside ``error``.",
+        "description": "The body of a journaled response to a request that failed.\n\nA client recognizes a failure by the ``error`` key, or by the HTTP status of the response, which is the same as\n``error.status``. The response also has the ``api`` and ``metadata`` of every journaled response\n(``SAMJournalApiEnvelope``). An administrator can find the failed request with ``metadata.key``.\n\n**Fields**\n\n- ``error``: what went wrong.",
         "properties": {
           "error": {
             "$ref": "#/components/schemas/SAMJournalApiErrorBody"
@@ -21121,7 +21121,7 @@
       },
       "SAMJournalApiMetadata": {
         "additionalProperties": true,
-        "description": "The ``metadata`` of a journaled response: its command and thing, and, when the journal is enabled, the key of its journal entry.\n\n``command`` and ``thing`` are the strings of the values that the view passed, which may be\n``\"None\"`` when it passed none, so they are not limited to the journal's choices.",
+        "description": "What a journaled response is about, and where its record is: the ``metadata`` of the response.\n\nFor example, the response to ``smarter describe guardrail no_medical_advice`` contains::\n\n    {\"command\": \"describe\", \"thing\": \"Guardrail\", \"key\": \"4f1c...e9a2\"}\n\nKeep the ``key``. An administrator can find the exact request and response with it, at ``/api/v1/journal/<key>/``.\nThe record is saved shortly after the response is sent, so it may take a moment to appear.\n\n**Fields**\n\n- ``command``: what was done, e.g. ``apply`` or ``prompt``.\n- ``thing``: the kind of resource, e.g. ``Guardrail``.\n- ``key``: 64 hexadecimal characters. It is absent while the platform's journal is off, or if the request could not\n  be recorded.\n\n``command`` and ``thing`` can be the text ``None``, for a response that concerns no command or no kind of resource,\nsuch as that of ``smarter version``.",
         "properties": {
           "command": {
             "description": "The journal's command, e.g. apply.",
@@ -21157,7 +21157,7 @@
       },
       "SAMJournalApiPage": {
         "additionalProperties": false,
-        "description": "One page of the journal's entries, newest first unless sorted, and a description of the page.",
+        "description": "One page of the journal's list of requests, and what a client needs to request the others.\n\n``GET /api/v1/journal/`` returns it. Without parameters, it is the first page, with the 25 newest entries.\n\n**Fields**\n\n- ``objects``: the entries of the page, without their documents. The newest is first, unless the request chose\n  another order.\n- ``pagination``: the number of the page, the number of pages and entries in total, the search and the order that\n  were applied, and the columns by which the list can be sorted.",
         "properties": {
           "objects": {
             "description": "The page's entries.",

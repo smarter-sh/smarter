@@ -58,7 +58,13 @@ def error_body(**kwargs) -> SAMJournalApiErrorBody:
 
 
 class TestChoices(SmarterTestBase):
-    """Test that the Literals of a journal entry are the choices of the SAMJournal model."""
+    """
+    Test that the contract's Literals for a journal entry match the choices of the SAMJournal model.
+
+    The Literals of ``thing`` and ``command`` are written out in the contract, so a choice that is added to the model
+    must fail here until the contract has it. :func:`~smarter.apps.core.journal.tests.choices.field_choices` reads the
+    model's choices.
+    """
 
     def test_thing(self):
         choices = set(field_choices("thing"))
@@ -72,7 +78,12 @@ class TestChoices(SmarterTestBase):
 
 
 class TestEnvelope(SmarterTestBase):
-    """Test SAMJournalApiEnvelope and SAMJournalApiMetadata."""
+    """
+    Test the envelope that every journaled response has, and its metadata.
+
+    The field names must be the keys that the journal's enumerations define, because the responses are built with those
+    keys and validated with these models. The models are created directly, without a database.
+    """
 
     def test_field_names_are_the_enum_keys(self):
         self.assertEqual(
@@ -107,7 +118,12 @@ class TestEnvelope(SmarterTestBase):
 
 
 class TestErrorResponse(SmarterTestBase):
-    """Test SAMJournalApiErrorBody and SAMJournalApiErrorResponse."""
+    """
+    Test the body of a journaled error response, and how a note is added to its description.
+
+    The stack trace is optional and the description may be null. ``with_note()`` returns a copy, so the error that is
+    logged stays unchanged. The models are created directly, without a database.
+    """
 
     def test_field_names_are_the_enum_keys(self):
         keys = {
@@ -163,7 +179,11 @@ class TestErrorResponse(SmarterTestBase):
 
 
 class TestOrmModel(SmarterTestBase):
-    """Test SAMJournalApiOrmModel."""
+    """
+    Test the contract's model of a journal entry's row, which reads its values from a Django instance.
+
+    The model accepts only the known things and commands, and rejects any other value.
+    """
 
     def test_from_model(self):
         journal = SAMJournal.objects.create_entry(
@@ -199,7 +219,13 @@ class TestOrmModel(SmarterTestBase):
 
 
 class TestSAMJournalRestApiModels(OpenApiResponseMixin, TestAccountMixin):
-    """Test the journal's REST models against the serializers, and the views' responses against the document."""
+    """
+    Test that the journal's REST api returns what its contract and the OpenAPI document describe.
+
+    The models are compared with the serializers' output, and the views' real responses are validated against the
+    document. The class creates two entries, one of the account's admin and one of an anonymous request, because an
+    anonymous entry has no user.
+    """
 
     journal: SAMJournal
     anonymous: SAMJournal

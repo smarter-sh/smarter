@@ -1,12 +1,32 @@
 """
-The Celery task that saves a journal entry, and the record that it is queued with.
+Saving journal entries: the Celery task that writes a request to the audit log, and the record in which it is queued.
 
-A journaled response doesn't write its journal entry: it queues :func:`create_journal_entry`, with a
-:class:`SAMJournalEntryRecord`, through :func:`smarter.apps.core.journal.tasks.queue.queue_journal_entry`, and returns.
-The record carries the whole request and response, and the worker saves the entry row, off the request's thread.
+Writing an entry takes time, because it contains a whole request and a whole response, and the user who sent the request
+gains nothing from waiting for it. The response therefore only queues the entry, and a worker writes it.
 
-The entry's key is chosen before it is queued, so that the response can return it in its metadata.
-The task is idempotent: a retry of an entry that was saved does nothing.
+**What it provides**
+
+- :class:`SAMJournalEntryRecord` is an entry on its way to the database, as JSON.
+- :func:`create_journal_entry` is the task. Only :mod:`smarter.apps.core.journal.tasks.queue` queues it.
+- :func:`write_journal_entry` saves a record. The task calls it, and so does the queue module when Celery's broker is
+  unavailable.
+
+**How it works**
+
+1. A :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse` chooses the entry's key, creates the record,
+   and queues it. The client receives the key with the response.
+2. A worker runs the task, which validates the record, saves the :class:`~smarter.apps.core.journal.models.SAMJournal`
+   row, and sends :data:`~smarter.apps.core.journal.signals.journal_entry_created`.
+3. If the database is unavailable, Celery runs the task again after a delay, which grows with each attempt. Three
+   retries are the default.
+4. If the last attempt fails too, the task sends :data:`~smarter.apps.core.journal.signals.journal_entry_failed`, and
+   the gap in the journal is logged as an ERROR.
+
+**Rules**
+
+- Running the task twice saves the entry once, because the key is chosen in advance, and an entry that exists is left as
+  it is.
+- An error of :data:`NOT_RETRYABLE` isn't retried, because it would fail in the same way again.
 """
 
 from datetime import datetime
@@ -35,9 +55,29 @@ NOT_RETRYABLE = (DataError,)
 
 class SAMJournalEntryRecord(BaseModel):
     """
-    A journal entry, as it is queued: the fields of a :class:`~smarter.apps.core.journal.models.SAMJournal` row.
+    A journal entry on its way to the database: what is known about a request when its response is ready.
 
-    It travels through the Celery broker as JSON, so the user is its id, and the documents are JSON.
+    :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse` creates one for each response that it
+    journals. Code that journals something other than such a response creates its own, e.g.
+    :mod:`smarter.apps.backoffice.proxy.journal` for a request that a Proxy forwarded. Each passes it to
+    :func:`~smarter.apps.core.journal.tasks.queue.queue_journal_entry`, and a Celery worker saves it as a
+    :class:`~smarter.apps.core.journal.models.SAMJournal` row.
+
+    It travels to the worker as JSON. It therefore contains the user's id in place of the user, and only values that
+    JSON can represent. An unknown field is refused.
+
+    **Fields**
+
+    - ``key``: the entry's id, which the client may already have received. It is chosen before the entry is queued,
+      usually with :func:`~smarter.apps.core.journal.context.new_journal_key`.
+    - ``created_at``: when the response was made. The entry may be saved later.
+    - ``user_id``: who made the request, or None for an anonymous one.
+    - ``thing`` and ``command``: the noun and the verb of the request. Each is blank if the view named none.
+    - ``status_code`` and ``duration_ms``: how the request ended, and how long it took in milliseconds, or None if that
+      isn't known.
+    - ``request`` and ``response``: the two documents. Credentials must be redacted before the record is created.
+    - ``api_key_locator`` and ``resource_locator``: the record locators of the Smarter API key that authenticated the
+      request, and of the resource to which it was sent. Each is empty if there is none.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -67,10 +107,10 @@ class SAMJournalEntryRecord(BaseModel):
 
 def write_journal_entry(record: SAMJournalEntryRecord) -> Optional[SAMJournal]:
     """
-    Save a journal entry, unless it is saved already, and send ``journal_entry_created``.
+    Save a journal entry, and send ``journal_entry_created``, unless the entry exists already.
 
     :param record: The entry, with its documents.
-    :returns: The new entry, or None if an entry with its key existed.
+    :returns: The new entry, or None if an entry with the same key exists.
     """
     if SAMJournal.objects.filter(key=record.key).exists():
         logger.debug("journal entry %s exists already", record.key)
@@ -104,11 +144,15 @@ def create_journal_entry(self, record: dict[str, JsonValue]) -> None:
     """
     Celery task: save a journal entry.
 
-    Errors are retried up to the configured limit. When the entry can't be saved, and won't be retried,
-    ``journal_entry_failed`` is sent, whose receiver logs the gap in the journal at ERROR.
+    Any error is retried, with a growing delay, up to ``app_llmclient_tasks_celery_max_retries`` times, except those of
+    :data:`NOT_RETRYABLE`. When an entry can't be saved and the task won't run again, it sends ``journal_entry_failed``,
+    whose receiver logs the gap in the journal at ERROR.
+
+    Queue it with :func:`~smarter.apps.core.journal.tasks.queue.queue_journal_entry`, never with ``delay()``.
 
     :param self: The task, which is bound.
     :param record: The entry, a :class:`SAMJournalEntryRecord` as JSON.
+    :raises pydantic.ValidationError: If the record is invalid.
     """
     entry = SAMJournalEntryRecord.model_validate(record)
     try:
