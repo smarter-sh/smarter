@@ -6,7 +6,10 @@ from unittest.mock import MagicMock, patch
 from smarter.common.conf.settings import Settings
 from smarter.common.const import SmarterKubernetesPodKinds, SmarterPodCapabilities
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.settings.utils.utils import log_smtp_configuration
+from smarter.settings.utils.utils import (
+    log_container_diagnostics,
+    log_smtp_configuration,
+)
 
 MODULE = "smarter.settings.utils.utils"
 
@@ -113,3 +116,43 @@ class TestLogSmtpConfiguration(SmarterTestBase):
         self.patch_settings(smtp_is_configured=False, service_type=SmarterKubernetesPodKinds.BEAT, email_backend="ses")
         with self.assertNoLogs(MODULE, level="DEBUG"):
             log_smtp_configuration(SMTP_SETTINGS)
+
+
+class TestLogContainerDiagnostics(SmarterTestBase):
+    """
+    Test that the container's diagnostics are logged on Linux, and skipped on other operating systems.
+
+    The files that they read exist only on Linux. The tests replace the name of the operating system, and the function
+    that opens the files, so they have the same result wherever they run.
+    """
+
+    def log_levels(self, platform: str) -> tuple[list[str], str]:
+        """
+        Log the diagnostics on an operating system where none of the files exists.
+
+        :param platform: The operating system, as in ``sys.platform``.
+        :returns: The level of each log entry, and the text of all of them.
+        """
+        with (
+            patch(f"{MODULE}.sys.platform", platform),
+            patch(f"{MODULE}.open", create=True, side_effect=FileNotFoundError),
+            patch(f"{MODULE}.log_resource_limits") as log_resource_limits,
+            self.assertLogs(MODULE, level="DEBUG") as logs,
+        ):
+            log_container_diagnostics()
+        self.assertEqual(log_resource_limits.called, platform == "linux")
+        levels = [record.levelname for record in logs.records]
+        return levels, "\n".join(logs.output)
+
+    def test_a_mac_skips_them_without_a_warning(self):
+        """On macOS, one DEBUG entry says that they are skipped."""
+        levels, output = self.log_levels("darwin")
+        self.assertEqual(levels, ["DEBUG"])
+        self.assertIn("on darwin", output)
+
+    def test_a_missing_file_warns_on_linux(self):
+        """On Linux, each missing file is a warning, and none is an error."""
+        levels, output = self.log_levels("linux")
+        self.assertEqual(levels, ["WARNING", "WARNING"])
+        self.assertIn("Container uptime not available", output)
+        self.assertIn("Debian version file not found", output)
