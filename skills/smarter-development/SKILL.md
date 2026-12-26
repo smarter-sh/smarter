@@ -28,7 +28,7 @@ both of its goals equal weight:
 2. **Teaching AI.** Smarter is a complete platform for teaching AI. Companies
    use it to train and retrain employees; universities (the University of
    British Columbia among them), bootcamps and workshop leaders use it to teach
-   students, with 23 ready-to-teach courses, from prompt engineering to tool
+   students, with 24 ready-to-teach courses, from prompt engineering to tool
    calling over private data. It is a real production platform, not a teaching
    toy, so learners build working AI applications from the first hour, on
    software they can later use at work. See `docs/source/smarter-instructor.rst`

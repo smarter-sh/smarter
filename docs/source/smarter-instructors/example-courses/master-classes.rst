@@ -28,6 +28,10 @@ sessions and grade weights, and uses the rubric levels and course policies in
      - Experienced Python developers responsible for a large codebase
      - Python, with an AI coding agent
      - 18 hours, as a three-day classroom course or a six-week online course
+   * - :doc:`master-classes/ai-application-security`
+     - Experienced developers, platform engineers and security engineers responsible for AI applications
+     - Python, Docker and some Terraform
+     - 18 hours, as a three-day classroom course or a six-week online course
 
 .. toctree::
    :maxdepth: 1
@@ -36,3 +40,4 @@ sessions and grade weights, and uses the rubric levels and course policies in
    master-classes/django-master-class
    master-classes/ai-application-development
    master-classes/python-agentic-ai
+   master-classes/ai-application-security

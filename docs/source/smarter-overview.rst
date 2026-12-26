@@ -51,7 +51,7 @@ Teach your people AI
 --------------------
 
 Smarter is also a complete platform for teaching AI, for companies, universities and bootcamps. It comes with
-:doc:`23 free, ready-to-teach courses <smarter-instructors/example-courses/index>`, from prompt engineering for
+:doc:`24 free, ready-to-teach courses <smarter-instructors/example-courses/index>`, from prompt engineering for
 non-programmers to Kubernetes for platform engineers. See the :doc:`Instructor Guide <smarter-instructor>`.
 
 .. _build-without-code:

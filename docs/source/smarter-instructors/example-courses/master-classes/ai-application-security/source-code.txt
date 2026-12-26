@@ -1,0 +1,269 @@
+Every lecture, lab and assignment in this course rests on the files and commits below. Every file
+reference is to the ``main`` branch of a public repository in
+`github.com/smarter-sh <https://github.com/smarter-sh>`__, so that students can open each one during
+class. Python paths in the ``smarter`` repository are under ``smarter/smarter/``. Read the commits'
+messages as closely as their code: each says what was wrong, and most record a control that was
+thought to work.
+
+The Threat
+~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 43 35
+
+   * - Module
+     - What to read
+     - Where to look
+   * - 1. The attack surface
+     - The platform's security rules in one place, with an inventory of what holds and what doesn't. The
+       inventory names the version it was read at, and several of its gaps have closed since, which makes it
+       the lab's exercise. :doc:`ADR 016 </adr/016-security>`,
+       :doc:`/smarter-platform/system-administration/security`.
+     - `docs/source/adr/016-security.rst <https://github.com/smarter-sh/smarter/blob/main/docs/source/adr/016-security.rst>`__,
+       `SECURITY.md <https://github.com/smarter-sh/smarter/blob/main/SECURITY.md>`__, `apps/backoffice/harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/harness>`__
+
+Python
+~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 43 35
+
+   * - Module
+     - What to read
+     - Where to look
+   * - 2. The pip supply chain
+     - A lockfile with the sha256 of every file; a script that writes the hashes and enforces the wait; an
+       audit whose ignore list gives a reason for each entry. `Commit 2ee3b8917 <https://github.com/smarter-sh/smarter/commit/2ee3b891785c4f89482a6d6475aa00f34593c8a7>`__ names three weaknesses, closes
+       them, and says which tools were tried and rejected. `Commit 3b1f1b8e1 <https://github.com/smarter-sh/smarter/commit/3b1f1b8e1816a3afe9c5f86a089d54143d3ace4a>`__ accepts four advisories that *do*
+       reach Smarter, because no fixed release existed. :doc:`ADR 015 </adr/015-dependency-management>`.
+     - `scripts/python_lockfiles.py <https://github.com/smarter-sh/smarter/blob/main/scripts/python_lockfiles.py>`__, `smarter/requirements/docker.txt <https://github.com/smarter-sh/smarter/blob/main/smarter/requirements/docker.txt>`__,
+       `Makefile <https://github.com/smarter-sh/smarter/blob/main/Makefile>`__ (``PIP_AUDIT_IGNORE``), `.github/workflows/test.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/test.yml>`__, `.github/dependabot.yml <https://github.com/smarter-sh/smarter/blob/main/.github/dependabot.yml>`__
+   * - 3. Common Python attack targets
+     - An evaluator that parses with ``ast`` and evaluates only the nodes it allows; an archive validated for
+       size, links and paths before anything is imported; ``tarfile`` with ``filter="data"``; Office files read
+       with ``defusedxml``; a YAML parser that uses a safe loader and never logs a body. `Commit 42b42a740 <https://github.com/smarter-sh/smarter/commit/42b42a740e3203f8d804c011d7e6b9ef34f479b0>`__
+       replaces ``shell=True`` with reading a file. `Commit 09f4a1ac2 <https://github.com/smarter-sh/smarter/commit/09f4a1ac2a8c76ffbef525d6ef060540b9b996cf>`__ takes ``pickle`` out of the cache's keys.
+     - `smarter-extension-calculator: calculator/evaluator.py <https://github.com/smarter-sh/smarter-extension-calculator/blob/main/calculator/evaluator.py>`__, `apps/backoffice/llmtool/extension/archive.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/archive.py>`__, `scripts/fetch_console.py <https://github.com/smarter-sh/smarter/blob/main/scripts/fetch_console.py>`__,
+       `apps/backoffice/llmtool/attachments/office.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/attachments/office.py>`__, `apps/core/platform/api/parsers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/parsers.py>`__, `common/helpers/resources.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/helpers/resources.py>`__,
+       `.pre-commit-config.yaml <https://github.com/smarter-sh/smarter/blob/main/.pre-commit-config.yaml>`__
+   * - 4. Secrets in a Python process
+     - Credential settings that are ``SecretStr`` and declare which pods may hold them; the test that finds one
+       that doesn't; Secrets encrypted with Fernet; masking helpers. `Commit b033e1727 <https://github.com/smarter-sh/smarter/commit/b033e172710f4487774a83a147c8de8e56902409>`__ is a sweep of every logger
+       call, and a catalog of ways that a masked value leaks. `Commit 3bafa3f0a <https://github.com/smarter-sh/smarter/commit/3bafa3f0aa53b663f1f1f5aced19700dd7e1c2f6>`__ turns a rule that everyone
+       followed into one that a test enforces. `Commit 84d6f0dc9 <https://github.com/smarter-sh/smarter/commit/84d6f0dc97c9bf9a73a312c3a52d34951bdd95ec>`__ finds a key inside its own validation error.
+       :doc:`ADR 007 </adr/007-settings>`, :doc:`ADR 011 </adr/011-logging>`.
+     - `common/conf/credentials.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/conf/credentials.py>`__, `common/tests/test_conf_credentials.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/tests/test_conf_credentials.py>`__, `apps/core/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__,
+       `common/utils/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/utils/utils.py>`__, `lib/logging/filters.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/logging/filters.py>`__,
+       `smarter-logging/SKILL.md <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-logging/SKILL.md>`__
+
+Django
+~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 43 35
+
+   * - Module
+     - What to read
+     - Where to look
+   * - 5. The request's edge
+     - The middleware chain, in order, and each custom middleware in it. `Commit f2432df48 <https://github.com/smarter-sh/smarter/commit/f2432df489338e0d8a71159d50ab8b42dfa43101>`__ moves the host check
+       ahead of the database. `Commit 1b6586568 <https://github.com/smarter-sh/smarter/commit/1b65865688db59a5d6fd5822179fcf8c1b558fdf>`__ answers a scanner with an ordinary 404. `Commit bfcb0367c <https://github.com/smarter-sh/smarter/commit/bfcb0367c7b159f4baf5fff624f9010aa10d51cf>`__ stops one
+       scanner from locking out everyone who shares its address. `Commit 28478bff9 <https://github.com/smarter-sh/smarter/commit/28478bff9345327e60998eda8306adf1fdc8e486>`__ corrects a CORS rule copied
+       from another environment, which a test had passed. `Commit f0fd2a3d3 <https://github.com/smarter-sh/smarter/commit/f0fd2a3d30546e96305117eb5937f12cf1791289>`__ shows what a firewall in front changes
+       behind it. `Commit c81f3a650 <https://github.com/smarter-sh/smarter/commit/c81f3a650448aeee55588a54e8d17daeab251bf1>`__ treats a policy violation report as sensitive.
+     - `settings/base/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/apps.py>`__ (``MIDDLEWARE``), `apps/frontoffice/llmclient/middleware/security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/middleware/security.py>`__,
+       `lib/django/middleware/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/django/middleware>`__, `apps/core/account/middleware/csrf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/middleware/csrf.py>`__, `settings/base/csp.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/csp.py>`__,
+       `lib/django/throttling.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/throttling.py>`__
+   * - 6. Identity, tenancy and authorization
+     - Querysets that know who may read, use and own each row; API keys with scopes and networks that refuse by
+       default. `Commit 7175e3492 <https://github.com/smarter-sh/smarter/commit/7175e34927c6d1e43351e4548b17128e1aff6590>`__ finds that a rule right for every other resource let any user clone the
+       platform's own keys. `Commit 4a1e9b5e6 <https://github.com/smarter-sh/smarter/commit/4a1e9b5e68b5abf442632ad9ee40f8a36c85c154>`__ resolves names from the owner's scope. `Commit 207982237 <https://github.com/smarter-sh/smarter/commit/20798223750ae944d9c6ba7d88121793016d8cf4>`__ separates
+       reading from owning. `Commit 0bbf92444 <https://github.com/smarter-sh/smarter/commit/0bbf924441a890ba7e10d5ffcde9e88652c26ed2>`__ closes account enumeration. `Commit ac8ade29b <https://github.com/smarter-sh/smarter/commit/ac8ade29bf387a2de07337945d4d0f2d0de97f79>`__ finds one-day reset
+       links that lived for three, and tests that asserted the wrong arithmetic. `Commit 48e3491a2 <https://github.com/smarter-sh/smarter/commit/48e3491a2f32c4d8a75cef584f168fe8ea8cc2bb>`__ proves who an
+       embedded chat's user is. :doc:`ADR 036 </adr/036-account-hierarchy>`.
+     - `apps/core/account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__, `apps/core/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__, `apps/core/drf/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/models.py>`__,
+       `apps/core/platform/api/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication.py>`__, `apps/core/account/auth/sign_in.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/auth/sign_in.py>`__,
+       `apps/frontoffice/llmclient/end_users/tokens.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/end_users/tokens.py>`__
+
+Distributed Systems: Celery and Redis
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 43 35
+
+   * - Module
+     - What to read
+     - Where to look
+   * - 7. The queue as a trust boundary
+     - One broker, and what its URL is worth. `Commit d1a7d3252 <https://github.com/smarter-sh/smarter/commit/d1a7d32524da7335ad78a55255d3c28080998603>`__ replaces a password that anyone could read in the
+       source. `Commit 5e206644b <https://github.com/smarter-sh/smarter/commit/5e206644b075af8993298d450b078f52bb845026>`__ finds that the tool worker's Redis URL was a way to every other worker.
+       `Commit ab4d0cfdc <https://github.com/smarter-sh/smarter/commit/ab4d0cfdc134519b2308e0a57d85f040b41fb41c>`__ finds that a queue "was routing, not a permission", and limits each worker to its own
+       tasks. `Commit 1a600e032 <https://github.com/smarter-sh/smarter/commit/1a600e0325b08aafac4dd27124e969eb307f1fe2>`__ encrypts the calls that wait in Redis, and `commit 153633cf5 <https://github.com/smarter-sh/smarter/commit/153633cf57eaaa28b8fe6b8351195d0eee46f7ed>`__ gives each one a key that
+       can be claimed once. `Commit 260bd6ef5 <https://github.com/smarter-sh/smarter/commit/260bd6ef52025d3e178aad167fbab0d93f6ada1c>`__ undoes a hardening that caused an outage, and `commit 4db32c9c9 <https://github.com/smarter-sh/smarter/commit/4db32c9c9b458ffc0dfa9bd14d98c217cfbd0e4c>`__ turns that
+       lesson into an automatic check. :doc:`ADR 030 </adr/030-task-queues>`.
+     - `lib/celery_conf/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/celery_conf>`__, `apps/backoffice/llmtool/runner/encryption.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/runner/encryption.py>`__, `settings/base/celery.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/celery.py>`__,
+       `helm/charts/smarter/values.yaml <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/values.yaml>`__ (``redis.auth.acl``), `scripts/check_redis_chart.py <https://github.com/smarter-sh/smarter/blob/main/scripts/check_redis_chart.py>`__,
+       `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__
+   * - 8. Safe asynchronous code
+     - One place in each app that may queue a task, always after the transaction commits, and a journal task that
+       retries with backoff. `Commit 80bc4d8c0 <https://github.com/smarter-sh/smarter/commit/80bc4d8c04f9266856f8ac6edddd2d71eeed3ecf>`__ stops tasks from sleeping in a worker. `Commit 5549cee95 <https://github.com/smarter-sh/smarter/commit/5549cee950cdcfbe8815fe068e657bd28f9ce9aa>`__ stops a task
+       whose reason for running had gone. `Commit 4ba6c1dd2 <https://github.com/smarter-sh/smarter/commit/4ba6c1dd290af6ae736c3b0f9e5a7ee5f37834f6>`__ separates the broker, the cache and the sessions, after
+       clearing the cache signed everyone out. `Commit daa01b327 <https://github.com/smarter-sh/smarter/commit/daa01b32734419566947b42c7757ca22820352b9>`__ adds a circuit breaker, and `commit 508e4f770 <https://github.com/smarter-sh/smarter/commit/508e4f7702af4abddeccc4147350faed8320251f>`__ records the
+       decision to let rate limits fail open. `Commit 0ace3e07b <https://github.com/smarter-sh/smarter/commit/0ace3e07b01fdd937837e774027b76f03d09ff9f>`__ takes slow checks off the event loop, and
+       `commit ccb8e0c09 <https://github.com/smarter-sh/smarter/commit/ccb8e0c09153890678fecf6687a21acdfb973499>`__ finds one user's name on an object that every request shared.
+     - `apps/backoffice/llmtool/tasks/queue.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/tasks/queue.py>`__, `apps/core/journal/tasks/entries.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/journal/tasks/entries.py>`__, `apps/backoffice/llmtool/approvals/decisions.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/approvals/decisions.py>`__,
+       `lib/cache/client.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/cache/client.py>`__, `lib/django/throttling.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/throttling.py>`__, `tests/test_task_queues.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/tests/test_task_queues.py>`__
+
+The LLM
+~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 43 35
+
+   * - Module
+     - What to read
+     - Where to look
+   * - 9. Prompt injection and guardrails
+     - A pipeline with stages for input, output, tool results, tool definitions and tool arguments.
+       `Commit 439b2c41e <https://github.com/smarter-sh/smarter/commit/439b2c41e1148b8d20b1dc85697289068047dc50>`__ stops a client from replacing the system prompt and inventing history. `Commit ed8d72985 <https://github.com/smarter-sh/smarter/commit/ed8d729852797a90b5da672005718c8d0a9fb64f>`__
+       decodes text that was encoded twice, and bounds the work. `Commit bf147a9fc <https://github.com/smarter-sh/smarter/commit/bf147a9fc7aebae31280a93077934839e287c6f0>`__ finds a judge led astray by its
+       own instructions. `Commit c38c9a53d <https://github.com/smarter-sh/smarter/commit/c38c9a53d0ba46272fa5c47f148d3823a790d696>`__ and `commit fd9c071d0 <https://github.com/smarter-sh/smarter/commit/fd9c071d0b9da619d1bae21d79d825c00ab23d42>`__ extend screening to what tools return and what the LLM
+       sends them. `Commit 2bcb9a930 <https://github.com/smarter-sh/smarter/commit/2bcb9a930098c1bad9f221f0b4a99154c29b12d3>`__ asks who may read the record of an attack.
+     - `apps/backoffice/guardrail/services/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/pipeline.py>`__, `apps/backoffice/guardrail/services/normalization.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/normalization.py>`__,
+       `apps/backoffice/guardrail/services/strategies/detectors.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/strategies/detectors.py>`__, `apps/backoffice/guardrail/services/strategies/clients.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/strategies/clients.py>`__,
+       `apps/backoffice/harness/base/message_thread.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/harness/base/message_thread.py>`__,
+       `example-manifests: smarter/guardrails/ <https://github.com/smarter-sh/example-manifests/tree/main/smarter/guardrails>`__
+   * - 10. Model output is untrusted
+     - Smarter Chat renders an answer through ``marked`` and DOMPurify. The sign-in page's drawing, made by an
+       LLM, passes an allowlist, a safe parser and a sandbox. A spreadsheet export disarms formulas. A catalog
+       computes every price itself. `Commit 52b315b6b <https://github.com/smarter-sh/smarter/commit/52b315b6bf3b489b4ccbe4d6307835c74afca596>`__ is the lesson on order: cleaning a value *after* escaping it
+       removed half of an escaped quote. `Commit d4cac41c6 <https://github.com/smarter-sh/smarter-console/commit/d4cac41c69449fade4a803312714fddd5fb8a22d>`__ puts two layers around SVG.
+     - `smarter-console: packages/smarter.sh-chat/src/lib/messages.ts <https://github.com/smarter-sh/smarter-console/blob/main/packages/smarter.sh-chat/src/lib/messages.ts>`__, `apps/frontoffice/doodle/sanitize.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/doodle/sanitize.py>`__,
+       `apps/frontoffice/interview/reports/csv_export.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/reports/csv_export.py>`__, `apps/frontoffice/catalog/cart/pricing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/cart/pricing.py>`__
+   * - 11. Excessive agency and runaway cost
+     - `Commit 286fc10fc <https://github.com/smarter-sh/smarter/commit/286fc10fc5983c1f80b83cc48616575d1a699bbd>`__ fills in the signed-in user's id from a verified token, whatever the LLM asks for.
+       `Commit 0f65057e1 <https://github.com/smarter-sh/smarter/commit/0f65057e1d2c92dac28584a648e422f9201cfda3>`__ sends a call for approval to somebody other than the person who wants it.
+       `Commit 607e665db <https://github.com/smarter-sh/smarter/commit/607e665db0b78e2b82ef8101bf55a15002f99076>`__ fixes the destinations of email and Slack messages. `Commit 91adfb708 <https://github.com/smarter-sh/smarter/commit/91adfb7085bbc8fc4faaa6499e28f785ec12fc0f>`__ withdraws the memory
+       tool once a tool's result has entered the prompt. `Commit 030d5a841
+       <https://github.com/smarter-sh/smarter/commit/030d5a841fc5f2f6eb346c53eac2437844da3201>`__
+       limits agents that call agents. Each application's database has two logins, and Smarter
+       reaches it only through five stored procedures. :doc:`ADR 054 </adr/054-app-storage>`.
+       Budgets lock a resource at its limit. :doc:`/smarter-resources/smarter-budget`.
+     - `apps/backoffice/llmtool/end_user.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/end_user.py>`__, `apps/backoffice/llmtool/approvals/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/approvals>`__, `apps/backoffice/llmtool/actions/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/actions>`__,
+       `apps/backoffice/llmtool/agents/chain.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/agents/chain.py>`__, `apps/backoffice/visitor/memories/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/visitor/memories/toolkit.py>`__, `apps/backoffice/harness/base/tool_calls.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/harness/base/tool_calls.py>`__,
+       `apps/core/account/models/budget.py
+       <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/budget.py>`__,
+       `apps/backoffice/storage/data/app-databases.sql
+       <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/storage/data/app-databases.sql>`__
+
+Tools
+~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 43 35
+
+   * - Module
+     - What to read
+     - Where to look
+   * - 12. Tools that reach out, and code you didn't write
+     - One hardened function for every request to a URL that a person or an LLM chose. `Commit 4ce9e5970 <https://github.com/smarter-sh/smarter/commit/4ce9e597026a61e41aee04773de88a7c0dc63d16>`__ finds the one
+       caller that had gone around it. `Commit 7def117f3 <https://github.com/smarter-sh/smarter/commit/7def117f3a0f9a4ccacd4d74c6112593482342c1>`__ closes the race between checking a name and connecting to it,
+       which code analysis had reported. Then a worker for hostile code, in order: `commit 8f7285c38 <https://github.com/smarter-sh/smarter/commit/8f7285c386492c8da8122a4e20620e17e2b4e05a>`__ creates it without
+       credentials, `commit 6c146c070 <https://github.com/smarter-sh/smarter/commit/6c146c070008c652416c2d3606f09efc4cf098a3>`__ finds that it still knew every platform task, `commit 6dbbc20bd <https://github.com/smarter-sh/smarter/commit/6dbbc20bd9183600450912ad2ff29d150468c414>`__ makes it refuse to
+       start with a stray credential, `commit 0cb303a9b <https://github.com/smarter-sh/smarter/commit/0cb303a9be289e22d1126e8daa68141609c60328>`__ gives Extensions a process for each call, and `commit d9079cd1e <https://github.com/smarter-sh/smarter/commit/d9079cd1e9abf23f0000e33158b035ee7d00ec8b>`__
+       stops importing them in the app. :doc:`ADR 038 </adr/038-tool-isolation-and-egress>`.
+     - `apps/backoffice/llmtool/plugin/safe_http.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__, `apps/backoffice/provider/egress.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/egress.py>`__, `apps/backoffice/llmtool/runner/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/runner>`__,
+       `apps/backoffice/llmtool/extension/inspection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/inspection.py>`__, `apps/core/infrastructure/startup.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/startup.py>`__,
+       `smarter-development/SKILL.md <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-development/SKILL.md>`__ ("Never cache a security check")
+   * - 13. MCP in both directions
+     - A client that speaks only to remote servers, offers the tools on an allowlist and pins their definitions;
+       and two servers, one public and one for the platform's staff. `Commit 5879de892 <https://github.com/smarter-sh/smarter/commit/5879de892966dc763bd004a14793a498e5942bfb>`__ explains how a poisoned
+       description works without a single call. `Commit 8837c8c1e <https://github.com/smarter-sh/smarter/commit/8837c8c1ed7fadaf7c9aaff415ecca359d809d52>`__ finds that "staff" had meant the administrators
+       of every customer's account. `Commit 711644a04 <https://github.com/smarter-sh/smarter/commit/711644a04de4d5cba1c2cf95ef8be7e0a497f2bb>`__ adds OAuth.
+     - `apps/backoffice/mcpclient/connection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/connection.py>`__, `apps/backoffice/mcpclient/pins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/pins.py>`__, `apps/backoffice/mcpclient/screening.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/screening.py>`__,
+       `apps/backoffice/mcpclient/oauth.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/oauth.py>`__, `apps/backoffice/mcpserver/protocol/auth.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpserver/protocol/auth.py>`__, `apps/backoffice/mcpserver/protocol/ratelimit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpserver/protocol/ratelimit.py>`__
+
+Containers and the Cluster
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 43 35
+
+   * - Module
+     - What to read
+     - Where to look
+   * - 14. Containers and Kubernetes
+     - The image's permissions stage, and a chart with a ServiceAccount, Role and Secret for each kind of pod.
+       `Commit 7b3ce1448 <https://github.com/smarter-sh/smarter/commit/7b3ce14489a848408c383d8f226ad3de5b17f0d5>`__ is the centerpiece: the files were read-only, and belonged to the user who could make them
+       writable. `Commit 6abcae26c <https://github.com/smarter-sh/smarter/commit/6abcae26caa5c25e096d3f498bc3870073c75abd>`__ keeps a build's secret out of the image. `Commit e6258f37a <https://github.com/smarter-sh/smarter/commit/e6258f37a1f12e4175f04d77a785a024a6df3e96>`__ takes the power to write
+       Secrets from the pod whose console offers a terminal. `Commit b130796b0 <https://github.com/smarter-sh/smarter/commit/b130796b00f1f8a5417a2550e8b87cd76d0809cb>`__ splits one Secret into many,
+       `commit 38eb208dd <https://github.com/smarter-sh/smarter/commit/38eb208dd1221f662a5b2cf9abf28176b06a6e1a>`__ catches a token that the filter missed, and `commit 24932d1b6 <https://github.com/smarter-sh/smarter/commit/24932d1b62a8b582e7d10c720d32d4e14e327bfe>`__ keeps the LLM providers' keys in the
+       one Job that needs them. :doc:`ADR 002 </adr/002-docker>`.
+     - `Dockerfile <https://github.com/smarter-sh/smarter/blob/main/Dockerfile>`__, `.dockerignore <https://github.com/smarter-sh/smarter/blob/main/.dockerignore>`__, `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__, `helm/charts/smarter/templates/rbac.yaml <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/templates/rbac.yaml>`__,
+       `helm/charts/smarter/files/credentials.json <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/files/credentials.json>`__, `helm/charts/smarter/values.yaml <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/values.yaml>`__
+       (``containerSecurityContext``), `helm/charts/smarter/tests/ <https://github.com/smarter-sh/smarter/tree/main/helm/charts/smarter/tests>`__
+   * - 15. Network policy and egress
+     - Calico's policies in Terraform, and Smokescreen, the egress proxy. `Commit dfe1b40c1 <https://github.com/smarter-sh/smarter-infrastructure/commit/dfe1b40c1de8b95a308389c9941352b0254e119d>`__ finds an empty
+       selector that matched every namespace. `Commit a4ef70385 <https://github.com/smarter-sh/smarter-infrastructure/commit/a4ef703858f9345bd9bd5d210628e008d9ac05bc>`__ turns the proxy from a request into a rule.
+       `Commit f3d35f6c9 <https://github.com/smarter-sh/smarter/commit/f3d35f6c91e302944de55ed69bc14de915430162>`__ starts the allowlist in report mode, `commit 4e72cafcb <https://github.com/smarter-sh/smarter/commit/4e72cafcbd32dcb21302f50bf02194a61b9bc5e2>`__ finds that nobody was recording the
+       reports, and `commit 361404ca8 <https://github.com/smarter-sh/smarter/commit/361404ca8f0c8125d8cd958e890c9bdc13504875>`__ enforces it on the evidence.
+       :doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy`.
+     - `smarter-infrastructure: aws/terraform/smarter/network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__,
+       `helm/charts/smarter/templates/configmap-egress-proxy.yaml <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/templates/configmap-egress-proxy.yaml>`__,
+       `helm/charts/smarter/tests/test_egress_proxy.py <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/tests/test_egress_proxy.py>`__
+
+The Cloud, the Pipeline and Operations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 43 35
+
+   * - Module
+     - What to read
+     - Where to look
+   * - 16. AWS with Terraform
+     - From one long-lived key in every pod to one role for each kind of pod, in four steps:
+       `commit 56bec596d <https://github.com/smarter-sh/smarter/commit/56bec596d7bdfff17052b4cfc04a1f00cd820b37>`__, `commit 1b2935334 <https://github.com/smarter-sh/smarter-infrastructure/commit/1b293533443565468a75aaf4854366dd13cef782>`__, `commit 4868577f1 <https://github.com/smarter-sh/smarter-infrastructure/commit/4868577f12dbe509307fc2e1e90e0e32c82adac8>`__ and `commit 1abb971bd <https://github.com/smarter-sh/smarter-infrastructure/commit/1abb971bd903ca75656423673891fc5122c6baaa>`__, which removes the shared
+       role last. `Commit 6a7179b44 <https://github.com/smarter-sh/smarter-infrastructure/commit/6a7179b4434af4b6adf5ec609c08dd881d84767d>`__ weighs two firewalls, and rejects the one that would hold back a streamed
+       reply. `Commit 85157276e <https://github.com/smarter-sh/smarter-infrastructure/commit/85157276ee9e1ab42908a84861ec24105f37d51e>`__ is a protection that took other sites down for 25 minutes.
+       `Commit 992e831af
+       <https://github.com/smarter-sh/smarter-infrastructure/commit/992e831af1eaa41a86d0f39ffdd205248fd78387>`__
+       turns versioning off where personal data must really be deleted. A file library reads a
+       customer's bucket through a role that trusts one plugin's external id. :doc:`ADR 040
+       </adr/040-file-libraries>`.
+     - `smarter-infrastructure: aws/terraform/smarter/iam-irsa.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/iam-irsa.tf>`__, `smarter-infrastructure: aws/terraform/smarter/edge-waf.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/edge-waf.tf>`__,
+       `smarter-infrastructure: aws/terraform/smarter/s3.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/s3.tf>`__, `smarter-infrastructure: aws/terraform/kubernetes/main.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/main.tf>`__,
+       `smarter-infrastructure: aws/terraform/vpc/main.tf
+       <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/vpc/main.tf>`__,
+       `apps/core/infrastructure/providers/aws/remote_storage.py
+       <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/aws/remote_storage.py>`__,
+       `lib/django/middleware/edge_origin.py
+       <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/edge_origin.py>`__
+   * - 17. The pipeline and the release
+     - `Commit 06c5bdfdc <https://github.com/smarter-sh/smarter/commit/06c5bdfdc61e812ae7d202bd606aa185eba8d619>`__ pins every action, limits every workflow's token, and says what that limit doesn't cover.
+       `Commit f93e04291 <https://github.com/smarter-sh/smarter/commit/f93e04291fef8264a85a2c5fe129a6f40ee057cc>`__ signs the image and attaches its bill of materials. `Commit cfd960461 <https://github.com/smarter-sh/smarter/commit/cfd9604613e770dd884a9c84ae186145749d2666>`__ handles text from pull
+       requests as data. `Commit 02dfbb723 <https://github.com/smarter-sh/smarter/commit/02dfbb72374211697422286a4842b0766788a68f>`__ turns one noisy rule off, and explains why two others stay on.
+       `Commit 0b4ab2088 <https://github.com/smarter-sh/extensions-registry/commit/0b4ab2088cece25d4517d871b3404bde45a32d5e>`__ builds a signed registry. :doc:`ADR 014 </adr/014-ci-cd>`.
+     - `.github/workflows/build.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/build.yml>`__, `.github/workflows/test.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/test.yml>`__, `.github/workflows/codeql.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/codeql.yml>`__,
+       `sigstore/artifacthub-cosign.pub <https://github.com/smarter-sh/smarter/blob/main/sigstore/artifacthub-cosign.pub>`__, `extensions-registry: scripts/build_index.py <https://github.com/smarter-sh/extensions-registry/blob/main/scripts/build_index.py>`__,
+       `apps/backoffice/llmtool/extension/registry.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/registry.py>`__
+   * - 18. Detect, respond and prove it
+     - A journal that stores an allowlist of headers, since `commit ac8ade29b <https://github.com/smarter-sh/smarter/commit/ac8ade29bf387a2de07337945d4d0f2d0de97f79>`__ found that it had kept every caller's
+       credentials. `Commit f5ca9950b <https://github.com/smarter-sh/smarter/commit/f5ca9950b7b2a08f23a547f844d24e4fc93eaeaa>`__ finds the audit trail switched off on every new platform. `Commit c00ff504b <https://github.com/smarter-sh/smarter/commit/c00ff504bb8f373c2c31e55539182a54c0a30511>`__
+       finds 44 of 46 redactions wrong, and evidence hidden with them. `Commit d4145f2b3 <https://github.com/smarter-sh/smarter/commit/d4145f2b35c2c137c82d66def31117ca8e32899a>`__ records failed sign-ins
+       without the address typed. An agent reviews production logs behind blocked egress, with the write token
+       out of its reach. `Commit fece7f1c2 <https://github.com/smarter-sh/smarter/commit/fece7f1c2d0df0365f398b5e5f0ca1aed0f6e625>`__ explains why a guard test should parse code and not search its text.
+       :doc:`/smarter-platform/system-administration/costs-and-auditing/smarter-journal`.
+     - `apps/core/journal/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/journal>`__, `helm/charts/smarter/tests/test_alloy_redact.py <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/tests/test_alloy_redact.py>`__, `tests/test_task_queues.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/tests/test_task_queues.py>`__,
+       `apps/core/infrastructure/startup.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/startup.py>`__,
+       `automation: .github/workflows/podLogReview.yml <https://github.com/smarter-sh/automation/blob/main/.github/workflows/podLogReview.yml>`__,
+       `smarter-infrastructure-safety/SKILL.md <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-infrastructure-safety/SKILL.md>`__,
+       `SECURITY.md <https://github.com/smarter-sh/smarter/blob/main/SECURITY.md>`__

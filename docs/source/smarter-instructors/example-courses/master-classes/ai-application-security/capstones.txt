@@ -1,0 +1,114 @@
+Capstone A: Harden It, Then Hand It to an Attacker
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Learning objective.** Secure an AI application at every layer that it runs on, and find out from an
+opponent whether the work holds.
+
+Students bring the student's project to a state that they would defend in front of a customer. The dossier
+must cover at least twelve controls in at least five of the course's eight themes, and include: a locked and
+audited Python supply chain; one tool isolated in a process or container that holds none of the application's
+credentials; authorization that no prompt can change; an outbound allowlist; and a log from which an attack can
+be reconstructed. Two students or teams then exchange projects, with written permission and the rules of
+engagement signed, and each attacks the other's for a fixed eight hours. The defender may not change the code
+during the attack. Afterwards, each fixes what was found.
+
+**What students turn in:**
+
+- The student's project, with its dossier: the threat model, the inventory of controls, and ``attacks/`` passing
+  from a clean clone with one command and no paid LLM.
+- The attack report on the other project: what was tried, what worked, what stopped the rest, each finding with
+  the steps to repeat it and its blast radius.
+- A response to the report received: each finding fixed, with a new attack test, or accepted, with a reason and
+  a date.
+- A ten-minute presentation, by attacker and defender together, of the most instructive finding.
+
+**How it is graded (100 points):**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 8 35 35
+
+   * - Criterion
+     - Pts
+     - Exemplary
+     - Developing
+   * - Threat model
+     - 15
+     - Trust boundaries of this application, ranked by blast radius, revised after the attack.
+     - A generic list of threats.
+   * - Controls and evidence
+     - 30
+     - Twelve or more, each with an attack test that fails when the control is removed, and what catches the
+       attack next.
+     - Controls described, tests that never failed.
+   * - Containment
+     - 20
+     - A fooled LLM and a hostile tool are both assumed, and shown to reach little.
+     - Relies on a guardrail or on the system prompt.
+   * - Attack report
+     - 20
+     - Repeatable, honest about what failed, within the rules of engagement.
+     - Scanner output, or findings that can't be repeated.
+   * - Response and presentation
+     - 15
+     - Every finding fixed or accepted with a reason and a date; clear and on time.
+     - Findings disputed, not tested.
+
+Capstone B: A Layer-by-Layer Audit of Smarter
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Learning objective.** Audit a production AI platform from its source code, separate what is documented from what
+is true, and report the results responsibly.
+
+Students take one attacker's path through Smarter, such as a hostile web page read by a web search tool, a
+malicious Python package in a new release, or a customer's administrator who wants another customer's data. They
+follow it through every layer that it meets, from the request to the cloud, on their own local platform and in the
+source of ``smarter`` and ``smarter-infrastructure``. For each layer they state what the documentation claims, what
+the code does, whether the control is on by default, how they tested it, and what remains if it fails. They then
+propose one improvement, and implement it in a fork with a test. An improvement meant for Smarter is agreed with
+the maintainers in a GitHub issue first, unless it concerns an unfixed vulnerability.
+
+An audit may find a real one. It goes to the maintainers privately, as
+`SECURITY.md <https://github.com/smarter-sh/smarter/blob/main/SECURITY.md>`__ describes, and to the instructor. The
+version of the report that is presented or shared leaves it out. Finding a vulnerability earns no extra points, and
+finding none loses none, because the grade is for the method.
+
+**What students turn in:**
+
+- The audit, of about six pages: the path, a table of its layers, and for each the claim, the code, the default, the
+  test and the next layer.
+- The local tests or scripts behind the table, runnable by the instructor.
+- The fork's pull request, with the improvement, its test, and a commit message in Smarter's style: what was wrong,
+  what changed and how it was tested.
+- A ten-minute presentation of the audit, without any undisclosed vulnerability.
+
+**How it is graded (100 points):**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 8 35 35
+
+   * - Criterion
+     - Pts
+     - Exemplary
+     - Developing
+   * - Path and scope
+     - 15
+     - One attacker with a goal, followed through every layer that they would meet.
+     - A tour of features.
+   * - Evidence
+     - 30
+     - Each claim checked in the code and tested locally, and what couldn't be tested marked as such.
+     - Took the documentation's, or an AI assistant's, word for it.
+   * - Judgment
+     - 20
+     - Defaults, gaps and trade-offs weighed by blast radius, with false alarms ruled out.
+     - Every finding reported as critical.
+   * - Improvement
+     - 20
+     - A real gap closed in the project's own pattern, with a test that failed before.
+     - A change without a test.
+   * - Disclosure and presentation
+     - 15
+     - Private channel used where needed, a public version that is safe to share; clear and on time.
+     - Unfixed weaknesses in the slides.

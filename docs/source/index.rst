@@ -30,7 +30,7 @@ can read them, and an engineer can manage them with git. Whoever writes them, th
 
 That also makes Smarter a complete **platform for teaching AI**. Students build working applications from the first hour,
 on the same platform that they can use at work, with
-:doc:`23 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate training, universities and
+:doc:`24 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate training, universities and
 bootcamps.
 
 New to Smarter?

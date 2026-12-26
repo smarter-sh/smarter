@@ -53,7 +53,7 @@ def student_path():
         ("branch", draw.NAVY, "Contributor", ["A reviewed pull request,", "for a portfolio"]),
     ]
     benefits = [
-        ("23 course designs", "ready to teach"),
+        ("24 course designs", "ready to teach"),
         ("A budget per student", "caps the cost of LLMs"),
         ("An account per class", "with a login for everyone"),
         ("Free and open source", "for you and your students"),
@@ -123,16 +123,16 @@ def course_map():
             ["Docker", "Kubernetes", "Infrastructure as code", "Self-hosted models"],
         ),
     ]
-    master_classes = ["Django", "AI application development", "Python with agentic AI"]
+    master_classes = ["Django", "AI application development", "Python with agentic AI", "AI application security"]
     included = ["Schedules", "Graded assignments", "Rubrics", "Capstone projects", "Reading lists"]
     micro_count = sum(len(courses) for _, _, _, courses in subjects)
     svg = draw.Svg(
         1200,
         726,
-        "23 free course designs, ready to teach",
+        "24 free course designs, ready to teach",
         f"{micro_count} micro courses in four subjects. "
         + ". ".join(f"{title}: {', '.join(courses)}" for title, _, _, courses in subjects)
-        + f". Three master classes of 18 hours: {', '.join(master_classes)}. Every design includes "
+        + f". Four master classes of 18 hours: {', '.join(master_classes)}. Every design includes "
         + ", ".join(included).lower()
         + ".",
     )
@@ -158,7 +158,7 @@ def course_map():
     draw.text(svg, 30, 498, "Master classes", size=24, weight=700, fill=WHITE)
     draw.text(svg, 222, 498, "18 hours each, for experienced developers", size=19, fill=PALE_BLUE)
     x = 30
-    for name, label_width in zip(master_classes, (369, 370, 369)):
+    for name, label_width in zip(master_classes, (150, 330, 306, 306)):
         svg.add(f'<rect x="{x}" y="520" width="{label_width}" height="56" rx="10" fill="#34456C"/>')
         draw.text(svg, x + label_width / 2, 555, name, size=21, weight=600, fill=WHITE, anchor="middle")
         x += label_width + 16

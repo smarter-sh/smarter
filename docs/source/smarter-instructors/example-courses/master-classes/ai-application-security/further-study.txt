@@ -1,0 +1,55 @@
+- **Standards:** the `OWASP Top 10 for LLM Applications <https://genai.owasp.org/llm-top-10/>`__ and the
+  `OWASP Top 10 <https://owasp.org/www-project-top-ten/>`__; `MITRE ATLAS <https://atlas.mitre.org/>`__, a
+  catalog of attacks on AI systems; the NIST *AI Risk Management Framework* and its generative AI profile;
+  and NIST SP 800-218, the *Secure Software Development Framework*.
+- **Official documentation:** Python's own list of `security considerations
+  <https://docs.python.org/3/library/security_warnings.html>`__, by module; Django's `security
+  <https://docs.djangoproject.com/en/stable/topics/security/>`__ page and deployment checklist; pip's pages
+  on secure installs; Kubernetes' `security <https://kubernetes.io/docs/concepts/security/>`__ section; and
+  the `MCP specification <https://modelcontextprotocol.io/>`__'s security best practices.
+- **Distributed systems:** Celery's `security <https://docs.celeryq.dev/en/stable/userguide/security.html>`__ page
+  and Redis' `security <https://redis.io/docs/latest/operate/oss_and_stack/management/security/>`__ and ACL
+  pages, before Module 7.
+- **Research:** Norm Hardy, *The Confused Deputy* (1988), three pages that explain most of this course; Jerome
+  Saltzer and Michael Schroeder, *The Protection of Information in Computer Systems* (1975), for least
+  privilege and fail-safe defaults; Ken Thompson, *Reflections on Trusting Trust* (1984); Kai Greshake and
+  others, *Not What You've Signed Up For* (2023), on indirect prompt injection; and Edoardo Debenedetti and
+  others, *Defeating Prompt Injections by Design* (2025).
+- **Incidents to read about:** the ``ctx`` package's hijacked account (2022), PyTorch's ``torchtriton``
+  dependency confusion (2022), Ultralytics' poisoned build (2024) and the ``tj-actions/changed-files`` action
+  (2025). For each, name the control in Module 2 or Module 17 that would have stopped it.
+- **Tools:** `bandit <https://bandit.readthedocs.io/>`__, `pip-audit <https://github.com/pypa/pip-audit>`__,
+  `Cosign <https://docs.sigstore.dev/>`__, `kind <https://kind.sigs.k8s.io/>`__ and `Calico
+  <https://docs.tigera.io/calico/latest/about/>`__, all used in the labs, and `zizmor
+  <https://docs.zizmor.sh/>`__, which audits GitHub Actions workflows.
+- **YouTube:** the channels of the `OWASP Foundation <https://www.youtube.com/@OWASPGLOBAL>`__, for its
+  conference talks on web and LLM security, and of the `CNCF <https://www.youtube.com/@cncf>`__, for
+  Kubernetes security.
+- **Podcasts:** `Risky Business <https://risky.biz/>`__, on the week's security news, and `Darknet Diaries
+  <https://darknetdiaries.com/>`__, for how real intrusions unfold.
+- **Writing:** Simon Willison's `posts on prompt injection
+  <https://simonwillison.net/tags/prompt-injection/>`__, including *The lethal trifecta for AI agents* (2025).
+- **Smarter:** from `blog.smarter.sh <https://blog.smarter.sh/>`__, `How Smarter Protects MCP Servers
+  <https://blog.smarter.sh/2026/12/16/smarter-mcp-server-security/>`__, whose argument this course follows;
+  `LLM Tool Calls: A Vibrant and Dynamic Attack Surface for Bad Actors
+  <https://blog.smarter.sh/2026/11/26/llm-tool-call-security/>`__, for Modules 11 and 12; `Keeping Secrets Out
+  of Django Logs <https://blog.smarter.sh/2026/09/16/smarter-secrets-out-of-logs/>`__ and `Fernet in Django
+  <https://blog.smarter.sh/2026/01/12/smarter-fernet-secrets/>`__, for Module 4; `Django ALLOWED_HOSTS on a
+  Multi-Tenant Platform <https://blog.smarter.sh/2026/01/20/smarter-django-allowed-hosts/>`__, `Django CORS
+  and CSRF per Chatbot <https://blog.smarter.sh/2026/08/26/smarter-cors-csrf-per-chatbot/>`__ and `Django
+  Configuration That Fails Closed
+  <https://blog.smarter.sh/2026/01/28/smarter-fail-closed-config-redis-throttling/>`__, for Modules 5 and 8; `Django
+  Multi-Tenancy Without Schemas
+  <https://blog.smarter.sh/2026/09/26/smarter-tenant-isolation-django-querysets/>`__, for Module 6;
+  `DOMPurify and Markdown: Rendering LLM Output as Untrusted HTML
+  <https://blog.smarter.sh/2026/08/03/smarter-chat-untrusted-html/>`__, for Module 10; `Kubernetes Secrets and
+  Helm envFrom <https://blog.smarter.sh/2026/04/09/kubernetes-secret-envfrom/>`__, `Calico Network Policies
+  <https://blog.smarter.sh/2026/10/25/calico-network-policy-labels/>`__ and `Replacing AWS Access Keys With
+  IAM Roles on Amazon EKS <https://blog.smarter.sh/2026/11/10/smarter-irsa-service-accounts/>`__, for Modules
+  14 to 16; and `Helm, cosign and Amazon ECR
+  <https://blog.smarter.sh/2026/09/10/helm-cosign-supply-chain/>`__, for Module 17. The case studies
+  `Guardrails: Can You Trust the Model? <https://smarter.sh/case-studies/guardrails>`__, `One Platform, Many
+  Tenants <https://smarter.sh/case-studies/multi-tenancy>`__ and `The Smarter Project MCP Server
+  <https://smarter.sh/case-studies/mcp-server>`__ have labs and discussion questions for Modules 9, 6 and 13,
+  and :doc:`Confidential by Construction </case-studies/confidential-by-construction>` shows an organization
+  that relies on database permissions where another would rely on a prompt.

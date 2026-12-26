@@ -744,7 +744,7 @@ budgets, access controls, guardrails, reports and audit trail. Smarter is a plat
 production AI applications without writing code: people who aren't programmers describe an application in a short
 manifest, with the data and tools it may reach and the guardrails that govern it, and deploy it with one command.
 It is also a complete platform for teaching AI, used for corporate training and by universities and bootcamps, with
-:doc:`23 ready-to-teach courses <../smarter-instructors/example-courses/index>`.
+:doc:`24 ready-to-teach courses <../smarter-instructors/example-courses/index>`.
 
 .. figure:: /_static/proxy/platform-layers.svg
    :alt: Five stacked layers, with the Proxy at the base. From the bottom: the Proxy and governance (keys, budgets,
