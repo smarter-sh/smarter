@@ -4,7 +4,7 @@ Smarter API command-line interface 'resources' view.
 
 Generates a list of dicts describing every resource
 in SAMKinds. A kind's ``Deployable`` is its broker's
-:attr:`~smarter.apps.core.manifest.broker.abstract_broker_class.AbstractBroker.deployable`.
+:attr:`~smarter.apps.core.manifest.broker.abstract_broker_class.state.BrokerState.deployable`.
 
 Example:
 
