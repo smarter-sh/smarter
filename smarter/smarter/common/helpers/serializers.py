@@ -1,4 +1,4 @@
-"""Serializers for converting objects to JSON."""
+"""Serialization of values that contain datetimes as JSON."""
 
 import datetime
 
@@ -10,11 +10,11 @@ __all__ = ["dumps", "serialize_python_dict"]
 
 def datetime_handler(x):
     """
-    Serialize a datetime for :func:`json.dumps`.
+    Serialize a datetime, as the ``default`` function of :func:`json.dumps`.
 
     :param x: The value.
-    :returns: The ISO 8601 string.
-    :raises TypeError: when it is not a datetime.
+    :returns: The datetime in ISO 8601 format.
+    :raises TypeError: If the value isn't a datetime.
     """
     if isinstance(x, datetime.datetime):
         return x.isoformat()
@@ -23,19 +23,19 @@ def datetime_handler(x):
 
 def dumps(data):
     """
-    Serialize data as json, with datetimes as ISO 8601 strings.
+    Serialize a value as JSON, with datetimes in ISO 8601 format.
 
-    :param data: The data.
-    :returns: The json string.
+    :param data: The value.
+    :returns: The JSON text.
     """
     return json.dumps(data, default=datetime_handler)
 
 
 def serialize_python_dict(data: SmarterDictType) -> SmarterDictType:
     """
-    Return a json-safe copy of a dict, with datetimes as ISO 8601 strings.
+    Return a copy of a dictionary that contains only JSON types, with datetimes in ISO 8601 format.
 
-    :param data: The dict.
+    :param data: The dictionary.
     :returns: The copy.
     """
     retval_str = dumps(data)

@@ -1,9 +1,8 @@
 """
-Address allowlists: networks written as CIDR ranges, and whether a client address is in one.
+Functions for IP networks in CIDR notation, which address allowlists and rate limits use.
 
-An API key's :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.allowed_networks` and the operations endpoint's
-:attr:`~smarter.common.conf.settings.Settings.app_mcpserver_operations_allowed_cidrs` use them (issue #1303).
-:func:`network_of` gives the network that a client address belongs to, by which the probe throttle counts (issue #1321).
+Examples are :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.allowed_networks` of an API key, and the setting
+:attr:`~smarter.common.conf.settings.Settings.app_mcpserver_operations_allowed_cidrs`.
 """
 
 import ipaddress
@@ -11,20 +10,20 @@ from collections.abc import Iterable
 from typing import Optional
 
 IPV4_NETWORK_PREFIX = 24
-"""The prefix length of the network that :func:`network_of` returns for an IPv4 address."""
+"""The prefix length of the IPv4 networks that :func:`network_of` returns."""
 
 IPV6_NETWORK_PREFIX = 64
-"""The prefix length of the network that :func:`network_of` returns for an IPv6 address: one subnet."""
+"""The prefix length of the IPv6 networks that :func:`network_of` returns, which is that of one subnet."""
 
 
 def network_of(address: str) -> Optional[str]:
     """
-    Return the network that a client's address belongs to: its /24 for IPv4, or its /64 for IPv6.
+    Return the network of an address: a /24 for IPv4, or a /64 for IPv6.
 
-    An IPv4 client that reaches an IPv6 socket is written ``::ffff:a.b.c.d``, and gets its IPv4 network.
+    An IPv4-mapped IPv6 address, e.g. ``::ffff:203.0.113.7``, is treated as its IPv4 address.
 
-    :param address: The client's address.
-    :returns: The network as a CIDR range, e.g. ``203.0.113.0/24``, or None if the address is malformed.
+    :param address: The address.
+    :returns: The network, e.g. ``203.0.113.0/24``, or None if the address is malformed.
     """
     try:
         ip = ipaddress.ip_address(address.strip())
@@ -41,14 +40,14 @@ def network_of(address: str) -> Optional[str]:
 
 def normalized_networks(values: Iterable[object]) -> list[str]:
     """
-    Return networks, given as CIDR ranges or single addresses, in their canonical form, without duplicates.
+    Return networks in canonical form, without duplicates.
 
-    A range with host bits set, e.g. ``203.0.113.7/24``, is the network that holds it, ``203.0.113.0/24``. A single
-    address is its own network, e.g. ``203.0.113.7/32``.
+    The host bits of a network are cleared, e.g. ``203.0.113.7/24`` becomes ``203.0.113.0/24``. A single address becomes
+    a network of its own, e.g. ``203.0.113.7/32``.
 
-    :param values: The networks, as strings.
-    :returns: The networks, in their order, as strings.
-    :raises ValueError: If a value isn't a string, or isn't a network or an address.
+    :param values: The networks or addresses, as strings.
+    :returns: The networks, in their original order.
+    :raises ValueError: If a value isn't a string, or is neither a network nor an address.
     """
     retval: list[str] = []
     for value in values:
@@ -66,13 +65,13 @@ def normalized_networks(values: Iterable[object]) -> list[str]:
 
 def address_in_networks(address: Optional[str], networks: Iterable[str]) -> bool:
     """
-    Return whether an address is in one of some networks.
+    Return whether an address belongs to any of the given networks.
 
-    An IPv4 client that reaches an IPv6 socket is written ``::ffff:a.b.c.d``, and is matched as its IPv4 address.
+    An IPv4-mapped IPv6 address, e.g. ``::ffff:203.0.113.7``, is treated as its IPv4 address.
 
-    :param address: The client's address, or None if it isn't known.
-    :param networks: The networks, as CIDR ranges in the form :func:`normalized_networks` returns.
-    :returns: True if the address is in one of them. An unknown or malformed address is in none.
+    :param address: The address, or None if it is unknown.
+    :param networks: The networks, in CIDR notation.
+    :returns: True if one of the networks contains the address. False if the address is unknown or malformed.
     """
     if not address:
         return False

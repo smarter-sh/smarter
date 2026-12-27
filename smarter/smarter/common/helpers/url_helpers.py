@@ -1,4 +1,4 @@
-"""Url helper functions."""
+"""Helpers for urls."""
 
 from typing import Optional, Union
 from urllib.parse import ParseResult, parse_qs, urlparse
@@ -8,7 +8,12 @@ from smarter.lib.django.validators import SmarterValidator
 
 
 def clean_url(url: str) -> str:
-    """Clean the url of any query strings."""
+    """
+    Remove the query string from a url.
+
+    :param url: The url.
+    :returns: The url without its query string.
+    """
     parsed_url = urlparse(url)
     retval = parsed_url._replace(query="").geturl()
     return retval
@@ -16,13 +21,11 @@ def clean_url(url: str) -> str:
 
 def session_key_from_url(url: Union[str, ParseResult]) -> Optional[str]:
     """
-    Extract the session key from a URL.
+    Return the session key in a url's query string.
 
-    Args:
-        url: The URL to extract the session key from.
-
-    Returns:
-        The session key.
+    :param url: The url.
+    :returns: The session key, or None if the url is empty or has no session key.
+    :raises SmarterValueError: If the url is invalid.
     """
     if not url:
         return None

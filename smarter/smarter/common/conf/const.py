@@ -1,4 +1,4 @@
-"""This module contains constants used for Pydantic Settings."""
+"""Constants of the configuration, some of which are read from the environment."""
 
 import os
 import re
@@ -12,7 +12,7 @@ from smarter.common.helpers.console_helpers import SmarterFormattedText
 THE_EMPTY_SET = [None, "", "NULL", "None", "none", "null"]
 
 DEFAULT_MISSING_VALUE = "SET-ME-PLEASE"
-"""The placeholder of a setting that is not set, e.g. in ``.env.example``."""
+"""The placeholder of a required value in ``.env.example``."""
 
 LOCAL_HOSTS = [
     "localhost",
@@ -24,7 +24,7 @@ LOCAL_HOSTS = [
     # the host of Django's test client.
     "testserver",
 ]
-"""The hosts of a developer's own machine, which are always local: the dev server, the React dev server, Django's test client."""
+"""The hosts of a local development environment."""
 
 SENSITIVE_FILES_AMNESTY_PATTERNS = (
     re.compile(r"^/$", re.IGNORECASE),
@@ -39,40 +39,36 @@ SENSITIVE_FILES_AMNESTY_PATTERNS = (
     re.compile(r"^/admin/?$", re.IGNORECASE),
 )
 """
-The paths that the sensitive files middleware never blocks, even when they end like a sensitive file, a.
+The paths that the sensitive files middleware never blocks.
 
-static set that no setting changes: the home page, static files,.
-
-the apis, the dashboard, the manifest and JSON Schema docs, an LLMClient's ``/config/``, the sign-in page
-and the admin.
+They are the home page, static files, the apis, the dashboard, the manifest and JSON Schema documentation, the
+``/config/`` endpoint of an LLMClient, the sign-in page and the admin.
 """
 DOT_ENV_LOADED = load_dotenv()
-"""True if .env file was loaded successfully."""
+"""Whether a ``.env`` file was found and loaded."""
 
 SERVICE_TYPE = str(os.environ.get("SERVICE_TYPE")).lower() if os.environ.get("SERVICE_TYPE") else None
 """
-The kind of pod this process runs in, unvalidated, from the ``SERVICE_TYPE`` environment variable.
+The value of the ``SERVICE_TYPE`` environment variable in lower case, without validation.
 
-Read the validated value, ``smarter_settings.service_type``, instead: its docstring, and
-:class:`smarter.common.const.SmarterKubernetesPodKinds`, list the kinds that the Helm chart and docker-compose set.
+Use ``smarter_settings.service_type`` for the validated value. See
+:class:`smarter.common.const.SmarterKubernetesPodKinds`.
 """
 
 ENVIRONMENT_VARIABLE = "SMARTER_ENVIRONMENT"
-"""The variable that every way of starting Smarter sets: ``.env``, docker-compose's ``env_file`` and the Helm chart."""
+"""The environment variable that is set in every supported deployment: by ``.env``, docker-compose and the Helm chart."""
 
 
 def dotenv_is_missing(dotenv_loaded: bool, environ: Mapping[str, str]) -> bool:
     """
-    Return whether the settings were given no environment at all: no ``.env`` file, and no variables from elsewhere.
+    Return whether the process has no configuration, neither from a ``.env`` file nor from environment variables.
 
-    A ``.env`` file is only one way to give them. docker-compose reads ``.env`` itself (``env_file``) and passes its
-    variables to the containers, whose image has no ``.env`` on purpose, and the Helm chart sets a pod's variables.
-    Either way ``load_dotenv()`` finds no file, but the environment is complete. :data:`ENVIRONMENT_VARIABLE`, which
-    they all set, tells the two cases apart.
+    The absence of a ``.env`` file isn't an error by itself. In a container, docker-compose or the Helm chart sets the
+    environment variables, including :data:`ENVIRONMENT_VARIABLE`.
 
-    :param dotenv_loaded: Whether ``load_dotenv()`` found and read a ``.env`` file.
-    :param environ: The process's environment, e.g. ``os.environ``.
-    :returns: True if there was no ``.env`` file and :data:`ENVIRONMENT_VARIABLE` is not set.
+    :param dotenv_loaded: Whether a ``.env`` file was loaded.
+    :param environ: The environment of the process.
+    :returns: True if no ``.env`` file was loaded and :data:`ENVIRONMENT_VARIABLE` isn't set.
     """
     if dotenv_loaded:
         return False

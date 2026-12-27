@@ -1,5 +1,7 @@
 """
-logger: A logger instance for the mixins, with conditional logging based on a waffle switch.
+The logger of the mixins.
+
+Once Django's apps are loaded, the ``MIDDLEWARE_LOGGING`` Waffle switch controls it.
 """
 
 from django.apps import apps

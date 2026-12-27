@@ -1,12 +1,16 @@
-"""Singleton: A metaclass for creating singleton classes."""
+"""A metaclass for singletons."""
 
 
 class Singleton(type):
     """
-    A metaclass for creating singleton classes.
+    A metaclass for classes that have a single instance.
 
-    usage:
-    class MyClass(metaclass=Singleton):
+    .. code-block:: python
+
+        class MyClass(metaclass=Singleton):
+            pass
+
+        MyClass() is MyClass()  # True
     """
 
     _instances: dict[type, object] = {}

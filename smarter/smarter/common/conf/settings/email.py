@@ -1,5 +1,5 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The email settings: SMTP, the administrator's address, and the mailing list."""
+"""The email settings: the backend, SMTP and the address of the administrator."""
 
 from functools import cached_property
 from typing import Annotated, Literal, Optional, Union
@@ -24,7 +24,7 @@ from .platform import PlatformSettings
 
 
 class EmailSettings(AwsSettings, PlatformSettings):
-    """Outgoing email: SMTP, the administrator's address, and the mailing list."""
+    """The settings for sending email, and the address of the administrator."""
 
     platform_email_admin: EmailStr = Field(
         "admin@example.com",
@@ -33,25 +33,23 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="Administrator Email Address",
     )
     """
-    The administrator email address used for system notifications and alerts.
+    The email address of the administrator, who receives system notifications.
 
-    This email address is used as the primary contact for system notifications,
-    alerts, and other administrative communications related to the platform.
+    Environment variable: ``SMARTER_PLATFORM_EMAIL_ADMIN``
 
-    :type: str
+    :type: EmailStr
     :default: ``"admin@example.com"``
-    :raises SmarterConfigurationError: If the value is not a valid email address.
+    :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("platform_email_admin")
     def validate_platform_email_admin(cls, v: Optional[EmailStr]) -> EmailStr:
-        """Validates the `email_admin` field.
+        """
+        Validate :attr:`platform_email_admin`.
 
-        Args:
-            v (Optional[EmailStr]): The administrator email address value to validate.
-
-        Returns:
-            EmailStr: The validated administrator email address.
+        :param v: The value.
+        :returns: The email address, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "platform_email_admin")
@@ -66,25 +64,23 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="SMTP Sender Email Address",
     )
     """
-    The sender email address for SMTP emails.
+    The email address of the sender.
 
-    This setting specifies the email address that will appear as the sender
-    in outgoing SMTP emails sent by the platform.
+    Environment variable: ``SMARTER_SUBSYSTEM_SMTP_SENDER``
 
     :type: Optional[EmailStr]
-    :default: ``admin@`` the root domain, e.g. ``admin@example.com``. See :meth:`derive_email_defaults`.
-    :raises SmarterConfigurationError: If the value is not a valid email address.
+    :default: ``admin@`` and the root domain. See :meth:`derive_email_defaults`.
+    :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("subsystem_smtp_sender")
     def validate_subsystem_smtp_sender(cls, v: Optional[str]) -> str:
-        """Validates the `smtp_sender` field.
+        """
+        Validate :attr:`subsystem_smtp_sender`.
 
-        Args:
-            v (Optional[str]): The SMTP sender email address to validate.
-
-        Returns:
-            Optional[str]: The validated SMTP sender email address.
+        :param v: The value.
+        :returns: The email address.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if not isinstance(v, str):
             raise SmarterConfigurationError(f"smtp_sender of type {type(v)} is not a str: {v}")
@@ -94,13 +90,12 @@ class EmailSettings(AwsSettings, PlatformSettings):
     @classmethod
     def derive_email_defaults(cls, data: object) -> object:
         """
-        Derive the SMTP sender, the From address and the host, unless they are set.
+        Derive the defaults of the sender, the From address and the SMTP server.
 
-        The sender is ``admin@`` the root domain, the From address ``no-reply@`` the platform's
-        domain, and the host the AWS Simple Email Service endpoint of ``aws_region``, if it has one.
+        The SMTP server is the endpoint of Amazon SES in ``aws_region``, if the region is set.
 
-        :param data: The values to validate: the constructor's and the environment's.
-        :returns: The values, with the derived defaults added.
+        :param data: The input data.
+        :returns: The data, including the derived defaults.
         """
         root_domain = input_value(cls, data, "platform_root_domain")
         sender = f"admin@{root_domain}"
@@ -125,29 +120,29 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="Email Backend",
     )
     """
-    How the platform sends email: ``SMARTER_SUBSYSTEM_EMAIL_BACKEND``.
+    The method with which the platform sends email.
 
-    - ``smtp``, the default: to any SMTP server, with the ``subsystem_smtp_*`` settings, e.g. on a laptop or off AWS.
-    - ``ses``: AWS Simple Email Service's HTTPS api, with the pod's own IAM role, so no password is held and no port
-      but 443 is used. The Helm chart sets it: the egress proxy's stage 2 closes port 587 (ADR-038, decision 2,
-      issue #1085). Each pod that sends email needs ``ses:SendRawEmail`` on its role, and the From address's domain
-      must be a verified SES identity.
+    - ``smtp``: an SMTP server, which the ``subsystem_smtp_*`` settings specify.
+    - ``ses``: the HTTPS api of Amazon SES, authenticated with the IAM role of the pod. It requires neither a password
+      nor access to an SMTP port, which the network policies of the Helm chart may block (ADR-038). The role needs the
+      permission ``ses:SendRawEmail``, and the domain of the From address must be a verified identity in SES. This is
+      the default of the Helm chart.
 
-    The From address is ``subsystem_smtp_from_email`` for both.
+    Environment variable: ``SMARTER_SUBSYSTEM_EMAIL_BACKEND``
 
     :type: Literal["smtp", "ses"]
-    :default: ``smtp``
-    :raises SmarterConfigurationError: If the value is neither.
+    :default: ``"smtp"``
+    :raises SmarterConfigurationError: If the value is neither ``smtp`` nor ``ses``.
     """
 
     @before_field_validator("subsystem_email_backend")
     def validate_subsystem_email_backend(cls, v: Optional[str]) -> str:
         """
-        Validate the email backend: empty for the default, else ``smtp`` or ``ses``, in any case.
+        Validate :attr:`subsystem_email_backend`.
 
         :param v: The value.
-        :returns: The backend, in lower case.
-        :raises SmarterConfigurationError: If the value is not one of them.
+        :returns: The backend in lower case, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither ``smtp`` nor ``ses``.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "subsystem_email_backend")
@@ -165,12 +160,14 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="SMTP From Address",
     )
     """
-    The email address that appears in the "From" field of outgoing SMTP emails.
+    The From address of outgoing email, which applies to both backends.
 
-    Set it with ``SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL``. See :meth:`derive_email_defaults`.
+    Environment variable: ``SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL``
 
     :type: Optional[str]
-    :default: ``no-reply@`` the platform's domain, e.g. ``no-reply@platform.example.com``
+    :default: ``no-reply@`` and the domain of the platform, e.g. ``no-reply@platform.example.com``. See
+        :meth:`derive_email_defaults`.
+    :raises SmarterConfigurationError: If the value is not a string.
     """
 
     subsystem_smtp_host: Optional[str] = Field(
@@ -180,23 +177,24 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="SMTP Host",
     )
     """
-    The SMTP server that sends the platform's email.
+    The host of the SMTP server.
 
-    Set it with ``SMARTER_SUBSYSTEM_SMTP_HOST``. See :meth:`derive_email_defaults`.
+    Environment variable: ``SMARTER_SUBSYSTEM_SMTP_HOST``
 
     :type: Optional[str]
-    :default: the AWS Simple Email Service endpoint of ``aws_region``, e.g.
-        ``email-smtp.us-east-1.amazonaws.com``, or None without a region
+    :default: The endpoint of Amazon SES in ``aws_region``, e.g. ``email-smtp.us-east-1.amazonaws.com``, or None if the
+        region isn't set
+    :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("subsystem_smtp_from_email", "subsystem_smtp_host")
     def validate_subsystem_smtp_optional(cls, v: Optional[str]) -> Optional[str]:
-        """Validates the SMTP From address and host: None if it is missing, or a placeholder.
+        """
+        Validate :attr:`subsystem_smtp_from_email` and :attr:`subsystem_smtp_host`.
 
-        Args:
-            v (Optional[str]): The address, or the host.
-        Returns:
-            Optional[str]: The validated value.
+        :param v: The value.
+        :returns: The value, or None if it is empty or a placeholder.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if is_missing_value(v):
             return None
@@ -211,24 +209,25 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="SMTP Password",
     )
     """
-    The SMTP password for authentication.
+    The password for the SMTP server.
 
-    This setting provides the password used to authenticate with the SMTP server.
-    It is required for sending emails through the SMTP server, which is optional.
+    For Amazon SES, it is derived from the secret access key of an IAM user.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_SMTP_PASSWORD``
 
     :type: Optional[SecretStr]
-    :default: None if it is not set.
-    :raises SmarterConfigurationError: If the value is not a valid password.
+    :default: None
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_smtp_password")
     def validate_subsystem_smtp_password(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
-        """Validates the `smtp_password` field.
+        """
+        Validate :attr:`subsystem_smtp_password`.
 
-        Args:
-            v (Optional[SecretStr]): The SMTP password to validate.
-        Returns:
-            Optional[SecretStr]: The validated SMTP password, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The password, or None if the value is empty or a placeholder.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "subsystem_smtp_password")
@@ -246,25 +245,23 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="SMTP Port Number",
     )
     """
-    The SMTP port for sending emails.
+    The TCP port of the SMTP server.
 
-    This setting specifies the port number used to connect to the SMTP server
-    for sending outgoing emails.
+    Environment variable: ``SMARTER_SUBSYSTEM_SMTP_PORT``
 
     :type: Optional[int]
-    :default: ``587``
-    :raises SmarterConfigurationError: If the value is not a valid port number.
+    :default: 587
+    :raises SmarterConfigurationError: If the value is not an integer from 1 to 65535.
     """
 
     @before_field_validator("subsystem_smtp_port")
     def validate_subsystem_smtp_port(cls, v: Optional[Union[int, str]]) -> int:
-        """Validates the `smtp_port` field.
+        """
+        Validate :attr:`subsystem_smtp_port`.
 
-        Args:
-            v (Optional[int]): The SMTP port to validate.
-
-        Returns:
-            int: The validated SMTP port.
+        :param v: The value.
+        :returns: The port, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not an integer from 1 to 65535.
         """
         return parse_int_setting(
             "subsystem_smtp_port", v, field_default(cls, "subsystem_smtp_port"), minimum=1, maximum=65535
@@ -277,25 +274,21 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="SMTP Use SSL",
     )
     """
-    Whether to use SSL for SMTP connections.
+    Whether to connect to the SMTP server with implicit TLS, usually on port 465.
 
-    This setting indicates whether SSL (Secure Sockets Layer) should be used
-    when connecting to the SMTP server for sending emails.
+    Environment variable: ``SMARTER_SUBSYSTEM_SMTP_USE_SSL``
 
     :type: Optional[bool]
-    :default: ``False``
-    :raises SmarterConfigurationError: If the value is not a boolean.
+    :default: False
     """
 
     @before_field_validator("subsystem_smtp_use_ssl")
     def validate_subsystem_smtp_use_ssl(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the `smtp_use_ssl` field.
+        """
+        Validate :attr:`subsystem_smtp_use_ssl`.
 
-        Args:
-            v (Optional[Union[bool, str]]): The SMTP use SSL flag to validate.
-
-        Returns:
-            bool: The validated SMTP use SSL flag.
+        :param v: The value.
+        :returns: The value, or the default if it is empty.
         """
         if isinstance(v, bool):
             return v
@@ -310,24 +303,21 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="SMTP Use TLS",
     )
     """
-    Whether to use TLS for SMTP connections.
+    Whether to upgrade the SMTP connection to TLS with STARTTLS, usually on port 587.
 
-    This setting indicates whether TLS (Transport Layer Security) should be used
-    when connecting to the SMTP server for sending emails.
+    Environment variable: ``SMARTER_SUBSYSTEM_SMTP_USE_TLS``
 
     :type: Optional[bool]
-    :default: ``True``
-    :raises SmarterConfigurationError: If the value is not a boolean.
+    :default: True
     """
 
     @before_field_validator("subsystem_smtp_use_tls")
     def validate_subsystem_smtp_use_tls(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the `smtp_use_tls` field.
+        """
+        Validate :attr:`subsystem_smtp_use_tls`.
 
-        Args:
-            v (Optional[Union[bool, str]]): The SMTP use TLS flag to validate.
-        Returns:
-            bool: The validated SMTP use TLS flag.
+        :param v: The value.
+        :returns: The value, or the default if it is empty.
         """
         if isinstance(v, bool):
             return v
@@ -342,25 +332,23 @@ class EmailSettings(AwsSettings, PlatformSettings):
         title="SMTP Username",
     )
     """
-    The SMTP username for authentication.
+    The username for the SMTP server.
 
-    This setting provides the username used to authenticate with the SMTP server.
-    It is required for sending emails through the SMTP server, which is optional.
+    For Amazon SES, it is the access key id of an IAM user.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_SMTP_USERNAME``
 
     :type: Optional[SecretStr]
-    :default: None if it is not set.
-    :raises SmarterConfigurationError: If the value is not a string.
+    :default: None
     """
 
     @before_field_validator("subsystem_smtp_username")
     def validate_subsystem_smtp_username(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
-        """Validates the `smtp_username` field.
+        """
+        Validate :attr:`subsystem_smtp_username`.
 
-        Args:
-            v (Optional[str]): The SMTP username to validate.
-
-        Returns:
-            Optional[SecretStr]: The validated SMTP username, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The username, or None if the value is empty or a placeholder.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "subsystem_smtp_username")
@@ -371,10 +359,9 @@ class EmailSettings(AwsSettings, PlatformSettings):
     @cached_property
     def email_is_configured(self) -> bool:
         """
-        Return True if the platform can send email with its :attr:`subsystem_email_backend`.
+        Whether the settings that :attr:`subsystem_email_backend` requires are set.
 
-        With ``smtp``, :attr:`smtp_is_configured`. With ``ses``, a From address and an AWS region: the
-        credentials are the pod's IAM role, which only a call to SES can test.
+        For ``ses``, these are the From address and the AWS region. For ``smtp``, see :attr:`smtp_is_configured`.
 
         :type: bool
         """
@@ -386,20 +373,9 @@ class EmailSettings(AwsSettings, PlatformSettings):
     @cached_property
     def smtp_is_configured(self) -> bool:
         """
-        Return True if SMTP is configured.
+        Whether the host, port, username, password and From address for SMTP are all set.
 
-        All required smtp fields must be set.
-
-        Example:
-            >>> print(smarter_settings.smtp_is_configured)
-            True
-
-        See Also:
-            - smarter_settings.subsystem_smtp_host
-            - smarter_settings.subsystem_smtp_port
-            - smarter_settings.subsystem_smtp_username
-            - smarter_settings.subsystem_smtp_password
-            - smarter_settings.subsystem_smtp_from_email
+        :type: bool
         """
         required_fields = [
             self.subsystem_smtp_host,

@@ -1,19 +1,11 @@
 """
-Helpers that compare a container's CPU and memory limits with what its server needs.
+Comparison of a container's CPU and memory limits with the requirements of its server.
 
-Uvicorn's ``--workers`` starts each worker with :mod:`multiprocessing`'s spawn method,
-so each one imports all of Django on its own and shares no memory with the others. A
-container's needs therefore grow with its worker count, and the recommendations here
-are computed from it rather than fixed.
+Each Uvicorn worker is a separate process that imports Django and shares no memory with the others, so the requirements
+grow with the number of workers. A worker uses about 420 MB when idle, and at most one core. The processes of a Celery
+worker are forked after Django is loaded and share most of its memory, so a Celery container counts as one process.
 
-The figures come from measurement: one uvicorn worker uses about 420 MB at rest (see
-``api.workers`` in ``helm/charts/smarter/values.yaml``), and runs Python on at most one
-core at a time. Celery's prefork pool forks its children from a process that has
-already loaded Django, so they share most of that memory, and a Celery container counts
-as a single process here.
-
-This module uses only the standard library, so that it can run while Django's settings
-are being loaded.
+This module uses only the standard library, so that it can run while Django's settings are loaded.
 """
 
 import math
@@ -41,10 +33,9 @@ PROC_MEMINFO = "/proc/meminfo"
 
 def cpu_limit() -> int:
     """
-    Return the number of cores this container may use, rounded up.
+    Return the number of cores that the container may use, rounded up.
 
-    Reads the cgroup v2 quota, and falls back to the cores this process may run on when
-    the container has no CPU limit or isn't in a cgroup v2.
+    The value is the cgroup v2 quota, or the number of cores available to the process if there is no quota.
 
     :returns: The number of cores.
     """
@@ -60,12 +51,12 @@ def cpu_limit() -> int:
 
 def memory_limit_gib() -> float:
     """
-    Return the memory, in GiB, that this container may use.
+    Return the memory that the container may use.
 
-    Reads the cgroup v2 limit, and falls back to the host's total memory when the
-    container has no memory limit or isn't in a cgroup v2.
+    The value is the cgroup v2 limit, or the host's total memory if there is no limit.
 
-    :returns: The memory limit in GiB.
+    :returns: The memory in GiB.
+    :raises ValueError: If the host's total memory can't be read.
     """
     if os.path.exists(CGROUP_MEMORY_MAX):
         with open(CGROUP_MEMORY_MAX, encoding="utf-8") as f:
@@ -81,10 +72,10 @@ def memory_limit_gib() -> float:
 
 def workers_from_command_line(args: list[str]) -> Optional[int]:
     """
-    Return the value of uvicorn's ``--workers`` option in a command line.
+    Return the value of Uvicorn's ``--workers`` option.
 
-    :param args: The command line, split into arguments.
-    :returns: The worker count, or None if the command line has no ``--workers``.
+    :param args: The arguments of the command line.
+    :returns: The number of workers, or None if the option is absent.
     """
     for i, arg in enumerate(args):
         if arg.startswith("--workers="):
@@ -96,14 +87,12 @@ def workers_from_command_line(args: list[str]) -> Optional[int]:
 
 def uvicorn_workers() -> int:
     """
-    Return the number of uvicorn workers that share this container.
+    Return the number of Uvicorn workers in the container.
 
-    A uvicorn worker is a spawned child of the uvicorn process, so the count is read from
-    the ``--workers`` option of the parent's command line, then from ``WEB_CONCURRENCY``,
-    which uvicorn reads when ``--workers`` is absent. Any other process, such as uvicorn
-    without ``--workers``, a Celery worker or ``manage.py``, counts as one.
+    The value comes from the ``--workers`` option of the parent process, or else from ``WEB_CONCURRENCY``. A process
+    that isn't a worker of a multi-process Uvicorn server counts as one.
 
-    :returns: The number of workers, at least 1.
+    :returns: The number of workers, which is at least 1.
     """
     if multiprocessing.parent_process() is None:
         return 1
@@ -123,33 +112,32 @@ def uvicorn_workers() -> int:
 
 def recommended_cpu(workers: int) -> int:
     """
-    Return the CPU limit to recommend for a server, one core per worker.
+    Return the recommended CPU limit: one core per worker.
 
-    :param workers: The number of uvicorn workers.
-    :returns: The recommended number of cores.
+    :param workers: The number of Uvicorn workers.
+    :returns: The number of cores.
     """
     return max(workers, 1)
 
 
 def recommended_memory_gib(workers: int) -> float:
     """
-    Return the memory limit, in GiB, to recommend for a server.
+    Return the recommended memory limit.
 
-    :param workers: The number of uvicorn workers.
-    :returns: ``workers`` times :data:`MEMORY_GIB_PER_WORKER`, plus :data:`MEMORY_HEADROOM_GIB`.
+    :param workers: The number of Uvicorn workers.
+    :returns: The memory in GiB: :data:`MEMORY_GIB_PER_WORKER` for each worker, plus :data:`MEMORY_HEADROOM_GIB`.
     """
     return max(workers, 1) * MEMORY_GIB_PER_WORKER + MEMORY_HEADROOM_GIB
 
 
 def log_resource_limits(logger: "WaffleSwitchedLoggerWrapper") -> None:
     """
-    Log this container's CPU and memory limits, and warn when they are below what its server needs.
+    Log the container's CPU and memory limits, and warn if they are below the recommended values.
 
-    The limits are logged at DEBUG by every process. A warning is logged by one uvicorn
-    worker per server (see :func:`~smarter.common.helpers.processes.is_first_worker`),
-    since its workers share the container and would otherwise each log the same warning.
+    Every process logs the limits at DEBUG. Only one worker of a server logs the warnings. See
+    :func:`~smarter.common.helpers.processes.is_first_worker`.
 
-    :param logger: The logger to write to, which starts each message with this function's name.
+    :param logger: The logger.
     """
     try:
         cpu = cpu_limit()

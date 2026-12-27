@@ -1,29 +1,4 @@
-"""
-Smarter.common.utils.request_to_json
-====================================
-
-Utility for converting Django ASGIRequest objects to JSON-serializable dictionaries.
-
-This module provides the ``request_to_json`` function, which extracts relevant information from a Django
-ASGIRequest object (such as HTTP method, URL, and JSON body) and returns it as a dictionary suitable for
-serialization. If a dictionary or list is provided, it is returned as-is.
-
-**Example usage:**
-
-.. code-block:: python
-
-    from smarter.common.utils import request_to_json
-    from django.core.handlers.asgi import ASGIRequest
-
-    # Example with ASGIRequest
-    request = ASGIRequest(...)
-    data = request_to_json(request)
-    print(data)
-
-    # Example with dictionary
-    data = request_to_json({"foo": "bar"})
-    print(data)  # Output: {'foo': 'bar'}
-"""
+"""Conversion of Django requests to dictionaries."""
 
 from typing import Any, Optional, TypedDict, Union
 
@@ -36,7 +11,7 @@ from smarter.lib.typing import SmarterDictType
 
 
 class RequestData(TypedDict):
-    """TypedDict representing the relevant data extracted from a request object."""
+    """The method, url and JSON body of a request."""
 
     method: str
     url: str
@@ -47,38 +22,14 @@ def request_to_json(
     request: ASGIRequest | SmarterDictType | list,
 ) -> Union[RequestData, ASGIRequest, SmarterDictType, list]:
     """
-    Convert a Django ASGIRequest object, dictionary, or list to a JSON-serializable dictionary or list.
+    Return the method, url and JSON body of a request.
 
-    This function is primarily intended to extract relevant information from a Django ASGIRequest object
-    (such as HTTP method, URL, and JSON body) and return it as a dictionary suitable for serialization.
-    If a dictionary or list is provided, it is returned as-is.
+    The body is None if it is empty or isn't valid JSON. If the body is a JSON string that itself contains JSON, the
+    inner document is returned.
 
-    :param request: The request object to convert. Can be a Django ASGIRequest, a dictionary, or a list.
-    :type request: ASGIRequest | dict | list
-
-    :return: A JSON-serializable dictionary or list representing the request data.
-    :rtype: SmarterDictType | list[Any]
-
-    .. note::
-        - If the request is an ASGIRequest, the function attempts to decode and parse the request body as JSON.
-        - If the body cannot be parsed as JSON, the 'body' field will be set to None.
-        - If the input is already a dictionary or list, it is returned unchanged.
-
-    **Example usage:**
-
-    .. code-block:: python
-
-        from smarter.common.utils import request_to_json
-        from django.core.handlers.asgi import ASGIRequest
-
-        # Example with ASGIRequest
-        request = ASGIRequest(...)
-        data = request_to_json(request)
-        print(data)
-
-        # Example with dictionary
-        data = request_to_json({"foo": "bar"})
-        print(data)  # Output: {'foo': 'bar'}
+    :param request: The request. A dictionary or list is returned unchanged.
+    :returns: The request's data.
+    :raises SmarterValueError: If the value has any other type.
     """
 
     # any Django request: ASGIRequest in production, WSGIRequest under the test client and runserver

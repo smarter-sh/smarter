@@ -1,40 +1,4 @@
-"""
-Smarter.common.utils.dict
-==========================
-
-Module providing dictionary utility functions for the Smarter framework.
-
-This module includes helper functions for:
-
-- Recursively sorting dictionaries by key for deterministic output.
-- Checking if all keys and values in one dictionary are present in another (deep containment).
-- Recursively verifying if a dictionary or list is a subset of another.
-
-These utilities are useful for testing, serialization, comparison, and data validation tasks.
-
-Functions
----------
-- recursive_sort_dict(d): Recursively sorts a dictionary by its keys.
-- dict_is_contained_in(dict1, dict2): Checks if all keys and values in dict1 are present in dict2, recursively.
-- dict_is_subset(small, big): Recursively checks that all items in the dictionary or list 'small' exist in 'big'.
-
-Example
--------
-.. code-block:: python
-
-    from smarter.common.utils import recursive_sort_dict, dict_is_contained_in, dict_is_subset
-
-    d = {"b": 2, "a": {"d": 4, "c": 3}}
-    sorted_d = recursive_sort_dict(d)
-
-    model = {"name": "Alice", "profile": {"age": 30}}
-    test = {"name": "Alice", "profile": {"age": 30}, "extra": "value"}
-    result = dict_is_contained_in(model, test)
-
-    big = {"roles": ["admin", "user"]}
-    small = {"roles": ["admin"]}
-    result = dict_is_subset(small, big)
-"""
+"""Functions that sort and compare dictionaries."""
 
 from smarter.lib import logging
 
@@ -43,31 +7,16 @@ logger = logging.getSmarterLogger(__name__)
 
 def recursive_sort_dict(d):
     """
-    Recursively sorts a dictionary by its keys.
+    Return a copy of a dictionary with its keys sorted, including those of nested dictionaries.
 
-    :param d: The input dictionary to be sorted. Nested dictionaries are also sorted recursively.
-    :type d: dict
-
-    :return: A new dictionary with all keys sorted in ascending order. If a value is itself a dictionary, it is also sorted recursively.
-    :rtype: dict
-
-    **Example usage:**
+    Dictionaries inside lists aren't sorted.
 
     .. code-block:: python
 
-        from smarter.common.utils import recursive_sort_dict
+        recursive_sort_dict({"b": 2, "a": {"d": 4, "c": 3}})  # {"a": {"c": 3, "d": 4}, "b": 2}
 
-        data = {
-            "b": 2,
-            "a": {
-                "d": 4,
-                "c": 3
-            }
-        }
-
-        sorted_data = recursive_sort_dict(data)
-        print(sorted_data)
-        # Output: {'a': {'c': 3, 'd': 4}, 'b': 2}
+    :param d: The dictionary.
+    :returns: The sorted copy.
     """
     logger.debug("called")
     return {k: recursive_sort_dict(v) if isinstance(v, dict) else v for k, v in sorted(d.items())}
@@ -75,49 +24,18 @@ def recursive_sort_dict(d):
 
 def dict_is_contained_in(dict1, dict2):
     """
-    Checks whether all keys and values in ``dict1`` are present in ``dict2``, recursively.
+    Return whether every key and value of a dictionary is also in another one, including nested dictionaries.
 
-    :param dict1: The dictionary whose keys and values are to be checked for containment.
-    :type dict1: dict
-
-    :param dict2: The dictionary in which to check for the presence of keys and values from ``dict1``.
-    :type dict2: dict
-
-    :return: Returns ``True`` if every key in ``dict1`` exists in ``dict2`` and the corresponding values match (including nested dictionaries). Returns ``False`` otherwise.
-    :rtype: bool
-
-    **Example usage:**
+    Lists must be equal. To compare lists as subsets, use :func:`dict_is_subset`.
 
     .. code-block:: python
 
-        from smarter.common.utils import dict_is_contained_in
+        dict_is_contained_in({"a": {"b": 1}}, {"a": {"b": 1, "c": 2}})  # True
+        dict_is_contained_in({"a": [1]}, {"a": [1, 2]})                 # False
 
-        model = {
-            "name": "Alice",
-            "profile": {
-                "age": 30,
-                "city": "Wonderland"
-            }
-        }
-
-        test = {
-            "name": "Alice",
-            "profile": {
-                "age": 30,
-                "city": "Wonderland"
-            },
-            "extra": "value"
-        }
-
-        result = dict_is_contained_in(model, test)
-        print(result)  # True
-
-        # Example with missing key
-        test_missing = {
-            "name": "Alice"
-        }
-        result = dict_is_contained_in(model, test_missing)
-        print(result)  # False
+    :param dict1: The dictionary whose items are looked up.
+    :param dict2: The dictionary that is searched.
+    :returns: True if ``dict2`` contains ``dict1``.
     """
     logger.debug("called")
     for key, value in dict1.items():
@@ -134,55 +52,19 @@ def dict_is_contained_in(dict1, dict2):
 
 def dict_is_subset(small, big) -> bool:
     """
-    Recursively checks that all items in the dictionary ``small`` exist in the dictionary ``big``.
+    Return whether a dictionary or list is a subset of another one, including nested dictionaries and lists.
 
-    :param small: The dictionary (or list) whose items should be checked for existence in ``big``.
-    :type small: dict or list
-
-    :param big: The dictionary (or list) in which to check for the presence of items from ``small``.
-    :type big: dict or list
-
-    :return: Returns ``True`` if every item in ``small`` exists in ``big`` (including nested dictionaries and lists). Returns ``False`` otherwise.
-    :rtype: bool
-
-    .. note::
-        - For dictionaries, all keys and their corresponding values must exist in ``big``.
-        - For lists, all elements in ``small`` must be present in ``big``; order does not matter.
-        - Nested dictionaries and lists are checked recursively.
-
-    **Example usage:**
+    The order of list items is ignored.
 
     .. code-block:: python
 
-        from smarter.common.utils import dict_is_subset
+        big = {"name": "Alice", "roles": ["admin", "user"]}
+        dict_is_subset({"roles": ["user"]}, big)   # True
+        dict_is_subset({"roles": ["guest"]}, big)  # False
 
-        big = {
-            "name": "Alice",
-            "profile": {
-                "age": 30,
-                "city": "Wonderland"
-            },
-            "roles": ["admin", "user"]
-        }
-
-        small = {
-            "profile": {
-                "age": 30
-            },
-            "roles": ["admin"]
-        }
-
-        result = dict_is_subset(small, big)
-        print(result)  # True
-
-        # Example with missing value
-        small_missing = {
-            "profile": {
-                "age": 31
-            }
-        }
-        result = dict_is_subset(small_missing, big)
-        print(result)  # False
+    :param small: The dictionary or list whose items are looked up.
+    :param big: The dictionary or list that is searched.
+    :returns: True if ``small`` is a subset of ``big``.
     """
     logger.debug("called")
     if isinstance(small, dict) and isinstance(big, dict):

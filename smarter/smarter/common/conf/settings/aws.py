@@ -1,5 +1,5 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The AWS settings: credentials, region, the EKS cluster, and the LLMHost node group."""
+"""The AWS settings: credentials, region, the EKS cluster and the node groups of LLMHosts."""
 
 import re
 import time
@@ -40,7 +40,10 @@ STATIC_AWS_KEY_PAIR_WARNING = (
     "chart's env and from .env. For local development, prefer an AWS profile (AWS_PROFILE, e.g. "
     "with AWS IAM Identity Center) to a long-lived key pair."
 )
-"""The warning that a real AWS key pair is configured: %s is the setting's name, never its value."""
+"""The warning that is logged if a static AWS key pair is configured.
+
+The argument is the name of the setting.
+"""
 
 AWS_REGIONS = [
     "us-east-1",
@@ -79,24 +82,20 @@ AWS_REGIONS = [
     "sa-east-1",
 ]
 """
-The AWS commercial regions, the default of ``aws_regions``, against which ``aws_region`` is validated.
+The commercial AWS regions, including those that an account must enable.
 
-It includes the regions that an account must opt in to. To use a region that isn't listed, e.g. a new one or
-a GovCloud region, set ``aws_regions``.
+To use a region that isn't listed, such as a GovCloud region, set ``aws_regions``.
 """
 
 _warned_static_aws_key_pair = False
-"""Whether this process has logged :data:`STATIC_AWS_KEY_PAIR_WARNING`, which it logs once."""
+"""Whether this process has already logged :data:`STATIC_AWS_KEY_PAIR_WARNING`."""
 
 
 def warn_static_aws_key_pair(field_name: str) -> None:
     """
-    Log, once per process, that a real AWS key pair is configured, and why an IAM role is preferred.
+    Log a warning that a static AWS key pair is configured, once per process.
 
-    The access key id and the secret access key are validated one after the other, and both are set
-    together, so the pair is reported once. The log names the setting, never its value.
-
-    :param field_name: The setting that holds a key, e.g. ``aws_access_key_id``.
+    :param field_name: The name of the setting, e.g. ``aws_access_key_id``.
     """
     global _warned_static_aws_key_pair  # pylint: disable=global-statement
     if _warned_static_aws_key_pair:
@@ -117,18 +116,18 @@ AWS_CREDENTIAL_METHODS = {
     "container-role": "the container's IAM role (EKS Pod Identity, or ECS)",
     "iam-role": "the EC2 instance's IAM role, from the instance metadata service",
 }
-"""How boto3 found its credentials (botocore's ``Credentials.method``), in words, by method."""
+"""Descriptions of the methods with which boto3 can obtain credentials, keyed by botocore's ``Credentials.method``."""
 
 
 def aws_credentials_description(method: Optional[str], profile: Optional[str]) -> str:
     """
-    Describe how boto3 authenticates: a profile, a key pair, an IAM role, a ServiceAccount, ...
+    Return a description of how boto3 authenticates.
 
-    Never the credentials, the account id or the role's ARN.
+    The description doesn't contain the credentials, the account id or the ARN of the role.
 
     :param method: botocore's ``Credentials.method``, e.g. ``shared-credentials-file``.
-    :param profile: The session's profile name, e.g. ``default``.
-    :returns: e.g. ``the AWS profile default, from ~/.aws/credentials``.
+    :param profile: The name of the profile, e.g. ``default``.
+    :returns: The description, e.g. ``the AWS profile default, from ~/.aws/credentials``.
     """
     template = AWS_CREDENTIAL_METHODS.get(str(method), f"boto3's {method} credentials")
     description = template.format(profile=profile)
@@ -137,33 +136,31 @@ def aws_credentials_description(method: Optional[str], profile: Optional[str]) -
 
 AWS_UNREACHABLE_RETRY_DELAYS = (1, 2, 4, 8, 15, 15, 15)
 """
-Seconds to wait before each new attempt when AWS can't be reached, about a minute in all (issue #1149).
+The delays, in seconds, between attempts to reach AWS, which add up to about a minute.
 
-A pod that starts on a new node at the same moment as the egress proxy that its requests go through
-can ask STS before the proxy listens. That is a network error, not an answer about the credentials,
-so :func:`aws_credentials_work` asks again, after each of these delays, before it gives up.
+The egress proxy of a new node may not be ready yet when a pod starts, so a network error on startup is often temporary.
 """
 
 
 AWS_NETWORK_ERRORS = (BotocoreConnectionError, HTTPClientError)
 """
-The errors that say AWS couldn't be reached, not whether it accepts the credentials.
+The exceptions that indicate that AWS is unreachable, as opposed to rejecting the credentials.
 
-botocore's ``ConnectionError`` covers ``ProxyConnectionError``, ``EndpointConnectionError`` and
-``ConnectTimeoutError``; ``HTTPClientError`` covers ``ReadTimeoutError``.
+botocore's ``ConnectionError`` includes proxy, endpoint and connection timeout errors, and ``HTTPClientError`` includes
+read timeouts.
 """
 
 
 class SmarterAwsUnreachableError(SmarterConfigurationError):
-    """AWS could not be reached, e.g. through the egress proxy, so whether its credentials work is unknown."""
+    """Raised when AWS is unreachable, so that its credentials can't be verified."""
 
 
 def aws_session_with_credentials() -> Optional[tuple[boto3.Session, str]]:
     """
-    Make a boto3 session, and log a warning if boto3 finds no credentials for it.
+    Create a boto3 session, and log a warning if it has no credentials.
 
-    :returns: The session, and how it authenticates in words (:func:`aws_credentials_description`), or
-        None if its profile doesn't exist or it has no credentials.
+    :returns: The session, and the result of :func:`aws_credentials_description`. None if there are no credentials, or
+        if the profile doesn't exist.
     """
     try:
         session = boto3.Session()
@@ -180,12 +177,12 @@ def aws_session_with_credentials() -> Optional[tuple[boto3.Session, str]]:
 
 def ask_sts(session: boto3.Session, method: str) -> bool:
     """
-    Ask STS who the session is, once, and log a warning if AWS refuses.
+    Verify the credentials of a session with AWS STS, and log a warning if they are rejected.
 
-    :param session: The boto3 session, with credentials.
-    :param method: How boto3 authenticates, in words (:func:`aws_credentials_description`).
-    :returns: True if AWS accepts the credentials, False if it refuses them.
-    :raises botocore.exceptions.BotoCoreError: One of :data:`AWS_NETWORK_ERRORS`, if AWS can't be reached.
+    :param session: The boto3 session.
+    :param method: The result of :func:`aws_credentials_description`, for the log.
+    :returns: True if AWS accepts the credentials.
+    :raises botocore.exceptions.BotoCoreError: One of the :data:`AWS_NETWORK_ERRORS`, if AWS is unreachable.
     """
     try:
         sts = session.client("sts")
@@ -204,22 +201,14 @@ def ask_sts(session: boto3.Session, method: str) -> bool:
 
 def aws_credentials_work() -> bool:
     """
-    Whether AWS credentials are available, and AWS accepts them.
+    Return whether AWS credentials are available and valid.
 
-    Calls ``sts.get_caller_identity()``, which every principal may call. It logs how boto3 authenticates
-    (:func:`aws_credentials_description`) when AWS accepts the credentials, and a warning when they are missing
-    or rejected: never the credentials, the account id or an ARN. A success is logged at INFO by the first
-    worker of a server, and at DEBUG by the others, as the READY line is.
+    The credentials are verified with ``sts.get_caller_identity()``, which requires no permission. If AWS is
+    unreachable, the call is repeated after each of the :data:`AWS_UNREACHABLE_RETRY_DELAYS`. The log contains the
+    method of authentication, but not the credentials, the account id or an ARN.
 
-    A profile that doesn't exist, e.g. ``AWS_PROFILE`` in a container without ``~/.aws``, is reported, not raised:
-    boto3 raises ``ProfileNotFound`` as soon as a session is made, and the settings would not start.
-
-    Missing or rejected credentials are answered at once. A network error, e.g. an egress proxy that doesn't
-    listen yet, says nothing about the credentials, so it asks again with a new session, after each of
-    :data:`AWS_UNREACHABLE_RETRY_DELAYS`, and raises if AWS still can't be reached (issue #1149).
-
-    :returns: True if the call succeeds, False if the credentials are missing or rejected.
-    :raises SmarterAwsUnreachableError: If AWS can't be reached after every attempt.
+    :returns: True if AWS accepts the credentials, or False if they are missing or rejected.
+    :raises SmarterAwsUnreachableError: If every attempt to reach AWS fails.
     """
     attempts = len(AWS_UNREACHABLE_RETRY_DELAYS) + 1
     last_error = ""
@@ -261,10 +250,10 @@ def aws_credentials_work() -> bool:
 
 
 class AwsSettings(BaseModel):
-    """The cloud provider: AWS credentials, region, and the EKS cluster."""
+    """The AWS credentials and region, the cloud provider, and the Kubernetes cluster."""
 
     _aws_is_configured: Optional[bool] = PrivateAttr(default=None)
-    """The answer of :attr:`aws_is_configured`, once it has asked STS, or None before."""
+    """The cached value of :attr:`aws_is_configured`, or None if it hasn't been determined yet."""
 
     aws_profile: Optional[str] = Field(
         None,
@@ -274,29 +263,23 @@ class AwsSettings(BaseModel):
         title="AWS Profile",
     )
     """
-    The AWS profile to use for authentication.
+    The AWS profile to authenticate with, from ``~/.aws/config`` or ``~/.aws/credentials``.
 
-    If present, this will take precedence over AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
-    This setting specifies which AWS credentials profile to use when connecting to AWS services.
-    Profiles are defined in the AWS credentials file (typically located at ~/.aws/credentials)
-    and allow for managing multiple sets of credentials for different environments or accounts.
+    It takes precedence over a static key pair.
+
+    Environment variable: ``AWS_PROFILE``
 
     :type: Optional[str]
-    :default: ``None``
-    :raises SmarterConfigurationError: If the value is not a string.
+    :default: None
     """
 
     @before_field_validator("aws_profile")
     def validate_aws_profile(cls, v: Optional[str]) -> Optional[str]:
-        """Validates the `aws_profile` field.
+        """
+        Validate :attr:`aws_profile`.
 
-        Uses the field's default if no value is received.
-
-        Args:
-            v (Optional[str]): The AWS profile value to validate.
-
-        Returns:
-            Optional[str]: The validated AWS profile.
+        :param v: The value.
+        :returns: The profile, or the default if the value is empty.
         """
         if v in THE_EMPTY_SET:
             if field_default(cls, "aws_profile") == DEFAULT_MISSING_VALUE:
@@ -312,29 +295,28 @@ class AwsSettings(BaseModel):
         title="AWS Access Key ID",
     )
     """
-    The AWS access key ID for authentication.
+    The access key id of a static AWS key pair.
 
-    Used if AWS_PROFILE is not set. Masked by pydantic SecretStr.
-    This setting provides the access key ID used to authenticate with AWS services.
-    It is used in conjunction with the AWS secret access key to sign requests to AWS APIs.
+    It is ignored if :attr:`aws_profile` is set.
 
-    :type: SecretStr
-    :default: ``None``
-    :raises SmarterConfigurationError: If the value is not a valid AWS access key ID
+    A static key pair isn't recommended. See :data:`STATIC_AWS_KEY_PAIR_WARNING`.
+
+    Environment variable: ``AWS_ACCESS_KEY_ID``
+
+    :type: Optional[SecretStr]
+    :default: None
+    :raises SmarterConfigurationError: If the value isn't a valid access key id.
     """
 
     @before_field_validator("aws_access_key_id")
     def validate_aws_access_key_id(cls, v: Optional[SecretStr], values: ValidationInfo) -> Optional[SecretStr]:
-        """Validates the `aws_access_key_id` field.
+        """
+        Validate :attr:`aws_access_key_id`.
 
-        Uses the field's default if no value is received.
-
-        Args:
-            v (Optional[SecretStr]): The AWS access key ID value to validate.
-            values (ValidationInfo): The validation info containing other field values.
-
-        Returns:
-            SecretStr: The validated AWS access key ID.
+        :param v: The value.
+        :param values: The validation context, which contains :attr:`aws_profile`.
+        :returns: The value, or None if it is empty or :attr:`aws_profile` is set.
+        :raises SmarterConfigurationError: If the format of the value is invalid.
         """
         if v is None:
             return None
@@ -366,29 +348,28 @@ class AwsSettings(BaseModel):
         title="AWS Secret Access Key",
     )
     """
-    The AWS secret access key for authentication.
+    The secret access key of a static AWS key pair.
 
-    Used if AWS_PROFILE is not set. Masked by pydantic SecretStr.
-    This setting provides the secret access key used to authenticate with AWS services.
-    It is used in conjunction with the AWS access key ID to sign requests to AWS APIs.
+    It is ignored if :attr:`aws_profile` is set.
 
-    :type: SecretStr
-    :default: ``None``
-    :raises SmarterConfigurationError: If the value is not a valid AWS secret access key
+    A static key pair isn't recommended. See :data:`STATIC_AWS_KEY_PAIR_WARNING`.
+
+    Environment variable: ``AWS_SECRET_ACCESS_KEY``
+
+    :type: Optional[SecretStr]
+    :default: None
+    :raises SmarterConfigurationError: If the value isn't a valid secret access key.
     """
 
     @before_field_validator("aws_secret_access_key")
     def validate_aws_secret_access_key(cls, v: Optional[SecretStr], values: ValidationInfo) -> Optional[SecretStr]:
-        """Validates the `aws_secret_access_key` field.
+        """
+        Validate :attr:`aws_secret_access_key`.
 
-        Uses the field's default if no value is received.
-
-        Args:
-            v (Optional[SecretStr]): The AWS secret access key value to validate.
-            values (ValidationInfo): The validation info containing other field values.
-
-        Returns:
-            SecretStr: The validated AWS secret access key.
+        :param v: The value.
+        :param values: The validation context, which contains :attr:`aws_profile`.
+        :returns: The value, or None if it is empty or :attr:`aws_profile` is set.
+        :raises SmarterConfigurationError: If the format of the value is invalid.
         """
         if v is None:
             return None
@@ -419,25 +400,23 @@ class AwsSettings(BaseModel):
         title="AWS Regions",
     )
     """
-    A list of AWS regions considered valid for this platform.
+    The permitted values of :attr:`aws_region`, separated by commas.
 
-    This setting defines the AWS regions that the platform is configured to operate in.
-    It can be used to restrict operations to specific regions, ensuring that resources
-    are created and managed only in approved locations.
+    Environment variable: ``SMARTER_AWS_REGIONS``
 
     :type: List[str]
-    :default: Value from ``AWS_REGIONS``
-    :raises SmarterConfigurationError: If the value is not a list of valid AWS region names.
+    :default: :data:`AWS_REGIONS`
+    :raises SmarterConfigurationError: If the value isn't a list.
     """
 
     @before_field_validator("aws_regions")
     def validate_aws_regions(cls, v: Optional[Union[List[str], str]]) -> List[str]:
-        """Validates the `aws_regions` field: a list, or a comma-separated string.
+        """
+        Validate :attr:`aws_regions`.
 
-        Args:
-            v: The regions.
-        Returns:
-            List[str]: The regions, or the default if it is empty.
+        :param v: A list, or a comma-separated string.
+        :returns: The regions, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value isn't a list.
         """
         if v in THE_EMPTY_SET:
             return list(AWS_REGIONS)
@@ -454,29 +433,23 @@ class AwsSettings(BaseModel):
         title="AWS Region",
     )
     """
-    The single AWS region in which all AWS service clients will operate.
+    The AWS region of the platform's resources.
 
-    This setting specifies the default AWS region for the platform.
-    All AWS service clients will be configured to use this region unless
-    overridden on a per-client basis.
+    Environment variable: ``AWS_REGION``
 
-    :type: str
-    :default: ``None``
-    :raises SmarterConfigurationError: If the value is not a valid AWS region name.
+    :type: Optional[str]
+    :default: None
     """
 
     @before_field_validator("aws_region")
     def validate_aws_region(cls, v: Optional[str], values: ValidationInfo, **kwargs) -> Optional[str]:
-        """Validates the `aws_region` field.
+        """
+        Validate :attr:`aws_region`.
 
-        Uses the field's default if no value is received.
-
-        Args:
-            v (Optional[str]): The AWS region value to validate.
-            values (ValidationInfo): The validation info containing other field values.
-
-        Returns:
-            Optional[str]: The validated AWS region.
+        :param v: The value.
+        :param values: The validation context, which contains :attr:`aws_regions`.
+        :returns: The region, or the default if the value is empty.
+        :raises SmarterValueError: If the region isn't one of the :attr:`aws_regions`.
         """
 
         valid_regions = values.data.get("aws_regions", AWS_REGIONS)
@@ -491,25 +464,19 @@ class AwsSettings(BaseModel):
     @property
     def aws_is_configured(self) -> bool:
         """
-        True if AWS is configured: boto3 finds credentials, and STS accepts them.
+        Whether AWS credentials are available and valid.
 
-        boto3's default credential chain finds them: on Kubernetes, the IAM role of the pod's
-        ServiceAccount (IRSA); locally, an AWS profile (``AWS_PROFILE``); or a static key pair
-        (``AWS_ACCESS_KEY_ID`` and ``AWS_SECRET_ACCESS_KEY``), which is not recommended. If AWS is
-        not configured, attempts to use AWS services will fail.
+        See :func:`aws_credentials_work`.
 
-        STS is asked once, by :meth:`ready` when the settings are created, and the answer is kept:
-        the Django settings read it several times as they load, e.g. to choose the storage backend,
-        and each read would otherwise be a call to STS, and a warning when it fails.
+        boto3 obtains the credentials from the IAM role of the pod's ServiceAccount (IRSA), from a profile
+        (:attr:`aws_profile`), or from a static key pair, which isn't recommended.
 
-        Because the answer is kept, a network error isn't: :func:`aws_credentials_work` asks again for
-        about a minute, and if AWS still can't be reached, a deployed pod refuses to start
-        (:meth:`aws_unreachable_is_fatal`), so that Kubernetes restarts it, rather than serving for its
-        whole life without S3 and the CDN, unlike its siblings (issue #1149). Anywhere else, e.g. a laptop
-        without a network, the answer is False.
+        The value is determined once, on startup, and cached. If AWS is unreachable, a deployed pod doesn't start,
+        because it would otherwise run without S3 and the CDN until its next restart. See
+        :meth:`aws_unreachable_is_fatal`. Elsewhere, the value is False.
 
         :type: bool
-        :raises SmarterAwsUnreachableError: If AWS can't be reached, and :meth:`aws_unreachable_is_fatal`.
+        :raises SmarterAwsUnreachableError: If AWS is unreachable and :meth:`aws_unreachable_is_fatal` returns True.
         """
         if self._aws_is_configured is None:
             logger.debug("Checking whether boto3 finds AWS credentials, and STS accepts them.")
@@ -524,9 +491,10 @@ class AwsSettings(BaseModel):
 
     def aws_unreachable_is_fatal(self) -> bool:
         """
-        Whether this process must not start when AWS can't be reached.
+        Return whether the process must not start if AWS is unreachable.
 
-        Settings that know the kind of pod and the environment override it.
+        :class:`~smarter.common.conf.settings.Settings` overrides this method, because the answer depends on the
+        environment and the kind of pod.
 
         :returns: False.
         """
@@ -539,12 +507,12 @@ class AwsSettings(BaseModel):
         title="Cloud Provider",
     )
     """
-    The cloud provider of the platform's infrastructure services.
+    The cloud provider of the infrastructure services: DNS, TLS certificates and the Kubernetes cluster.
 
-    The platform reaches DNS, TLS certificates, and its Kubernetes cluster's credentials only
-    through :mod:`smarter.apps.core.infrastructure.services`, which uses this provider. ``aws`` is the
-    only cloud that is implemented. ``memory`` keeps everything in memory, for local development
-    without a cloud account.
+    :mod:`smarter.apps.core.infrastructure.services` accesses the provider. The values are ``aws``, and ``memory`` for
+    local development without a cloud account.
+
+    Environment variable: ``SMARTER_PLATFORM_CLOUD_PROVIDER``
 
     :type: str
     :default: ``aws``
@@ -553,13 +521,12 @@ class AwsSettings(BaseModel):
 
     @before_field_validator("platform_cloud_provider")
     def validate_platform_cloud_provider(cls, v: Optional[str]) -> str:
-        """Validates the `cloud_provider` field.
+        """
+        Validate :attr:`platform_cloud_provider`.
 
-        Args:
-            v (Optional[str]): The cloud provider's name.
-
-        Returns:
-            str: The validated cloud provider's name, in lower case.
+        :param v: The value.
+        :returns: The provider in lower case, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "platform_cloud_provider")
@@ -574,28 +541,26 @@ class AwsSettings(BaseModel):
         title="Kubernetes Cluster Name",
     )
     """
-    The name of the Kubernetes cluster that hosts the platform: ``SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME``.
+    The name of the Kubernetes cluster to which LLMClients and LLMHosts are deployed.
 
-    The platform deploys LLMClients and LLMHosts to it. On AWS it is an EKS cluster in the
-    configured account, which the AWS infrastructure provider describes to build its kubeconfig.
+    On AWS, this is an EKS cluster in the configured account. Without a cluster, the platform runs but can't deploy
+    these resources.
 
-    It is optional. Without it, the platform runs, but LLMClients and LLMHosts are not
-    deployed to Kubernetes, and the first attempt to reach the cluster logs how to set it.
+    Environment variable: ``SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME``
 
     :type: Optional[str]
-    :default: None if it is not set.
+    :default: None
     :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("subsystem_k8s_cluster_name")
     def validate_subsystem_k8s_cluster_name(cls, v: Optional[str]) -> Optional[str]:
-        """Validates the `k8s_cluster_name` field.
+        """
+        Validate :attr:`subsystem_k8s_cluster_name`.
 
-        Args:
-            v (Optional[str]): The Kubernetes cluster name value to validate.
-
-        Returns:
-            Optional[str]: The validated cluster name, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The name, or None if the value is empty or a placeholder.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "subsystem_k8s_cluster_name")
@@ -614,13 +579,14 @@ class AwsSettings(BaseModel):
         title="LLMHost Node Role ARN",
     )
     """
-    The IAM role of the EKS managed node groups that Smarter creates for LLMHostCompute.
+    The IAM role of the EKS node groups that Smarter creates for LLMHosts.
 
-    If it is not set, Smarter uses the node role of the cluster's first managed node group
-    that it did not create, i.e. the node group that Smarter itself runs on.
+    If it isn't set, the role is that of the cluster's first managed node group that Smarter didn't create.
+
+    Environment variable: ``SMARTER_APP_LLMHOST_NODE_ROLE_ARN``
 
     :type: Optional[str]
-    :default: ``None``
+    :default: None
     """
 
     app_llmhost_node_subnet_ids: List[str] = Field(
@@ -630,22 +596,30 @@ class AwsSettings(BaseModel):
         title="LLMHost Node Subnet IDs",
     )
     """
-    The subnets of the EKS managed node groups that Smarter creates for LLMHostCompute, e.g.
+    The subnets of the EKS node groups that Smarter creates for LLMHosts, separated by commas.
 
-    ``subnet-0123,subnet-0456``. An LLMHostCompute's own subnet_ids take precedence.
+    The ``subnet_ids`` of an LLMHostCompute take precedence. If neither is set, the subnets are those of the cluster's
+    first managed node group that Smarter didn't create.
 
-    If it is not set, Smarter uses the subnets of the cluster's first managed node group that it
-    did not create. A model volume is an EBS volume in one availability zone, so an LLMHost
-    whose retained volume is in one zone cannot be relaunched on a node in another: one subnet
-    per node group avoids this.
+    A single subnet is recommended. The volume of a model exists in only one availability zone, so an LLMHost that
+    retains its volume can't be relaunched in another zone.
+
+    Environment variable: ``SMARTER_APP_LLMHOST_NODE_SUBNET_IDS``
 
     :type: List[str]
-    :default: ``[]``
+    :default: An empty list
+    :raises SmarterConfigurationError: If the value isn't a list.
     """
 
     @before_field_validator("app_llmhost_node_subnet_ids")
     def validate_app_llmhost_node_subnet_ids(cls, v: Optional[Union[List[str], str]]) -> List[str]:
-        """Validates the `llmhost_node_subnet_ids` field: a list, or a comma-separated string."""
+        """
+        Validate :attr:`app_llmhost_node_subnet_ids`.
+
+        :param v: A list, or a comma-separated string.
+        :returns: The subnets.
+        :raises SmarterConfigurationError: If the value isn't a list.
+        """
         if v in THE_EMPTY_SET:
             return []
         v = comma_separated(v)

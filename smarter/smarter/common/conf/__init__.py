@@ -1,4 +1,7 @@
-"""Smarter common configuration module."""
+"""The configuration of the platform.
+
+See :mod:`smarter.common.conf.settings`.
+"""
 
 from .settings import Settings, smarter_settings
 

@@ -1,27 +1,4 @@
-"""
-Smarter.common.utils.uri
-=========================
-
-Helpers for building absolute URIs from Django or DRF request objects.
-
-This module provides the ``smarter_build_absolute_uri`` function, which attempts to construct
-an absolute URI from a given request object. It supports Django's ``HttpRequest``, Django REST Framework's
-``Request``, and mock objects for testing. The function is robust to missing or malformed request data and
-returns a fallback test URL if the request cannot be resolved.
-
-**Example usage:**
-
-.. code-block:: python
-
-    from smarter.common.utils import smarter_build_absolute_uri
-    from django.http import HttpRequest
-
-    request = HttpRequest()
-    request.META['HTTP_HOST'] = 'localhost:9357'
-    request.path = '/api/v1/resource/'
-    url = smarter_build_absolute_uri(request)
-    print(url)  # Output: http://localhost:9357/api/v1/resource/
-"""
+"""Construction of the absolute url of a request."""
 
 from typing import Optional
 from unittest.mock import Mock
@@ -36,12 +13,12 @@ logger = logging.getSmarterLogger(__name__)
 
 def _get_host(request: "HttpRequest") -> str:
     """
-    Extract the host from the request object, for :func:`smarter_build_absolute_uri`.
+    Return the host of a request.
 
-    Tries ``request.get_host()``, then ``request.META["HTTP_HOST"]``, then ``request.META["SERVER_NAME"]``.
+    The host comes from ``request.get_host()``, or else from ``HTTP_HOST`` or ``SERVER_NAME`` in ``request.META``.
 
-    :param request: The request object.
-    :returns: The host, or ``"testserver"`` if the request has none.
+    :param request: The request.
+    :returns: The host, or ``testserver`` if the request has none.
     """
     try:
         # Try Django's get_host method first. works well except that
@@ -81,13 +58,12 @@ def _get_host(request: "HttpRequest") -> str:
 
 def _url_from_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
     """
-    Get the url from Django's ``request.build_absolute_uri()``, for :func:`smarter_build_absolute_uri`.
+    Return the result of Django's ``request.build_absolute_uri()``.
 
-    Calls it only when the request has the method and a ``SERVER_NAME`` in ``request.META``.
-    Logs a warning if the call raises an exception.
+    Exceptions are logged and not raised.
 
-    :param request: The request object.
-    :returns: The url, or ``None`` if the method is unavailable, raises an exception or returns an empty value.
+    :param request: The request.
+    :returns: The url, or None if the method isn't available, fails, or returns an empty value.
     """
     if hasattr(request, "build_absolute_uri") and getattr(request, "META", {}).get("SERVER_NAME") is not None:
         try:
@@ -105,10 +81,12 @@ def _url_from_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
 
 def _url_from_request_attributes(request: "HttpRequest") -> Optional[str]:
     """
-    Build the url from the request's scheme, host and path, for :func:`smarter_build_absolute_uri`.
+    Build the url of a request from its scheme, host and path.
 
-    :param request: The request object.
-    :returns: The url, or ``None`` if it is not a valid url or building it raises an exception.
+    Exceptions are logged and not raised.
+
+    :param request: The request.
+    :returns: The url, or None if it can't be built or isn't valid.
     """
     try:
         scheme = getattr(request, "scheme", None) or getattr(request, "META", {}).get("wsgi.url_scheme", "http")
@@ -138,45 +116,14 @@ def _url_from_request_attributes(request: "HttpRequest") -> Optional[str]:
 
 def smarter_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
     """
-    Attempts to construct the absolute URI for a given request object.
+    Return the absolute url of a request.
 
-    :param request: The request object, which may be an instance of :class:`django.http.HttpRequest`, :class:`rest_framework.request.Request`, :class:`django.core.handlers.wsgi.ASGIRequest`, or a mock object for testing.
-    :type request: "HttpRequest" or compatible type
+    Unlike Django's ``request.build_absolute_uri()``, this function also accepts incomplete requests, such as those of
+    unit tests, for which it builds the url from the attributes that are available.
 
-    :return: The absolute URI as a string, or a fallback test URL if the request is invalid or cannot be resolved.
-    :rtype: Optional[str]
-
-    .. note::
-        - If the request is a Django REST Framework ``Request``, it is recast to a Django ``HttpRequest``.
-        - If the request is a mock object (e.g., from unit tests), a synthetic test URL is returned.
-        - The function first tries to use Django's ``build_absolute_uri`` method. If unavailable, it attempts to build the URL from scheme, host, and path attributes.
-        - If all attempts fail, a generic fallback URL is returned.
-
-    .. warning::
-        If the request is ``None`` or cannot be resolved, the function logs a warning and returns a fallback test URL. Always validate the returned URL before using it in production.
-
-    **Example usage:**
-
-    .. code-block:: python
-
-        from smarter.common.utils import smarter_build_absolute_uri
-        from django.http import HttpRequest
-
-        request = HttpRequest()
-        request.META['HTTP_HOST'] = 'localhost:9357'
-        request.path = '/api/v1/resource/'
-        url = smarter_build_absolute_uri(request)
-        print(url)  # Output: http://localhost:9357/api/v1/resource/
-
-        # Example with DRF Request
-        from rest_framework.request import Request
-        drf_request = Request(...)
-        url = smarter_build_absolute_uri(drf_request)
-        print(url)
-
-        # Example with None
-        url = smarter_build_absolute_uri(None)
-        print(url)  # Output: http://testserver/unknown/
+    :param request: A Django or Django REST Framework request, a mock, or None.
+    :returns: The url. It is ``http://testserver/mockpath/`` for a mock, and ``http://testserver/unknown/`` if the url
+        can't be determined.
     """
 
     if request is None:

@@ -1,4 +1,4 @@
-"""Common classes"""
+"""Mixins and metaclasses that are used throughout the platform."""
 
 from .helper_mixin import SmarterHelperMixin, SmarterReadyState
 from .middleware_mixin import SmarterMiddlewareMixin

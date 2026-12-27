@@ -1,5 +1,5 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The cache settings: Redis's password, and how long cached data is kept."""
+"""The settings of Redis, and the expiration times of cached data."""
 
 from typing import Annotated, Optional, Union
 
@@ -23,41 +23,41 @@ from smarter.common.exceptions import SmarterConfigurationError
 # pylint: disable=too-few-public-methods
 class RedisAclUsers:
     """
-    The platform's Redis ACL users, and their passwords in docker-compose (ADR-030, rule 8).
+    The Redis users of the platform (ADR-030).
 
-    Every pod but the tool worker and the Extension worker is Redis's ``default`` user. Each of those two has a user
-    of its own, which the Helm chart's ``redis.master.preExecCmds`` and both docker-compose files define, with the
-    same rules. The passwords here are docker-compose's only: smarter-infrastructure generates every deployed
-    environment's.
+    The tool worker and the Extension worker, which run code that the platform doesn't control, each have a user with
+    limited permissions. All other pods are Redis's ``default`` user. The permissions are defined in the Helm chart
+    (``redis.master.preExecCmds``) and in docker-compose. The passwords in this class are only those of docker-compose,
+    and smarter-infrastructure generates those of the deployed environments.
     """
 
     TOOL_WORKER = "tools"
     """
-    The tool worker's user, ``smarter-worker-tools``.
+    The user of the tool worker, ``smarter-worker-tools``.
 
-    It reaches only its own queue, its results, Extensions' archives and a few cache keys.
+    Its permissions are limited to its own queue and results, the archives of Extensions, and a few cache keys.
     """
 
     EXTENSION_WORKER = "extensions"
     """
-    The Extension worker's user, ``smarter-worker-extensions`` (issue #1077).
+    The user of the Extension worker, ``smarter-worker-extensions``.
 
-    It reaches only the Extensions queue, the results and Extensions' archives, so an Extension's code can't read the
-    tool worker's queue, where API, SQL and MCP calls wait with their credentials.
+    Its permissions are limited to its own queue and results, and the archives of Extensions. It can't read the queue of
+    the tool worker, whose tasks contain credentials.
     """
 
     LOCAL_DEFAULT_PASSWORD = "smarter"
-    """The password of docker-compose.yml's smarter-redis service's ``default`` user, the local environment's default."""
+    """The password of the ``default`` user in docker-compose."""
 
     LOCAL_TOOL_WORKER_PASSWORD = "smarter-tools"
-    """The password of :attr:`TOOL_WORKER` in docker-compose.yml and docker-compose.shard.yml."""
+    """The password of :attr:`TOOL_WORKER` in docker-compose."""
 
     LOCAL_EXTENSION_WORKER_PASSWORD = "smarter-extensions"
-    """The password of :attr:`EXTENSION_WORKER` in docker-compose.yml and docker-compose.shard.yml."""
+    """The password of :attr:`EXTENSION_WORKER` in docker-compose."""
 
 
 class CacheSettings(BaseModel):
-    """Redis's password, and how long cached views, prompts, llmclients and responses are kept."""
+    """The Redis credentials, and the expiration times of cached data."""
 
     subsystem_redis_username: Optional[str] = Field(
         None,
@@ -66,27 +66,24 @@ class CacheSettings(BaseModel):
         title="Redis Username",
     )
     """
-    The Redis ACL user that this process authenticates as.
+    The Redis user that the process authenticates as.
 
-    Every process but the tool worker uses Redis's ``default`` user, which may do anything. The tool worker
-    is given its own user, ``tools`` (:attr:`RedisAclUsers.TOOL_WORKER`), which may touch only its own
-    queue, its results, Extensions' archives and a few cache keys (ADR-030, rule 8), with
-    :attr:`subsystem_redis_password` set to that user's password.
+    See :class:`RedisAclUsers`.
 
-    Set it with ``SMARTER_SUBSYSTEM_REDIS_USERNAME``.
+    Environment variable: ``SMARTER_SUBSYSTEM_REDIS_USERNAME``
 
     :type: Optional[str]
-    :default: None, Redis's ``default`` user.
+    :default: None, which is Redis's ``default`` user
     :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("subsystem_redis_username")
     def validate_subsystem_redis_username(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate ``subsystem_redis_username``.
+        Validate :attr:`subsystem_redis_username`.
 
-        :param v: The username, or empty for the ``default`` user.
-        :returns: The username, or None.
+        :param v: The value.
+        :returns: The username, or None if the value is empty.
         :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET or is_missing_value(v):
@@ -106,31 +103,27 @@ class CacheSettings(BaseModel):
         title="Redis Password",
     )
     """
-    The password of the platform's Redis, which holds the Celery broker, RedBeat's schedule, the cache and the.
+    The password of the Redis user.
 
-    sessions.
+    Redis contains the Celery queues, the RedBeat schedule, the cache and the user sessions. The password is required in
+    deployed environments. See :meth:`~smarter.common.conf.settings.Settings.require_redis_password`.
+    smarter-infrastructure generates it, and the Helm chart reads it from the Kubernetes Secret
+    ``smarter-redis-password``.
 
-    Set it with ``SMARTER_SUBSYSTEM_REDIS_PASSWORD``. On a cluster that smarter-infrastructure built, the Helm
-    chart reads it from the Kubernetes Secret ``smarter-redis-password``, which smarter-infrastructure
-    generates, and gives the same Secret to its Redis. :mod:`smarter.settings.base_aws` builds the broker's,
-    RedBeat's and the caches' urls from it, and :meth:`~smarter.common.conf.settings.Settings.require_redis_password`
-    refuses to start without it outside the local environment (ADR-030, rule 5).
-
-    In the local environment it defaults to the password of docker-compose.yml's smarter-redis service.
-    Elsewhere there is no default: a missing password, or a placeholder such as ``SET-ME-PLEASE``, is None.
+    Environment variable: ``SMARTER_SUBSYSTEM_REDIS_PASSWORD``
 
     :type: Optional[SecretStr]
-    :default: ``"smarter"`` in the local environment, and None elsewhere. See :meth:`derive_cache_defaults`.
+    :default: The password in docker-compose in the local environment, or else None. See :meth:`derive_cache_defaults`.
     :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_redis_password")
     def validate_subsystem_redis_password(cls, v: Optional[Union[SecretStr, str]]) -> Optional[SecretStr]:
         """
-        Validate ``subsystem_redis_password``.
+        Validate :attr:`subsystem_redis_password`.
 
-        :param v: The password, or empty for the default.
-        :returns: The password, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The password, or None if the value is empty or a placeholder.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
@@ -147,13 +140,10 @@ class CacheSettings(BaseModel):
     @classmethod
     def derive_cache_defaults(cls, data: object) -> object:
         """
-        Derive the local environment's Redis password, unless it is set.
+        Derive the default of :attr:`subsystem_redis_password` in the local environment.
 
-        In the local environment, the password is docker-compose.yml's smarter-redis service's,
-        ``smarter``. Elsewhere there is no default.
-
-        :param data: The values to validate: the constructor's and the environment's.
-        :returns: The values, with the derived default added in the local environment.
+        :param data: The input data.
+        :returns: The data, including the derived default.
         """
         if not has_field(cls, "environment"):
             return data
@@ -169,28 +159,23 @@ class CacheSettings(BaseModel):
         title="Cache Expiration",
     )
     """
-    Default cache expiration time for Django views that use page caching.
+    The default expiration time of cached views, in seconds.
 
-    See: django.views.decorators.cache.cache_control and django.views.decorators.cache.cache_page
+    Environment variable: ``SMARTER_SUBSYSTEM_CACHE_EXPIRATION``
 
-    The cache expiration time in seconds for cached data.
-    This setting defines how long cached data should be considered valid before it is
-    refreshed or invalidated. A shorter expiration time may lead to more frequent
-    cache refreshes, while a longer expiration time can improve performance by reducing
-    the number of cache lookups.
     :type: int
-    :default: ``60 * 1``
+    :default: 60
     :raises SmarterConfigurationError: If the value is not a positive integer.
     """
 
     @before_field_validator("subsystem_cache_expiration")
     def parse_subsystem_cache_expiration(cls, v: Optional[Union[int, str]]) -> int:
-        """Validates the 'cache_expiration' field.
+        """
+        Validate :attr:`subsystem_cache_expiration`.
 
-        Args:
-            v (Optional[Union[int, str]]): the cache_expiration value to validate
-        Returns:
-            int: The validated cache_expiration.
+        :param v: The value.
+        :returns: The number of seconds, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not an integer, or is negative.
         """
         return parse_int_setting(
             "subsystem_cache_expiration", v, field_default(cls, "subsystem_cache_expiration"), minimum=0
@@ -203,28 +188,25 @@ class CacheSettings(BaseModel):
         title="Prompt Cache Expiration",
     )
     """
-    The prompt cache expiration time in seconds for cached prompt data.
+    The expiration time of cached Prompts, in seconds.
 
-    This setting defines how long cached prompt data should be considered valid before it is
-    refreshed or invalidated. A shorter expiration time may lead to more frequent
-    cache refreshes, while a longer expiration time can improve performance by reducing
-    the number of cache lookups.
+    See :class:`smarter.apps.backoffice.prompt.models.PromptHelper`.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_CACHE_CHAT_EXPIRATION``
 
     :type: int
-    :default: ``60 * 5``
+    :default: 300
     :raises SmarterConfigurationError: If the value is not a positive integer.
-
-    see: :class:`smarter.apps.backoffice.prompt.models.PromptHelper`
     """
 
     @before_field_validator("subsystem_cache_chat_expiration")
     def parse_subsystem_cache_chat_expiration(cls, v: Optional[Union[int, str]]) -> int:
-        """Validates the 'cache_chat_expiration' field.
+        """
+        Validate :attr:`subsystem_cache_chat_expiration`.
 
-        Args:
-            v (Optional[Union[int, str]]): the cache_chat_expiration value to validate
-        Returns:
-            int: The validated cache_chat_expiration.
+        :param v: The value.
+        :returns: The number of seconds, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not an integer, or is negative.
         """
         return parse_int_setting(
             "subsystem_cache_chat_expiration", v, field_default(cls, "subsystem_cache_chat_expiration"), minimum=0
@@ -237,28 +219,26 @@ class CacheSettings(BaseModel):
         title="Prompt Response Cache Expiration",
     )
     """
-    Seconds to cache the LLM's answer to the first message of a conversation.
+    The expiration time of cached answers to the first message of a conversation, in seconds, or 0 to disable the cache.
 
-    0 disables the cache.
-
-    A first message has no conversation before it, so the same message, sent to the same
-    LLMClient, gets the same answer, e.g. one of the LLMClient's ``appExamplePrompts``. Later
-    messages are never cached, because their answers depend on the conversation. See
+    The answer to a later message depends on the conversation, and is never cached. See
     :mod:`smarter.apps.backoffice.harness.prompt_cache`.
 
+    Environment variable: ``SMARTER_SUBSYSTEM_CACHE_PROMPT_RESPONSE_EXPIRATION``
+
     :type: int
-    :default: one hour
-    :raises SmarterConfigurationError: If the value is not a non-negative integer.
+    :default: 3600
+    :raises SmarterConfigurationError: If the value is not an integer, or is negative.
     """
 
     @before_field_validator("subsystem_cache_prompt_response_expiration")
     def parse_subsystem_cache_prompt_response_expiration(cls, v: Optional[Union[int, str]]) -> int:
-        """Validates the 'cache_prompt_response_expiration' field.
+        """
+        Validate :attr:`subsystem_cache_prompt_response_expiration`.
 
-        Args:
-            v (Optional[Union[int, str]]): the cache_prompt_response_expiration value to validate
-        Returns:
-            int: The validated cache_prompt_response_expiration.
+        :param v: The value.
+        :returns: The number of seconds, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not an integer, or is negative.
         """
         return parse_int_setting(
             "subsystem_cache_prompt_response_expiration",
@@ -274,27 +254,27 @@ class CacheSettings(BaseModel):
         title="List View Cache Expiration",
     )
     """
-    The cache expiration time in seconds for the pages of the web console's list views.
+    The expiration time of the cached pages of the web console's resource lists, in seconds.
 
-    Each list api caches the pages that it returns, per user. Saving or deleting a resource
-    makes its list's cached pages stale at once (see :mod:`smarter.apps.core.account.api.web.listview`), so this
-    expiration only bounds how long a change made without Django's signals, such as a
-    ``QuerySet.update()``, can go unnoticed. A day, by default: an unchanged list stays cached
-    across a working day, and a change shows at once.
+    Saving or deleting a resource invalidates the pages immediately. See
+    :mod:`smarter.apps.core.account.api.web.listview`. The expiration time applies only to changes that don't send
+    Django's signals, e.g. ``QuerySet.update()``.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_CACHE_LISTVIEW_EXPIRATION``
 
     :type: int
-    :default: ``24 * 60 * 60``
+    :default: 86400
     :raises SmarterConfigurationError: If the value is not a positive integer.
     """
 
     @before_field_validator("subsystem_cache_listview_expiration")
     def parse_subsystem_cache_listview_expiration(cls, v: Optional[Union[int, str]]) -> int:
-        """Validates the 'cache_listview_expiration' field.
+        """
+        Validate :attr:`subsystem_cache_listview_expiration`.
 
-        Args:
-            v (Optional[Union[int, str]]): the cache_listview_expiration value to validate
-        Returns:
-            int: The validated cache_listview_expiration.
+        :param v: The value.
+        :returns: The number of seconds, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not an integer, or is negative.
         """
         return parse_int_setting(
             "subsystem_cache_listview_expiration",
@@ -310,26 +290,23 @@ class CacheSettings(BaseModel):
         title="LLMClient Cache Expiration",
     )
     """
-    The llmclient cache expiration time in seconds for cached llmclient data.
+    The expiration time of cached LLMClients, in seconds.
 
-    This setting defines how long cached llmclient data should be considered valid before it is
-    refreshed or invalidated. A shorter expiration time may lead to more frequent
-    cache refreshes, while a longer expiration time can improve performance by reducing
-    the number of cache lookups.
+    Environment variable: ``SMARTER_SUBSYSTEM_CACHE_LLM_CLIENT_EXPIRATION``
 
     :type: int
-    :default: ``60 * 5``
+    :default: 300
     :raises SmarterConfigurationError: If the value is not a positive integer.
     """
 
     @before_field_validator("subsystem_cache_llm_client_expiration")
     def parse_subsystem_cache_llm_client_expiration(cls, v: Optional[Union[int, str]]) -> int:
-        """Validates the 'cache_llm_client_expiration' field.
+        """
+        Validate :attr:`subsystem_cache_llm_client_expiration`.
 
-        Args:
-            v (Optional[Union[int, str]]): the cache_llm_client_expiration value to validate
-        Returns:
-            int: The validated cache_llm_client_expiration.
+        :param v: The value.
+        :returns: The number of seconds, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not an integer, or is negative.
         """
         return parse_int_setting(
             "subsystem_cache_llm_client_expiration",

@@ -1,10 +1,8 @@
 # pylint: disable=E1101
 """
-Constants of the platform's code.
+Constants of the platform.
 
-This is for constants that are highly unlikely to change.
-Anything else belongs in ``smarter_settings`` and/or Django settings, who's values are
-substantially derived from the Helm chart and environment variables.
+A value that depends on the environment belongs in :mod:`smarter.common.conf.settings` instead.
 """
 
 import importlib.util
@@ -22,9 +20,9 @@ SMARTER_API_SUBDOMAIN = "api"
 
 SMARTER_CHAT_SESSION_KEY_NAME = "session_key"
 """
-The name of a chat's session key: a Prompt's field, the chat api's parameter, and the browser cookie.
+The name of a chat's session key, as a field of the Prompt, a parameter of the chat api, and a browser cookie.
 
-The web console and Smarter Chat have the same name in their own constants, which must stay in sync.
+The web console and Smarter Chat define the same constant, and the values must match.
 """
 
 # This is a custom attribute that can be added to the request
@@ -40,7 +38,12 @@ REPO_ROOT = str(Path(PYTHON_ROOT).parent)  # ./
 
 
 def load_version() -> Dict[str, str]:
-    """Stringify the __version__ module."""
+    """
+    Load the platform's version module, without importing the ``smarter`` package.
+
+    :returns: The attributes of ``smarter/__version__.py``.
+    :raises ImportError: If the module can't be loaded.
+    """
     version_file_path = os.path.join(PROJECT_ROOT, "__version__.py")
     spec = importlib.util.spec_from_file_location("__version__", version_file_path)
     if spec is None or spec.loader is None:
@@ -56,7 +59,7 @@ AUTHOR = "Lawrence P. McDaniel - https://lawrencemcdaniel.com"
 
 # pylint: disable=too-few-public-methods
 class SmarterEnvironments:
-    """A class representing the fixed set environments for the Smarter API."""
+    """The environments that Smarter can run in."""
 
     LOCAL = "local"
     ALPHA = "alpha"
@@ -69,12 +72,11 @@ class SmarterEnvironments:
 
 class SmarterKubernetesPodKinds:
     """
-    The fixed set of kinds of pod that the platform runs: the values of ``SERVICE_TYPE``.
+    The kinds of pod that the platform runs, which are the values of ``SERVICE_TYPE``.
 
-    The Helm chart sets ``SERVICE_TYPE`` on each Deployment and Job, and docker-compose on each service, and
-    ``smarter_settings.service_type`` validates it against :attr:`all`. The settings check each kind for what it
-    should and shouldn't hold (ADR-038). This class says what each kind *is*; what each kind *does* with a
-    credential is :class:`SmarterPodCapabilities`.
+    The Helm chart sets ``SERVICE_TYPE`` on each Deployment and Job, and docker-compose sets it on each service.
+    ``smarter_settings.service_type`` validates it against :attr:`all`. For the credentials that each kind needs, see
+    :class:`SmarterPodCapabilities` and ADR-038.
     """
 
     API = "api"
@@ -100,37 +102,34 @@ class SmarterKubernetesPodKinds:
         JOB_BACKUP: "the backup job",
         BASTION: "the bastion",
     }
-    """How each kind's name reads in a sentence, e.g. in the settings' READY line: ``for the tool worker``."""
+    """The display name of each kind, for log messages."""
 
     all = list(labels)
     """Every kind of pod."""
 
     restricted = [WORKER_TOOLS, WORKER_EXTENSIONS]
-    """The kinds without a database, which run code that the platform doesn't control (ADR-038, issue #1077)."""
+    """The kinds that have no database, because they run code that the platform doesn't control (ADR-038)."""
 
     with_database = [API, WORKER, WORKER_INFRASTRUCTURE, BEAT, JOB_INIT, JOB_MIGRATE, JOB_BACKUP, BASTION]
-    """The kinds with a database: every one but the :attr:`restricted` workers, which a test checks."""
+    """The kinds that have a database, i.e. all except the :attr:`restricted` ones."""
 
     platform_database_users = [API, WORKER, WORKER_INFRASTRUCTURE, BEAT, JOB_INIT, JOB_MIGRATE]
     """
-    The kinds whose Django connects to the platform's database as the platform's own user.
+    The kinds whose Django process connects to the platform's database as the platform's own user.
 
-    The backup Job and the bastion reach the database server only as its administrator or the backup account,
-    from a shell script or ``mariadb``, and the Helm chart gives them neither the platform's database user nor its
-    password. The Django of the backup Job's email container (``manage.py email_job_log``) must not try the
-    default user, which the server refuses, once per log call of a waffle-switched logger (issue #1169).
+    The backup Job and the bastion aren't included. They connect only as the database administrator or the backup
+    account, and the Helm chart doesn't give them the credentials of the platform's user, so Django must not open its
+    default connection there.
     """
 
 
 class SmarterPodCapabilities:
     """
-    What a kind of pod does that needs a credential: each capability lists the kinds of pod that have it (ADR-038).
+    The capabilities that require a credential, and the kinds of pod that have each one (ADR-038).
 
-    A credential setting names the capability that uses it, e.g. ``HeldBy(*SmarterPodCapabilities.email)`` on SMTP's
-    password, so that only those kinds hold it (:mod:`smarter.common.conf.credentials`). They are lists of members,
-    not the Kubernetes Roles or the IAM roles that the Helm chart and smarter-infrastructure create: those are one
-    per kind of pod, for all of its capabilities at once. What a pod *is*, e.g. whether it has a database, is on
-    :class:`SmarterKubernetesPodKinds`.
+    A setting that holds a credential names its capability, e.g. ``HeldBy(*SmarterPodCapabilities.email)`` for the SMTP
+    password, so that only those kinds of pod load it. See :mod:`smarter.common.conf.credentials`. These lists are
+    independent of the Kubernetes Roles and IAM roles, of which there is one per kind of pod.
     """
 
     smarter_secrets = [
@@ -140,10 +139,10 @@ class SmarterPodCapabilities:
         SmarterKubernetesPodKinds.JOB_INIT,
     ]
     """
-    Decrypt and encrypt Smarter Secrets, with the Fernet key: the app, both workers and the init Job.
+    Encrypt and decrypt Smarter Secrets with the Fernet key.
 
-    The tasks that use a Secret's value, e.g. an LLMHost's api key or a plugin's connection, run in the workers, and
-    the init Job creates the bootstrap Secrets.
+    The workers need the values of Secrets, e.g. the api key of an LLMHost, and the init Job creates the bootstrap
+    Secrets.
     """
 
     signing = [
@@ -153,10 +152,9 @@ class SmarterPodCapabilities:
         SmarterKubernetesPodKinds.JOB_INIT,
     ]
     """
-    Sign what the app verifies, with the Django secret key: the app, both workers and the init Job.
+    Sign values with the Django ``SECRET_KEY`` that the app verifies, e.g. the unsubscribe token in an email.
 
-    E.g. an account contact's email, which the workers send, carries an unsubscribe token signed with ``SECRET_KEY``.
-    Celery Beat and the migrate Job sign nothing, and start with a random key of their own.
+    Celery Beat and the migrate Job sign nothing, and use a random key.
     """
 
     email = [
@@ -166,11 +164,7 @@ class SmarterPodCapabilities:
         SmarterKubernetesPodKinds.JOB_INIT,
         SmarterKubernetesPodKinds.JOB_BACKUP,
     ]
-    """
-    Send email, with SMTP's credentials: the app, both workers, the init Job, and the backup Job.
-
-    ``smarter-worker-infrastructure`` emails a custom domain's verification result, and the backup Job its own result.
-    """
+    """Send email with the SMTP credentials."""
 
     aws = [
         SmarterKubernetesPodKinds.API,
@@ -183,19 +177,17 @@ class SmarterPodCapabilities:
     """
     Call AWS: S3, Route53, ACM and EKS.
 
-    On Kubernetes, each kind with its own IAM role, and no key.
-
-    The backup Job saves its dump to S3. Celery Beat and the migrate Job make no AWS call, and have no role
-    (ADR-038, phase 3), so the settings don't ask STS for credentials there (``Settings.uses_aws``).
+    On Kubernetes, each of these kinds has an IAM role of its own, and no access key. Celery Beat and the migrate Job
+    don't call AWS, and have no role.
     """
 
     edge_origin = [
         SmarterKubernetesPodKinds.API,
     ]
     """
-    Check that a request for the platform or api host came through the edge, CloudFront, with its secret header.
+    Verify the secret header that CloudFront adds to requests for the platform and api hosts.
 
-    Only the app serves HTTP (issue #1301).
+    Only the app serves HTTP requests.
     """
 
     tool_calls = [
@@ -206,10 +198,9 @@ class SmarterPodCapabilities:
         SmarterKubernetesPodKinds.WORKER_TOOLS,
     ]
     """
-    Encrypt and decrypt the tool calls that the tool worker runs, and their results (issue #1293).
+    Encrypt and decrypt the tool calls that the tool worker runs, and their results.
 
-    The kinds that make tool calls, those that hold :attr:`smarter_secrets` and so a call's decrypted
-    credentials, and the tool worker, which runs them.
+    These are the kinds that make tool calls, and the tool worker.
     """
 
     extension_calls = [
@@ -220,36 +211,35 @@ class SmarterPodCapabilities:
         SmarterKubernetesPodKinds.WORKER_EXTENSIONS,
     ]
     """
-    Encrypt and decrypt the Extensions' tool calls that the Extension worker runs, and their results (issue #1293).
+    Encrypt and decrypt the tool calls that the Extension worker runs, and their results.
 
-    The kinds that make tool calls, and the Extension worker, which runs them. Its key is not the tool worker's, so
-    neither worker can read the other's calls.
+    These are the kinds that make tool calls, and the Extension worker. The key differs from that of :attr:`tool_calls`,
+    so that neither worker can read the calls of the other.
     """
 
     job_logs = [
         SmarterKubernetesPodKinds.JOB_INIT,
         SmarterKubernetesPodKinds.JOB_BACKUP,
     ]
-    """Post a Job's log to Slack, with ``manage.py email_job_log``: the init Job and the backup Job."""
+    """Post the log of a Job to Slack with ``manage.py email_job_log``."""
 
     slack_activity = [
         SmarterKubernetesPodKinds.WORKER,
     ]
     """
-    Read the newest messages of the platform's Slack channel, for the dashboard's Latest Runtime Activity widget: the worker.
+    Read the latest messages of the platform's Slack channel for the dashboard's Latest Runtime Activity widget.
 
-    Celery Beat sends :func:`smarter.apps.backoffice.console.tasks.community.refresh_slack_activity` to the worker, which
-    caches them. The app reads that cache, and never holds the Slack bot token.
+    Celery Beat schedules :func:`smarter.apps.backoffice.console.tasks.community.refresh_slack_activity`, with which the
+    worker caches the messages. The app reads the cache, and doesn't have the Slack token.
     """
 
     slack_actions = [
         SmarterKubernetesPodKinds.WORKER,
     ]
     """
-    Post the messages that an LLMClient's LLM writes to a Slack channel: the worker.
+    Post messages to Slack for the ``smarter_action_post_to_slack`` tool.
 
-    The LLM's ``smarter_action_post_to_slack`` tool queues the message, and the worker posts it. See
-    :mod:`smarter.apps.backoffice.llmtool.actions`.
+    See :mod:`smarter.apps.backoffice.llmtool.actions`.
     """
 
     database_admin = [
@@ -260,13 +250,13 @@ class SmarterPodCapabilities:
     """
     Administer the database server, as its administrator or the backup account.
 
-    The init Job creates the database, its user and the backup account. The backup Job dumps the database as the
-    backup account, or as the administrator until that account exists. The bastion is for a person who does either.
+    The init Job creates the database, its user and the backup account. The backup Job dumps the database with the
+    backup account, or as the administrator if that account doesn't exist yet. The bastion is for manual administration.
     """
 
 
 class SmarterHttpMethods:
-    """A class representing the fixed set of HTTP methods used in the Smarter API."""
+    """The HTTP methods that the Smarter api uses."""
 
     GET = "GET"
     POST = "POST"

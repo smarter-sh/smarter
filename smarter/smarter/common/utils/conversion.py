@@ -1,28 +1,4 @@
-"""
-Smarter.common.utils.conversion
-===============================
-
-Case conversion utility functions for the Smarter framework.
-
-This module provides functions to convert between different naming conventions,
-such as camelCase, PascalCase, and snake_case, for strings, dictionary keys, and lists.
-These utilities assure consistent treatment to/from various case formats.
-
-Functions
----------
-- to_snake_case(obj): Converts camelCase or PascalCase strings (or class/type objects) to snake_case.
-- to_camel_case(data, convert_values=False): Converts snake_case strings, dict keys, or lists to camelCase.
-
-Example
--------
-.. code-block:: python
-
-    from smarter.common.utils import to_snake_case, to_snake_case, to_camel_case
-
-    print(to_snake_case("UserProfile"))  # Output: user_profile
-    print(to_snake_case("userName"))     # Output: user_name
-    print(to_camel_case("user_name"))    # Output: userName
-"""
+"""Conversion of strings, and the keys of dictionaries, between camel case and snake case."""
 
 import re
 from functools import lru_cache
@@ -37,15 +13,10 @@ CAMEL_PATTERN = re.compile(r"([a-z0-9])([A-Z])")
 
 
 ConvertibleCaseType = Union[str, SmarterDictType, list[Any]]
-"""
-A type alias representing data that can be converted between different case.
-
-formats. This includes strings, dictionaries with string keys, lists of such
-elements, or any object.
-"""
+"""The types that the conversion functions accept."""
 
 ConvertibleCaseT = TypeVar("ConvertibleCaseT", str, SmarterDictType, list[Any])
-"""The type of the data passed to a case conversion function, which is also the type it returns."""
+"""The type of the argument of a conversion function, which is also its return type."""
 
 
 @lru_cache(maxsize=LRU_MAXSIZE)
@@ -56,12 +27,12 @@ def _convert_snake_to_camel(name: str) -> str:
 
 def _camel_case_list(data: list[Any], convert_values: bool, is_recursive: bool) -> list[Any]:
     """
-    Convert the items of a list to camelCase, for :func:`to_camel_case`.
+    Convert the items of a list for :func:`to_camel_case`.
 
-    :param data: The list to convert.
-    :param convert_values: If True, string items are converted to camelCase.
-    :param is_recursive: If True, nested dictionaries and lists are converted too.
-    :returns: A new list with the converted items, in the same order.
+    :param data: The list.
+    :param convert_values: Whether to convert strings.
+    :param is_recursive: Whether to convert nested dictionaries and lists.
+    :returns: The converted copy.
     """
     converted_items = []
     for item in data:
@@ -76,12 +47,12 @@ def _camel_case_list(data: list[Any], convert_values: bool, is_recursive: bool) 
 
 def _camel_case_dict(data: SmarterDictType, convert_values: bool, is_recursive: bool) -> SmarterDictType:
     """
-    Convert the keys of a dictionary, and optionally its string values, to camelCase, for :func:`to_camel_case`.
+    Convert the keys of a dictionary for :func:`to_camel_case`.
 
-    :param data: The dictionary to convert.
-    :param convert_values: If True, string values are converted to camelCase.
-    :param is_recursive: If True, nested dictionaries and lists are converted too.
-    :returns: A new dictionary with the converted keys and values.
+    :param data: The dictionary.
+    :param convert_values: Whether to convert string values too.
+    :param is_recursive: Whether to convert nested dictionaries and lists.
+    :returns: The converted copy.
     """
     retval = {}
     for key, value in data.items():
@@ -115,50 +86,19 @@ def to_camel_case(
     data: ConvertibleCaseType, convert_values: bool = False, is_recursive: bool = True
 ) -> ConvertibleCaseType:
     """
-    Convert snake_case strings, dictionary keys, or lists to camelCase format.
+    Convert a string, or the keys of a dictionary, from snake case to camel case.
 
-    Args:
-        data (str | dict | list):
-            The input to convert. Can be a string, a dictionary (with snake_case keys),
-            or a list containing strings or dictionaries.
-        convert_values (bool, optional):
-            If True, string values within dictionaries and lists are also converted to camelCase.
-            Default is False.
+    .. code-block:: python
 
-    Returns:
-        str | dict | list: The converted data in camelCase format. The return type matches the input type (str, dict, or list).
+        to_camel_case("user_name")                                     # "userName"
+        to_camel_case({"user_name": "first_name"})                     # {"userName": "first_name"}
+        to_camel_case({"user_name": "first_name"}, convert_values=True)  # {"userName": "firstName"}
+        to_camel_case(["first_name"], convert_values=True)             # ["firstName"]
 
-    Notes:
-        - For dictionaries, only keys are converted by default. If ``convert_values`` is True, string values are also converted.
-        - Nested dictionaries and lists are processed recursively.
-        - If the input is not a string, dictionary, or list, the original value is returned.
-
-    Examples:
-        >>> from smarter.common.utils import to_camel_case
-
-        # Convert a string
-        >>> to_camel_case("user_name")
-        'userName'
-
-        # Convert a dictionary
-        >>> data = {
-        ...     "user_name": "alice",
-        ...     "user_profile": {
-        ...         "first_name": "Alice",
-        ...         "last_name": "Smith"
-        ...     }
-        ... }
-        >>> to_camel_case(data)
-        {'userName': 'alice', 'userProfile': {'firstName': 'Alice', 'lastName': 'Smith'}}
-
-        # Convert a list of strings
-        >>> to_camel_case(["first_name", "last_name"], convert_values=True)
-        ['firstName', 'lastName']
-
-        # Convert values as well
-        >>> data = {"user_name": "first_name"}
-        >>> to_camel_case(data, convert_values=True)
-        {'userName': 'firstName'}
+    :param data: The string, dictionary or list. A value of any other type is returned unchanged.
+    :param convert_values: Whether to also convert the string values of dictionaries and lists.
+    :param is_recursive: Whether to convert nested dictionaries and lists.
+    :returns: The converted data, of the same type.
     """
     if isinstance(data, str):
         return _convert_snake_to_camel(data)
@@ -182,12 +122,12 @@ def _convert_camel_to_snake(name: str):
 
 def _snake_case_list(data: list[Any], convert_values: bool, is_recursive: bool) -> list[Any]:
     """
-    Convert the items of a list to snake_case, for :func:`to_snake_case`.
+    Convert the items of a list for :func:`to_snake_case`.
 
-    :param data: The list to convert.
-    :param convert_values: If True, string items are converted to snake_case.
-    :param is_recursive: If True, nested dictionaries and lists are converted too.
-    :returns: A new list with the converted items, in the same order.
+    :param data: The list.
+    :param convert_values: Whether to convert strings.
+    :param is_recursive: Whether to convert nested dictionaries and lists.
+    :returns: The converted copy.
     """
     converted_items = []
     for item in data:
@@ -202,12 +142,12 @@ def _snake_case_list(data: list[Any], convert_values: bool, is_recursive: bool) 
 
 def _snake_case_dict(data: SmarterDictType, convert_values: bool, is_recursive: bool) -> SmarterDictType:
     """
-    Convert the keys of a dictionary, and optionally its string values, to snake_case, for :func:`to_snake_case`.
+    Convert the keys of a dictionary for :func:`to_snake_case`.
 
-    :param data: The dictionary to convert.
-    :param convert_values: If True, string values are converted to snake_case.
-    :param is_recursive: If True, nested dictionaries and lists are converted too.
-    :returns: A new dictionary with the converted keys and values.
+    :param data: The dictionary.
+    :param convert_values: Whether to convert string values too.
+    :param is_recursive: Whether to convert nested dictionaries and lists.
+    :returns: The converted copy.
     """
     retval = {}
     for key, value in data.items():
@@ -240,54 +180,25 @@ def to_snake_case(
     data: ConvertibleCaseType, convert_values: bool = False, is_recursive: bool = True
 ) -> ConvertibleCaseType:
     """
-    Convert camelCase or PascalCase strings, dictionary keys, or lists to snake_case format.
+    Convert a string, or the keys of a dictionary, from camel case or Pascal case to snake case.
 
-    Args:
-        data (str | dict | list):
-            The input to convert. Can be a string, a dictionary (with camelCase or PascalCase keys),
-            or a list containing strings or dictionaries.
-        convert_values (bool, optional):
-            If True, string values within dictionaries and lists are also converted to snake_case.
-            Default is False.
+    Spaces and hyphens become underscores, consecutive underscores are merged, and acronyms are kept together, e.g.
+    ``LLMClient`` becomes ``llm_client``.
 
-    Returns:
-        str | dict | list: The converted data in snake_case format. The return type matches the input type (str, dict, or list).
+    .. code-block:: python
 
-    Notes:
-        - For dictionaries, only keys are converted by default. If ``convert_values`` is True, string values are also converted.
-        - Spaces in keys are replaced with underscores.
-        - Multiple consecutive underscores are collapsed into a single underscore.
-        - Nested dictionaries and lists are processed recursively.
-        - If the input is not a string, dictionary, or list, the original value is returned.
-
-    Examples:
-        >>> from smarter.common.utils import to_snake_case
-
-        # Convert a string
-        >>> to_snake_case("userName")
-        'user_name'
-
-        # Convert a dictionary
-        >>> data = {
-        ...     "userName": "alice",
-        ...     "userProfile": {
-        ...         "firstName": "Alice",
-        ...         "lastName": "Smith"
-        ...     }
-        ... }
-        >>> to_snake_case(data)
-        {'user_name': 'alice', 'user_profile': {'first_name': 'Alice', 'last_name': 'Smith'}}
-
-        # Convert a list of strings
-        >>> to_snake_case(["firstName", "lastName"], convert_values=True)
-        ['first_name', 'last_name']
+        to_snake_case("userName")                              # "user_name"
+        to_snake_case({"userName": "firstName"})               # {"user_name": "firstName"}
+        to_snake_case(["firstName"], convert_values=True)      # ["first_name"]
 
     .. caution::
 
-        key collisions may occur when converting from camelCase to snake_case.
-        For example, "userName" and "user_name" would both convert to "user_name".
-        In such cases, the last key processed will overwrite previous keys in the
-        resulting dictionary.
+        Different keys can have the same snake case form, e.g. ``userName`` and ``user_name``. The value of the last one is kept.
+
+    :param data: The string, dictionary or list. A value of any other type is returned unchanged.
+    :param convert_values: Whether to also convert the string values of dictionaries and lists.
+    :param is_recursive: Whether to convert nested dictionaries and lists.
+    :returns: The converted data, of the same type.
     """
 
     if isinstance(data, str):
@@ -304,21 +215,15 @@ def search_replace(
     data: Union[SmarterDictType, list[Any]], replace_str: str, with_str: str
 ) -> Union[SmarterDictType, list[Any]]:
     """
-    Recursively search through a dictionary or list and replace all occurrences of a specified string with another string.
+    Replace a string in the keys of a dictionary, including those of nested dictionaries and lists.
 
-    Args:
-        data (dict or list): The input dictionary or list to search through.
-        replace_str (str): The string to search for in the dictionary keys and values.
-        with_str (str): The string to replace the found string with.
+    A key that equals ``replace_str``, regardless of case and underscores, is replaced entirely. Values aren't changed.
 
-    Returns:
-        Union[SmarterDictType, list[Any]]: A new dictionary or list with the specified replacements made.
-
-    Notes:
-        - This function will recursively search through nested dictionaries and lists within the input dictionary.
-        - Only string keys and string values will be checked for replacements. Non-string types will be left unchanged.
-        - This is particularly useful for handling legacy configuration formats where certain keys or values need to be updated for compatibility reasons, such as replacing 'chatbot' with 'llmclient' in prompt configuration dictionaries to maintain
-          compatibility with older versions of the React app that expect 'chatbot' instead of 'llmclient'.
+    :param data: The dictionary or list.
+    :param replace_str: The string to replace.
+    :param with_str: The replacement.
+    :returns: The converted copy.
+    :raises ValueError: If ``data`` is neither a dictionary nor a list.
     """
     retval: Union[SmarterDictType, list[Any]]
     if isinstance(data, dict):

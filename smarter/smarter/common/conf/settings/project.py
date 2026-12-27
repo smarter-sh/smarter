@@ -1,5 +1,5 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""Read-only facts about the running software: versions, project urls and paths."""
+"""Information about the running software: versions, the source code repository and paths."""
 
 import os
 from functools import cached_property
@@ -12,133 +12,50 @@ from smarter.common.utils import get_repository_url, get_semantic_version
 
 
 class ProjectSettings(BaseModel):
-    """Facts about the running software: versions, urls of the Smarter project, and paths."""
+    """Information about the running software: versions, the source code repository and paths."""
 
     @property
     def data_directory(self) -> str:
-        """
-        Return the path to the data directory:
-
-        Example:
-            >>> print(smarter_settings.data_directory)
-            '/home/smarter_user/data'
-
-        Note:
-            This is based on the Dockerfile located in the root of the repository.
-            See https://github.com/smarter-sh/smarter/blob/main/Dockerfile
-        """
+        """The data directory in the container, ``/home/smarter_user/data``, which the Dockerfile creates."""
         return "/home/smarter_user/data"
 
     @property
     def is_using_dotenv_file(self) -> bool:
-        """
-        Indicates whether a `.env` file was loaded for this instance of smarter_settings.
+        """Whether a ``.env`` file was loaded.
 
-        Returns:
-            bool: True if a `.env` file was loaded, False otherwise.
-
-        Example:
-            >>> print(smarter_settings.is_using_dotenv_file)
-            True
-
-        Note:
-            This property reflects the state at the time the settings object was created.
-            It would gemnerally only be expected to be True in local development environments.
-
-        See Also:
-            - DOT_ENV_LOADED
+        This is usually the case only in a local development environment.
         """
         return DOT_ENV_LOADED
 
     @cached_property
     def environment_variables(self) -> List[str]:
-        """
-        Lists all environment variables.
-
-        Returns:
-            List[str]: A list of the environment variable names currently set in the OS environment
-                in which the application is running (e.g., the Linux process environment,
-                the operating Kubernetes Pod).
-        Example:
-            >>> settings.environment_variables
-            [
-                'PAT',
-                'SECRET_KEY',
-                'FERNET_ENCRYPTION_KEY',
-                'ENVIRONMENT',
-                'PYTHONPATH',
-                'DEVELOPER_MODE',
-                'SOCIAL_AUTH_GOOGLE_OAUTH2_KEY',
-                'SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET',
-                'SOCIAL_AUTH_GITHUB_KEY',
-                'SOCIAL_AUTH_GITHUB_SECRET',
-                'SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY',
-                'SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET',
-                'ROOT_DOMAIN',
-                'NAMESPACE',
-                'SQL_HOST',
-                'SQL_PORT',
-                'SQL_DATABASE',
-                'SQL_PASSWORD',
-                'SQL_USERNAME',
-                'SQL_ROOT_USERNAME',
-                'SQL_ROOT_PASSWORD',
-                'LOGIN_URL',
-                'ADMIN_PASSWORD',
-                'ADMIN_USERNAME',
-                'DOCKER_IMAGE'
-            ]
-
-        Note:
-            This list reflects the environment at the time the settings object was created.
-        """
+        """The names of all environment variables of the process, without their values."""
         return list(os.environ.keys())
 
     @cached_property
     def version(self) -> str:
         """
-        Current version of the Smarter platform codebase based on the semantic version currently persisted to smarter.__version__.py.
+        The version of the platform, e.g. ``0.13.35``.
 
-        Example:
-            >>> print(smarter_settings.version)
-            '0.13.35'
-
-        Note:
-            This value is managed by the NPM semantic-release tooling
-            process and should not be modified manually. Versions are
-            bumped automatically via a GitHub Actions workflow that is
-            executed on merges to the main branch. The nature of the
-            version bump is based on commit messages in the merge.
-            See https://github.com/smarter-sh/smarter/blob/main/docs/legacy/SEMANTIC_VERSIONING.md for more information.
+        It is read from ``smarter/__version__.py``, which semantic-release updates on each release. Do not edit that
+        file.
         """
         return get_semantic_version()
 
     @cached_property
     def repository_url(self) -> str:
         """
-        The https url of the source code repository of the running platform, without credentials.
+        The https url of the source code repository, e.g. ``https://github.com/smarter-sh/smarter``.
 
-        Taken from ``git remote -v`` (the ``origin`` remote's fetch url), so that a fork links
-        to its own repository, and its own GitHub Actions badges. The Docker image has no
-        ``.git`` directory, so a platform running in a container gets the default,
-        :data:`~smarter.common.utils.repository.DEFAULT_REPOSITORY_URL`. See
+        It is that of the git remote ``origin``, so that a fork links to its own repository. In the Docker image, which
+        has no ``.git`` directory, it is :data:`~smarter.common.utils.repository.DEFAULT_REPOSITORY_URL`. See
         :func:`smarter.common.utils.repository.get_repository_url`.
-
-        Example:
-            >>> print(smarter_settings.repository_url)
-            'https://github.com/smarter-sh/smarter'
         """
         return get_repository_url()
 
     @cached_property
     def python_version(self) -> str:
-        """
-        Current version of Python running the Smarter platform codebase.
-
-        Example:
-            >>> print(smarter_settings.python_version)
-            '3.10.12'
-        """
+        """The version of Python, e.g. ``3.14.10``."""
         try:
             # pylint: disable=import-outside-toplevel
             import platform as sys_platform
@@ -150,13 +67,7 @@ class ProjectSettings(BaseModel):
 
     @cached_property
     def pydantic_version(self) -> str:
-        """
-        Current version of Pydantic running the Smarter platform codebase.
-
-        Example:
-            >>> print(smarter_settings.pydantic_version)
-            '2.10.4'
-        """
+        """The version of Pydantic, e.g. ``2.14.3``."""
         try:
             # pylint: disable=import-outside-toplevel
             import pydantic
@@ -168,13 +79,7 @@ class ProjectSettings(BaseModel):
 
     @cached_property
     def drf_version(self) -> str:
-        """
-        Current version of Django REST Framework running the Smarter platform codebase.
-
-        Example:
-            >>> print(smarter_settings.drf_version)
-            '3.14.0'
-        """
+        """The version of Django REST Framework, e.g. ``3.16.1``."""
         try:
             # pylint: disable=import-outside-toplevel
             import rest_framework
@@ -187,17 +92,9 @@ class ProjectSettings(BaseModel):
     @cached_property
     def linux_distribution(self) -> str:
         """
-        Current Linux distribution running the Smarter platform codebase.
+        The operating system and its version: the first two components of :func:`platform.platform`, e.g.
 
-        Example:
-            >>> print(smarter_settings.linux_distribution)
-            'Ubuntu 20.04.6 LTS (Focal Fossa)'
-
-        Note:
-            This is based on the platform module's linux_distribution function, which is deprecated in Python 3.8 and removed in Python 3.10.
-            As a result, this method uses a fallback approach to attempt to retrieve Linux distribution information from common files like /etc/os-release.
-            If the platform module's linux_distribution function is available, it will be used; otherwise, the fallback approach will be attempted.
-            Due to the deprecation and removal of linux_distribution, the returned value may be "Unknown Linux distribution" in some environments or Python versions.
+        ``Linux 6.12.0``.
         """
         try:
             # pylint: disable=import-outside-toplevel
@@ -215,13 +112,7 @@ class ProjectSettings(BaseModel):
 
     @cached_property
     def django_version(self) -> str:
-        """
-        Current version of Django installed in the Smarter platform codebase.
-
-        Example:
-            >>> print(smarter_settings.django_version)
-            '4.2.7'
-        """
+        """The version of Django, e.g. ``6.0.10``."""
         try:
             # pylint: disable=import-outside-toplevel
             import django
@@ -235,18 +126,7 @@ class ProjectSettings(BaseModel):
 
     @property
     def cache_path(self) -> str:
-        """
-        Return the path to the cache directory.
-
-        Example:
-            >>> print(smarter_settings.cache_path)
-            '/home/smarter_user/.cache'
-
-        Note:
-            This is based on the Dockerfile located in the root of the repository.
-            Settings are `chmod -R 700 /home/smarter_user/.cache`
-            See ./Dockerfile for more information.
-        """
+        """The cache directory in the container, ``/home/smarter_user/.cache``, which the Dockerfile creates."""
         return "/home/smarter_user/.cache"
 
 

@@ -1,4 +1,4 @@
-"""Decorators for converting function return values between camelCase and snake_case."""
+"""Decorators that convert a function's return value to snake case or camel case."""
 
 from functools import wraps
 from typing import Any, Callable, ParamSpec
@@ -6,11 +6,18 @@ from typing import Any, Callable, ParamSpec
 from .conversion import to_camel_case, to_snake_case
 
 P = ParamSpec("P")
-"""The parameters of the decorated function, which its wrapper keeps, so that type checkers check its calls."""
+"""The parameters of the decorated function, which its wrapper preserves for type checkers."""
 
 
 def snake_case(convert_values: bool = False):
-    """Decorator to convert the return value of a function from camelCase to snake_case."""
+    """
+    Convert the return value of a function to snake case.
+
+    See :func:`~smarter.common.utils.conversion.to_snake_case`.
+
+    :param convert_values: Whether to also convert the string values of dictionaries and lists.
+    :returns: The decorator.
+    """
 
     def decorator(func: Callable[P, Any]) -> Callable[P, Any]:
 
@@ -27,7 +34,14 @@ def snake_case(convert_values: bool = False):
 
 
 def camel_case(convert_values: bool = False):
-    """Decorator to convert the return value of a function from snake_case to camelCase."""
+    """
+    Convert the return value of a function to camel case.
+
+    See :func:`~smarter.common.utils.conversion.to_camel_case`.
+
+    :param convert_values: Whether to also convert the string values of dictionaries and lists.
+    :returns: The decorator.
+    """
 
     def decorator(func: Callable[P, Any]) -> Callable[P, Any]:
 

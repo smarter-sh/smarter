@@ -1,14 +1,9 @@
 """
-The banner that the Smarter web server prints when it starts.
+The banner that the web server prints when it starts.
 
-It draws the Smarter logo, an infinity loop shaded from orange to yellow, next to the
-facts that someone reading a pod's log wants first: the version, the host, the
-environment and its url, and the database, cache, session store and Celery broker that this process
-talks to. Passwords in those urls are masked.
-
-:func:`print_startup_banner` is called from :mod:`smarter.asgi`. Uvicorn's ``--workers``
-imports the application once per worker process, so only the first worker of a
-server prints it.
+The banner shows the Smarter logo and the main configuration of the process: its version, host, environment and url, and
+its database, cache, session store and Celery broker, with their passwords masked. :mod:`smarter.asgi` calls
+:func:`print_startup_banner`, which prints it once per server.
 """
 
 import os
@@ -32,7 +27,7 @@ GRAY = f"{ESC}38;5;245m"
 WHITE = f"{ESC}38;5;255m"
 
 LOGO_GRADIENT = (202, 208, 214, 220)
-"""256-color codes from left to right, following the logo's orange-to-yellow gradient."""
+"""The 256-color codes of the logo's orange-to-yellow gradient, from left to right."""
 
 LOGO = (
     "  ▄████████▄▄        ▄▄████████▄  ",
@@ -43,7 +38,7 @@ LOGO = (
     "▀███▄▄▄▄▄▄████▀    ▀████▄▄▄▄▄▄███▀",
     "  ▀████████▀▀        ▀▀████████▀  ",
 )
-"""The Smarter infinity loop, a lemniscate drawn in half-block characters."""
+"""The Smarter logo, an infinity symbol, in half-block characters."""
 
 LOGO_WIDTH = len(LOGO[0])
 WORDMARK = "S  M  A  R  T  E  R".center(LOGO_WIDTH)
@@ -53,11 +48,10 @@ UNKNOWN = "unknown"
 
 def mask_url(url: str | None) -> str:
     """
-    Return a url with its password replaced by ``**``, the way Celery shows its broker.
+    Mask the password in a url.
 
-    :param url: A url such as ``redis://:secret@smarter-redis:6379/1``.
-    :returns: The url with the password masked, e.g. ``redis://:**@smarter-redis:6379/1``,
-        or ``unknown`` when there is no url.
+    :param url: The url, e.g. ``redis://:secret@smarter-redis:6379/1``.
+    :returns: The url, e.g. ``redis://:**@smarter-redis:6379/1``, or ``unknown`` if it is empty.
     """
     if not url:
         return UNKNOWN
@@ -72,12 +66,12 @@ def mask_url(url: str | None) -> str:
 
 def _safe(getter: Callable[[], object]) -> str:
     """
-    Return ``str(getter())``, or ``unknown`` if it raises.
+    Call a function, and return its result as a string.
 
-    A missing or invalid setting must never keep the server from starting.
+    An invalid setting must not prevent the server from starting, so exceptions are ignored.
 
-    :param getter: A function that reads one value for the banner.
-    :returns: The value as a string.
+    :param getter: The function.
+    :returns: The result, or ``unknown`` if it is empty or the function raises an exception.
     """
     try:
         value = getter()
@@ -88,14 +82,11 @@ def _safe(getter: Callable[[], object]) -> str:
 
 def platform_summary() -> str:
     """
-    Return a short description of the operating system, e.g. ``linux · amzn 2023 · x86_64``.
+    Return the operating system, distribution and architecture.
 
-    :func:`platform.platform` names the kernel build and the C library as well, which is
-    more than someone reading a pod's log needs. The distribution comes from
-    ``/etc/os-release``, and is left out where there is none, e.g. on macOS.
+    The distribution comes from ``/etc/os-release``, and is omitted if the file doesn't exist, e.g. on macOS.
 
-    :returns: The system, the distribution and its version if known, and the machine type,
-        separated by ``·``.
+    :returns: The summary, e.g. ``linux  ·  amzn 2023  ·  x86_64``.
     """
     parts = [platform.system().lower()]
     try:
@@ -111,9 +102,9 @@ def platform_summary() -> str:
 
 def _database_url() -> str:
     """
-    Return the default database as a url, without its password.
+    Return the url of the default database, without a password.
 
-    :returns: e.g. ``mysql://smarter@smarter-mariadb:3306/smarter``.
+    :returns: The url, e.g. ``mysql://smarter@smarter-mariadb:3306/smarter``.
     """
     from django.conf import settings  # pylint: disable=import-outside-toplevel
 
@@ -127,14 +118,14 @@ def _database_url() -> str:
 
 
 def _pydantic_version() -> str:
-    """Return the installed Pydantic's version."""
+    """Return the version of Pydantic."""
     import pydantic  # pylint: disable=import-outside-toplevel
 
     return pydantic.VERSION
 
 
 def _drf_version() -> str:
-    """Return the installed Django REST Framework's version."""
+    """Return the version of Django REST Framework."""
     import rest_framework  # pylint: disable=import-outside-toplevel
 
     return rest_framework.VERSION
@@ -142,9 +133,9 @@ def _drf_version() -> str:
 
 def runtime_summary() -> str:
     """
-    Return the versions of Python, Django, Django REST Framework and Pydantic, for the banner's runtime line.
+    Return the versions of Python, Django, Django REST Framework and Pydantic.
 
-    :returns: E.g. ``python 3.14.10  ·  django 6.0.10  ·  drf 3.16.1  ·  pydantic 2.14.3``.
+    :returns: The summary, e.g. ``python 3.14.10  ·  django 6.0.10  ·  drf 3.16.1  ·  pydantic 2.14.3``.
     """
     from smarter.common.conf import (  # pylint: disable=import-outside-toplevel
         smarter_settings,
@@ -160,9 +151,9 @@ def runtime_summary() -> str:
 
 def banner_facts() -> list[tuple[str, str]]:
     """
-    Return the configuration that the banner lists, as (label, value) pairs.
+    Return the configuration that the banner shows.
 
-    :returns: The labels and values, in the order they are shown.
+    :returns: Pairs of a label and a value, in display order.
     """
     from django.conf import settings  # pylint: disable=import-outside-toplevel
 
@@ -185,10 +176,10 @@ def banner_facts() -> list[tuple[str, str]]:
 
 def _color_logo_line(line: str) -> str:
     """
-    Shade one line of the logo from orange on the left to yellow on the right.
+    Apply the logo's color gradient to one of its lines.
 
     :param line: A line of :data:`LOGO`.
-    :returns: The line with a 256-color code before each change of shade.
+    :returns: The line with ANSI color codes.
     """
     out = []
     current = None
@@ -204,10 +195,10 @@ def _color_logo_line(line: str) -> str:
 
 def startup_banner(color: bool = True) -> str:
     """
-    Build the startup banner: the logo and wordmark on the left, the configuration on the right.
+    Return the startup banner, with the logo on the left and the configuration on the right.
 
     :param color: Whether to include ANSI color codes.
-    :returns: The banner, starting and ending with a newline.
+    :returns: The banner, which begins and ends with a newline.
     """
     from smarter.common.conf import (  # pylint: disable=import-outside-toplevel
         smarter_settings,
@@ -247,9 +238,8 @@ def print_startup_banner() -> None:
     """
     Print the startup banner to stdout, once per server.
 
-    Colors are left out when the ``NO_COLOR`` environment variable is set
-    (see https://no-color.org). Any error is logged and swallowed, so that the
-    banner can never keep the server from starting.
+    The banner has no colors if the ``NO_COLOR`` environment variable is set (see https://no-color.org). Exceptions are
+    logged and not raised, so that the banner can't prevent the server from starting.
     """
     try:
         if not is_first_worker("startup-banner"):

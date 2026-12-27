@@ -1,4 +1,4 @@
-"""Module exceptions.py."""
+"""Base classes of Smarter's exceptions."""
 
 import re
 
@@ -11,9 +11,11 @@ class SmarterException(Exception):
     """
     Base class of Smarter's exceptions.
 
-    Constructing an exception logs it at DEBUG only. Many are raised, then caught and handled as an
-    expected outcome, e.g. a manifest that names a Secret that doesn't exist, which ``load_from_github``
-    skips. The code that handles an exception logs it, at the level that the outcome deserves.
+    Creating an exception logs its message at DEBUG only, because many exceptions are expected and handled by the
+    caller. The code that handles an exception logs it at the appropriate level. Because the message is logged, it must
+    not contain secrets or personal data.
+
+    :param message: The error message.
     """
 
     def __init__(self, message: str = ""):
@@ -27,12 +29,10 @@ class SmarterException(Exception):
 
     def __str__(self) -> str:
         """
-        The error label, followed by the message.
+        Return the label and the message.
 
-        Some subclasses, e.g. the manifest broker errors, already include the message in their
-        label; it is not repeated.
-
-        :returns: ``"<label>: <message>"``, or the label alone when it already contains the message.
+        :returns: ``"<label>: <message>"``, or only the label if it already contains the message, as in the errors of
+            the manifest brokers.
         """
         label = self.get_formatted_err_message
         if self.message and self.message in label:
@@ -41,26 +41,26 @@ class SmarterException(Exception):
 
     @property
     def get_formatted_err_message(self):
-        """The error's label: its class name split into words."""
+        """The label of the error: the name of its class, split into words."""
         words = re.findall(r"(?:[A-Z]{2,}(?=[A-Z][a-z]|[0-9]|$))|(?:[A-Z][a-z]+)", type(self).__name__)
         return " ".join(word for word in words)
 
 
 class SmarterConfigurationError(SmarterException):
-    """Exception raised for errors in the configuration."""
+    """Raised when the platform's configuration is invalid."""
 
 
 class SmarterValueError(SmarterException):
-    """Exception raised for illegal or invalid values."""
+    """Raised when a value is invalid."""
 
 
 class SmarterInvalidApiKeyError(SmarterException):
-    """Exception raised when an invalid api key is received."""
+    """Raised when an api key is invalid."""
 
 
 class SmarterIlligalInvocationError(SmarterException):
-    """Exception raised when the service is illegally invoked."""
+    """Raised when a service is called in a way that isn't permitted."""
 
 
 class SmarterBusinessRuleViolationError(SmarterException):
-    """Exception raised when policies are violated."""
+    """Raised when an operation violates a business rule."""

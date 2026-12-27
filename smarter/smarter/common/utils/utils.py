@@ -1,26 +1,4 @@
-"""
-Smarter.common.utils.utils
-==========================
-
-Utility functions for the Smarter framework.
-
-This module provides a collection of helper functions and classes that are shared across
-multiple Smarter base classes to keep the code DRY (Don't Repeat Yourself).
-It is intended for internal use within the Smarter framework and is designed to be compatible
-with Python 3, Django, Django REST Framework (DRF), and Pydantic.
-
-Functions in this module include helpers for asynchronous context detection, random hash generation,
-environment variable parsing, encryption key generation, and string masking.
-
-**Example usage:**
-
-.. code-block:: python
-
-    from smarter.common.utils import hash_factory, bool_environment_variable
-
-    token = hash_factory(length=16)
-    debug_mode = bool_environment_variable('DEBUG', default=False)
-"""
+"""General-purpose functions: hashes, masking of sensitive values, encryption keys and boolean environment variables."""
 
 import asyncio
 import hashlib
@@ -46,21 +24,15 @@ SENSITIVE_QUERY_PARAMETERS: tuple[str, ...] = ("session_key",)
 
 ENVIRONMENT_VARIABLE_PREFIX = "SMARTER_"
 """
-The prefix of every Smarter environment variable, e.g. ``SMARTER_PLATFORM_ROOT_DOMAIN``.
+The prefix of Smarter's environment variables, e.g. ``SMARTER_PLATFORM_ROOT_DOMAIN``.
 
-It is the variables' naming scheme, not branding: an operator who renames the product, with
-``SMARTER_PLATFORM_BRANDING_APP_NAME``, sets the same variables. :func:`smarter.common.conf.env.get_env`
-reads a setting from its name with or without it.
+The prefix doesn't change if the product is rebranded with ``SMARTER_PLATFORM_BRANDING_APP_NAME``.
+:func:`smarter.common.conf.env.get_env` accepts names with and without it.
 """
 
 
 def is_async_context():
-    """
-    Checks if the current context is asynchronous.
-
-    :return: True if running in an asynchronous context, False otherwise.
-    :rtype: bool
-    """
+    """Return whether the current thread is running an asyncio event loop."""
     try:
         asyncio.get_running_loop()
         return True
@@ -70,59 +42,30 @@ def is_async_context():
 
 def hash_factory(length: int = 16) -> str:
     """
-    Generates a random hexadecimal hash string of the specified length.
+    Return a random hexadecimal string.
 
-    :param length: The desired length of the hash string. Must be a positive integer. If the value exceeds the length of a SHA-256 hash (64), the result will be truncated to the maximum available length.
-    :type length: int, optional (default is 16)
+    The string isn't cryptographically secure. Use :mod:`secrets` for tokens and keys.
 
-    :return: A random hexadecimal string of the specified length.
-    :rtype: str
-
-    .. note::
-        The hash is generated using a random 256-bit integer, encoded with SHA-256, and truncated to the requested length. The output is suitable for use as a unique identifier, token, or nonce in most application contexts.
-
-    .. warning::
-        This function does not guarantee cryptographic security for all use cases. For security-critical applications (such as password hashing or cryptographic keys), use dedicated libraries and algorithms.
-
-    **Example usage:**
-
-    .. code-block:: python
-
-        from smarter.common.utils import hash_factory
-
-        # Generate a 16-character random hash
-        token = hash_factory()
-        print(token)  # e.g., 'a3f9c1e2b4d5f6a7'
-
-        # Generate a 32-character random hash
-        long_token = hash_factory(length=32)
-        print(long_token)  # e.g., 'a3f9c1e2b4d5f6a7c8e9d0b1a2c3d4e5'
+    :param length: The length of the string, up to 64.
+    :returns: The string, e.g. ``a3f9c1e2b4d5f6a7``.
     """
     return hashlib.sha256(str(random.getrandbits(256)).encode("utf-8")).hexdigest()[:length]
 
 
 def mask_email(email: Optional[str], mask_char: str = "*") -> str:
     """
-    Mask an email address for logs and other diagnostic output.
+    Mask an email address for logging.
 
-    The first character of the local part and the whole domain are kept, so that a masked address
-    is still useful for telling accounts apart, while the person's name is not written to the logs.
-    A value without an ``@`` is masked except for its first character.
-
-    :param email: The email address.
-    :type email: Optional[str]
-    :param mask_char: The character that replaces the masked characters. Default is ``'*'``.
-    :type mask_char: str, optional
-    :returns: The masked address, e.g. ``j****@example.com``, or an empty string if ``email`` is empty.
-    :rtype: str
-
-    **Example usage:**
+    The domain and the first character of the local part stay visible, so that accounts can be distinguished in the log.
 
     .. code-block:: python
 
-        from smarter.common.utils import mask_email
+        mask_email("jane.doe@example.com")  # "j****@example.com"
 
-        mask_email("jane.doe@example.com")  # 'j****@example.com'
+    :param email: The email address.
+    :param mask_char: The character that replaces the others.
+    :returns: The masked address, or an empty string if ``email`` is empty. If the value has no ``@``, only its first
+        character stays visible.
     """
     if not email:
         return ""
@@ -133,29 +76,20 @@ def mask_email(email: Optional[str], mask_char: str = "*") -> str:
 
 def mask_identifier(value: Optional[str], visible: int = 6, mask_char: str = "*") -> str:
     """
-    Mask an identifier for logging, all but its last ``visible`` characters.
+    Mask all but the last characters of an identifier for logging.
 
-    Use it for values that grant access to something or point at someone, such as a chat
-    session key, which anyone holding it could use to continue that conversation. The last
-    characters are enough to match log lines that belong together.
-
-    :param value: The identifier, e.g. a 64-character session key.
-    :type value: Optional[str]
-    :param visible: How many characters to leave at the end. Default is 6.
-    :type visible: int, optional
-    :param mask_char: The character that replaces the masked characters. Default is ``'*'``.
-    :type mask_char: str, optional
-    :returns: The masked identifier, e.g. ``****325c05``, or an empty string if ``value`` is empty.
-        A value of ``visible`` characters or fewer is masked entirely.
-    :rtype: str
-
-    **Example usage:**
+    Use this function for values that grant access or identify a person, such as the session key of a chat. The visible
+    characters allow related log messages to be matched.
 
     .. code-block:: python
 
-        from smarter.common.utils import mask_identifier
+        mask_identifier("77846410f51045319bd666642e325c05")  # "****325c05"
 
-        mask_identifier("77846410f51045319bd666642e325c05")  # '****325c05'
+    :param value: The identifier.
+    :param visible: The number of characters at the end that stay visible.
+    :param mask_char: The character that replaces the others.
+    :returns: The masked identifier, or an empty string if ``value`` is empty. A value that isn't longer than
+        ``visible`` is masked entirely.
     """
     if not value:
         return ""
@@ -167,29 +101,18 @@ def mask_identifier(value: Optional[str], visible: int = 6, mask_char: str = "*"
 
 def mask_url_query(url: Optional[str]) -> str:
     """
-    Mask the values of a url's sensitive query parameters, for logging.
+    Mask the values of the sensitive query parameters of a url for logging.
 
-    Clients send a chat's session key in the query string, e.g. ``/config/?session_key=<key>``,
-    and anyone holding it could read and continue that chat. Each parameter named in
-    :data:`SENSITIVE_QUERY_PARAMETERS` gets :func:`mask_identifier` of its value. The rest of
-    the url, including the other parameters, is kept. A url without a sensitive parameter is
-    returned exactly as it was, so that the uvicorn access log, which passes every request's path
-    through this function, doesn't change the encoding of other requests' queries.
-
-    :param url: The url, e.g. the request's absolute uri, or a path with its query string.
-    :type url: Optional[str]
-    :returns: The url with its sensitive query values masked, the url itself if it has no
-        sensitive query parameter, or an empty string if ``url`` is empty.
-    :rtype: str
-
-    **Example usage:**
+    The sensitive parameters are :data:`SENSITIVE_QUERY_PARAMETERS`, e.g. the session key of a chat, which grants access
+    to the conversation. A url that has none of them is returned unchanged, without re-encoding its query string.
 
     .. code-block:: python
 
-        from smarter.common.utils import mask_url_query
-
         mask_url_query("https://example.com/config/?session_key=77846410f51045319bd666642e325c05")
-        # 'https://example.com/config/?session_key=****325c05'
+        # "https://example.com/config/?session_key=****325c05"
+
+    :param url: The url, or a path with a query string.
+    :returns: The masked url, or an empty string if ``url`` is empty.
     """
     if not url:
         return ""
@@ -216,53 +139,23 @@ def mask_url_query(url: Optional[str]) -> str:
 @deprecated("Use Pydantic's ``SecretStr`` or other secure alternatives for string masking.")
 def mask_string(string: Union[str, bytes], mask_char: str = "*", mask_length: int = 4, string_length: int = 12) -> str:
     """
-    Masks a string by replacing all but the last ``mask_length`` characters with ``mask_char``.
+    Mask all but the last characters of a string.
 
     .. deprecated:: 0.10.0
-        This function is deprecated and will be removed in a future release.
-        Use Pydantic's ``SecretStr`` or other secure alternatives for string masking.
-
-    :param string: The string to mask. If a ``bytes`` object is provided, it will be decoded to UTF-8.
-    :type string: str or bytes
-
-    :param mask_char: The character to use for masking. Default is ``'*'``.
-    :type mask_char: str, optional
-
-    :param mask_length: The number of characters at the end of the string to leave unmasked. Must be non-negative.
-    :type mask_length: int, optional
-
-    :param string_length: The total length of the returned masked string. If the original string is shorter, the result will be truncated or padded accordingly.
-    :type string_length: int, optional
-
-    :return: The masked string, with all but the last ``mask_length`` characters replaced by ``mask_char``. The result is truncated to ``string_length`` if necessary.
-    :rtype: str
-
-    :raises TypeError: If ``string`` is not a string or bytes.
-    :raises ValueError: If ``mask_length`` or ``string_length`` is negative.
-
-    .. note::
-
-        - A string shorter than twice ``mask_length`` is masked entirely, as ``string_length`` mask characters.
-          Its last characters would reveal most of it, and its length would make it easier to guess.
-        - If ``mask_length`` is greater than ``string_length``, it is reduced to ``string_length``.
-
-    **Example usage:**
+        Use Pydantic's ``SecretStr``, or :func:`mask_identifier` for logging.
 
     .. code-block:: python
 
-        from smarter.common.utils import mask_string
+        mask_string("supersecretpassword")                                    # "********word"
+        mask_string("supersecretpassword", mask_length=3, string_length=8)    # "*****ord"
+        mask_string("abc")                                                    # "************"
 
-        # Mask all but the last 4 characters
-        masked = mask_string("supersecretpassword", mask_char="*", mask_length=4)
-        print(masked)  # Output: *************word
-
-        # Mask and truncate to 8 characters
-        masked = mask_string("supersecretpassword", mask_char="#", mask_length=3, string_length=8)
-        print(masked)  # Output: #####ord
-
-        # Mask a short string
-        masked = mask_string("abc", mask_length=4)
-        print(masked)  # Output: ************
+    :param string: The string, or its UTF-8 bytes. A value of any other type is returned as a string, without masking.
+    :param mask_char: The character that replaces the others.
+    :param mask_length: The number of characters at the end that stay visible.
+    :param string_length: The maximum length of the result.
+    :returns: The masked string. A string that is shorter than twice ``mask_length`` is masked entirely.
+    :raises ValueError: If ``mask_length`` or ``string_length`` is negative.
     """
     logger.debug("called")
     warnings.warn(
@@ -294,24 +187,9 @@ def mask_string(string: Union[str, bytes], mask_char: str = "*", mask_length: in
 
 def generate_fernet_encryption_key() -> str:
     """
-    Generates a new Fernet encryption key.
+    Generate a Fernet encryption key.
 
-    :return: A URL-safe base64-encoded 32-byte key suitable for use with the Fernet symmetric encryption system.
-    :rtype: str
-
-    .. note::
-
-        - This function uses the ``cryptography`` library to generate a secure random key. The key is encoded as a UTF-8 string for easy storage and transmission.
-        - The generated key is random and should be securely stored. It is essential for encrypting and decrypting data using the Fernet protocol.
-
-    **Example usage:**
-
-    .. code-block:: python
-
-        from smarter.common.utils import generate_fernet_encryption_key
-
-        key = generate_fernet_encryption_key()
-        print(key)  # e.g., 'gAAAAABh...'
+    :returns: The key: 32 random bytes in URL-safe base64.
     """
     logger.debug("Generating new Fernet encryption key.")
     return Fernet.generate_key().decode("utf-8")
@@ -320,28 +198,13 @@ def generate_fernet_encryption_key() -> str:
 @lru_cache(maxsize=LRU_MAXSIZE)
 def bool_environment_variable(var_name: str, default: bool) -> bool:
     """
-    Retrieve a boolean value from an environment variable.
+    Return the value of an environment variable as a boolean.
 
-    This function checks for the presence of an environment variable with the given name,
-    or with the prefix ``SMARTER_`` added to the name. If the variable is not set, the provided
-    default value is returned. The value is interpreted as True if it matches any of the following
-    (case-insensitive): "true", "1", "t", "y", or "yes".
+    The result is cached, so later changes to the variable have no effect.
 
-    :param var_name: The name of the environment variable to check.
-    :type var_name: str
-    :param default: The default boolean value to return if the environment variable is not set.
-    :type default: bool
-    :return: The boolean value of the environment variable, or the default if not set.
-    :rtype: bool
-
-    **Example usage:**
-
-    .. code-block:: python
-
-        from smarter.common.utils import bool_environment_variable
-
-        # Returns True if the environment variable 'DEBUG' is set to a truthy value
-        debug_mode = bool_environment_variable('DEBUG', default=False)
+    :param var_name: The name of the variable, with or without its ``SMARTER_`` prefix.
+    :param default: The value if the variable isn't set.
+    :returns: True if the variable is ``true``, ``1``, ``t``, ``y`` or ``yes``, in upper or lower case.
     """
     logger.debug("called")
     value = os.environ.get(var_name) or os.environ.get(f"{ENVIRONMENT_VARIABLE_PREFIX}{var_name}")

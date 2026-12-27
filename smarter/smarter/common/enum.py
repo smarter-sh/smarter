@@ -1,20 +1,19 @@
 """
-Smarter enumeration helper classes.
+Base classes and constants for enumerations.
 
-:class:`SmarterEnumAbstract`, the base class of Smarter's enumerations, is defined in the
-`smarter-types <https://docs.smarter-types.smarter.sh/>`__ package, which the platform and its Python
-SDK share, and is re-exported here.
+:class:`SmarterEnumAbstract` is defined in the `smarter-types <https://docs.smarter-types.smarter.sh/>`__ package, which
+the platform shares with its Python SDK, and is re-exported here.
 """
 
 from smarter_types import SmarterEnumAbstract
 
 
 class SmarterEnum:
-    """Smarter enumeration helper class."""
+    """Base class for groups of string constants, whose names are in upper case."""
 
     @classmethod
     def all(cls) -> list[str]:
-        """Return a list of all enumeration values."""
+        """Return the values of the class's own constants, without inherited ones."""
         return [
             value
             for name, value in cls.__dict__.items()
@@ -23,7 +22,7 @@ class SmarterEnum:
 
     @classmethod
     def list_all(cls) -> str:
-        """Return a comma-separated string of all enumeration values."""
+        """Return the values as a comma-separated string."""
         return ", ".join(cls.all())
 
     def __str__(self) -> str:
@@ -31,7 +30,7 @@ class SmarterEnum:
 
 
 class SmarterResourceOwnershipFilterEnum:
-    """Enum-like class for ownership filter options."""
+    """The ownership filters of a resource list."""
 
     OWNED = "owned"
     SHARED = "shared"

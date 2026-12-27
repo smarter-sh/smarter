@@ -1,14 +1,4 @@
-"""
-Smarter.common.utils.diagnostics
-=================================
-
-Module providing diagnostics utility functions for the Smarter framework.
-
-This module includes a function to gather diagnostics information about the
-current environment, including platform details, Python environment, resource
-usage, and network connections. The diagnostics information is returned as a
-structured dictionary that can be used for debugging and monitoring purposes.
-"""
+"""Diagnostic information about the running process."""
 
 import os
 import platform  # library to view information about the server host this module runs on
@@ -24,12 +14,12 @@ from smarter.lib.typing import SmarterDictType
 
 def get_diagnostics() -> SmarterDictType:
     """
-    Gathers diagnostics information about the current environment, including.
+    Return diagnostic information about the running process.
 
-    platform details, Python environment, resource usage, and network connections.
+    The information covers the operating system, Python and its installed packages, memory, CPU, threads, open files and
+    network connections.
 
-    :return: A dictionary containing the diagnostics information.
-    :rtype: SmarterDictType
+    :returns: The information, as a nested dictionary.
     """
 
     def get_installed_packages():

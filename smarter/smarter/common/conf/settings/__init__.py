@@ -1,32 +1,24 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
 """
-The Smarter Project - configuration settings.
+The settings of the platform.
 
-This module is used to generate smarter_settings, a singleton instance of
-Pydantic BaseSettings that provides strongly typed and validated settings values
-from environment variables, `.env` file, and default values. for all
-Pydantic settings fields, custom field validations are performed prior
-to Pydantic's built-in validation.
+:data:`smarter_settings` is the only instance of :class:`Settings`, which reads and validates the configuration with
+`pydantic-settings <https://docs.pydantic.dev/latest/concepts/pydantic_settings/>`__. The value of a setting comes from
+the first of these sources that provides one:
 
-It uses the pydantic_settings v2 library to strongly type, and to validate
-the configuration values. The configuration values are initialized according to the following
-prioritization sequence:
-
-    1. Settings constructor
-    2. environment variables, which include the `.env` file's: ``SMARTER_<FIELD>``.
-    3. each field's default.
+1. the arguments of the constructor, which only tests use
+2. the environment variable ``SMARTER_<FIELD>``, which can be set in ``.env``
+3. the default of the field
 
 .. note::
 
-    A deployment can also override any Django setting with a ``DJANGO_<SETTING>`` environment
-    variable, from the Helm chart's ``env`` or ``.env``, e.g. ``DJANGO_SESSION_COOKIE_AGE=3600``: see
-    :mod:`smarter.settings.utils.overrides`. The secret key is ``DJANGO_SECRET_KEY``, which
-    ``smarter_settings.django_secret_key`` reads and validates.
+    A deployment can also override any Django setting with a ``DJANGO_<SETTING>`` environment variable, e.g.
+    ``DJANGO_SESSION_COOKIE_AGE=3600``. See :mod:`smarter.settings.utils.overrides`. The exception is
+    ``DJANGO_SECRET_KEY``, which ``smarter_settings.django_secret_key`` reads and validates.
 
 .. warning::
 
-    DO NOT import Django or any Django modules in this module. This module
-    sits upstream of Django and is intended to be used independently of Django.
+    Do not import Django in this package. Django's own settings are derived from these, so they are loaded before Django is set up.
 """
 
 import os
@@ -87,34 +79,10 @@ class Settings(
     BaseSettings,
 ):
     """
-    See: https://docs.pydantic.dev/latest/concepts/pydantic_settings/.
+    The settings of the platform.
 
-    Smarter derived settings. This is intended to be instantiated as
-    an immutable singleton object called `smarter_settings`. smarter_settings
-    contains superseding, validated, and derived settings values for the platform.
-
-    This class implements a consistent set of rules for initializing configuration
-    values from multiple sources, including environment variables, `.env` file,
-    and default values defined in this class. It additionally ensures that all
-    configuration values are strongly typed and validated.
-
-    Where applicable, smarter_settings supersede Django settings values. That is,
-    smarter_settings should be used in preference to Django settings wherever
-    possible. Django settings are initialized from smarter_settings values where
-    applicable.
-
-    Notes:
-    -----------------
-    - smarter_settings values are immutable after instantiation.
-    - Every property/attribute in smarter_settings has a value.
-      If a value is None then it is intentionally None.
-    - Sensitive values are stored as pydantic SecretStr types.
-    - smarter_settings values are initialized according to the following prioritization sequence:
-        1. constructor. This is discouraged. prefer to use .env file or environment variables.
-        2. environment variables, and the `.env` file's: ``SMARTER_<FIELD>``.
-        3. each field's default, on the field.
-    - The dump property returns a dictionary of all configuration values.
-    - smarter_settings values should be accessed via the smarter_settings singleton instance when possible.
+    Use the shared instance, ``smarter_settings``, and prefer it to ``django.conf.settings`` where both have a value.
+    The settings are immutable, and secrets have the type ``SecretStr``. Each base class declares one group of settings.
     """
 
     model_config = SettingsConfigDict(
@@ -126,24 +94,15 @@ class Settings(
         validate_default=True,
     )
     """
-    Pydantic v2 Configuration class for the Settings model.
+    The configuration of the Pydantic model.
 
-    see https://docs.pydantic.dev/latest/concepts/pydantic_settings/
-
-    Each field is read from the environment variable ``SMARTER_<FIELD>``, e.g. ``debug_mode`` from
-    ``SMARTER_DEBUG_MODE``. The `.env` file is loaded into the environment first, by
-    :mod:`smarter.common.conf.const`. A field that keeps the name that other tools use, e.g.
-    ``aws_region`` from ``AWS_REGION``, names it with its ``validation_alias``.
-
-    :param env_prefix: The prefix of every field's environment variable.
-    :param enable_decoding: False: a list is a comma-separated string, which the field's validator
-        splits, not JSON.
-    :param populate_by_name: The constructor takes a field's name as well as its alias.
-    :param frozen: Make the settings instance immutable after instantiation.
-    :param extra: Forbid extra fields not defined in the model.
-    :param validate_default: Validate default values defined in the model.
-
-    :type: SettingsConfigDict
+    - ``env_prefix``: A field is read from ``SMARTER_<FIELD>``, e.g. ``debug_mode`` from ``SMARTER_DEBUG_MODE``. A field
+      with a ``validation_alias`` is read from that variable instead, e.g. ``aws_region`` from ``AWS_REGION``.
+    - ``enable_decoding``: Lists are comma-separated strings, which the validators split, and not JSON.
+    - ``populate_by_name``: The constructor accepts the name of a field as well as its alias.
+    - ``frozen``: The settings are immutable.
+    - ``extra``: Unknown fields are an error.
+    - ``validate_default``: Defaults are validated too.
     """
 
     _ready: bool
@@ -152,17 +111,14 @@ class Settings(
     @classmethod
     def secret_from_string(cls, v: object, info: ValidationInfo) -> object:
         """
-        Unquote a string, and wrap a secret's in a ``SecretStr``, before any of its field's validators see it.
+        Remove quotes from a string, and convert the value of a secret to a ``SecretStr``.
 
-        An environment variable is always a string. Its surrounding quotes are stripped
-        (:func:`~smarter.common.conf.env.unquoted`), since ``make`` exports ``.env``'s lines with them.
-        A secret is masked from the moment it is read, so that no validator, error message or log can
-        show it.
+        This validator runs before all others, so that no validator or error message can expose a secret. See
+        :func:`~smarter.common.conf.env.unquoted`.
 
-        :param v: The value to validate.
-        :param info: Pydantic's validation info, which names the field.
-        :returns: A ``SecretStr`` for a secret's string, the unquoted string otherwise, or the value
-            itself if it is not a string.
+        :param v: The input value.
+        :param info: The validation context, which identifies the field.
+        :returns: The converted value. A value that isn't a string is returned unchanged.
         """
         if not isinstance(v, str):
             return v
@@ -175,12 +131,10 @@ class Settings(
 
     def field_defaults(self) -> SmarterDictType:
         """
-        Return each field's declared default, for the settings dump.
+        Return the default of each field.
 
-        A default that a factory makes, e.g. a generated key, is not made: it is listed as its
-        factory's name.
-
-        :returns: The defaults, by field name.
+        :returns: The defaults, keyed by field name. For a field with a default factory, the value is the name of the
+            factory, e.g. ``<generate_key()>``.
         """
         defaults: SmarterDictType = {}
         for name, field in type(self).model_fields.items():
@@ -232,21 +186,21 @@ class Settings(
 
     def given_environment_variables(self) -> list[str]:
         """
-        Return the environment variables that this process was given for the settings to read.
+        Return the names of the environment variables that provide values for the settings.
 
-        Names only, never values: see :func:`smarter.common.conf.env.given_variables`. ``__init__`` logs them
-        just before READY. ``DJANGO_*`` overrides are logged by :mod:`smarter.settings.utils.overrides`.
+        The names are logged on startup. See :func:`smarter.common.conf.env.given_variables`. The ``DJANGO_*`` variables
+        aren't included, and are logged by :mod:`smarter.settings.utils.overrides`.
 
-        :returns: The variables' names, sorted.
+        :returns: The names, sorted.
         """
         variables = given_variables(type(self), os.environ)
         return variables
 
     def pod_description(self) -> str:
         """
-        Return the kind of pod this process runs in, for the READY line: e.g. ``for the tool worker``.
+        Return a description of the kind of pod, for the startup message.
 
-        :returns: ``for <the kind>``, from :attr:`service_type`, or a note that the kind is unknown.
+        :returns: The description, e.g. ``for the tool worker``.
         """
         if self.service_type is None:
             return "for an unknown kind of pod (SERVICE_TYPE is not set)"
@@ -256,14 +210,12 @@ class Settings(
 
     def readiness_checks(self) -> list[str]:
         """
-        Return what the settings check for this kind of pod when they start, as the READY line names them.
+        Return a description of each check that is performed on startup, for the startup message.
 
-        - A restricted worker (:attr:`database_unavailable`): that it holds no credential but its own Redis
-          password (:meth:`check_restricted_worker_credentials`).
-        - Every other pod: outside the local environment, the root domain, and AWS credentials if its kind
-          uses AWS (:attr:`uses_aws`, :meth:`ready`).
+        For the restricted workers, the check is :meth:`check_restricted_worker_credentials`. For all others, the checks
+        are those of :meth:`ready`.
 
-        :returns: The checks, in a few words each.
+        :returns: The descriptions.
         """
         if self.database_unavailable:
             return ["it holds no credential but its own Redis password and tool-call keys"]
@@ -277,13 +229,12 @@ class Settings(
     @property
     def uses_aws(self) -> bool:
         """
-        Whether this kind of pod calls AWS, and so has an IAM role (ADR-038, phase 3).
+        Whether this kind of pod calls AWS (ADR-038).
 
-        The kinds in :attr:`SmarterPodCapabilities.aws <smarter.common.const.SmarterPodCapabilities.aws>` do: the app, both workers, the init
-        Job, the backup Job and the bastion. Celery Beat and the migrate Job make no AWS call, and the Helm chart
-        gives their ServiceAccounts no IAM role; the restricted workers have none either. For those, the settings
-        don't ask STS for credentials when they start, and don't warn that there are none. A process of no known
-        kind (``SERVICE_TYPE`` unset, e.g. a ``manage.py shell``) is assumed to, as before.
+        It is True for the kinds in
+        :attr:`SmarterPodCapabilities.aws <smarter.common.const.SmarterPodCapabilities.aws>`, and if ``SERVICE_TYPE``
+        isn't set, e.g. in ``manage.py shell``. The other kinds have no IAM role, so the settings don't request AWS
+        credentials there, nor warn that they are missing.
 
         :type: bool
         """
@@ -296,15 +247,14 @@ class Settings(
 
     def aws_unreachable_is_fatal(self) -> bool:
         """
-        Whether this process must not start when AWS can't be reached (issue #1149).
+        Return whether the process must not start if AWS is unreachable.
 
-        A deployed pod of a kind that uses AWS (:attr:`uses_aws`) would otherwise keep a False
-        :attr:`aws_is_configured` for its whole life, and serve with media on its own disk and static files
-        that aren't on the CDN, unlike its siblings. Refusing to start lets Kubernetes restart it. The local
-        environment, and a process of no known kind (``SERVICE_TYPE`` unset, e.g. a ``manage.py shell``), start
-        without AWS instead.
+        :attr:`aws_is_configured` is determined only once, on startup. If AWS were unreachable at that moment, a
+        deployed pod would permanently use local storage for media and static files, unlike the other pods. Instead, it
+        exits and Kubernetes restarts it.
 
-        :returns: True for a deployed pod of a kind that uses AWS.
+        :returns: True for a deployed pod that uses AWS. False in the local environment, or if ``SERVICE_TYPE`` isn't
+            set.
         """
         if self.environment_is_local:
             return False
@@ -315,14 +265,12 @@ class Settings(
     @property
     def sends_email(self) -> bool:
         """
-        Whether this kind of pod sends email, and so is given SMTP's settings (ADR-038).
+        Whether this kind of pod sends email (ADR-038).
 
-        The kinds in :attr:`SmarterPodCapabilities.email <smarter.common.const.SmarterPodCapabilities.email>` do:
-        the app, both workers, the init Job and the backup Job. Celery Beat, the migrate Job, the bastion and the
-        restricted workers send none, and the Helm chart gives them no SMTP settings, so a missing SMTP server
-        there is expected, not a warning (:func:`smarter.settings.utils.utils.log_smtp_configuration`, issue
-        #1117). A process of no known kind (``SERVICE_TYPE`` unset, e.g. a ``manage.py shell``) is assumed to,
-        as before.
+        It is True for the kinds in
+        :attr:`SmarterPodCapabilities.email <smarter.common.const.SmarterPodCapabilities.email>`, and if
+        ``SERVICE_TYPE`` isn't set, e.g. in ``manage.py shell``. The other kinds have no SMTP settings, and
+        :func:`smarter.settings.utils.utils.log_smtp_configuration` doesn't warn about it.
 
         :type: bool
         """
@@ -335,14 +283,12 @@ class Settings(
 
     def check_service_type(self) -> None:
         """
-        Refuse to start a pod whose ``SERVICE_TYPE`` contradicts what the settings can see for themselves.
+        Verify that ``SERVICE_TYPE`` is consistent with the other settings.
 
-        The two restricted workers are the pods without a database, and the Extension worker is the one whose
-        queue is the Extensions queue. A pod named one of them that has a database, or the reverse, would be
-        reported as the wrong kind, and checked as the wrong kind, so it doesn't start. An unknown kind
-        (``SERVICE_TYPE`` unset) is allowed, and reported as unknown.
+        Only the tool worker and the Extension worker have no database, and only the Extension worker processes the
+        Extensions queue. The check is skipped if ``SERVICE_TYPE`` isn't set.
 
-        :raises SmarterConfigurationError: If the kind and the settings disagree.
+        :raises SmarterConfigurationError: If the settings are inconsistent.
         """
         kind = self.service_type
         if kind is None:
@@ -361,18 +307,16 @@ class Settings(
 
     def check_restricted_worker_credentials(self) -> None:
         """
-        Refuse to start a tool worker or an Extension worker that was given a credential it must not hold, or not its key.
+        Verify the credentials of the tool worker and the Extension worker.
 
-        Those two workers run code that the platform doesn't control (ADR-038, issue #1077), and are the
-        processes with :attr:`database_unavailable`. Their only credentials are their own Redis user's password
-        and the keys that encrypt their own queue's tool calls (issue #1293): the tool worker's
-        :attr:`app_llmtool_tool_call_encryption_keys`, the Extension worker's
-        :attr:`app_llmtool_extension_call_encryption_keys`. Any other credential setting, e.g. a provider's API
-        key, the Fernet key or the other worker's keys, would be within that code's reach. See
-        :mod:`smarter.common.conf.credentials`. Every other process is left alone.
+        These workers run code that the platform doesn't control, which could read any credential in their environment
+        (ADR-038). They may hold only the password of their own Redis user, and the encryption keys of their own queue:
+        :attr:`app_llmtool_tool_call_encryption_keys` for the tool worker, and
+        :attr:`app_llmtool_extension_call_encryption_keys` for the Extension worker. See
+        :mod:`smarter.common.conf.credentials`. The check is skipped for all other kinds of pod.
 
-        :raises SmarterConfigurationError: If the worker was given a credential it must not hold, or not its
-            queue's keys. The message names the settings, never their values.
+        :raises SmarterConfigurationError: If the worker has any other credential, or doesn't have its encryption keys.
+            The message contains only the names of the settings.
         """
         if not self.database_unavailable:
             return
@@ -400,15 +344,12 @@ class Settings(
 
     def check_pod_credentials(self) -> None:
         """
-        Report each credential that this pod was given, but that its kind of pod doesn't use (ADR-038, phase 3).
+        Log an error if the pod has credentials that its kind may not hold (ADR-038).
 
-        Each credential says which kinds of pod hold it (:mod:`smarter.common.conf.credentials`), and the Helm chart
-        gives each pod only its own. A pod that holds more, e.g. from a deployment that still passes every pod the
-        platform's whole environment, logs one error line that names them, never their values, and starts. A later
-        release refuses to start it, as :meth:`check_restricted_worker_credentials` already refuses the tool worker
-        and the Extension worker, which it leaves to that check. A process of no known kind (``SERVICE_TYPE`` unset,
-        e.g. a ``manage.py shell``) is left alone, and so is the local environment, where every docker-compose
-        service reads the same ``.env``.
+        The pod starts nevertheless, but a later release will prevent it. The message contains only the names of the
+        settings. The check is skipped in the local environment, where all services share one ``.env`` file, and if
+        ``SERVICE_TYPE`` isn't set. The restricted workers have a stricter check,
+        :meth:`check_restricted_worker_credentials`.
         """
         kind = self.service_type
         if kind is None:
@@ -429,22 +370,17 @@ class Settings(
 
     def ready(self) -> bool:
         """
-        Returns True if the settings are complete enough for a deployment that real users can reach.
+        Return whether the settings are complete enough for a deployed environment.
 
-        Nothing here is needed to run the platform locally: a missing value is reported with a
-        console warning, and the features that depend on it degrade gracefully.
+        A warning is logged for each of these problems, which don't prevent the platform from starting:
 
-        - is the root domain set? Only checked outside of the local environment, which serves
-          the platform from localhost.
-        - is AWS configured? Needed for DNS, TLS certificates, and deploying LLMClients to
-          Kubernetes when ``cloud_provider`` is ``aws``. Not checked in the tool worker
-          (``database_unavailable``), Celery Beat or the migrate Job, which have no AWS credentials, by design
-          (ADR-038, :attr:`uses_aws`).
+        - The root domain still has its default value. This isn't checked in the local environment.
+        - AWS isn't configured, which DNS, TLS certificates and the deployment of LLMClients require. This is checked
+          only if :attr:`uses_aws` is True.
 
-        SMTP is not checked: without it, email is not sent, and each email that is not sent is
-        logged with instructions. See :attr:`smtp_is_configured`.
+        SMTP isn't checked, because the platform logs each email that it can't send. See :attr:`smtp_is_configured`.
 
-        :type: bool
+        :returns: True if there are no problems.
         """
         retval = True
         default_root_domain = field_default(type(self), "platform_root_domain")
@@ -488,23 +424,16 @@ class Settings(
 
     def require_django_secret_key(self) -> None:
         """
-        Refuse to run outside of the local environment without a Django secret key.
+        Verify that the Django secret key is set, outside of the local environment.
 
-        Without a configured key, every process generates its own random key, so sessions,
-        password reset tokens and other signed values break across pods and restarts. A
-        placeholder key is worse: it is published in this repository, so anyone could forge
-        signed values with it. Locally, a generated key is fine, and only logs a warning.
+        Without a key, each process generates a random one, so that sessions, password reset tokens and other signed
+        values aren't valid in other pods or after a restart. A placeholder is treated as missing, because it is public
+        and would allow anyone to forge signed values. In the local environment, a warning is logged instead.
 
-        Only the kinds of pod that sign what another pod verifies need the key, and are given it
-        (:mod:`smarter.common.conf.credentials`): the app, the two workers that send email, and the
-        init Job. Celery Beat and the migrate Job sign nothing, and use a random key of their own, as
-        the tool worker does, which with the key could forge the platform's sessions.
+        The check is skipped for the kinds of pod that don't sign values, which aren't given the key. See
+        :mod:`smarter.common.conf.credentials`.
 
-        :raises SmarterConfigurationError: If the secret key is not configured, the environment is
-            not local, and this process has a database.
-
-        See Also:
-            - smarter_settings.django_secret_key_is_set
+        :raises SmarterConfigurationError: If the key is missing.
         """
         if self.django_secret_key_is_set or self.database_unavailable:
             return
@@ -522,11 +451,7 @@ class Settings(
 
     @property
     def is_extension_worker(self) -> bool:
-        """
-        Whether this process is the Extension worker, ``smarter-worker-extensions`` (issue #1077).
-
-        :returns: True if it is a worker without a database whose queue is the Extensions queue.
-        """
+        """Whether this process is the Extension worker, i.e. it has no database and processes the Extensions queue."""
         if not self.database_unavailable:
             return False
         is_extensions_queue = self.tool_worker_queue == self.app_extensions_tasks_celery_task_queue
@@ -534,17 +459,14 @@ class Settings(
 
     def require_redis_password(self) -> SecretStr:
         """
-        Return Redis's password, or refuse to run outside of the local environment without one.
+        Return the Redis password, which is required outside of the local environment.
 
-        Redis holds the Celery queues, RedBeat's schedule, the cache and every user's session, and the
-        workers behind the queues hold the platform's credentials. It is generated per environment
-        (ADR-030, rule 5), so a process that doesn't have it
-        stops here, with a clear message, rather than failing on its first connection. Every process needs
-        it, the tool worker included, which takes its tasks from the broker and reads Extensions' archives
-        from the cache. Locally, :attr:`subsystem_redis_password` defaults to docker-compose's password.
+        Every kind of pod uses Redis. It contains the Celery queues, the RedBeat schedule, the cache and the user
+        sessions (ADR-030). In the local environment, :attr:`subsystem_redis_password` defaults to the password in
+        docker-compose.
 
         :returns: The password.
-        :raises SmarterConfigurationError: If the password is not set.
+        :raises SmarterConfigurationError: If the password isn't set.
         """
         password = self.subsystem_redis_password
         if password is None:
@@ -557,28 +479,12 @@ class Settings(
 
     def to_json(self) -> SmarterDictType:
         """
-        Dump all settings.
+        Return all settings, with diagnostic information about the process, for debugging.
 
-        Useful for debugging and logging.
+        Secrets are masked. The defaults are included if ``dump_defaults`` is True, and the names of the environment
+        variables if a ``.env`` file was loaded.
 
-        Returns:
-            dict: A dictionary containing all settings and their values.
-
-        Example:
-            >>> from smarter.lib import json
-            >>> from smarter.common.conf import smarter_settings
-            >>> print(json.dumps(smarter_settings.to_json(), indent=2))
-            {
-              "environment": {
-                "is_using_dotenv_file": true,
-                "os": "posix",
-                ....
-                },
-
-        .. note::
-
-            Sensitive values are masked by Pydantic SecretStr and will not be displayed in full.
-            The dump is cached after the first call for performance.
+        :returns: The settings, sorted by key.
         """
 
         retval = {
@@ -600,12 +506,10 @@ class Settings(
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """
-    Lazily get the singleton settings instance.
+    Return the shared settings, and create them on the first call.
 
-    This approach is intended
-    to speed up the app startup time by deferring the creation of the Settings instance
-    until it is first needed. This *might* also be useful for deferring loading
-    environment variables until they are actually needed, but that is not the primary goal.
+    :returns: The settings.
+    :raises SmarterConfigurationError: If the configuration is invalid.
     """
     logging.configure_startup_logging()
     try:

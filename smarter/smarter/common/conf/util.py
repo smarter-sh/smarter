@@ -1,8 +1,4 @@
-"""
-Utility functions for settings.
-
-The field validators of the Settings use these, so that the same rule is written once.
-"""
+"""Helpers for the validators of the settings."""
 
 import re
 from typing import Any, Optional, Pattern, Union
@@ -17,15 +13,14 @@ from .env import is_missing_value
 
 def field_default(model: Union[type[BaseModel], BaseModel], field_name: str) -> Any:
     """
-    Return a settings field's default, as its declaration states it.
+    Return the default of a field.
 
-    The validators use it for a value that is empty, e.g. ``""`` passed to the constructor, so that a
-    default is written once, on its field.
+    Validators use this function to replace an empty value, so that a default is declared only once, on its field.
 
-    :param model: The settings class, or the class of one group of its fields. An instance of one is
-        read as its class: the validators' ``cls`` is typed as an instance.
-    :param field_name: The field, e.g. ``debug_mode``.
-    :returns: Its default, whose type is the field's. A default that a factory makes is made.
+    :param model: The settings class, or a class that declares one group of settings. In a validator, this is ``cls``,
+        which type checkers regard as an instance.
+    :param field_name: The name of the field, e.g. ``debug_mode``.
+    :returns: The default. If the field has a default factory, it is called.
     """
     if isinstance(model, BaseModel):
         model_class = type(model)
@@ -38,15 +33,14 @@ def field_default(model: Union[type[BaseModel], BaseModel], field_name: str) -> 
 
 def has_field(model: Union[type[BaseModel], BaseModel], field_name: str) -> bool:
     """
-    Return True if a settings class declares a field.
+    Return whether a class declares a field.
 
-    A group of fields' model validator can need a field of another group, e.g. ``environment``. The group's
-    class is also validated on its own, without that field, so the validator checks for it first.
+    The model validator of a group may depend on a field of another group, e.g. ``environment``, which doesn't exist
+    when the group's class is validated on its own.
 
-    :param model: The settings class, or the class of one group of its fields. An instance of one is
-        read as its class, as in :func:`field_default`.
-    :param field_name: The field, e.g. ``environment``.
-    :returns: Whether the class declares it.
+    :param model: The settings class, or a class that declares one group of settings.
+    :param field_name: The name of the field, e.g. ``environment``.
+    :returns: True if the class declares the field.
     """
     if isinstance(model, BaseModel):
         model_class = type(model)
@@ -58,11 +52,11 @@ def has_field(model: Union[type[BaseModel], BaseModel], field_name: str) -> bool
 
 def is_unset(data: object, field_name: str) -> bool:
     """
-    Return True if the values to validate leave a field out, or set it to an empty value.
+    Return whether a field is absent from the input data or has an empty value.
 
-    :param data: The values that a ``mode="before"`` model validator receives.
-    :param field_name: The field.
-    :returns: True if the field will get its default.
+    :param data: The input of a ``mode="before"`` model validator.
+    :param field_name: The name of the field.
+    :returns: True if the field will receive its default.
     """
     if not isinstance(data, dict):
         return False
@@ -76,12 +70,12 @@ def is_unset(data: object, field_name: str) -> bool:
 
 def input_value(model: Union[type[BaseModel], BaseModel], data: object, field_name: str) -> Any:
     """
-    Return the value that a field will be validated from: the one given, or else its default.
+    Return the input value of a field, or its default if it is unset.
 
-    :param model: The settings class, or the class of one group of its fields.
-    :param data: The values that a ``mode="before"`` model validator receives.
-    :param field_name: The field.
-    :returns: Its value, not yet validated, which may be of any type the field accepts.
+    :param model: The settings class, or a class that declares one group of settings.
+    :param data: The input of a ``mode="before"`` model validator.
+    :param field_name: The name of the field.
+    :returns: The value, before validation.
     """
     if is_unset(data, field_name):
         return field_default(model, field_name)
@@ -91,15 +85,12 @@ def input_value(model: Union[type[BaseModel], BaseModel], data: object, field_na
 
 def with_derived_default(data: object, field_name: str, value: object) -> object:
     """
-    Return the values to validate, with a derived default for a field that they leave unset.
+    Set a field that is unset to a default that depends on other fields.
 
-    A default that depends on another field, e.g. an address at the platform's domain, can't be written
-    on its field. A ``mode="before"`` model validator computes it instead, and passes it here.
-
-    :param data: The values that a ``mode="before"`` model validator receives.
-    :param field_name: The field.
-    :param value: Its derived default.
-    :returns: A copy of the values with the field set, or the values themselves if they set it.
+    :param data: The input of a ``mode="before"`` model validator.
+    :param field_name: The name of the field.
+    :param value: The derived default.
+    :returns: A copy of the data that includes the default, or ``data`` itself if the field already has a value.
     """
     if not is_unset(data, field_name):
         return data
@@ -111,14 +102,10 @@ def with_derived_default(data: object, field_name: str, value: object) -> object
 
 def comma_separated(v: Any) -> Any:
     """
-    Split a comma-separated string into a list, e.g. ``"a, b,"`` into ``["a", "b"]``.
+    Split a comma-separated string, e.g. ``"a, b,"``, into a list.
 
-    A list setting's environment variable is a comma-separated string. Any other value is returned
-    as it is, for its validator to judge.
-
-    :param v: The value of a list setting.
-    :returns: The list of the string's items, without whitespace or empty items, or the value itself,
-        which may be of any type: the validator that calls it judges it.
+    :param v: The input value of a list setting.
+    :returns: The items, without whitespace and empty items. A value that isn't a string is returned unchanged.
     """
     if not isinstance(v, str):
         return v
@@ -131,7 +118,7 @@ def comma_separated(v: Any) -> Any:
 
 
 def before_field_validator(*args, **kwargs):
-    """Wrapper for pydantic field_validator with mode='before'."""
+    """Return Pydantic's ``field_validator`` with ``mode="before"``."""
     kwargs["mode"] = "before"
     return field_validator(*args, **kwargs)
 
@@ -145,13 +132,13 @@ THROTTLE_RATE_DISABLED = ("none", "off", "disabled")
 
 def validate_throttle_rate(field_name: str, v: Optional[str], default: Optional[str]) -> Optional[str]:
     """
-    Validate a Django REST Framework throttle rate.
+    Validate a throttle rate of Django REST Framework.
 
-    :param field_name: The name of the field, for the error message.
-    :param v: The rate, e.g. ``120/minute``, or one of ``THROTTLE_RATE_DISABLED``.
-    :param default: The rate to use if the value is empty.
+    :param field_name: The name of the setting, for the error message.
+    :param v: The rate, e.g. ``120/minute``, or one of :data:`THROTTLE_RATE_DISABLED`.
+    :param default: The rate if the value is empty.
     :returns: The rate, or None if the throttle is disabled.
-    :raises SmarterConfigurationError: If the value is not a rate.
+    :raises SmarterConfigurationError: If the value isn't a valid rate.
     """
     if isinstance(v, str) and v.strip().lower() in THROTTLE_RATE_DISABLED:
         return None
@@ -175,18 +162,15 @@ def parse_int_setting(
     maximum: Optional[int] = None,
 ) -> int:
     """
-    Parse an integer setting, e.g. ``"300"`` from an environment variable.
+    Convert the value of a setting to an integer.
 
-    An empty value, or the placeholder of a missing one, is replaced by ``default``, which is
-    parsed and checked like any other value.
-
-    :param field_name: The name of the field, for the error message.
-    :param v: The value to parse: an int, or a string of one.
-    :param default: The value to use if ``v`` is empty.
-    :param minimum: The smallest value allowed, or None for no lower bound.
-    :param maximum: The largest value allowed, or None for no upper bound.
-    :returns: The value, as an int.
-    :raises SmarterConfigurationError: If the value isn't an integer, or is out of bounds.
+    :param field_name: The name of the setting, for the error message.
+    :param v: The value, an integer or a string.
+    :param default: The value if ``v`` is empty or a placeholder.
+    :param minimum: The minimum value, or None.
+    :param maximum: The maximum value, or None.
+    :returns: The integer.
+    :raises SmarterConfigurationError: If the value isn't an integer or is out of range.
     """
     if v is None or v in THE_EMPTY_SET or is_missing_value(v):
         v = default

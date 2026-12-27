@@ -1,5 +1,5 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The settings that turn platform features, debugging and logging on and off."""
+"""The settings that enable the features of the platform, debugging and logging."""
 
 import logging
 from typing import Optional, Union
@@ -12,7 +12,7 @@ from smarter.common.exceptions import SmarterConfigurationError
 
 
 class FeatureSettings(BaseModel):
-    """Feature flags, debugging and logging."""
+    """The settings that enable the features of the platform, debugging and logging."""
 
     debug_mode: bool = Field(
         False,
@@ -20,28 +20,25 @@ class FeatureSettings(BaseModel):
         title="Debug Mode",
     )
     """
-    True if debug mode is enabled.
+    Whether debug mode is enabled.
 
-    This enables verbose logging and other debug features.
+    In debug mode, the default of :attr:`log_level` is ``logging.DEBUG``.
 
-    When debug mode is enabled, the platform will log additional information useful for
-    troubles hooting and development. This may include detailed error messages, stack traces, and
-    other diagnostic data that can help identify issues during development or testing.
+    Environment variable: ``SMARTER_DEBUG_MODE``
 
     :type: bool
-    :default: ``False``
-    :raises SmarterConfigurationError: If the value is not a boolean.
+    :default: False
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator("debug_mode")
     def parse_debug_mode(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'debug_mode' field.
+        """
+        Validate :attr:`debug_mode`.
 
-        Args:
-            v (Union[bool, str]): the debug_mode value to validate
-
-        Returns:
-            bool: The validated debug_mode.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         if isinstance(v, bool):
             return v
@@ -58,27 +55,23 @@ class FeatureSettings(BaseModel):
         title="Dump Defaults",
     )
     """
-    True if default values should be dumped for debugging purposes.
+    Whether to output the default values of the settings on startup, for debugging.
 
-    When enabled, the platform will log or output the default configuration values
-    used during initialization. This can help developers and administrators
-    understand the effective configuration of the system, especially when
-    trouble shooting issues related to settings.
+    Environment variable: ``SMARTER_DUMP_DEFAULTS``
 
     :type: bool
-    :default: ``False``
-    :raises SmarterConfigurationError: If the value is not a boolean.
+    :default: False
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator("dump_defaults")
     def parse_dump_defaults(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'dump_defaults' field.
+        """
+        Validate :attr:`dump_defaults`.
 
-        Args:
-            v (Optional[Union[bool, str]]): the dump_defaults value to validate
-
-        Returns:
-            bool: The validated dump_defaults.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         if isinstance(v, bool):
             return v
@@ -98,27 +91,23 @@ class FeatureSettings(BaseModel):
         title="Developer Mode",
     )
     """
-    True if developer mode is enabled.
+    Whether the production Docker image runs on a local computer, e.g. for students.
 
-    Used as a means to configure a production Docker container to run locally for student use.
-    When developer mode is enabled, certain restrictions or configurations that are typical
-    of a production environment may be relaxed or altered to facilitate local development
-    and testing. This allows developers to work with a production-like setup without the
-    constraints that would normally apply in a live environment.
+    Environment variable: ``SMARTER_DEVELOPER_MODE``
 
     :type: bool
-    :default: ``False``
-    :raises SmarterConfigurationError: If the value is not a boolean.
+    :default: False
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator("developer_mode")
     def parse_developer_mode(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'developer_mode' field.
+        """
+        Validate :attr:`developer_mode`.
 
-        Args:
-            v (Optional[Union[bool, str]]): the developer_mode value to validate
-        Returns:
-            bool: The validated developer_mode.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         if isinstance(v, bool):
             return v
@@ -134,20 +123,24 @@ class FeatureSettings(BaseModel):
         description="True if the file drop zone feature is enabled based on the current environment.",
         title="Enable File Drop Zone",
     )
-    """Determines if the file drop zone feature is enabled based on the current environment.
+    """
+    Whether the web console has a drop zone, to which users can drag a manifest in order to apply it.
 
-    Returns:
-        bool: True if the file drop zone is enabled, False otherwise.
+    Environment variable: ``SMARTER_APP_CONSOLE_MANIFEST_DROPZONE_ENABLE``
+
+    :type: bool
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator("app_console_manifest_dropzone_enable")
     def parse_app_console_manifest_dropzone_enable(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'app_console_manifest_dropzone_enable' field.
+        """
+        Validate :attr:`app_console_manifest_dropzone_enable`.
 
-        Args:
-            v (Optional[Union[bool, str]]): the app_console_manifest_dropzone_enable value to validate
-        Returns:
-            bool: The validated app_console_manifest_dropzone_enable.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         if isinstance(v, bool):
             return v
@@ -167,10 +160,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the Connection pages. Set with SMARTER_APP_CONNECTION_ENABLE.",
         title="Enable Connection",
     )
-    """True if the web console serves the Connection pages, under ``/connection/``.
+    """
+    Whether the web console serves the Connection pages, under ``/connection/``.
+
+    Environment variable: ``SMARTER_APP_CONNECTION_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_CONNECTION_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_guardrail_enable: bool = Field(
@@ -178,10 +175,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the Guardrail pages. Set with SMARTER_APP_GUARDRAIL_ENABLE.",
         title="Enable Guardrail",
     )
-    """True if the web console serves the Guardrail pages, under ``/guardrail/``.
+    """
+    Whether the web console serves the Guardrail pages, under ``/guardrail/``.
+
+    Environment variable: ``SMARTER_APP_GUARDRAIL_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_GUARDRAIL_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_appbuilder_enable: bool = Field(
@@ -189,10 +190,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves Smarter App Builder. Set with SMARTER_APP_APPBUILDER_ENABLE.",
         title="Enable App Builder",
     )
-    """True if the web console serves Smarter App Builder, under ``/app-builder/``.
+    """
+    Whether the web console serves Smarter App Builder, under ``/app-builder/``.
+
+    Environment variable: ``SMARTER_APP_APPBUILDER_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_APPBUILDER_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_catalog_enable: bool = Field(
@@ -200,10 +205,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the Catalog pages. Set with SMARTER_APP_CATALOG_ENABLE.",
         title="Enable Catalog",
     )
-    """True if the web console serves the Catalog pages, under ``/catalog/``.
+    """
+    Whether the web console serves the Catalog pages, under ``/catalog/``.
+
+    Environment variable: ``SMARTER_APP_CATALOG_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_CATALOG_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_interview_enable: bool = Field(
@@ -211,10 +220,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the Interview pages. Set with SMARTER_APP_INTERVIEW_ENABLE.",
         title="Enable Interview",
     )
-    """True if the web console serves the Interview pages, under ``/interview/``.
+    """
+    Whether the web console serves the Interview pages, under ``/interview/``.
+
+    Environment variable: ``SMARTER_APP_INTERVIEW_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_INTERVIEW_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_llmclient_enable: bool = Field(
@@ -222,12 +235,16 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the LLMClient pages. Set with SMARTER_APP_LLMCLIENT_ENABLE.",
         title="Enable LLMClient",
     )
-    """True if the web console serves the LLMClient pages, under ``/llmclient/``.
+    """
+    Whether the web console serves the LLMClient pages, under ``/llmclient/``.
 
-    It doesn't affect the chat and config endpoints of LLMClients on their custom domains.
+    It doesn't affect the chat and config endpoints of deployed LLMClients.
+
+    Environment variable: ``SMARTER_APP_LLMCLIENT_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_LLMCLIENT_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_llmhost_enable: bool = Field(
@@ -235,10 +252,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the LLMHost pages. Set with SMARTER_APP_LLMHOST_ENABLE.",
         title="Enable LLMHost",
     )
-    """True if the web console serves the LLMHost pages, under ``/llmhost/``.
+    """
+    Whether the web console serves the LLMHost pages, under ``/llmhost/``.
+
+    Environment variable: ``SMARTER_APP_LLMHOST_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_LLMHOST_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_llmtool_enable: bool = Field(
@@ -246,10 +267,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the LLMTool and Extension pages. Set with SMARTER_APP_LLMTOOL_ENABLE.",
         title="Enable LLMTool",
     )
-    """True if the web console serves the LLMTool pages, under ``/llm-tools/``, and the Extension pages.
+    """
+    Whether the web console serves the LLMTool pages, under ``/llm-tools/``, and the Extension pages.
+
+    Environment variable: ``SMARTER_APP_LLMTOOL_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_LLMTOOL_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_mcpclient_enable: bool = Field(
@@ -257,10 +282,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the MCPClient pages. Set with SMARTER_APP_MCPCLIENT_ENABLE.",
         title="Enable MCPClient",
     )
-    """True if the web console serves the MCPClient pages, under ``/mcpclient/``.
+    """
+    Whether the web console serves the MCPClient pages, under ``/mcpclient/``.
+
+    Environment variable: ``SMARTER_APP_MCPCLIENT_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_MCPCLIENT_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_orchestrator_enable: bool = Field(
@@ -268,11 +297,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the Orchestrator pages. Set with SMARTER_APP_ORCHESTRATOR_ENABLE.",
         title="Enable Orchestrator",
     )
-    """True if the web console serves the Orchestrator pages, under ``/orchestrator/``.
+    """
+    Whether the web console serves the Orchestrator pages, under ``/orchestrator/``.
+
+    Environment variable: ``SMARTER_APP_ORCHESTRATOR_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_ORCHESTRATOR_ENABLE``
-        is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_provider_enable: bool = Field(
@@ -280,10 +312,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the Provider pages. Set with SMARTER_APP_PROVIDER_ENABLE.",
         title="Enable Provider",
     )
-    """True if the web console serves the Provider pages, under ``/provider/``.
+    """
+    Whether the web console serves the Provider pages, under ``/provider/``.
+
+    Environment variable: ``SMARTER_APP_PROVIDER_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_PROVIDER_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_secret_enable: bool = Field(
@@ -291,10 +327,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the Secret pages. Set with SMARTER_APP_SECRET_ENABLE.",
         title="Enable Secret",
     )
-    """True if the web console serves the Secret pages, under ``/secret/``.
+    """
+    Whether the web console serves the Secret pages, under ``/secret/``.
+
+    Environment variable: ``SMARTER_APP_SECRET_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_SECRET_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_storage_enable: bool = Field(
@@ -302,10 +342,14 @@ class FeatureSettings(BaseModel):
         description="True if apps may have databases and file stores. Set with SMARTER_APP_STORAGE_ENABLE.",
         title="Enable Storage",
     )
-    """True if the web console serves the Databases and FileStores pages, under ``/storage/``.
+    """
+    Whether the web console serves the Database and FileStore pages, under ``/storage/``.
+
+    Environment variable: ``SMARTER_APP_STORAGE_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_STORAGE_ENABLE`` is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_vectorsearch_enable: bool = Field(
@@ -313,11 +357,14 @@ class FeatureSettings(BaseModel):
         description="True if the web console serves the VectorSearch pages. Set with SMARTER_APP_VECTORSEARCH_ENABLE.",
         title="Enable VectorSearch",
     )
-    """True if the web console serves the VectorSearch pages, under ``/vectorsearch/``.
+    """
+    Whether the web console serves the VectorSearch pages, under ``/vectorsearch/``.
+
+    Environment variable: ``SMARTER_APP_VECTORSEARCH_ENABLE``
 
     :type: bool
-    :default: True unless ``SMARTER_APP_VECTORSEARCH_ENABLE``
-        is false.
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_vectorstore_enable: bool = Field(
@@ -325,12 +372,14 @@ class FeatureSettings(BaseModel):
         description="True if the vectorstore feature is enabled based on the current environment.",
         title="Enable Vectorstore",
     )
-    """Determines if the vectorstore feature is enabled based on the current environment.
+    """
+    Whether the platform serves the VectorStore pages, under ``/vectorstore/``, and the endpoints of their api.
 
-    It mounts the VectorStore web console pages, under ``/vectorstore/``, and its api endpoints.
+    Environment variable: ``SMARTER_APP_VECTORSTORE_ENABLE``
 
-    Returns:
-        bool: True if the vectorstore is enabled, False otherwise.
+    :type: bool
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_customdomain_enable: bool = Field(
@@ -338,12 +387,16 @@ class FeatureSettings(BaseModel):
         description="True if the custom domain feature is enabled based on the current environment.",
         title="Enable CustomDomain",
     )
-    """Determines if the custom domain feature is enabled based on the current environment.
+    """
+    Whether the platform serves the CustomDomain pages, under ``/customdomain/``, and registers the manifest broker of.
 
-    It mounts the CustomDomain web console pages, under ``/customdomain/``, and its manifest broker.
+    the kind.
 
-    Returns:
-        bool: True if custom domains are enabled, False otherwise.
+    Environment variable: ``SMARTER_APP_CUSTOMDOMAIN_ENABLE``
+
+    :type: bool
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     app_proxy_enable: bool = Field(
@@ -351,12 +404,14 @@ class FeatureSettings(BaseModel):
         description="True if the proxy feature is enabled based on the current environment.",
         title="Enable Proxy",
     )
-    """Determines if the proxy feature is enabled based on the current environment.
+    """
+    Whether the platform serves the Proxy pages, under ``/proxy/``, and the endpoints of their api.
 
-    It mounts the Proxy web console pages, under ``/proxy/``, and its api endpoints.
+    Environment variable: ``SMARTER_APP_PROXY_ENABLE``
 
-    Returns:
-        bool: True if the proxy is enabled, False otherwise.
+    :type: bool
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator(
@@ -380,13 +435,11 @@ class FeatureSettings(BaseModel):
     )
     def parse_enable_sam_app(cls, v: Optional[Union[bool, str]], info: ValidationInfo) -> bool:
         """
-        Validate one of the SAM apps' ``enable_<app>`` flags.
+        Validate the settings that enable the app of a SAM resource, e.g. :attr:`app_guardrail_enable`.
 
-        An empty value falls back to the field's default, True for every one of them.
-
-        :param v: The value to validate.
-        :param info: Pydantic's validation info, which names the field.
-        :returns: The validated flag.
+        :param v: The value.
+        :param info: The validation context, which contains the name of the field.
+        :returns: The value, or the default if the value is empty.
         :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         field_name = str(info.field_name)
@@ -405,20 +458,24 @@ class FeatureSettings(BaseModel):
         description="True if the terminal app feature is enabled based on the current environment.",
         title="Enabled Terminal App",
     )
-    """Determines if the terminal app feature is enabled based on the current environment.
+    """
+    Whether the web console serves the Server Logs window, which displays Smarter's log.
 
-    Returns:
-        bool: True if the terminal app is enabled, False otherwise.
+    Environment variable: ``SMARTER_APP_CONSOLE_SERVER_LOGS_ENABLE``
+
+    :type: bool
+    :default: True
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator("app_console_server_logs_enable")
     def parse_enabled_terminal_app(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'app_console_server_logs_enable' field.
+        """
+        Validate :attr:`app_console_server_logs_enable`.
 
-        Args:
-            v (Optional[Union[bool, str]]): the app_console_server_logs_enable value to validate
-        Returns:
-            bool: The validated app_console_server_logs_enable.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         if isinstance(v, bool):
             return v
@@ -437,26 +494,28 @@ class FeatureSettings(BaseModel):
         ),
         title="Enable Web Console Terminal",
     )
-    """Determines whether superusers can open a bash shell inside the server's container from the web console.
+    """
+    Whether superusers can open a bash shell in the server's container from the web console.
 
-    The shell runs as the server's own operating system user, with the server's environment and
-    credentials, inside whichever server process (and so whichever pod or container) accepted the
-    connection. See :mod:`smarter.apps.backoffice.console.views.terminal_emulator.api.consumers`.
+    The shell runs as the operating system user of the server, and has access to its environment variables and
+    credentials. It runs in the container that accepts the connection. See
+    :mod:`smarter.apps.backoffice.console.views.terminal_emulator.api.consumers`.
 
-    Set with ``SMARTER_APP_CONSOLE_TERMINAL_ENABLE``. Defaults to False.
+    Environment variable: ``SMARTER_APP_CONSOLE_TERMINAL_ENABLE``
 
-    Returns:
-        bool: True if the web console terminal is enabled, False otherwise.
+    :type: bool
+    :default: False
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator("app_console_terminal_enable")
     def parse_app_console_terminal_enable(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'app_console_terminal_enable' field.
+        """
+        Validate :attr:`app_console_terminal_enable`.
 
-        Args:
-            v (Optional[Union[bool, str]]): the app_console_terminal_enable value to validate
-        Returns:
-            bool: The validated app_console_terminal_enable.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         if isinstance(v, bool):
             return v
@@ -475,27 +534,28 @@ class FeatureSettings(BaseModel):
         ),
         title="Static Files on the CDN",
     )
-    """Determines whether the static files are served from the environment's CDN, rather than by the server.
+    """
+    Whether the CDN of the environment serves the static files, instead of the server.
 
-    When true, ``initialize_platform`` uploads them to the environment's S3 bucket, under ``static/``, on each
-    deployment, and ``STATIC_URL`` is the CDN's, e.g. ``https://cdn.platform.example.com/static/``. Pages,
-    cookies and the api stay on the platform's own host: only static files come from the CDN. It needs AWS,
-    and is ignored, with a warning, without it. See :doc:`ADR-035 </adr/035-single-page-app>`.
+    If True, ``initialize_platform`` uploads the static files to the S3 bucket of the environment, under ``static/``, on
+    each deployment, and ``STATIC_URL`` is a url of the CDN, e.g. ``https://cdn.platform.example.com/static/``. The
+    setting requires AWS, and is otherwise ignored with a warning. See :doc:`ADR-035 </adr/035-single-page-app>`.
 
-    Set with ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN``. Defaults to False.
+    Environment variable: ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN``
 
-    Returns:
-        bool: True if the static files are served from the CDN, False otherwise.
+    :type: bool
+    :default: False
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator("platform_static_files_on_cdn")
     def parse_platform_static_files_on_cdn(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'static_files_on_cdn' field.
+        """
+        Validate :attr:`platform_static_files_on_cdn`.
 
-        Args:
-            v (Optional[Union[bool, str]]): the static_files_on_cdn value to validate
-        Returns:
-            bool: The validated static_files_on_cdn.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         if isinstance(v, bool):
             return v
@@ -515,25 +575,23 @@ class FeatureSettings(BaseModel):
         title="Logging Level",
     )
     """
-    The platform's Python logging level, e.g. ``logging.INFO``.
+    The logging level of the platform, as a name, e.g. ``DEBUG``, or a number, e.g. ``10``.
 
-    Set it with ``SMARTER_LOG_LEVEL``, a level's name, e.g. ``DEBUG``, or its number, e.g. ``10``.
-    Unless it is set, it is derived from :attr:`debug_mode`: ``logging.DEBUG`` in debug mode, and
-    ``logging.INFO`` otherwise. See :meth:`derive_log_level`.
+    Environment variable: ``SMARTER_LOG_LEVEL``
 
     :type: int
-    :default: ``logging.INFO``, or ``logging.DEBUG`` in debug mode
-    :raises SmarterConfigurationError: If the value is neither a level's name nor its number.
+    :default: ``logging.DEBUG`` in debug mode, or else ``logging.INFO``. See :meth:`derive_log_level`.
+    :raises SmarterConfigurationError: If the value is neither the name nor the number of a logging level.
     """
 
     @before_field_validator("log_level")
     def parse_log_level(cls, v: Optional[Union[int, str]]) -> int:
-        """Validates the 'log_level' field: a level's name, e.g. ``DEBUG``, or its number.
+        """
+        Validate :attr:`log_level`.
 
-        Args:
-            v (Optional[Union[int, str]]): the level.
-        Returns:
-            int: The level's number.
+        :param v: The value.
+        :returns: The number of the logging level.
+        :raises SmarterConfigurationError: If the value is neither the name nor the number of a logging level.
         """
         if isinstance(v, bool):
             raise SmarterConfigurationError(f"log_level {v} is a bool, not a logging level.")
@@ -553,11 +611,10 @@ class FeatureSettings(BaseModel):
     @classmethod
     def derive_log_level(cls, data: object) -> object:
         """
-        Derive ``log_level`` from ``debug_mode``, unless it is set.
+        Derive the default of :attr:`log_level` from :attr:`debug_mode`.
 
-        :param data: The values to validate, before any field's validators: the constructor's and the
-            environment's.
-        :returns: The values, with ``log_level`` added when it is missing.
+        :param data: The input data.
+        :returns: The data, including the derived default.
         """
         if not isinstance(data, dict):
             return data
@@ -580,26 +637,17 @@ class FeatureSettings(BaseModel):
         title="Verbose Logging",
     )
     """
-    Whether to enable verbose logging for debugging purposes.
+    Whether to log additional messages, for debugging.
 
-    If True, enables verbose logging throughout the Smarter platform for debugging purposes.
+    Environment variable: ``SMARTER_VERBOSE_LOGGING``
+
     :type: bool
-    :default: ``False``
-    :raises SmarterConfigurationError: If the value is not a boolean.
+    :default: False
     """
 
     @property
     def log_level_name(self) -> str:
-        """
-        Return the log level name.
-
-        Example:
-            >>> print(smarter_settings.log_level_name)
-            'INFO'
-
-        See Also:
-            - smarter_settings.log_level
-        """
+        """The name of :attr:`log_level`, e.g. ``INFO``."""
         return logging.getLevelName(self.log_level)
 
 

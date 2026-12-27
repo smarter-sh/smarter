@@ -1,16 +1,4 @@
-"""
-Smarter.common.utils
-====================
-
-Utility functions for the Smarter framework.
-
-This module provides a collection of helper functions and classes
-that are ostensibly implemented in more than one Smarter base class.
-Hence, they are only here in order to keep the code DRY (Don't Repeat Yourself).
-
-The module is intended for internal use within the Smarter framework and is
-designed to be compatible with Python 3, Django, DRF, and Pydantic.
-"""
+"""General-purpose functions that are used throughout the platform."""
 
 from .conversion import (
     ConvertibleCaseT,

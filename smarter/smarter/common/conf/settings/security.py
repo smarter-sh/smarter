@@ -1,5 +1,5 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The security settings: the superuser, encryption keys, trusted hosts and throttling."""
+"""The security settings: the superuser, encryption keys, trusted proxies and rate limits."""
 
 import base64
 import binascii
@@ -23,24 +23,26 @@ from smarter.common.exceptions import SmarterConfigurationError, SmarterValueErr
 from smarter.common.utils.utils import generate_fernet_encryption_key
 
 _generated_django_secret_key: Optional[SecretStr] = None
-"""The Django secret key that this process generated, because none was configured, or None."""
+"""The secret key that :func:`generated_django_secret_key` generated, or None."""
 
 _generated_fernet_encryption_key: Optional[SecretStr] = None
-"""The Fernet encryption key that this process generated, because none was configured, or None."""
+"""The encryption key that :func:`generated_fernet_encryption_key` generated, or None."""
 
 DATABASE_UNAVAILABLE_VARIABLE = "SMARTER_DATABASE_UNAVAILABLE"
-"""The environment variable of ``database_unavailable``, which the Helm chart sets for the tool worker only."""
+"""The environment variable of ``database_unavailable``."""
 
 SERVICE_TYPE_VARIABLE = "SERVICE_TYPE"
-"""The environment variable of ``service_type``, the kind of pod, which the Helm chart sets on every pod."""
+"""The environment variable of ``service_type``."""
 
 
 def is_tool_worker() -> bool:
     """
-    Whether this process is the tool worker, which is given no Django secret key and no Fernet key, by design (ADR-038).
+    Return whether the process is a worker without a database, which has neither a Django secret key nor a Fernet key.
 
-    The keys' defaults are made while the settings are validated, before ``database_unavailable`` has a
-    value, so its environment variable is read directly.
+    (ADR-038).
+
+    The function reads the environment variable, because it is called while the settings are validated, before
+    ``database_unavailable`` has a value.
 
     :returns: True if ``SMARTER_DATABASE_UNAVAILABLE`` is true.
     """
@@ -50,12 +52,12 @@ def is_tool_worker() -> bool:
 
 def pod_kind() -> Optional[str]:
     """
-    Return the kind of pod that this process runs in, from ``SERVICE_TYPE``, trimmed and in lower case, or None.
+    Return the kind of pod in which the process runs.
 
-    The keys' defaults are made while the settings are validated, before ``service_type`` has a value, so its
-    environment variable is read directly. It isn't validated here: ``service_type``'s validator does that.
+    The function reads the environment variable, because it is called while the settings are validated, before
+    ``service_type`` has a value. It doesn't validate the kind.
 
-    :returns: The kind, e.g. ``beat``, or None if ``SERVICE_TYPE`` is not set.
+    :returns: The kind in lower case, e.g. ``beat``, or None if ``SERVICE_TYPE`` isn't set.
     """
     value = get_env(SERVICE_TYPE_VARIABLE, None)
     if value is None:
@@ -68,15 +70,15 @@ def pod_kind() -> Optional[str]:
 
 def is_given_key(holders: List[str]) -> bool:
     """
-    Whether this process is a kind of pod that the Helm chart gives a key to, so that a missing key deserves a warning.
+    Return whether the Helm chart provides a key to this kind of pod, so that a missing key warrants a warning.
 
-    Since ADR-038, each key is given only to the kinds of pod in its :class:`SmarterPodCapabilities` list. The
-    others, e.g. Celery Beat, start with a random key of their own, by design. The tool worker
-    (:func:`is_tool_worker`) never holds a key. A process of no known kind (``SERVICE_TYPE`` unset, e.g. a local
-    script or a ``manage.py shell``) is assumed to hold it.
+    Each key is available only to the kinds of pod in its :class:`~smarter.common.const.SmarterPodCapabilities` list
+    (ADR-038). The others generate a random key. If the kind of pod is unknown, e.g. in ``manage.py shell``, the process
+    is expected to have the key.
 
-    :param holders: The kinds of pod that hold the key, e.g. :attr:`SmarterPodCapabilities.signing`.
-    :returns: True if this process should have been given the key.
+    :param holders: The kinds of pod that have the key, e.g.
+        :attr:`SmarterPodCapabilities.signing <smarter.common.const.SmarterPodCapabilities.signing>`.
+    :returns: True if the process is expected to have the key.
     """
     if is_tool_worker():
         return False
@@ -89,12 +91,10 @@ def is_given_key(holders: List[str]) -> bool:
 
 def generated_django_secret_key() -> SecretStr:
     """
-    Return a random Django secret key, the same one for the life of the process: the default of ``django_secret_key``.
+    Return a random Django secret key, the default of ``django_secret_key``.
 
-    It is generated, with a warning, the first time a ``django_secret_key`` isn't configured. Outside of the
-    local environment, Smarter refuses to start with it: see :meth:`SecuritySettings.django_secret_key_is_set`.
-    The kinds of pod that are never given the key (:func:`is_given_key`), e.g. Celery Beat and the tool worker,
-    generate one without a warning.
+    The key is generated once per process, with a warning if :func:`is_given_key` returns True. In a deployed
+    environment, the platform doesn't start with a generated key. See :attr:`SecuritySettings.django_secret_key_is_set`.
 
     :returns: The key.
     """
@@ -115,12 +115,10 @@ def generated_django_secret_key() -> SecretStr:
 
 def generated_fernet_encryption_key() -> SecretStr:
     """
-    Return a new Fernet key, the same one for the life of the process: the default of ``platform_fernet_encryption_key``.
+    Return a random Fernet key, the default of ``platform_fernet_encryption_key``.
 
-    It is generated, with a warning, the first time the key isn't configured. Secrets encrypted with
-    it can't be read by another process, or after a restart. The kinds of pod that are never given the key
-    (:func:`is_given_key`), e.g. Celery Beat and the tool worker, decrypt nothing, so they generate one without
-    a warning.
+    The key is generated once per process, with a warning if :func:`is_given_key` returns True. No other process can
+    decrypt the Secrets that are encrypted with it.
 
     :returns: The key.
     """
@@ -140,12 +138,12 @@ def generated_fernet_encryption_key() -> SecretStr:
 
 def check_fernet_key(key: str, position: int, name: str) -> None:
     """
-    Check that one key is a Fernet key: 32 bytes, in URL-safe base64.
+    Verify that a string is a Fernet key: 32 bytes in URL-safe base64.
 
     :param key: The key.
-    :param position: Its position in the setting, from 1, for the error message.
-    :param name: The setting's name, for the error message.
-    :raises SmarterConfigurationError: If it is not a Fernet key. The message never holds the key.
+    :param position: The position of the key in the setting, starting at 1, for the error message.
+    :param name: The name of the setting, for the error message.
+    :raises SmarterConfigurationError: If the string isn't a Fernet key. The message doesn't contain the key.
     """
     try:
         decoded_key = base64.urlsafe_b64decode(key)
@@ -158,15 +156,15 @@ def check_fernet_key(key: str, position: int, name: str) -> None:
 
 def validated_fernet_keys(v: Optional[object], name: str) -> Optional[SecretStr]:
     """
-    Validate a list of Fernet keys, separated by commas, as the tool-call encryption keys hold them.
+    Validate a comma-separated list of Fernet keys.
 
-    The first key encrypts, and every key decrypts (:class:`cryptography.fernet.MultiFernet`), so a key is
-    rotated by putting a new one first, and removing the old one once no message encrypted with it is left.
+    The first key encrypts, and all keys decrypt. See :class:`cryptography.fernet.MultiFernet`. To rotate a key, insert
+    the new one at the beginning, and remove the old one when no message that it encrypted remains.
 
-    :param v: The keys, as a string or a ``SecretStr``, or empty.
-    :param name: The setting's name, for the error message.
-    :returns: The keys, with the spaces around each one removed, or None if there are none.
-    :raises SmarterConfigurationError: If a key is not a Fernet key. The message never holds a key.
+    :param v: The keys, as a string or a ``SecretStr``.
+    :param name: The name of the setting, for the error message.
+    :returns: The keys without whitespace, or None if there are none.
+    :raises SmarterConfigurationError: If a key isn't a Fernet key. The message doesn't contain the key.
     """
     if v in THE_EMPTY_SET:
         return None
@@ -189,7 +187,7 @@ def validated_fernet_keys(v: Optional[object], name: str) -> Optional[SecretStr]
 
 
 class SecuritySettings(BaseModel):
-    """The superuser, encryption keys, trusted hosts and request throttling."""
+    """The superuser, encryption keys, trusted proxies and rate limits."""
 
     platform_admin_username: str = Field(
         "admin",
@@ -198,24 +196,25 @@ class SecuritySettings(BaseModel):
         title="Administrator Username",
     )
     """
-    The username of the platform's superuser.
+    The username of the superuser.
 
-    ``manage.py initialize_platform`` creates this superuser, unless ``--username`` names
-    another. Set it with ``SMARTER_PLATFORM_ADMIN_USERNAME``.
+    ``manage.py initialize_platform`` creates the superuser. Its option ``--username`` takes precedence.
+
+    Environment variable: ``SMARTER_PLATFORM_ADMIN_USERNAME``
 
     :type: str
-    :default: ``admin`` if it is not set.
+    :default: ``"admin"``
     :raises SmarterConfigurationError: If the value is not a non-empty string.
     """
 
     @before_field_validator("platform_admin_username")
     def validate_platform_admin_username(cls, v: Optional[str]) -> str:
-        """Validates the `admin_username` field.
+        """
+        Validate :attr:`platform_admin_username`.
 
-        Args:
-            v (Optional[str]): The administrator username to validate.
-        Returns:
-            str: The validated administrator username.
+        :param v: The value.
+        :returns: The username, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a non-empty string.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "platform_admin_username")
@@ -230,25 +229,26 @@ class SecuritySettings(BaseModel):
         title="Administrator Password",
     )
     """
-    The password of the platform's superuser.
+    The password of the superuser and the example users.
 
-    ``manage.py initialize_platform`` gives the superuser and the example users this password,
-    unless ``--password`` gives another. Set it with ``SMARTER_PLATFORM_ADMIN_PASSWORD``. Reading it from
-    the environment keeps it off the command line, and out of the init Job's log.
+    ``manage.py initialize_platform`` creates these users. Its option ``--password`` takes precedence, but exposes the
+    password on the command line.
+
+    Environment variable: ``SMARTER_PLATFORM_ADMIN_PASSWORD``
 
     :type: Optional[SecretStr]
-    :default: None if it is not set.
+    :default: None
     :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("platform_admin_password")
     def validate_platform_admin_password(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
-        """Validates the `admin_password` field.
+        """
+        Validate :attr:`platform_admin_password`.
 
-        Args:
-            v (Optional[SecretStr]): The administrator password to validate.
-        Returns:
-            Optional[SecretStr]: The validated administrator password, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The password, or None if the value is empty or a placeholder.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "platform_admin_password")
@@ -265,29 +265,23 @@ class SecuritySettings(BaseModel):
         title="Fernet Encryption Key",
     )
     """
-    The Fernet encryption key used for encrypting Smarter Secrets data.
+    The Fernet key that encrypts Smarter Secrets: 32 bytes in URL-safe base64.
 
-    This setting provides the key used for symmetric encryption and decryption
-    of sensitive data within the platform. The key should be a URL-safe base64-encoded
-    32-byte key.
+    Environment variable: ``SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY``
 
-    :type: str
-    :default: a key that the process generates, with a warning: see :func:`generated_fernet_encryption_key`
-    :raises SmarterConfigurationError: If the value is not a valid Fernet key.
+    :type: SecretStr
+    :default: A random key. See :func:`generated_fernet_encryption_key`.
     """
 
     @before_field_validator("platform_fernet_encryption_key")
     def validate_platform_fernet_encryption_key(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
-        """Validates the `fernet_encryption_key` field.
+        """
+        Validate :attr:`platform_fernet_encryption_key`.
 
-        Args:
-            v (Optional[SecretStr]): The Fernet encryption key value to validate.
-        Raises:
-            ValueError: If the Fernet encryption key is invalid.
-            SmarterValueError: If the Fernet encryption key is not found.
-
-        Returns:
-            Optional[str]: The validated Fernet encryption key.
+        :param v: The value.
+        :returns: The key, or the default if the value is None.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
+        :raises SmarterValueError: If the value isn't a Fernet key.
         """
 
         if v is None:
@@ -320,32 +314,32 @@ class SecuritySettings(BaseModel):
         title="Tool Call Encryption Keys",
     )
     """
-    The Fernet keys that encrypt each tool call that the tool worker, ``smarter-worker-tools``, runs, and its result.
+    The Fernet keys that encrypt tool calls and their results in Redis, separated by commas.
 
-    A remote tool call travels through Redis as a Celery message that holds the call's endpoint, its headers, with
-    the decrypted credential, and its arguments, and its result comes back the same way. Encrypted with these keys,
-    Redis, its backups and replicas, Celery and Flower see only ciphertext (issue #1293). They are not the
-    platform's Fernet key, which the tool worker never holds: it holds these, and nothing else but its Redis
-    password. See :mod:`smarter.apps.backoffice.llmtool.runner.encryption`.
+    The tool worker, ``smarter-worker-tools``, receives each call in a Celery message, which contains the endpoint, the
+    arguments and the decrypted credentials. The keys are separate from :attr:`platform_fernet_encryption_key`, which
+    the tool worker doesn't have. Without a key, the tool worker doesn't start, and remote tool calls fail. See
+    :mod:`smarter.apps.backoffice.llmtool.runner.encryption`.
 
-    Separated by commas: the first key encrypts, and every one decrypts, so a key is rotated by putting a new one
-    first, then removing the old one once the queue holds nothing encrypted with it. smarter-infrastructure
-    generates the key once per environment, and ``make`` writes one into ``.env`` locally.
+    The first key encrypts, and all keys decrypt. See :func:`validated_fernet_keys` for how to rotate a key.
+    smarter-infrastructure generates the key of each environment, and ``make`` adds one to ``.env`` in local
+    development.
 
-    Set it with ``SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS``.
+    Environment variable: ``SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS``
 
     :type: Optional[SecretStr]
-    :default: None: the tool worker refuses to start, and a remote tool call fails, without it.
-    :raises SmarterConfigurationError: If a key is not a Fernet key.
+    :default: None
+    :raises SmarterConfigurationError: If the value contains a string that isn't a Fernet key.
     """
 
     @before_field_validator("app_llmtool_tool_call_encryption_keys")
     def validate_app_llmtool_tool_call_encryption_keys(cls, v: Optional[object]) -> Optional[SecretStr]:
         """
-        Validate ``app_llmtool_tool_call_encryption_keys``.
+        Validate :attr:`app_llmtool_tool_call_encryption_keys`.
 
         :param v: The keys, separated by commas.
-        :returns: The keys, or None.
+        :returns: The keys, or None if the value is empty.
+        :raises SmarterConfigurationError: If the value contains a string that isn't a Fernet key.
         """
         retval = validated_fernet_keys(v, "app_llmtool_tool_call_encryption_keys")
         return retval
@@ -362,25 +356,27 @@ class SecuritySettings(BaseModel):
         title="Extension Call Encryption Keys",
     )
     """
-    The Fernet keys that encrypt each Extension's tool call that the Extension worker, ``smarter-worker-extensions``, runs, and its result.
+    The Fernet keys that encrypt the tool calls of Extensions and their results in Redis, separated by commas.
 
-    The same as :attr:`app_llmtool_tool_call_encryption_keys`, for the Extensions' queue, with keys of their own, so
-    that neither restricted worker can read the other's calls (issue #1077).
+    They are the equivalent of :attr:`app_llmtool_tool_call_encryption_keys` for the Extension worker,
+    ``smarter-worker-extensions``. The keys are separate, so that neither worker can decrypt the calls of the other.
+    Without a key, the Extension worker doesn't start, and remote calls of Extensions fail.
 
-    Set it with ``SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS``.
+    Environment variable: ``SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS``
 
     :type: Optional[SecretStr]
-    :default: None: the Extension worker refuses to start, and a remote Extension call fails, without it.
-    :raises SmarterConfigurationError: If a key is not a Fernet key.
+    :default: None
+    :raises SmarterConfigurationError: If the value contains a string that isn't a Fernet key.
     """
 
     @before_field_validator("app_llmtool_extension_call_encryption_keys")
     def validate_app_llmtool_extension_call_encryption_keys(cls, v: Optional[object]) -> Optional[SecretStr]:
         """
-        Validate ``app_llmtool_extension_call_encryption_keys``.
+        Validate :attr:`app_llmtool_extension_call_encryption_keys`.
 
         :param v: The keys, separated by commas.
-        :returns: The keys, or None.
+        :returns: The keys, or None if the value is empty.
+        :raises SmarterConfigurationError: If the value contains a string that isn't a Fernet key.
         """
         retval = validated_fernet_keys(v, "app_llmtool_extension_call_encryption_keys")
         return retval
@@ -392,21 +388,17 @@ class SecuritySettings(BaseModel):
         title="Internal IP Prefixes",
     )
     """
-    Supplemental list of internal IP prefixes used in smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware.
+    The prefixes of internal IP addresses, separated by commas.
 
-    and smarter.lib.django.middleware security features.
+    :class:`smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` and the middleware in
+    :mod:`smarter.lib.django.middleware` treat requests from these addresses as internal, e.g. those from other pods in
+    the Kubernetes cluster.
 
-    The default value is based on the default internal IP range used by Kubernetes clusters
-    by default unless otherwise configured.
-
-    A list of internal IP prefixes used for security and middleware features.
-    This setting defines IP address prefixes that are considered internal to the platform.
-    It is used to identify requests originating from trusted internal sources,
-    enabling specific security measures and middleware behaviors.
+    Environment variable: ``SMARTER_PLATFORM_INTERNAL_IP_PREFIXES``
 
     :type: List[str]
     :default: ``["192.168."]``
-    :raises SmarterConfigurationError: If the value is not a list of strings
+    :raises SmarterConfigurationError: If the value isn't a list.
     """
 
     platform_trusted_proxy_depth: int = Field(
@@ -416,23 +408,22 @@ class SecuritySettings(BaseModel):
         title="Trusted Proxy Depth",
     )
     """
-    How many trusted proxies, e.g. a CDN, forward requests to the platform's load balancer.
+    The number of trusted proxies, e.g. a CDN, in front of the platform's load balancer.
 
-    The client's address is read from the ``X-Forwarded-For`` header. Traefik discards that header
-    from any sender it doesn't trust, then appends the address that connected to it. So with no
-    proxy in front, the header holds one address, the client's. Behind a CDN that Traefik trusts,
-    e.g. CloudFront, the CDN appends the address it saw, after whatever the client sent itself,
-    and Traefik appends the CDN's. The client's own address is then the second from the right, and
-    everything to its left is whatever the client chose to write.
+    :meth:`~smarter.common.mixins.SmarterMiddlewareMixin.get_client_ip` determines the address of the client from the
+    ``X-Forwarded-For`` header. Traefik removes the header of an untrusted sender, and appends the address of the
+    sender. Without a proxy, the last entry is therefore the address of the client. Behind CloudFront, which also
+    appends an entry, it is the second to last. This setting is the number of entries to skip from the end. The entries
+    before the client's address are not trustworthy, because the client can set them.
 
-    :meth:`~smarter.common.mixins.SmarterMiddlewareMixin.get_client_ip` reads the entry this many
-    places left of the rightmost, or the leftmost when the header is shorter, which is a request
-    that didn't come through the proxy. Set it with smarter-infrastructure's ``client_ip_depth``,
-    before the platform's DNS points at the CDN: until then, a 0 here behind CloudFront would read
-    CloudFront's address, and every client of one edge location would share its rate limits.
+    Set it to 1 behind CloudFront, with ``client_ip_depth`` in smarter-infrastructure, before the DNS records of the
+    platform refer to CloudFront. Otherwise, the address of every client is that of a CloudFront server, and unrelated
+    clients share the same rate limits.
+
+    Environment variable: ``SMARTER_PLATFORM_TRUSTED_PROXY_DEPTH``
 
     :type: int
-    :default: ``0``
+    :default: 0
     :raises SmarterConfigurationError: If the value is not a non-negative integer.
     """
 
@@ -446,32 +437,32 @@ class SecuritySettings(BaseModel):
         title="Edge Origin Secrets",
     )
     """
-    The secret that CloudFront sends to the platform in the ``X-Smarter-Edge`` header (issue #1301).
+    The secret that CloudFront sends in the ``X-Smarter-Edge`` header, or several, separated by commas.
 
-    When CloudFront and AWS WAF front the platform and api hosts, the load balancer behind them is still
-    on the internet, and serves the deployed chatbots. A client that sent those two host names straight
-    to it would skip the WAF. So CloudFront adds this secret to every request it forwards, and
-    :class:`~smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware` refuses, with a 403,
-    a request from the internet for either host that doesn't carry it. smarter-infrastructure generates
-    the secret, sets it on the distribution, and stores it in the Secret ``smarter-edge-origin``, which
-    the Helm chart reads. None, the default, turns the check off.
+    If CloudFront and AWS WAF protect the domains of the platform and the api, clients could bypass them, because the
+    load balancer remains accessible from the internet in order to serve LLMClients.
+    :class:`~smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware` therefore rejects external requests
+    to these domains that don't contain the secret, with ``403 Forbidden``. If the setting is None, the middleware
+    doesn't check the header.
 
-    To rotate it, put the new secret first, deploy, then change the distribution's header, then remove
-    the old one.
+    smarter-infrastructure generates the secret, and stores it in the Kubernetes Secret ``smarter-edge-origin``, which
+    the Helm chart reads. To rotate it, insert the new secret at the beginning and deploy, change the header in
+    CloudFront, then remove the old secret.
+
+    Environment variable: ``SMARTER_PLATFORM_EDGE_ORIGIN_SECRETS``
 
     :type: Optional[SecretStr]
-    :default: ``None``
+    :default: None
     """
 
     @before_field_validator("platform_internal_ip_prefixes")
     def validate_platform_internal_ip_prefixes(cls, v: Optional[List[str]]) -> List[str]:
-        """Validates the `internal_ip_prefixes` field.
+        """
+        Validate :attr:`platform_internal_ip_prefixes`.
 
-        Args:
-            v (Optional[List[str]]): The internal IP prefixes value to validate.
-
-        Returns:
-            List[str]: The validated internal IP prefixes.
+        :param v: A list, or a comma-separated string.
+        :returns: The prefixes, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value isn't a list.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "platform_internal_ip_prefixes")
@@ -488,25 +479,25 @@ class SecuritySettings(BaseModel):
         title="Django Secret Key",
     )
     """
-    The Django secret key for cryptographic signing.
+    Django's ``SECRET_KEY``, which signs sessions, cookies and tokens.
 
-    This setting provides the secret key used by Django for cryptographic signing.
-    It is essential for maintaining the security of sessions, cookies, and other
-    cryptographic operations within the Django framework.
+    It is required in a deployed environment. See :attr:`django_secret_key_is_set`.
 
-    :type: Optional[str]
-    :default: a key that the process generates, with a warning: see :func:`generated_django_secret_key`
-    :raises SmarterConfigurationError: If the value is not a string.
+    Environment variable: ``DJANGO_SECRET_KEY``
+
+    :type: Optional[SecretStr]
+    :default: A random key. See :func:`generated_django_secret_key`.
+    :raises SmarterConfigurationError: If the value isn't a string.
     """
 
     @before_field_validator("django_secret_key")
     def validate_secret_key(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `django_secret_key` field.
+        """
+        Validate :attr:`django_secret_key`.
 
-        Args:
-            v (Optional[SecretStr]): The secret key value to validate.
-        Returns:
-            SecretStr: The validated secret key.
+        :param v: The value.
+        :returns: The key, or the default if the value is None.
+        :raises SmarterConfigurationError: If the value isn't a string.
         """
         if v is None:
             return field_default(cls, "django_secret_key")
@@ -528,26 +519,29 @@ class SecuritySettings(BaseModel):
         title="Anonymous Throttle Rate",
     )
     """
-    The request rate limit of each anonymous client, by IP address.
+    The rate limit of each IP address that sends unauthenticated requests, e.g. ``120/minute``, or ``none`` for no.
 
-    Applies to Django REST Framework views and to the apis that a deployed LLMClient serves,
-    e.g. the prompt api of a page that embeds Smarter Chat. A client that exceeds it receives
-    HTTP 429 Too Many Requests with a ``Retry-After`` header. See :mod:`smarter.lib.django.throttling`.
+    limit.
+
+    It applies to the views of Django REST Framework and to the api of deployed LLMClients, e.g. from a web page that
+    embeds Smarter Chat. The platform answers further requests with ``429 Too Many Requests`` and a ``Retry-After``
+    header. See :mod:`smarter.lib.django.throttling`.
+
+    Environment variable: ``SMARTER_APP_API_THROTTLE_RATE_ANON``
 
     :type: Optional[str]
     :default: ``"120/minute"``
-    :raises SmarterConfigurationError: If the value is not a rate, e.g. ``120/minute``, or ``none``.
+    :raises SmarterConfigurationError: If the value is neither a rate nor ``none``.
     """
 
     @before_field_validator("app_api_throttle_rate_anon")
     def validate_app_api_throttle_rate_anon(cls, v: Optional[str]) -> Optional[str]:
-        """Validates the `throttle_rate_anon` field.
+        """
+        Validate :attr:`app_api_throttle_rate_anon`.
 
-        Args:
-            v (Optional[str]): The rate, e.g. ``120/minute``, or ``none`` to disable the throttle.
-
-        Returns:
-            Optional[str]: The validated rate, or None if the throttle is disabled.
+        :param v: The value.
+        :returns: The rate, the default if the value is empty, or None if there is no limit.
+        :raises SmarterConfigurationError: If the value is neither a rate nor ``none``.
         """
         return validate_throttle_rate("app_api_throttle_rate_anon", v, field_default(cls, "app_api_throttle_rate_anon"))
 
@@ -558,45 +552,38 @@ class SecuritySettings(BaseModel):
         title="User Throttle Rate",
     )
     """
-    The request rate limit of each authenticated user.
+    The rate limit of each authenticated user, e.g. ``600/minute``, or ``none`` for no limit.
 
-    Applies to Django REST Framework views and to the apis that a deployed LLMClient serves.
-    A user who exceeds it receives HTTP 429 Too Many Requests with a ``Retry-After`` header.
-    See :mod:`smarter.lib.django.throttling`.
+    It applies to the views of Django REST Framework and to the api of deployed LLMClients. The platform answers further
+    requests with ``429 Too Many Requests`` and a ``Retry-After`` header. See :mod:`smarter.lib.django.throttling`.
+
+    Environment variable: ``SMARTER_APP_API_THROTTLE_RATE_USER``
 
     :type: Optional[str]
     :default: ``"600/minute"``
-    :raises SmarterConfigurationError: If the value is not a rate, e.g. ``600/minute``, or ``none``.
+    :raises SmarterConfigurationError: If the value is neither a rate nor ``none``.
     """
 
     @before_field_validator("app_api_throttle_rate_user")
     def validate_app_api_throttle_rate_user(cls, v: Optional[str]) -> Optional[str]:
-        """Validates the `throttle_rate_user` field.
+        """
+        Validate :attr:`app_api_throttle_rate_user`.
 
-        Args:
-            v (Optional[str]): The rate, e.g. ``600/minute``, or ``none`` to disable the throttle.
-
-        Returns:
-            Optional[str]: The validated rate, or None if the throttle is disabled.
+        :param v: The value.
+        :returns: The rate, the default if the value is empty, or None if there is no limit.
+        :raises SmarterConfigurationError: If the value is neither a rate nor ``none``.
         """
         return validate_throttle_rate("app_api_throttle_rate_user", v, field_default(cls, "app_api_throttle_rate_user"))
 
     @property
     def django_secret_key_is_set(self) -> bool:
         """
-        Return True if a Django secret key was configured.
+        Whether a Django secret key is configured.
 
-        A secret key is not configured if it is missing, if it is a placeholder such as
-        ``helm/charts/smarter/values.yaml``'s ``SET-ME-IN-helm/...``, or if it is the random
-        key that :func:`generated_django_secret_key` generates when ``DJANGO_SECRET_KEY`` is not set.
+        It is False if the key is missing, is a placeholder, such as ``SET-ME-IN-helm/...`` in
+        ``helm/charts/smarter/values.yaml``, or was generated by :func:`generated_django_secret_key`.
 
-        Example:
-            >>> print(smarter_settings.django_secret_key_is_set)
-            True
-
-        See Also:
-            - smarter_settings.django_secret_key
-            - smarter_settings.require_django_secret_key()
+        :type: bool
         """
         if is_missing_value(self.django_secret_key):
             return False
