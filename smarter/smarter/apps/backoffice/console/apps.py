@@ -1,4 +1,9 @@
-"""Django app configuration of the web console's backend."""
+"""
+Registers the web console's backend as a Django app.
+
+:class:`ConsoleConfig` also provides the core apps with the functions of the console that they call, e.g. to link to a
+resource's page, because a core app must not import a back-office app.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _

@@ -1,12 +1,12 @@
 """
 The errors report: the requests to Smarter that failed.
 
-:func:`build_errors_report` counts the requests of a range of days that failed, and what share of all requests they
-are, by period, command, user and account. :func:`build_failed_requests_page` lists them one by one, the newest first,
-with the reason that each caller was given.
+:func:`build_errors_report` counts the requests of a range of days that failed, and what share of all requests they are,
+by period, command, user and account. :func:`build_failed_requests_page` lists them one by one, the newest first, with
+the reason that each caller was given.
 
-A request failed if its journal entry (:class:`~smarter.apps.core.journal.models.SAMJournal`) has an HTTP status of 400 or
-more. So:
+A request failed if its journal entry (:class:`~smarter.apps.core.journal.models.SAMJournal`) has an HTTP status of 400
+or more. So:
 
 - the journal is written only while the ``ENABLE_JOURNAL`` switch is on, and kept for
   ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months;
@@ -17,9 +17,9 @@ The statuses are sorted into the four reasons of :data:`~smarter.apps.core.accou
 The class of an error is in its entry's compressed response, so it is read only for the requests of a page, and isn't
 counted.
 
-Who sees which requests follows :func:`~smarter.apps.core.account.reports.scope.usage_scope`. An error's message may quote what the
-caller sent, so a page shows it to those who may see the caller's requests, and to nobody else. It never has a stack
-trace.
+Who sees which requests follows :func:`~smarter.apps.core.account.reports.scope.usage_scope`. An error's message may
+quote what the caller sent, so a page shows it to those who may see the caller's requests, and to nobody else. It never
+has a stack trace.
 """
 
 from collections.abc import Iterable
@@ -92,7 +92,7 @@ GROUP_CONDITIONS: dict[ErrorGroup, Q] = {
 
 def group_of(status_code: int) -> Optional[ErrorGroup]:
     """
-    Why a request failed.
+    Return the group of a request's HTTP status: which of the four reasons it failed for.
 
     :param status_code: Its HTTP status.
     :returns: The reason, or None if it didn't fail.
@@ -113,12 +113,12 @@ def group_of(status_code: int) -> Optional[ErrorGroup]:
 ###############################################################################
 def entries_of_kind(entries: QuerySet[SAMJournal], kind: ErrorsKind) -> QuerySet[SAMJournal]:
     """
-    Every request, only the prompts, or only the others.
+    Return the requests of a kind: the prompts, the commands, or both.
 
     :param entries: The entries.
     :param kind: Which to keep.
-    :returns: The entries. A request that is journaled more than once counts once, and a cli's prompt that failed
-        before an LLMClient answered it counts too.
+    :returns: The entries. A request that is journaled more than once counts once, and a cli's prompt that failed before
+        an LLMClient answered it counts too.
     """
     unanswered = unanswered_cli_prompts()
     if kind == "prompts":
@@ -132,7 +132,7 @@ def requests_of(
     user_profile: UserProfile, scope: UsageScope, kind: ErrorsKind, entries: QuerySet[SAMJournal]
 ) -> QuerySet[SAMJournal]:
     """
-    The requests that a report covers.
+    Return the requests that a report covers.
 
     :param user_profile: The signed-in user's profile.
     :param scope: The user's :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
@@ -150,7 +150,11 @@ def requests_of(
 ###############################################################################
 @dataclass
 class ErrorTally:
-    """Requests, counted by HTTP status."""
+    """
+    A count of requests by HTTP status, from which a row of the report is made.
+
+    A row can combine several counts, e.g. an account's is that of all of its users, so the tallies can be added.
+    """
 
     statuses: dict[int, int] = field(default_factory=dict)
 
@@ -174,12 +178,16 @@ class ErrorTally:
 
     @property
     def errors(self) -> int:
-        """How many of the requests failed."""
+        """Return the number of the requests that failed."""
         retval = sum(status.errors for status in self.failed_statuses())
         return retval
 
     def failed_statuses(self) -> list[ErrorStatusCount]:
-        """The requests that failed, by HTTP status, the most first."""
+        """
+        Return the statuses of the requests that failed.
+
+        :returns: Each status of 400 or more, with its count, the most frequent first.
+        """
         retval: list[ErrorStatusCount] = []
         for status_code, requests in self.statuses.items():
             if status_code >= ERROR_STATUS:
@@ -188,7 +196,11 @@ class ErrorTally:
         return retval
 
     def counts(self) -> dict[str, int]:
-        """The fields of :class:`~smarter.apps.core.account.api.web.reports.contract.ErrorCounts`."""
+        """
+        Return the counts as the fields of an :class:`~smarter.apps.core.account.api.web.reports.contract.ErrorCounts`.
+
+        :returns: The fields, to pass to the constructor of a row's model.
+        """
         retval = {name: 0 for name in ErrorCounts.model_fields}
         for status_code, requests in self.statuses.items():
             retval["requests"] += requests
@@ -201,7 +213,7 @@ class ErrorTally:
 
 def tally_by(entries: QuerySet[SAMJournal], column: str) -> dict[object, ErrorTally]:
     """
-    The requests of each value of a column, counted by HTTP status.
+    Return the requests of each value of a column, counted by HTTP status.
 
     :param entries: The entries.
     :param column: The column, e.g. ``user_id``.
@@ -221,7 +233,7 @@ def tally_by(entries: QuerySet[SAMJournal], column: str) -> dict[object, ErrorTa
 ###############################################################################
 def command_errors(entries: QuerySet[SAMJournal]) -> list[ErrorCommand]:
     """
-    The errors of each command of each kind of resource.
+    Return the errors of each command of each kind of resource.
 
     The journal has some kinds in two spellings, e.g. ``Account`` and ``account``, which the database groups as one.
 
@@ -251,7 +263,7 @@ def command_errors(entries: QuerySet[SAMJournal]) -> list[ErrorCommand]:
 
 def user_errors(tallies: dict[object, ErrorTally], profiles: dict[object, SmarterDictType]) -> list[ErrorUser]:
     """
-    The errors of each user.
+    Return the errors of each user.
 
     :param tallies: Each user id's requests.
     :param profiles: Each user id's profile.
@@ -270,7 +282,7 @@ def user_errors(tallies: dict[object, ErrorTally], profiles: dict[object, Smarte
 
 def account_errors(tallies: dict[object, ErrorTally], profiles: dict[object, SmarterDictType]) -> list[ErrorAccount]:
     """
-    The errors of each account: those of its users.
+    Return the errors of each account: those of its users.
 
     :param tallies: Each user id's requests.
     :param profiles: Each user id's profile.
@@ -304,7 +316,7 @@ def account_errors(tallies: dict[object, ErrorTally], profiles: dict[object, Sma
 
 def build_errors_report(user_profile: UserProfile, query: ErrorsQuery) -> ErrorsReport:
     """
-    The requests of a range of days that failed, counted.
+    Build the errors report: the requests of a range of days that failed, counted.
 
     :param user_profile: The signed-in user's profile.
     :param query: The report's query.
@@ -356,7 +368,7 @@ def build_errors_report(user_profile: UserProfile, query: ErrorsQuery) -> Errors
 ###############################################################################
 def failure_of(entry: SAMJournal) -> JournalFailure:
     """
-    Why a request failed.
+    Return the error that a failed request was answered with.
 
     :param entry: Its journal entry.
     :returns: The error's class and message.
@@ -400,7 +412,7 @@ def failed_requests(entries: Iterable[SAMJournal]) -> list[FailedRequest]:
 
 def build_failed_requests_page(user_profile: UserProfile, query: FailedRequestsQuery) -> FailedRequestsPage:
     """
-    A page of the requests of a range of days that failed, the newest first.
+    Return a page of the requests of a range of days that failed, the newest first.
 
     :param user_profile: The signed-in user's profile.
     :param query: The page's query.

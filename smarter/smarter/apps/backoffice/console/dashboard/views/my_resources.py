@@ -1,58 +1,13 @@
 # pylint: disable=W0613
 """
-Smarter.apps.backoffice.console.dashboard.views.my_resources
-============================================================
+The api of the dashboard's My Resources widget: how many resources of each kind the user has, with links to their lists.
 
-This module provides custom Django context processors for the Smarter dashboard
-application. These context processors are designed to inject additional context
-variables into templates that inherit from ``base.html``, supporting the dynamic
-rendering of dashboard and branding information throughout the application.
+:class:`MyResourcesView` returns the counts. Each comes from a function of its own, e.g. :func:`get_plugins`, which
+other code calls too. Every count is cached, for the ``@cache_results`` decorator's default time, because the dashboard
+is the page that users open most.
 
-Overview
---------
-
-The context processors in this module serve the following purposes:
-
-- **Dashboard Context**: Supplies user-specific and application-wide metadata,
-    such as the current user's email, username, role flags, product version, and
-    resource counts (e.g., llmclients, plugins, API keys, custom domains, MCPClients,
-    secrets, guardrails, vectorstores, LLMHosts and extensions). This enables the dashboard to display personalized and up-to-date
-    information for each authenticated user.
-
-- **Branding Context**: Provides organization-specific branding details, including
-    support contact information, corporate name, address, social media links, and
-    copyright notices. This ensures consistent branding and support information
-    across all dashboard templates.
-
-- **Cache Busting**: Adds a cache-busting query parameter to static asset URLs
-    during local development, preventing browsers from serving outdated static
-    files.
-
-Caching
--------
-
-Many of the resource-counting functions in this module are decorated with a
-caching mechanism to reduce database load and improve performance. The cache
-timeout is configurable and set to 60 seconds by default.
-
-cache_invalidations(user_profile) is a utility function provided to invalidate
-all relevant caches when user data changes, ensuring that the dashboard
-reflects the most current information.
-
-Usage
------
-
-To use these context processors, add their import paths to the
-``TEMPLATES['OPTIONS']['context_processors']`` list in your Django settings.
-This will make the provided context variables available in all templates
-rendered by Django that inherit from ``base.html``.
-
-Note
-----
-
-This module does not document individual function signatures or arguments, as
-these are automatically included by Sphinx's ``automodule`` directive. For
-detailed API documentation, refer to the generated documentation for each function.
+The functions differ in what they count: most count the resources that the user owns, and some also those that are
+shared with them. Each one's docstring says which.
 """
 
 from http import HTTPStatus
@@ -103,24 +58,16 @@ logger = logging.getSmarterLogger(__name__)
 EXTENSIONS_DOCS_URL = (
     "https://docs.smarter.sh/smarter-platform/system-administration/llm-providers-and-extensions/extensions.html"
 )
+"""The documentation of extensions, to which the widget links for a user who may not open the Extensions page."""
 
 
 def get_pending_deployments(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the number of llmclient deployments that are pending for the specified user.
+    Return the number of LLMClients that the user has permission to manage, and that aren't deployed.
 
-    This function queries the database for all llmclient instances associated with the
-    user's account that have not yet been deployed. The result is used to inform users
-    of outstanding deployment actions required on their dashboard.
-
-    The result is cached for a short duration to minimize database load and
-    improve dashboard responsiveness.
-
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :param user_profile: UserProfile instance. The user profile whose pending deployments are to be counted.
-    :type user_profile: UserProfile
-    :return: The number of pending llmclient deployments for the user.
-    :rtype: int
+    :param invalidate: Whether to clear the cached count first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of LLMClients.
     """
 
     @cache_results()
@@ -145,21 +92,12 @@ def get_pending_deployments(invalidate: bool = False, user_profile: Optional[Use
 
 def get_llmclients(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of llmclients associated with the specified user.
+    Return the number of LLMClients of the user, deployed or not.
 
-    This function queries the database for all llmclient instances linked to
-    the user's account, regardless of deployment status. The resulting count
-    is used to display the user's available llmclients on the dashboard.
-
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: UserProfile instance. The user profile whose llmclients are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-
-    :return: The number of llmclients belonging to the user.
-    :rtype: int
+    :param invalidate: Whether to clear the cached LLMClients first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of LLMClients: see
+        :meth:`LLMClient.get_cached_objects() <smarter.apps.frontoffice.llmclient.models.LLMClient.get_cached_objects>`.
     """
     if not user_profile:
         logger.warning("called without user_profile. Returning None.")
@@ -171,20 +109,13 @@ def get_llmclients(invalidate: bool = False, user_profile: Optional[UserProfile]
 
 def get_plugins(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of plugins associated with the specified user.
+    Return the number of plugins that are available to the user.
 
-    This function queries the database for all plugin metadata records linked
-    to the user's account. The resulting count is used to display the user's
-    available plugins on the dashboard.
+    They are the user's own, those of their account's administrator, and Smarter's built-in ones.
 
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: UserProfile instance. The user profile whose plugins are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :return: The number of plugins belonging to the user.
-    :rtype: int
+    :param invalidate: Whether to clear the cached plugins first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of plugins.
     """
     if not user_profile:
         logger.warning("called without user_profile. Returning None.")
@@ -195,20 +126,11 @@ def get_plugins(invalidate: bool = False, user_profile: Optional[UserProfile] = 
 
 def get_api_keys(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of API keys associated with the specified user.
+    Return the number of API keys that are attached to the LLMClients that the user owns.
 
-    This function queries the database for all API key records linked to
-    llmclients owned by the user's account. The resulting count is used to
-    display the user's available API keys on the dashboard.
-
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: UserProfile instance. The user profile whose API keys are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :return: The number of API keys belonging to the user.
-    :rtype: int
+    :param invalidate: Whether to clear the cached count first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of keys. A key that is attached to two LLMClients is counted twice.
     """
 
     @cache_results()
@@ -234,20 +156,11 @@ def get_api_keys(invalidate: bool = False, user_profile: Optional[UserProfile] =
 
 def get_custom_domains(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of custom domains associated with the specified user.
+    Return the number of Custom Domains that the user owns.
 
-    This function queries the database for all custom domain records linked
-    to llmclients owned by the user's account. The resulting count is used to
-    display the user's available custom domains on the dashboard.
-
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: UserProfile instance. The user profile whose custom domains are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :return: The number of custom domains belonging to the user.
-    :rtype: int
+    :param invalidate: Whether to clear the cached count first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of Custom Domains.
     """
 
     @cache_results()
@@ -273,20 +186,11 @@ def get_custom_domains(invalidate: bool = False, user_profile: Optional[UserProf
 
 def get_mcpclients(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of MCPClients available to the specified user.
+    Return the number of MCPClients that the user owns, or that are shared with them.
 
-    This function counts the MCPClients that the user owns, and those shared with
-    them. The resulting count is used to display the user's available MCPClients
-    on the dashboard.
-
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: UserProfile instance. The user profile whose MCPClients are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :return: The number of MCPClients available to the user.
-    :rtype: int
+    :param invalidate: Whether to clear the cached MCPClients first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of MCPClients.
     """
     if not user_profile:
         logger.warning("called without user_profile. Returning 0.")
@@ -301,18 +205,11 @@ def get_mcpclients(invalidate: bool = False, user_profile: Optional[UserProfile]
 
 def get_secrets(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of secrets associated with the specified user's profile.
+    Return the number of Secrets that the user owns.
 
-    This function queries the database for all secret records linked to the user's profile.
-    The resulting count is used to display the user's available secrets on the dashboard.
-
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: The user profile whose secrets are to be counted.
-    :type user_profile: UserProfile
-    :return: The number of secrets belonging to the user profile.
-    :rtype: int
+    :param invalidate: Whether to clear the cached Secrets first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of Secrets.
     """
     if not user_profile:
         logger.warning("called without user_profile. Returning None.")
@@ -323,17 +220,11 @@ def get_secrets(invalidate: bool = False, user_profile: Optional[UserProfile] = 
 
 def get_providers(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of providers associated with the specified user's account.
+    Return the number of Providers that are available to the user, Smarter's built-in ones included.
 
-    This function queries the database for all provider records linked to the user's account.
-    The resulting count is used to display the user's available providers on the dashboard.
-
-    The result is cached for a short duration to reduce database queries and improve dashboard performance.
-
-    :param user_profile: The user profile whose providers are to be counted.
-    :type user_profile: UserProfile
-    :return: The number of providers belonging to the user account + those belonging to the official smarter admin.
-    :rtype: int
+    :param invalidate: Whether to clear the cached Providers first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of Providers.
     """
     if not user_profile:
         logger.warning("called without user_profile. Returning 0.")
@@ -345,16 +236,11 @@ def get_providers(invalidate: bool = False, user_profile: Optional[UserProfile] 
 
 def get_guardrails(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of guardrails associated with the specified user's profile.
+    Return the number of Guardrails that the user owns.
 
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: The user profile whose guardrails are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :return: The number of guardrails belonging to the user profile.
-    :rtype: int
+    :param invalidate: Whether to clear the cached Guardrails first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of Guardrails.
     """
     if not user_profile:
         logger.warning("called without user_profile. Returning 0.")
@@ -365,16 +251,11 @@ def get_guardrails(invalidate: bool = False, user_profile: Optional[UserProfile]
 
 def get_vectorstores(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of vectorstores associated with the specified user's profile.
+    Return the number of vectorstores that the user owns.
 
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: The user profile whose vectorstores are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :return: The number of vectorstores belonging to the user profile.
-    :rtype: int
+    :param invalidate: Whether to clear the cached vectorstores first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of vectorstores.
     """
     if not user_profile:
         logger.warning("called without user_profile. Returning 0.")
@@ -385,16 +266,11 @@ def get_vectorstores(invalidate: bool = False, user_profile: Optional[UserProfil
 
 def get_llmhosts(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the total number of LLMHosts associated with the specified user's profile.
+    Return the number of LLMHosts that the user owns.
 
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: The user profile whose LLMHosts are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :return: The number of LLMHosts belonging to the user profile.
-    :rtype: int
+    :param invalidate: Whether to clear the cached LLMHosts first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of LLMHosts.
     """
     if not user_profile:
         logger.warning("called without user_profile. Returning 0.")
@@ -405,20 +281,14 @@ def get_llmhosts(invalidate: bool = False, user_profile: Optional[UserProfile] =
 
 def get_extensions(invalidate: bool = False, user_profile: Optional[UserProfile] = None) -> int:
     """
-    Returns the number of enabled extensions that the specified user's account may use.
+    Return the number of enabled extensions that the user's account may use.
 
-    An extension is available to an account when it is available to every
-    account, or to that account in particular. See
+    An extension is available to every account, or to those that it names: see
     :meth:`smarter.apps.backoffice.llmtool.models.Extension.is_available_to`.
 
-    The result is cached for a short duration to reduce database queries and
-    improve dashboard performance.
-
-    :param user_profile: The user profile whose account's extensions are to be counted.
-    :type user_profile: UserProfile
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :return: The number of enabled extensions available to the user's account.
-    :rtype: int
+    :param invalidate: Whether to clear the cached count first.
+    :param user_profile: The user's profile. Without it, the count is 0, and a warning is logged.
+    :returns: The number of extensions.
     """
 
     @cache_results()
@@ -444,11 +314,16 @@ def get_extensions(invalidate: bool = False, user_profile: Optional[UserProfile]
 
 # pylint: disable=W0613
 class MyResourcesView(SmarterAuthenticatedWebView):
-    """API view for the "My Resources" React component on the dashboard."""
+    """
+    The dashboard's My Resources widget: the counts of the user's resources, and the urls of their lists.
+
+    The url of a list is null while its app is disabled: see
+    :func:`~smarter.apps.core.platform.sam.apps.reverse_if_enabled`.
+    """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this view."""
+        """Return the view's class name, as log and error messages show it."""
         class_name = f"{__name__}.{MyResourcesView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 

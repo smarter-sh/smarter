@@ -40,9 +40,7 @@ class NewestDoodlesView(SmarterAuthenticatedWebView):
         Handle POST requests to return the newest drawn doodles.
 
         :param request: The incoming HTTP POST request. Its body is ignored.
-        :type request: django.http.HttpRequest
         :returns: A :class:`~smarter.apps.frontoffice.doodle.contract.models.DrawnDoodlesResponse`.
-        :rtype: django.http.JsonResponse
         """
         today = timezone.now().date().isoformat()
         doodles = newest_drawn_doodles(today, NEWEST_DRAWN_DOODLES)

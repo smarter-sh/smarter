@@ -64,7 +64,11 @@ ActivityScope = Literal["all", "account", "own"]
 
 
 class ActivityItem(BaseModel):
-    """One journaled command of the activity."""
+    """
+    One journaled command, as a row of the dashboard's Recent Activity widget.
+
+    It summarizes the journal's entry. The widget fetches the entry itself by its :attr:`key`.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -81,7 +85,11 @@ class ActivityItem(BaseModel):
 
 
 class ActivityPage(BaseModel):
-    """One page of the activity that the user may see, and a description of the page."""
+    """
+    The response of the dashboard's Recent Activity widget: one page of the commands that the user may see.
+
+    :attr:`journal_enabled` lets the widget explain an empty list: while the journal is off, no command is recorded.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -93,7 +101,7 @@ class ActivityPage(BaseModel):
 
 def prompt_total_tokens(response: dict) -> Optional[int]:
     """
-    The tokens of an LLMClient's journaled prompt: its completion's ``usage.total_tokens``.
+    Return the tokens of an LLMClient's journaled prompt: its completion's ``usage.total_tokens``.
 
     :param response: The journaled response's JSON, whose ``data.completion`` is the chat completion.
     :returns: The total tokens, or None if the response doesn't report them.
@@ -115,7 +123,7 @@ def prompt_total_tokens(response: dict) -> Optional[int]:
 
 def passthrough_total_tokens(response: dict) -> Optional[int]:
     """
-    The tokens of a Proxy's journaled passthrough: its ``usage.totalTokens``.
+    Return the tokens of a Proxy's journaled passthrough: its ``usage.totalTokens``.
 
     :param response: The journaled response's JSON, whose ``usage`` is
         :meth:`smarter.apps.backoffice.proxy.services.Usage.as_dict`, or null.
@@ -132,7 +140,7 @@ def passthrough_total_tokens(response: dict) -> Optional[int]:
 
 def journal_total_tokens(command: str, response: object) -> Optional[int]:
     """
-    The tokens that a journaled command used.
+    Return the tokens that a journaled command used.
 
     :param command: The journaled command, e.g. ``prompt``.
     :param response: The journaled response's JSON.
@@ -163,7 +171,7 @@ def activity_scope(user: User) -> ActivityScope:
 
 def visible_activity(user: User, scope: ActivityScope) -> QuerySet[SAMJournal]:
     """
-    The journaled activity that a user may see, newest first.
+    Return the journaled activity that a user may see, newest first.
 
     :param user: The signed in user.
     :param scope: Whose activity the user sees, from :func:`activity_scope`.
@@ -187,7 +195,7 @@ def visible_activity(user: User, scope: ActivityScope) -> QuerySet[SAMJournal]:
 
 def requested_page(request: HttpRequest) -> Optional[str]:
     """
-    The page in the request's JSON body, ``{"page": 2}``, or None for the first.
+    Return the page in the request's JSON body, ``{"page": 2}``, or None for the first.
 
     :param request: The request.
     :returns: The page's number, as the string that :func:`paginate_queryset` reads, or None.
@@ -233,7 +241,7 @@ def activity_item(entry: SAMJournal) -> ActivityItem:
 
 def signed_in_user(request: HttpRequest) -> User:
     """
-    The request's signed in user.
+    Return the request's signed in user.
 
     :param request: The request, which SmarterAuthenticatedWebView only lets through when a user is signed in.
     :returns: The user.

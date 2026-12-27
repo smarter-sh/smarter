@@ -3,9 +3,10 @@ The endpoints of the web console's diagrams of a resource, under ``/api/web/cons
 
 - ``prompt-path/``: ``GET`` what happens to a prompt, and ``POST`` a text, to see what the guardrails do to it
   (:mod:`~smarter.apps.backoffice.console.diagrams.prompt_path`). Of an LLMClient or a Proxy.
-- ``budgets/``: which budget stops a prompt first (:mod:`~smarter.apps.backoffice.console.diagrams.budget_checks`). Of an
-  LLMClient or a Proxy. ``?payer=owner`` is of the prompts that an LLMClient's owner pays for.
-- ``change-reach/``: what a change reaches (:mod:`~smarter.apps.backoffice.console.diagrams.change_reach`). Of any resource.
+- ``budgets/``: which budget stops a prompt first (:mod:`~smarter.apps.backoffice.console.diagrams.budget_checks`). Of
+  an LLMClient or a Proxy. ``?payer=owner`` is of the prompts that an LLMClient's owner pays for.
+- ``change-reach/``: what a change reaches (:mod:`~smarter.apps.backoffice.console.diagrams.change_reach`). Of any
+  resource.
 
 A resource that doesn't exist, that the user may not read, or that has no such diagram, is the same 404.
 
@@ -49,7 +50,12 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class DiagramView(SmarterAuthenticatedNeverCachedWebView):
-    """The base class of the diagrams' views."""
+    """
+    The base class of the diagrams' views.
+
+    It finds the resource that the url names by its record locator, and answers with a diagram, or with a 404 for a
+    resource that doesn't exist or that the user may not read.
+    """
 
     http_method_names = ["get"]
 
@@ -101,7 +107,12 @@ class DiagramView(SmarterAuthenticatedNeverCachedWebView):
 
 
 class PromptPathView(DiagramView):
-    """What happens to a prompt that is sent to an LLMClient, or through a Proxy."""
+    """
+    What happens to a prompt that is sent to an LLMClient, or through a Proxy.
+
+    A ``GET`` returns the guardrails and the model that the prompt passes. A ``POST`` runs those guardrails on a text
+    that the user tries.
+    """
 
     http_method_names = ["get", "post"]
 
@@ -122,10 +133,11 @@ class PromptPathView(DiagramView):
 
         The model never sees it, nothing is recorded, and the text is never logged.
 
-        :param request: The request, whose body is a :class:`~smarter.apps.backoffice.console.diagrams.contract.TriedText`.
+        :param request: The request, whose body is a
+            :class:`~smarter.apps.backoffice.console.diagrams.contract.TriedText`.
         :param kwargs: ``record_locator``, from the url.
-        :returns: A :class:`~smarter.apps.backoffice.console.diagrams.contract.TryResult`, or a 400 for a text that is empty or
-            too long, a 402 if a budget forbids a guardrail's model calls, or a 404.
+        :returns: A :class:`~smarter.apps.backoffice.console.diagrams.contract.TryResult`, or a 400 for a text that is
+            empty or too long, a 402 if a budget forbids a guardrail's model calls, or a 404.
         """
         target = self.target(request, kwargs["record_locator"])
         if target is None:

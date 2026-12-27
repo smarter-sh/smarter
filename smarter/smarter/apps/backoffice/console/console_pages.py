@@ -44,7 +44,7 @@ ConsolePath = Callable[[str], Optional[str]]
 
 def by_hashed_id(namespace: str, name: str) -> ConsolePath:
     """
-    A :data:`ConsolePath` for a page whose url has the resource's ``hashed_id``.
+    Return a :data:`ConsolePath` for a page whose url has the resource's ``hashed_id``.
 
     :param namespace: The url namespace, e.g. ``GuardrailReverseNames.namespace``.
     :param name: The url name, e.g. ``GuardrailReverseNames.detailview``.
@@ -60,16 +60,16 @@ def by_hashed_id(namespace: str, name: str) -> ConsolePath:
 @functools.cache
 def console_paths() -> Mapping[str, ConsolePath]:
     """
-    The web console manifest page of each kind of resource that has one, by record locator prefix.
+    Return the web console manifest page of each kind of resource that has one, by record locator prefix.
 
-    The mapping is built once per process, because a dependency tree looks up a page for each of its
-    nodes. It holds functions, which reverse their urls when they are called, so it never goes stale.
+    The mapping is built once per process, because a dependency tree looks up a page for each of its nodes. It holds
+    functions, which reverse their urls when they are called, so it never goes stale.
 
-    An LLMClient's is its manifest page, not the Prompt Engineer's Workbench, so that every kind's
-    page is one where its manifest can be edited. An Extension, which has no manifest, has its own page.
+    An LLMClient's is its manifest page, not the Prompt Engineer's Workbench, so that every kind's page is one where its
+    manifest can be edited. An Extension, which has no manifest, has its own page.
 
-    The views are imported here, not at module level, because the url modules import the apps' views,
-    which import the manifest brokers, which import the dashboard's modules.
+    The views are imported here, not at module level, because the url modules import the apps' views, which import the
+    manifest brokers, which import the dashboard's modules.
 
     :returns: A :data:`ConsolePath` for each record locator prefix, read-only because it is shared.
     """
@@ -158,11 +158,11 @@ def console_paths() -> Mapping[str, ConsolePath]:
 
 def console_url(record_locator: Optional[str]) -> Optional[str]:
     """
-    The path of a resource's manifest page in the web console, from its record locator.
+    Return the path of a resource's manifest page in the web console, from its record locator.
 
-    It is a path, not an absolute url, because the web console's own pages use it. A kind of resource
-    that has no page, e.g. a Prompt, or a page that this platform does not serve, e.g. the Proxy pages
-    while proxies are turned off, has none.
+    It is a path, not an absolute url, because the web console's own pages use it. A kind of resource that has no page,
+    e.g. a Prompt, or a page that this platform does not serve, e.g. the Proxy pages while proxies are turned off, has
+    none.
 
     .. code-block:: python
 
@@ -194,7 +194,8 @@ def resource_detail_url(kind: Optional[str], record_locator: Optional[str]) -> O
     Return the url of a resource's detail, from its kind and record locator.
 
     The list api serializers (:class:`smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer`) and
-    the REST api's contract models send it as ``detailUrl``. :mod:`smarter.apps.backoffice.console.resource_detail` answers it.
+    the REST api's contract models send it as ``detailUrl``. :mod:`smarter.apps.backoffice.console.resource_detail`
+    answers it.
 
     .. code-block:: python
 
@@ -202,11 +203,8 @@ def resource_detail_url(kind: Optional[str], record_locator: Optional[str]) -> O
         # '/api/web/console/resource/Guardrail/guardrail-rMTAwx/'
 
     :param kind: The resource's SAM kind, e.g. ``Guardrail``.
-    :type kind: Optional[str]
     :param record_locator: The resource's record locator.
-    :type record_locator: Optional[str]
     :returns: The url, or None if either is missing.
-    :rtype: Optional[str]
     """
     # the dashboard's urls import views that import the serializers. pylint: disable=import-outside-toplevel
     from .views.api.urls import (

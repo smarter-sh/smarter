@@ -1,8 +1,9 @@
 """
 The web console's session api, ``GET /api/web/session/``.
 
-It answers every request, signed in or not, with a :class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`,
-and sets the CSRF cookie, so that the single-page console can make its first POST, e.g. to sign in. See
+It answers every request, signed in or not, with a
+:class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`, and sets the CSRF cookie, so that the
+single-page console can make its first POST, e.g. to sign in. See
 :mod:`smarter.apps.backoffice.console.session.contract`.
 
 This endpoint is part of Smarter's Django-React integration. See
@@ -81,7 +82,7 @@ LOGO_PATH = "images/logo/smarter-crop.png"
 
 def branding() -> ConsoleBranding:
     """
-    The platform's branding, from ``smarter_settings``.
+    Return the platform's branding, from ``smarter_settings``.
 
     :returns: The branding that the console shows.
     """
@@ -127,7 +128,7 @@ def branding() -> ConsoleBranding:
 
 def sign_in_options() -> ConsoleSignIn:
     """
-    The ways to sign in or sign up that the sign-in pages offer.
+    Return the ways to sign in or sign up that the sign-in pages offer.
 
     :returns: Which OAuth providers, sign-up, footer links and doodle are on.
     """
@@ -142,7 +143,7 @@ def sign_in_options() -> ConsoleSignIn:
 
 def language() -> ConsoleLanguage:
     """
-    The session's language, and every language the console offers.
+    Return the session's language, and every language the console offers.
 
     :returns: The language state, as LocaleMiddleware chose it for this request.
     """
@@ -155,7 +156,7 @@ def language() -> ConsoleLanguage:
 
 def cookies() -> ConsoleCookies:
     """
-    The names and domain of Django's cookies.
+    Return the names and domain of Django's cookies.
 
     :returns: The CSRF and session cookie names, and their domain.
     """
@@ -168,7 +169,7 @@ def cookies() -> ConsoleCookies:
 
 def flags(user: Optional[User]) -> ConsoleFlags:
     """
-    The console's optional features, for this user.
+    Return the console's optional features, for this user.
 
     :param user: The signed-in user, or None.
     :returns: Which optional pages and widgets are on. The terminal is on only for a superuser.
@@ -202,7 +203,9 @@ def flags(user: Optional[User]) -> ConsoleFlags:
 
 def selected_user_profile(user: User) -> Optional[UserProfile]:
     """
-    The profile that the console acts as, chosen by :class:`smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware`.
+    Return the profile that the console acts as, for a user who can have several.
+
+    :class:`smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware` chooses it.
 
     :param user: The signed-in user.
     :returns: The profile, or None for a user who has none.
@@ -215,7 +218,7 @@ def selected_user_profile(user: User) -> Optional[UserProfile]:
 
 def console_user(user: User, user_profile: Optional[UserProfile]) -> ConsoleUser:
     """
-    The signed-in user, as the console shows them.
+    Return the signed-in user, as the console shows them.
 
     :param user: The signed-in user.
     :param user_profile: Their selected profile, or None.
@@ -242,7 +245,7 @@ def console_user(user: User, user_profile: Optional[UserProfile]) -> ConsoleUser
 
 def console_account(user_profile: Optional[UserProfile]) -> Optional[ConsoleAccount]:
     """
-    The account that the console acts for.
+    Return the account that the console acts for, i.e. that of the profile that the user selected.
 
     :param user_profile: The selected profile, or None.
     :returns: The profile's account, or None.
@@ -257,12 +260,12 @@ def console_account(user_profile: Optional[UserProfile]) -> Optional[ConsoleAcco
 
 def welcome(request: HttpRequest, user: User) -> ConsoleWelcome:
     """
-    The welcome dialog's state for the user.
+    Return the welcome dialog's state for the user.
 
     :param request: The request, whose session records whether the dialog was closed in this session.
     :param user: The signed-in user.
-    :returns: Whether the dialog's Show at startup box is ticked, and whether the dialog opens by itself now:
-        until the user first closes it, and from then on while the box is ticked, once per session.
+    :returns: Whether the dialog's Show at startup box is ticked, and whether the dialog opens by itself now: until the
+        user first closes it, and from then on while the box is ticked, once per session.
     """
     show_at_startup = user_shows_welcome_at_startup(user.pk)
     opens_at_sign_in = welcome_opens_at_sign_in(user.pk)
@@ -274,10 +277,10 @@ def welcome(request: HttpRequest, user: User) -> ConsoleWelcome:
 
 def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
     """
-    The sidebar's links, for the user.
+    Return the sidebar's links, for the user.
 
-    The urls are :func:`smarter.apps.backoffice.console.context_processors.sidebar_context`'s,
-    which is cached. A link that the platform or the user doesn't have is None.
+    The urls are :func:`smarter.apps.backoffice.console.context_processors.sidebar_context`'s, which is cached. A link
+    that the platform or the user doesn't have is None.
 
     :param user: The signed-in user.
     :param console_flags: The console's optional features, for the user.
@@ -336,7 +339,7 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
 
 def sam_kinds() -> list[str]:
     """
-    Every SAM kind that this platform enables, sorted by name, for the console's docs pages.
+    Return every SAM kind that this platform enables, sorted by name, for the console's docs pages.
 
     :returns: The kinds, e.g. ``["Account", "ApiConnection", ...]``.
     """

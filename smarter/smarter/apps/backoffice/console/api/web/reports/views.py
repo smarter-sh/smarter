@@ -14,8 +14,8 @@ The web console's account reports api: the Reports page's Users reports.
   :class:`~smarter.apps.core.account.api.web.reports.contract.AccountSummaryQuery`: ``month`` (YYYY-MM) and ``account``.
   The answer is an :class:`~smarter.apps.core.account.api.web.reports.contract.AccountSummaryReport`.
 - ``GET /api/web/account/reports/account/<account id>/``: an account's detail. Its query string is
-  :class:`~smarter.apps.core.account.api.web.reports.contract.AccountDetailQuery`: ``start`` and ``end`` (ISO dates). The
-  answer is an :class:`~smarter.apps.core.account.api.web.reports.contract.AccountDetailReport`.
+  :class:`~smarter.apps.core.account.api.web.reports.contract.AccountDetailQuery`: ``start`` and ``end`` (ISO dates).
+  The answer is an :class:`~smarter.apps.core.account.api.web.reports.contract.AccountDetailReport`.
 - ``GET /api/web/account/reports/class-progress/``: an account as a class, one row per student. Its query string is
   :class:`~smarter.apps.core.account.api.web.reports.contract.ClassProgressQuery`: ``account`` (an id),
   ``includeChildren``, ``includeAdministrators``, ``granularity``, ``start`` and ``end``. The answer is a
@@ -23,10 +23,10 @@ The web console's account reports api: the Reports page's Users reports.
 - ``GET /api/web/account/reports/student-progress/<user profile id>/``: one student's progress. Its query string is
   :class:`~smarter.apps.core.account.api.web.reports.contract.StudentProgressQuery`: ``granularity``, ``start`` and
   ``end``. The answer is a :class:`~smarter.apps.core.account.api.web.reports.contract.StudentProgressReport`.
-- ``GET /api/web/account/reports/budget-history/``: every budget's spending in its last billing periods. It has no
-  query string. The answer is a :class:`~smarter.apps.core.account.api.web.reports.contract.BudgetHistoryReport`.
-- ``GET /api/web/account/reports/credentials/``: every Secret and Smarter API key, with its last use and expiry. It
-  has no query string. The answer is a :class:`~smarter.apps.core.account.api.web.reports.contract.CredentialsReport`.
+- ``GET /api/web/account/reports/budget-history/``: every budget's spending in its last billing periods. It has no query
+  string. The answer is a :class:`~smarter.apps.core.account.api.web.reports.contract.BudgetHistoryReport`.
+- ``GET /api/web/account/reports/credentials/``: every Secret and Smarter API key, with its last use and expiry. It has
+  no query string. The answer is a :class:`~smarter.apps.core.account.api.web.reports.contract.CredentialsReport`.
 - ``GET /api/web/account/reports/latency/``: how long requests took. Its query string is
   :class:`~smarter.apps.core.account.api.web.reports.contract.LatencyQuery`: ``kind`` (prompts or commands),
   ``granularity``, ``start`` and ``end``. The answer is a
@@ -38,10 +38,10 @@ The web console's account reports api: the Reports page's Users reports.
   :class:`~smarter.apps.core.account.api.web.reports.contract.FailedRequestsQuery`, and the answer a
   :class:`~smarter.apps.core.account.api.web.reports.contract.FailedRequestsPage`.
 
-Whom a user sees is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`: everyone, for a superuser; their
-account's users, for its administrator; else only themselves. A user whom they may not see is not found. The account
-summary has no accounts, and no account is found, for anyone but a superuser or an account's administrator. A budget
-is seen by those who see it in the console's list of budgets
+Whom a user sees is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`: everyone, for a superuser;
+their account's users, for its administrator; else only themselves. A user whom they may not see is not found. The
+account summary has no accounts, and no account is found, for anyone but a superuser or an account's administrator. A
+budget is seen by those who see it in the console's list of budgets
 (:func:`~smarter.apps.core.account.models.budget.is_visible`).
 """
 
@@ -123,7 +123,7 @@ Fixed, as :data:`INVALID_RANGE` is.
 
 def query_fields(request: HttpRequest, query_model: type[BaseModel]) -> SmarterDictType:
     """
-    The fields of a request's query string that a query model has, by their aliases.
+    Return the fields of a request's query string that a query model has, by their aliases.
 
     :param request: The request.
     :param query_model: The query's model, e.g. :class:`AccountUsersQuery`.
@@ -140,7 +140,7 @@ def query_fields(request: HttpRequest, query_model: type[BaseModel]) -> SmarterD
 
 def bad_request(error: ValidationError) -> JsonResponse:
     """
-    The answer to an invalid query.
+    Return the answer to an invalid query.
 
     :param error: What was invalid.
     :returns: A 400, with the messages.
@@ -152,7 +152,7 @@ def bad_request(error: ValidationError) -> JsonResponse:
 
 def invalid_range(message: str = INVALID_RANGE) -> JsonResponse:
     """
-    The answer to a range that can't be reported.
+    Return the answer to a range that can't be reported.
 
     :param message: What a range must be, a fixed message.
     :returns: A 400, with the message.
@@ -162,7 +162,11 @@ def invalid_range(message: str = INVALID_RANGE) -> JsonResponse:
 
 
 def not_signed_in() -> JsonResponse:
-    """The answer to a request without a user profile: 401."""
+    """
+    Return the answer to a request without a user profile.
+
+    :returns: A 401, with the message.
+    """
     retval = JsonResponse({"error": "Not signed in."}, status=HTTPStatus.UNAUTHORIZED)
     return retval
 

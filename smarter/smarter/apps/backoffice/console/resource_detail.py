@@ -1,8 +1,8 @@
 """
 The detail of one Smarter resource, for the web console's resource lists.
 
-Each list of the web console (see :class:`smarter.apps.core.account.api.web.listview.views.SmarterListApiView`) opens a resource's
-detail when one of its rows is chosen. Besides the row's own fields, the detail shows:
+Each list of the web console (see :class:`smarter.apps.core.account.api.web.listview.views.SmarterListApiView`) opens a
+resource's detail when one of its rows is chosen. Besides the row's own fields, the detail shows:
 
 - **its manifest**, as YAML, as ``smarter describe`` returns it;
 - **its hierarchy**: the tree of every resource that it uses, recursively
@@ -10,8 +10,8 @@ detail when one of its rows is chosen. Besides the row's own fields, the detail 
 - **its dependents**: the resources that use it, and that keep it from being deleted
   (:meth:`~smarter.apps.core.manifest.broker.AbstractBroker.dependents`).
 
-A resource is identified by its SAM kind and its record locator, e.g. ``Guardrail`` and ``guardrail-rMTAwx``.
-Each row of a list has the url of its detail, its ``detail_url``, which
+A resource is identified by its SAM kind and its record locator, e.g. ``Guardrail`` and ``guardrail-rMTAwx``. Each row
+of a list has the url of its detail, its ``detail_url``, which
 :class:`smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer` adds.
 """
 
@@ -44,7 +44,12 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class ResourceDetail(BaseModel):
-    """The detail of one resource: its manifest, the resources that it uses, and those that use it."""
+    """
+    The detail of one resource, for the dialog that the web console opens from a row of a list.
+
+    It has the resource's manifest, the resources that it uses, as a tree, and the resources that use it, which keep it
+    from being deleted. A manifest that can't be read doesn't fail the request: :attr:`manifest_error` says why.
+    """
 
     model_config = ConfigDict(
         extra="forbid",
@@ -78,11 +83,9 @@ def readable_instance(user, record_locator: str) -> Optional[models.Model]:
 
     :param user: The authenticated user.
     :param record_locator: The resource's record locator, e.g. ``guardrail-rMTAwx``.
-    :type record_locator: str
     :returns: The resource's Django ORM instance, or None if there is none, or the user may not read it: the model's
         manager's ``with_read_permission_for()`` decides, or the instance's ``is_readable_by()``; a model with
         neither is read by nobody.
-    :rtype: Optional[models.Model]
     """
     try:
         prefix, _ = parse_record_locator(record_locator)
@@ -114,11 +117,8 @@ def is_of_another_kind(kind: str, instance: models.Model) -> bool:
     A url may have a deprecated name of the kind, e.g. ``Plugin`` for a ``StaticPlugin``, which is the same kind.
 
     :param kind: The SAM kind, in any case.
-    :type kind: str
     :param instance: The resource's Django ORM instance.
-    :type instance: models.Model
     :returns: True if the resource's own kind is another one.
-    :rtype: bool
     """
     own_kind = getattr(instance, "kind", None)
     own_kind = getattr(own_kind, "value", own_kind)
@@ -139,13 +139,9 @@ def instance_of_kind(broker, kind: str, instance: models.Model) -> Optional[mode
     the same primary key, if it has one.
 
     :param broker: A broker of the kind.
-    :type broker: AbstractBroker
     :param kind: The SAM kind, e.g. ``Guardrail``.
-    :type kind: str
     :param instance: The resource's Django ORM instance.
-    :type instance: models.Model
     :returns: The resource's row of the kind's model, or None.
-    :rtype: Optional[models.Model]
     """
     if is_of_another_kind(kind, instance):
         return None
@@ -178,12 +174,9 @@ def owner_broker(
     already checked that the user may read it (see :func:`readable_instance`).
 
     :param kind: The resource's SAM kind.
-    :type kind: str
     :param instance: The resource's Django ORM instance, which has a ``name``, and usually a ``user_profile``.
-    :type instance: models.Model
     :param reader: The user who reads it, for a resource that has no owner.
     :returns: The broker and its request, and an empty string, or None, None and why there is no broker.
-    :rtype: tuple[Optional[AbstractBroker], Optional[ListviewPageRequest], str]
     :raises Exception: Whatever the broker raises when the resource's stored data doesn't initialize it.
     """
     broker_class = Brokers.get_broker(kind)
@@ -213,13 +206,10 @@ def dependent_names(kind: str, instance: models.Model, reader) -> list[str]:
     others, as ``smarter delete`` tells them.
 
     :param kind: The resource's SAM kind.
-    :type kind: str
     :param instance: The resource's Django ORM instance.
-    :type instance: models.Model
     :param reader: The user who would delete it.
     :returns: A line for each dependent, e.g. ``LLMClient stackademy``, sorted, or an empty list if there are none,
         or the resource has no broker.
-    :rtype: list[str]
     """
     try:
         broker, _, _ = owner_broker(kind, instance, reader=reader)
@@ -254,12 +244,9 @@ def delete_with_broker(kind: str, instance: models.Model, reader) -> str:
     The broker refuses while other resources depend on it, invalidates its caches, and journals the delete.
 
     :param kind: The resource's SAM kind.
-    :type kind: str
     :param instance: The resource's Django ORM instance.
-    :type instance: models.Model
     :param reader: The user who deletes it, for a resource that has no owner.
     :returns: An empty string if it was deleted, or why it wasn't.
-    :rtype: str
     """
     name = getattr(instance, "name", None)
     try:
@@ -283,12 +270,9 @@ def manifest_data(kind: str, instance: models.Model, reader=None) -> tuple[Optio
     user may read it (see :func:`readable_instance`).
 
     :param kind: The resource's SAM kind.
-    :type kind: str
     :param instance: The resource's Django ORM instance, which has a ``name``, and usually a ``user_profile``.
-    :type instance: models.Model
     :param reader: The user who reads it, for a resource that has no owner.
     :returns: The manifest, and an empty string, or None and why it could not be read.
-    :rtype: tuple[Optional[SmarterDictType], str]
     """
     name = getattr(instance, "name", None)
     try:
@@ -313,12 +297,9 @@ def manifest_yaml(kind: str, instance: models.Model, reader=None) -> tuple[Optio
     See :func:`manifest_data`.
 
     :param kind: The resource's SAM kind.
-    :type kind: str
     :param instance: The resource's Django ORM instance, which has a ``name``, and usually a ``user_profile``.
-    :type instance: models.Model
     :param reader: The user who reads it, for a resource that has no owner.
     :returns: The manifest, and an empty string, or None and why it could not be read.
-    :rtype: tuple[Optional[str], str]
     """
     data, error = manifest_data(kind, instance, reader=reader)
     if data is None:
@@ -331,11 +312,8 @@ def row_kind(kind: Optional[str], row: models.Model) -> str:
     Return the SAM kind of a row of a broker's ``dependents()`` or ``references()``.
 
     :param kind: The kind that the broker gives with the rows, or None if each row has its own, as a plugin's does.
-    :type kind: Optional[str]
     :param row: The row.
-    :type row: models.Model
     :returns: The kind, e.g. ``SqlPlugin``.
-    :rtype: str
     """
     if kind:
         return kind
@@ -348,11 +326,8 @@ def nodes_of_rows(tree: DependencyTree, groups: SAMDependents) -> list[SAMDepend
     Return a node for each row of a broker's ``dependents()`` or ``references()``, without its own children.
 
     :param tree: The dependency tree of the reader, so that what they may not read is locked.
-    :type tree: DependencyTree
     :param groups: The kinds and rows.
-    :type groups: SAMDependents
     :returns: A node for each row, once.
-    :rtype: list[SAMDependencyTreeNode]
     """
     nodes: list[SAMDependencyTreeNode] = []
     for kind, rows in groups:
@@ -381,12 +356,9 @@ def resource_detail(request, kind: Optional[str], record_locator: str) -> Option
     :param request: The request, whose user is authenticated.
     :param kind: The resource's SAM kind, e.g. ``Guardrail``, or None for the kind of the record locator's resource,
         as a manifest page, which knows only the record locator, asks: see :func:`kind_of_instance`.
-    :type kind: Optional[str]
     :param record_locator: The resource's record locator.
-    :type record_locator: str
     :returns: The detail, or None if there is no such resource, the user may not read it, or no broker
         knows its kind.
-    :rtype: Optional[ResourceDetail]
     """
     instance = readable_instance(request.user, record_locator)
     if instance is not None and not kind:
