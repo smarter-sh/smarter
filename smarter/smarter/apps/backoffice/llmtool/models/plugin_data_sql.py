@@ -1,4 +1,9 @@
-"""PluginDataSql model for storing SQL-based plugin data configuration."""
+"""
+Provides :class:`PluginDataSql`, the query that a SqlPlugin runs.
+
+Its manifest's broker writes it, and the plugin's class, in :mod:`smarter.apps.backoffice.llmtool.plugin`, reads it when
+the LLM calls the plugin's tool.
+"""
 
 import re
 from typing import Optional, Self, Union
@@ -24,58 +29,60 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class PluginDataSql(PluginDataBase):
     """
-    Stores SQL-based data configuration for a Smarter plugin.
+    The query that a SqlPlugin's tool runs in a database, through a SqlConnection.
 
-    This model is used for plugins that return data by executing SQL queries.
-    It defines the SQL connection, query, parameters, test values, and result limits.
-    The model provides methods for validating parameter and test value structures,
-    preparing SQL queries with parameters, and executing queries.
+    The query may have placeholders, e.g. ``{username}``, for the values of the plugin's ``parameters``, which the LLM
+    gives. ``limit`` is the most rows that it returns. ``access`` says whether it only reads, or changes rows.
 
-    ``PluginDataSql`` is a concrete subclass of :class:`PluginDataBase` and is referenced by :class:`PluginMeta`
-    to provide the data payload for SQL-type plugins. It is tightly integrated with :class:`SqlConnection` for
-    managing database connectivity and query execution, and supports advanced features such as parameterized queries,
-    dynamic placeholder validation, and result limiting.
-
-    This model is responsible for:
-      - Storing the SQL query template and associated parameter schema.
-      - Validating that all placeholders in the SQL query are defined in the parameters.
-      - Ensuring that test values are provided and conform to the expected structure.
-      - Preparing and executing SQL queries with runtime parameters, including safe substitution of placeholders.
-      - Enforcing result limits to prevent excessive data retrieval.
-      - Providing methods for returning sanitized query results for use in LLM responses.
-
-    Typical use cases include plugins that need to retrieve or analyze data from organizational databases,
-    support dynamic user queries, or expose structured data to the Smarter LLM platform.
-
-    See also:
-
-    - :class:`PluginDataBase`
-    - :class:`SqlConnection`
-    - :class:`PluginMeta`
+    A placeholder that isn't a parameter is refused when the plugin is saved.
     """
 
     # pylint: disable=C0115
     class DataTypes:
-        """The JSON Schema type names of a sql plugin's parameters."""
+        """
+        JSON Schema's names of the types that a SqlPlugin's parameter can have.
+
+        They are what OpenAI's function calling accepts.
+        """
 
         STR = "string"
+        """Text."""
+
         NUMBER = "number"
+        """A number."""
+
         INT = "integer"
+        """A whole number."""
+
         BOOL = "boolean"
+        """True or false."""
+
         OBJECT = "object"
+        """An object."""
+
         ARRAY = "array"
+        """A list."""
+
         NULL = "null"
+        """No value."""
 
         @classmethod
         def all(cls) -> list[str]:
-            """Return every data type."""
+            """
+            Return every type.
+
+            :returns: The names.
+            """
             return [cls.STR, cls.NUMBER, cls.INT, cls.BOOL, cls.OBJECT, cls.ARRAY, cls.NULL]
 
     class AccessChoices(models.TextChoices):
         """Whether the query reads rows or changes them."""
 
         READ = "read", "Reads"
+        """The query only reads."""
+
         WRITE = "write", "Changes rows"
+        """The query changes rows."""
 
     connection = models.ForeignKey(SqlConnection, on_delete=models.CASCADE, related_name="plugin_data_sql_connection")
     sql_query = models.TextField(
@@ -96,17 +103,17 @@ class PluginDataSql(PluginDataBase):
 
     @property
     def writes(self) -> bool:
-        """Whether the query changes rows."""
+        """Return whether the query changes rows."""
         return self.access == self.AccessChoices.WRITE
 
     @property
     def cacheable(self) -> bool:
         """
-        Whether the query's results may be cached.
+        Return whether the query's results may be cached.
 
-        They may not be when an app can change the database: a user who books an appointment, then asks for theirs,
-        must see it. That is any query of a plugin that writes, and any on the connection of a Database or of a plugin
-        that writes.
+        They may not be when an app can change the database: a user who books an appointment, then asks for theirs, must
+        see it. That is any query of a plugin that writes, and any on the connection of a Database or of a plugin that
+        writes.
         """
         if self.writes:
             return False
@@ -117,7 +124,7 @@ class PluginDataSql(PluginDataBase):
 
     @property
     def database_is_full(self) -> bool:
-        """Whether the connection is that of an app's Database (ADR-054) that has reached its limit."""
+        """Return whether the connection is that of an app's Database (ADR-054) that has reached its limit."""
         return self.connection.databases.filter(is_full=True).exists()
 
     def data(self, params: Optional[SmarterDictType] = None) -> SmarterDictType:
@@ -133,18 +140,18 @@ class PluginDataSql(PluginDataBase):
         }
 
     def are_test_values_pydantic(self) -> bool:
-        """Return whether ``test_values`` is a list of dicts that each have a ``name`` and a ``value``."""
+        """
+        Return whether ``test_values`` is a list of dicts that each have a ``name`` and a ``value``.
+
+        :returns: True if it is.
+        """
         if not isinstance(self.test_values, list):
             return False
         return all(isinstance(tv, dict) and "name" in tv and "value" in tv for tv in self.test_values)  # type: ignore  # pylint: disable=not-an-iterable
 
     def validate_test_values(self) -> None:
         """
-        Validates the structure of the ``test_values`` attribute to ensure it matches the expected JSON representation.
-
-        Each item in ``test_values`` must be a dictionary with the keys ``name`` and ``value``. This method attempts to instantiate each item as a Pydantic ``TestValue`` model to verify the structure.
-
-        Example of a valid ``test_values`` list:
+        Check that each test value is an object with a ``name`` and a ``value``.
 
         .. code-block:: json
 
@@ -153,7 +160,7 @@ class PluginDataSql(PluginDataBase):
                 {"name": "unit", "value": "Celsius"}
             ]
 
-        :raises SmarterValueError: If any item in ``test_values`` does not conform to the required structure.
+        :raises SmarterValueError: If one is not, or the test values are not a list.
         """
         if self.test_values is None:
             return None
@@ -169,37 +176,17 @@ class PluginDataSql(PluginDataBase):
 
     def validate_all_placeholders_in_parameters(self) -> None:
         """
-        Validates that every placeholder found in the SQL query string is defined as a parameter.
+        Check that each placeholder of the query is one of its parameters.
 
-        This method scans the ``sql_query`` attribute for placeholders in the format ``{parameter_name}``.
-        It then checks that each placeholder corresponds to a key in the ``parameters['properties']`` dictionary.
-        If any placeholder is not defined in the parameters, a ``SmarterValueError`` is raised.
+        In this query, ``username`` must be one of the ``properties`` of ``parameters``:
 
-        **Example:**
+        .. code-block:: sql
 
-            .. code-block:: python
+            SELECT * FROM auth_user WHERE username = '{username}';
 
-                plugin = {
-                    'plugin': <PluginMeta: sql_test>,
-                    'description': 'test plugin',
-                    'sql_query': "SELECT * FROM auth_user WHERE username = '{username}';",
-                    'parameters': {
-                        'type': 'object',
-                        'properties': {
-                            'username': {
-                                'type': 'string',
-                                'description': 'The username of the user.'
-                            }
-                        },
-                        'required': ['username'],
-                        'additionalProperties': False
-                    },
-                    'test_values': 'admin',
-                    'limit': 1,
-                    'connection': <SqlConnection: test_sql_connection - django.db.backends.mysql://smarter:******@smarter-mariadb:3306/smarter>
-                }
+        ``{smarter_user_id}`` needs no parameter: Smarter supplies the id of the conversation's signed-in user.
 
-        :raises SmarterValueError: If a placeholder in the SQL query is not defined in the parameters.
+        :raises SmarterValueError: If a placeholder is not a parameter.
         """
         placeholders = re.findall(r"{(.*?)}", self.sql_query) or []
         parameters = self.parameters or {}
@@ -232,7 +219,19 @@ class PluginDataSql(PluginDataBase):
         return True
 
     def prepare_sql(self, params: Optional[SmarterDictType]) -> str:
-        """Prepare the SQL query by replacing placeholders with values."""
+        """
+        Return the query with its placeholders replaced by values.
+
+        ``{name}`` is replaced by the value of ``name``. The part of the query between ``<name>`` and ``</name>`` is
+        kept only if ``name`` has a value, so it can make a condition optional. The limit is appended.
+
+        .. code-block:: sql
+
+            SELECT * FROM users WHERE username = '{username}' <city>AND city = '{city}'</city>
+
+        :param params: The values, by the names of the parameters.
+        :returns: The query, on one line.
+        """
         params = params or {}
         sql = self.sql_query
         for key, value in params.items():
@@ -253,21 +252,41 @@ class PluginDataSql(PluginDataBase):
         return sql
 
     def execute_query(self, params: Optional[SmarterDictType]) -> Union[str, bool]:
-        """Execute the SQL query and return the results."""
+        """
+        Run the query.
+
+        :param params: The values, by the names of the parameters.
+        :returns: The rows, as JSON text, or False if the query failed.
+        """
         sql = self.prepare_sql(params)
         return self.connection.execute_query(sql, self.limit)
 
     def test(self) -> Union[str, bool]:
-        """Test the SQL query using the test_values in the record."""
+        """
+        Run the query with the plugin's test values.
+
+        :returns: The rows, as JSON text, or False if the query failed.
+        """
         return self.execute_query(self.test_values)
 
     def sanitized_return_data(self, params: Optional[SmarterDictType] = None) -> Union[str, bool]:
-        """Return a dict by executing the query with the provided params."""
+        """
+        Return the plugin's data for the LLM, by running the query.
+
+        :param params: The values, by the names of the parameters.
+        :returns: The rows, as JSON text, or False if the query failed.
+        """
         logger.info("called. - %s", params)
         return self.execute_query(params)
 
     def save(self, *args, **kwargs):
-        """Override the save method to validate the field dicts."""
+        """
+        Save the row, once it is valid.
+
+        :param args: Passed on to Django.
+        :param kwargs: Passed on to Django.
+        :raises SmarterValueError: If a field is not valid.
+        """
         self.validate()
         super().save(*args, **kwargs)
         self.get_cached_data_by_plugin(self.plugin, invalidate=True)
@@ -283,27 +302,15 @@ class PluginDataSql(PluginDataBase):
         **kwargs,
     ) -> Optional[Self]:
         """
-        Retrieve a model instance by primary key, using caching to optimize performance.
+        Return a ``PluginDataSql``, by its id or its plugin, from the cache if it is there.
 
-        This method is selectively overridden in models that inherit from MetaDataModel to provide class-specific
-        function parameters.
-
-        Example usage:
-
-        .. code-block:: python
-
-            # Retrieve by primary key
-            instance = MyModel.get_cached_object(pk=1)
-
-        :param invalidate: If True, invalidate the cache for this query before retrieving the object.
-        :type invalidate: bool
-        :param pk: The primary key of the model instance to retrieve.
-        :type pk: int
-        :param plugin: The PluginMeta instance associated with the data to retrieve.
-        :type plugin: PluginMeta
-
-        :returns: The model instance if found, otherwise None.
-        :rtype: Optional[PluginDataSql]
+        :param args: Passed on to the base class.
+        :param invalidate: Clear the cached copy, and read it again.
+        :param pk: The row's id.
+        :param plugin: The plugin's metadata.
+        :param kwargs: Passed on to the base class.
+        :returns: The row.
+        :raises PluginDataSql.DoesNotExist: If there is no such row.
         """
         # pylint: disable=W0621
         logger.debug(
@@ -353,14 +360,12 @@ class PluginDataSql(PluginDataBase):
     @classmethod
     def get_cached_data_by_plugin(cls, plugin: PluginMeta, invalidate: bool = False) -> Union["PluginDataSql", None]:
         """
-        Return a single instance of PluginDataSql by plugin.
+        Return the PluginDataSql of a plugin, from the cache if it is there.
 
-        This method caches the results to improve performance.
-
-        :param plugin: The plugin whose data should be retrieved.
-        :type plugin: PluginMeta
-        :return: A PluginDataSql instance if found, otherwise None.
-        :rtype: Union[PluginDataSql, None]
+        :param plugin: The plugin's metadata.
+        :param invalidate: Clear the cached copy, and read it again.
+        :returns: The PluginDataSql.
+        :raises PluginDataSql.DoesNotExist: If the plugin has none.
         """
 
         # mypy types cls.objects inside a nested function as an unbound Self, so

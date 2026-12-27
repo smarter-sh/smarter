@@ -3,8 +3,8 @@ The tool worker's Celery task, which runs a tool call, and the lines it logs (AD
 
 :func:`run_tool_call` is the only task that the tool worker and the Extension worker register
 (:func:`smarter.lib.celery_conf.tool_worker_tasks`). It is sent by
-:func:`smarter.apps.backoffice.llmtool.tasks.queue.queue_run_tool_call`, never with ``.apply_async()`` anywhere else (ADR-030,
-rule 10).
+:func:`smarter.apps.backoffice.llmtool.tasks.queue.queue_run_tool_call`, never with ``.apply_async()`` anywhere else
+(ADR-030, rule 10).
 """
 
 import time
@@ -92,26 +92,26 @@ def run_tool_call(kind: str, call_token: str, label_json: Optional[str] = None, 
     Run one resolved LLM tool call, in the tool worker, ``smarter-worker-tools``, and return its result.
 
     :class:`~smarter.apps.backoffice.llmtool.runner.runner.RemoteToolRunner` sends it, and waits for its result
-    (ADR-038). The call arrives encrypted with a key of its own, which the task claims from Redis once, with its
-    queue's keys (issue #1304). It is decrypted and rebuilt from its JSON with its kind's model, run in this process
-    by its kind's executor, and its :class:`~smarter.apps.backoffice.llmtool.runner.models.ToolCallResult` returned as JSON,
+    (ADR-038). The call arrives encrypted with a key of its own, which the task claims from Redis once, with its queue's
+    keys (issue #1304). It is decrypted and rebuilt from its JSON with its kind's model, run in this process by its
+    kind's executor, and its :class:`~smarter.apps.backoffice.llmtool.runner.models.ToolCallResult` returned as JSON,
     encrypted with the call's key, so that Redis holds neither in the clear, and only the app reads the result
-    (:mod:`smarter.apps.backoffice.llmtool.runner.encryption`, issue #1293). A call whose key is gone, because something else
-    claimed it, is logged as a WARNING, and answered with an empty string: there is no key to encrypt a result with.
+    (:mod:`smarter.apps.backoffice.llmtool.runner.encryption`, issue #1293). A call whose key is gone, because something
+    else claimed it, is logged as a WARNING, and answered with an empty string: there is no key to encrypt a result
+    with.
 
-    It never retries: a tool call can change something, and must not run twice. It never raises, and logs
-    neither the call, which holds credentials, nor its result; nor does Celery, in the tool worker
-    (:func:`smarter.lib.celery_conf.hide_tool_calls_from_logs`). It logs one line per call: its kind, its
-    label (the tool, the LLMClient, the masked chat session and the request), its outcome and how long it
-    took.
+    It never retries: a tool call can change something, and must not run twice. It never raises, and logs neither the
+    call, which holds credentials, nor its result; nor does Celery, in the tool worker
+    (:func:`smarter.lib.celery_conf.hide_tool_calls_from_logs`). It logs one line per call: its kind, its label (the
+    tool, the LLMClient, the masked chat session and the request), its outcome and how long it took.
 
     :param kind: The call's ``kind``, e.g. ``mcp``.
     :param call_token: The resolved call, as JSON, encrypted with its queue's keys.
     :param label_json: The call's :class:`~smarter.apps.backoffice.llmtool.runner.models.ToolCallLabel`, as JSON, or
         None for a call that the app didn't label.
     :param call_id: The call's id, under which its key waits in Redis.
-    :returns: The result, as JSON, encrypted with the call's key, or an empty string if the call's key can't be
-        claimed, which the app reports as a call that returned no result.
+    :returns: The result, as JSON, encrypted with the call's key, or an empty string if the call's key can't be claimed,
+        which the app reports as a call that returned no result.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.llmtool.runner import (

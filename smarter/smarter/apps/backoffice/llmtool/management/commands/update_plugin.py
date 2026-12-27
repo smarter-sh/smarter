@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""This module is used to update an existing plugin using manage.py."""
+"""
+``manage.py update_plugin``: update a plugin from a manifest file.
+
+It runs as the user that ``--username`` names, in the account that ``--account_number`` names.
+"""
 
 from typing import Optional
 
@@ -16,13 +20,14 @@ from smarter.lib.typing import SmarterDictType
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Django manage.py update_plugin command.
-
-    This command is used to update a plugin from a yaml import file.
-    """
+    """Update a plugin from the YAML manifest that ``--file_path`` names."""
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add arguments to the command.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("--account_number", type=str, required=True, help="Account number that owns the plugin.")
         parser.add_argument("--username", type=str, required=True, help="The user that owns the plugin.")
         parser.add_argument("--file_path", type=str, required=True, help="The path to the plugin YAML file")

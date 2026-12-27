@@ -1,4 +1,8 @@
-"""The ``spec`` section of a StaticPlugin manifest."""
+"""
+Provides the Pydantic models of the ``spec`` section of a StaticPlugin manifest.
+
+It has the plugin's selector and prompt settings, and the data that the tool returns.
+"""
 
 import os
 from typing import ClassVar
@@ -19,6 +23,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``StaticPlugin.spec``."""
 
 
 class SAMPluginStaticSpecData(SmarterBasePydanticModel):

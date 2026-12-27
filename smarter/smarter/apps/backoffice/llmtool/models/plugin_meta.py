@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""PluginMeta model for defining the selection strategy and search terms for Smarter plugins."""
+"""
+Provides :class:`PluginMeta`, the name, owner and class of a plugin.
+
+It is the row that the rest of Smarter refers to: an LLMClient lists its plugins' PluginMetas, and the plugin's other
+rows each point to one.
+"""
 
 from typing import Optional
 
@@ -34,24 +39,18 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
     """
-    Represents the core metadata for a Smarter plugin, serving as the central registry for all plugin types.
+    A plugin's name, owner and class.
 
-    This class defines the essential identifying and descriptive information for a plugin, including its name,
-    description, type (static, SQL, or API), version, user_profile, and associated tags. Each plugin is uniquely
-    associated with an account and a user_profile, ensuring that plugin names are unique per account and
-    enforcing a snake_case naming convention for consistency and compatibility.
+    It is the row that an LLMClient lists, and that the plugin's other rows point to: its :class:`PluginSelector`, its
+    :class:`PluginPrompt` and its data. The plugin's class, e.g. ``static``, says which model has the data; see
+    :data:`~smarter.apps.backoffice.llmtool.models.PLUGIN_DATA_MAP`. A name is unique among its owner's plugins,
+    whatever their classes, and is converted to snake_case when it is saved.
 
-    The ``PluginMeta`` model acts as the anchor point for related plugin configuration and data models, such as
-    :class:`PluginDataStatic`, :class:`PluginDataSql`, and :class:`PluginDataApi`, which store the specific
-    data and behavior for each plugin type. It is also linked to selection and prompt configuration through
-    :class:`PluginSelector` and :class:`PluginPrompt`, enabling flexible plugin discovery and LLM prompt customization.
+    .. code-block:: python
 
-    Validation logic within this class ensures that plugin names conform to required standards, and class methods
-    provide efficient, cached access to plugin instances for a given user or account.
-
-    This model is foundational for the Smarter plugin system, enabling the organization, discovery, and management
-    of all plugins within an account, and supporting integration with the broader plugin data and connection models
-    defined in this module.
+        plugin_meta = PluginMeta.find_in_account(user_profile, "stackademy_sql")
+        plugin_meta.kind
+        # SAMKinds.SQL_PLUGIN
     """
 
     # pylint: disable=missing-class-docstring
@@ -72,21 +71,16 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
     )
 
     def __str__(self) -> str:
+        """Return the plugin's owner and name."""
         return str(self.user_profile) + " " + str(self.name) or ""
 
     def save(self, *args, **kwargs):
         """
-        Override the save method to validate the field dicts.
+        Save the plugin's metadata, with its name in snake_case.
 
-        This method ensures that all relevant fields are validated before saving the model instance.
-        For example, it checks that the name is in snake_case and converts it if necessary, logs a warning if conversion occurs,
-        and calls the model's ``validate()`` method to enforce any additional validation logic defined on the model.
-        After validation, it proceeds with the standard Django save operation.
-
-        :param args: Positional arguments passed to the parent save method.
-        :param kwargs: Keyword arguments passed to the parent save method.
-
-        :return: None
+        :param args: Passed on to Django.
+        :param kwargs: Passed on to Django.
+        :raises SmarterValueError: If the plugin has no name.
         """
         if isinstance(self.name, str) and not SmarterValidator.is_valid_snake_case(self.name):
             snake_case_name = to_snake_case(self.name)
@@ -104,33 +98,19 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
     @property
     def is_billable_resource(self) -> bool:
         """
-        Indicates whether the model instance is considered a billable resource.
+        Return whether the resource is billable.
 
-        This property can be overridden in subclasses to specify which models are billable.
-        By default, it returns False, indicating that the base TimestampedModel is not billable.
-
-        :returns: True if the instance is billable, False otherwise.
-        :rtype: bool
+        :returns: True, for every plugin.
         """
         return True
 
     @property
     def kind(self) -> SAMKinds:
         """
-        Return the kind of the plugin based on its class.
+        Return the plugin's SAM kind, which its class decides.
 
-        This property is used to determine how the plugin should be handled by the system.
-        It maps the plugin's class to a corresponding :class:`~smarter_types.kinds.SAMKinds` enumeration value.
-
-        :return: The kind of the plugin as a :class:`~smarter_types.kinds.SAMKinds` enum.
-        :rtype: SAMKinds
-
-        **Example:**
-
-        .. code-block:: python
-
-            plugin.plugin_class = 'static'
-            plugin.kind  # SAMKinds.STATIC_PLUGIN_V2
+        :returns: The kind, e.g. ``SAMKinds.STATIC_PLUGIN_V2`` for the class ``static``.
+        :raises SmarterValueError: If there is no such class of plugin.
         """
         try:
             sam_plugin = SAMKinds.plugin_of_class(self.plugin_class)
@@ -141,20 +121,9 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
     @property
     def rfc1034_compliant_kind(self) -> Optional[str]:
         """
-        Returns a URL-friendly kind for the llmclient.
+        Return the plugin's kind in a form that is safe in a url.
 
-        This is a convenience property that returns an RFC 1034-compliant kind for the llmclient,
-        suitable for use in URLs and DNS labels.
-
-        **Example:**
-
-        .. code-block:: python
-
-            self.kind  # 'Static'
-            self.rfc1034_compliant_kind  # 'static'
-
-        :return: The RFC 1034-compliant kind, or None if ``self.kind`` is not set.
-        :rtype: Optional[str]
+        :returns: The kind, in lower case, with hyphens, or None if there is none.
         """
         if self.kind:
             return rfc1034_compliant_str(self.kind.value)
@@ -163,23 +132,12 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
     @property
     def manifest_url(self) -> str:
         """
-        Returns the URL to the plugin's manifest.
+        Return the path of the plugin's page in the web console, which shows its manifest.
 
-        This property constructs the URL to the plugin's manifest based on its kind and RFC 1034-compliant name.
-        The URL follows the pattern: ``/plugins/{kind}/{name}/manifest/``, where ``{kind}`` is the RFC 1034-compliant kind
-        of the plugin, and ``{name}`` is the RFC 1034-compliant name of the plugin.
+        The url is reversed against the platform's urlconf, because this property also runs on a deployed LLMClient's
+        host, whose urlconf has no plugin pages, e.g. when a prompt's tool call serializes the plugin.
 
-        **Example:**
-
-        .. code-block:: python
-
-            self.rfc1034_compliant_kind  # 'static'
-            self.rfc1034_compliant_name  # 'example-plugin
-            self.manifest_url  # '/plugins/static/example-plugin/manifest/'
-
-        The url is reversed against the platform's urlconf, because this property
-        also runs on a deployed LLMClient's host, whose urlconf has no plugin pages,
-        e.g. when a prompt's tool call serializes the plugin.
+        :returns: The path, which names the plugin by its hashed id.
         """
         # pylint: disable=C0415
         from smarter.apps.backoffice.llmtool.urls import PluginReverseNames
@@ -193,13 +151,12 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
     @property
     def ready(self) -> bool:
         """
-        Returns True if the plugin is ready to be used.
+        Return whether the plugin's metadata is complete.
 
-        This property checks if the plugin has all the necessary data and configuration to be considered ready for use.
-        The specific criteria for readiness may depend on the plugin class and other factors, and can be implemented as needed.
+        The plugin's other rows are not checked; :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase` checks
+        them.
 
-        :return: True if the plugin is ready, False otherwise.
-        :rtype: bool
+        :returns: True if it is.
         """
         retval = super().ready  # type: ignore[return-value]
         return retval
@@ -222,22 +179,22 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         **kwargs,
     ) -> Optional["PluginMeta"]:
         """
-        Return a single instance of PluginMeta by primary key or by name and user.
+        Return a plugin's metadata, by its id, or by its name and owner, from the cache if it is there.
 
-        This method caches the results to improve performance.
+        Unlike the same method of other resources, it returns None, rather than raise ``DoesNotExist``, when there is no
+        such plugin.
 
-        :param name: The name of the plugin to retrieve.
-        :type name: str
-        :param user: The user who owns the plugin.
-        :type user: User
-        :param account: The account associated with the plugin.
-        :type account: Account
-        :param username: The username of the user who owns the plugin.
-        :type username: str
-        :param invalidate: If True, invalidate the cache for this query.
-        :type invalidate: bool
-        :return: A PluginMeta instance if found, otherwise None.
-        :rtype: Optional[PluginMeta]
+        :param args: Passed on to the base class.
+        :param invalidate: Clear the cached copy, and read it again.
+        :param pk: The plugin's id.
+        :param name: The plugin's name.
+        :param user: The plugin's owner.
+        :param user_profile: The plugin's owner, as a user profile.
+        :param username: The username of the plugin's owner.
+        :param account: The account of the plugin's owner.
+        :param plugin_class: The plugin's class, e.g. ``static``, to find only a plugin of that class.
+        :param kwargs: Passed on to the base class.
+        :returns: The metadata, or None if there is no such plugin.
         """
         # pylint: disable=W0621
         logger.debug(
@@ -415,22 +372,13 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         cls, invalidate: Optional[bool] = False, user_profile: Optional[UserProfile] = None, taggit=True, **kwargs
     ) -> QuerySet["PluginMeta"]:
         """
-        Return a QuerySet of all PluginMeta instances for the given user profile.
+        Return a user's own plugins, from the cache if they are there.
 
-        This method caches the results to improve performance.
-
-        :param invalidate: If True, invalidate the cache for this query.
-        :type invalidate: bool
-        :param user_profile: The user profile whose plugins should be retrieved.
-        :type user_profile: UserProfile
-        :param taggit: Passed on to
-            :meth:`get_cached_objects
-            <smarter.apps.core.account.models.metadata_with_ownership.lookups.OwnedResourceLookups.get_cached_objects>`.
-        :param kwargs: Passed on to
-            :meth:`get_cached_objects
-            <smarter.apps.core.account.models.metadata_with_ownership.lookups.OwnedResourceLookups.get_cached_objects>`.
-        :return: A QuerySet of PluginMeta instances for the user profile.
-        :rtype: QuerySet[PluginMeta]
+        :param invalidate: Clear the cached plugins, and read them again.
+        :param user_profile: The plugins' owner.
+        :param taggit: Passed on to the base class.
+        :param kwargs: Passed on to the base class.
+        :returns: The plugins.
         """
 
         return super().get_cached_objects(invalidate=invalidate, user_profile=user_profile, taggit=taggit, **kwargs)  # type: ignore[return-value]
@@ -530,20 +478,13 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         cls, invalidate: Optional[bool] = False, user_profile_id: Optional[int] = None
     ) -> list["PluginMeta"]:
         """
-        Return a list of all instances of PluginMeta for the given user.
+        Return the plugins that a user can use, from the cache if they are there.
 
-        This method caches the results to improve performance.
+        They are the user's own, those of the account's admin, and those of the platform's admin, without duplicates.
 
-        :param user_profile_id: The ID of the user profile whose plugins should be retrieved.
-        :type user_profile_id: int
-        :param invalidate: Whether to invalidate the cache before retrieving the plugins.
-        :type invalidate: bool
-        :return: A list of PluginMeta instances for the user profile.
-        :rtype: list[PluginMeta]
-
-        See also:
-
-        - :func:`cache_results.decorators.cache_results`
+        :param invalidate: Clear the cached plugins, and read them again.
+        :param user_profile_id: The id of the user's profile.
+        :returns: The plugins.
         """
 
         try:

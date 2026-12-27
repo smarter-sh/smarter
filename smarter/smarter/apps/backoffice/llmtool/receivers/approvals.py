@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Django signal receivers of tool calls that wait for an approver: a request for approval, and how it was decided."""
+"""
+Logs requests for approval of a tool call, and how each was decided.
+
+A request is logged by its id and its tool's name, never with the call's arguments. The signals are in
+:mod:`smarter.apps.backoffice.llmtool.signals.approvals`.
+"""
 
 from django.dispatch import receiver
 

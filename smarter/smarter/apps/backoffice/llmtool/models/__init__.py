@@ -1,4 +1,19 @@
-"""Plugin models for the Smarter platform."""
+"""
+The Django models of the llmtool app: plugins, Smarter Extensions, and requests for approval of tool calls.
+
+A plugin is several rows:
+
+- :class:`PluginMeta`: its name, owner and class;
+- :class:`PluginSelector`: when its tool is offered to the LLM, and :class:`PluginSelectorHistory`, each time that it
+  was;
+- :class:`PluginPrompt`: its prompt settings;
+- one :class:`PluginDataBase` subclass, by its class: :class:`PluginDataStatic`, :class:`PluginDataSql`,
+  :class:`PluginDataApi`, :class:`PluginDataSkill`, :class:`PluginDataWebsearch`, :class:`PluginDataImageSearch` or
+  :class:`PluginDataFileLibrary`.
+
+An installed extension is an :class:`Extension`, with its versions, settings and resources. A tool call that waits for a
+person is a :class:`ToolCallApproval`.
+"""
 
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 
@@ -48,6 +63,7 @@ PLUGIN_DATA_MAP: dict[str, PluginDataType] = {
     SAMKinds.IMAGE_SEARCH_PLUGIN.value: PluginDataImageSearch,
     SAMKinds.FILE_LIBRARY_PLUGIN.value: PluginDataFileLibrary,
 }
+"""The model of each kind of plugin's data."""
 
 
 __all__ = [

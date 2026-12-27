@@ -1,4 +1,9 @@
-"""How the LLM's arguments are written into an SqlPlugin's query, as escaped SQL literals."""
+"""
+Writes the LLM's arguments into a SqlPlugin's query, as escaped SQL literals.
+
+An argument can't end its literal and add SQL of its own: :func:`sql_value` escapes it, and :func:`interpolate` puts the
+result in the place of its placeholder.
+"""
 
 import re
 from typing import Any, Optional

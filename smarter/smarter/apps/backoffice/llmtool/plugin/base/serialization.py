@@ -1,4 +1,8 @@
-"""A plugin as a manifest, in JSON and YAML."""
+"""
+Renders a plugin as its manifest, in JSON and YAML.
+
+``smarter get`` and ``smarter describe`` return the manifest, which can be edited and applied again.
+"""
 
 import datetime
 from typing import Optional
@@ -17,65 +21,39 @@ from .readiness import PluginReadiness
 
 
 class PluginSerialization(PluginReadiness):
-    """Renders a plugin as its manifest, and reads YAML."""
+    """
+    The part of a plugin that renders its manifest, and that reads YAML.
+
+    The manifest is built from the plugin's rows. Each kind of plugin renders its own data, and overrides
+    :meth:`example_manifest`.
+    """
 
     @classmethod
     def example_manifest(cls, kwargs: Optional[SmarterDictType] = None) -> SmarterDictType:
         """
-        Return an example manifest for the plugin.
+        Return an example manifest of the kind of plugin.
 
-        Must be implemented by subclasses.
-
-        :param kwargs: Optional keyword arguments to customize the example manifest.
-        :type kwargs: Optional[SmarterDictType]
-        :return: NotImplementedError
-        :rtype: NotImplementedError
+        :param kwargs: Unused.
+        :returns: The manifest, as JSON-compatible data.
+        :raises NotImplementedError: If the subclass doesn't implement it.
         """
         raise NotImplementedError()
 
     def to_json(self, version: str = "v1") -> Optional[SmarterDictType]:
         """
-        Serialize the plugin as a JSON-compatible dictionary suitable for Pydantic import.
+        Return the plugin's manifest, as JSON-compatible data, built from its rows.
 
-        This method generates a manifest representation of the plugin, combining Django ORM model
-        data and serializer output into a structured dictionary that matches the Smarter API schema.
-        It is primarily used to render plugin manifests for API responses and for interoperability
-        with Pydantic models.
+        It has every section of a manifest: ``apiVersion``, ``kind``, ``metadata``, ``spec`` (the selector, the prompt
+        settings and the data), and the read-only ``status``: the plugin's id and record locator, its owner's account
+        number and username, and when it was created and updated.
 
-        The returned dictionary includes the following top-level keys:
+        The data is under ``data``. A kind of plugin whose manifest has another key for it, e.g. ``sqlData``, replaces
+        it in its own ``to_json``.
 
-            - ``apiVersion``: The manifest API version.
-            - ``kind``: The manifest kind (plugin type).
-            - ``metadata``: Plugin metadata, serialized from the Django ORM.
-            - ``spec``: Specification section containing selector, prompt, and data.
-            - ``status``: Status information including IDs, account number, username, and timestamps.
-
-        The ``spec`` section is composed of:
-
-            - ``selector``: Serialized plugin selector.
-            - ``prompt``: Serialized plugin prompt.
-            - ``data``: Serialized plugin data.
-
-        The ``status`` section includes:
-
-            - ``id``: PluginMeta primary key.
-            - ``accountNumber``: Associated account number.
-            - ``username``: Username of the plugin owner.
-            - ``created``: ISO-formatted creation timestamp.
-            - ``updated``: ISO-formatted update timestamp.
-
-        :param version: The manifest version to serialize. Only ``"v1"`` is supported.
-        :type version: str
-        :return: A dictionary representing the plugin manifest, or None if not ready.
-        :rtype: Optional[SmarterDictType]
-
-        :raises SmarterConfigurationError: If serialization fails or the output is not a dictionary.
-        :raises SmarterPluginError: If an unsupported version is requested.
-
-        .. note::
-
-            This method requires the plugin to be fully initialized and ready. All serializer
-            properties must return valid data. If the plugin is not ready, None is returned.
+        :param version: The manifest's api version. Only ``v1`` is supported.
+        :returns: The manifest.
+        :raises SmarterConfigurationError: If the plugin's data is not a dict.
+        :raises SmarterPluginError: If the version is not supported.
         """
 
         # note: doing this to ensure that we can actually serialize the plugin data
@@ -141,10 +119,9 @@ class PluginSerialization(PluginReadiness):
     @property
     def data(self) -> Optional[SmarterDictType]:
         """
-        Return the plugin as a dictionary.
+        Return the plugin's manifest, as a dict.
 
-        :return: The plugin as a dictionary if ready, None otherwise.
-        :rtype: Optional[dict]
+        :returns: The manifest, or None if the plugin is not ready.
         """
         if self.ready:
             return self.to_json()
@@ -153,11 +130,9 @@ class PluginSerialization(PluginReadiness):
     @property
     def yaml(self) -> str:
         """
-        Return the plugin as a yaml string.
+        Return the plugin's manifest, as YAML.
 
-        :return: The plugin as a yaml string.
-        :rtype: str
-
+        :returns: The YAML text.
         :raises SmarterPluginError: If the plugin is not ready.
         """
         if not self.ready:
@@ -169,9 +144,7 @@ class PluginSerialization(PluginReadiness):
         Convert a yaml string to a dictionary.
 
         :param yaml_string: The yaml string to convert.
-        :type yaml_string: str
-        :return: The converted dictionary.
-        :rtype: dict
+        :returns: The converted dictionary.
         :raises SmarterPluginError: If the yaml string is not valid.
         """
 
@@ -184,9 +157,7 @@ class PluginSerialization(PluginReadiness):
         Validate a yaml string.
 
         :param data: The yaml string to validate.
-        :type data: str
-        :return: True if the yaml string is valid, False otherwise.
-        :rtype: bool
+        :returns: True if the yaml string is valid, False otherwise.
         """
         try:
             yaml.safe_load(data)

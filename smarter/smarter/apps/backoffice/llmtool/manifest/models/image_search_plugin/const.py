@@ -10,6 +10,7 @@ Constants of the ImageSearchPlugin manifest.
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.IMAGE_SEARCH_PLUGIN.value
+"""The manifest's ``kind``: ``ImageSearchPlugin``."""
 
 DEFAULT_API_KEY_SECRET_NAME = "brave_search_api_key"
 """The default name of the Smarter Secret that contains the Brave Search API key.
@@ -31,10 +32,15 @@ MAX_COUNT = 20
 The Brave Image Search API returns up to 200, but each url is validated with a request of its own.
 """
 DEFAULT_COUNT = 10
+"""The number of images that a search returns, unless the manifest says otherwise."""
+
 MAX_DIMENSION = 10_000
 """The maximum value of minWidth and minHeight, in pixels."""
 MAX_TIMEOUT = 60
+"""The longest ``timeout`` that a manifest can give, in seconds."""
+
 DEFAULT_TIMEOUT = 10
+"""How long a request may take, in seconds, unless the manifest says otherwise."""
 
 CREDENTIALS_HELP = (
     "An ImageSearchPlugin requires a Brave Search API key, stored in a Smarter Secret. "

@@ -66,9 +66,16 @@ AGENT_USER_AGENT = "smarter-agent"
 """The user agent of an agent's sessions, which says that another LLMClient opened them."""
 
 ANSWERED = "answered"
+"""The status of a question that the agent answered."""
+
 REFUSED = "refused"
+"""The status of a question that was not asked, because of a limit, a Guardrail or a permission."""
+
 FAILED = "failed"
+"""The status of a question whose prompt failed."""
+
 INVALID = "invalid"
+"""The status of a question whose arguments are not valid."""
 
 LIMIT_TEXT = (
     "Nothing was asked: this conversation has asked the most questions of other assistants that the LLMClient "
@@ -232,7 +239,9 @@ class AgentToolkit:
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+        Return whether a function is one of this toolkit's.
+
+        See :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
 
         :param function_name: The function that the LLM called.
         :returns: True for the agent tools that this prompt offers.
@@ -265,7 +274,9 @@ class AgentToolkit:
 
     def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
-        Return who must agree to a question before it is asked: nobody, unless the LLMClient's approval settings name it.
+        Return who must agree to a question before it is asked.
+
+        Nobody must, unless the LLMClient's approval settings name the agent.
 
         :param function_name: The function that the LLM called.
         :param arguments: The call's arguments, or None if they aren't known yet.

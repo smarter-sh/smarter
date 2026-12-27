@@ -1,4 +1,9 @@
-"""An ImageSearchPlugin's search: the Brave request, its cached response, and the images that pass its filters."""
+"""
+An ImageSearchPlugin's search.
+
+The Brave Image Search API is asked for more images than are wanted, and its response is cached. The plugin's filters,
+and a check that each url still serves an image, then leave as many as were asked for.
+"""
 
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
@@ -45,7 +50,12 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class ImageSearchPluginSearch(ImageSearchPluginRecords):
-    """An ImageSearchPlugin's search: the Brave request, its cached response, and the images that pass its filters."""
+    """
+    The part of an ImageSearchPlugin that searches for images.
+
+    :meth:`search` returns the urls. :meth:`brave_images` makes the request, :meth:`filtered_images` applies the
+    manifest's filters, and :meth:`validated_urls` checks the urls.
+    """
 
     def search(
         self,
@@ -64,7 +74,7 @@ class ImageSearchPluginSearch(ImageSearchPluginRecords):
             if the plugin's ``llmSearchParams`` is true. See
             :py:meth:`PluginDataImageSearch.search_params`.
         :param plugin_request: The tool call's request lifecycle signals, if any. See :py:meth:`brave_images`.
-        :return: The https urls of a selection of the images found, ranked for a profiled visitor, otherwise in
+        :returns: The https urls of a selection of the images found, ranked for a profiled visitor, otherwise in
             random order (see :func:`personalized`). Empty
             if none were found, the api key is missing, or the search failed.
         """
@@ -100,7 +110,7 @@ class ImageSearchPluginSearch(ImageSearchPluginRecords):
         :param search_params: The query parameters, from :py:meth:`PluginDataImageSearch.search_params`.
         :param plugin_request: The tool call's request lifecycle signals, if any. Its
             authentication and failure signals are sent from here, and its ``cached`` is set.
-        :return: The images found, or an empty list if the api key is missing, or the search fails.
+        :returns: The images found, or an empty list if the api key is missing, or the search fails.
         """
         plugin_data: PluginDataImageSearch = self.plugin_data  # type: ignore[assignment]
         params = self._brave_query_params(search_params, plugin_data)
@@ -165,7 +175,7 @@ class ImageSearchPluginSearch(ImageSearchPluginRecords):
 
         :param search_params: The query parameters, from :py:meth:`PluginDataImageSearch.search_params`.
         :param plugin_data: The plugin's data, whose allowed domains are added to the query.
-        :return: The parameters, with the allowed domains as ``site:`` operators in ``q``, and a ``count``
+        :returns: The parameters, with the allowed domains as ``site:`` operators in ``q``, and a ``count``
             of :data:`OVERFETCH_FACTOR` times as many images, between :data:`BRAVE_MIN_COUNT` and
             :data:`BRAVE_MAX_COUNT`.
         """
@@ -186,7 +196,7 @@ class ImageSearchPluginSearch(ImageSearchPluginRecords):
 
         :param plugin_request: The tool call's request lifecycle signals, if any.
         :param e: The request's error.
-        :return: None
+        :returns: None
         """
         if plugin_request and e.status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
             plugin_request.authentication_failed(provider=BRAVE_PROVIDER, error=describe_brave_error(e))
@@ -198,7 +208,7 @@ class ImageSearchPluginSearch(ImageSearchPluginRecords):
         Return the images in a Brave Image Search API response.
 
         :param content: The response's body.
-        :return: The images.
+        :returns: The images.
         :raises SmarterImageSearchRequestError: If the body is not valid JSON.
         """
         try:
@@ -214,15 +224,14 @@ class ImageSearchPluginSearch(ImageSearchPluginRecords):
         """
         Apply the plugin's filters to the images, except for file types that only a request can determine.
 
-        Images are removed if their url is not https or is a duplicate, their web page is not
-        permitted by the domain policy, the image itself is on a blocked domain, they are smaller
-        than the minimum size, or of unknown size when a minimum is set, or their url's file
-        extension is not a permitted file type. Blocked domains apply to the image too, since a
-        website's localized pages, e.g. on example.fr, often serve images from its main domain. Images without a file extension are kept
-        for :py:meth:`validated_urls`, if url validation is enabled.
+        Images are removed if their url is not https or is a duplicate, their web page is not permitted by the domain
+        policy, the image itself is on a blocked domain, they are smaller than the minimum size, or of unknown size when
+        a minimum is set, or their url's file extension is not a permitted file type. Blocked domains apply to the image
+        too, since a website's localized pages, e.g. on example.fr, often serve images from its main domain. Images
+        without a file extension are kept for :py:meth:`validated_urls`, if url validation is enabled.
 
         :param images: The images found.
-        :return: The images that pass the filters, in order.
+        :returns: The images that pass the filters, in order.
         """
         plugin_data: PluginDataImageSearch = self.plugin_data  # type: ignore[assignment]
         policy = plugin_data.domain_policy
@@ -258,6 +267,7 @@ class ImageSearchPluginSearch(ImageSearchPluginRecords):
 
         :param images: The filtered images.
         :param count: The maximum number of urls to return.
+        :returns: The urls.
         """
         plugin_data: PluginDataImageSearch = self.plugin_data  # type: ignore[assignment]
         if not plugin_data.validate_urls:

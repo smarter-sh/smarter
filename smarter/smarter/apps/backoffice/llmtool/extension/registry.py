@@ -56,8 +56,13 @@ from .manifest import is_development_version
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.EXTENSION_LOGGING])
 
 MAX_INDEX_BYTES = 5 * 1024 * 1024
+"""The largest index that is downloaded from the registry."""
+
 SIGNATURE_SUFFIX = ".sig"
+"""What is appended to the index's url for the url of its signature."""
+
 SCHEMA_VERSION = 1
+"""The version of the index's format that this platform reads."""
 
 INDEX_SCHEMA_PATH = Path(__file__).parent / "registry-index.schema.json"
 """The committed JSON Schema of the registry's index, which the registry's CI validates against."""
@@ -91,7 +96,13 @@ class RegistryVersion(RegistryModel):
     released_at: Optional[datetime] = Field(None, description="When it was released.")
 
     def is_compatible(self, platform_version: Optional[str] = None) -> bool:
-        """Return whether this version works with a Smarter version; this platform's if None."""
+        """
+        Return whether this version works with a Smarter version; this platform's if None.
+
+        :param platform_version: The Smarter version, or None for this platform's.
+        :returns: True if it does. A version without ``requires_smarter`` works with every one, and a development
+            platform runs every version.
+        """
         platform_version = platform_version or smarter_version
         if not self.requires_smarter or is_development_version(platform_version):
             return True
@@ -101,7 +112,11 @@ class RegistryVersion(RegistryModel):
             return False
 
     def sort_key(self) -> Version:
-        """The version, for sorting; an invalid version sorts first."""
+        """
+        Return the version, for sorting; an invalid version sorts first.
+
+        :returns: The version.
+        """
         try:
             return Version(self.version)
         except InvalidVersion:
@@ -121,12 +136,22 @@ class RegistryExtension(RegistryModel):
     versions: list[RegistryVersion] = Field(default_factory=list)
 
     def latest_compatible(self, platform_version: Optional[str] = None) -> Optional[RegistryVersion]:
-        """Return the newest version that works with a Smarter version, this platform's if None, or None."""
+        """
+        Return the newest version that works with a Smarter version, this platform's if None, or None.
+
+        :param platform_version: The Smarter version, or None for this platform's.
+        :returns: The newest version, or None if none works.
+        """
         compatible = [version for version in self.versions if version.is_compatible(platform_version)]
         return max(compatible, key=RegistryVersion.sort_key) if compatible else None
 
     def find_version(self, version: str) -> Optional[RegistryVersion]:
-        """Return one of the extension's versions, or None."""
+        """
+        Return one of the extension's versions, or None.
+
+        :param version: The version, e.g. ``1.2.0``.
+        :returns: The version.
+        """
         return next((item for item in self.versions if item.version == version), None)
 
 
@@ -139,21 +164,40 @@ class RegistryIndex(RegistryModel):
     extensions: list[RegistryExtension] = Field(default_factory=list)
 
     def publisher(self, publisher_id: str) -> Optional[RegistryPublisher]:
-        """Return a publisher by id, or None."""
+        """
+        Return a publisher by id, or None.
+
+        :param publisher_id: The publisher's id.
+        :returns: The publisher.
+        """
         return next((publisher for publisher in self.publishers if publisher.id == publisher_id), None)
 
     def extension(self, slug: str) -> Optional[RegistryExtension]:
-        """Return an extension by slug, or None."""
+        """
+        Return an extension by slug, or None.
+
+        :param slug: The extension's slug.
+        :returns: The extension.
+        """
         return next((extension for extension in self.extensions if extension.slug == slug), None)
 
     def badge_of(self, extension: RegistryExtension) -> str:
-        """Return the trust badge of an extension's publisher; ``community`` if the publisher is unknown."""
+        """
+        Return the trust badge of an extension's publisher; ``community`` if the publisher is unknown.
+
+        :param extension: The extension.
+        :returns: The badge, an ``ExtensionTrustBadge`` value.
+        """
         publisher = self.publisher(extension.publisher)
         return publisher.badge if publisher else ExtensionTrustBadge.COMMUNITY
 
 
 def index_json_schema() -> dict:
-    """Return the JSON Schema of the registry's index."""
+    """
+    Return the JSON Schema of the registry's index.
+
+    :returns: The schema (draft 2020-12).
+    """
     schema = RegistryIndex.model_json_schema()
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["title"] = "Smarter Extension Registry Index"
@@ -161,7 +205,11 @@ def index_json_schema() -> dict:
 
 
 def is_enabled() -> bool:
-    """Return whether the registry is configured: it is disabled until its public key is set."""
+    """
+    Return whether the registry is configured: it is disabled until its public key is set.
+
+    :returns: True if the public key is set.
+    """
     return bool(smarter_settings.app_llmtool_extension_registry_public_key.strip())
 
 
@@ -206,7 +254,8 @@ def get_index() -> RegistryIndex:
     Return the registry's verified index.
 
     :returns: The index.
-    :raises SmarterExtensionRegistryError: If the registry is disabled, cannot be reached, or its index is not authentic or not valid.
+    :raises SmarterExtensionRegistryError: If the registry is disabled, cannot be reached, or its index is not authentic
+        or not valid.
     """
     if not is_enabled():
         raise SmarterExtensionRegistryError(
@@ -235,7 +284,12 @@ def get_index() -> RegistryIndex:
 
 
 def refresh_index() -> RegistryIndex:
-    """Download the index again, rather than reading the cached copy, and return it."""
+    """
+    Download the index again, rather than reading the cached copy, and return it.
+
+    :returns: The verified index.
+    :raises SmarterExtensionRegistryError: If the registry can't be reached, or its index is not valid.
+    """
     fetch_index_files.invalidate(smarter_settings.app_llmtool_extension_registry_url)
     return get_index()
 
@@ -337,10 +391,10 @@ def check_for_updates(refresh: bool = False) -> list[Extension]:
 
 def update_count() -> int:
     """
-    The number of installed extensions for which the registry offers a newer version.
+    Return the number of installed extensions for which the registry offers a newer version.
 
-    The sidebar shows it beside its Extensions item, for superusers. It reads what
-    :func:`check_for_updates` last recorded, without asking the registry.
+    The sidebar shows it beside its Extensions item, for superusers. It reads what :func:`check_for_updates` last
+    recorded, without asking the registry.
 
     :returns: The number of extensions whose ``update_available`` is True.
     """

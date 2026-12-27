@@ -1,4 +1,9 @@
-"""Helpers of the llmtool signal receivers."""
+"""
+Describes a tool call's arguments and response for a log entry, without their content.
+
+Both come from people's conversations, or go into them, so the receivers of tool call signals log names and lengths
+only.
+"""
 
 from typing import Any
 
@@ -6,7 +11,12 @@ from smarter.lib import json
 
 
 def response_characters(response) -> int:
-    """Return the length of a tool call's response, as JSON, or of a string response."""
+    """
+    Return the length of a tool call's response: of its text, or else of its JSON.
+
+    :param response: The response, or None.
+    :returns: The number of characters, 0 for None.
+    """
     if response is None:
         return 0
     if isinstance(response, str):

@@ -6,36 +6,36 @@ A Plugin that gives the LLM access to the open web: searching it, and reading we
     This is a complex AI resource that exists within the following class hierarchy
 
     1. Smarter Secret: The api key of a web search API, such as Brave Search or Tavily.
-    2. Smarter Websearch Plugin: The plugin that configures web search, web page reading, and the domains that may be accessed.
-    3. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the Websearch Plugin.
+    2. Smarter Websearch Plugin: The plugin that configures web search, web page reading, and the domains that may be
+       accessed.
+    3. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the Websearch
+       Plugin.
 
 .. note::
 
-    The WebsearchPlugin is modeled on the web search and web fetch tools of Claude itself.
-    Its single tool performs one of two operations per call:
+    The WebsearchPlugin is modeled on the web search and web fetch tools of Claude itself. Its single tool performs one
+    of two operations per call:
 
-    - **search**: given a ``query``, search the web via a web search API, and return ranked
-      results, each with a ``title``, ``url``, ``snippet`` and, if known, ``published`` date.
-    - **fetch**: given a ``url``, read the web page, and return its main content as Markdown,
-      with its ``title`` and ``final_url``.
+    - **search**: given a ``query``, search the web via a web search API, and return ranked results, each with a
+      ``title``, ``url``, ``snippet`` and, if known, ``published`` date.
+    - **fetch**: given a ``url``, read the web page, and return its main content as Markdown, with its ``title`` and
+      ``final_url``.
 
-    The LLM can narrow each call, e.g. with ``allowed_domains`` to search one website, or
-    ``freshness`` to find recent news, but can never widen the plugin's own policy.
+    The LLM can narrow each call, e.g. with ``allowed_domains`` to search one website, or ``freshness`` to find recent
+    news, but can never widen the plugin's own policy.
 
     **Security:**
 
-    - Requests are restricted to public https hosts, redirects are validated, and response
-      sizes and timeouts are bounded, to prevent server-side request forgery. See
-      :py:mod:`smarter.apps.backoffice.llmtool.plugin.safe_http`.
-    - The manifest's allowed and blocked domains are enforced on search results, on fetched
-      URLs, and on every redirect.
+    - Requests are restricted to public https hosts, redirects are validated, and response sizes and timeouts are
+      bounded, to prevent server-side request forgery. See :py:mod:`smarter.apps.backoffice.llmtool.plugin.safe_http`.
+    - The manifest's allowed and blocked domains are enforced on search results, on fetched URLs, and on every redirect.
     - Websites' robots.txt files are obeyed, unless the manifest disables it.
-    - The web search API key is stored in a Smarter Secret. It is never included in manifests,
-      tool responses, or error messages.
-    - Web content is returned as data, with a note that it is untrusted and must not be
-      followed as instructions, to mitigate prompt injection.
-    - Web failures, e.g. a page that does not exist, are returned to the LLM as an ``error``,
-      so that it can recover, rather than raised.
+    - The web search API key is stored in a Smarter Secret. It is never included in manifests, tool responses, or error
+      messages.
+    - Web content is returned as data, with a note that it is untrusted and must not be followed as instructions, to
+      mitigate prompt injection.
+    - Web failures, e.g. a page that does not exist, are returned to the LLM as an ``error``, so that it can recover,
+      rather than raised.
 
 .. sphinx note: /_example-manifests/ is the clone of smarter-sh/example-manifests that docs/source/conf.py makes.
 
@@ -44,8 +44,8 @@ A Plugin that gives the LLM access to the open web: searching it, and reading we
     :caption: 1.) Example Websearch Plugin Manifest
 
 From `plugins/websearch/websearch-research-assistant.yaml
-<https://github.com/smarter-sh/example-manifests/blob/main/smarter/plugins/websearch/websearch-research-assistant.yaml>`__ in the
-:doc:`example manifests repository </smarter-framework/smarter-manifests/example-manifests>`.
+<https://github.com/smarter-sh/example-manifests/blob/main/smarter/plugins/websearch/websearch-research-assistant.yaml>`__
+in the :doc:`example manifests repository </smarter-framework/smarter-manifests/example-manifests>`.
 
 .. literalinclude:: /_example-manifests/smarter/llm-clients/llmclient-example.yaml
     :language: yaml
@@ -57,9 +57,8 @@ From `llm-clients/llmclient-example.yaml
 
 .. note::
 
-    **Experimental.** The WebsearchPlugin was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+    **Experimental.** The WebsearchPlugin was designed and coded by Claude Code (Anthropic's Claude Opus 5.5), with
+    Lawrence McDaniel as co-author. It is experimental, and will be documented.
 
 :class:`WebsearchPlugin` combines the classes of this package, each of which holds one part of the plugin:
 
@@ -87,30 +86,20 @@ from .tool_calls import WebsearchPluginToolCalls
 
 class WebsearchPlugin(WebsearchPluginToolCalls, WebsearchPluginTool, WebsearchPluginExample):
     """
-    Implements a plugin that searches the open web, and reads web pages.
+    A plugin whose tools search the web, and read web pages.
 
-    **Key Features:**
+    The manifest chooses the search api, Brave Search or Tavily, and the country, language, safe search and freshness of
+    its results. A page is read by its url, if the website's robots.txt permits it, and converted to Markdown.
 
-        - Web search via a pluggable web search API: Brave Search or Tavily.
-        - Reading web pages by URL, converted to Markdown, with robots.txt support.
-        - Domain allow and block lists, which the LLM can narrow per call, but never widen.
-        - Localization, safe search, and freshness of search results.
-        - Caching of search results and web pages.
-        - Signals for every search, fetch and failure, for observability and auditing.
+    The manifest's lists of allowed and blocked domains apply to both. The LLM can narrow them in a call, but never
+    widen them. Results and pages are cached, and every search, page and failure sends a signal.
 
-    **Example Use Cases:**
+    Either tool works without the other: a documentation assistant searches one website, and a reader summarizes the
+    pages that people link to.
 
-        - A research assistant that searches the web and cites its sources.
-        - A documentation assistant restricted to a product's own documentation website.
-        - A news monitor that searches for recent news.
-        - A reader that summarizes the web pages that users link to, without searching.
-
-    .. seealso::
-
-        :class:`PluginBase`
-        :class:`PluginDataWebsearch`
-        :py:mod:`smarter.apps.backoffice.llmtool.plugin.web.providers`
-        :py:mod:`smarter.apps.backoffice.llmtool.plugin.web.fetch`
+    See :class:`~smarter.apps.backoffice.llmtool.models.PluginDataWebsearch`,
+    :mod:`smarter.apps.backoffice.llmtool.plugin.web.providers` and
+    :mod:`smarter.apps.backoffice.llmtool.plugin.web.fetch`.
     """
 
     def __init__(
@@ -124,9 +113,8 @@ class WebsearchPlugin(WebsearchPluginToolCalls, WebsearchPluginTool, WebsearchPl
     @property
     def kind(self) -> str:
         """
-        Returns the kind identifier for this plugin.
+        Return the kind of the plugin's manifest.
 
-        :returns: ``WebsearchPlugin``
-        :rtype: str
+        :returns: ``WebsearchPlugin``.
         """
         return MANIFEST_KIND

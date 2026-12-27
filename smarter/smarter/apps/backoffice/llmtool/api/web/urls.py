@@ -1,17 +1,14 @@
 """
 URL configuration for the LLMTool app's endpoints in the web console's api.
 
-These are mounted at ``/api/web/llmtool/``. The LLMTools list page's React app calls the list,
-clone, delete and rename endpoints, and ``listview/extensions/`` for its read-only Extensions tab.
-The Extensions pages' React app calls the endpoints under ``extensions/``: see
-:mod:`smarter.apps.backoffice.llmtool.extension.api.web.urls`. See also :mod:`smarter.apps.backoffice.api.web` and
-:mod:`smarter.apps.backoffice.llmtool.views.listview.api`.
-The usage reports of plugins and Extensions are under ``reports/``: :mod:`smarter.apps.backoffice.llmtool.api.web.reports.urls`.
-The Approvals page's endpoints are under ``approvals/``: :mod:`smarter.apps.backoffice.llmtool.api.web.approvals.urls`.
+These are mounted at ``/api/web/llmtool/``. The LLMTools list page's React app calls the list, clone, delete and rename
+endpoints, and ``listview/extensions/`` for its read-only Extensions tab. The Extensions pages' React app calls the
+endpoints under ``extensions/``: see :mod:`smarter.apps.backoffice.llmtool.extension.api.web.urls`. See also
+:mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.backoffice.llmtool.views.listview.api`. The usage reports
+of plugins and Extensions are under ``reports/``: :mod:`smarter.apps.backoffice.llmtool.api.web.reports.urls`. The
+Approvals page's endpoints are under ``approvals/``: :mod:`smarter.apps.backoffice.llmtool.api.web.approvals.urls`.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The single-page console calls these endpoints with the browser's Django session and CSRF token. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -46,8 +43,8 @@ class PluginApiWebReverseNames:
     The Extensions pages' endpoints are in
     :class:`smarter.apps.backoffice.llmtool.extension.api.web.urls.ExtensionApiWebReverseNames`.
 
-    Example
-    -------
+    For example:
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

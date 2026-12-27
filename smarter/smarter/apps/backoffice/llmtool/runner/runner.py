@@ -46,7 +46,10 @@ from .models import ToolCall, ToolCallLabel, ToolCallResult
 logger = logging.getSmarterLogger(__name__)
 
 P = ParamSpec("P")
+"""The parameters of a function that :func:`carry_tool_call_label` wraps."""
+
 R = TypeVar("R")
+"""The result of a function that :func:`carry_tool_call_label` wraps."""
 
 ToolExecutor = Callable[[ToolCall], ToolCallResult]
 """A function that executes one kind of resolved tool call, and returns its result."""
@@ -145,9 +148,14 @@ def call_model_for(kind: str) -> type[ToolCall]:
 @contextmanager
 def running_in_tool_worker() -> Generator[None]:
     """
-    Mark the code inside the ``with`` block as running in the tool worker, so that :func:`get_tool_runner` runs its calls in process.
+    Mark the code inside the ``with`` block as running in the tool worker.
 
-    The tool worker's task, :func:`smarter.apps.backoffice.llmtool.tasks.tool_calls.run_tool_call`, runs each call inside it.
+    :func:`get_tool_runner` then runs its calls in process.
+
+    The tool worker's task, :func:`smarter.apps.backoffice.llmtool.tasks.tool_calls.run_tool_call`, runs each call
+    inside it.
+
+    :yields: Nothing.
     """
     token = _in_tool_worker.set(True)
     try:
@@ -165,6 +173,7 @@ def labeled_tool_calls(label: ToolCallLabel) -> Generator[None]:
     (``SmarterHarness.process_tool_call()``). A call made without one is logged without it.
 
     :param label: The label, names and ids only.
+    :yields: Nothing.
     """
     token = _tool_call_label.set(label)
     try:
@@ -284,9 +293,9 @@ def queue_for_kind(kind: str) -> str:
     """
     Return the queue of the worker that runs a kind of tool call.
 
-    An Extension's call, or an inspection of its tools, goes to the Extensions queue, which the Extension worker serves, each call in a process
-    of its own, and with a Redis user that reaches no other queue. Every other kind goes to the tools queue,
-    which the tool worker serves (issue #1077).
+    An Extension's call, or an inspection of its tools, goes to the Extensions queue, which the Extension worker serves,
+    each call in a process of its own, and with a Redis user that reaches no other queue. Every other kind goes to the
+    tools queue, which the tool worker serves (issue #1077).
 
     :param kind: The call's kind, e.g. ``api`` or ``extension``.
     :returns: The queue's name.
@@ -298,11 +307,11 @@ def queue_for_kind(kind: str) -> str:
 
 def kind_runs_in_this_worker(kind: str) -> bool:
     """
-    Whether this worker without a database runs a kind of tool call: its own queue's kind, no other.
+    Return whether this worker without a database runs a kind of tool call: its own queue's kind, no other.
 
-    The app sends each kind to its own queue (:func:`queue_for_kind`), so a call of the other kind on a worker's
-    queue was put there by something else: an Extension, for instance, that pushes an API call onto the Extensions
-    queue. Refusing it keeps each kind in its own worker.
+    The app sends each kind to its own queue (:func:`queue_for_kind`), so a call of the other kind on a worker's queue
+    was put there by something else: an Extension, for instance, that pushes an API call onto the Extensions queue.
+    Refusing it keeps each kind in its own worker.
 
     :param kind: The call's kind.
     :returns: True if this worker's queue is the kind's queue.
@@ -316,18 +325,18 @@ class RemoteToolRunner(ToolRunner):
     """
     Sends each call to its worker, and waits for its result.
 
-    An Extension's call goes to the Extension worker, ``smarter-worker-extensions``, and every other kind to the
-    tool worker, ``smarter-worker-tools``.
+    An Extension's call goes to the Extension worker, ``smarter-worker-extensions``, and every other kind to the tool
+    worker, ``smarter-worker-tools``.
 
-    The call travels as JSON, in a Celery task on its kind's queue (:func:`queue_for_kind`), and its result
-    comes back through the result backend, the broker's Redis. A worker that doesn't answer
-    in time, or a task that fails, is a result with a ``failure``, as any call that couldn't be made is.
+    The call travels as JSON, in a Celery task on its kind's queue (:func:`queue_for_kind`), and its result comes back
+    through the result backend, the broker's Redis. A worker that doesn't answer in time, or a task that fails, is a
+    result with a ``failure``, as any call that couldn't be made is.
 
     The call, which holds its credentials, travels encrypted with its queue's keys, and so does its result
-    (:mod:`smarter.apps.backoffice.llmtool.runner.encryption`, issue #1293): Redis, Celery and Flower see only ciphertext.
-    Only the call's kind and its label, which hold no secret, are readable. Smarter's Celery app also sends
-    messages with protocol 1, which has no ``argsrepr`` header, its worker logs a task's name and id, not its
-    arguments, and the tool worker runs without task events (``-E``).
+    (:mod:`smarter.apps.backoffice.llmtool.runner.encryption`, issue #1293): Redis, Celery and Flower see only
+    ciphertext. Only the call's kind and its label, which hold no secret, are readable. Smarter's Celery app also sends
+    messages with protocol 1, which has no ``argsrepr`` header, its worker logs a task's name and id, not its arguments,
+    and the tool worker runs without task events (``-E``).
     """
 
     def run(self, call: ToolCall) -> ToolCallResult:

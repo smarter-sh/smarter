@@ -1,4 +1,10 @@
-"""PluginMeta serializers."""
+"""
+The serializers of a plugin and of each of its parts, in camelCase, for the api and the plugin's manifest.
+
+A plugin's class (:mod:`smarter.apps.backoffice.llmtool.plugin`) uses the serializer of its kind of data to render its
+manifest. :class:`PluginSerializer` nests the parts in one document. A credential is always the name of its Secret,
+never its value.
+"""
 
 import sys
 from typing import TYPE_CHECKING, Union
@@ -42,50 +48,14 @@ def is_sphinx_build():
 
 class PluginMetaSerializer(MetaDataWithOwnershipModelSerializer):
     """
-    Serializer for the PluginMeta model.
+    Serializes a ``PluginMeta``: a plugin's name, owner, class and tags.
 
-    This serializer provides a camelCase API for plugin metadata, including fields for name, account,
-    description, plugin class, version, user_profile, and tags. It is used to serialize and deserialize
-    plugin metadata for API responses and requests.
-
-    :param tags: List of tags associated with the plugin.
-    :type tags: TagListSerializerField
-    :param user_profile: The user profile of the plugin user_profile (read-only).
-    :type user_profile: UserProfileSerializer
-
-    :return: Serialized plugin metadata.
-    :rtype: dict
-
-    .. important::
-
-        The `user_profile` field is read-only and cannot be modified via API requests.
-
-    .. seealso::
-
-        - :class:`PluginMeta`
-        - :class:`TagListSerializerField`
-        - :class:`UserProfileSerializer`
-
-    **Example usage**:
+    The owner, ``kind``, ``manifestUrl`` and ``ready`` are read only.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.serializers import PluginMetaSerializer
-        from smarter.apps.backoffice.llmtool.models import PluginMeta
-
-        plugin = PluginMeta.objects.first()
-        serializer = PluginMetaSerializer(plugin)
-        print(serializer.data)
-        # Output: {
-        #   "name": "...",
-        #   "userProfile": {...},
-        #   "description": "...",
-        #   "pluginClass": "...",
-        #   "version": "...",
-        #   "userProfile": {...},
-        #   "annotations": {...},
-        #   "tags": ["tag1", "tag2"]
-        # }
+        PluginMetaSerializer(plugin_meta).data
+        # {"name": "stackademy_sql", "pluginClass": "sql", "version": "0.1.0", "tags": ["sql"], ...}
     """
 
     user_profile = UserProfileSerializer(read_only=True)
@@ -116,42 +86,14 @@ class PluginMetaSerializer(MetaDataWithOwnershipModelSerializer):
 
 class PluginSelectorSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginSelector model.
+    Serializes a ``PluginSelector``: when a plugin is offered to the LLM.
 
-    This serializer exposes plugin selector directives and search terms in camelCase format for API responses.
-    It is used to serialize and deserialize plugin selector configuration, typically for UI or API integration.
-
-    :param directive: The selector directive for the plugin.
-    :type directive: str
-    :param searchTerms: The search terms associated with the selector.
-    :type searchTerms: str
-
-    :return: Serialized plugin selector data.
-    :rtype: dict
-
-    .. important::
-
-        The `searchTerms` field is derived from the plugin specification and may be required for search-based selection.
-
-    .. seealso::
-
-        - :class:`PluginSelector`
-        - :class:`SAMPluginCommonSpecSelectorKeyDirectiveValues`
-
-    **Example usage**:
+    It is ``spec.selector`` of the plugin's manifest.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.serializers import PluginSelectorSerializer
-        from smarter.apps.backoffice.llmtool.models import PluginSelector
-
-        selector = PluginSelector.objects.first()
-        serializer = PluginSelectorSerializer(selector)
-        print(serializer.data)
-        # Output: {
-        #   "directive": "...",
-        #   "searchTerms": "..."
-        # }
+        PluginSelectorSerializer(plugin_selector).data
+        # {"directive": "search_terms", "searchTerms": ["course", "class"]}
     """
 
     # pylint: disable=missing-class-docstring
@@ -162,51 +104,15 @@ class PluginSelectorSerializer(SmarterCamelCaseSerializer):
 
 class PluginPromptSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginPrompt model.
+    Serializes a ``PluginPrompt``: a plugin's prompt settings.
 
-    This serializer exposes prompt configuration fields for plugins, including provider, system role,
-    model, temperature, and max tokens (mapped from `max_completion_tokens`). It is used to serialize
-    and deserialize prompt settings for plugin APIs.
-
-    :param provider: The name of the prompt provider (e.g., "openai").
-    :type provider: str
-    :param system_role: The system role for the prompt context.
-    :type system_role: str
-    :param model: The model name used for the prompt.
-    :type model: str
-    :param temperature: The temperature setting for prompt generation.
-    :type temperature: float
-    :param max_tokens: The maximum number of completion tokens (from `max_completion_tokens`).
-    :type max_tokens: int
-
-    :return: Serialized plugin prompt configuration.
-    :rtype: dict
-
-    .. note::
-
-        The `max_tokens` field is mapped from the model's `max_completion_tokens` attribute.
-
-    .. seealso::
-
-        - :class:`PluginPrompt`
-
-    **Example usage**:
+    It is ``spec.prompt`` of the plugin's manifest. ``maxTokens``, the manifest's name, is the model's
+    ``max_completion_tokens``.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.serializers import PluginPromptSerializer
-        from smarter.apps.backoffice.llmtool.models import PluginPrompt
-
-        prompt = PluginPrompt.objects.first()
-        serializer = PluginPromptSerializer(prompt)
-        print(serializer.data)
-        # Output: {
-        #   "provider": "...",
-        #   "systemRole": "...",
-        #   "model": "...",
-        #   "temperature": ...,
-        #   "maxTokens": ...
-        # }
+        PluginPromptSerializer(plugin_prompt).data
+        # {"provider": "openai", "systemRole": "...", "model": "...", "temperature": 0.5, "maxTokens": 256}
     """
 
     # maxTokens is part of the Plugin manifest contract (spec.prompt.maxTokens) and is
@@ -222,55 +128,16 @@ class PluginPromptSerializer(SmarterCamelCaseSerializer):
 
 class PluginSkillSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginDataSkill model.
+    Serializes a ``PluginDataSkill``: a SkillPlugin's skill.
 
-    This serializer handles SKILL.md-format plugin data, exposing fields for description,
-    the raw skill_document (YAML frontmatter + Markdown instructions), the parsed metadata,
-    the denormalized allowed_tools list, and any bundled resource references. It is used to
-    serialize and deserialize skill plugin configuration for API endpoints.
-
-    :param description: A brief description of the skill plugin.
-    :type description: str
-    :param skill_document: The raw SKILL.md document (frontmatter + Markdown body) for the plugin.
-    :type skill_document: str
-    :param metadata: Parsed YAML frontmatter from skill_document (name, description, license, allowed-tools).
-    :type metadata: dict
-    :param allowed_tools: The list of tool names this skill is permitted to invoke.
-    :type allowed_tools: list
-    :param resources: The skill's bundled files (scripts/, references/, assets/), keyed by path relative to
-        the skill root. A null value denotes a file whose contents are unavailable, such as a binary asset.
-    :type resources: dict
-    :param source_url: The URL from which the skill was retrieved, for remotely sourced skills.
-    :type source_url: str
-    :param source_retrieved_at: When a remotely sourced skill was last retrieved.
-    :type source_retrieved_at: datetime
-
-    :return: Serialized skill plugin data.
-    :rtype: dict
-
-    .. seealso::
-
-        - :class:`PluginDataSkill`
-
-    **Example usage**:
+    It has the whole SKILL.md, its parsed frontmatter, the tools that it may use, and its bundled files by path. A file
+    whose content is unavailable, e.g. a binary one, is null. ``sourceUrl`` and ``sourceRetrievedAt`` are null for a
+    skill that is written in the manifest.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.serializers import PluginSkillSerializer
-        from smarter.apps.backoffice.llmtool.models import PluginDataSkill
-
-        skill_plugin = PluginDataSkill.objects.first()
-        serializer = PluginSkillSerializer(skill_plugin)
-        print(serializer.data)
-        # Output: {
-        #   "description": "...",
-        #   "skillDocument": "---\\nname: code-review\\n...",
-        #   "metadata": {"name": "code-review", "description": "...", "allowed-tools": "Read Grep"},
-        #   "allowedTools": ["Read", "Grep"],
-        #   "resources": {"references/checklist.md": "# Review checklist ..."},
-        #   "sourceUrl": null,
-        #   "sourceRetrievedAt": null
-        # }
+        PluginSkillSerializer(plugin_data).data
+        # {"skillDocument": "---...name: code-review......", "allowedTools": ["Read", "Grep"], "sourceUrl": None, ...}
     """
 
     # pylint: disable=missing-class-docstring
@@ -289,35 +156,15 @@ class PluginSkillSerializer(SmarterCamelCaseSerializer):
 
 class PluginWebsearchSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginDataWebsearch model.
+    Serializes a ``PluginDataWebsearch``: a WebsearchPlugin's settings.
 
-    Experimental.
-
-    This serializer exposes the configuration of a WebsearchPlugin: its web search API, the
-    Secret that contains the api key, search options, web page reading options, domain policy,
-    timeout and cache duration. The api key is serialized as the name of its Secret, never its value.
-
-    **Example usage**:
+    They are the search api, the options of searching and of reading pages, the allowed and blocked domains, the timeout
+    and the cache's lifetime. The api key is the name of its Secret, never its value.
 
     .. code-block:: python
 
-        serializer = PluginWebsearchSerializer(PluginDataWebsearch.objects.first())
-        print(serializer.data)
-        # Output: {
-        #   "description": "...",
-        #   "searchProvider": "brave",
-        #   "searchApiKey": "brave_search_api_key",
-        #   "searchMaxResults": 5,
-        #   "fetchEnabled": true,
-        #   "allowedDomains": [],
-        #   ...
-        # }
-
-    .. note::
-
-        **Experimental.** The WebsearchPlugin was designed and coded by Claude Code (Anthropic's
-        Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-        be documented.
+        PluginWebsearchSerializer(plugin_data).data
+        # {"searchProvider": "brave", "searchApiKey": "brave_search_api_key", "searchMaxResults": 5, ...}
     """
 
     search_api_key: "serializers.SlugRelatedField[Secret]" = serializers.SlugRelatedField(
@@ -348,32 +195,15 @@ class PluginWebsearchSerializer(SmarterCamelCaseSerializer):
 
 class PluginImageSearchSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginDataImageSearch model.
+    Serializes a ``PluginDataImageSearch``: an ImageSearchPlugin's settings.
 
-    Experimental.
-
-    This serializer exposes the configuration of an ImageSearchPlugin: the name of the Secret
-    that contains its Brave Search API key, its Brave Image Search API query parameters, its
-    filters, url validation, timeout and cache duration. The api key itself is never serialized.
-
-    **Example usage**:
+    They are the search's parameters, the filters, whether urls are validated, the timeout and the cache's lifetime. The
+    api key is the name of its Secret, never its value.
 
     .. code-block:: python
 
-        serializer = PluginImageSearchSerializer(PluginDataImageSearch.objects.first())
-        print(serializer.data)
-        # Output: {
-        #   "description": "...",
-        #   "apiKeySecretName": "brave_search_api_key",
-        #   "count": 10,
-        #   "safesearch": "strict",
-        #   ...
-        # }
-
-    .. note::
-
-        **Experimental.** The ImageSearchPlugin was designed and coded by Claude Code (Anthropic's
-        Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental.
+        PluginImageSearchSerializer(plugin_data).data
+        # {"apiKeySecretName": "brave_search_api_key", "count": 10, "safesearch": "strict", ...}
     """
 
     # pylint: disable=missing-class-docstring
@@ -402,26 +232,15 @@ class PluginImageSearchSerializer(SmarterCamelCaseSerializer):
 
 class PluginFileLibrarySerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginDataFileLibrary model.
+    Serializes a ``PluginDataFileLibrary``: a FileLibraryPlugin's settings.
 
-    This serializer exposes the configuration of a FileLibraryPlugin: its bucket, region, folder prefix and IAM role,
-    the external id that the role requires, its CloudFront distribution, if any, or its cloud drive's folder and the
-    OAuth app or service account it reads the drive with, and how it chooses files. No credential is ever serialized:
-    not the CloudFront private key, an OAuth app's client secret, a service account's key, nor the plugin's OAuth
-    tokens, only the names of the Secrets that hold the first three.
-
-    **Example usage**:
+    They are where the files are, how Smarter signs in to read them, and how the plugin chooses them. A credential is
+    the name of its Secret, never its value, and the plugin's OAuth tokens are left out.
 
     .. code-block:: python
 
-        serializer = PluginFileLibrarySerializer(PluginDataFileLibrary.objects.first())
-        print(serializer.data)
-        # Output: {
-        #   "description": "...",
-        #   "bucket": "acme-training",
-        #   "selection": "leastShown",
-        #   ...
-        # }
+        PluginFileLibrarySerializer(plugin_data).data
+        # {"bucket": "acme-training", "selection": "leastShown", ...}
     """
 
     # pylint: disable=missing-class-docstring
@@ -456,35 +275,14 @@ class PluginFileLibrarySerializer(SmarterCamelCaseSerializer):
 
 class PluginStaticSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginDataStatic model.
+    Serializes a ``PluginDataStatic``: a StaticPlugin's data.
 
-    This serializer handles static plugin data, exposing the static_data field, which is
-    rendered as ``spec.data`` of a StaticPlugin manifest. The model's description is not
-    exposed, since it is redundant with ``metadata.description`` of the manifest.
-
-    :param static_data: Arbitrary static data associated with the plugin.
-    :type static_data: dict or str
-
-    :return: Serialized static plugin data.
-    :rtype: dict
-
-    .. seealso::
-
-        - :class:`PluginDataStatic`
-
-    **Example usage**:
+    The description is left out, because the manifest's ``metadata.description`` is the same.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.serializers import PluginStaticSerializer
-        from smarter.apps.backoffice.llmtool.models import PluginDataStatic
-
-        static_plugin = PluginDataStatic.objects.first()
-        serializer = PluginStaticSerializer(static_plugin)
-        print(serializer.data)
-        # Output: {
-        #   "staticData": {...}
-        # }
+        PluginStaticSerializer(plugin_data).data
+        # {"staticData": {"contact": {"name": "Willy Wonka"}}}
     """
 
     # pylint: disable=missing-class-docstring
@@ -495,55 +293,14 @@ class PluginStaticSerializer(SmarterCamelCaseSerializer):
 
 class PluginSqlSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginDataSql model.
+    Serializes a ``PluginDataSql``: a SqlPlugin's query.
 
-    This serializer exposes SQL plugin configuration fields, including the connection, description,
-    parameters, SQL query, test values, and result limit. It is used to serialize and deserialize
-    SQL plugin settings for API endpoints.
-
-    :param connection: The name of the SQL connection to use.
-    :type connection: str
-    :param description: A brief description of the SQL plugin.
-    :type description: str
-    :param parameters: Parameters for the SQL query.
-    :type parameters: dict or list
-    :param sql_query: The SQL query string to execute.
-    :type sql_query: str
-    :param test_values: Example values for testing the query.
-    :type test_values: dict or list
-    :param limit: The maximum number of results to return.
-    :type limit: int
-
-    :return: Serialized SQL plugin configuration.
-    :rtype: dict
-
-    .. note::
-
-        The `connection` field uses a slug related to the connection name and must reference an existing `SqlConnection`.
-
-    .. seealso::
-
-        - :class:`PluginDataSql`
-        - :class:`SqlConnection`
-
-    **Example usage**:
+    It is ``spec.sqlData`` of the plugin's manifest, with the description, and the SqlConnection by name.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.serializers import PluginSqlSerializer
-        from smarter.apps.backoffice.llmtool.models import PluginDataSql
-
-        sql_plugin = PluginDataSql.objects.first()
-        serializer = PluginSqlSerializer(sql_plugin)
-        print(serializer.data)
-        # Output: {
-        #   "connection": "...",
-        #   "description": "...",
-        #   "parameters": {...},
-        #   "sqlQuery": "...",
-        #   "testValues": {...},
-        #   "limit": ...
-        # }
+        PluginSqlSerializer(plugin_data).data
+        # {"connection": "stackademy", "sqlQuery": "SELECT ...", "access": "read", "limit": 10, ...}
     """
 
     queryset: Union[QuerySet[SqlConnection], list[SqlConnection]]
@@ -573,58 +330,15 @@ class PluginSqlSerializer(SmarterCamelCaseSerializer):
 
 class PluginApiSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the PluginDataApi model.
+    Serializes a ``PluginDataApi``: an ApiPlugin's request.
 
-    This serializer exposes API plugin configuration fields, including the connection, HTTP method,
-    endpoint, URL parameters, headers, body, and result limit. It is used to serialize and deserialize
-    API plugin settings for API endpoints.
-
-    :param connection: The name of the API connection to use.
-    :type connection: str
-    :param method: The HTTP method for the API request (e.g., "GET", "POST").
-    :type method: str
-    :param endpoint: The API endpoint path.
-    :type endpoint: str
-    :param url_params: URL parameters for the API request.
-    :type url_params: dict or list
-    :param headers: HTTP headers for the API request.
-    :type headers: dict
-    :param body: The request body for the API call.
-    :type body: dict or str
-    :param limit: The maximum number of results to return.
-    :type limit: int
-
-    :return: Serialized API plugin configuration.
-    :rtype: dict
-
-    .. note::
-
-        The `connection` field uses a slug related to the connection name and must reference an existing `ApiConnection`.
-
-    .. seealso::
-
-        - :class:`PluginDataApi`
-        - :class:`ApiConnection`
-
-    **Example usage**:
+    It has the ApiConnection by name. The parameters and the test values are left out;
+    :class:`~smarter.apps.backoffice.llmtool.plugin.api.ApiPlugin` adds them to the manifest.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.serializers import PluginApiSerializer
-        from smarter.apps.backoffice.llmtool.models import PluginDataApi
-
-        api_plugin = PluginDataApi.objects.first()
-        serializer = PluginApiSerializer(api_plugin)
-        print(serializer.data)
-        # Output: {
-        #   "connection": "...",
-        #   "method": "...",
-        #   "endpoint": "...",
-        #   "urlParams": {...},
-        #   "headers": {...},
-        #   "body": {...},
-        #   "limit": ...
-        # }
+        PluginApiSerializer(plugin_data).data
+        # {"connection": "stackademy", "method": "GET", "endpoint": "/api/v1/demos/...", "limit": 10, ...}
     """
 
     queryset: Union[QuerySet[ApiConnection], list[ApiConnection]]
@@ -654,11 +368,10 @@ class PluginApiSerializer(SmarterCamelCaseSerializer):
 
 class PluginSerializer(PluginMetaSerializer):
     """
-    Serializer for the PluginMeta model, including nested serializers for plugin configuration.
+    Serializes a whole plugin: its PluginMeta, with its selector, its prompt settings and its data nested.
 
-    This serializer provides a comprehensive representation of a plugin, including its metadata and
-    associated configuration for selectors, prompts, static data, SQL data, and API data. It is used
-    to serialize and deserialize complete plugin information for API responses and requests.
+    The data is in ``staticData``, ``sqlData`` or ``apiData``, by the plugin's class. The keys of data that the plugin
+    doesn't have are absent, so any other class of plugin has none of them.
     """
 
     selector = PluginSelectorSerializer(source="plugin_selector_plugin", read_only=True)

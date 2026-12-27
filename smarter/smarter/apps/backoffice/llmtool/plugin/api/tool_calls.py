@@ -1,4 +1,9 @@
-"""An ApiPlugin's tool calls: the request to the remote API, and its cached response."""
+"""
+An ApiPlugin's tool calls.
+
+A call sends the request to the remote api, through the plugin's ApiConnection. The response to a GET is cached for
+:attr:`~smarter.apps.backoffice.llmtool.const.PluginCacheTtl.API` seconds.
+"""
 
 from http import HTTPStatus
 from typing import Any, Optional, Union
@@ -22,64 +27,49 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class ApiPluginToolCalls(ApiPluginResolution):
-    """An ApiPlugin's tool calls: the request to the remote API, and its cached response."""
+    """
+    The part of an ApiPlugin that answers the LLM's tool calls.
+
+    Each call sends the signals of :mod:`smarter.apps.backoffice.llmtool.signals.api`.
+    """
 
     # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     def tool_call_fetch_plugin_response(
         self, function_args: Union[SmarterDictType, list, str, None]
     ) -> Optional[Union[SmarterDictType, list, str]]:
-        """
-        Fetch information from a Plugin object in response to an OpenAI API tool call.
+        r"""
+        Send the request of a tool call to the REST api, and return its response.
 
-        This method processes the arguments received from an OpenAI function call,
-        builds an HTTP request from the plugin's API data, sends it to the remote
-        REST API server via the plugin's :py:class:`smarter.apps.backoffice.connection.models.ApiConnection`,
-        and returns the JSON response.
-
-        Arguments are mapped onto the request as follows:
-
-        1. Arguments whose names match a ``{placeholder}`` in the endpoint are URL encoded and
-           interpolated into the endpoint path, e.g. ``/v1/weather/{location}/``.
-        2. For ``GET`` and ``DELETE`` requests, all remaining arguments are appended to the static
-           ``urlParams`` as URL query string parameters.
-        3. For ``POST``, ``PUT`` and ``PATCH`` requests, all remaining arguments are merged into the
-           static JSON ``body``, provided that the body is a JSON object. Otherwise they are sent
-           as URL query string parameters.
-
-        Arguments with a ``null`` value are omitted, since these are optional parameters for
-        which the LLM did not provide a value. Static ``headers`` from the manifest are sent
-        with every request, and authentication headers are added by the connection.
-
-        See the OpenAI documentation:
-        https://platform.openai.com/docs/assistants/tools/function-calling/quickstart
-
-        **Example tool call payload:**
+        The arguments can be the JSON text of the LLM's tool call:
 
         .. code-block:: python
 
             "tool_calls": [
                 {
                     "id": "call_1Ucn2R5WmBh7TtoE197SsP3p",
+                    "type": "function",
                     "function": {
-                        "arguments": "{\"description\":\"Python\",\"max_cost\":\"500.00\"}",  # these are the function_args
-                        "name": "smarter_plugin_0000004468"
+                        "name": "smarter_plugin_0000004468",
+                        "arguments": "{\"description\":\"Python\",\"max_cost\":\"500.00\"}",
                     },
-                    "type": "function"
                 }
             ]
 
-        **Resulting HTTP request, for the example manifest:**
+        Those that the endpoint names are put in its path. The others are the url's parameters of a ``GET`` or
+        ``DELETE``, or fields of the body of a ``POST``, ``PUT`` or ``PATCH``, unless the static body isn't an object.
+        Those that are null are left out. The example manifest's request is then:
 
         .. code-block:: text
 
             GET {base_url}/api/v1/demos/stackademy/course-catalogue/?max_cost=500.00&description=Python
 
-        :param function_args: Arguments for the function call, as a dict, list, or JSON string.
-        :return: The JSON response of the API request as a dict or list, or an empty string if the request failed or returned no results.
-        :raises SmarterApiPluginError: If plugin data or API connection is invalid, arguments are malformed, or a required endpoint placeholder is missing.
+        The signals of :mod:`smarter.apps.backoffice.llmtool.signals.api` are sent, from ``api_plugin_request_started``
+        to ``api_plugin_request_completed``.
 
-        Sends the ApiPlugin request lifecycle signals, from ``api_plugin_request_started`` to
-        ``api_plugin_request_completed``. See :py:mod:`smarter.apps.backoffice.llmtool.plugin.request`.
+        :param function_args: The tool call's arguments, as a dict, a list or JSON text.
+        :returns: The response's JSON, or an empty string if the request failed, or returned nothing.
+        :raises SmarterApiPluginError: If the plugin has no data or no ApiConnection, the arguments are malformed, or
+            one that the endpoint needs is missing.
         """
         with PluginRequest(
             API_PLUGIN_REQUEST_SIGNALS, sender=self.__class__, plugin=self, function_args=function_args

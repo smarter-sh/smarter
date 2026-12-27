@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""This module retrieves a list of plugins for an account using manage.py on the command line."""
+"""
+``manage.py get_plugins``: list the plugins of a user.
+
+It runs as the user that ``--username`` names, in the account that ``--account_number`` names.
+"""
 
 from typing import Optional
 
@@ -12,13 +16,14 @@ from smarter.lib.manifest.enum import SAMKeys
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Django manage.py get_plugins command.
-
-    This command is used to retrieve a list of plugins for an account.
-    """
+    """List the plugins of a user."""
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add arguments to the command.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument(
             "-a", "--account_number", type=str, required=True, help="Account number that owns the plugins."
         )

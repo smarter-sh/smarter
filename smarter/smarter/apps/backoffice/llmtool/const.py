@@ -1,4 +1,8 @@
-"""Constants for the plugin app."""
+"""
+The constants of the llmtool app.
+
+They are its names, the names of its api key Secrets, and how long the results of its plugins are cached.
+"""
 
 import os
 from enum import IntEnum
@@ -6,9 +10,16 @@ from enum import IntEnum
 from django.utils.translation import gettext_noop
 
 namespace = "llmtool"
+"""The app's Django label, and the namespace of its urls."""
+
 presentation_app_name = gettext_noop("LLMTool")
+"""The app's name, as the web console shows it."""
+
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The app's directory."""
+
 DATA_PATH = HERE
+"""The app's directory of data files, which is the app's own directory."""
 
 LLMTOOL_ENV_PREFIX = "APP_LLMTOOL_"
 """
@@ -30,9 +41,16 @@ such as research_assistant.
 """
 
 ONE_MINUTE = 60
+"""A minute, in seconds."""
+
 ONE_HOUR = 60 * ONE_MINUTE
+"""An hour, in seconds."""
+
 ONE_DAY = 24 * ONE_HOUR
+"""A day, in seconds."""
+
 ONE_WEEK = 7 * ONE_DAY
+"""A week, in seconds."""
 
 
 class PluginCacheTtl(IntEnum):

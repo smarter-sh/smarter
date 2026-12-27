@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Django signal receivers of the llmtool Django models."""
+"""
+Logs changes to the llmtool app's rows, and deletes the Secrets of a deleted FileLibraryPlugin's OAuth tokens.
+
+They are receivers of Django's ``post_save`` and ``pre_delete``. A row is logged by its id, not its content, where the
+content can hold credentials or what a person wrote.
+"""
 
 from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
@@ -26,9 +31,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @receiver(post_save, sender=PluginMeta)
 def handle_plugin_meta_saved(sender, instance, created, **kwargs):
     """
-    Handle plugin meta saved signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginMeta was created or updated, with its name.
 
     :param sender: The model class.
     :param instance: The row.
@@ -47,9 +50,9 @@ def handle_plugin_meta_saved(sender, instance, created, **kwargs):
 @receiver(post_save, sender=PluginSelector)
 def handle_plugin_selector_saved(sender, instance, created, **kwargs):
     """
-    Handle plugin selector saved signal.
+    Log, at INFO, that a PluginSelector was created or updated.
 
-    Logs the row's id and its plugin's id at INFO, never its content.
+    It logs the row's id and its plugin's id, never its content.
 
     :param sender: The model class.
     :param instance: The row.
@@ -63,9 +66,9 @@ def handle_plugin_selector_saved(sender, instance, created, **kwargs):
 @receiver(post_save, sender=PluginPrompt)
 def handle_plugin_prompt_saved(sender, instance, created, **kwargs):
     """
-    Handle plugin prompt saved signal.
+    Log, at INFO, that a PluginPrompt was created or updated.
 
-    Logs the row's id and its plugin's id at INFO, never its content, e.g. its system role.
+    It logs the row's id and its plugin's id, never its content, e.g. its system role.
 
     :param sender: The model class.
     :param instance: The row.
@@ -79,10 +82,10 @@ def handle_plugin_prompt_saved(sender, instance, created, **kwargs):
 @receiver(post_save, sender=PluginDataStatic)
 def handle_plugin_data_saved(sender, instance, created, **kwargs):
     """
-    Handle plugin data saved signal.
+    Log, at INFO, that a PluginDataStatic was created or updated.
 
-    Logs the row's id and its plugin's id at INFO, never its static data, which may hold
-    personal data such as email addresses.
+    It logs the row's id and its plugin's id, never its static data, which may hold personal data such as email
+    addresses.
 
     :param sender: The model class.
     :param instance: The row.
@@ -96,10 +99,9 @@ def handle_plugin_data_saved(sender, instance, created, **kwargs):
 @receiver(post_save, sender=PluginSelectorHistory)
 def handle_plugin_selector_history_saved(sender, instance, created, **kwargs):
     """
-    Handle plugin selector history saved signal.
+    Log, at INFO, that a PluginSelectorHistory was created or updated.
 
-    Logs the row's id and its selector's id at INFO, never its search term or messages,
-    which are what a user wrote.
+    It logs the row's id and its selector's id, never its search term or messages, which are what a user wrote.
 
     :param sender: The model class.
     :param instance: The row.
@@ -115,10 +117,10 @@ def handle_plugin_selector_history_saved(sender, instance, created, **kwargs):
 @receiver(post_save, sender=PluginDataApi)
 def handle_plugin_data_api_saved(sender, instance, created, **kwargs):
     """
-    Handle plugin data API saved signal.
+    Log, at INFO, that a PluginDataApi was created or updated.
 
-    Logs the row's id and its plugin's id at INFO, never its content: its headers, url
-    parameters and body may hold credentials, e.g. an ``Authorization`` header's value.
+    It logs the row's id and its plugin's id, never its content: its headers, url parameters and body may hold
+    credentials, e.g. an ``Authorization`` header's value.
 
     :param sender: The model class.
     :param instance: The row.
@@ -132,9 +134,9 @@ def handle_plugin_data_api_saved(sender, instance, created, **kwargs):
 @receiver(post_save, sender=PluginDataSql)
 def handle_plugin_data_sql_saved(sender, instance, created, **kwargs):
     """
-    Handle plugin data SQL saved signal.
+    Log, at INFO, that a PluginDataSql was created or updated.
 
-    Logs the row's id and its plugin's id at INFO, never its content.
+    It logs the row's id and its plugin's id, never its content.
 
     :param sender: The model class.
     :param instance: The row.
@@ -148,9 +150,7 @@ def handle_plugin_data_sql_saved(sender, instance, created, **kwargs):
 @receiver(pre_delete, sender=PluginDataApi)
 def handle_plugin_data_api_pre_delete(sender, instance, **kwargs):
     """
-    Handle pre-delete signal for PluginDataApi.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginDataApi is about to be deleted.
 
     :param sender: The model class.
     :param instance: The row.
@@ -164,9 +164,7 @@ def handle_plugin_data_api_pre_delete(sender, instance, **kwargs):
 @receiver(pre_delete, sender=PluginDataSql)
 def handle_plugin_data_sql_pre_delete(sender, instance, **kwargs):
     """
-    Handle pre-delete signal for PluginDataSql.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginDataSql is about to be deleted.
 
     :param sender: The model class.
     :param instance: The row.
@@ -180,9 +178,7 @@ def handle_plugin_data_sql_pre_delete(sender, instance, **kwargs):
 @receiver(pre_delete, sender=PluginDataStatic)
 def handle_plugin_data_static_pre_delete(sender, instance, **kwargs):
     """
-    Handle pre-delete signal for PluginDataStatic.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginDataStatic is about to be deleted.
 
     :param sender: The model class.
     :param instance: The row.
@@ -196,9 +192,7 @@ def handle_plugin_data_static_pre_delete(sender, instance, **kwargs):
 @receiver(pre_delete, sender=PluginMeta)
 def handle_plugin_meta_pre_delete(sender, instance, **kwargs):
     """
-    Handle pre-delete signal for PluginMeta.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginMeta is about to be deleted.
 
     :param sender: The model class.
     :param instance: The row.
@@ -212,9 +206,7 @@ def handle_plugin_meta_pre_delete(sender, instance, **kwargs):
 @receiver(pre_delete, sender=PluginPrompt)
 def handle_plugin_prompt_pre_delete(sender, instance, **kwargs):
     """
-    Handle pre-delete signal for PluginPrompt.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginPrompt is about to be deleted.
 
     :param sender: The model class.
     :param instance: The row.
@@ -228,9 +220,7 @@ def handle_plugin_prompt_pre_delete(sender, instance, **kwargs):
 @receiver(pre_delete, sender=PluginSelector)
 def handle_plugin_selector_pre_delete(sender, instance, **kwargs):
     """
-    Handle pre-delete signal for PluginSelector.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginSelector is about to be deleted.
 
     :param sender: The model class.
     :param instance: The row.
@@ -244,9 +234,9 @@ def handle_plugin_selector_pre_delete(sender, instance, **kwargs):
 @receiver(pre_delete, sender=PluginSelectorHistory)
 def handle_plugin_selector_history_pre_delete(sender, instance, **kwargs):
     """
-    Handle pre-delete signal for PluginSelectorHistory.
+    Log, at INFO, that a PluginSelectorHistory is about to be deleted.
 
-    Logs the row's id at INFO, not its ``__str__``, which holds the search term that a user wrote.
+    It logs the row's id, not its ``__str__``, which holds the search term that a user wrote.
 
     :param sender: The model class.
     :param instance: The row.
@@ -260,9 +250,7 @@ def handle_plugin_selector_history_pre_delete(sender, instance, **kwargs):
 @receiver(post_save, sender=PluginDataWebsearch)
 def handle_plugin_data_websearch_saved(sender, instance, created, **kwargs):
     """
-    Handle plugin data websearch saved signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginDataWebsearch was created or updated, with its settings.
 
     :param sender: The model class.
     :param instance: The row.
@@ -278,9 +266,7 @@ def handle_plugin_data_websearch_saved(sender, instance, created, **kwargs):
 @receiver(pre_delete, sender=PluginDataWebsearch)
 def handle_plugin_data_websearch_pre_delete(sender, instance, **kwargs):
     """
-    Handle pre-delete signal for PluginDataWebsearch.
-
-    Logs it at INFO.
+    Log, at INFO, that a PluginDataWebsearch is about to be deleted.
 
     :param sender: The model class.
     :param instance: The row.

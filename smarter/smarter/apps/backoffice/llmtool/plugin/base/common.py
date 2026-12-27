@@ -1,4 +1,8 @@
-"""What the modules of the plugin base package share: constants, the error class, and the logging condition."""
+"""
+The constants, the error class and the logging switch that the modules of the plugin base package share.
+
+The package can't define them in its ``__init__``, because its modules, which ``__init__`` imports, need them.
+"""
 
 from typing import TypeVar
 
@@ -11,15 +15,30 @@ from smarter.lib.django import waffle
 PluginRowType = TypeVar("PluginRowType", PluginSelector, PluginPrompt)
 
 SMARTER_API_MANIFEST_COMPATIBILITY = [SmarterApiVersions.V1]
+"""The api versions of the manifests that a plugin can be created from."""
+
 SMARTER_API_MANIFEST_DEFAULT_VERSION = SmarterApiVersions.V1
+"""The api version of the manifest that a plugin renders."""
+
 PLUGIN_KEY = "plugin"
+"""The key of the plugin in the values of its rows, which each point to its PluginMeta."""
 
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PLUGIN_LOGGING)
 
 
 class SmarterPluginError(SmarterException):
-    """Base exception for Smarter API Plugin handling."""
+    """
+    Raised when a plugin can't be created, read, saved or called.
+
+    Each kind of plugin has a subclass of its own, e.g.
+    :class:`~smarter.apps.backoffice.llmtool.plugin.api.common.SmarterApiPluginError`.
+    """

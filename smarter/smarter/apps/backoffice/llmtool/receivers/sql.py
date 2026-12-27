@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Django signal receivers of SqlPlugin tool calls."""
+"""
+Logs SqlPlugin tool calls.
+
+The arguments of a call are logged by name and length, and its response by its length, because both can hold personal
+data. The signals are in :mod:`smarter.apps.backoffice.llmtool.signals.sql`.
+"""
 
 from django.dispatch import receiver
 
@@ -23,9 +28,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @receiver(sql_plugin_request_started, dispatch_uid="sql_plugin_request_started")
 def handle_sql_plugin_request_started(sender, plugin: PluginBase, function_args=None, **kwargs):
     """
-    Handle SqlPlugin request started signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a tool call began, with its arguments' names and lengths.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -41,9 +44,7 @@ def handle_sql_plugin_request_started(sender, plugin: PluginBase, function_args=
 @receiver(sql_plugin_authenticated, dispatch_uid="sql_plugin_authenticated")
 def handle_sql_plugin_authenticated(sender, plugin: PluginBase, **kwargs):
     """
-    Handle SqlPlugin authenticated signal.
-
-    Logs it at INFO.
+    Log, at INFO, that the plugin's credentials were accepted.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -59,9 +60,7 @@ def handle_sql_plugin_authenticated(sender, plugin: PluginBase, **kwargs):
 @receiver(sql_plugin_authentication_failed, dispatch_uid="sql_plugin_authentication_failed")
 def handle_sql_plugin_authentication_failed(sender, plugin: PluginBase, error: str, **kwargs):
     """
-    Handle SqlPlugin authentication failed signal.
-
-    Logs it at WARNING.
+    Log, at WARNING, that the plugin's credentials were refused, and why.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -79,9 +78,7 @@ def handle_sql_plugin_authentication_failed(sender, plugin: PluginBase, error: s
 @receiver(sql_plugin_responded, dispatch_uid="sql_plugin_responded")
 def handle_sql_plugin_responded(sender, plugin: PluginBase, response=None, cached: bool = False, **kwargs):
     """
-    Handle SqlPlugin responded signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a tool call returned a response, with its length, and whether it came from the cache.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -101,9 +98,7 @@ def handle_sql_plugin_responded(sender, plugin: PluginBase, response=None, cache
 @receiver(sql_plugin_failed, dispatch_uid="sql_plugin_failed")
 def handle_sql_plugin_failed(sender, plugin: PluginBase, error: str, **kwargs):
     """
-    Handle SqlPlugin failed signal.
-
-    Logs it at WARNING.
+    Log, at WARNING, that a tool call failed, and why.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -115,9 +110,7 @@ def handle_sql_plugin_failed(sender, plugin: PluginBase, error: str, **kwargs):
 @receiver(sql_plugin_request_completed, dispatch_uid="sql_plugin_request_completed")
 def handle_sql_plugin_request_completed(sender, plugin: PluginBase, success: bool, duration: float, **kwargs):
     """
-    Handle SqlPlugin request completed signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a tool call ended, whether it succeeded, and how long it took.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.

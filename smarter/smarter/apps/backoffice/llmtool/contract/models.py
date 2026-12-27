@@ -63,14 +63,11 @@ class PluginApiPluginMeta(AccountApiModel):
     @classmethod
     def from_model(cls, plugin_meta: "PluginMeta", user: object = None) -> "PluginApiPluginMeta":
         """
-        The contract's model of a plugin's metadata.
+        Return the contract's model of a plugin's metadata.
 
         :param plugin_meta: The row, whose ``user_profile`` and tags should be fetched with it.
-        :type plugin_meta: smarter.apps.backoffice.llmtool.models.PluginMeta
         :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
         :returns: The model.
-        :rtype: PluginApiPluginMeta
         """
         # the dashboard's resource detail imports the brokers, which import this module.
         # pylint: disable=import-outside-toplevel

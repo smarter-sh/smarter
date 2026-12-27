@@ -216,6 +216,11 @@ class ExtensionInstaller:
         Create the switches, and apply the manifests, of a version that was just installed.
 
         A failure leaves the extension installed but disabled, with the error recorded.
+
+        :param extension: The extension.
+        :param version: The version that was installed.
+        :param documents: The manifests in its archive.
+        :param previous_version: The version that it replaces, or None for a new extension.
         """
         manifest = version.parsed_manifest
         try:
@@ -402,7 +407,13 @@ class ExtensionInstaller:
     # helpers
     # -------------------------------------------------------------------------
     def installed_manifest(self, extension: Extension) -> ExtensionManifest:
-        """Return the manifest of an extension's installed version."""
+        """
+        Return the manifest of an extension's installed version.
+
+        :param extension: The extension.
+        :returns: The manifest.
+        :raises SmarterExtensionInstallError: If the extension has no installed version.
+        """
         if extension.installed_version is None:
             raise SmarterExtensionInstallError(f"{extension.slug} has no installed version")
         return extension.installed_version.parsed_manifest

@@ -66,9 +66,13 @@ from .policy import DomainPolicy, WebsearchPolicyError, normalize_domains
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``WebsearchPlugin.spec``."""
 
 COUNTRY_PATTERN = re.compile(r"^[a-z]{2}$")
+"""Matches a two-letter country code, e.g. ``ca``."""
+
 LANGUAGE_PATTERN = re.compile(r"^[a-z]{2}$")
+"""Matches a two-letter language code, e.g. ``en``."""
 
 
 class WebsearchSearch(SmarterBasePydanticModel):
@@ -116,7 +120,13 @@ class WebsearchSearch(SmarterBasePydanticModel):
     @field_validator("provider", mode="before")
     @classmethod
     def validate_provider(cls, v: str) -> str:
-        """Validate the provider."""
+        """
+        Validate the provider.
+
+        :param v: The provider's name.
+        :returns: The name.
+        :raises SAMValidationError: If there is no such provider.
+        """
         v = str(v).strip().lower()
         if v not in WebsearchProvider.all():
             raise SAMValidationError(f"{cls.class_identifier}.provider must be one of {WebsearchProvider.all()}: {v}")
@@ -125,7 +135,13 @@ class WebsearchSearch(SmarterBasePydanticModel):
     @field_validator("apiKey")
     @classmethod
     def validate_api_key(cls, v: str) -> str:
-        """Validate that the api key is the name of a Secret, not empty."""
+        """
+        Validate that the api key is the name of a Secret, not empty.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         if not isinstance(v, str) or not v.strip():
             raise SAMValidationError(f"{cls.class_identifier}.apiKey must be the name of a Smarter Secret.")
         return v.strip()
@@ -133,7 +149,13 @@ class WebsearchSearch(SmarterBasePydanticModel):
     @field_validator("safeSearch", mode="before")
     @classmethod
     def validate_safe_search(cls, v: str) -> str:
-        """Validate the safe search level."""
+        """
+        Validate the safe search level.
+
+        :param v: The level.
+        :returns: The level.
+        :raises SAMValidationError: If there is no such level.
+        """
         v = str(v).strip().lower()
         if v not in WebsearchSafeSearch.all():
             raise SAMValidationError(
@@ -144,7 +166,13 @@ class WebsearchSearch(SmarterBasePydanticModel):
     @field_validator("country")
     @classmethod
     def validate_country(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the country code."""
+        """
+        Validate the country code.
+
+        :param v: The code, or None.
+        :returns: The code, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         v = str(v).strip().lower()
@@ -155,7 +183,13 @@ class WebsearchSearch(SmarterBasePydanticModel):
     @field_validator("language")
     @classmethod
     def validate_language(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the language code."""
+        """
+        Validate the language code.
+
+        :param v: The code, or None.
+        :returns: The code, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         v = str(v).strip().lower()
@@ -166,7 +200,13 @@ class WebsearchSearch(SmarterBasePydanticModel):
     @field_validator("freshness", mode="before")
     @classmethod
     def validate_freshness(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the default freshness."""
+        """
+        Validate the default freshness.
+
+        :param v: The period, or None.
+        :returns: The period, or None.
+        :raises SAMValidationError: If there is no such period.
+        """
         if v is None:
             return None
         v = str(v).strip().lower()
@@ -232,7 +272,13 @@ class WebsearchData(SmarterBasePydanticModel):
     @field_validator("allowedDomains", "blockedDomains")
     @classmethod
     def validate_domains(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        """Validate and normalize domain names."""
+        """
+        Validate and normalize domain names.
+
+        :param v: The domain names, or None.
+        :returns: The normalized domain names, or None.
+        :raises SAMValidationError: If one is not valid.
+        """
         if v is None:
             return None
         try:
@@ -242,7 +288,12 @@ class WebsearchData(SmarterBasePydanticModel):
 
     @model_validator(mode="after")
     def validate_websearch_data(self) -> "WebsearchData":
-        """Validate that at least one operation is enabled."""
+        """
+        Validate that at least one operation is enabled.
+
+        :returns: The data.
+        :raises SAMValidationError: If neither searching nor reading pages is enabled.
+        """
         if not self.search and not self.fetch:
             raise SAMValidationError(
                 f"{self.class_identifier}: at least one of 'search' or 'fetch' is required, to enable web search or "
@@ -252,7 +303,7 @@ class WebsearchData(SmarterBasePydanticModel):
 
     @property
     def domain_policy(self) -> DomainPolicy:
-        """The domain policy."""
+        """Return the domain policy."""
         return DomainPolicy.create(allowed=self.allowedDomains, blocked=self.blockedDomains)
 
 

@@ -1,4 +1,9 @@
-"""Install, or update, a Smarter Extension from an archive, a source directory, or the registry."""
+"""
+``manage.py install_extension``: install, or update, a Smarter Extension.
+
+The extension comes from a ``.zip`` archive, a source directory, or, with ``--registry``, the extension registry. It is
+installed as the platform admin.
+"""
 
 from pathlib import Path
 
@@ -13,7 +18,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py install_extension command."""
+    """Install, or update, an extension, and enable it with ``--enable``."""
 
     help = (
         "Install, or update, a Smarter Extension, from a .zip archive, a source directory, or the registry with "
@@ -38,7 +43,9 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Install the extension from the registry, an archive, or a source directory, as the platform admin, and optionally enable it.
+        Install the extension, and optionally enable it, as the platform admin.
+
+        It comes from the registry, an archive, or a source directory.
 
         :param args: Unused.
         :param options: The parsed command line options.

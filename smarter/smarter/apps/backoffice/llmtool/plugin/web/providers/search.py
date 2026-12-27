@@ -1,4 +1,9 @@
-"""A web search's request, results and error, and the helpers that clean and filter its results."""
+"""
+The request, the results and the error of a web search, whichever api performs it.
+
+Each api's class builds a :class:`SearchResult` from its response, with :func:`clean_text`. :func:`post_filter` then
+enforces the plugin's domain policy on them, whether or not the api applied it.
+"""
 
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -16,12 +21,15 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib.typing import SmarterDictType
 
 MAX_SNIPPET_LENGTH = 1000
+"""The most characters of a result's excerpt."""
 
 
 MAX_TITLE_LENGTH = 300
+"""The most characters of a result's title."""
 
 
 MAX_RESPONSE_BYTES = 5_000_000
+"""The largest response of a web search api that is read."""
 
 
 class WebsearchError(SmarterValueError):
@@ -75,11 +83,15 @@ class SearchResult:
 
     @property
     def domain(self) -> Optional[str]:
-        """The host of the result's URL."""
+        """Return the host of the result's URL."""
         return url_host(self.url)
 
     def to_dict(self) -> SmarterDictType:
-        """Return the result as a dict for the LLM, omitting empty fields."""
+        """
+        Return the result as a dict for the LLM, omitting empty fields.
+
+        :returns: The title, the url and the excerpt, and, if it is known, when the page was published.
+        """
         retval: SmarterDictType = {"title": self.title, "url": self.url, "snippet": self.snippet}
         if self.published:
             retval["published"] = self.published

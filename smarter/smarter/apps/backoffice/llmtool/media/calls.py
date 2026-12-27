@@ -26,9 +26,16 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.me
 from smarter.lib.openai.messages import system_message, user_message
 
 IMAGE_CONTENT_TYPE = "image/png"
+"""The content type of a generated image."""
+
 IMAGE_EXTENSION: Literal["png"] = "png"
+"""The file extension of a generated image, and the format that is asked of the Provider."""
+
 SPEECH_CONTENT_TYPE = "audio/mpeg"
+"""The content type of generated speech."""
+
 SPEECH_EXTENSION: Literal["mp3"] = "mp3"
+"""The file extension of generated speech, and the format that is asked of the Provider."""
 
 SPEECH_MODALITIES: list[Literal["text", "audio"]] = ["text", "audio"]
 """What a speech request asks the model for: the text that it reads, and its recording."""

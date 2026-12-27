@@ -1,4 +1,9 @@
-"""An SqlPlugin's tool calls: its query, with the LLM's arguments in it, and the query's results."""
+"""
+A SqlPlugin's tool calls.
+
+A call runs the plugin's query, with the LLM's arguments in it, through the plugin's SqlConnection. The rows of a query
+that only reads are cached; a statement that changes rows runs once for each call.
+"""
 
 import re
 from typing import Optional, Union
@@ -23,11 +28,16 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class SqlPluginToolCalls(SqlPluginRecords):
-    """An SqlPlugin's tool calls: its query, with the LLM's arguments in it, and the query's results."""
+    """
+    The part of a SqlPlugin that answers the LLM's tool calls.
+
+    Each call sends the signals of :mod:`smarter.apps.backoffice.llmtool.signals.sql`.
+    """
 
     @property
     def uses_end_user(self) -> bool:
-        """Whether the query contains ``{smarter_user_id}``.
+        """
+        Return whether the query contains ``{smarter_user_id}``.
 
         See :mod:`smarter.apps.backoffice.llmtool.end_user`.
         """
@@ -39,36 +49,31 @@ class SqlPluginToolCalls(SqlPluginRecords):
     def tool_call_fetch_plugin_response(
         self, function_args: Union[SmarterDictType, list, str, None]
     ) -> Optional[Union[SmarterDictType, list, str]]:
-        """
-        Fetch information from a Plugin object in response to an OpenAI API tool call.
+        r"""
+        Run the statement of a tool call, and return its result.
 
-        This method processes the arguments received from an OpenAI function call,
-        interpolates them into the SQL query, executes the query, and returns the result.
-
-        See the OpenAI documentation:
-        https://platform.openai.com/docs/assistants/tools/function-calling/quickstart
-
-        **Example tool call payload:**
+        The arguments can be the JSON text of the LLM's tool call:
 
         .. code-block:: python
 
             "tool_calls": [
                 {
                     "id": "call_1Ucn2R5WmBh7TtoE197SsP3p",
+                    "type": "function",
                     "function": {
-                        "arguments": "{\"description\":\"AI\"}",  # these are the function_args
-                        "name": "smarter_plugin_0000004468"
+                        "name": "smarter_plugin_0000004468",
+                        "arguments": "{\"description\":\"AI\"}",
                     },
-                    "type": "function"
                 }
             ]
 
-        :param function_args: Arguments for the function call, as a dict, list, or JSON string.
-        :return: The result of the SQL query as a string, or an empty string if no results.
-        :raises SmarterSqlPluginError: If plugin data or SQL connection is invalid, or arguments are malformed.
+        They are written into the statement as escaped SQL literals. The signals of
+        :mod:`smarter.apps.backoffice.llmtool.signals.sql` are sent, from ``sql_plugin_request_started`` to
+        ``sql_plugin_request_completed``.
 
-        Sends the SqlPlugin request lifecycle signals, from ``sql_plugin_request_started`` to
-        ``sql_plugin_request_completed``. See :py:mod:`smarter.apps.backoffice.llmtool.plugin.request`.
+        :param function_args: The tool call's arguments, as a dict, a list or JSON text.
+        :returns: The rows, or what a statement that writes did; an empty string if there are no rows.
+        :raises SmarterSqlPluginError: If the plugin has no data or no SqlConnection, or the arguments are malformed.
         """
         with PluginRequest(
             SQL_PLUGIN_REQUEST_SIGNALS, sender=self.__class__, plugin=self, function_args=function_args

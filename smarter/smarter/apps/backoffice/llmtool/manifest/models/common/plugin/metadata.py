@@ -1,4 +1,9 @@
-"""The ``metadata`` section of a plugin manifest."""
+"""
+Provides the Pydantic model of the ``metadata`` section of a plugin's manifest.
+
+It adds ``pluginClass`` to the metadata that every kind of manifest has: which class of plugin, e.g. ``static``, the
+manifest describes.
+"""
 
 from pydantic import Field, field_validator
 from smarter_types import SAMPluginClasses
@@ -16,7 +21,13 @@ class SAMPluginCommonMetadata(AbstractSAMMetadataBase):
 
     @field_validator("pluginClass")
     def validate_plugin_class(cls, v: str) -> str:
-        """Validate the plugin class."""
+        """
+        Validate the plugin class.
+
+        :param v: The class, e.g. ``static``.
+        :returns: The class.
+        :raises ValueError: If there is no such class of plugin.
+        """
         if v not in SAMPluginClasses.all():
             raise ValueError(f"Invalid pluginClass '{v}'. Must be one of: {SAMPluginClasses.all()}")
         return v

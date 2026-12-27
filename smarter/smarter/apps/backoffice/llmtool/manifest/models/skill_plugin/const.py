@@ -11,3 +11,4 @@ Constants of the SkillPlugin manifest.
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.SKILL_PLUGIN.value
+"""The manifest's ``kind``: ``SkillPlugin``."""

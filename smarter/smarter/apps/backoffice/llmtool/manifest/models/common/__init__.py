@@ -1,4 +1,10 @@
-"""Models that the manifests of the plugins share."""
+"""
+Provides the Pydantic models that the manifests of several kinds of plugin share.
+
+- :class:`UrlParam` and :class:`RequestHeader`: a static part of an ApiPlugin's request;
+- :class:`Parameter`, with its :class:`ParameterType`: a value that the LLM gives when it calls the tool;
+- :class:`TestValue`: the value of a parameter when the plugin is tested.
+"""
 
 from enum import Enum
 from typing import Any, List, Optional, Union
@@ -113,12 +119,25 @@ class ParameterType(str, Enum):
     """The JSON Schema data types that a parameter can have."""
 
     STRING = "string"
-    NUMBER = "number"  # Used for both float and double
+    """Text."""
+
+    NUMBER = "number"
+    """A number, a float or a double."""
+
     INTEGER = "integer"
+    """A whole number."""
+
     BOOLEAN = "boolean"
+    """True or false."""
+
     OBJECT = "object"
+    """An object."""
+
     ARRAY = "array"
+    """A list."""
+
     NULL = "null"
+    """No value."""
 
 
 class Parameter(BaseModel):

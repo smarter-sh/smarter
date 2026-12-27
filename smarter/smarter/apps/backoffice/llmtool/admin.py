@@ -1,5 +1,11 @@
 # pylint: disable=C0114,C0115
-"""Plugin admin."""
+"""
+The Django admin of plugins, which is read only.
+
+Each kind of plugin has a list of its own, of a proxy of :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`,
+e.g. :class:`PluginMetaSql`. A plugin's page shows its selector, its prompt settings and its data as inlines. A user
+sees the plugins that they own, or administer. Plugins are changed by applying their manifests, not here.
+"""
 
 import re
 
@@ -33,7 +39,7 @@ logger = logging.getSmarterLogger(__name__)
 
 # Register your models here.
 class PluginSelectorInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's selector, read only, on its page of the Django admin."""
 
     model = PluginSelector
     extra = 0  # This will not show extra empty forms
@@ -51,7 +57,7 @@ class PluginSelectorInline(admin.StackedInline):
 
 
 class PluginPromptInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's prompt settings, read only, on its page of the Django admin."""
 
     model = PluginPrompt
     extra = 0  # This will not show extra empty forms
@@ -69,7 +75,7 @@ class PluginPromptInline(admin.StackedInline):
 
 
 class PluginDataInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's static data, read only, on its page of the Django admin."""
 
     model = PluginDataStatic
     extra = 0  # This will not show extra empty forms
@@ -91,7 +97,7 @@ class PluginDataInline(admin.StackedInline):
 
 
 class PluginDataApiInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's request to a REST api, read only, on its page of the Django admin."""
 
     model = PluginDataApi
     extra = 0  # This will not show extra empty forms
@@ -113,7 +119,7 @@ class PluginDataApiInline(admin.StackedInline):
 
 
 class PluginDataSqlInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's SQL query, read only, on its page of the Django admin."""
 
     model = PluginDataSql
     extra = 0  # This will not show extra empty forms
@@ -135,7 +141,7 @@ class PluginDataSqlInline(admin.StackedInline):
 
 
 class PluginDataSkillInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's skill, read only, on its page of the Django admin."""
 
     model = PluginDataSkill
     extra = 0  # This will not show extra empty forms
@@ -157,7 +163,7 @@ class PluginDataSkillInline(admin.StackedInline):
 
 
 class PluginDataWebsearchInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's web search settings, read only, on its page of the Django admin."""
 
     model = PluginDataWebsearch
     extra = 0  # This will not show extra empty forms
@@ -179,7 +185,7 @@ class PluginDataWebsearchInline(admin.StackedInline):
 
 
 class PluginDataImageSearchInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's image search settings, read only, on its page of the Django admin."""
 
     model = PluginDataImageSearch
     extra = 0  # This will not show extra empty forms
@@ -201,7 +207,7 @@ class PluginDataImageSearchInline(admin.StackedInline):
 
 
 class PluginDataFileLibraryInline(admin.StackedInline):
-    """Inline form for Plugin."""
+    """A plugin's file library settings, read only, on its page of the Django admin."""
 
     model = PluginDataFileLibrary
     extra = 0  # This will not show extra empty forms
@@ -224,11 +230,9 @@ class PluginDataFileLibraryInline(admin.StackedInline):
 
 class PluginStaticAdmin(SmarterCustomerModelAdmin):
     """
-    Plugin model admin.
+    The Django admin of StaticPlugins, which is read only.
 
-    This is a primary Smarter resource, that descends
-    directly from MetaDataWithOwnershipModel. Visibility of Plugins is
-    determined by ownership and role.
+    A user sees the plugins that their ownership and role let them administer.
     """
 
     model = PluginMeta
@@ -260,7 +264,12 @@ class PluginStaticAdmin(SmarterCustomerModelAdmin):
     list_display = ("id", "user_profile", "plugin_name", "version", "created_at", "updated_at")
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the StaticPlugins that the user may administer.
+
+        :param request: The admin request.
+        :returns: The PluginMetas, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -274,11 +283,9 @@ class PluginStaticAdmin(SmarterCustomerModelAdmin):
 
 class PluginApiAdmin(SmarterCustomerModelAdmin):
     """
-    Plugin model admin.
+    The Django admin of ApiPlugins, which is read only.
 
-    This is a primary Smarter resource, that descends
-    directly from MetaDataWithOwnershipModel. Visibility of Plugins is
-    determined by ownership and role.
+    A user sees the plugins that their ownership and role let them administer.
     """
 
     model = PluginMeta
@@ -310,7 +317,12 @@ class PluginApiAdmin(SmarterCustomerModelAdmin):
     list_display = ("id", "user_profile", "plugin_name", "version", "created_at", "updated_at")
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the ApiPlugins that the user may administer.
+
+        :param request: The admin request.
+        :returns: The PluginMetas, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -325,11 +337,9 @@ class PluginApiAdmin(SmarterCustomerModelAdmin):
 
 class PluginSqlAdmin(SmarterCustomerModelAdmin):
     """
-    Plugin model admin.
+    The Django admin of SqlPlugins, which is read only.
 
-    This is a primary Smarter resource, that descends
-    directly from MetaDataWithOwnershipModel. Visibility of Plugins is
-    determined by ownership and role.
+    A user sees the plugins that their ownership and role let them administer.
     """
 
     model = PluginMeta
@@ -361,7 +371,12 @@ class PluginSqlAdmin(SmarterCustomerModelAdmin):
     list_display = ("id", "user_profile", "plugin_name", "version", "created_at", "updated_at")
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the SqlPlugins that the user may administer.
+
+        :param request: The admin request.
+        :returns: The PluginMetas, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -375,11 +390,9 @@ class PluginSqlAdmin(SmarterCustomerModelAdmin):
 
 class PluginSkillAdmin(SmarterCustomerModelAdmin):
     """
-    Plugin model admin.
+    The Django admin of SkillPlugins, which is read only.
 
-    This is a primary Smarter resource, that descends
-    directly from MetaDataWithOwnershipModel. Visibility of Plugins is
-    determined by ownership and role.
+    A user sees the plugins that their ownership and role let them administer.
     """
 
     model = PluginMeta
@@ -411,7 +424,12 @@ class PluginSkillAdmin(SmarterCustomerModelAdmin):
     list_display = ("id", "user_profile", "plugin_name", "version", "created_at", "updated_at")
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the SkillPlugins that the user may administer.
+
+        :param request: The admin request.
+        :returns: The PluginMetas, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -425,11 +443,9 @@ class PluginSkillAdmin(SmarterCustomerModelAdmin):
 
 class PluginWebsearchAdmin(SmarterCustomerModelAdmin):
     """
-    Plugin model admin.
+    The Django admin of WebsearchPlugins, which is read only.
 
-    This is a primary Smarter resource, that descends
-    directly from MetaDataWithOwnershipModel. Visibility of Plugins is
-    determined by ownership and role.
+    A user sees the plugins that their ownership and role let them administer.
     """
 
     model = PluginMeta
@@ -461,7 +477,12 @@ class PluginWebsearchAdmin(SmarterCustomerModelAdmin):
     list_display = ("id", "user_profile", "plugin_name", "version", "created_at", "updated_at")
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the WebsearchPlugins that the user may administer.
+
+        :param request: The admin request.
+        :returns: The PluginMetas, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -475,11 +496,9 @@ class PluginWebsearchAdmin(SmarterCustomerModelAdmin):
 
 class PluginImageSearchAdmin(SmarterCustomerModelAdmin):
     """
-    Plugin model admin.
+    The Django admin of ImageSearchPlugins, which is read only.
 
-    This is a primary Smarter resource, that descends
-    directly from MetaDataWithOwnershipModel. Visibility of Plugins is
-    determined by ownership and role.
+    A user sees the plugins that their ownership and role let them administer.
     """
 
     model = PluginMeta
@@ -511,7 +530,12 @@ class PluginImageSearchAdmin(SmarterCustomerModelAdmin):
     list_display = ("id", "user_profile", "plugin_name", "version", "created_at", "updated_at")
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the ImageSearchPlugins that the user may administer.
+
+        :param request: The admin request.
+        :returns: The PluginMetas, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -525,11 +549,9 @@ class PluginImageSearchAdmin(SmarterCustomerModelAdmin):
 
 class PluginFileLibraryAdmin(SmarterCustomerModelAdmin):
     """
-    Plugin model admin.
+    The Django admin of FileLibraryPlugins, which is read only.
 
-    This is a primary Smarter resource, that descends
-    directly from MetaDataWithOwnershipModel. Visibility of Plugins is
-    determined by ownership and role.
+    A user sees the plugins that their ownership and role let them administer.
     """
 
     model = PluginMeta
@@ -561,7 +583,12 @@ class PluginFileLibraryAdmin(SmarterCustomerModelAdmin):
     list_display = ("id", "user_profile", "plugin_name", "version", "created_at", "updated_at")
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the FileLibraryPlugins that the user may administer.
+
+        :param request: The admin request.
+        :returns: The PluginMetas, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -599,7 +626,12 @@ class PluginSelectionHistoryAdmin(SmarterCustomerModelAdmin):
     )
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership of the parent Plugin and role."""
+        """
+        Return the records of the plugins that the user may administer.
+
+        :param request: The admin request.
+        :returns: The records, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):

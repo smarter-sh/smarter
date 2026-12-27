@@ -65,17 +65,14 @@ class PluginListApiView(SmarterListApiView):
     """
     Render the plugin list view for the Smarter Workbench web console.
 
-    This view displays all plugins available to the authenticated user as cards, providing a quick overview and access to plugin details.
+    This view displays all plugins available to the authenticated user as cards, providing a quick overview and access
+    to plugin details.
 
     :param request: Django HTTP request object.
-    :type request: ASGIRequest
     :param args: Additional positional arguments.
-    :type args: tuple
     :param kwargs: Additional keyword arguments.
-    :type kwargs: dict
 
     :returns: Rendered HTML page with a card for each plugin, or a 404 error page if the user is not authenticated.
-    :rtype: HttpResponse
     """
 
     model = PluginMeta
@@ -110,7 +107,7 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """Return the class name, formatted for the log."""
         class_name = f"{__name__}.{PluginListApiExtensionsView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -138,7 +135,6 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
             ``search`` and ``ordering``. See :func:`~smarter.apps.core.platform.pagination.paginate_listview`.
         :returns: An :class:`~smarter.apps.backoffice.llmtool.views.listview.contract.ExtensionListPage`:
             ``{"objects": [...], "pagination": {...}}``.
-        :rtype: JsonResponse
         """
         logger.debug(
             "Listing the extensions available to user %s.",
@@ -166,7 +162,11 @@ class PluginListApiActionMixin(SmarterListApiActionView):
     kind_label = "Plugin"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached plugins."""
+        """
+        Invalidate the user's cached plugins.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_plugins_for_user_profile(user_profile=user_profile)
 
 

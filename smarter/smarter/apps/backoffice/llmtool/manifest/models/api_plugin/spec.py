@@ -1,4 +1,9 @@
-"""The ``spec`` section of an ApiPlugin manifest."""
+"""
+Provides the Pydantic models of the ``spec`` section of an ApiPlugin manifest.
+
+It names an ApiConnection, which has the api's address and credentials, and describes the request to send through it:
+the endpoint, the method, the parameters, the headers and the body.
+"""
 
 import os
 from typing import Any, ClassVar, List, Optional, Union
@@ -29,6 +34,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``ApiPlugin.spec``."""
 
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])
@@ -137,13 +143,12 @@ class SAMApiPluginSpec(SAMPluginCommonSpec):
     @model_validator(mode="after")
     def validate_connection(self):
         """
-        Validate that the connection value is a valid cleanstring and that at.
+        Check that the ApiConnection's name has no illegal characters.
 
-        least 1 record exists in the ApiConnection table with the given name.
+        Whether there is such a ApiConnection is checked when the plugin is saved.
 
-        If the model includes an authenticated user then also validate that at
-        least 1 record exists in the ApiConnection table with the given name that
-        is accessible by the authenticated user.
+        :returns: The data.
+        :raises SAMValidationError: If it has.
         """
         v = self.connection
         if not SmarterValidator.is_valid_cleanstring(v):

@@ -1,4 +1,9 @@
-"""The broker of the deprecated kind ``Plugin``, the former name of ``StaticPlugin``."""
+"""
+The broker of the deprecated kind ``Plugin``, the former name of ``StaticPlugin``.
+
+It keeps existing manifests working until the kind is removed, on 2028-01-01. Both kinds are the same plugins, in the
+same rows.
+"""
 
 from typing import Type
 

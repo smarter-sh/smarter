@@ -1,4 +1,9 @@
-"""A WebsearchPlugin's tool calls: the LLM's arguments, checked against the manifest, and the operation they ask for."""
+"""
+A WebsearchPlugin's tool calls.
+
+A call has either a ``query``, to search the web, or a ``url``, to read a page. Its arguments are checked against the
+manifest, and an error is returned to the LLM, so that it can correct itself.
+"""
 
 from typing import Optional, Union
 
@@ -19,7 +24,11 @@ from .operations import WebsearchPluginOperations
 
 
 class WebsearchPluginToolCalls(WebsearchPluginOperations):
-    """A WebsearchPlugin's tool calls: the LLM's arguments, checked against the manifest, and the operation they ask for."""
+    """
+    The part of a WebsearchPlugin that answers the LLM's tool calls.
+
+    The LLM can narrow the plugin's allowed and blocked domains, never widen them.
+    """
 
     # pylint: disable=too-many-return-statements,too-many-branches
     def tool_call_fetch_plugin_response(
@@ -62,7 +71,7 @@ class WebsearchPluginToolCalls(WebsearchPluginOperations):
             {"operation": "fetch", "url": "https://example.com/missing", "error": "... could not be read: HTTP 404."}
 
         :param function_args: The function arguments, as a dict or as the JSON string sent by OpenAI.
-        :return: The search results, the web page, or an error.
+        :returns: The search results, the web page, or an error.
         :raises SmarterWebsearchPluginError: If the plugin is not ready, or has no data.
         """
         if not self.ready:
@@ -110,7 +119,7 @@ class WebsearchPluginToolCalls(WebsearchPluginOperations):
         Return a tool call's arguments as a dict, for :meth:`tool_call_fetch_plugin_response`.
 
         :param function_args: The function arguments, as a dict or as the JSON string sent by OpenAI.
-        :return: The arguments and None, or an empty dict and the error to return to the LLM, if
+        :returns: The arguments and None, or an empty dict and the error to return to the LLM, if
             the arguments are not a JSON object.
         """
         if isinstance(function_args, str):
@@ -130,7 +139,7 @@ class WebsearchPluginToolCalls(WebsearchPluginOperations):
 
         :param operation: ``search`` or ``fetch``.
         :param plugin_data: The plugin's data, which enables each operation.
-        :return: The error, or None if the operation is enabled.
+        :returns: The error, or None if the operation is enabled.
         """
         if operation == WebsearchOperation.SEARCH.value and not plugin_data.search_enabled:
             return "this plugin cannot search the web. Set url to read a web page."
@@ -144,7 +153,7 @@ class WebsearchPluginToolCalls(WebsearchPluginOperations):
         Return the error to return to the LLM if ``allowed_domains`` or ``blocked_domains`` is not a list of strings.
 
         :param function_args: The tool call's arguments.
-        :return: The error, or None if each is absent or a list of strings.
+        :returns: The error, or None if each is absent or a list of strings.
         """
         for key in ("allowed_domains", "blocked_domains"):
             value = function_args.get(key)
@@ -163,7 +172,7 @@ class WebsearchPluginToolCalls(WebsearchPluginOperations):
 
         :param plugin_data: The plugin's data, whose domain policy is narrowed.
         :param function_args: The tool call's arguments.
-        :return: The narrowed policy and None, or None and the error to return to the LLM.
+        :returns: The narrowed policy and None, or None and the error to return to the LLM.
         """
         domains_error = cls._domain_lists_error(function_args)
         if domains_error is not None:
@@ -192,7 +201,7 @@ class WebsearchPluginToolCalls(WebsearchPluginOperations):
         :param url: The web page's url, for a fetch.
         :param policy: The domain policy for the operation.
         :param function_args: The tool call's arguments, with a search's ``max_results`` and ``freshness``.
-        :return: The search results, the web page, or an error.
+        :returns: The search results, the web page, or an error.
         """
         if operation == WebsearchOperation.SEARCH.value:
             retval = self.search(

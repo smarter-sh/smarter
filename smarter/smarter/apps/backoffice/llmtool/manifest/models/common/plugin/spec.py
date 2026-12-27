@@ -1,4 +1,10 @@
-"""The ``spec`` section of a plugin manifest."""
+"""
+Provides the Pydantic models of what the ``spec`` of every plugin's manifest has.
+
+- :class:`SAMPluginCommonSpecSelector`: ``spec.selector``, when the plugin's tool is offered to the LLM;
+- :class:`SAMPluginCommonSpecPrompt`: ``spec.prompt``, the LLM and its settings;
+- :class:`SAMPluginCommonSpec`: the base class of each kind's ``spec``, with both.
+"""
 
 import os
 import re
@@ -30,6 +36,7 @@ from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``Plugin.spec``."""
 
 
 class SAMPluginCommonSpecSelector(SmarterBasePydanticModel):
@@ -123,9 +130,16 @@ class SAMPluginCommonSpecPrompt(SmarterBasePydanticModel):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".prompt"
 
     DEFAULT_PROVIDER: ClassVar[str] = smarter_settings.llm_default_provider
+    """The LLM provider of a manifest that gives none."""
+
     DEFAULT_MODEL: ClassVar[str] = smarter_settings.llm_default_model
+    """The LLM of a manifest that gives none."""
+
     DEFAULT_TEMPERATURE: ClassVar[float] = smarter_settings.llm_default_temperature
+    """The sampling temperature of a manifest that gives none."""
+
     DEFAULT_MAXTOKENS: ClassVar[int] = smarter_settings.llm_default_max_tokens
+    """The limit of an answer's tokens of a manifest that gives none."""
 
     provider: str = Field(
         DEFAULT_PROVIDER,
@@ -185,6 +199,9 @@ class SAMPluginCommonSpecPrompt(SmarterBasePydanticModel):
         Log a warning for a ``systemRole`` that is unusually long.
 
         Its maximum length is the field's ``max_length``, which Pydantic checks before this runs.
+
+        :param v: The system prompt.
+        :returns: The system prompt, unchanged.
         """
         return warn_if_long_system_role(v, f"{cls.class_identifier}.{SAMPluginCommonSpecPromptKeys.SYSTEMROLE.value}")
 

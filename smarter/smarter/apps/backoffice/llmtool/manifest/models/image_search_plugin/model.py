@@ -19,6 +19,7 @@ from .const import MANIFEST_KIND
 from .spec import SAMImageSearchPluginSpec
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``ImageSearchPlugin``."""
 
 
 class SAMImageSearchPlugin(SAMPluginCommon):

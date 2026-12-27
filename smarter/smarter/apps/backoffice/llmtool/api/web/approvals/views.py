@@ -5,8 +5,8 @@ Views of the web console's Approvals page api: the requests that the signed-in u
 ``listview/`` returns the requests for approval of which the signed-in user is an approver, newest first, as a
 :class:`~smarter.apps.backoffice.llmtool.approvals.contract.ToolCallApprovalPage`. ``decide/<approval_id>/`` takes an
 approver's :class:`~smarter.apps.backoffice.llmtool.approvals.contract.ToolCallApprovalDecisionRequest` and queues the
-decision, which a worker makes: it runs the call or denies it, and finishes the prompt that waits. A user who isn't one of
-the request's approvers gets a 404, as for a request that doesn't exist, so that nobody learns of another's requests.
+decision, which a worker makes: it runs the call or denies it, and finishes the prompt that waits. A user who isn't one
+of the request's approvers gets a 404, as for a request that doesn't exist, so that nobody learns of another's requests.
 """
 
 from http import HTTPStatus
@@ -48,7 +48,11 @@ def approvals_of(user: User):
 
 
 class ToolCallApprovalListApiView(SmarterAuthenticatedWebView):
-    """The requests for approval that the signed-in user may decide, or decided: ``POST /api/web/llmtool/approvals/listview/``."""
+    """
+    The requests for approval that the signed-in user may decide, or decided.
+
+    The console calls it with ``POST /api/web/llmtool/approvals/listview/``.
+    """
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """

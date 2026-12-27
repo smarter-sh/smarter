@@ -1,8 +1,14 @@
-"""Constants of the FileLibraryPlugin manifest."""
+"""
+The constants of the FileLibraryPlugin manifest.
+
+The brokers, the models and the api contract take the kind's name from here. The limits bound what a manifest may ask
+for.
+"""
 
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.FILE_LIBRARY_PLUGIN.value
+"""The manifest's ``kind``: ``FileLibraryPlugin``."""
 
 MAX_LIMIT = 20
 """The most files that one tool call returns."""

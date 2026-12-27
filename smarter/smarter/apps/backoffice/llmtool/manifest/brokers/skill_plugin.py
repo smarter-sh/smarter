@@ -1,5 +1,13 @@
 # pylint: disable=W0718,C0302
-"""The broker of the kind SkillPlugin, which applies and describes its manifests."""
+"""
+The broker of the kind SkillPlugin, which applies and describes its manifests.
+
+A skill plugin's manifest has ``spec.skillData``: an Agent Skill, written in the manifest or retrieved from its source.
+:class:`SAMSkillPluginBroker` converts the manifest to and from the plugin's rows in the database, and answers the cli's
+``apply``, ``describe``, ``delete`` and ``example_manifest`` commands. The commands and conversions that every kind of
+plugin shares are in its base class,
+:class:`~smarter.apps.backoffice.llmtool.manifest.brokers.plugin_base.SAMPluginBaseBroker`.
+"""
 
 from datetime import datetime, timezone
 from typing import Optional, Type
@@ -65,64 +73,16 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SAMSkillPluginBroker(SAMPluginBaseBroker):
     """
-    Broker for Smarter API SkillPlugin manifests.
+    The broker of SkillPlugin manifests.
 
-    This class is responsible for loading, validating, and parsing Smarter API YAML SkillPlugin manifests,
-    and initializing the corresponding Pydantic model. It provides generic services for SkillPlugins,
-    such as instantiation, creation, update, and deletion.
+    The broker reads a manifest from the request, or rebuilds one from the database: the plugin's metadata is in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`, its prompt settings in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginPrompt`, its selector in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginSelector`, and its own data in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginDataSkill`.
 
-    A SkillPlugin provides an Agent Skill to the LLM: a SKILL.md document -- YAML frontmatter
-    (``name``, ``description``, and optionally ``license``, ``compatibility``, ``metadata`` and
-    ``allowed-tools``) followed by Markdown instructions -- plus any bundled files. The manifest
-    either contains the SKILL.md verbatim, in ``spec.skillData.skill``, or refers to it by URL,
-    in ``spec.skillData.source.url``.
-
-    **Responsibilities:**
-
-      - Load and validate SkillPlugin manifests.
-      - Parse manifest data and initialize the `SAMSkillPlugin` Pydantic model.
-      - Manage plugin lifecycle: create, update, delete, and describe.
-      - Interface with Django ORM models for plugin metadata, prompt, selector, and skill data.
-
-    **Parameters:**
-
-      - `manifest`: The manifest, as a Pydantic model or a dict (must match the expected manifest kind).
-      - `plugin_meta`: Django ORM model for plugin metadata.
-      - `plugin_data`: Django ORM model for skill plugin data.
-      - `user_profile`: User profile associated with the plugin.
-      - `name`: Plugin name.
-
-    **Example Manifest Response:**
-
-    .. code-block:: json
-
-        {
-            "apiVersion": "smarter.sh/v1",
-            "kind": "Plugin",
-            "metadata": {
-                "name": "cli_test_plugin",
-                "description": "...",
-                "version": "0.2.0",
-                "tags": [],
-                "annotations": null,
-                "pluginClass": "skill"
-            },
-            "spec": {
-                "prompt": { },
-                "selector": { },
-                "skillData": { }
-            },
-            "status": {
-                "created": "2025-06-24T21:38:36.368058+00:00",
-                "modified": "2025-06-24T21:38:36.434526+00:00"
-            }
-        }
-
-    .. seealso::
-
-        - `SAMPluginBaseBroker` for base broker functionality.
-        - `SAMSkillPlugin` for the manifest model.
-        - Django ORM models: `PluginMeta`, `PluginDataSkill`, `PluginPrompt`, `PluginSelector`.
+    ``get`` is inherited. ``prompt``, ``deploy``, ``undeploy`` and ``logs`` are refused, because a plugin is used
+    through the LLMClients that list it.
     """
 
     # override the base abstract manifest model with the SkillPlugin model
@@ -136,38 +96,13 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def __init__(self, *args, **kwargs):
         """
-        Initialize the SAMSkillPluginBroker instance.
+        Initialize the broker, and build its manifest from the client's manifest data, if there is any.
 
-        This constructor initializes the broker by calling the parent class's
-        constructor, which will attempt to bootstrap the class instance
-        with any combination of raw manifest data (in JSON or YAML format),
-        a manifest dict, or existing Django ORM models. If a manifest
-        is provided and its kind matches the expected kind for this broker,
-        the manifest is initialized from it.
+        The base class says where the manifest can come from: see
+        :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
 
-        This class can bootstrap itself in any of the following ways:
-
-        - request.body (yaml or json string)
-        - name + account (determined via authentication of the request object)
-        - manifest dict
-        - manifest instance
-        - filepath to a manifest file
-
-        If raw manifest data is provided, whether as a string or a dictionary,
-        the base class constructor only goes as
-        far as keeping it as manifest data. The actual manifest model initialization
-        is deferred to this constructor.
-
-        :param args: Positional arguments passed to the parent constructor.
-        :param kwargs: Keyword arguments passed to the parent constructor.
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker(manifest=data, plugin_meta=plugin_meta)
-        .. seealso::
-            - `SAMPluginBaseBroker.__init__`
+        :param args: The base class's positional arguments.
+        :param kwargs: The base class's keyword arguments.
         """
         super().__init__(*args, **kwargs)
         self.init_manifest_from_data(SAMSkillPlugin)
@@ -179,25 +114,7 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
         )
 
     def plugin_init(self):
-        """
-        Initialize the SAMSkillPluginBroker instance.
-
-        This method initializes the broker by calling the parent class's `init` method.
-        It sets up any necessary state or configurations required for handling SkillPlugin manifests.
-
-        :return: None
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            broker.init()
-
-        .. seealso::
-
-            - `SAMPluginBaseBroker.init`
-        """
+        """Reset the broker's plugin, manifest, and everything built from them, so that they are read again."""
         super().plugin_init()
         self._manifest = None
         self._plugin_data = None
@@ -210,122 +127,34 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """
-        Returns a formatted class name for logging.
-
-        This property provides a human-readable class name string, combining the parent class name
-        (from `super().formatted_class_name`) with the current class name. This is useful for
-        log messages, debugging, and tracing execution in complex broker hierarchies.
-
-        :return: Formatted class name string, e.g. ``BaseBroker.SAMSkillPluginBroker()``
-        :rtype: str
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            print(broker.formatted_class_name)
-            # Output: BaseBroker.SAMSkillPluginBroker()
-
-        .. seealso::
-            - `SAMPluginBaseBroker.formatted_class_name`
-        """
+        """Return the class name, formatted for the log."""
         class_name = f"{SAMSkillPluginBroker.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
     def kind(self) -> str:
-        """
-        Returns the manifest kind for this broker.
-
-        This property provides the manifest kind string, which is used to identify the type of plugin manifest
-        handled by this broker. For skill plugins, this is typically set to ``MANIFEST_KIND``.
-
-        :return: Manifest kind string (e.g. ``"Plugin"``)
-        :rtype: str
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            print(broker.kind)
-            # Output: "Plugin"
-
-        .. seealso::
-
-            - `MANIFEST_KIND` constant in `smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.const`
-            - `SAMSkillPluginBroker.manifest`
-        """
+        """Return the kind of the manifests that this broker handles: ``SkillPlugin``."""
         return MANIFEST_KIND
 
     @property
     def ORMModelClass(self) -> Type[PluginDataSkill]:
-        """
-        Returns the Django ORM model class for skill plugin data.
-
-        This property provides the Django ORM model class that represents the skill plugin data
-        associated with this broker. It is used for database operations related to skill plugin data.
-
-        :return: Django ORM model class for skill plugin data.
-        :rtype: Type[PluginDataSkill]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            ORMModelClass = broker.ORMModelClass
-            print(ORMModelClass.__name__)
-            # Output: "PluginDataSkill"
-        .. seealso::
-            - `PluginDataSkill` Django ORM model.
-            - `SAMSkillPluginBroker.plugin_data`
-        """
+        """Return the Django model of the plugin's data, ``PluginDataSkill``."""
         return PluginDataSkill
 
     @property
     def SAMModelClass(self) -> Type[SAMSkillPlugin]:
-        """
-        Return the Pydantic model class for the broker.
-
-        :return: The Pydantic model class definition for the broker.
-        :rtype: Type[SAMSkillPlugin]
-        """
+        """Return the Pydantic model of the manifest."""
         return SAMSkillPlugin
 
     @property
     def manifest(self) -> Optional[SAMSkillPlugin]:
         """
-        Returns the manifest for the skill plugin as a Pydantic model instance.
+        Return the manifest, building it on first use.
 
-        This can be initialized any of three ways:
-        1. If already from the constructor, return the cached manifest.
-        2. If the plugin metadata exists, build the manifest from the Django ORM models.
-        3. If manifest data is provided, build the manifest from it.
+        The client's manifest is preferred. Without one, the manifest is built from the plugin's rows in the database.
 
-        This property initializes and returns a `SAMSkillPlugin` object, representing the full manifest for a skill plugin.
-        The manifest is built using data from the client's manifest data, including API version, kind, metadata, and specification.
-        Child models (such as metadata and spec) are automatically initialized by Pydantic using the provided data.
-
-        :return: The initialized skill plugin manifest as a Pydantic model, or None if not available.
-        :rtype: Optional[SAMSkillPlugin]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            manifest = broker.manifest
-            if manifest:
-                print(manifest.model_dump_json())
-
-        .. seealso::
-
-            - `SAMSkillPlugin`
-            - `SAMPluginCommonMetadata`
-            - `SAMSkillPluginSpec`
+        :returns: The manifest, or None if there is neither.
+        :raises SAMPluginBrokerError: If the plugin's data or specification cannot be built.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMSkillPlugin):
@@ -385,30 +214,7 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     @property
     def plugin(self) -> Optional[SkillPlugin]:
-        """
-        Returns the `SkillPlugin` instance managed by this broker.
-
-        This property lazily initializes and returns a `SkillPlugin` object, using the current plugin metadata,
-        user profile, manifest, and name. If the plugin has already been initialized, the cached instance is returned.
-
-        :return: The managed `SkillPlugin` instance, or None if initialization fails.
-        :rtype: Optional[SkillPlugin]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            plugin = broker.plugin
-            if plugin:
-                print(plugin.name)
-
-        .. seealso::
-
-            - `SkillPlugin`
-            - `SAMSkillPluginBroker.manifest`
-            - `SAMSkillPluginBroker.plugin_meta`
-        """
+        """Return the :class:`SkillPlugin`, created on first use from its metadata or its manifest."""
         if self._plugin:
             return self._plugin
         self._plugin = SkillPlugin(
@@ -422,31 +228,10 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
     @property
     def plugin_data(self) -> Optional[PluginDataSkill]:
         """
-        Returns the `PluginDataSkill` object for this broker.
+        Return the plugin's data, from the cache or the database.
 
-        This property retrieves the skill plugin data from the database, using the associated `plugin_meta`.
-        If the data has already been loaded, the cached instance is returned. If `plugin_meta` is not set,
-        this property returns None.
-
-        :return: The `PluginDataSkill` instance for this plugin, or None if not available.
-        :rtype: Optional[PluginDataSkill]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            data = broker.plugin_data
-            if data:
-                print(data.skill_document)
-
-        :raises SAMPluginBrokerError:
-            If there is an error retrieving the plugin data from the database.
-
-        .. seealso::
-
-            - `PluginDataSkill`
-            - `SAMSkillPluginBroker.plugin_meta`
+        :returns: The :class:`~smarter.apps.backoffice.llmtool.models.PluginDataSkill`, or None if the plugin, or its
+            data, does not exist.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -472,21 +257,12 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
     @property
     def ready(self) -> bool:
         """
-        Check if the broker is ready for operations.
+        Return whether the broker can carry out a command.
 
-        This property determines whether the broker has been properly initialized and is ready to perform operations such as applying manifests or querying connections. It checks the presence of the manifest and connection properties.
+        Beyond the base class's conditions, it needs its manifest or its plugin to be initialized. When it is ready, it
+        sends the ``broker_ready`` signal.
 
-        :return: True if the broker is ready, False otherwise.
-        :rtype: bool
-
-        .. seealso::
-
-            :meth:`SAMApiConnectionBroker.manifest`
-            :meth:`SAMApiConnectionBroker.connection`
-
-        **Example usage**::
-            if broker.ready:
-                print("Broker is ready for operations.")
+        :returns: True if it can.
         """
         if not super().ready:
             logger.debug("returning False because SAMPluginBaseBroker is not ready")
@@ -506,32 +282,12 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def plugin_skill_spec_data_orm2pydantic(self) -> Optional[SkillData]:
         """
-        Convert plugin skill data from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's data into the manifest's ``spec.skillData``.
 
-        This method retrieves the skill plugin data associated with the current `plugin_meta` and
-        converts it into a `SkillData` Pydantic model, as the manifest author wrote it: the
-        ``source`` of a remotely sourced skill, otherwise the verbatim ``skill`` and its bundled
-        ``resources``. If no ORM data exists for this plugin, None is returned.
+        It is as the author wrote it: the ``source`` of a remote skill, else the ``skill`` and its bundled
+        ``resources``.
 
-        :return: The skill plugin data as a Pydantic model, or None if not available.
-        :rtype: Optional[SkillData]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            skill_data = broker.plugin_skill_spec_data_orm2pydantic()
-            print(skill_data.model_dump_json())
-
-        :raises SAMPluginBrokerError:
-            If there is an error retrieving or converting the plugin data.
-
-        .. seealso::
-
-            - `PluginDataSkill`
-            - `PluginDataSkill.manifest_data`
-            - `SkillData`
+        :returns: The data, or None if the plugin does not exist.
         """
         if self._plugin_skill_spec_data:
             return self._plugin_skill_spec_data
@@ -544,32 +300,12 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def plugin_skill_spec_orm2pydantic(self) -> Optional[SAMSkillPluginSpec]:
         """
-        Convert the skill plugin specification from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's rows into the manifest's ``spec``.
 
-        This method constructs a `SAMSkillPluginSpec` Pydantic model using the prompt, selector,
-        and skill data associated with the current `plugin_meta`. It retrieves each component
-        using their respective ORM-to-Pydantic conversion methods.
+        The spec has the plugin's sharing, prompt settings, selector and ``skillData``.
 
-        :return: The skill plugin specification as a Pydantic model.
-        :rtype: SAMSkillPluginSpec
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSkillPluginBroker()
-            skill_spec = broker.plugin_skill_spec_orm2pydantic()
-            print(skill_spec.model_dump_json())
-
-        :raises SAMPluginBrokerError:
-            If there is an error retrieving or converting any component of the plugin specification.
-
-        .. seealso::
-
-            - `SAMSkillPluginSpec`
-            - `SAMPluginCommonSpecPrompt`
-            - `SAMPluginCommonSpecSelector`
-            - `SkillData`
+        :returns: The spec, or None if the plugin does not exist.
+        :raises SAMPluginBrokerError: If the plugin's data cannot be converted.
         """
         if self._plugin_skill_spec:
             return self._plugin_skill_spec
@@ -595,38 +331,19 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
     # Smarter manifest abstract method implementations
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Invalidate any relevant caches when the manifest or plugin data changes."""
+        """Clear the cached copies of the plugin's data and metadata, after either changed."""
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         PluginDataSkill.get_cached_object(invalidate=True, plugin=self.plugin_meta)  # type: ignore
         return super().cache_invalidations()
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an example manifest for a skill plugin.
+        Return an example SkillPlugin manifest, which the cli's ``manifest`` command prints.
 
-        This method generates and returns a sample manifest structure for a skill plugin, using
-        `SkillPlugin.example_manifest`. The response is wrapped in a `SmarterJournaledJsonResponse`
-        for consistent API output.
-
-        :param request: Django HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments passed to the manifest generator.
-        :return: JSON response containing the example manifest.
-        :rtype: SmarterJournaledJsonResponse
-
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.example_manifest(request, foo="bar")
-            print(response.data)
-
-        .. seealso::
-
-            - `SkillPlugin.example_manifest`
-            - `SmarterJournaledJsonResponse`
-            - `SmarterJournalCliCommands`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         logger.debug(
             "called for %s %s %s",
@@ -679,53 +396,14 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Serialize and return the manifest for a skill plugin as a JSON response.
+        Return the plugin as a manifest, whose ``status`` says who owns it, and when it was created and changed.
 
-        This method collects and validates all required components of a skill plugin manifest, including metadata,
-        prompt configuration, selector criteria, and skill data. It ensures that all plugin objects are present and
-        ready, and provides informative error responses if any required component is missing or invalid.
-
-        The returned manifest contains the following top-level fields:
-
-        - ``apiVersion``: Manifest API version string.
-        - ``kind``: Manifest kind (usually "Plugin").
-        - ``metadata``: Plugin metadata (name, description, version, tags, annotations, plugin class).
-        - ``spec``: Specification details (prompt configuration, selector criteria, skill plugin data).
-        - ``status``: Creation and last modification timestamps.
-
-        Example response:
-
-        .. code-block:: json
-
-           {
-               "apiVersion": "smarter.sh/v1",
-               "kind": "Plugin",
-               "metadata": {
-                   "name": "cli_test_plugin",
-                   "description": "...",
-                   "version": "0.2.0",
-                   "tags": [],
-                   "annotations": null,
-                   "pluginClass": "skill"
-               },
-               "spec": {
-                   "prompt": {  },
-                   "selector": {  },
-                   "skillData": {  }
-               },
-               "status": {
-                   "created": "2025-06-24T21:38:36.368058+00:00",
-                   "modified": "2025-06-24T21:38:36.434526+00:00"
-               }
-           }
-
-        Error handling:
-            - If manifest is not set, a ``SAMPluginBrokerError`` is raised.
-
-        Returns
-        -------
-        SmarterJournaledJsonResponse
-            JSON response containing the plugin manifest or error details.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
+        :raises SAMBrokerNotFoundError: If there is no such plugin that the user may read.
+        :raises SAMPluginBrokerError: If the plugin's rows are incomplete.
         """
         logger.debug(
             "called for %s %s %s",
@@ -743,37 +421,19 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest to the database.
+        Create or update the plugin from the manifest.
 
-        This method copies the manifest data to the Django ORM model and saves it to the database.
-        It first ensures the manifest is loaded and validated by calling the base class's `apply` method.
-        If the plugin or its metadata is not properly initialized, an error is raised.
+        The skill is retrieved again from its source, rather than from the cache. A plugin that its manifest already
+        initialized completely is not written again. The caches are cleared after the plugin is written.
 
-        :param request: Django HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments for manifest application.
-        :return: JSON response indicating success or error details.
-        :rtype: SmarterJournaledJsonResponse
+        A mistake in the manifest is raised, and the cli's view answers it with its own status (issue #1187).
 
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.apply(request, name="cli_test_plugin")
-            print(response.data)
-
-        :raises SAMPluginBrokerError:
-            If the plugin or plugin metadata is not initialized
-        :raises SAMBrokerNotReadyError:
-            If the plugin is not ready after creation
-
-        .. seealso::
-
-            - `SAMPluginBaseBroker.apply`
-            - `SkillPlugin.create`
-            - `SkillPlugin.save`
-            - `SmarterJournaledJsonResponse`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command, or an error if the plugin is not ready after it is written.
+        :raises SAMBrokerError: If the user is not authenticated, or doesn't own the plugin.
+        :raises SAMPluginBrokerError: If the plugin cannot be initialized.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.apply.__name__)
@@ -833,11 +493,7 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
             return self.json_response_err(command=command, e=err)
 
     def _invalidate_cached_skill(self) -> None:
-        """
-        Remove the manifest's skill from the cache of retrieved skills, so that applying it retrieves the current one.
-
-        :returns: None
-        """
+        """Clear the cached copy of the manifest's skill, so that applying it retrieves the current one."""
         source = self.manifest.spec.skillData.source if self.manifest else None
         if source:
             retrieve_skill.invalidate(source.url)  # type: ignore[attr-defined]
@@ -847,7 +503,6 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
         Check that the broker's plugin is a :class:`SkillPlugin`.
 
         :param command: The command being run, for the error.
-        :returns: None
         :raises SAMPluginBrokerError: If it is not.
         """
         if not isinstance(self.plugin, SkillPlugin):
@@ -859,17 +514,13 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Prompt with the skill plugin (not implemented).
+        Refuse the ``prompt`` command: a plugin is used through the LLMClients that list it.
 
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating error.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         super().prompt(request, kwargs)
@@ -878,23 +529,14 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the skill plugin.
+        Delete the plugin, unless a resource uses it, e.g. an LLMClient.
 
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating success or error.
-        :rtype: SmarterJournaledJsonResponse
-
-        :raises SAMPluginBrokerError:
-            If the plugin or plugin metadata is not initialized.
-
-        .. seealso::
-
-            - `SkillPlugin.delete`
-            - `SmarterJournaledJsonResponse`
-            - :meth:`SAMPluginBaseBroker.set_and_verify_name_param`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty result.
+        :raises SAMBrokerError: If the user is not authenticated or doesn't own the plugin, or a resource uses it.
+        :raises SAMPluginBrokerError: If the plugin cannot be initialized.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.delete.__name__)
@@ -924,17 +566,13 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Deploy the skill plugin (not implemented).
+        Refuse the ``deploy`` command: a plugin has nothing to deploy.
 
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating error.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.deploy.__name__)
@@ -942,17 +580,13 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Undeploy the skill plugin (not implemented).
+        Refuse the ``undeploy`` command: a plugin has nothing to undeploy.
 
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating error.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
             "called for %s %s %s",
@@ -965,17 +599,13 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve logs for the skill plugin (not implemented).
+        Refuse the ``logs`` command: a plugin has no logs of its own.
 
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating error.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.logs.__name__)

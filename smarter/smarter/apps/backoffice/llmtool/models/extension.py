@@ -28,7 +28,10 @@ class ExtensionSource(models.TextChoices):
     """Where an extension was installed from."""
 
     REGISTRY = "registry", "Registry"
+    """It was installed from the extension registry."""
+
     UPLOAD = "upload", "Upload"
+    """A superuser uploaded its archive."""
 
 
 class ExtensionTrustBadge(models.TextChoices):
@@ -40,9 +43,16 @@ class ExtensionTrustBadge(models.TextChoices):
     """
 
     OFFICIAL = "official", "Official Smarter Extension"
+    """The Smarter team publishes it."""
+
     VERIFIED = "verified", "Verified Publisher"
+    """The Smarter team knows its publisher."""
+
     COMMUNITY = "community", "Community"
+    """It is in the registry, from any other publisher."""
+
     UNVERIFIED = "unverified", "Unverified"
+    """It is not in the registry: its archive was uploaded."""
 
 
 class Extension(TimestampedModel):
@@ -97,12 +107,13 @@ class Extension(TimestampedModel):
     error = models.TextField(blank=True, default="", help_text="The last error from installing the extension.")
 
     def __str__(self) -> str:
+        """Return the extension's name, slug and installed version."""
         version = self.installed_version.version if self.installed_version else "not installed"
         return f"{self.display_name} ({self.slug} {version})"
 
     @property
     def update_available(self) -> bool:
-        """Whether the registry offers a newer version than the installed one."""
+        """Return whether the registry offers a newer version than the installed one."""
         # pylint: disable=import-outside-toplevel
         from packaging.version import InvalidVersion, Version
 
@@ -161,11 +172,12 @@ class ExtensionVersion(TimestampedModel):
     installed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
 
     def __str__(self) -> str:
+        """Return the extension's slug, and the version."""
         return f"{self.extension.slug} {self.version}"
 
     @property
     def parsed_manifest(self) -> ExtensionManifest:
-        """The version's manifest, as an :class:`~smarter.apps.backoffice.llmtool.extension.manifest.ExtensionManifest`."""
+        """Return the version's manifest, as an ``ExtensionManifest``."""
         try:
             return ExtensionManifest.model_validate(self.manifest)
         except ValidationError as e:
@@ -202,6 +214,7 @@ class ExtensionSetting(TimestampedModel):
     )
 
     def __str__(self) -> str:
+        """Return the setting as ``<slug>.<name>``."""
         return f"{self.extension.slug}.{self.name}"
 
 
@@ -235,6 +248,7 @@ class ExtensionResource(TimestampedModel):
     )
 
     def __str__(self) -> str:
+        """Return the extension's slug, and the resource's kind and name."""
         return f"{self.extension.slug}: {self.kind} {self.name}"
 
 

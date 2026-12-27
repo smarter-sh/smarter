@@ -50,14 +50,32 @@ class ToolkitLoader:
 
 
 MCP = "mcp"
+"""The name of the toolkit of the LLMClient's MCP servers."""
+
 EXTENSIONS = "extensions"
+"""The name of the toolkit of the LLMClient's Smarter Extensions."""
+
 VECTORSEARCHES = "vectorsearches"
+"""The name of the toolkit of the LLMClient's vector searches."""
+
 MEMORY = "memory"
+"""The name of the toolkit that remembers facts about a visitor."""
+
 ACTIONS = "actions"
+"""The name of the toolkit that sends email and Slack messages."""
+
 MEDIA = "media"
+"""The name of the toolkit that makes images and speech."""
+
 ATTACHMENTS = "attachments"
+"""The name of the toolkit that opens the files attached to the chat."""
+
 AGENTS = "agents"
+"""The name of the toolkit that asks other LLMClients."""
+
 APP_BUILDER = "app_builder"
+"""The name of the toolkit of the App Builder."""
+
 CART = "cart"
 """The name of an order Interview's cart, which its cart step offers.
 

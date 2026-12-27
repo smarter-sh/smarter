@@ -1,4 +1,8 @@
-"""The manifest of a plugin."""
+"""
+Provides the base class of the Pydantic models of plugins' manifests.
+
+The manifest of each kind of plugin subclasses it, and replaces ``spec`` with its own.
+"""
 
 from typing import ClassVar, Optional
 
@@ -18,6 +22,7 @@ from .status import (
 )
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``Plugin``."""
 
 
 class SAMPluginCommon(AbstractSAMBase):

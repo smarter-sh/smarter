@@ -1,4 +1,9 @@
-"""The read-only ``status`` section of a FileLibraryPlugin manifest."""
+"""
+Provides the Pydantic model of the read-only ``status`` section of a FileLibraryPlugin manifest.
+
+Besides the plugin's owner, it has what the operator needs in order to let Smarter read the files, e.g. the external id
+that an IAM role must require.
+"""
 
 import os
 from typing import ClassVar, Optional
@@ -13,6 +18,7 @@ from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``FileLibraryPlugin.status``."""
 
 
 class SAMFileLibraryPluginStatus(SAMPluginCommonStatus):

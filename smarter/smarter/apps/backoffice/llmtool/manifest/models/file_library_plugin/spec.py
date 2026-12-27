@@ -91,6 +91,7 @@ from .enum import FileLibraryAccess, FileLibrarySelection, FileLibrarySourceType
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``FileLibraryPlugin.spec``."""
 
 BUCKET_PATTERN = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
 """An S3 bucket's name: 3 to 63 lower case letters, digits, dots and hyphens, starting and ending with a letter or digit."""
@@ -283,7 +284,13 @@ class FileLibraryCloudFront(SmarterBasePydanticModel):
     @field_validator("domain")
     @classmethod
     def validate_domain(cls, v: str) -> str:
-        """Validate the distribution's domain."""
+        """
+        Validate the distribution's domain.
+
+        :param v: The domain.
+        :returns: The domain, in lower case.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, DOMAIN_PATTERN, "domain")
         except ValueError as e:
@@ -292,7 +299,13 @@ class FileLibraryCloudFront(SmarterBasePydanticModel):
     @field_validator("keyPairId")
     @classmethod
     def validate_key_pair_id(cls, v: str) -> str:
-        """Validate the public key's id."""
+        """
+        Validate the public key's id.
+
+        :param v: The id.
+        :returns: The id.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, KEY_PAIR_ID_PATTERN, "keyPairId", lower=False)
         except ValueError as e:
@@ -301,7 +314,13 @@ class FileLibraryCloudFront(SmarterBasePydanticModel):
     @field_validator("privateKey")
     @classmethod
     def validate_private_key(cls, v: str) -> str:
-        """Validate that the private key is the name of a Secret, not empty."""
+        """
+        Validate that the private key is the name of a Secret, not empty.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         try:
             return secret_name(v, "privateKey")
         except ValueError as e:
@@ -334,7 +353,13 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
     @field_validator("bucket")
     @classmethod
     def validate_bucket(cls, v: str) -> str:
-        """Validate the bucket's name."""
+        """
+        Validate the bucket's name.
+
+        :param v: The bucket's name.
+        :returns: The name, in lower case.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, BUCKET_PATTERN, "bucket")
         except ValueError as e:
@@ -343,7 +368,13 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
     @field_validator("region")
     @classmethod
     def validate_region(cls, v: str) -> str:
-        """Validate the bucket's region."""
+        """
+        Validate the bucket's region.
+
+        :param v: The region.
+        :returns: The region, in lower case.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, REGION_PATTERN, "region")
         except ValueError as e:
@@ -352,7 +383,13 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
     @field_validator("prefix", mode="before")
     @classmethod
     def validate_prefix(cls, v: Any) -> str:
-        """Validate and normalize the folder prefix."""
+        """
+        Validate and normalize the folder prefix.
+
+        :param v: The prefix.
+        :returns: The normalized prefix.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_prefix(v)
         except ValueError as e:
@@ -361,7 +398,13 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
     @field_validator("roleArn")
     @classmethod
     def validate_role_arn(cls, v: str) -> str:
-        """Validate the role's ARN."""
+        """
+        Validate the role's ARN.
+
+        :param v: The ARN.
+        :returns: The ARN.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, ROLE_ARN_PATTERN, "roleArn", lower=False)
         except ValueError as e:
@@ -381,7 +424,13 @@ class FileLibraryPlatformSource(SmarterBasePydanticModel):
     @field_validator("prefix", mode="before")
     @classmethod
     def validate_prefix(cls, v: Any) -> str:
-        """Validate and normalize the folder prefix, which must be under :data:`PLATFORM_FILES_PREFIX`."""
+        """
+        Validate and normalize the folder prefix, which must be under :data:`PLATFORM_FILES_PREFIX`.
+
+        :param v: The prefix.
+        :returns: The normalized prefix.
+        :raises SAMValidationError: If it is not valid, or is outside that folder.
+        """
         try:
             prefix = normalize_prefix(v)
         except ValueError as e:
@@ -418,7 +467,13 @@ class FileLibraryOAuthApp(SmarterBasePydanticModel):
     @field_validator("clientId")
     @classmethod
     def validate_client_id(cls, v: str) -> str:
-        """Validate the client id."""
+        """
+        Validate the client id.
+
+        :param v: The client id.
+        :returns: The client id.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, CLIENT_ID_PATTERN, "clientId", lower=False)
         except ValueError as e:
@@ -427,7 +482,13 @@ class FileLibraryOAuthApp(SmarterBasePydanticModel):
     @field_validator("clientSecret")
     @classmethod
     def validate_client_secret(cls, v: str) -> str:
-        """Validate that the client secret is the name of a Secret."""
+        """
+        Validate that the client secret is the name of a Secret.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         try:
             return secret_name(v, "clientSecret")
         except ValueError as e:
@@ -450,7 +511,13 @@ class FileLibraryDropboxSource(FileLibraryOAuthApp):
     @field_validator("folder", mode="before")
     @classmethod
     def validate_folder(cls, v: Any) -> str:
-        """Validate and normalize the folder's path."""
+        """
+        Validate and normalize the folder's path.
+
+        :param v: The path.
+        :returns: The normalized path.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_drive_folder(v)
         except ValueError as e:
@@ -495,7 +562,13 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
     @field_validator("folder", mode="before")
     @classmethod
     def validate_folder(cls, v: Any) -> str:
-        """Validate and normalize the folder's path."""
+        """
+        Validate and normalize the folder's path.
+
+        :param v: The path.
+        :returns: The normalized path.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_drive_folder(v)
         except ValueError as e:
@@ -504,7 +577,14 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
     @field_validator("itemId", "driveId")
     @classmethod
     def validate_ids(cls, v: Optional[str], info: ValidationInfo) -> Optional[str]:
-        """Validate a drive's or an item's id."""
+        """
+        Validate a drive's or an item's id.
+
+        :param v: The id, or None.
+        :param info: The field that is validated.
+        :returns: The id, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         try:
@@ -516,7 +596,13 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
     @field_validator("tenant")
     @classmethod
     def validate_tenant(cls, v: str) -> str:
-        """Validate the tenant."""
+        """
+        Validate the tenant.
+
+        :param v: The tenant.
+        :returns: The tenant, in lower case.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, TENANT_PATTERN, "tenant")
         except ValueError as e:
@@ -524,7 +610,12 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
 
     @model_validator(mode="after")
     def validate_folder_or_item(self) -> "FileLibraryOneDriveSource":
-        """Refuse both a folder's path and its item id: the folder is one or the other."""
+        """
+        Refuse both a folder's path and its item id: the folder is one or the other.
+
+        :returns: The source.
+        :raises SAMValidationError: If it has both.
+        """
         if self.folder and self.itemId:
             raise SAMValidationError(f"{self.class_identifier}: give folder or itemId, not both.")
         return self
@@ -554,7 +645,13 @@ class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
     @field_validator("folderId")
     @classmethod
     def validate_folder_id(cls, v: str) -> str:
-        """Validate the folder's id."""
+        """
+        Validate the folder's id.
+
+        :param v: The id.
+        :returns: The id.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, GOOGLE_FOLDER_ID_PATTERN, "folderId", lower=False)
         except ValueError as e:
@@ -563,7 +660,13 @@ class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
     @field_validator("serviceAccountKey")
     @classmethod
     def validate_service_account_key(cls, v: str) -> str:
-        """Validate that the key is the name of a Secret."""
+        """
+        Validate that the key is the name of a Secret.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         try:
             return secret_name(v, "serviceAccountKey")
         except ValueError as e:
@@ -651,7 +754,12 @@ class FileLibrarySource(SmarterBasePydanticModel):
 
     @model_validator(mode="after")
     def validate_one_source(self) -> "FileLibrarySource":
-        """Require exactly one source."""
+        """
+        Require exactly one source.
+
+        :returns: The source.
+        :raises SAMValidationError: If it has none, or more than one.
+        """
         if len(self.given_sources()) != 1:
             raise SAMValidationError(
                 f"{self.class_identifier}: give exactly one of {', '.join(FileLibrarySourceType.all())}."
@@ -660,7 +768,7 @@ class FileLibrarySource(SmarterBasePydanticModel):
 
     @property
     def source_type(self) -> str:
-        """Which source this is: one of :class:`FileLibrarySourceType`."""
+        """Return which source this is: one of :class:`FileLibrarySourceType`."""
         given = self.given_sources()
         source = given[0]
         return source
@@ -685,7 +793,13 @@ class FileLibraryFilters(SmarterBasePydanticModel):
     @field_validator("extensions")
     @classmethod
     def validate_extensions(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        """Validate and normalize the extensions."""
+        """
+        Validate and normalize the extensions.
+
+        :param v: The extensions, or None.
+        :returns: The normalized extensions, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         try:
@@ -696,7 +810,13 @@ class FileLibraryFilters(SmarterBasePydanticModel):
     @field_validator("contentTypes")
     @classmethod
     def validate_content_types(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        """Validate and normalize the content types."""
+        """
+        Validate and normalize the content types.
+
+        :param v: The content types, or None.
+        :returns: The normalized content types, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         try:
@@ -738,7 +858,13 @@ class FileLibraryData(SmarterBasePydanticModel):
     @field_validator("selection", mode="before")
     @classmethod
     def validate_selection(cls, v: str) -> str:
-        """Validate the selection rule."""
+        """
+        Validate the selection rule.
+
+        :param v: The rule.
+        :returns: The rule.
+        :raises SAMValidationError: If there is no such rule.
+        """
         if v not in FileLibrarySelection.all():
             raise SAMValidationError(
                 f"{cls.class_identifier}.selection must be one of {FileLibrarySelection.all()}: {v}"

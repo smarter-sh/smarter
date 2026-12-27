@@ -37,6 +37,7 @@ PYTHON_TYPES: dict[ExtensionSettingType, type] = {
     ExtensionSettingType.CHOICE: str,
     ExtensionSettingType.SECRET: SecretStr,
 }
+"""The Python type of each type of setting, as the extension reads it."""
 
 ResolvedSettingValue = Union[SettingValue, SecretStr, None]
 """The value of a setting as an extension's code sees it."""
@@ -149,6 +150,7 @@ def missing_required_settings(extension: "Extension", manifest: ExtensionManifes
 
     :param extension: The extension.
     :param manifest: The manifest of the version that runs.
+    :returns: The names.
     """
     rows = {row.name: row for row in extension.settings.select_related("secret").all()}  # type: ignore[attr-defined]
     missing = []

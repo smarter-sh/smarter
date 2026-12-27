@@ -22,6 +22,7 @@ from .const import (
 from .spec import SAMSkillPluginSpec
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``SkillPlugin``."""
 
 
 class SAMSkillPlugin(SAMPluginCommon):

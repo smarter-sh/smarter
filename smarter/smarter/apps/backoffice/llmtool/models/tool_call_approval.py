@@ -26,13 +26,22 @@ class ToolCallApproval(TimestampedModel):
     """
 
     class Status(models.TextChoices):
-        """Where a request is: waiting, or decided, and how."""
+        """The state of a request for approval: it waits, or it was decided, and how."""
 
         PENDING = "pending", "Pending"
+        """It waits for a decision."""
+
         APPROVED = "approved", "Approved"
+        """A person approved the call."""
+
         DENIED = "denied", "Denied"
+        """A person denied the call."""
+
         EXPIRED = "expired", "Expired"
+        """Nobody decided in time."""
+
         FAILED = "failed", "Failed"
+        """The conversation could not be continued after the decision."""
 
     # pylint: disable=C0115
     class Meta:
@@ -97,11 +106,12 @@ class ToolCallApproval(TimestampedModel):
     end_user_id = models.BinaryField(null=True, blank=True, default=None)
 
     def __str__(self) -> str:
+        """Return the tool's name, and the request's status."""
         return f"{self.tool_name} ({self.status})"
 
     @property
     def is_pending(self) -> bool:
-        """Whether the request waits for a decision."""
+        """Return whether the request waits for a decision."""
         pending = self.status == self.Status.PENDING
         return pending
 

@@ -57,12 +57,21 @@ from smarter.lib.typing import SmarterDictType
 DEFAULT_TIMEOUT = 15
 """Seconds to wait for each request."""
 DEFAULT_MAX_REDIRECTS = 3
+"""How many redirects a request follows, unless the caller says otherwise."""
+
 DEFAULT_MAX_BYTES = 2_000_000
 """The default maximum size of a response body, in bytes."""
 DEFAULT_USER_AGENT = "Smarter/1.0 (+https://smarter.sh)"
+"""The ``User-Agent`` of a request, unless the caller gives one."""
+
 REDIRECT_STATUS_CODES = (301, 302, 303, 307, 308)
+"""The HTTP statuses that redirect to another url."""
+
 HTTPS_PORT = 443
+"""The port of an https url that names none."""
+
 HTTP_PORT = 80
+"""The port of an http url that names none."""
 
 CREDENTIAL_HEADERS = ("authorization", "proxy-authorization", "cookie")
 """
@@ -104,12 +113,12 @@ class SafeResponse:
 
     @property
     def content_type(self) -> str:
-        """The media type of the response, without parameters, e.g. ``text/html``."""
+        """Return the media type of the response, without parameters, e.g. ``text/html``."""
         return self.headers.get("content-type", "").split(";", 1)[0].strip().lower()
 
     @property
     def charset(self) -> Optional[str]:
-        """The character set declared by the Content-Type header, if any."""
+        """Return the character set declared by the Content-Type header, if any."""
         for parameter in self.headers.get("content-type", "").split(";")[1:]:
             key, _, value = parameter.strip().partition("=")
             if key.lower() == "charset" and value:
@@ -118,7 +127,7 @@ class SafeResponse:
 
     def json(self) -> JsonValue:
         """
-        The response body, parsed as JSON.
+        Return the response body, parsed as JSON.
 
         :returns: The parsed body.
         :raises ValueError: If the body is not JSON in its declared character set, or in UTF-8.
@@ -137,11 +146,11 @@ def is_loopback_host(hostname: Optional[str]) -> bool:
     """
     Return whether a host name is the local machine: ``localhost``, a subdomain of it, or a loopback address.
 
-    The local hosts are those of :attr:`SmarterValidator.LOCAL_HOSTS <smarter.lib.django.validators.SmarterValidator.LOCAL_HOSTS>`,
-    any subdomain of ``localhost``, e.g. ``api.localhost``, and any loopback address, e.g.
-    ``::1``. The name is not resolved, so this tells only what the name says.
-    :func:`validate_public_url` refuses all of them. Callers that permit loopback hosts, e.g.
-    the MCPClient in the local environment, use this to decide when to skip it.
+    The local hosts are those of
+    :attr:`SmarterValidator.LOCAL_HOSTS <smarter.lib.django.validators.SmarterValidator.LOCAL_HOSTS>`, any subdomain of
+    ``localhost``, e.g. ``api.localhost``, and any loopback address, e.g. ``::1``. The name is not resolved, so this
+    tells only what the name says. :func:`validate_public_url` refuses all of them. Callers that permit loopback hosts,
+    e.g. the MCPClient in the local environment, use this to decide when to skip it.
 
     :param hostname: A host name or IP address, without a port, e.g. ``urlparse(url).hostname``.
     :returns: True if the host is the local machine.
@@ -160,12 +169,13 @@ def is_loopback_host(hostname: Optional[str]) -> bool:
 
 def validate_public_url(url: str, *, require_https: bool = True) -> None:
     """
-    Validate that a URL is https, on the standard port, without credentials, and that every address its host resolves to is public.
+    Validate that a URL is https, and that every address its host resolves to is public.
+
+    It must also use the standard port, and have no credentials.
 
     :param url: The URL to validate.
-    :param require_https: False also permits plain http, and any port. The host must still
-        resolve to public addresses only. For an ApiConnection, whose api may be served on
-        plain http or on its own port.
+    :param require_https: False also permits plain http, and any port. The host must still resolve to public addresses
+        only. For an ApiConnection, whose api may be served on plain http or on its own port.
     :raises SafeHttpError: If the URL is not permitted.
     """
     hostname, port = permitted_host_and_port(url, require_https=require_https)
@@ -235,14 +245,15 @@ def require_public_addresses(hostname: str, port: int) -> list[str]:
 
 def validate_destination_url(url: str, *, require_https: bool = True) -> None:
     """
-    Validate a URL that Smarter connects to for an account's resource, e.g. an MCPClient's server or an ApiConnection's api.
+    Validate a URL that Smarter connects to for an account's resource.
 
-    In the local environment, a loopback host, e.g. ``http://localhost:9357/`` or
-    ``https://127.0.0.1/``, is permitted, over http or https and on any port, so that a
-    developer's resources can reach services that run on their machine, such as the platform's
-    own api. Every other URL, and every URL in every other environment, must pass
-    :func:`validate_public_url`. Loopback hosts are never permitted in a deployed environment,
-    where they would let a manifest reach the services of the Smarter server itself.
+    It is, for example, an MCPClient's server or an ApiConnection's api.
+
+    In the local environment, a loopback host, e.g. ``http://localhost:9357/`` or ``https://127.0.0.1/``, is permitted,
+    over http or https and on any port, so that a developer's resources can reach services that run on their machine,
+    such as the platform's own api. Every other URL, and every URL in every other environment, must pass
+    :func:`validate_public_url`. Loopback hosts are never permitted in a deployed environment, where they would let a
+    manifest reach the services of the Smarter server itself.
 
     :param url: The URL.
     :param require_https: Passed to :func:`validate_public_url`.
@@ -287,18 +298,20 @@ def same_origin(first_url: str, second_url: str) -> bool:
 
 def validate_request_url(url: str, *, require_https: bool, permit_local_loopback: bool) -> Optional[str]:
     """
-    Validate a URL that :func:`fetch` is about to request, the first or a redirect's, and return the address to connect to.
+    Validate a URL that :func:`fetch` is about to request, and return the address to connect to.
 
-    The request connects to this address, and to no other: see :func:`send_request`. Its host is
-    not resolved again, so a host whose DNS answer changes between the check and the connection
-    (DNS rebinding) can't send the request to an address that wasn't checked.
+    It is the first URL, or a redirect's.
+
+    The request connects to this address, and to no other: see :func:`send_request`. Its host is not resolved again, so
+    a host whose DNS answer changes between the check and the connection (DNS rebinding) can't send the request to an
+    address that wasn't checked.
 
     :param url: The URL.
     :param require_https: Passed to :func:`validate_public_url`.
     :param permit_local_loopback: True permits loopback hosts in the local environment, as
         :func:`validate_destination_url` does.
-    :returns: The first of the public addresses that the host resolves to, or None for a loopback
-        host in the local environment, which is requested by its name.
+    :returns: The first of the public addresses that the host resolves to, or None for a loopback host in the local
+        environment, which is requested by its name.
     :raises SafeHttpError: If the URL is not permitted.
     """
     if permit_local_loopback:
@@ -379,7 +392,8 @@ def uses_proxy(url: str) -> bool:
     Return whether the environment sends a request for a url through a proxy, e.g. the platform's egress proxy.
 
     :param url: The url, with its host's name.
-    :returns: True if ``HTTPS_PROXY``, ``HTTP_PROXY`` or ``ALL_PROXY`` applies to it, and ``NO_PROXY`` doesn't exempt it.
+    :returns: True if ``HTTPS_PROXY``, ``HTTP_PROXY`` or ``ALL_PROXY`` applies to it, and ``NO_PROXY`` doesn't exempt
+        it.
     """
     scheme = urlparse(url).scheme
     proxies = requests.utils.get_environ_proxies(url)
@@ -504,7 +518,7 @@ def _get_response(
     :param timeout: Seconds to wait for the request.
     :param max_bytes: The maximum size of the response body.
     :param accept_status: The HTTP status codes that constitute success.
-    :return: The response's status code, its headers with lower case names, and its body, which
+    :returns: The response's status code, its headers with lower case names, and its body, which
         is empty for a redirect.
     :raises SafeHttpError: If the request fails or times out, the response status is not
         accepted, or the response is too large.
@@ -583,7 +597,7 @@ def fetch(
     :param require_https: False also permits plain http, and any port, to public addresses.
     :param permit_local_loopback: True permits loopback hosts in the local environment, as
         :func:`validate_destination_url` does.
-    :return: The response.
+    :returns: The response.
     :raises SafeHttpError: If a URL is not permitted, a request fails or times out, the
         response status is not accepted, or the response is too large.
 

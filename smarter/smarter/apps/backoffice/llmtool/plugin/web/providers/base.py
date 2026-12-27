@@ -1,4 +1,4 @@
-"""The base class of every web search API."""
+"""Provides :class:`SearchProvider`, the base class of the web search apis."""
 
 from abc import ABC, abstractmethod
 from typing import Optional
@@ -27,7 +27,13 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class SearchProvider(ABC):
-    """A web search API."""
+    """
+    The base class of the web search apis.
+
+    A subclass sets the api's name, and implements :meth:`request`, which sends a search, and :meth:`parse`, which reads
+    the response. :meth:`search` joins the two: it caches the response, and enforces the domain policy on the results,
+    so that no subclass has to.
+    """
 
     name: str = ""
 
@@ -44,7 +50,7 @@ class SearchProvider(ABC):
         :param request: The search.
         :param api_key_secret_id: The id of the Secret that holds the web search API's api key.
         :param cache_ttl: Seconds to cache the API response. 0 disables caching.
-        :return: The results, which satisfy the request's domain policy, and True if the API
+        :returns: The results, which satisfy the request's domain policy, and True if the API
             response was served from the cache.
         :raises WebsearchError: If the api key is unavailable, or the search fails.
         """
@@ -80,7 +86,7 @@ class SearchProvider(ABC):
         never passed to :py:meth:`request`, whose arguments become a cache key.
 
         :param api_key_secret_id: The id of the Secret that holds the api key.
-        :return: The api key.
+        :returns: The api key.
         :raises WebsearchError: If the Secret does not exist, or cannot be read.
         """
         secret = Secret.objects.filter(pk=api_key_secret_id).first() if api_key_secret_id else None
@@ -95,7 +101,12 @@ class SearchProvider(ABC):
 
     @staticmethod
     def site_operators(policy: DomainPolicy) -> str:
-        """Return search operators that apply a domain policy, for APIs that support them in queries."""
+        """
+        Return search operators that apply a domain policy, for APIs that support them in queries.
+
+        :param policy: The domain policy.
+        :returns: The operators, e.g. ``site:example.com -site:example.org``, or an empty string.
+        """
         operators = []
         if policy.allowed:
             sites = " OR ".join(f"site:{domain}" for domain in policy.allowed)
@@ -110,10 +121,16 @@ class SearchProvider(ABC):
 
         :param request: The search.
         :param api_key_secret_id: The id of the Secret that holds the api key. See :py:meth:`api_key`.
+        :returns: The response.
         :raises WebsearchError: If the api key is unavailable.
         :raises SafeHttpError: If the request fails.
         """
 
     @abstractmethod
     def parse(self, data: SmarterDictType) -> list[SearchResult]:
-        """Parse the web search API response."""
+        """
+        Parse the web search API response.
+
+        :param data: The response's JSON.
+        :returns: The results.
+        """

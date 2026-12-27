@@ -1,4 +1,9 @@
-"""The ``spec`` section of a SqlPlugin manifest."""
+"""
+Provides the Pydantic models of the ``spec`` section of a SqlPlugin manifest.
+
+It names a SqlConnection, which has the database's address and credentials, and gives the SQL statement to run through
+it, with the parameters that the LLM supplies.
+"""
 
 import os
 import re
@@ -21,6 +26,7 @@ from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``SqlPlugin.spec``."""
 
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])
@@ -118,13 +124,12 @@ class SAMSqlPluginSpec(SAMPluginCommonSpec):
     @model_validator(mode="after")
     def validate_connection(self):
         """
-        Validate that the connection value is a valid cleanstring and that at.
+        Check that the SqlConnection's name has no illegal characters.
 
-        least 1 record exists in the SqlConnection table with the given name.
+        Whether there is such a SqlConnection is checked when the plugin is saved.
 
-        If the model includes an authenticated user then also validate that at
-        least 1 record exists in the SqlConnection table with the given name that
-        is accessible by the authenticated user.
+        :returns: The data.
+        :raises SAMValidationError: If it has.
         """
         v = self.connection
         if not SmarterValidator.is_valid_cleanstring(v):

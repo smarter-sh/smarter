@@ -64,6 +64,7 @@ from .source import SkillSourceError, SkillSourceLocation, parse_source_url
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``SkillPlugin.spec``."""
 
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])
@@ -86,7 +87,13 @@ class SkillSource(SmarterBasePydanticModel):
     @field_validator("url")
     @classmethod
     def validate_url(cls, v: str) -> str:
-        """Validate that the url refers to a supported skill location."""
+        """
+        Validate that the url refers to a supported skill location.
+
+        :param v: The url.
+        :returns: The url, without surrounding spaces.
+        :raises SAMValidationError: If it is not a supported location.
+        """
         try:
             parse_source_url(v)
         except SkillSourceError as e:
@@ -95,7 +102,7 @@ class SkillSource(SmarterBasePydanticModel):
 
     @property
     def location(self) -> SkillSourceLocation:
-        """The resolved location of the skill."""
+        """Return the resolved location of the skill."""
         return parse_source_url(self.url)
 
 
@@ -130,7 +137,12 @@ class SkillData(SmarterBasePydanticModel):
 
     @model_validator(mode="after")
     def validate_skill_data(self) -> "SkillData":
-        """Validate that exactly one of skill or source is provided, and that the skill and its resources are valid."""
+        """
+        Validate that exactly one of skill or source is provided, and that the skill and its resources are valid.
+
+        :returns: The data.
+        :raises SAMValidationError: If it has both or neither, or one of them is not valid.
+        """
         if bool(self.skill) == bool(self.source):
             raise SAMValidationError(f"{self.class_identifier}: exactly one of 'skill' or 'source' is required.")
         if self.source and self.resources:
@@ -148,7 +160,7 @@ class SkillData(SmarterBasePydanticModel):
 
     @property
     def document(self) -> Optional[SkillDocument]:
-        """The parsed SKILL.md document of a verbatim skill, or None for a remote skill."""
+        """Return the parsed SKILL.md document of a verbatim skill, or None for a remote skill."""
         return parse_skill_document(self.skill) if self.skill else None
 
 

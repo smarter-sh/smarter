@@ -1,9 +1,9 @@
 """
 Send the email that an LLM's action queued, through the platform's email service.
 
-The worker runs it (:func:`smarter.apps.backoffice.llmtool.tasks.actions.send_action_email`). The addresses come from the
-LLMClient's manifest as it is when the email is sent, never from the prompt, so an email always goes where the manifest
-says.
+The worker runs it (:func:`smarter.apps.backoffice.llmtool.tasks.actions.send_action_email`). The addresses come from
+the LLMClient's manifest as it is when the email is sent, never from the prompt, so an email always goes where the
+manifest says.
 
 Its text was written for someone, and its addresses are people's, so nothing here logs either.
 """

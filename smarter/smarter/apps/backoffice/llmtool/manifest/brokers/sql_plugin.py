@@ -1,5 +1,13 @@
 # pylint: disable=W0718
-"""The broker of the kind SqlPlugin, which applies and describes its manifests."""
+"""
+The broker of the kind SqlPlugin, which applies and describes its manifests.
+
+A SQL plugin's manifest has a SqlConnection and ``spec.sqlData``: the query that its tool runs, and the query's
+parameters. :class:`SAMSqlPluginBroker` converts the manifest to and from the plugin's rows in the database, and answers
+the cli's ``apply``, ``describe``, ``delete`` and ``example_manifest`` commands. The commands and conversions that every
+kind of plugin shares are in its base class,
+:class:`~smarter.apps.backoffice.llmtool.manifest.brokers.plugin_base.SAMPluginBaseBroker`.
+"""
 
 from typing import TYPE_CHECKING, Optional, Type
 
@@ -43,37 +51,16 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SAMSqlPluginBroker(SAMPluginBaseBroker):
     """
-    Broker for Smarter SQL Plugin Manifests.
+    The broker of SqlPlugin manifests.
 
-    This class is responsible for loading, validating, and parsing Smarter SQL YAML plugin manifests,
-    and for initializing the corresponding Pydantic model. It provides generic services for SQL plugins,
-    such as instantiation, creation, update, and deletion.
+    The broker reads a manifest from the request, or rebuilds one from the database: the plugin's metadata is in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`, its prompt settings in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginPrompt`, its selector in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginSelector`, and its own data in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginDataSql`.
 
-    **Responsibilities:**
-
-      - Load and validate SQL plugin manifests.
-      - Parse manifest data into a structured Pydantic model (`SAMSqlPlugin`).
-      - Provide access to plugin metadata, status, and specification.
-      - Manage plugin lifecycle operations (create, update, delete, etc.).
-
-    **Example Usage:**
-
-    .. code-block:: python
-
-        broker = SAMSqlPluginBroker(manifest=my_manifest)
-        plugin = broker.plugin
-        if plugin.ready:
-            plugin.create()
-            plugin.save()
-
-    **Parameters:**
-
-    :param manifest: Optional; a `SAMSqlPlugin` Pydantic model instance representing the plugin manifest.
-    :type manifest: Optional[SAMSqlPlugin]
-
-    .. note::
-        If the manifest kind does not match the expected plugin kind, or if required fields are missing,
-        the broker may raise a `SAMPluginBrokerError` or related exception.
+    ``get`` is inherited. ``prompt``, ``deploy``, ``undeploy`` and ``logs`` are refused, because a plugin is used
+    through the LLMClients that list it.
     """
 
     # override the base abstract manifest model with the Plugin model
@@ -87,6 +74,12 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
     _sql_data: Optional[SqlData] = None
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker.
+
+        :param args: The base class's positional arguments.
+        :param kwargs: The base class's keyword arguments.
+        """
         super().__init__(*args, **kwargs)
         logger.debug(
             "broker for %s %s is %s.",
@@ -96,26 +89,7 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
         )
 
     def plugin_init(self) -> None:
-        """
-        Initialize the SQL plugin for this broker.
-
-        This method creates an instance of the `SqlPlugin` class using the current broker's
-        metadata, user profile, manifest, and name. It assigns the created plugin to the
-        broker's internal `_plugin` attribute for future access.
-
-        :return: None
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSqlPluginBroker(manifest=my_manifest)
-            broker.plugin_init()
-            plugin = broker.plugin
-            if plugin.ready:
-                plugin.create()
-                plugin.save()
-        """
+        """Reset the broker's plugin, manifest, and everything built from them, so that they are read again."""
         super().plugin_init()
         self._manifest = None
         self._plugin = None
@@ -129,103 +103,34 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """
-        Returns a formatted class name for logging.
-
-        This property provides a human-readable, fully qualified class name, which is especially useful for log messages
-        and debugging output. The format includes the parent class's formatted name, followed by the current class name.
-
-        :return: A string representing the formatted class name, e.g., ``ParentClass.SAMSqlPluginBroker()``.
-        :rtype: str
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSqlPluginBroker(manifest=my_manifest)
-            print(broker.formatted_class_name)
-            # Output: ParentClass.SAMSqlPluginBroker()
-        """
+        """Return the class name, formatted for the log."""
         class_name = f"{SAMSqlPluginBroker.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
     def ORMModelClass(self) -> Type[PluginDataSql]:
-        """
-        Return the Django ORM model class for the broker.
-
-        :return: The Django ORM model class definition for the broker.
-        :rtype: Type[PluginDataSql]
-        """
+        """Return the Django model of the plugin's data, ``PluginDataSql``."""
         return PluginDataSql
 
     @property
     def SAMModelClass(self) -> Type[SAMSqlPlugin]:
-        """
-        Return the Pydantic model class for the broker.
-
-        :return: The Pydantic model class definition for the broker.
-        :rtype: Type[SAMSqlPlugin]
-        """
+        """Return the Pydantic model of the manifest."""
         return SAMSqlPlugin
 
     @property
     def kind(self) -> str:
-        """
-        Returns the manifest kind for this plugin broker.
-
-        This property provides the canonical string identifier for the SQL plugin manifest type,
-        as defined by the constant ``MANIFEST_KIND``. It is used to distinguish this broker's
-        manifest type from others in the Smarter API system.
-
-        :return: The manifest kind string for SQL plugins.
-        :rtype: str
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSqlPluginBroker(manifest=my_manifest)
-            print(broker.kind)
-            # Output: "SqlPlugin"  # (or the value of MANIFEST_KIND)
-
-        .. seealso::
-            :data:`MANIFEST_KIND`
-            :attr:`SAMSqlPluginBroker.manifest`
-        """
+        """Return the kind of the manifests that this broker handles: ``SqlPlugin``."""
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMSqlPlugin]:
         """
-        Returns the SQL plugin manifest as a validated Pydantic model instance.
+        Return the manifest, building it on first use.
 
-        This property constructs and caches a `SAMSqlPlugin` object using data from the client's manifest data,
-        including API version, kind, metadata, specification, and status. Child models (such as metadata,
-        spec, and status) are automatically initialized by Pydantic.
+        The client's manifest is preferred. Without one, the manifest is built from the plugin's rows in the database.
 
-        If there is manifest data, the manifest is created from it and cached
-        for future access. If the manifest has already been initialized, the cached instance is returned.
-
-        :return: The initialized SQL plugin manifest as a Pydantic model, or ``None`` if not available.
-        :rtype: Optional[SAMSqlPlugin]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSqlPluginBroker(manifest=None)
-            manifest = broker.manifest
-            if manifest:
-                print(manifest.apiVersion)
-
-        .. seealso::
-
-            :class:`SAMSqlPlugin`
-            :attr:`SAMSqlPluginBroker.kind`
-            :class:`SAMPluginCommonMetadata`
-            :class:`SAMSqlPluginSpec`
-            :class:`SAMPluginCommonStatus`
+        :returns: The manifest, or None if there is neither.
+        :raises SAMPluginBrokerError: If the plugin's data or specification cannot be built.
         """
 
         if self._manifest:
@@ -274,31 +179,7 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     @property
     def plugin(self) -> Optional[SqlPlugin]:
-        """
-        Returns the initialized `SqlPlugin` instance for this broker.
-
-        This property creates and caches a `SqlPlugin` object using the current broker's metadata, user profile,
-        manifest, and name. If the plugin has already been initialized, the cached instance is returned.
-
-        :return: The initialized `SqlPlugin` instance, or ``None`` if not available.
-        :rtype: Optional[SqlPlugin]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSqlPluginBroker(manifest=my_manifest)
-            plugin = broker.plugin
-            if plugin and plugin.ready:
-                plugin.create()
-                plugin.save()
-
-        .. seealso::
-
-            :class:`SqlPlugin`
-            :attr:`SAMSqlPluginBroker.manifest`
-            :attr:`SAMSqlPluginBroker.plugin_meta`
-        """
+        """Return the :class:`SqlPlugin`, created on first use from its metadata or its manifest."""
         if self._plugin:
             return self._plugin
         self._plugin = SqlPlugin(
@@ -312,30 +193,10 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
     @property
     def plugin_data(self) -> Optional[PluginDataSql]:
         """
-        Returns the `PluginDataSql` ORM object associated with this broker.
+        Return the plugin's data, from the cache or the database.
 
-        This property retrieves and caches the `PluginDataSql` instance for the current plugin, which is used
-        to store and manage plugin-specific data in the database. If the object does not exist, a warning is logged
-        and ``None`` is returned.
-
-        :return: The `PluginDataSql` object for this broker, or ``None`` if not available.
-        :rtype: Optional[PluginDataSql]
-
-        :raises: :class:`PluginDataSql.DoesNotExist` if the object is not found in the database.
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMSqlPluginBroker(manifest=my_manifest)
-            data = broker.plugin_data
-            if data:
-                print(data.connection)
-
-        .. seealso::
-
-            :class:`PluginDataSql`
-            :attr:`SAMSqlPluginBroker.plugin_meta`
+        :returns: The :class:`~smarter.apps.backoffice.llmtool.models.PluginDataSql`, or None if the plugin, or its
+            data, does not exist.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -357,32 +218,13 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def plugin_sql_spec_orm2pydantic(self) -> Optional[SAMSqlPluginSpec]:
         """
-        Convert the static plugin specification from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's rows into the manifest's ``spec``.
 
-        This method constructs a `SAMPluginStaticSpec` Pydantic model using the prompt, selector,
-        and static data associated with the current `plugin_meta`. It retrieves each component
-        using their respective ORM-to-Pydantic conversion methods.
+        The spec has the plugin's sharing, prompt settings, selector, connection and ``sqlData``. A deleted connection
+        is given as ``missing connection``.
 
-        :return: The static plugin specification as a Pydantic model.
-        :rtype: SAMPluginStaticSpec
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMStaticPluginBroker()
-            static_spec = broker.plugin_static_spec_orm2pydantic()
-            print(static_spec.model_dump_json())
-
-        :raises SAMPluginBrokerError:
-            If there is an error retrieving or converting any component of the plugin specification.
-
-        .. seealso::
-
-            - `SAMPluginStaticSpec`
-            - `SAMPluginCommonSpecPrompt`
-            - `SAMPluginCommonSpecSelector`
-            - `SAMPluginStaticSpecData`
+        :returns: The spec, or None if the plugin does not exist.
+        :raises SAMPluginBrokerError: If the plugin's data cannot be converted.
         """
         if self._sql_plugin_spec:
             return self._sql_plugin_spec
@@ -416,51 +258,22 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def plugin_data_orm2pydantic(self) -> Optional[SqlData]:
         """
-        Overrides the parent method to map SQL plugin data from ORM to Pydantic.
+        Convert the plugin's data into the manifest's ``spec.sqlData``.
 
-        Converts the plugin data from the Django ORM model format to the Pydantic manifest format.
+        The parameters are stored as the JSON Schema that OpenAI's function calling uses, and the manifest lists them
+        one by one:
 
-        This method constructs a `SqlData` Pydantic model using the data associated with the current
-        `plugin_meta`. It retrieves the data using the ORM-to-Pydantic conversion method.
+        .. code-block:: python
 
-        Parameters:
-            parameters (dict): An OpenAI API-compliant dictionary of parameters to pass to the API call, e.g.::
+            stored = {
+                "type": "object",
+                "required": ["username"],
+                "properties": {"username": {"type": "string", "description": "The username to query."}},
+            }
+            manifest = [Parameter(name="username", type="string", description="The username to query.", required=True)]
 
-                {
-                    'type': 'object',
-                    'required': ['username'],
-                    'properties': {
-                        'unit': {
-                            'enum': ['Celsius', 'Fahrenheit'],
-                            'type': 'string',
-                            'default': 'Celsius',
-                            'description': 'The temperature unit to use.'
-                        },
-                        'username': {
-                            'type': 'string',
-                            'default': 'admin',
-                            'description': 'The username to query.'
-                        }
-                    },
-                    'additionalProperties': False
-                }
-
-        Returns:
-            SqlData: The plugin data as a Pydantic model.
-
-        Example:
-
-            .. code-block:: python
-
-                broker = SAMSqlPluginBroker()
-                sql_data = broker.plugin_data_orm2pydantic()
-                print(sql_data.model_dump_json())
-
-        Raises:
-            SAMPluginBrokerError: If there is an error retrieving or converting the plugin data.
-
-        See Also:
-            - SqlData
+        :returns: The data, or None if the plugin does not exist.
+        :raises SAMPluginBrokerError: If the parameters or the test values don't have the expected form.
         """
         if not self.plugin_meta:
             return None
@@ -534,7 +347,7 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
     # Smarter manifest abstract method implementations
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Invalidate any relevant caches when the manifest or plugin data changes."""
+        """Clear the cached copies of the plugin's data and metadata, after either changed."""
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         if self.plugin:
             PluginDataSql.get_cached_object(invalidate=True, plugin=self.plugin)  # type: ignore
@@ -542,31 +355,12 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def example_manifest(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Returns an example SQL plugin manifest as a JSON response.
+        Return an example SqlPlugin manifest, which the cli's ``manifest`` command prints.
 
-        This method generates a sample manifest for the SQL plugin using the static
-        ``example_manifest`` method of the `SqlPlugin` class. The response is wrapped in a
-        `SmarterJournaledJsonResponse` for consistency with the Smarter API's journaling and
-        response conventions.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments passed to the example manifest generator.
-        :return: A JSON response containing the example SQL plugin manifest.
-        :rtype: SmarterJournaledJsonResponse
-
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.example_manifest(request)
-            print(response.data)
-
-        .. seealso::
-
-            :meth:`SqlPlugin.example_manifest`
-            :class:`SmarterJournaledJsonResponse`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",
@@ -581,42 +375,14 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return a JSON response with the manifest data for this SQL plugin.
+        Return the plugin as a manifest, whose ``status`` says who owns it, and when it was created and changed.
 
-        This method serializes the current SQL plugin's manifest, metadata, specification, and status
-        into a structured JSON response, suitable for API clients or UI inspection. It validates the
-        manifest by round-tripping the data through the Pydantic model to ensure schema compliance.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments for customization.
-        :return: A `SmarterJournaledJsonResponse` containing the manifest data.
-        :rtype: SmarterJournaledJsonResponse
-
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.describe(request)
-            print(response.data)
-
-        :raises SAMPluginBrokerError: If required plugin components are not initialized.
-        :raises SAMBrokerNotReadyError: If the broker is not ready to describe the plugin.
-
-        .. seealso::
-
-            :meth:`SAMSqlPluginBroker.manifest`
-            :class:`SmarterJournaledJsonResponse`
-            :class:`SAMPluginBrokerError`
-            :class:`SAMBrokerNotReadyError`
-            :class:`SqlPlugin`
-            :class:`SmarterJournalCliCommands`
-            :class:`SAMSqlPlugin`
-            :class:`SAMKeys`
-            :class:`SqlData`
-            :class:`SAMPluginSpecKeys`
-            :class:`SAMPluginMeta`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
+        :raises SAMBrokerNotFoundError: If there is no such plugin that the user may read.
+        :raises SAMPluginBrokerError: If the plugin's rows are incomplete.
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",
@@ -634,38 +400,18 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def apply(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest: copy manifest data to the Django ORM model and save it to the database.
+        Create or update the plugin from the manifest.
 
-        This method loads and validates the manifest, then applies its data to the corresponding
-        Django ORM model. The plugin is created and, if ready, saved to the database. The response
-        includes the serialized plugin data or an error message if the operation fails.
+        The plugin writes itself as it is constructed from the manifest. The caches are cleared after that.
 
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments for customization.
-        :return: A `SmarterJournaledJsonResponse` indicating success or failure.
-        :rtype: SmarterJournaledJsonResponse
+        A mistake in the manifest is raised, and the cli's view answers it with its own status (issue #1187).
 
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.apply(request)
-            print(response.data)
-
-        :raises SAMPluginBrokerError:
-            If the manifest is not set or is not a valid `SAMSqlPlugin`
-        :raises SAMBrokerNotReadyError:
-            If the plugin is not ready
-
-        .. seealso::
-            :meth:`SAMSqlPluginBroker.manifest`
-            :class:`SAMSqlPlugin`
-            :class:`SqlPlugin`
-            :class:`SmarterJournaledJsonResponse`
-            :class:`SAMPluginBrokerError`
-            :class:`SAMBrokerNotReadyError`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command, or an error if the plugin is not ready after it is written.
+        :raises SAMBrokerError: If the user doesn't own the plugin.
+        :raises SAMPluginBrokerError: If the broker has no manifest, or the plugin cannot be initialized.
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",
@@ -714,18 +460,13 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def prompt(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Prompt with the SQL plugin (not implemented).
+        Refuse the ``prompt`` command: a plugin is used through the LLMClients that list it.
 
-        This is not implemented for SQL plugins.
-
-        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating that the method is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",
@@ -739,27 +480,14 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def delete(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the SQL plugin.
+        Delete the plugin, unless a resource uses it, e.g. an LLMClient.
 
-        This method deletes the SQL plugin associated with this broker. It verifies that the plugin
-        is of the correct type and is ready before attempting deletion. If successful, it returns a
-        JSON response indicating success; otherwise, it raises appropriate errors.
-
-        :raises: SAMPluginBrokerError: If the plugin or plugin metadata is not properly initialized.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating success or failure of the deletion.
-        :rtype: SmarterJournaledJsonResponse
-
-        .. seealso::
-
-            :class:`SqlPlugin`
-            :class:`SmarterJournaledJsonResponse`
-            :class:`SAMPluginBrokerError`
-            :class:`SmarterJournalCliCommands`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty result.
+        :raises SAMBrokerError: If the user is not authenticated or doesn't own the plugin, or a resource uses it.
+        :raises SAMPluginBrokerError: If the plugin cannot be initialized.
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",
@@ -794,17 +522,13 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Deploy the SQL plugin (not implemented).
+        Refuse the ``deploy`` command: a plugin has nothing to deploy.
 
-        This is not implemented for SQL plugins.
-
-        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating that the method is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",
@@ -818,18 +542,13 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Undeploy the SQL plugin (not implemented).
+        Refuse the ``undeploy`` command: a plugin has nothing to undeploy.
 
-        This is not implemented for SQL plugins.
-
-        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating that the method is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",
@@ -843,17 +562,13 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve logs for the SQL plugin (not implemented).
+        Refuse the ``logs`` command: a plugin has no logs of its own.
 
-        This is not implemented for SQL plugins.
-
-        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating that the method is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",

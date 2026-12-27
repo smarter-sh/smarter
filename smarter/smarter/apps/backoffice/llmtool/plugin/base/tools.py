@@ -1,4 +1,9 @@
-"""A plugin as a tool that an LLM calls."""
+"""
+A plugin as a tool that an LLM calls, through OpenAI's function calling.
+
+A prompt sends the tool's definition to the LLM. When the LLM calls the tool,
+:meth:`PluginTools.tool_call_fetch_plugin_response` returns the plugin's data, which is sent back to the LLM.
+"""
 
 from abc import abstractmethod
 from functools import cached_property
@@ -15,12 +20,17 @@ from .readiness import PluginReadiness
 
 
 class PluginTools(PluginReadiness):
-    """A plugin's tool definition for OpenAI function calling, its parameters, and the call itself."""
+    """
+    The part of a plugin that defines its tool, and that answers the LLM's calls.
+
+    Each kind of plugin overrides :meth:`tool_call_fetch_plugin_response`. Those whose arguments aren't the
+    ``parameters`` of their data, e.g. the StaticPlugin, override :attr:`custom_tool` too.
+    """
 
     @property
     def uses_end_user(self) -> bool:
         """
-        Whether the plugin needs the id of the chat's signed-in user.
+        Return whether the plugin needs the id of the chat's signed-in user.
 
         Such a plugin is offered to the LLM only in an authenticated session. See
         :mod:`smarter.apps.backoffice.llmtool.end_user`.
@@ -47,44 +57,32 @@ class PluginTools(PluginReadiness):
     @cached_property
     def custom_tool(self) -> SmarterDictType:
         """
-        Return the plugin tool definition for OpenAI function calling.
-
-        See the OpenAI documentation:
-        https://platform.openai.com/docs/assistants/tools/function-calling/quickstart
-
-        **Example:**
+        Return the definition of the plugin's tool, for OpenAI's function calling.
 
         .. code-block:: python
 
-            tools = [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": "get_current_temperature",
-                        "description": "Get the current temperature for a specific location",
-                        "parameters": {
-                            "type": "object",
-                            "properties": {
-                                "location": {
-                                    "type": "string",
-                                    "description": "The city and state, e.g., San Francisco, CA"
-                                },
-                                "unit": {
-                                    "type": "string",
-                                    "enum": ["Celsius", "Fahrenheit"],
-                                    "description": "The temperature unit to use. Infer this from the user's location."
-                                }
-                            },
-                            "required": ["location", "unit"]
-                        }
-                    }
-                }
-            ]
+            {
+                "type": "function",
+                "function": {
+                    "name": "smarter_plugin_0000000042",
+                    "description": "Get the current temperature of a place.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "location": {"type": "string", "description": "The city, e.g. San Francisco, CA"},
+                            "unit": {"type": "string", "enum": ["Celsius", "Fahrenheit"]},
+                        },
+                        "required": ["location"],
+                    },
+                },
+            }
 
-        .. seealso::
+        See https://platform.openai.com/docs/guides/function-calling.
 
-            - :class:`smarter.lib.openai.enum.OpenAIToolCall`
-            - :class:`smarter.lib.openai.enum.OpenAIToolTypes`
+        :returns: The definition: :attr:`function_calling_identifier`, and the description and parameters of the
+            plugin's data.
+        :raises SmarterPluginError: If the plugin is not ready, or has no data.
+        :raises SmarterConfigurationError: If its parameters are not a dict.
         """
         if not self.ready:
             raise SmarterPluginError(
@@ -111,11 +109,9 @@ class PluginTools(PluginReadiness):
     @property
     def function_calling_identifier(self) -> str:
         """
-        Return the function calling plugin.
+        Return the name by which the LLM calls the plugin's tool.
 
-        :return: The function calling plugin identifier.
-        :rtype: str
-
+        :returns: The platform's prefix, and the plugin's id in ten digits, e.g. ``smarter_plugin_0000000042``.
         :raises SmarterPluginError: If the plugin is not ready.
         """
         if not self.ready:
@@ -126,13 +122,11 @@ class PluginTools(PluginReadiness):
     @property
     def function_parameters(self) -> Optional[SmarterDictType]:
         """
-        Fetch the function parameters from the Django model.
+        Return the JSON Schema of the tool's arguments.
 
-        Return the function parameters in a dictionary
-        formatted according to the OpenAI function calling schema.
-
-        :return: The function parameters as a dictionary.
-        :rtype: Optional[SmarterDictType]
+        :returns: The ``parameters`` of the plugin's data, with an empty ``required`` if they have none.
+        :raises SmarterPluginError: If the plugin has no data.
+        :raises SmarterConfigurationError: If the parameters are not a dict.
         """
         if not self.plugin_data:
             raise SmarterPluginError(
@@ -154,14 +148,11 @@ class PluginTools(PluginReadiness):
         self, function_args: SmarterDictType
     ) -> Optional[Union[SmarterDictType, list, str]]:
         """
-        Fetch information from a Plugin object.
+        Answer the LLM's call of the plugin's tool.
 
-        :param function_args: The function arguments from the OpenAI function call.
-        :type function_args: SmarterDictType
-        :return: The plugin response as a string.
-        :rtype: Optional[Union[dict, list, str]]
-
-        :raises NotImplementedError: If not implemented in a subclass.
+        :param function_args: The call's arguments.
+        :returns: What the LLM is told: a dict, a list or text.
+        :raises NotImplementedError: If the subclass doesn't implement it.
         """
         raise NotImplementedError("tool_call_fetch_plugin_response() must be implemented in a subclass of PluginBase.")
 
@@ -176,22 +167,16 @@ class PluginTools(PluginReadiness):
         default: Any = None,
     ) -> SmarterDictType:
         """
-        Factory method to create a parameter dictionary for the SQL plugin.
+        Return a parameter, as a plugin's manifest has it.
 
-        :param name: The name of the parameter.
-        :type name: str
-        :param data_type: The data type of the parameter.
-        :type data_type: str
-        :param description: The description of the parameter.
-        :type description: str
-        :param enum: An optional list of enumerated values for the parameter.
-        :type enum: Optional[list]
-        :param required: Whether the parameter is required. Default is False.
-        :type required: Optional[bool]
-        :param default: The default value of the parameter. Default is None.
-        :type default: Any
-        :return: A dictionary representing the parameter.
-        :rtype: SmarterDictType
+        :param name: The parameter's name.
+        :param data_type: Its type, e.g. ``string``.
+        :param description: What it means, for the LLM.
+        :param enum: The values that it can have, if they are limited.
+        :param required: Whether the LLM must give it.
+        :param default: Its value when the LLM gives none.
+        :returns: The parameter.
+        :raises SmarterConfigurationError: If ``enum`` is not a list.
         """
         retval = {
             "name": name,
@@ -213,17 +198,16 @@ class PluginTools(PluginReadiness):
         cls, parameters: Optional[Union[SmarterDictType, list[SmarterDictType]]]
     ) -> Optional[list[SmarterDictType]]:
         """
-        Convert plugin parameters from the OpenAI function calling schema, as stored in the.
+        Convert stored parameters, in OpenAI's function calling schema, to a manifest's list of parameters.
 
         Django ORM, back to the list of parameters used in a plugin manifest.
 
-        This is the inverse of the recasting performed by ``plugin_data_django_model``
-        in the SqlPlugin and ApiPlugin subclasses.
+        This is the inverse of the recasting performed by ``plugin_data_django_model`` in the SqlPlugin and ApiPlugin
+        subclasses.
 
-        :param parameters: The parameters in OpenAI function calling schema. A list is assumed to already be in manifest format.
-        :type parameters: Optional[Union[SmarterDictType, list[SmarterDictType]]]
-        :return: A list of manifest parameters, or ``None`` if there are no parameters.
-        :rtype: Optional[list[SmarterDictType]]
+        :param parameters: The parameters in OpenAI function calling schema. A list is assumed to already be in manifest
+            format.
+        :returns: A list of manifest parameters, or ``None`` if there are no parameters.
 
         **Example:**
 

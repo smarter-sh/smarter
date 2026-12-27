@@ -1,7 +1,8 @@
 """
 URL configuration for the usage reports of an LLM tool (a plugin) or an Extension in the web console's api.
 
-These are mounted at ``/api/web/llmtool/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
+These are mounted at ``/api/web/llmtool/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their
+query strings and answers.
 
 - ``summary/``: the usage of every one of the plugins that the user may read.
 - ``usage/<plugin_id>/``: the usage report of a plugin.
@@ -39,8 +40,8 @@ class LLMToolReportsApiWebReverseNames:
     """
     Reverse view names for the usage reports of an LLM tool (a plugin) or an Extension in the web console's api.
 
-    Example
-    -------
+    For example:
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

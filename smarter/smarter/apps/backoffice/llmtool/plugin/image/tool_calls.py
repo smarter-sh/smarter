@@ -1,4 +1,8 @@
-"""An ImageSearchPlugin's tool calls: the LLM's arguments, and the images that its search returns."""
+"""
+An ImageSearchPlugin's tool calls.
+
+A call searches for images, and returns their urls.
+"""
 
 from typing import Union
 
@@ -17,7 +21,11 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class ImageSearchPluginToolCalls(ImageSearchPluginSearch):
-    """An ImageSearchPlugin's tool calls: the LLM's arguments, and the images that its search returns."""
+    """
+    The part of an ImageSearchPlugin that answers the LLM's tool calls.
+
+    Each call sends the signals of :mod:`smarter.apps.backoffice.llmtool.signals.image_search`.
+    """
 
     def tool_call_fetch_plugin_response(
         self, function_args: Union[SmarterDictType, str, None]
@@ -39,7 +47,7 @@ class ImageSearchPluginToolCalls(ImageSearchPluginSearch):
             ["https://upload.wikimedia.org/wikipedia/commons/1/1a/bald-eagle.jpg", "https://..."]
 
         :param function_args: The function arguments, as a dict or as the JSON string sent by OpenAI.
-        :return: A list of https image urls. Empty if the arguments are invalid, no images were
+        :returns: A list of https image urls. Empty if the arguments are invalid, no images were
             found, the api key is missing, or the search failed.
         :raises SmarterImageSearchPluginError: If the plugin is not ready, or has no data.
 

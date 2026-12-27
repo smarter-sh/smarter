@@ -2,25 +2,25 @@
 Encrypt the tool calls that travel through Redis to the tool worker and the Extension worker, and their results.
 
 A remote tool call (ADR-038) is a Celery message that holds the call's endpoint, its headers, with the decrypted
-credential, and its arguments, and its result comes back through the result backend. Both sit in Redis, where a
-backup, a replica or a Redis user with broader access than intended would read them. So the app encrypts each call
-before it queues it, the worker decrypts it, runs it, and encrypts its result, and the app decrypts that (issue
-#1293). Redis, Celery and Flower see only ciphertext.
+credential, and its arguments, and its result comes back through the result backend. Both sit in Redis, where a backup,
+a replica or a Redis user with broader access than intended would read them. So the app encrypts each call before it
+queues it, the worker decrypts it, runs it, and encrypts its result, and the app decrypts that (issue #1293). Redis,
+Celery and Flower see only ciphertext.
 
-Each queue has keys of its own: the tools queue :attr:`~smarter.common.conf.settings.Settings.app_llmtool_tool_call_encryption_keys`,
-the Extensions queue :attr:`~smarter.common.conf.settings.Settings.app_llmtool_extension_call_encryption_keys`, so
-that neither restricted worker can read the other's calls. Each setting lists Fernet keys, separated by commas: the
-first encrypts, and every one decrypts (:class:`~cryptography.fernet.MultiFernet`), so a key is rotated without
-draining the queue.
+Each queue has keys of its own: the tools queue
+:attr:`~smarter.common.conf.settings.Settings.app_llmtool_tool_call_encryption_keys`, the Extensions queue
+:attr:`~smarter.common.conf.settings.Settings.app_llmtool_extension_call_encryption_keys`, so that neither restricted
+worker can read the other's calls. Each setting lists Fernet keys, separated by commas: the first encrypts, and every
+one decrypts (:class:`~cryptography.fernet.MultiFernet`), so a key is rotated without draining the queue.
 
-A worker needs its queue's keys, so code that takes it over could read every call waiting on that queue. So each
-call is also encrypted with a key of its own (issue #1304): :func:`seal_call` encrypts it with a fresh Fernet key,
-and stores that key in Redis, encrypted with the queue's keys, under :func:`call_key_name`, for no longer than the app
-waits for the call. The task carries only the encrypted call and its id. The worker claims the key with ``GETDEL``
-(:func:`claim_call`), which removes it, and encrypts the call's result with it, which only the app, which kept it,
-can read. Redis's ACL lets a worker's user run ``GETDEL`` on its queue's call keys, and no other command on them,
-nor list keys. A call whose key is gone when its worker claims it, because something else claimed it, fails, and
-both the worker and the app log it, so that stealing a call breaks it rather than reading it quietly.
+A worker needs its queue's keys, so code that takes it over could read every call waiting on that queue. So each call is
+also encrypted with a key of its own (issue #1304): :func:`seal_call` encrypts it with a fresh Fernet key, and stores
+that key in Redis, encrypted with the queue's keys, under :func:`call_key_name`, for no longer than the app waits for
+the call. The task carries only the encrypted call and its id. The worker claims the key with ``GETDEL``
+(:func:`claim_call`), which removes it, and encrypts the call's result with it, which only the app, which kept it, can
+read. Redis's ACL lets a worker's user run ``GETDEL`` on its queue's call keys, and no other command on them, nor list
+keys. A call whose key is gone when its worker claims it, because something else claimed it, fails, and both the worker
+and the app log it, so that stealing a call breaks it rather than reading it quietly.
 """
 
 import uuid

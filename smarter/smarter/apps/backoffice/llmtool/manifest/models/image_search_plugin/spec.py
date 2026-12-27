@@ -72,9 +72,13 @@ from .enum import ImageSearchFileType, ImageSearchSafeSearch
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``ImageSearchPlugin.spec``."""
 
 COUNTRY_PATTERN = re.compile(r"^([a-z]{2}|all)$")
+"""Matches a two-letter country code, or ``all``."""
+
 SEARCH_LANG_PATTERN = re.compile(r"^[a-z]{2}(-[a-z]{2,4})?$")
+"""Matches a language code, e.g. ``en`` or ``pt-br``."""
 
 
 def normalize_file_types(value: Any) -> Optional[str]:
@@ -82,7 +86,7 @@ def normalize_file_types(value: Any) -> Optional[str]:
     Validate and normalize a ``fileType`` filter.
 
     :param value: File types separated by ``|``, e.g. ``jpg|png``. ``jpeg`` is read as ``jpg``.
-    :return: The normalized value, e.g. ``jpg|png``, or None if the value is empty.
+    :returns: The normalized value, e.g. ``jpg|png``, or None if the value is empty.
     :raises ValueError: If a file type is not permitted.
     """
     if value is None or (isinstance(value, str) and not value.strip()):
@@ -103,7 +107,7 @@ def normalize_country(value: Any) -> Optional[str]:
     Validate and normalize a ``country`` search parameter.
 
     :param value: A two letter country code, or ``all`` for worldwide results.
-    :return: The lower case value, or None if the value is empty.
+    :returns: The lower case value, or None if the value is empty.
     :raises ValueError: If the value is not a two letter country code, nor ``all``.
     """
     if value is None or not str(value).strip():
@@ -119,7 +123,7 @@ def normalize_search_lang(value: Any) -> Optional[str]:
     Validate and normalize a ``searchLang`` search parameter.
 
     :param value: A language code, e.g. ``en`` or ``pt-br``.
-    :return: The lower case value, or None if the value is empty.
+    :returns: The lower case value, or None if the value is empty.
     :raises ValueError: If the value is not a language code.
     """
     if value is None or not str(value).strip():
@@ -168,7 +172,13 @@ class ImageSearchParams(SmarterBasePydanticModel):
     @field_validator("country")
     @classmethod
     def validate_country(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the country code."""
+        """
+        Validate the country code.
+
+        :param v: The code, or None.
+        :returns: The normalized code, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_country(v)
         except ValueError as e:
@@ -177,7 +187,13 @@ class ImageSearchParams(SmarterBasePydanticModel):
     @field_validator("searchLang")
     @classmethod
     def validate_search_lang(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the language code."""
+        """
+        Validate the language code.
+
+        :param v: The code, or None.
+        :returns: The normalized code, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_search_lang(v)
         except ValueError as e:
@@ -186,7 +202,13 @@ class ImageSearchParams(SmarterBasePydanticModel):
     @field_validator("safesearch", mode="before")
     @classmethod
     def validate_safesearch(cls, v: str) -> str:
-        """Validate the safe search level."""
+        """
+        Validate the safe search level.
+
+        :param v: The level.
+        :returns: The level, in lower case.
+        :raises SAMValidationError: If there is no such level.
+        """
         v = str(v).strip().lower()
         if v not in ImageSearchSafeSearch.all():
             raise SAMValidationError(
@@ -238,7 +260,13 @@ class ImageSearchFilters(SmarterBasePydanticModel):
     @field_validator("fileType")
     @classmethod
     def validate_file_type(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the file types."""
+        """
+        Validate the file types.
+
+        :param v: The file types, or None.
+        :returns: The normalized file types, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_file_types(v)
         except ValueError as e:
@@ -247,7 +275,13 @@ class ImageSearchFilters(SmarterBasePydanticModel):
     @field_validator("allowedDomains", "blockedDomains")
     @classmethod
     def validate_domains(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        """Validate and normalize domain names."""
+        """
+        Validate and normalize domain names.
+
+        :param v: The domain names, or None.
+        :returns: The normalized domain names, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         try:
@@ -316,7 +350,12 @@ class ImageSearchData(SmarterBasePydanticModel):
     @field_validator("queryTerms")
     @classmethod
     def validate_query_terms(cls, v: Optional[str]) -> Optional[str]:
-        """Normalize the query terms."""
+        """
+        Normalize the query terms.
+
+        :param v: The terms, or None.
+        :returns: The terms, separated by single spaces, or None if there are none.
+        """
         if v is None:
             return None
         v = " ".join(str(v).split())
@@ -325,7 +364,13 @@ class ImageSearchData(SmarterBasePydanticModel):
     @field_validator("apiKey")
     @classmethod
     def validate_api_key(cls, v: str) -> str:
-        """Validate that the api key is the name of a Secret, not empty."""
+        """
+        Validate that the api key is the name of a Secret, not empty.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         if not isinstance(v, str) or not v.strip():
             raise SAMValidationError(f"{cls.class_identifier}.apiKey must be the name of a Smarter Secret.")
         return v.strip()

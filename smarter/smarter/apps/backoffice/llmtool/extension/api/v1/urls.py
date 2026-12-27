@@ -33,8 +33,8 @@ class ExtensionApiV1ReverseViews:
     """
     Reverse view names for the Extensions REST api.
 
-    Example
-    -------
+    For example:
+
     .. code-block:: python
 
         from django.urls import reverse

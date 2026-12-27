@@ -1,4 +1,8 @@
-"""The read-only ``status`` section of a plugin manifest."""
+"""
+Provides the Pydantic model of the read-only ``status`` section of a plugin's manifest.
+
+``smarter describe`` reports it. A manifest that is applied needs no status.
+"""
 
 import os
 from typing import ClassVar
@@ -12,6 +16,7 @@ from .const import MANIFEST_KIND
 filename = os.path.splitext(os.path.basename(__file__))[0]
 
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``Plugin.status``."""
 
 
 class SAMPluginCommonStatus(AbstractSAMStatusBase):

@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Django signal receivers of WebsearchPlugin searches and page reads."""
+"""
+Logs WebsearchPlugin searches and page reads.
+
+The arguments of a call are logged by name and length, and its response by its length, because both can hold personal
+data. The signals are in :mod:`smarter.apps.backoffice.llmtool.signals.websearch`.
+"""
 
 from django.dispatch import receiver
 
@@ -19,9 +24,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @receiver(websearch_searched, dispatch_uid="websearch_searched")
 def handle_websearch_searched(sender, plugin: PluginBase, query: str, provider: str, result_count: int, **kwargs):
     """
-    Handle websearch searched signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a plugin searched the web, with its query.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -43,14 +46,13 @@ def handle_websearch_searched(sender, plugin: PluginBase, query: str, provider: 
 @receiver(websearch_fetched, dispatch_uid="websearch_fetched")
 def handle_websearch_fetched(sender, plugin: PluginBase, url: str, **kwargs):
     """
-    Handle websearch fetched signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a plugin read a web page, with its url and length.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
     :param url: The URL.
-    :param kwargs: The signal's other arguments, of which ``final_url``, ``characters``, ``truncated``, ``cached`` are logged.
+    :param kwargs: The signal's other arguments, of which ``final_url``, ``characters``, ``truncated``, ``cached`` are
+        logged.
     """
     logger.info(
         "%s url: %s final_url: %s characters: %s truncated: %s cached: %s",
@@ -66,9 +68,7 @@ def handle_websearch_fetched(sender, plugin: PluginBase, url: str, **kwargs):
 @receiver(websearch_failed, dispatch_uid="websearch_failed")
 def handle_websearch_failed(sender, plugin: PluginBase, operation: str, target: str, error: str, **kwargs):
     """
-    Handle websearch failed signal.
-
-    Logs it at WARNING.
+    Log, at WARNING, that a plugin's search or page read failed, and why.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.

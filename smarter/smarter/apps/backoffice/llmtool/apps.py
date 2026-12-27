@@ -1,4 +1,8 @@
-"""Plugin app configuration."""
+"""
+The Django app configuration of the llmtool app.
+
+The app has the resources that an LLM calls as tools: every kind of plugin, and Smarter Extensions.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -11,9 +15,12 @@ from .const import TASK_NAME_PREFIX, namespace, presentation_app_name
 
 
 class PluginConfig(SmarterAppConfig):
-    """Django app configuration of the LLMTool app.
+    """
+    The Django app configuration of the llmtool app.
 
-    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+    It registers the app's SAM kinds with their brokers, the resources that an LLM calls as tools, and the task that the
+    tool worker runs. ``SMARTER_APP_LLMTOOL_ENABLE`` says whether the web console serves the app's pages. See
+    :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """
 
     name = f"smarter.apps.backoffice.{namespace}"
