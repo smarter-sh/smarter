@@ -60,6 +60,7 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.exceptions import SmarterConfigurationError
+from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
@@ -139,10 +140,11 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
                 self._prompt = ""
                 return self._prompt
             if not self._prompt:
+                keys = sorted(self.data) if isinstance(self.data, dict) else []
                 raise APIV1CLIChatViewError(
-                    f"Internal error. 'prompt' key is missing from the request body. self.data: {self.data}"
+                    f"Internal error. 'prompt' key is missing from the request body, whose keys are: {keys}"
                 )
-            logger.debug("found prompt: %s", self._prompt)
+            logger.debug("found a prompt of %s characters", len(str(self._prompt)))
         return self._prompt
 
     @property
@@ -241,8 +243,8 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
         if session_key is not None:
             logger.debug(
                 "resetting session_key from %s to cached key: %s",
-                self.session_key,
-                session_key,
+                mask_identifier(self.session_key),
+                mask_identifier(session_key),
             )
             self._session_key = session_key
 
@@ -252,7 +254,7 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
             if waffle.switch_is_active(waffle.SmarterWaffleSwitches.CACHE_LOGGING):
                 logger.debug(
                     "caching session_key for prompt config: %s",
-                    self.session_key,
+                    mask_identifier(self.session_key),
                 )
             if isinstance(self.data, dict):
                 body_dict = self.data.copy()
@@ -364,7 +366,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
             else:
                 # otherwise, create a new message list
                 self._messages = self.new_message_list_factory()
-        logger.debug("value is set: %s", self._messages)
+        logger.debug("set to %s messages", len(self._messages))
         return self._messages
 
     def new_message_list_factory(self) -> list[ChatCompletionMessageParam]:
@@ -403,7 +405,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
             retval.append(welcome_dict)
         retval.append(prompt_dict)
 
-        logger.debug("retval: %s", retval)
+        logger.debug("created a list of %s messages", len(retval))
         return retval
 
     def chat_request_body_factory(self) -> SmarterDictType:
@@ -419,7 +421,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
             session_key=self.session_key, messages=messages, confirmation=self.confirmation
         )
         retval = request.model_dump(exclude_none=True)
-        logger.debug("retval: %s", retval)
+        logger.debug("created a request body with %s messages", len(messages))
         return retval
 
     def chat_request_factory(self, request_body: SmarterDictType) -> HttpRequest:
@@ -498,7 +500,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
             raise APIV1CLIChatViewError(
                 f"Internal error. Failed to get prompt config for llmclient: {name} {chat_config.content.decode('utf-8', errors='replace')}"
             )
-        logger.debug("2. chat_config: %s %s", chat_config, type(chat_config))
+        logger.debug("2. received the chat config of %s", name)
         return chat_config
 
     def _load_chat_config(self, chat_config: JsonResponse) -> None:
@@ -527,13 +529,13 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
                 self._session_key = session_key
                 logger.debug(
                     "initialized session_key from chat_config: %s",
-                    self.session_key,
+                    mask_identifier(self.session_key),
                 )
             cache.set(key=self.required_cache_key, value=self.session_key, timeout=CACHE_EXPIRATION)
             if waffle.switch_is_active(waffle.SmarterWaffleSwitches.CACHE_LOGGING):
                 logger.debug(
                     "caching session_key for prompt config: %s",
-                    self.session_key,
+                    mask_identifier(self.session_key),
                 )
         except json.JSONDecodeError as e:
             raise APIV1CLIViewError(
@@ -553,7 +555,9 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         :raises APIV1CLIChatViewError: when the response has no ``data``, or its ``data`` has no body.
         """
         if not response_data:
-            raise APIV1CLIChatViewError(f"Internal error. Prompt response key 'data' is missing: {chat_response}")
+            raise APIV1CLIChatViewError(
+                f"Internal error. The prompt's response has no data. Its keys are: {sorted(chat_response)}"
+            )
 
         response_body = response_data.get("body")
         if not response_body:
@@ -561,7 +565,9 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
             response_error = response_data.get("error")
             if response_error:
                 raise APIV1CLIChatViewError(f"Prompt response error: {response_error}")
-            raise APIV1CLIChatViewError(f"Internal error: {response_data}")
+            raise APIV1CLIChatViewError(
+                f"Internal error. The prompt's response has no body. Its data's keys are: {sorted(response_data)}"
+            )
         return response_body
 
     def handler(self, request, name, *args, **kwargs):
@@ -583,21 +589,16 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         """
         # get the prompt configuration for the LLMClient (name)
         logger.debug(
-            "1. name: %s url: %s data: %s session_key: %s, new session: %s",
+            "1. name: %s session_key: %s, new session: %s",
             name,
-            self.url,
-            self.data,
-            self.session_key,
+            mask_identifier(self.session_key),
             self.new_session,
         )
 
         chat_config = self._get_chat_config_response(request, name)
         self._load_chat_config(chat_config)
 
-        logger.debug(
-            "3. config: %s",
-            json.dumps(self.chat_config),
-        )
+        logger.debug("3. the chat config's keys: %s", sorted(self.chat_config))
 
         # create a Smarter llmclient request body
         request_body = self.chat_request_body_factory()
@@ -625,10 +626,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
             )
 
         response_data = chat_response.get(SmarterJournalApiResponseKeys.DATA)
-        logger.debug(
-            "4. response_data: %s",
-            json.dumps(response_data),
-        )
+        logger.debug("4. received the LLMClient's response, with status %s", chat_status)
         try:
             response_body = self._get_response_body(chat_response, response_data)
         except APIV1CLIChatViewError as e:
@@ -647,7 +645,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         chat_response[SmarterJournalApiResponseKeys.DATA]["body"] = body_dict
 
         data = {SmarterJournalApiResponseKeys.DATA: {"request": request_body, "response": chat_response}}
-        logger.debug("5. data: %s", json.dumps(data))
+        logger.debug("5. returning the response of %s", name)
         return SmarterJournaledJsonResponse(
             request=request,
             data=data,

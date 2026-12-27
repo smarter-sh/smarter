@@ -14,6 +14,7 @@ from django.views.decorators.csrf import csrf_exempt
 from smarter.apps.backoffice.prompt.views.detailviews import PromptConfigView
 from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
+from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -54,11 +55,9 @@ class ApiV1CliPromptConfigApiView(ApiV1CliPromptBaseApiView):
         :raises APIV1CLIViewError: when the response is not a JSON object whose ``data`` is an object.
         """
         logger.debug(
-            "called for prompt %s with %s, args %s, kwargs %s",
+            "called for prompt %s with the parameters %s",
             name,
-            request.GET,
-            args,
-            kwargs,
+            sorted(request.GET),
         )
 
         uid: Optional[str] = self.uid
@@ -66,8 +65,8 @@ class ApiV1CliPromptConfigApiView(ApiV1CliPromptBaseApiView):
         logger.debug(
             "view for prompt %s and client %s and session_key %s request user %s self.user %s account %s",
             name,
-            uid,
-            session_key,
+            mask_identifier(uid),
+            mask_identifier(session_key),
             request.user,
             self.user,
             self.account,
