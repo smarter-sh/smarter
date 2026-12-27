@@ -1,8 +1,22 @@
 """
-The low-level AWS EKS helper.
+The helper for Elastic Kubernetes Service (EKS), Amazon's managed Kubernetes, on which the platform runs.
 
-It describes the platform's EKS cluster, its add-ons and node groups, and writes its kubeconfig, for
-:class:`~smarter.apps.core.infrastructure.providers.aws.AWSProvider`.
+Amazon operates the control plane of the cluster and can install its add-ons, and it launches the servers of its node
+groups. It therefore knows things that Kubernetes itself does not report. This module asks Amazon about the cluster, and
+creates the credentials with which kubectl may use it.
+
+**What it provides**
+
+- :class:`AWSEks`: the requests, for :class:`~smarter.apps.core.infrastructure.providers.aws.provider.AWSProvider`:
+
+  - the credentials: :meth:`AWSEks.get_token` and :meth:`AWSEks.update_kubeconfig`;
+  - the description of the cluster, for ``smarter status``: :meth:`AWSEks.get_kubernetes_info`;
+  - its health, for the MCPServer's ``eks_status`` tool: :meth:`AWSEks.get_cluster_health`;
+  - its resources, for the ledger: :meth:`AWSEks.get_cluster_resources`.
+- :func:`health_issues`: the problems in any of EKS's descriptions.
+
+Nothing here changes the cluster. The node groups of self-hosted LLMs are created elsewhere, by
+:class:`~smarter.apps.backoffice.llmhost.services.nodegroups.EKSNodeGroupBackend`.
 """
 
 import base64
@@ -35,23 +49,21 @@ EKS_TOKEN_PREFIX = "k8s-aws-v1."
 EKS_TOKEN_CLUSTER_HEADER = "x-k8s-aws-id"
 EKS_TOKEN_LIFETIME_SECONDS = 600
 """
-How long an EKS token is used.
+The time for which a token is used before another is created, in seconds.
 
-EKS accepts one for 15 minutes, and ``aws eks get-token`` reports
-14, so 10 leaves a margin for the clocks of the cluster and the worker.
+EKS accepts a token for 15 minutes. Ten minutes leave a margin for a difference between the clocks of the cluster and
+the worker.
 """
 
 
 def health_issues(resource: SmarterDictType) -> tuple[HealthIssue, ...]:
     """
-    Read the health issues of an EKS cluster, node group or add-on from its description.
+    Return the problems that EKS reports in its description of a cluster, a node group or an add-on.
 
-    EKS describes each of them with a ``health`` object, whose ``issues`` each have a ``code``, a
-    ``message`` and the ``resourceIds`` that they affect. A resource without issues has an empty list,
-    or no ``health`` at all.
-
-    :param resource: The description, e.g. ``describe_nodegroup(...)["nodegroup"]``.
-    :returns: The issues, in EKS's order, or an empty tuple if there are none.
+    :param resource: The description, e.g. ``describe_nodegroup(...)["nodegroup"]``. Its ``health`` contains the
+        ``issues``.
+    :returns: The issues, in the order of EKS. The tuple is empty if there are none, or the description has no
+        ``health``.
     """
     health = resource.get("health") or {}
     issues = []
@@ -71,26 +83,33 @@ def health_issues(resource: SmarterDictType) -> tuple[HealthIssue, ...]:
 
 class AWSEks(AWSBase):
     """
-    The AWS EKS helper: the platform's cluster, ``smarter_settings.subsystem_k8s_cluster_name``.
+    The platform's Kubernetes cluster, as Amazon sees it.
 
-    The cluster is optional. Without its name, the platform runs, but nothing is deployed to
-    Kubernetes, and the first attempt to reach the cluster logs how to set it.
+    The operator creates the cluster, normally with Terraform, and gives its name to Smarter in
+    ``SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME``. Several environments of Smarter can share the cluster.
+
+    The cluster is optional. Without its name, the platform runs, but cannot deploy LLMClients and self-hosted LLMs. The
+    first attempt to use the cluster then logs an error that explains how to configure it.
+
+    :class:`~smarter.apps.core.infrastructure.providers.aws.provider.AWSProvider` creates one instance when it is first
+    used. The methods let the exceptions of boto3 through, and the provider translates them.
     """
 
     _client = None
     _client_type: str = "eks"
     _cluster_name_warned: bool = False
-    """Whether the missing cluster name was logged.
+    """
+    Whether the error about the missing cluster name was logged.
 
-    Shared by every instance, so that it is logged once.
+    All instances share the value, so it is logged once.
     """
 
     @property
     def eks(self):
         """
-        The boto3 EKS client.
+        The boto3 client of EKS.
 
-        :raises AWSNotReadyError: If AWS is not ready.
+        :raises AWSNotReadyError: If AWS does not accept the credentials.
         """
         client = self.client
         if not self.ready or not client:
@@ -99,9 +118,11 @@ class AWSEks(AWSBase):
 
     def cluster_name_is_set(self) -> bool:
         """
-        Return True if ``smarter_settings.subsystem_k8s_cluster_name`` is set.
+        Return whether the operator has configured the name of the cluster.
 
-        If it is not, log how to set it, once per process.
+        If not, an error that explains how to configure it is logged, once for each Python process.
+
+        :returns: True if ``smarter_settings.subsystem_k8s_cluster_name`` is set.
         """
         if smarter_settings.subsystem_k8s_cluster_name:
             return True
@@ -123,9 +144,11 @@ class AWSEks(AWSBase):
 
     def get_kubernetes_info(self) -> SmarterDictType:
         """
-        Describe the platform's EKS cluster.
+        Describe the cluster, for the ``smarter status`` command.
 
-        :returns: The cluster's health, platformVersion, status and Kubernetes version.
+        :returns: A dict with the keys ``health``, ``platformVersion``, ``status`` and ``version``.
+        :raises AWSNotReadyError: If AWS does not accept the credentials, or the name of the cluster is not configured.
+        :raises botocore.exceptions.ClientError: If EKS cannot describe the cluster.
         """
         logger.debug("called")
         if not self.ready or not self.client:
@@ -142,10 +165,12 @@ class AWSEks(AWSBase):
 
     def get_cluster_resources(self) -> dict[str, list[dict[str, str]]]:
         """
-        Describe the cloud resources of the platform's EKS cluster: the cluster, its add-ons and its node groups.
+        Return the names and ARNs of the cluster, its add-ons and its node groups, for the inventory.
 
-        :returns: The ``name`` and ``arn`` of each, by ``cluster``, ``addons`` and ``nodegroups``.
-        :raises AWSNotReadyError: If AWS is not ready, or the cluster's name is not set.
+        :returns: Three lists, under the keys ``cluster``, ``addons`` and ``nodegroups``. Each item has a ``name`` and
+            an ``arn``.
+        :raises AWSNotReadyError: If AWS does not accept the credentials, or the name of the cluster is not configured.
+        :raises botocore.exceptions.ClientError: If any of them cannot be read.
         """
         logger.debug("called")
         if not self.ready or not self.client:
@@ -181,20 +206,17 @@ class AWSEks(AWSBase):
 
     def get_cluster_health(self) -> ClusterHealth:
         """
-        Describe the health of the platform's EKS cluster, ``smarter_settings.subsystem_k8s_cluster_name``.
+        Describe the health of the cluster: its control plane, node groups, add-ons and insights.
 
-        It reads the control plane, each managed node group, each add-on with its newest version for the
-        cluster's Kubernetes version, and EKS's insights, e.g. the cluster's readiness for the next
-        Kubernetes version. The node groups, the add-ons and the insights are each read on their own: a
-        part that fails, e.g. because the credentials may not call ``eks:ListInsights``, is named in
-        :attr:`ClusterHealth.errors`, with AWS's error code, and the other parts are still returned.
+        The node groups, the add-ons and the insights are read separately. If one of them cannot be read, e.g. because
+        the credentials do not permit ``eks:ListInsights``, it is named in ``ClusterHealth.errors`` with the error code
+        of AWS, and the others are still returned.
 
-        Side effects: read-only calls to the EKS api: ``DescribeCluster``, ``ListNodegroups`` and
-        ``DescribeNodegroup``, ``ListAddons``, ``DescribeAddon`` and ``DescribeAddonVersions``, and
-        ``ListInsights``. Nothing is changed.
+        The method only reads. It calls ``DescribeCluster``, ``ListNodegroups``, ``DescribeNodegroup``, ``ListAddons``,
+        ``DescribeAddon``, ``DescribeAddonVersions`` and ``ListInsights``.
 
-        :returns: The cluster's health.
-        :raises AWSNotReadyError: If AWS is not ready, or the cluster's name is not set.
+        :returns: The health of the cluster.
+        :raises AWSNotReadyError: If AWS does not accept the credentials, or the name of the cluster is not configured.
         :raises botocore.exceptions.ClientError: If the cluster itself cannot be described.
         """
         if not self.ready or not self.client:
@@ -229,11 +251,11 @@ class AWSEks(AWSBase):
 
     def _part_error(self, part: str, error: ClientError) -> str:
         """
-        Describe a part of the cluster's health that could not be read, and log it.
+        Log that a part of the cluster's health could not be read, and return a description of the error.
 
         :param part: The part, e.g. ``insights``.
-        :param error: AWS's error.
-        :returns: The part and AWS's error code, e.g. ``insights: AccessDeniedException``.
+        :param error: The error of AWS.
+        :returns: The part and the error code, e.g. ``insights: AccessDeniedException``.
         """
         details = error.response.get("Error", {})
         code = details.get("Code", "ClientError")
@@ -242,14 +264,11 @@ class AWSEks(AWSBase):
 
     def _nodegroups(self, cluster_name: str) -> list[NodeGroupHealth]:
         """
-        Describe each managed node group of the cluster.
+        Describe every managed node group of the cluster, with one request for each.
 
-        Side effects: one ``ListNodegroups`` call per page of node groups, and one ``DescribeNodegroup``
-        call per node group.
-
-        :param cluster_name: The cluster's name.
-        :returns: Each node group's health, in EKS's order.
-        :raises botocore.exceptions.ClientError: If the node groups cannot be listed or described.
+        :param cluster_name: The name of the cluster.
+        :returns: The node groups, in the order of EKS.
+        :raises botocore.exceptions.ClientError: If they cannot be listed or described.
         """
         nodegroups = []
         paginator = self.eks.get_paginator("list_nodegroups")
@@ -275,16 +294,15 @@ class AWSEks(AWSBase):
 
     def _addons(self, cluster_name: str, kubernetes_version: str) -> list[AddonHealth]:
         """
-        Describe each add-on of the cluster, with its newest version for the cluster's Kubernetes version.
+        Describe every add-on of the cluster, with the newest version that is available for it.
 
-        Side effects: one ``ListAddons`` call per page of add-ons, and one ``DescribeAddon`` and one
-        ``DescribeAddonVersions`` call per add-on.
+        Two requests are sent for each add-on.
 
-        :param cluster_name: The cluster's name.
-        :param kubernetes_version: The cluster's Kubernetes version, e.g. ``1.33``, for which the newest
-            add-on versions are looked up.
-        :returns: Each add-on's health, in EKS's order.
-        :raises botocore.exceptions.ClientError: If the add-ons cannot be listed or described.
+        :param cluster_name: The name of the cluster.
+        :param kubernetes_version: The Kubernetes version of the cluster, e.g. ``1.33``, with which the newest version
+            must be compatible.
+        :returns: The add-ons, in the order of EKS.
+        :raises botocore.exceptions.ClientError: If they cannot be listed or described.
         """
         addons = []
         paginator = self.eks.get_paginator("list_addons")
@@ -304,18 +322,16 @@ class AWSEks(AWSBase):
 
     def _latest_addon_version(self, name: str, kubernetes_version: str) -> Optional[str]:
         """
-        Find the newest version of an add-on that EKS offers for a Kubernetes version.
+        Return the newest version of an add-on that EKS offers for a Kubernetes version.
 
-        EKS lists the versions without promising an order, so they are compared by their numbers (see
-        :func:`~smarter.apps.core.infrastructure.cluster_health.version_key`).
+        EKS does not document the order of its list, so the versions are compared by their numbers
+        (:func:`~smarter.apps.core.infrastructure.cluster_health.version_key`). A failure is logged and not raised, so
+        that the add-on is still described.
 
-        Side effects: one ``DescribeAddonVersions`` call.
-
-        :param name: The add-on's name, e.g. ``coredns``.
+        :param name: The name of the add-on, e.g. ``coredns``.
         :param kubernetes_version: The Kubernetes version, e.g. ``1.33``.
-        :returns: The newest version, e.g. ``v1.11.4-eksbuild.2``, or None if EKS offers none, or the
-            versions could not be read, e.g. without the ``eks:DescribeAddonVersions`` permission. The
-            failure is logged, and does not fail the add-on's description.
+        :returns: The newest version, e.g. ``v1.11.4-eksbuild.2``, or None if EKS offers none or it cannot be read, e.g.
+            without the permission ``eks:DescribeAddonVersions``.
         """
         try:
             response = self.eks.describe_addon_versions(addonName=name, kubernetesVersion=kubernetes_version)
@@ -336,14 +352,12 @@ class AWSEks(AWSBase):
 
     def _insights(self, cluster_name: str) -> list[ClusterInsight]:
         """
-        Read EKS's insights about the cluster, e.g. its readiness for the next Kubernetes version.
+        Return the insights of EKS about the cluster, e.g. whether it is ready for the next Kubernetes version.
 
-        Side effects: one ``ListInsights`` call per page of insights.
-
-        :param cluster_name: The cluster's name.
-        :returns: Each insight, in EKS's order.
-        :raises botocore.exceptions.ClientError: If the insights cannot be listed, e.g. without the
-            ``eks:ListInsights`` permission.
+        :param cluster_name: The name of the cluster.
+        :returns: The insights, in the order of EKS.
+        :raises botocore.exceptions.ClientError: If they cannot be listed, e.g. without the permission
+            ``eks:ListInsights``.
         """
         insights = []
         arguments: SmarterDictType = {"clusterName": cluster_name}
@@ -366,9 +380,12 @@ class AWSEks(AWSBase):
 
     def update_kubeconfig(self) -> bool:
         """
-        Write the kubeconfig of the platform's EKS cluster, with ``aws eks update-kubeconfig``.
+        Write the kubeconfig file of the cluster, by running ``aws eks update-kubeconfig``.
 
-        :returns: True if it was written.
+        The output of the command is discarded, because it contains the number of the AWS account.
+
+        :returns: True if the file was written. False if the name of the cluster or the AWS region is not configured, or
+            the command failed, which is logged.
         """
         if not self.cluster_name_is_set():
             return False
@@ -397,14 +414,16 @@ class AWSEks(AWSBase):
 
     def get_token(self) -> tuple[str, float]:
         """
-        Create a bearer token for the platform's EKS cluster, as ``aws eks get-token`` does.
+        Create a token with which kubectl authenticates with the cluster, as ``aws eks get-token`` does.
 
-        The token is an STS GetCallerIdentity url, presigned with the session's credentials and the
-        cluster's name, which EKS calls to identify the caller. Creating it makes no request, so it
-        takes milliseconds rather than the seconds that the aws cli takes to start.
+        The token is a URL that asks AWS "as whom am I known?", signed in advance with the platform's credentials. The
+        cluster opens the URL, and learns the identity of the caller from the answer. The signature is computed locally,
+        so the method takes milliseconds, whereas the AWS command takes seconds to start.
 
-        :returns: The token, and when it should no longer be used, as a :func:`time.time`.
-        :raises AWSNotReadyError: If AWS is not ready, or the cluster's name or region is not set.
+        :returns: The token, and the time after which it should not be used, as :func:`time.time` expresses it.
+        :raises AWSNotReadyError: If AWS does not accept the credentials, or the name of the cluster or the region is
+            not configured.
+        :raises SmarterAWSError: If the URL cannot be signed.
         """
         cluster_name = smarter_settings.subsystem_k8s_cluster_name
         region = self.aws_region

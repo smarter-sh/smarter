@@ -1,4 +1,9 @@
-"""Unit test class."""
+"""
+Provide the base classes that give a test an account and its users.
+
+:class:`TestAccountMixin` is the base of most of Smarter's tests. :class:`DuplicateUsersMixin` adds users who share an
+email address, for the tests of merging them.
+"""
 
 from datetime import datetime
 from typing import Optional
@@ -26,7 +31,29 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestAccountMixin(SmarterTestBase):
-    """A mixin that adds class-level account and user creation/destruction."""
+    """
+    Provide an account with an admin user and an ordinary user to each test class that inherits from it.
+
+    Tests throughout Smarter use it, since almost every resource belongs to a user of an account. :meth:`setUpClass`
+    creates the fixtures once per class, and :meth:`tearDownClass` deletes them:
+
+    - :attr:`account`: a new account;
+    - :attr:`admin_user` and :attr:`user_profile`: a user of the account who is staff and a superuser, and their
+      profile;
+    - :attr:`non_admin_user` and :attr:`non_admin_user_profile`: a user of the account who is neither.
+
+    The tests of a class share these rows, and nothing rolls back a test's changes, so a test that changes a fixture
+    must restore it. :meth:`make_non_admin_an_account_admin` does so for the account admin role.
+
+    A subclass that overrides :meth:`setUpClass`, :meth:`setUp` or their teardowns calls ``super()``:
+
+    .. code-block:: python
+
+        @classmethod
+        def setUpClass(cls):
+            super().setUpClass()
+            cls.secret = Secret.objects.create(user_profile=cls.user_profile, name="example")
+    """
 
     admin_user: User
     account: Account
@@ -36,12 +63,7 @@ class TestAccountMixin(SmarterTestBase):
 
     @classmethod
     def setUpClass(cls):
-        """
-        Set up the test class with a single account, and admin and non-admin users.
-
-        using the class setup so that we retain the same user_profile for each test,
-        which is needed so that the django Secret model can be queried.
-        """
+        """Create the account, the admin user and the ordinary user that every test of the class shares."""
         super().setUpClass()
         title = " start "
         msg = "*" * ((cls.line_width - len(title)) // 2) + title + "*" * ((cls.line_width - len(title)) // 2)
@@ -64,9 +86,9 @@ class TestAccountMixin(SmarterTestBase):
         """
         Delete the class's account, its profiles and both users, then whatever else tests left behind.
 
-        Each step runs whether or not the one before it failed, and a failure is logged rather than hidden:
-        a cleanup that stops halfway leaves an account without members, or users without profiles, that nothing
-        finds again. See :mod:`smarter.apps.core.account.tests.cleanup`.
+        Each step runs even if the one before it failed, and a failure is logged rather than hidden. A cleanup that
+        stops halfway would leave an account without members, or users without profiles, that nothing finds again. See
+        :mod:`smarter.apps.core.account.tests.cleanup`.
         """
         account_id = cls.account.pk
         user_ids = [cls.admin_user.pk, cls.non_admin_user.pk]
@@ -90,7 +112,7 @@ class TestAccountMixin(SmarterTestBase):
                 )
 
     def setUp(self):
-        """We use different manifest test data depending on the test case."""
+        """Copy the class's fixtures to the instance, and clear the manifest and model of the test before."""
         super().setUp()
         # Assign class-level user/account attributes to instance for reliable access
         self.admin_user = self.__class__.admin_user
@@ -107,7 +129,7 @@ class TestAccountMixin(SmarterTestBase):
         logger.debug(msg)
 
     def tearDown(self):
-        """We use different manifest test data depending on the test case."""
+        """Clear the test's manifest and model."""
         title = f" {self._testMethodName}() "
         msg = "-" * ((self.line_width - len(title)) // 2) + title + "-" * ((self.line_width - len(title)) // 2)
         logger.debug(msg)
@@ -119,7 +141,11 @@ class TestAccountMixin(SmarterTestBase):
 
     @property
     def ready(self) -> bool:
-        """Return True if the broker is ready."""
+        """
+        True if the test case is ready.
+
+        If a fixture is missing, the assertion of it fails the test.
+        """
         if not super().ready:
             return False
 
@@ -157,7 +183,7 @@ class TestAccountMixin(SmarterTestBase):
         user_profile.save()
 
     def request_factory(self) -> RequestFactory:
-        """Prepare and get a response from an api/v1/ endpoint."""
+        """Return a Django RequestFactory."""
 
         factory = RequestFactory()
         return factory
@@ -165,10 +191,11 @@ class TestAccountMixin(SmarterTestBase):
 
 class DuplicateUsersMixin(TestAccountMixin):
     """
-    Create users who share an email address, which the unique index on ``auth_user.email`` forbids.
+    Provide users who share an email address, which the unique index on ``auth_user.email`` forbids.
 
-    The index is dropped for the test class, and created again afterwards. Every user that
-    :meth:`duplicate_user` created, and that a merge didn't delete, is deleted after each test.
+    The tests of merging duplicate users inherit from it: ``test_user_merge`` and ``test_merge_duplicate_users``. The
+    index is dropped for the test class, and created again afterwards. Every user that :meth:`duplicate_user` created,
+    and that a merge didn't delete, is deleted after each test.
     """
 
     @staticmethod

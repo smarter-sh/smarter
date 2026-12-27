@@ -83,8 +83,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Design choices that cost money.** Tools, retrieval, long system prompts and multi-step
        workflows as cost multipliers. Guardrails are one too: the lab "Compare the costs" and the
        note "Ordering is a cost control" in the case study `Guardrails: Can You Trust the Model?
-       <https://smarter.sh/case-studies/guardrails>`__ show a cheap keyword check sparing the
-       price of an LLM judge.
+       <https://smarter.sh/case-studies/guardrails>`__ show a cheap keyword check sparing the price
+       of an LLM judge. The cheapest model call is the one you don't make: an :doc:`Interview
+       </smarter-resources/smarter-interview>` asks its fixed questions by rule, for no tokens at
+       all.
    * - 1
      - Live session 1
      - Smarter's cost records and the dashboard, live. Groups price a conversation by hand. Start
@@ -126,7 +128,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 4
      - Lecture 10
      - **Controlling spending.** :doc:`Budgets </smarter-resources/smarter-budget>`, warnings,
-       limits, :doc:`cost accounting </smarter-platform/system-administration/costs-and-auditing/cost-accounting>` and chargeback.
+       limits, :doc:`cost accounting
+       </smarter-platform/system-administration/costs-and-auditing/cost-accounting>` and chargeback.
+       Storage is spending too: an application's :doc:`Database
+       </smarter-resources/smarter-database>` has a size limit and an end date.
    * - 4
      - Lecture 11
      - **Market structure.** Falling prices, open versus closed models, the data center build-out
@@ -301,7 +306,9 @@ growth, grounded in measured costs.
 
 Students propose an AI product sold to customers, such as an assistant for small law firms or a
 tutor for language learners. They build a prototype in Smarter, measure its unit costs on thirty
-realistic tasks, choose a pricing model, and build a three-year plan.
+realistic tasks, choose a pricing model, and build a three-year plan. Where the product asks fixed
+questions, they compare the unit cost of an :doc:`Interview </smarter-resources/smarter-interview>`
+with that of a model.
 
 **What students turn in:**
 

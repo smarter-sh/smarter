@@ -1,7 +1,8 @@
 """
-Base classes for the Smarter Journal's tests.
+The base class of tests whose code queues journal entries.
 
-:class:`TestJournalQueuedTasksMixin` keeps every journal task from reaching a worker, for a whole test class.
+:class:`TestJournalQueuedTasksMixin` replaces the journal's Celery tasks for a whole test class, so that no entry
+reaches a real worker.
 """
 
 from unittest.mock import MagicMock
@@ -14,18 +15,27 @@ from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
 
 class TestJournalQueuedTasksMixin(SmarterTestBase):
     """
-    Keep every journal task from reaching a worker, for a whole test class (ADR-030, rule 10).
+    Keeps the journal's Celery tasks from reaching a real worker while a test class runs, and records what was queued.
 
-    It patches ``delay`` and ``apply_async`` on every task that :mod:`smarter.apps.core.journal.tasks.queue` holds, i.e.
-    ``create_journal_entry``, which a journaled response queues, from ``setUpClass`` to ``tearDownClass``, with
-    :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`. :attr:`journal_tasks` holds a stand-in for each
-    task, by its function's name, which :meth:`setUp` resets:
+    A test that queues a task sends it to a real worker, which holds real credentials. This mixin replaces the tasks
+    that :mod:`smarter.apps.core.journal.tasks.queue` queues, i.e. ``create_journal_entry``, from ``setUpClass()`` to
+    ``tearDownClass()`` (ADR-030, rule 10). The tests of the journal use it, and so do those of other apps whose code
+    journals its work, such as the Guardrail app.
+
+    A test then checks what was queued:
 
     .. code-block:: python
 
         self.journal_tasks["create_journal_entry"].delay.assert_called_once()
+        self.journal_calls("create_journal_entry")  # the keyword arguments of each call
 
-    List it last among a test class's bases, so that it comes just before :class:`SmarterTestBase`.
+    - :attr:`journal_tasks` contains a stand-in for each task, by the name of its function.
+      :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher` creates them.
+    - :meth:`setUp` discards the calls of earlier tests, and :meth:`forget_journal_tasks` those of a test's own
+      preparations.
+
+    Nothing is saved unless the test does it itself. List the mixin last among a test class's bases, directly before
+    :class:`~smarter.lib.unittest.base_classes.SmarterTestBase`.
     """
 
     journal_tasks: dict[str, MagicMock]
@@ -45,19 +55,19 @@ class TestJournalQueuedTasksMixin(SmarterTestBase):
             cls._journal_tasks_patcher.stop()
 
     def setUp(self):
-        """Forget the calls that the class's fixtures, or an earlier test, queued."""
+        """Discard the calls that the class's fixtures, or an earlier test, queued."""
         super().setUp()
         self.forget_journal_tasks()
 
     def forget_journal_tasks(self) -> None:
-        """Forget every call recorded so far, e.g. those that a test's own fixture queued, before what it tests."""
+        """Discard the calls recorded so far, e.g. those of a test's own fixtures, before the code under test runs."""
         self._journal_tasks_patcher.forget()
 
     def journal_calls(self, name: str) -> list[SmarterDictType]:
         """
-        Return the keyword arguments of each time a task was queued, whether with ``delay`` or ``apply_async``.
+        Return the keyword arguments of each call that queued a task, whether with ``delay`` or ``apply_async``.
 
-        :param name: The task's function's name, e.g. ``create_journal_entry``.
+        :param name: The name of the task's function, e.g. ``create_journal_entry``.
         :returns: The arguments of each call, in order.
         """
         calls = queued_calls(self.journal_tasks[name])

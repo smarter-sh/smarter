@@ -1,7 +1,7 @@
 {
   "$defs": {
     "SAMDependency": {
-      "description": "A resource that depends on the resource that a manifest describes.",
+      "description": "A resource that uses the described resource, and prevents its deletion.\n\n``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the\nLLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains\nthe dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. The Guardrail can be deleted once the LLMClient no\nlonger lists it, or is deleted.\n\nThe list includes only the resources that the caller may read. Deleting can therefore fail although the list is\nempty, because a resource in another account uses this one.\n\n**Fields**\n\n- ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.",
       "properties": {
         "kind": {
           "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
@@ -22,7 +22,7 @@
       "type": "object"
     },
     "SAMSmarterAuthTokenMetadata": {
-      "description": "Smarter API SmarterAuthToken Manifest - Metadata class.",
+      "description": "The ``metadata`` of an API key's manifest: its name, and what the key is for.\n\nA good name says which program has the key, such as ``website_chat`` or ``nightly_backup``, because the token itself\ncan't be shown again. Together with the owner's username, the name identifies the key: applying a manifest with a\nname that the owner already uses changes that key, and applying one with a new name creates another.\n\n**Fields**\n\n- ``name``: in snake case.\n- ``description``: what the key is for.\n- ``version``: the author's own version of the manifest, e.g. ``1.0.0``.\n- ``tags`` and ``annotations``: for organizing keys, for example by team or client.",
       "properties": {
         "annotations": {
           "anyOf": [
@@ -99,7 +99,7 @@
       "type": "object"
     },
     "SAMSmarterAuthTokenSpec": {
-      "description": "Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec.",
+      "description": "The ``spec`` of an API key's manifest: how the author wants the key to be set up.\n\nIt has one section, ``config``, with the key's owner, whether the key is active, and the networks from which it may\nbe used. ``smarter apply`` changes the key to match it, and ``smarter describe`` returns the key's current settings\nin the same form.\n\nA key can't be shared, so its spec has no ``sharing`` field. Everyone who needs access to Smarter has a key of their\nown.",
       "properties": {
         "config": {
           "$ref": "#/$defs/SAMSmarterAuthTokenSpecConfig",
@@ -113,7 +113,7 @@
       "type": "object"
     },
     "SAMSmarterAuthTokenSpecConfig": {
-      "description": "Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec.config.",
+      "description": "The settings of an API key: who owns it, whether it works, and from which networks.\n\nThe key acts as its owner, with the owner's permissions. Users can manage their own keys, and an account's\nadministrator can also manage those of the account's other users.\n\n**Fields**\n\n- ``username``: the owner's Smarter username.\n- ``isActive``: whether requests with the key are accepted. The default is false, so a manifest that omits it\n  creates a key that doesn't work yet, or turns an existing one off. In an account for students, activating a key\n  deletes the student's other keys in that account.\n- ``allowedNetworks``: the networks from which the key may be used, such as ``203.0.113.0/24``. A single address is\n  accepted, and becomes a network of one address. If the list is empty or omitted, the key may be used from\n  anywhere.",
       "properties": {
         "allowedNetworks": {
           "description": "SmarterAuthToken.spec.configuration.allowedNetworks[list]. Optional. The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address is refused with 403. Empty for anywhere.",
@@ -148,7 +148,7 @@
       "type": "object"
     },
     "SAMSmarterAuthTokenStatus": {
-      "description": "Smarter API SmarterAuthToken Manifest - Status class.",
+      "description": "What Smarter reports about an API key: when it was created, changed and last used.\n\n``smarter describe`` returns it in the manifest of the key. It is read-only: a status in a manifest that is applied\nis ignored.\n\n**Fields**\n\n- ``lastUsedAt``: when the key last authenticated a request, to within a minute, or null if it never did. A key that\n  wasn't used for months can probably be deleted.\n- ``recordLocator``: identifies the key in Smarter's reports, budgets and journal. It contains the key's public id,\n  not its token.\n- ``created`` and ``modified``: when the key was created, and when it last changed.\n- ``dependencies``: the LLMClients that list the key, which must be changed or deleted before the key can be.",
       "properties": {
         "created": {
           "description": "The date in which this resource was created. Read only.",
@@ -207,7 +207,11 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - SmarterAuthToken.",
+  "description": "The manifest of an API key, with which a program calls Smarter as the user who owns the key.\n\n``smarter apply`` creates or changes the key that a manifest describes, and ``smarter describe`` returns the\nmanifest of an existing key. For example, the following key works only from the network of a company's web servers:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: SmarterAuthToken\n    metadata:\n      name: website_chat\n      description: The chat window of www.example.com\n      version: 1.0.0\n    spec:\n      config:\n        username: jdoe\n        isActive: true\n        allowedNetworks:\n          - 203.0.113.0/24\n\n**The token is not in the manifest**\n\nThe token is the secret that the program sends. Neither ``smarter apply`` nor ``smarter describe`` returns it, and\nSmarter can't show it later. To get a key whose token you can use, issue it in the web console, which displays the\ntoken once. You can then manage the key with a manifest of the same name.\n\n**Fields**\n\n- ``metadata``: the key's name, and what it is for.\n- ``spec``: the key's owner, whether it is active, and from where it may be used.\n- ``status``: when the key was created, changed and last used. It is read-only, and absent from a manifest that is\n  applied.",
+  "externalDocs": {
+    "description": "The documentation of SmarterAuthToken.",
+    "url": "https://docs.smarter.sh/smarter-resources/smarter-authtoken.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

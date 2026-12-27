@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.account.api.web.reports.contract`: the account reports api's models and schema."""
+"""Test the models and JSON Schema of the reports API, ``smarter.apps.core.account.api.web.reports.contract``."""
 
 from pydantic import ValidationError
 
@@ -18,10 +18,15 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestAccountReportsContract(SmarterTestBase):
-    """Test the contract's JSON, and that its committed schema is current."""
+    """
+    Test the JSON of the account reports' models, and that the committed JSON Schema matches them.
+
+    The schema is committed, so a model that changes without a new export of the schema fails here. The JSON is
+    camelCase, and a filter has a maximum length. The tests use the models alone, without a request.
+    """
 
     def test_schema_is_current(self):
-        """The committed schema is the models' schema."""
+        """The committed schema is the schema of the models."""
         committed = SCHEMA_PATH.read_text(encoding="utf-8")
         self.assertEqual(
             json.loads(committed),
@@ -37,7 +42,7 @@ class TestAccountReportsContract(SmarterTestBase):
         self.assertTrue(SCHEMA_ID.endswith("account-reports.schema.json"))
 
     def test_schema_definitions(self):
-        """The schema has the reports, their rows and the queries, every report field required."""
+        """The schema has the reports, their rows and the queries, and requires every field of a report."""
         definitions = contract_schema()["$defs"]
         names = (
             "AccountUsersReport",

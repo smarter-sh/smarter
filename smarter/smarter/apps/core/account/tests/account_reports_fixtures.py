@@ -1,10 +1,10 @@
 """
-The users, accounts and charges of the tests of the account reports.
+Provide the users, accounts and charges that the tests of the account reports share.
 
 :class:`AccountReportsTestBase` creates users of two accounts, a resource that one of them owns, and the charges of
-their LLM calls in the autumn of 2026, as Smarter's producers write them: each call is charged to the user's profile,
-their account and what they used, by :func:`~smarter.apps.core.account.tasks.billing.create_charge`, with the key of the
-call's journal entry.
+their LLM calls in the autumn of 2026. The charges are made as in production: each call is charged to the user's
+profile, their account and what they used, by :func:`~smarter.apps.core.account.tasks.billing.create_charge`, with the
+key of the call's journal entry.
 """
 
 from datetime import datetime
@@ -39,12 +39,17 @@ AUTUMN = {"start": "2026-09-01", "end": "2026-11-30"}
 
 class AccountReportsTestBase(TestAccountMixin):
     """
-    Users of two accounts, and their LLM calls in the autumn of 2026 (UTC).
+    Provide users of two accounts, and their LLM calls in the autumn of 2026 (UTC), to the tests of the reports.
 
-    The test account (A) has its admin (:attr:`user_profile`, a superuser), :attr:`staff_user_profile` (who
-    administers the account, and owns :attr:`api_key`: only an administrator may have one),
-    :attr:`non_admin_user_profile`, who owns :attr:`secret`, and :attr:`inactive_user_profile`, who may not sign in. Another account (B) has :attr:`other_user_profile`. The calls,
-    each charged to the user, their account and :attr:`secret`'s locator for the non-admin's:
+    The test account (A) has four users:
+
+    - its admin, a superuser, whose profile is :attr:`user_profile`;
+    - :attr:`staff_user_profile`, who administers the account and owns :attr:`api_key`;
+    - :attr:`non_admin_user_profile`, who owns :attr:`secret`;
+    - :attr:`inactive_user_profile`, who may not sign in.
+
+    Another account (B) has :attr:`other_user_profile`. Each call is charged to the user and their account, and the
+    non-admin's calls also to :attr:`secret`'s record locator:
 
     1. November 2nd, 12:00: the non-admin; 100 + 50 tokens, $0.15.
     2. November 3rd, 12:00: the non-admin; 200 + 100 tokens, $0.30.
@@ -52,11 +57,11 @@ class AccountReportsTestBase(TestAccountMixin):
     4. November 9th, 12:00: the other user; 500 + 500 tokens, $1.00.
     5. October 1st, 12:00: the staff user; 10 + 10 tokens, $0.02.
 
-    And :class:`AggregatedCharges` of three of the non-admin's calls on September 15th, 600 + 300 tokens, $0.90, whose
-    own charges were deleted once they were aggregated.
+    There are also :class:`AggregatedCharges` of three of the non-admin's calls on September 15th, 600 + 300 tokens and
+    $0.90, whose own charges were deleted when they were aggregated.
 
-    So the non-admin's lifetime usage is 6 calls, 1,352 tokens and $1.85, the staff user's 1 call, 20 tokens and
-    $0.02, and account A's users' 7 calls, 1,372 tokens and $1.87.
+    The non-admin's lifetime usage is therefore 6 calls, 1,352 tokens and $1.85, the staff user's 1 call, 20 tokens and
+    $0.02, and that of account A's users 7 calls, 1,372 tokens and $1.87.
     """
 
     staff_user: User
@@ -116,13 +121,13 @@ class AccountReportsTestBase(TestAccountMixin):
     @classmethod
     def charge(cls, locators: list[str], when: datetime, prompt_tokens: int, completion_tokens: int, cost: str) -> None:
         """
-        Charge one call to each of its record locators, with the key of its journal entry, at a time in UTC.
+        Charge one call to each of its record locators, with the key of a journal entry, at a time in UTC.
 
-        :param locators: What the call is charged to.
+        :param locators: The record locators that the call is charged to.
         :param when: The call's time, naive, in UTC.
-        :param prompt_tokens: Its prompt tokens.
-        :param completion_tokens: Its completion tokens.
-        :param cost: Its cost, in USD.
+        :param prompt_tokens: The call's prompt tokens.
+        :param completion_tokens: The call's completion tokens.
+        :param cost: The call's cost, in USD.
         """
         journal_key = new_journal_key()
         cls.journal_keys.append(journal_key)
@@ -144,7 +149,7 @@ class AccountReportsTestBase(TestAccountMixin):
     @classmethod
     def user_locators(cls, user_profile: UserProfile) -> list[str]:
         """
-        What a user's call is charged to here: the user and their account.
+        Return the record locators that a user's call is charged to: the user's and their account's.
 
         :param user_profile: The user's profile.
         :returns: The record locators.
@@ -154,7 +159,7 @@ class AccountReportsTestBase(TestAccountMixin):
 
     @classmethod
     def create_calls(cls) -> None:
-        """Charge the calls of the class's docstring."""
+        """Create the charges that the class's docstring lists."""
         non_admin = cls.user_locators(cls.non_admin_user_profile)
         non_admin.append(cls.secret.record_locator)
         cls.charge(non_admin, datetime(2026, 11, 2, 12), 100, 50, "0.15")

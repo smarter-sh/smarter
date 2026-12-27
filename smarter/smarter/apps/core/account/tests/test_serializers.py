@@ -1,4 +1,4 @@
-"""Unit test base classes for Smarter."""
+"""Test the account app's serializers, and which resources a user may delete."""
 
 import copy
 import importlib
@@ -49,29 +49,41 @@ SERIALIZER_MODULES = [
 
 
 class TestSerializers(TestAccountMixin):
-    """Test serializers for the account app."""
+    """
+    Test that an account and a user profile can be serialized.
+
+    The rows are the test account's. The JSON itself is compared with the API contract's models in
+    ``smarter.apps.core.account.contract.tests.test_models``.
+    """
 
     def test_account_serializer(self):
-        """Test the AccountSerializer."""
+        """AccountSerializer serializes an account to a dict."""
         serializer = AccountSerializer(self.account)
         data = serializer.data
         self.assertIsInstance(data, dict)
 
     def test_account_mini_serializer(self):
-        """Test the AccountMiniSerializer."""
+        """AccountMiniSerializer serializes an account to a dict."""
         serializer = AccountMiniSerializer(self.account)
         data = serializer.data
         self.assertIsInstance(data, dict)
 
     def test_user_profile_serializer(self):
-        """Test the UserProfileSerializer."""
+        """UserProfileSerializer serializes a user profile to a dict."""
         serializer = UserProfileSerializer(self.user_profile)
         data = serializer.data
         self.assertIsInstance(data, dict)
 
 
 class TestCanDelete(TestAccountMixin):
-    """Test MetaDataWithOwnershipModelSerializer.can_delete, with the GuardrailSerializer."""
+    """
+    Test ``canDelete``, by which the web console shows or hides a resource's delete button.
+
+    It is True if the user owns the resource and no other resource uses it. A page of a list checks the ownership of all
+    its rows with one query, and creates no broker per row. The resource is a Guardrail of the admin user, and an
+    LLMClient that uses it makes it undeletable. The Guardrail's broker is patched to prove that it isn't created, or to
+    fail.
+    """
 
     def setUp(self):
         super().setUp()
@@ -81,7 +93,7 @@ class TestCanDelete(TestAccountMixin):
         self.addCleanup(Guardrail.objects.filter(pk=self.guardrail.pk).delete)
 
     def can_delete(self, user) -> Optional[bool]:
-        """Return the serialized canDelete of the Guardrail, for a request by ``user``."""
+        """Return the serialized ``canDelete`` of the Guardrail, for a request by ``user``."""
         request = RequestFactory().get("/")
         request.user = user
         return GuardrailSerializer(self.guardrail, context={"request": request}).data["canDelete"]
@@ -102,7 +114,7 @@ class TestCanDelete(TestAccountMixin):
         self.assertIs(self.can_delete(self.non_admin_user), False)
 
     def test_can_delete_without_request(self):
-        """Test that canDelete is False when the serializer has no request."""
+        """``canDelete`` is False if the serializer has no request."""
         self.assertIs(GuardrailSerializer(self.guardrail).data["canDelete"], False)
 
     def test_user_can_delete(self):
@@ -120,7 +132,7 @@ class TestCanDelete(TestAccountMixin):
         self.assertIs(user_can_delete(self.guardrail, "Guardrail", self.admin_user, owned_pks=set()), False)
 
     def test_page_asks_for_ownership_once(self):
-        """Test that serializing a page asks once which rows the user owns, with the same canDelete as one row."""
+        """Serializing a page queries the user's ownership once, with the same ``canDelete`` as for one row."""
         other = Guardrail.objects.create(
             name="test_serializers_can_delete_other",
             user_profile=self.non_admin_user_profile,
@@ -145,7 +157,7 @@ class TestCanDelete(TestAccountMixin):
             self.assertEqual(item["canDelete"], single, row.name)
 
     def test_user_can_delete_builds_no_broker(self):
-        """Test that user_can_delete() asks the broker class, so that a list page builds no broker per row."""
+        """``user_can_delete()`` uses the broker's class, so that a list page creates no broker per row."""
         with patch.object(SAMGuardrailBroker, "__init__", side_effect=AssertionError("a broker was built")):
             self.assertIs(user_can_delete(self.guardrail, "Guardrail", self.admin_user), True)
 
@@ -173,7 +185,11 @@ class TestCanDelete(TestAccountMixin):
 
 
 class TestUserSerializers(TestAccountMixin):
-    """Test the UserSerializer and UserMiniSerializer classes."""
+    """
+    Test that an admin and an ordinary user can be serialized.
+
+    Each of UserSerializer and UserMiniSerializer serializes both users of the test account to a dict.
+    """
 
     def test_user_serializer_fields(self):
         serializer = UserSerializer(instance=self.admin_user)

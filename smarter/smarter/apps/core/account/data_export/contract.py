@@ -1,4 +1,13 @@
-"""The data export's api models: what the web console's Download My Data dialog reads."""
+"""
+The api models of data exports, which describe a user's exports and the progress of each.
+
+The web console's Download My Data dialog and the REST api's ``/api/v1/accounts/data-exports/`` return them. A client
+reads a :class:`DataExportOverviewResponse` before it starts an export, and then requests the
+:class:`DataExportStatusResponse` repeatedly until the export is finished.
+
+The models are published in the api's OpenAPI document. They never contain the download link, which is sent only by
+email.
+"""
 
 from typing import Literal, Optional
 
@@ -16,7 +25,15 @@ from .export import (
 
 
 class DataExportModel(BaseModel):
-    """Base class of the data export's api models, whose JSON is camelCase."""
+    """
+    The base class of the data export models, which defines how they are written as JSON.
+
+    - JSON names are camelCase, e.g. ``manifestCount``, although the Python fields are snake_case, e.g.
+      ``manifest_count``. A model can be created with either.
+    - Extra fields are forbidden, so clients can rely on the schema.
+
+    The class has no fields of its own, and no response consists of it alone.
+    """
 
     model_config = ConfigDict(
         extra="forbid",
@@ -28,7 +45,30 @@ class DataExportModel(BaseModel):
 
 
 class DataExportStatusResponse(DataExportModel):
-    """A data export's progress, as the web console's Download My Data dialog reads it."""
+    """
+    The progress and result of one data export, which contains the manifests of every resource that a user owns.
+
+    The api returns it when an export is started, and for each later request for that export. An export runs in the
+    background, so a client requests it repeatedly until ``status`` is ``succeeded`` or ``failed``. The response doesn't
+    contain the download link, because the link is emailed to the user.
+
+    **Fields**
+
+    - ``id``: identifies the export in later requests.
+    - ``status``: ``queued``, ``running``, ``succeeded`` or ``failed``.
+    - ``step``: what the export is doing. The steps are, in order: ``queued``, ``inventory`` (finding the user's
+      resources), ``manifests`` (writing the manifests), ``archive`` (creating the zip file), ``upload`` (saving it to
+      private storage), ``email`` (sending the link) and ``done``. If the export fails, ``step`` is the step that
+      failed.
+    - ``resourceCount``: how many resources the user owns. It is 0 until the ``inventory`` step is complete.
+    - ``manifestCount`` and ``failedCount``: how many manifests have been written, and how many resources have none. A
+      resource without a manifest doesn't make the export fail. The zip file's README lists it.
+    - ``sizeBytes``: the size of the zip file, or 0 until it exists.
+    - ``email``: the address to which the link is sent.
+    - ``createdAt``: when the export was started.
+    - ``expiresAt``: when the link stops working, or null until the file has been saved.
+    - ``error``: the reason why the export failed, or an empty string. The user can start another export.
+    """
 
     id: int = Field(..., description="The export's id.")
     status: Literal["queued", "running", "succeeded", "failed"] = Field(..., description="Where the export is.")
@@ -59,6 +99,7 @@ class DataExportStatusResponse(DataExportModel):
 
         :param export: The export.
         :returns: Its progress.
+        :raises ValueError: If the export has not been saved, so that it has no ``created_at``.
         """
         expires_at = None
         if export.expires_at is not None:
@@ -82,7 +123,23 @@ class DataExportStatusResponse(DataExportModel):
 
 
 class DataExportOverviewResponse(DataExportModel):
-    """What the Download My Data dialog tells the user before they start: where the link goes, and the limits."""
+    """
+    What a user needs to know before they start a data export: where the link is sent, and the limits.
+
+    The api returns it for the user who sent the request. The web console's Download My Data dialog displays it when the
+    user opens the dialog. If ``latest`` is still in progress, the dialog can show its progress instead of offering a
+    new export.
+
+    **Fields**
+
+    - ``email``: the address to which the download link is sent. It is empty if the user has no email address, and an
+      export can't be started then.
+    - ``linkHours``: how many hours the link works after it is sent.
+    - ``exportsPerDay``: how many exports a user may start in 24 hours.
+    - ``exportsLeftToday``: how many of them the user may still start now. The 24 hours are counted back from the
+      current time, not from midnight.
+    - ``latest``: the user's most recent export, whatever its status, or null if there is none.
+    """
 
     email: str = Field(default="", description="The address that the link is emailed to, or empty if there is none.")
     link_hours: int = Field(..., ge=1, description="How many hours the emailed link works.")
@@ -115,7 +172,7 @@ class DataExportOverviewResponse(DataExportModel):
 
 
 DATA_EXPORT_API_MODELS = (DataExportOverviewResponse, DataExportStatusResponse)
-"""The models whose JSON Schemas the Smarter api's OpenAPI document includes."""
+"""The models whose JSON Schemas are published in the OpenAPI document of the Smarter api."""
 
 
 __all__ = [

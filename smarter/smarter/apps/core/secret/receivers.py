@@ -1,10 +1,26 @@
 # pylint: disable=unused-argument
 """
-Django signal receivers for secret app.
+The audit log of Secrets: who created, changed, read or deleted which Secret.
 
-Their messages name a Secret as ``Secret <name>`` or ``Secret id <id>``, never ``Secret: <name>``: the
-platform's log collector redacts any value that follows ``secret:`` (see ``loki.process "redact"`` in
-``helm/charts/smarter/values.yaml``), and a Secret's name is what operators need to see.
+An operator who investigates a leaked credential needs to know when it was read, and for whom. This module has a
+receiver for each signal in :mod:`smarter.apps.core.secret.signals`, except ``broker_ready``, and for Django's
+``post_save`` and ``post_delete``. Each receiver writes a log entry.
+
+The module also invalidates the cached pages of the web console's Secret list, whenever a Secret, or a resource that
+can refer to one, is saved or deleted. The list shows whether a Secret can be deleted, which depends on those
+resources.
+
+**Levels**
+
+Creating, editing, reading and deleting a Secret are logged at INFO. The signals that repeat one of these, or that are
+sent each time a Secret is loaded, are logged at DEBUG.
+
+**Rules for the messages**
+
+- No message contains a value or its ciphertext. :func:`secret_log_dict` removes ``encrypted_value``.
+- A message names a Secret as ``Secret <name>`` or ``Secret id <id>``, never as ``Secret: <name>``. The platform's log
+  collector redacts any value that follows ``secret:`` (see ``loki.process "redact"`` in
+  ``helm/charts/smarter/values.yaml``), and operators need to see the name.
 """
 
 from django.db.models.signals import post_delete, post_save
@@ -32,7 +48,12 @@ from .signals import (
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module's logger is enabled, by the waffle switch for receiver logging.
+
+    :param level: The level of the message (unused).
+    :returns: True if the switch is active.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 
@@ -41,10 +62,11 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 def sender_name(sender) -> str:
     """
-    The name of a signal's sender, which is a class, e.g. ``SecretTransformer``.
+    Return the name of a signal's sender, for a log message.
 
-    :param sender: The sender.
-    :returns: Its name.
+    :param sender: The sender, normally a class.
+    :returns: The name of the class, e.g. ``SecretTransformer``, or of the sender's class if the sender is an
+        instance.
     """
     return getattr(sender, "__name__", type(sender).__name__)
 
@@ -149,9 +171,12 @@ def secret_deleted_receiver(sender, secret_id, secret_name, **kwargs):
 
 @receiver(secret_ready)
 def secret_ready_receiver(sender, secret: SecretTransformer, **kwargs):
-    """Signal receiver for secret_ready signal.
+    """
+    Log the ``secret_ready`` signal, at DEBUG level, because it is sent each time a Secret is loaded.
 
-    DEBUG: it fires on every load of a Secret.
+    :param sender: The signal's sender.
+    :param secret: The transformer of the Secret, which is ready.
+    :param kwargs: Other signal arguments (unused).
     """
     logger.debug(
         "from %s, Secret %s, id: %s, user_profile: %s",
@@ -165,15 +190,13 @@ def secret_ready_receiver(sender, secret: SecretTransformer, **kwargs):
 @receiver(secret_accessed)
 def secret_accessed_receiver(sender, secret: Secret, user_profile: UserProfile, **kwargs):
     """
-    Log the ``secret_accessed`` signal.
-
-    The message names the Secret as ``Secret <name>``, not ``Secret: <name>``: the platform's
-    log collector redacts any value that follows ``secret:`` (see ``loki.process "redact"`` in
-    ``helm/charts/smarter/values.yaml``), and a Secret's name is what operators need to see.
+    Log that the value of a Secret was read.
 
     :param sender: The signal's sender.
-    :param secret: The Secret that was read.
-    :param user_profile: The user profile that read it.
+    :param secret: The Secret whose value was read.
+    :param user_profile: The Secret's owner, which is what the model sends. It is not necessarily the user who caused
+        the read.
+    :param kwargs: Other signal arguments (unused).
     """
     logger.info(
         "Secret %s (id %s) read by user profile %s",
@@ -185,9 +208,14 @@ def secret_accessed_receiver(sender, secret: Secret, user_profile: UserProfile, 
 
 @receiver(secret_initializing)
 def secret_initializing_receiver(sender, secret_name: str, user_profile: UserProfile, **kwargs):
-    """Signal receiver for secret_initializing signal.
+    """
+    Log the ``secret_initializing`` signal, at DEBUG level, because it is sent each time a Secret is loaded.
 
-    DEBUG: it fires on every load of a Secret.
+    :param sender: The signal's sender.
+    :param secret_name: The name of the Secret that is being loaded, or None if the Secret is identified in another
+        way.
+    :param user_profile: The user profile that loads it.
+    :param kwargs: Other signal arguments (unused).
     """
     logger.debug(
         "from %s name: %s, user_profile: %s",
@@ -200,12 +228,13 @@ def secret_initializing_receiver(sender, secret_name: str, user_profile: UserPro
 @receiver(secret_saved)
 def secret_saved_receiver(sender, secret: SecretTransformer, user_profile: UserProfile, **kwargs):
     """
-    Log the ``secret_saved`` signal, and dump the Secret, without its encrypted value, at DEBUG.
+    Log the ``secret_saved`` signal, and the Secret's fields without its encrypted value, at DEBUG level.
 
     :param sender: The signal's sender.
     :param secret: The transformer of the Secret that was saved.
     :param user_profile: The user profile that saved it.
-    :raises ValueError: when the transformer has no Secret.
+    :param kwargs: Other signal arguments (unused).
+    :raises ValueError: If the transformer has no Secret.
     """
     if not secret.secret:
         raise ValueError("secret.secret is None in secret_saved_receiver")
@@ -227,12 +256,13 @@ def secret_saved_receiver(sender, secret: SecretTransformer, user_profile: UserP
 @receiver(secret_updated)
 def secret_updated_receiver(sender, secret: SecretTransformer, user_profile: UserProfile, **kwargs):
     """
-    Log the ``secret_updated`` signal, and dump the Secret, without its encrypted value, at DEBUG.
+    Log the ``secret_updated`` signal, and the Secret's fields without its encrypted value, at DEBUG level.
 
     :param sender: The signal's sender.
     :param secret: The transformer of the Secret that was updated.
     :param user_profile: The user profile that updated it.
-    :raises ValueError: when the transformer has no Secret.
+    :param kwargs: Other signal arguments (unused).
+    :raises ValueError: If the transformer has no Secret.
     """
     if not secret.secret:
         raise ValueError("secret.secret is None in secret_updated_receiver")

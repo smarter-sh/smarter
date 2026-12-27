@@ -1,21 +1,135 @@
 """
-Access to Smarter's own skills, architecture decision records (ADRs), documentation and source code.
+Discovery and Technical Reference: how App Builder learns what it can build an app with.
 
-These are the files that an AI agent would have in a clone of Smarter's repository, including its ``CLAUDE.md``, and App
-Builder treats them as authoritative. The Dockerfile copies them into the image, so App Builder always reads the files
-of the version that is running, rather than those of another branch or release. The system prompt lists every skill and
-every ADR, and the LLM searches and reads the files with tools. A further tool returns the example manifest of each
-kind.
+App Builder is an LLM that plans an app with a person. To make a good plan, it must know two things about Smarter:
 
-Paths are relative to the root of Smarter's repository, e.g. ``docs/source/adr/054-app-storage.rst``.
+1. **Discovery: What application building components are available.** An app is made of Smarter's SAM resources, such as an
+   LLMClient, a Guardrail or a Secret. Smarter gives App Builder a list of every kind of SAM resource that exists, so that it
+   plans with real parts instead of inventing them. :func:`docs_text` writes the list from ``SAMKinds``, the definition of
+   every kind, so a new kind is in the list as soon as it is in ``SAMKinds``.
+
+   ``SAMKinds`` is also the starting point for learning about each kind. For each it provides App Builder with:
+
+   - **the kind's documentation page**, which the list shows beside the kind's name;
+   - **a summary, written for people**, of what the kind is for and when to choose it;
+   - **the location of its code**: the app that implements the kind, and the broker that applies its manifests;
+   - **its connections to other kinds**: which ones it refers to, and which ones refer to it.
+
+   The path of the documentation page and a one-line description are in App Builder's instructions, beside the kind's name.
+   The summary, the location
+   of the code and the connections to other kinds are in the file ``smarter_types/kinds/sam_kinds.py``, in the docstring
+   of each kind. App Builder's instructions give it the path of this file too, and it opens the file with its
+   ``smarter_app_read_reference`` tool. For example, this is what it reads about ``SAMKinds.SECRET``:
+
+   .. code-block:: rst
+
+      A credential, such as a password or an api key, that is stored encrypted, and that other resources name.
+
+      A manifest that needs a credential has the name of a Secret, never the value, so it can be kept in version control
+      and shared. The Secret's own manifest is the exception: it holds the value, in ``spec.config.value``, so never
+      commit one with a real value. A Secret can have an expiration date. Unlike other built-in resources, the
+      platform's own Secrets can't be read by other accounts.
+
+      - **Docs:** https://docs.smarter.sh/smarter-resources/smarter-secret.html
+      - **App:** ``smarter.apps.core.secret``
+      - **Broker:** ``smarter.apps.core.secret.manifest.brokers.secret.SAMSecretBroker``
+      - **Refers to:** nothing
+      - **Referred to by:** WebsearchPlugin, ImageSearchPlugin, FileLibraryPlugin, ApiConnection, SqlConnection, User,
+        LLMClient, LLMHost, MCPClient, Provider, Proxy, Vectorsearch
+
+2. **Technical Reference: What each resource does.** App Builder can read further about any SAMKind at two levels. The documentation explains
+   in plain language what the resource is for, when to use it and what its limits are. The Python sources provide
+   implementation details: how the resource works, which other resources it needs, and what a valid manifest looks like.
+
+**How it works**
+
+Discovery happens in two steps, like using a library:
+
+- **The catalogue.** :func:`index_text` generates a master list of kinds from :func:`docs_text`, each with its documentation page,
+  together with a list of every skill and architecture decision record (ADR). ``ProjectContext.instructions()``, in
+  ``context.py``, adds the result to the system prompt, the instructions that the LLM gets with every message so that App
+  Builder always knows what is **available** to read, without necessarily having to read all of it.
+- **The books.** While it plans, App Builder looks up what it needs with three tools, which :class:`ReferenceTools` provides:
+
+  - ``smarter_app_search_references`` searches the references, with :func:`search`.
+  - ``smarter_app_read_reference`` reads a page or a file, with :func:`read`.
+  - ``smarter_app_example_manifests`` returns a complete example manifest of a kind, with :func:`example_manifests`.
+
+For example, a person says: "My clinic misses calls at night. I want an assistant to answer them, but it must never give
+medical advice." Following are the Python calls that App Builder would make to find the resources it needs to plan the app:
+
+.. code-block:: python
+
+   from smarter.apps.frontoffice.appbuilder.assistant import references
+
+   # 1. Discovery: what can an app be built with? index_text() returns a list of every SAMKind, with a short description of each,
+   #    and the documentation page of each. Smarter runs this step itself, and injects the list into the system
+   #    prompt at runtime, so App Builder has it when it reads the person's message.
+   catalogue = references.index_text()
+   # - Guardrail: `docs/source/smarter-resources/smarter-guardrail.rst`. A rule that inspects the text between people, an LLM
+   #   and its tools, and acts on what it finds.
+   # - LLMClient: `docs/source/smarter-resources/smarter-llmclient.rst`. An AI application that people or programs talk to: ...
+   # ... and so on, for every kind
+
+   # 2. App Builder chooses LLMClient for the assistant, and reads its docs page. read() returns long files in chunks, of at
+   #    most 40,000 characters each. The note gives the line number at which the next part starts.
+   page, note = references.read("docs/source/smarter-resources/smarter-llmclient.rst")
+
+   # 3. "It must never give medical advice." Smarter's documentation has nothing about clinics, but the LLM knows from its
+   #    general knowledge that medical advice is a kind of regulated advice, like legal and financial advice. It searches
+   #    for that term. search() ranks the pages by how often they contain the words of the query. The Guardrail page is
+   #    first, because it lists Smarter's built-in guardrails, one of which is regulated_advice_output.
+   matches = references.search("regulated advice", "docs/source/smarter-resources")
+   matches[0].path  # "docs/source/smarter-resources/smarter-guardrail.rst"
+   matches[0].line  # "* - ``regulated_advice_output``"
+
+   # 4. App Builder reads the Guardrail page, to learn what a Guardrail does and how to add one to the app. The page says that
+   #    regulated_advice_output only flags a reply for review, so the clinic needs a Guardrail of its own, which blocks the reply.
+   page, note = references.read(matches[0].path)
+
+   # 5. Now it knows which resources the app needs. It gets an example of each, from which to write the app's manifests.
+   manifests, unknown_kinds = references.example_manifests(["LLMClient", "Guardrail"])
+   # apiVersion: smarter.sh/v1
+   # kind: LLMClient
+   # ...
+
+App Builder's LLM chooses steps 2 to 5 itself, based on what the person asks for. To search the documentation, the LLM
+replies with the name of a tool, ``smarter_app_search_references``, and the search terms. Smarter runs
+:func:`search` with the search terms, and sends the results back to the LLM, which then chooses its next step. The LLM uses
+``smarter_app_read_reference`` in the same way to read a page, and ``smarter_app_example_manifests`` to get example manifests.
+
+**What it can read**
+
+:func:`search` covers all of these files at once, and ranks the results by how well they match. App Builder can read any of them,
+in any order:
+
+- **The documentation** (``docs/source/``), which explains each resource to people, and the ADRs in it, which say why Smarter
+  works as it does.
+- **The skills** (``skills/``) and ``CLAUDE.md``, which are Smarter's own instructions to AI agents.
+- **The definition of the kinds**, ``SAMKinds``, in the ``smarter_types`` package. It says what each kind is for, and which
+  others it refers to.
+- **Smarter's source code** (``smarter/smarter/apps/``, ``common/`` and ``lib/``), which shows exactly how each resource works.
+
+Assume that the LLM knows nothing about Smarter. App Builder learns about Smarter from two sources:
+
+- **The system prompt**, into which :func:`index_text` injects the SAMKinds information.
+- **Smarter's documentation, skills, SAMKinds definitions and source code**, which App Builder searches and reads with its tools.
+
+The system prompt instructs App Builder to rely on Smarter's documentation, skills, SAMKinds definitions and source code for every
+question about Smarter. The smarter-api Docker image contains all four of these, so they're always guaranteed to match the version of Smarter that is running.
+
+Paths are relative to the root of Smarter's repository, e.g. ``docs/source/adr/054-app-storage.rst``. A path in the
+``smarter_types`` package starts with the package's name, e.g. ``smarter_types/kinds/sam_kinds.py``.
 """
 
+import inspect
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+import smarter_types
 import yaml
 from django.conf import settings
 
@@ -41,52 +155,30 @@ HOME: Path = Path(settings.BASE_DIR).parent.parent
 REFERENCE_FOLDER = HOME / "reference"
 """The directory to which the Dockerfile copies ``CLAUDE.md``, ``skills/`` and ``docs/source/``."""
 
-SOURCE_FOLDERS = ("smarter/smarter/apps", "smarter/smarter/common", "smarter/smarter/lib")
-"""The source code directories that may be read.
+TYPES_FOLDER = "smarter_types"
+"""The installed smarter-types package, whose ``kinds`` package is the authority on every kind of resource."""
 
-Their contents are public, in Smarter's repository.
+SITE_PACKAGES: Path = Path(inspect.getfile(smarter_types)).parent.parent
+"""The directory that contains the installed ``smarter_types`` package.
+
+``smarter_types`` holds ``SAMKinds``, the definition of every kind of resource that App Builder can plan with. It is a
+package of its own, outside Smarter's source code, so App Builder needs its location to read it. No other package in this
+directory can be read: see ``CODE_FOLDERS``.
+"""
+
+CODE_FOLDERS: dict[str, Path] = {
+    "smarter/smarter/apps": HOME,
+    "smarter/smarter/common": HOME,
+    "smarter/smarter/lib": HOME,
+    TYPES_FOLDER: SITE_PACKAGES,
+}
+"""The folders of Python code that may be read, each with the directory in the image that contains it.
+
+Their contents are public, in the repositories of Smarter and of smarter-types.
 """
 
 DOCS_FOLDER = "docs/source"
 ADR_FOLDER = "docs/source/adr"
-RESOURCES_FOLDER = "docs/source/smarter-resources"
-
-KIND_PAGES = {
-    SAMKinds.ACCOUNT.value: "smarter-account",
-    SAMKinds.USER.value: "smarter-account",
-    SAMKinds.BUDGET.value: "smarter-budget",
-    SAMKinds.SECRET.value: "smarter-secret",
-    SAMKinds.AUTH_TOKEN.value: "smarter-authtoken",
-    SAMKinds.CUSTOM_DOMAIN.value: "smarter-custom-domain",
-    SAMKinds.DATABASE.value: "smarter-database",
-    SAMKinds.FILE_STORE.value: "smarter-file-store",
-    SAMKinds.SQL_CONNECTION.value: "smarter-connection",
-    SAMKinds.API_CONNECTION.value: "smarter-connection",
-    SAMKinds.STATIC_PLUGIN.value: "llmtool/plugin/static",
-    SAMKinds.SQL_PLUGIN.value: "llmtool/plugin/sql",
-    SAMKinds.API_PLUGIN.value: "llmtool/plugin/api",
-    SAMKinds.SKILL_PLUGIN.value: "llmtool/plugin/skill",
-    SAMKinds.WEBSEARCH_PLUGIN.value: "llmtool/plugin/websearch",
-    SAMKinds.IMAGE_SEARCH_PLUGIN.value: "llmtool/plugin/image-search",
-    SAMKinds.FILE_LIBRARY_PLUGIN.value: "llmtool/plugin/file-library",
-    SAMKinds.MCP_CLIENT.value: "smarter-mcpclient",
-    SAMKinds.VECTORSTORE.value: "smarter-vectorstore",
-    SAMKinds.VECTORSEARCH.value: "smarter-vectorsearch",
-    SAMKinds.GUARDRAIL.value: "smarter-guardrail",
-    SAMKinds.PROMPT.value: "smarter-prompt",
-    SAMKinds.PROVIDER.value: "smarter-provider",
-    SAMKinds.PROXY.value: "smarter-proxy",
-    SAMKinds.LLM_HOST.value: "smarter-llmhost",
-    SAMKinds.LLM_HOST_COMPUTE.value: "smarter-llmhost",
-    SAMKinds.LLM_CLIENT.value: "smarter-llmclient",
-    SAMKinds.INTERVIEW.value: "smarter-interview",
-    SAMKinds.CATALOG.value: "smarter-catalog",
-    SAMKinds.ORCHESTRATOR.value: "smarter-orchestrator",
-}
-"""The documentation page of each kind, relative to :data:`RESOURCES_FOLDER` and without its extension.
-
-Related kinds may share a page.
-"""
 
 SKILLS_FOLDER = "skills"
 GUIDANCE_PATH = "CLAUDE.md"
@@ -108,12 +200,21 @@ MAXIMUM_LINE = 240
 
 
 class UnknownReferenceError(ValueError):
-    """Raised when a path does not identify a readable reference file or folder."""
+    """
+    Raised when App Builder asks for a file or folder that it cannot read.
+
+    Either the path does not exist, or it is outside the folders that App Builder may read, or it is not a text file. The LLM
+    receives the message, which explains the problem.
+    """
 
 
 @dataclass(frozen=True)
 class ReferenceMatch:
-    """A file that matches a search, with its most relevant line."""
+    """
+    A file that matches a search, with its most relevant line.
+
+    The LLM decides from ``path`` and ``line`` whether the file is worth reading. ``score`` determines the order of the matches.
+    """
 
     path: str
     score: int
@@ -131,12 +232,16 @@ def filespec_of(path: str) -> Path:
         file or folder, or is not a text file.
     """
     clean = path.strip().strip("/")
-    is_source = any(clean == folder or clean.startswith(f"{folder}/") for folder in SOURCE_FOLDERS)
-    root = HOME if is_source else REFERENCE_FOLDER
-    filespec = (root / clean).resolve()
-    allowed = [HOME / folder for folder in SOURCE_FOLDERS] if is_source else [REFERENCE_FOLDER]
-    # resolve() has expanded ".." and symbolic links, so this rejects any path that escapes the allowed folders.
-    is_inside = any(filespec.is_relative_to(folder.resolve()) for folder in allowed)
+    # any path that isn't in one of the code folders is in the reference folder.
+    home = REFERENCE_FOLDER
+    allowed = REFERENCE_FOLDER
+    for folder, folder_home in CODE_FOLDERS.items():
+        if clean == folder or clean.startswith(f"{folder}/"):
+            home = folder_home
+            allowed = folder_home / folder
+    filespec = (home / clean).resolve()
+    # resolve() has expanded ".." and symbolic links, so this rejects any path that escapes the allowed folder.
+    is_inside = filespec.is_relative_to(allowed.resolve())
     is_hidden = any(part.startswith(".") for part in Path(clean).parts)
     if not is_inside or is_hidden or not filespec.exists():
         raise UnknownReferenceError(f"path: Smarter has no reference file {path}. Search for it.")
@@ -155,7 +260,7 @@ def files_in(folder: str) -> Iterator[tuple[str, Path]]:
     """
     folders = [folder]
     if not folder:
-        folders = [GUIDANCE_PATH, SKILLS_FOLDER, DOCS_FOLDER, *SOURCE_FOLDERS]
+        folders = [GUIDANCE_PATH, SKILLS_FOLDER, DOCS_FOLDER, *CODE_FOLDERS]
     for name in folders:
         top = filespec_of(name)
         filespecs = [top] if top.is_file() else sorted(top.rglob("*"))
@@ -262,16 +367,19 @@ def docs_text() -> str:
 
     The site is built from ``docs/source/``, so the URL of a page can be derived from the path of its source file.
 
-    :returns: The site's URL, an example of a link, and the documentation page of each kind.
+    :returns: The site's URL, an example of a link, and the documentation page and description of each kind.
     """
     site = str(smarter_settings.platform_branding_docs_url).rstrip("/")
-    pages = [f"- {kind}: `{RESOURCES_FOLDER}/{page}.rst`" for kind, page in KIND_PAGES.items()]
+    pages = [f"- {kind.value}: `{kind.docs_source}`. {kind.summary}" for kind in SAMKinds]
     return (
         f"The documentation site, {site}/, is built from `{DOCS_FOLDER}/`, so search and read the pages there. To show the "
         f"person one, link to it: `{DOCS_FOLDER}/smarter-resources/smarter-database.rst` is "
         f"{site}/smarter-resources/smarter-database.html. Link only to a page whose file you found. The site also has a "
         "search box, for a person who wants to look around.\n\nEvery kind of resource has a page. Read it before you write "
-        "your first manifest of the kind:\n\n" + "\n".join(pages)
+        "your first manifest of the kind:\n\n"
+        + "\n".join(pages)
+        + f"\n\n`{TYPES_FOLDER}/kinds/sam_kinds.py` defines the kinds. It says what each is for, and which others it refers "
+        f"to. `{TYPES_FOLDER}/kinds/apply_order.py` says in what order to apply them, and why."
     )
 
 
@@ -295,11 +403,12 @@ def index_text() -> str:
     for filespec in sorted((REFERENCE_FOLDER / SKILLS_FOLDER).glob("*/SKILL.md")):
         description = front_matter_value(filespec.read_text(encoding="utf-8"), "description")
         skills.append(f"- `{SKILLS_FOLDER}/{filespec.parent.name}/SKILL.md`: {description}")
+    code_folders = ", ".join(f"`{folder}/`" for folder in CODE_FOLDERS)
     parts = [
         "## Smarter's own guidance, which you defer to",
         "These files are Smarter's own, of the version that runs here. Your tools read and search them, with the rest of "
         f"the documentation in `docs/source/`, Smarter's {GUIDANCE_PATH}, and the source code in "
-        f"{', '.join(f'`{folder}/`' for folder in SOURCE_FOLDERS)}. What they say about Smarter's resources, their design "
+        f"{code_folders}. What they say about Smarter's resources, their design "
         "and their limits binds you, over what you remember and over what another source says. Their steps for changing "
         "Smarter itself, e.g. its git, Docker and test commands, are for the people who develop Smarter.",
         "### The documentation site\n\n" + docs_text(),
@@ -331,7 +440,15 @@ def example_manifests(names: list[str]) -> tuple[str, list[str]]:
 
 
 class ReferenceTools:
-    """The tools that search and read Smarter's own files, and that return example manifests."""
+    """
+    The three tools with which App Builder looks up what Smarter's resources do.
+
+    - :meth:`search` runs ``smarter_app_search_references``, which finds the files about a subject.
+    - :meth:`read` runs ``smarter_app_read_reference``, which returns the text of a file.
+    - :meth:`examples` runs ``smarter_app_example_manifests``, which returns a complete manifest of each kind.
+
+    Each method calls the function of this module that does the work, and converts its outcome into a result for the LLM.
+    """
 
     def examples(self, request: ExampleManifestsArguments) -> AppToolResult:
         """

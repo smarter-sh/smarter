@@ -1,10 +1,9 @@
 """
-Test the user menu's Change Profile item: :mod:`smarter.apps.core.account.api.web.user_profiles`.
+Test the user menu's Change Profile item, :mod:`smarter.apps.core.account.api.web.user_profiles`.
 
-Also tests how the chosen profile applies to a request, through
-:mod:`smarter.apps.core.account.session.profile_selection`: UserProfile.get_selected_object(),
-UserProfile.get_cached_object(user=...), get_cached_account_for_user() and
-get_cached_avatar_url().
+The module also tests how the chosen profile applies to a request, through
+:mod:`smarter.apps.core.account.session.profile_selection`: ``UserProfile.get_selected_object()``,
+``UserProfile.get_cached_object(user=...)``, ``get_cached_account_for_user()`` and ``get_cached_avatar_url()``.
 """
 
 from http import HTTPStatus
@@ -32,7 +31,14 @@ OAUTH_IMAGE = "https://example.com/second-account-picture.png"
 
 
 class TestUserProfiles(TestAccountMixin):
-    """A student who is enrolled in two courses: the non-admin user, with a second, newer profile."""
+    """
+    Test that a user of two accounts chooses the profile that the console acts as.
+
+    Without a choice, the newest profile applies. A choice lasts for the session and applies only to the user who made
+    it, and one that names a deleted profile or another user's is ignored. The class gives the non-admin user a second,
+    newer profile in another account, as a student who is enrolled in two courses would have. :meth:`select` sets a
+    request's choice without the middleware.
+    """
 
     second_account: Account
     second_profile: UserProfile
@@ -82,7 +88,7 @@ class TestUserProfiles(TestAccountMixin):
         return json.loads(response.content)
 
     def test_urls(self):
-        """The views are routed in the console's account api; the list is a GET, and choosing one a POST."""
+        """The views are in the console's account API: a GET lists the profiles, and a POST chooses one."""
         self.assertEqual(self.url, "/api/web/account/user-profiles/")
         self.assertEqual(self.select_url, "/api/web/account/user-profiles/select/")
         self.assertEqual(self.client.post(self.url).status_code, HTTPStatus.METHOD_NOT_ALLOWED)
@@ -102,7 +108,7 @@ class TestUserProfiles(TestAccountMixin):
         self.assertEqual([p["isCurrent"] for p in profiles], [True, False])
 
     def test_select_makes_the_console_act_as_the_chosen_profile(self):
-        """Choosing the older profile lasts for the session: the list, and every console page, act as it."""
+        """Choosing the older profile applies to the list and to the console's session, for the rest of the session."""
         data = self.post(self.select_url, {"userProfileId": self.non_admin_user_profile.pk})
         self.assertEqual([p["isCurrent"] for p in data["userProfiles"]], [False, True])
         self.assertEqual(self.client.session[SELECTED_USER_PROFILE_SESSION_KEY], self.non_admin_user_profile.pk)
@@ -115,7 +121,7 @@ class TestUserProfiles(TestAccountMixin):
         self.assertEqual(self.session_account()["name"], self.second_account.company_name)
 
     def session_account(self) -> dict:
-        """The account of the console's session, GET /api/web/session/."""
+        """Return the account of the console's session, from ``GET /api/web/session/``."""
         response = self.client.get(reverse(f"{ApiWebReverseNames.namespace}:{ApiWebReverseNames.console_session_view}"))
         self.assertEqual(response.status_code, HTTPStatus.OK)
         return response.json()["account"]
@@ -144,7 +150,7 @@ class TestUserProfiles(TestAccountMixin):
                 self.assertNotIn(b"userProfiles", response.content)
 
     def test_resolvers_act_as_the_chosen_profile(self):
-        """Get_cached_object(user=...), get_cached_account_for_user() and get_cached_avatar_url() act as the chosen profile."""
+        """The cached lookups of a user's profile, account and avatar return those of the chosen profile."""
         user = self.non_admin_user
         self.assertEqual(UserProfile.get_cached_object(user=user).pk, self.second_profile.pk)
         self.assertEqual(get_cached_avatar_url(user_id=user.pk), OAUTH_IMAGE)

@@ -1,16 +1,37 @@
 """
-The credentials report: the Secrets and Smarter API keys that have expired, are about to, or aren't used.
+The credentials report: which passwords exist on the platform, and which of them need attention.
 
-:func:`build_credentials_report` has one row per Secret and per Smarter API key, with its owner, when it was last used
-and when it expires, those that need attention first. It reads neither a Secret's encrypted value nor an API key's
-digest or first characters, so nothing of them can be in the report.
+Credentials accumulate. Someone tries out an integration and forgets its API key, a colleague leaves, a provider's key
+expires on a Sunday. A credential that nobody uses is a risk without a benefit, and one that is about to expire will
+break whatever uses it. The report lists both kinds of credential that Smarter keeps,
+:class:`~smarter.apps.core.secret.models.Secret` and :class:`~smarter.apps.core.drf.models.SmarterAuthToken`, with those
+that need attention first.
 
-A Secret's last use is the last time that its value was read to be sent to the service that it is for. A few readers
-don't record theirs, e.g. a Proxy, which reads its provider's key on every request. So a Secret that a resource names
-(``used_by``) is never said to be unused or idle, whatever its last use.
+**What it provides**
 
-Who sees whose credentials is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: everyone's for a superuser,
-their account's for its administrator, else only their own.
+- :func:`build_credentials_report` builds the report. ``GET /api/web/account/reports/credentials/`` returns it, and the
+  web console displays it.
+- :func:`credential_status` decides the status of one credential, such as ``expiring`` or ``idle``.
+- :func:`secret_rows`, :func:`api_key_rows` and :func:`secret_uses` collect the rows.
+
+**How it works**
+
+For example, the administrator of an account opens the report:
+
+1. :func:`~smarter.apps.core.account.reports.scope.usage_scope` determines whose credentials the administrator may see,
+   which are those of the account's users. A superuser sees everyone's, and any other user only their own.
+2. :func:`secret_rows` and :func:`api_key_rows` read those credentials, each with its owner, its last use and its
+   expiry.
+3. :func:`credential_status` compares the dates with the current time. A key that was last used 200 days ago is
+   ``idle``, and one that expires next week is ``expiring``.
+4. The rows are sorted by status, in the order of :data:`STATUS_ORDER`, so the expired credentials come first.
+
+**Rules**
+
+- The report never contains a credential. It reads neither the encrypted value of a Secret nor the digest or first
+  characters of an API key.
+- The last use of a Secret isn't always recorded. For example, a Proxy reads its provider's key for every request
+  without recording it. A Secret that is attached to a resource is therefore never reported as unused or idle.
 """
 
 from datetime import datetime, timedelta
@@ -35,7 +56,7 @@ from smarter.apps.core.secret.models import Secret
 from smarter.lib.typing import SmarterDictType
 
 STATUS_ORDER: tuple[CredentialStatus, ...] = ("expired", "expiring", "inactive", "never_used", "idle", "ok")
-"""The statuses, in the order that they are tried, and that the report lists them."""
+"""The statuses, in the order in which :func:`credential_status` checks them and the report lists them."""
 
 OWNER_FIELDS = (
     "name",
@@ -46,7 +67,7 @@ OWNER_FIELDS = (
     "user_profile__account_id",
     "user_profile__account__company_name",
 )
-"""The columns that both kinds of credential have."""
+"""The database columns that the rows of both kinds of credential need: the name, the creation date and the owner."""
 
 
 def credential_status(
@@ -57,13 +78,14 @@ def credential_status(
     used_by: int = 0,
 ) -> CredentialStatus:
     """
-    A credential's status: the first of :data:`STATUS_ORDER` that applies.
+    Return the status of a credential, which is the first of :data:`STATUS_ORDER` that applies.
 
     :param now: The time of the report.
-    :param expires_at: When it expires, or None for never.
-    :param last_used_at: When it was last used, or None for never.
+    :param expires_at: When the credential expires, or None if it never does.
+    :param last_used_at: When it was last used, or None if no use was recorded.
     :param is_active: Whether it may be used.
-    :param used_by: How many resources it is attached to.
+    :param used_by: The number of resources to which it is attached. If it isn't 0, the credential is neither
+        ``never_used`` nor ``idle``.
     :returns: The status.
     """
     if expires_at is not None and expires_at <= now:
@@ -83,10 +105,12 @@ def credential_status(
 
 def secret_uses(secret_ids: list[int]) -> dict[int, int]:
     """
-    How many resources each Secret is attached to, in one query per model that has a Secret.
+    Return the number of resources to which each Secret is attached.
 
-    :param secret_ids: The Secrets' ids.
-    :returns: The count of each Secret that is attached to any.
+    It makes one query for each model that has a foreign key to a Secret, whatever the number of Secrets.
+
+    :param secret_ids: The ids of the Secrets.
+    :returns: The number of resources by the Secret's id. A Secret that is attached to none is omitted.
     """
     retval: dict[int, int] = {}
     for relation in Secret._meta.related_objects:
@@ -101,7 +125,7 @@ def secret_uses(secret_ids: list[int]) -> dict[int, int]:
 
 def owner_fields(row: SmarterDictType) -> SmarterDictType:
     """
-    The fields of a row of the report that both kinds of credential have.
+    Return the fields of a report's row that both kinds of credential have.
 
     :param row: The credential's :data:`OWNER_FIELDS`.
     :returns: The fields, by their names in :class:`~smarter.apps.core.account.api.web.reports.contract.CredentialRow`.
@@ -120,11 +144,11 @@ def owner_fields(row: SmarterDictType) -> SmarterDictType:
 
 def secret_rows(profiles: QuerySet[UserProfile], now: datetime) -> list[CredentialRow]:
     """
-    The Secrets of some users.
+    Return the report's rows for the Secrets of some users.
 
     :param profiles: The users' profiles.
     :param now: The time of the report.
-    :returns: A row per Secret.
+    :returns: A row for each Secret, without its value.
     """
     secrets = list(
         Secret.objects.filter(user_profile__in=profiles).values("id", "last_accessed", "expires_at", *OWNER_FIELDS)
@@ -149,11 +173,11 @@ def secret_rows(profiles: QuerySet[UserProfile], now: datetime) -> list[Credenti
 
 def api_key_rows(profiles: QuerySet[UserProfile], now: datetime) -> list[CredentialRow]:
     """
-    The Smarter API keys of some users.
+    Return the report's rows for the API keys of some users.
 
     :param profiles: The users' profiles.
     :param now: The time of the report.
-    :returns: A row per key.
+    :returns: A row for each key. Its ``used_by`` is None, because only a Secret's uses are counted.
     """
     api_keys = SmarterAuthToken.objects.filter(user_profile__in=profiles).values(
         "key_id", "last_used_at", "expiry", "is_active", *OWNER_FIELDS
@@ -176,11 +200,11 @@ def api_key_rows(profiles: QuerySet[UserProfile], now: datetime) -> list[Credent
 
 def build_credentials_report(user_profile: UserProfile, now: Optional[datetime] = None) -> CredentialsReport:
     """
-    The credentials of the users whom a user may see.
+    Build the report on the credentials of the users whom a user may see.
 
-    :param user_profile: The signed-in user's profile.
-    :param now: The time of the report; now, by default.
-    :returns: The report, its rows in the order of their statuses, then by owner and name.
+    :param user_profile: The profile of the user who is signed in.
+    :param now: The time of the report. Defaults to the current time.
+    :returns: The report, whose rows are sorted by status, and then by owner and name.
     """
     now = now or timezone.now()
     scope = usage_scope(user_profile)

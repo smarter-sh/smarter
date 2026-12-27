@@ -89,8 +89,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        The `blog post <https://blog.smarter.sh/2026/11/04/smarter-doodle-llm-editor-artist/>`__.
    * - 1
      - Lecture 2
-     - **The safe answer first.** Phase 1 (`commit 0df9280ff
-       <https://github.com/smarter-sh/smarter/commit/0df9280ff18c1155b6d1b8111a35dd42ec6d3302>`__):
+     - **The safe answer first.** Phase 1 (`commit 7999f0baf
+       <https://github.com/smarter-sh/smarter/commit/7999f0baffd39587feaf36caddbd6d2a5cbf5add>`__):
        the catalog and its schedules, regions from a time zone and nothing else, the planner,
        the models and the switches. What visitors see when every AI part fails.
    * - 1
@@ -109,8 +109,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        and ``assistant_text()``. Why the platform prompts its own chat api rather than a
        provider's SDK: the journal, cost accounting and Guardrails. Extracted from
        ``verify_stackademy``, not copied (:doc:`ADR 033 </adr/033-dry>`); phase 2 (`commit
-       d07b91f67
-       <https://github.com/smarter-sh/smarter/commit/d07b91f677ff0b8428ac36c62be9b5670f7492b1>`__).
+       a746f7a94
+       <https://github.com/smarter-sh/smarter/commit/a746f7a947cba907f46d2f3cf1847e2b3899d291>`__).
        Then the third copy: when the Orchestrator prompted LLMClients in-process too, the doodle
        moved to its ``send_message()``, and only ``verify_stackademy``, which tests the chat api
        itself, kept the http path.
@@ -124,10 +124,12 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Lecture 6
      - **Checks in code, on the way out and the way in.** ``check_decision()`` enforcing what the
        prompt asks; ``has_blocked_word()`` and the language matching in ``nlp.py``, and why an
-       allowlist beats a blocklist for news. Phase 3's trends (`commit 2e6cb0806
-       <https://github.com/smarter-sh/smarter/commit/2e6cb0806c126bcdf064f278d785f2901665aaa8>`__):
+       allowlist beats a blocklist for news. Phase 3's trends (`commit 85e2e1cb2
+       <https://github.com/smarter-sh/smarter/commit/85e2e1cb2216b545fe37764ab7f49bc78ee46643>`__):
        ``region_trends()``, ``is_a_person()`` and ``is_an_occasion()``, fetched with
-       ``safe_http.py`` and cached.
+       ``safe_http.py`` and cached. The same rule where money is at stake: in an order, the model
+       asks for a cart line, and ``priced_line()`` accepts and prices it, or returns every problem
+       for the model to fix (:doc:`ADR 039 </adr/039-catalogs-and-orders>`).
    * - 2
      - Live session 2
      - Review of Assignment 1. Writing a management command that prompts the editor, together,
@@ -161,8 +163,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **People and paper trails.** Proposed drawings, *Preview the week*, Approve and Reject in
        ``admin.py``; ``DoodleEditorRun``; a person's choice never replanned;
        ``enable_doodle_auto_approve`` off by default; and the credit line that tells visitors an
-       AI chose or drew the doodle (`commit f00ac5cac
-       <https://github.com/smarter-sh/smarter/commit/f00ac5cac5fb7d16859c239a9cbae491c428c6c7>`__).
+       AI chose or drew the doodle (`commit 399dcb58d
+       <https://github.com/smarter-sh/smarter/commit/399dcb58def460b313e6462bf82743b479414906>`__).
    * - 4
      - Lecture 11
      - **Running it.** Celery Beat every six hours, ``EDITOR_MAX_ATTEMPTS``, a day asked once;
@@ -347,12 +349,12 @@ its safety in code, and a person in the loop.
 
 In their fork of Smarter, or in a Django project of their own that prompts a Smarter platform,
 students build a feature in which an LLMClient makes a choice or writes something that users see:
-a tip of the day picked from the documentation, a suggested description for a new resource, or a
-summary of an account's week. It must work without the model, give the model a menu or a schema,
-check every answer in code, judge what code can't check with a Guardrail, record what was asked
-and answered, let a person approve or override what is new, have a switch, and say on the page
-when an AI made it. A feature meant for Smarter itself must be agreed with the maintainers in a
-GitHub issue first.
+a tip of the day picked from the documentation, a suggested description for a new resource, a
+summary of an account's week, or a cart filled from a short price list. It must work without the
+model, give the model a menu or a schema, check every answer in code, judge what code can't check
+with a Guardrail, record what was asked and answered, let a person approve or override what is new,
+have a switch, and say on the page when an AI made it. A feature meant for Smarter itself must be
+agreed with the maintainers in a GitHub issue first.
 
 **What students turn in:**
 

@@ -3,21 +3,19 @@ Building AI Applications: Four-Week Online Course
 
 A four-week online course on the architecture of AI applications: retrieval, tool calling,
 structured data, MCP servers and multi-agent workflows, each a resource declared in a YAML manifest.
-Students work on the resources that ship with every Smarter installation: `nineteen built-in
-LLMClients
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/llm-clients>`__,
-from the bare ``simple`` assistant to ``research_analyst``, which searches the web through an `Exa
-MCP server
-<https://github.com/smarter-sh/example-manifests/blob/main/smarter/mcp-clients/exa.yaml>`__,
+Students work on the resources that ship with every Smarter installation: `twenty-six built-in
+LLMClients <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llm-clients>`__, from
+the bare ``simple`` assistant to ``research_analyst``, which searches the web through an `Exa MCP
+server <https://github.com/smarter-sh/example-manifests/blob/main/smarter/mcp-clients/exa.yaml>`__,
 reads pages and PDFs, and checks its citations with guardrails; `twenty-eight MCP clients
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/mcp-clients>`__
-for services such as GitHub, Notion and Stripe; `Vectorstores
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/vectorstores>`__
-on Qdrant and Pinecone; and an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>` with
-six coordination strategies. There are twelve 30-minute recorded lectures and a 90-minute live
-session each week. Week 1 covers the building blocks, week 2 knowledge, week 3 action, and week 4
-orchestration and production. See :doc:`../course-formats` for the format, the grading scale and the
-course policies, and :doc:`../ai-applications` for an overview of the subject.
+<https://github.com/smarter-sh/example-manifests/tree/main/smarter/mcp-clients>`__ for services such
+as GitHub, Notion and Stripe; `Vectorstores
+<https://github.com/smarter-sh/example-manifests/tree/main/smarter/vectorstores>`__ on Qdrant and
+Pinecone; and an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>` with five coordination
+strategies. There are twelve 30-minute recorded lectures and a 90-minute live session each week.
+Week 1 covers the building blocks, week 2 knowledge, week 3 action, and week 4 orchestration and
+production. See :doc:`../course-formats` for the format, the grading scale and the course policies,
+and :doc:`../ai-applications` for an overview of the subject.
 
 At a Glance
 -----------
@@ -78,16 +76,18 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Content
    * - 1
      - Lecture 1
-     - **Anatomy of an AI application.** Model, instructions, knowledge, tools, guardrails and
-       orchestration as Smarter resources.
+     - **Anatomy of an AI application.** Model, instructions, knowledge, data, tools, guardrails and
+       orchestration as Smarter resources, and the question to ask of every design: which decisions
+       does the model make?
    * - 1
      - Lecture 2
      - **Models and prompts for applications.** Choosing a model, system prompts that stay on task,
        and structured output that other systems can use.
    * - 1
      - Lecture 3
-     - **Reading manifests.** A guided tour of ``customer_support``, ``research_analyst`` and
-       ``data_analyst``: what each resource adds, confirmed in the Console.
+     - **Reading manifests.** A guided tour of ``customer_support``, ``research_analyst``,
+       ``data_analyst`` and ``stackademy_enrollment``: what each resource adds, confirmed in the
+       Console.
    * - 1
      - Live session 1
      - Architecture teardown in groups, then a short live build. Start Assignment 1.
@@ -111,10 +111,13 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        and a SkillPlugin teaches the model a schema so that it writes SQL for a person to review
        (the ``data_analyst`` LLMClient). A :doc:`Connection </smarter-resources/smarter-connection>`
        with a read-only database user, its password in a :doc:`Secret
-       </smarter-resources/smarter-secret>`, and how wrong answers still happen.
-       Pre-reading: the case study `Stackademy Online Coding Academy
-       <https://smarter.sh/case-studies/stackademy>`__, whose "Lab 1: Talk to Stanley" asks the
-       same questions of a SQL Plugin advisor and an API Plugin advisor.
+       </smarter-resources/smarter-secret>`, and how wrong answers still happen. Data that the
+       application collects itself, such as bookings, goes in a :doc:`Database
+       </smarter-resources/smarter-database>`, with a size limit, a required end date, and a login
+       that lets the model's tools change rows and never a table. Pre-reading: the case study
+       `Stackademy Online Coding Academy <https://smarter.sh/case-studies/stackademy>`__, whose "Lab
+       1: Talk to Stanley" asks the same questions of a SQL Plugin advisor and an API Plugin
+       advisor.
    * - 2
      - Live session 2
      - Review of Assignment 1. Diagnose retrieval failures as a class. Start Assignment 2.
@@ -149,8 +152,12 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        content. Capstone proposals discussed. Start Assignment 3.
    * - 4
      - Lecture 10
-     - **Orchestration.** Workflows, routing, agents and the
-       :doc:`Orchestrator </smarter-resources/smarter-orchestrator>`.
+     - **Who decides the next step?** Rules, in an :doc:`Interview
+       </smarter-resources/smarter-interview>`, which suits an order, a quiz or a booking; a
+       workflow or a router, in an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>`; or
+       the model, as an agent. ``stackademy_enrollment`` read closely: the model fills a cart from a
+       :doc:`Catalog </smarter-resources/smarter-catalog>`, and Smarter prices it, checks the promo
+       code and places the order (:doc:`ADR 039 </adr/039-catalogs-and-orders>`).
    * - 4
      - Lecture 11
      - **Evaluation.** Test sets, rubrics, LLM judges, and regression testing an application.
@@ -178,9 +185,10 @@ Graded Assignments
 Assignment 1: Architecture Teardown
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Students document two built-in LLMClients: every resource each one uses, its role, and the path of
-one question, confirmed in the Console. They finish with a paragraph on why the two designs
-differ.
+Students document two built-in LLMClients, one of which holds an Interview
+(``stackademy_enrollment``, ``office_hours``, ``coffee_bar`` or ``help_desk``): every resource each
+one uses, its role, and the path of one question or order, confirmed in the Console. They finish
+with a paragraph on why the two designs differ, and which decisions each leaves to the model.
 
 **Turn in:** two diagrams and a one-page explanation.
 
@@ -328,8 +336,9 @@ Capstone A: An AI Product for a Real User
 deployed product, and present it as a product manager would.
 
 Students interview a real user and build an application with retrieval, at least one tool, at
-least two guardrails, a budget, and an Orchestrator if the job has distinct steps. The instructor
-deploys it so that the user can try it.
+least two guardrails, a budget, an Orchestrator if the job has distinct steps, and an
+:doc:`Interview </smarter-resources/smarter-interview>` if some of those steps must never vary. The
+instructor deploys it so that the user can try it.
 
 **What students turn in:**
 

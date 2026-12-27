@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.drf.reports.credentials`: the credentials report."""
+"""Test the credentials report, :mod:`smarter.apps.core.drf.reports.credentials`."""
 
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
@@ -29,14 +29,31 @@ NOW = datetime(2026, 12, 1, 12, tzinfo=dt_timezone.utc)
 
 
 class TestCredentialsReport(AccountReportsTestBase, TestProviderQueuedTasksMixin):
-    """The fixtures' Secret, which the non-admin user owns, and API key, which the staff user does."""
+    """
+    Test which Secrets and API keys the credentials report shows to each user, and the status of each.
+
+    The report helps a person to find credentials that need attention: those that have expired or soon will, that were
+    never used, or that have been idle. These are listed first. An administrator sees the credentials of their accounts,
+    and any other user their own. A Secret's value or a key's token is never included.
+
+    :class:`~smarter.apps.core.account.tests.account_reports_fixtures.AccountReportsTestBase` provides a Secret, which
+    the non-admin user owns, and an API key, which the staff user owns. The report is built for a fixed time,
+    :data:`NOW`.
+    """
 
     def report(self, user_profile: UserProfile) -> CredentialsReport:
-        """The credentials that a user sees."""
+        """Return the credentials report of a user, at the time :data:`NOW`."""
         return build_credentials_report(user_profile, NOW)
 
     def find(self, report: CredentialsReport, kind: str, credential_id: object) -> CredentialRow:
-        """A credential's row of a report."""
+        """
+        Return the row of one credential, and fail if the report doesn't have it.
+
+        :param report: The report.
+        :param kind: ``secret`` or ``apikey``.
+        :param credential_id: The Secret's primary key, or the API key's ``key_id``.
+        :returns: The row.
+        """
         for row in report.credentials:
             if row.kind == kind and row.credential_id == str(credential_id):
                 return row
@@ -74,7 +91,7 @@ class TestCredentialsReport(AccountReportsTestBase, TestProviderQueuedTasksMixin
         self.assertEqual(self.report(self.other_user_profile).credentials, [])
 
     def test_a_secret_that_a_resource_uses(self):
-        """It is counted, and isn't said to be unused, though its use was never recorded."""
+        """A Secret that a Provider uses is counted as used, even if no read of it was recorded."""
         provider = Provider.objects.create(
             name=f"test_credentials_{self.hash_suffix}",
             user_profile=self.user_profile,
@@ -87,7 +104,7 @@ class TestCredentialsReport(AccountReportsTestBase, TestProviderQueuedTasksMixin
         self.assertEqual((row.used_by, row.status, row.last_used_at), (1, "ok", None))
 
     def test_an_api_key(self):
-        """Its last use, its expiry, and whether it is active."""
+        """An API key is idle, inactive or expiring according to its last use, its activation and its expiry."""
         keys = SmarterAuthToken.objects.filter(pk=self.api_key.pk)
         self.addCleanup(keys.update, expiry=None, last_used_at=None, is_active=True)
         keys.update(last_used_at=NOW - timedelta(days=100))
@@ -107,7 +124,7 @@ class TestCredentialsReport(AccountReportsTestBase, TestProviderQueuedTasksMixin
         self.assertEqual(statuses, sorted(statuses))
 
     def test_no_value_is_sent(self):
-        """Neither a Secret's value, encrypted or not, nor anything of an API key's token."""
+        """The report has neither a Secret's value nor any part of an API key's token."""
         text = json.dumps(self.report(self.user_profile).to_json())
         self.assertNotIn("not-a-real-secret", text)
         self.assertNotIn(self.api_key.digest, text)

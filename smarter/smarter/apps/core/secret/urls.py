@@ -1,4 +1,13 @@
-"""URL configuration for the web platform."""
+"""
+The URLs of the Secret pages in the web console, where users look after their stored credentials.
+
+- ``/secret/``: the list of the user's Secrets, with their owners and expiration dates.
+- ``/secret/secrets/<hashed_id>/``: the manifest of one Secret, with a masked value.
+
+Smarter mounts the URLs only if ``smarter_settings.app_secret_enable`` is true. The list loads its rows from the API
+at ``/api/web/secret/``, whose URLs are in :mod:`smarter.apps.core.secret.api.web.urls`. Other code reverses the URLs
+by the names in :class:`SecretReverseNames`.
+"""
 
 from django.urls import path
 
@@ -11,10 +20,13 @@ from .views.listview.view import SecretListView
 
 class SecretReverseNames:
     """
-    Reverse view names for the Secret app's console pages.
+    The names of the URL patterns of the Secret pages.
 
-    The endpoints that the list page's React app calls are in the web console's api:
-    see :class:`smarter.apps.core.secret.api.web.urls.SecretApiWebReverseNames`.
+    Code that needs the URL of a page passes one of the names to ``reverse()``, together with ``namespace``, instead
+    of writing the path itself. For example, :attr:`Secret.manifest_url
+    <smarter.apps.core.secret.models.Secret.manifest_url>` is built from ``detailview``.
+
+    The names of the API's URLs are in :class:`~smarter.apps.core.secret.api.web.urls.SecretApiWebReverseNames`.
     """
 
     namespace = namespace

@@ -1,4 +1,4 @@
-"""Test the REST api's Download My Data, :mod:`smarter.apps.core.account.api.v1.views.data_export`."""
+"""Test the REST API's Download My Data endpoints, :mod:`smarter.apps.core.account.api.v1.views.data_export`."""
 
 from http import HTTPStatus
 
@@ -14,9 +14,13 @@ URL = "/api/v1/accounts/data-exports/"
 
 
 class TestDataExportViews(OpenApiResponseMixin, ApiV1TestBase, TestAccountQueuedTasksMixin):
-    """Test the data exports' overview, start and progress, with an api key.
+    """
+    Test that a user starts an export of their own data with an API key, and reads its progress.
 
-    The Celery task is never queued.
+    Only one export runs at a time, a user may start a limited number each day, and another user's export is a 404. The
+    tests authenticate with the admin user's API key.
+    :class:`~smarter.apps.core.account.tests.base_classes.TestAccountQueuedTasksMixin` replaces the Celery task, so no
+    export runs. The responses are checked against the OpenAPI document.
     """
 
     def setUp(self):
@@ -27,7 +31,7 @@ class TestDataExportViews(OpenApiResponseMixin, ApiV1TestBase, TestAccountQueued
         self.task = self.account_tasks["create_data_export"]
 
     def test_overview(self):
-        """The overview names the address and how many exports are left today."""
+        """The overview has the user's email address and the number of exports allowed per day."""
         response = self.client.get(URL)
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
         data = response.json()
@@ -37,7 +41,7 @@ class TestDataExportViews(OpenApiResponseMixin, ApiV1TestBase, TestAccountQueued
         self.assertIsNone(data["latest"])
 
     def test_start_and_progress(self):
-        """An export is started, 202; starting again returns it, 200; its progress is read by id."""
+        """The first POST starts an export (202), a second returns the same (200), and a GET returns its progress."""
         response = self.client.post(URL)
         self.assertEqual(response.status_code, HTTPStatus.ACCEPTED, response.content[:300])
         self.assertValidResponse("/accounts/data-exports/", "post", response.json(), HTTPStatus.ACCEPTED)

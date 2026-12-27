@@ -1,9 +1,19 @@
 """
-The one place that queues the Smarter Journal's Celery tasks.
+Queueing: the only way to hand a journal entry to a Celery worker.
 
-Every task of the journal is queued by a function of this module, never by ``<task>.delay()`` or
-``<task>.apply_async()`` anywhere else (ADR-030, rule 10, issue #1098). So this module is where to look for what
-queues a task, and the one place that a test patches so that nothing reaches a real worker.
+An audit log must not lose a record, and must not contain one of something that never happened.
+:func:`queue_journal_entry` takes care of both, so that the code that journals a request doesn't have to:
+
+1. It copies the entry, so that a later change to the response doesn't change the record.
+2. It waits until the current database transaction commits. If the transaction is rolled back, the entry is discarded.
+3. :func:`send_journal_entry` then queues :func:`~smarter.apps.core.journal.tasks.entries.create_journal_entry`. If
+   Redis, Celery's broker, can't be reached, it saves the entry immediately instead.
+
+All code queues the task with this module, and never with the task's own ``delay()`` or ``apply_async()`` (ADR-030, rule
+10, issue #1098). It is therefore the one place that a test has to patch to keep entries from reaching a real worker, as
+:class:`~smarter.apps.core.journal.tests.base_classes.TestJournalQueuedTasksMixin` does.
+
+``prune_journal_entries``, the journal's other task, isn't here, because only Celery Beat sends it.
 """
 
 from functools import partial
@@ -27,13 +37,14 @@ error_logger = logging.getSmarterLogger(__name__)
 
 def queue_journal_entry(record: SAMJournalEntryRecord) -> None:
     """
-    Queue a journal entry, to be saved by a Celery worker.
+    Queue a journal entry, to be saved by a Celery worker once the current transaction commits.
 
-    The entry is sent once the current transaction commits (at once, outside a transaction), by
-    :func:`send_journal_entry`. A rolled back transaction queues nothing.
+    Outside a transaction, the entry is sent immediately. A transaction that is rolled back discards it. The entry is
+    copied first, so the caller may change the documents afterwards.
 
     :param record: The entry, with its whole request and response.
-    :raises Exception: Whatever saving the entry raised, if it couldn't be queued nor saved.
+    :raises Exception: Outside a transaction, whatever error prevented the entry from being saved, if it could be
+        neither queued nor saved.
     """
     # the documents are copied now, as the client received them: nothing that changes them after the
     # response is built reaches the journal.
@@ -43,17 +54,17 @@ def queue_journal_entry(record: SAMJournalEntryRecord) -> None:
 
 def send_journal_entry(record: SAMJournalEntryRecord) -> None:
     """
-    Send :func:`~smarter.apps.core.journal.tasks.entries.create_journal_entry`, or save the entry now.
+    Queue the task that saves a journal entry, or save the entry now if the task can't be queued.
 
-    :func:`queue_journal_entry` calls it once the transaction commits. If the task can't be sent, e.g.
-    because the broker is down, the entry is saved now instead: the response is slower, but the journal
-    has no gap. The task goes through the broker's circuit breaker
-    (:func:`smarter.lib.celery_conf.publish.delay_through_breaker`), so while Redis can't be reached,
-    only the first request waits for the broker's timeout, and the rest save their entry at once
-    (issue #1096).
+    :func:`queue_journal_entry` calls it when the transaction commits. If Celery's broker is down, the response is
+    slower, but the journal has no gap.
+
+    The task is sent through the broker's circuit breaker
+    (:func:`smarter.lib.celery_conf.publish.delay_through_breaker`). While Redis can't be reached, the first request
+    waits for the broker's timeout, and the ones after it save their entry without waiting (issue #1096).
 
     :param record: The entry, with its whole request and response.
-    :raises Exception: Whatever saving the entry raised, if it couldn't be queued nor saved.
+    :raises Exception: Whatever error prevented the entry from being saved, if it could be neither queued nor saved.
     """
     payload = record.model_dump(mode="json")
     try:

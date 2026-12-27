@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.frontoffice.appbuilder.projects`: a person's projects, which nobody else finds."""
+"""Test :mod:`smarter.apps.frontoffice.appbuilder.projects`, and that each project is private to its owner."""
 
 import datetime
 from unittest.mock import patch
@@ -23,7 +23,18 @@ from .base_classes import CHAT_URL, TestAppProjectBase
 
 
 class TestProjects(TestAppProjectBase):
-    """Test finding, creating, opening and deleting projects."""
+    """
+    Test finding, creating, opening and deleting projects.
+
+    A project and its conversation are private, so a superuser of the same account cannot find another user's project,
+    and Django's admin leaves out its name. Deleting a conversation deletes every copy of its messages, and leaves other
+    sessions alone. The tests also prove that a project keeps one permanent session, even if two browser tabs open it at
+    once, that the project with the latest activity comes first, and that App Builder explains git unless the user
+    created another app recently.
+
+    The tests call the functions of :mod:`smarter.apps.frontoffice.appbuilder.projects` directly, with projects of the
+    ordinary user.
+    """
 
     def test_a_project_belongs_to_one_person(self):
         """The account's admin, a superuser, doesn't find an ordinary user's project."""

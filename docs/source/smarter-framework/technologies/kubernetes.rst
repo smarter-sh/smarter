@@ -1,12 +1,16 @@
 Kubernetes
 ==================
 
-`Kubernetes <https://kubernetes.io/>`__ is an open-source platform designed to automate deploying, scaling,
-and operating containerized applications. It provides a robust framework for
-running distributed systems resiliently, handling scaling and failover, and
-managing application updates seamlessly. Kubernetes has gained popularity
-because it enables organizations to efficiently manage complex applications at scale.
-It improves resource utilization, and supports cloud-native development practices.
+Smarter runs on `Kubernetes <https://kubernetes.io/>`__ in production, and it is also a client of its own cluster. This page
+covers both:
+
+- **Installing**: a published Helm chart deploys the platform's pods and what they depend on.
+- **Managing resources**: while it runs, Smarter creates and deletes Kubernetes resources for its users, e.g. an Ingress for
+  each deployed :doc:`LLMClient </smarter-resources/smarter-llmclient>` and a StatefulSet for each self-hosted
+  :doc:`vectorstore </smarter-resources/smarter-vectorstore>`. It does so with ``kubectl``, which works the same way with
+  any cluster.
+
+To install a platform, follow :doc:`/smarter-platform/installation/production-deployment`.
 
 The Kubernetes Service
 ----------------------

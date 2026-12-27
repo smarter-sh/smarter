@@ -1,13 +1,11 @@
 """
-URL configuration for the Infrastructure app's endpoints in the web console's api.
+The URLs of the infrastructure app's endpoints in the web console's API.
 
-These are mounted at ``/api/web/infrastructure/``, and the Infrastructure Resource list page's
-React app calls them. See :mod:`smarter.apps.backoffice.api.web` and
-:class:`smarter.apps.core.infrastructure.views.listview.InfrastructureResourceListApiView`.
+- ``/api/web/infrastructure/listview/``: a page of the ledger of cloud resources, with a summary of the whole ledger.
+  See :class:`~smarter.apps.core.infrastructure.views.listview.InfrastructureResourceListApiView`.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The Infrastructure Resource list of the web console calls the endpoint with the browser's Django session and CSRF token.
+:mod:`smarter.apps.backoffice.api.web` mounts the URLs. For the architecture of the console's pages, see
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -25,10 +23,11 @@ app_name = namespace
 
 class InfrastructureApiWebReverseNames:
     """
-    Reverse view names for the Infrastructure app's endpoints in the web console's api.
+    The names of the URL patterns of the infrastructure app's endpoints in the web console's API.
 
-    Example
-    -------
+    Code that needs the URL of an endpoint passes one of the names to :func:`~smarter.lib.django.shortcuts.reverse`,
+    together with ``namespace``, instead of writing the path itself:
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

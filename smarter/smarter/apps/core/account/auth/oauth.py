@@ -1,10 +1,18 @@
 """
-Whether the console offers sign-in with Google and with GitHub.
+Whether the web console offers sign-in with Google and GitHub.
 
-The sign-in page shows a provider's button, and the console's session api reports it, only when
-the ``ENABLE_OAUTH2`` waffle switch is active, the provider's key and secret are set in
-``smarter_settings``, and one of its authentication backends is in
-``settings.AUTHENTICATION_BACKENDS``. See https://docs.djangoproject.com/en/6.0/topics/auth/customizing/.
+A platform supports a provider only if an operator has set it up, so the sign-in page must not show a button that can't
+work. :func:`google_oauth_enabled` and :func:`github_oauth_enabled` decide it, for the sign-in page and the console's
+session api.
+
+A provider is offered if all of these conditions are met:
+
+- The ``ENABLE_OAUTH2`` waffle switch is active.
+- The provider's key and secret are set in ``smarter_settings``.
+- ``settings.AUTHENTICATION_BACKENDS`` contains one of the provider's backends. See
+  https://docs.djangoproject.com/en/6.0/topics/auth/customizing/.
+
+If the credentials are set but no backend is, a warning is logged, because that is probably a configuration error.
 """
 
 from django.conf import settings
@@ -23,21 +31,21 @@ GOOGLE_OAUTH_BACKENDS = [
     "social_core.backends.google.GoogleOAuth2",
     "smarter.apps.core.account.auth.multitenant.GoogleOAuth2Multitenant",
 ]
-"""The authentication backends that sign in with Google."""
+"""The authentication backends for sign-in with Google: the standard one, and that of a hosted platform."""
 
 GITHUB_OAUTH_BACKENDS = [
     "social_core.backends.github.GithubOAuth2",
     "smarter.apps.core.account.auth.multitenant.GithubOAuth2Multitenant",
 ]
-"""The authentication backends that sign in with GitHub."""
+"""The authentication backends for sign-in with GitHub: the standard one, and that of a hosted platform."""
 
 
 def is_credential_set(credential: SecretStr) -> bool:
     """
-    Whether an OAuth key or secret in ``smarter_settings`` has a value.
+    Return whether an OAuth key or secret in ``smarter_settings`` has a value.
 
     :param credential: The key or secret.
-    :returns: False when it is empty or the settings' placeholder for a missing value.
+    :returns: False if it is empty, or is the settings' placeholder for a missing value.
     """
     value = credential.get_secret_value()
     if is_missing_value(value):
@@ -47,13 +55,15 @@ def is_credential_set(credential: SecretStr) -> bool:
 
 def oauth_provider_enabled(provider: str, key: SecretStr, secret: SecretStr, backends: list[str]) -> bool:
     """
-    Whether the console offers sign-in with one OAuth provider.
+    Return whether the console offers sign-in with an OAuth provider.
+
+    If it doesn't, the reason is logged.
 
     :param provider: The provider's name, for the log, e.g. ``Google``.
     :param key: The provider's client key.
     :param secret: The provider's client secret.
-    :param backends: The authentication backends that sign in with the provider.
-    :returns: True when the switch is active, the key and secret are set, and a backend is configured.
+    :param backends: The authentication backends for sign-in with the provider.
+    :returns: True if the switch is active, the key and secret are set, and a backend is configured.
     """
     if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_OAUTH2):
         logger.debug(
@@ -81,9 +91,9 @@ def oauth_provider_enabled(provider: str, key: SecretStr, secret: SecretStr, bac
 
 def google_oauth_enabled() -> bool:
     """
-    Whether the console offers sign-in with Google.
+    Return whether the console offers sign-in with Google.
 
-    :returns: True when the switch, the Google key and secret, and a Google backend are all set.
+    :returns: True if the switch is active, the Google key and secret are set, and a Google backend is configured.
     """
     return oauth_provider_enabled(
         "Google",
@@ -95,9 +105,9 @@ def google_oauth_enabled() -> bool:
 
 def github_oauth_enabled() -> bool:
     """
-    Whether the console offers sign-in with GitHub.
+    Return whether the console offers sign-in with GitHub.
 
-    :returns: True when the switch, the GitHub key and secret, and a GitHub backend are all set.
+    :returns: True if the switch is active, the GitHub key and secret are set, and a GitHub backend is configured.
     """
     return oauth_provider_enabled(
         "GitHub",

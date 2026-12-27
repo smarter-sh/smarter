@@ -1,7 +1,7 @@
 """
 Test :mod:`smarter.apps.core.customdomain.tasks.create_custom_domain_dns_record`.
 
-The task is called directly, which runs it synchronously. The DNS service is mocked.
+The tests call the task directly, so it runs in this process. The DNS service is mocked.
 """
 
 from unittest.mock import MagicMock, patch
@@ -22,7 +22,13 @@ MODULE = "smarter.apps.core.customdomain.tasks.create_custom_domain_dns_record"
 
 
 class TestCreateCustomDomainDnsRecord(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
-    """Test that the DNS record of a custom domain is gotten or created in its DNS zone."""
+    """
+    Test that the task creates or updates a record in a custom domain's DNS zone, and saves it.
+
+    A new record can take time to appear in its zone. The task then queues itself again, rather than wait in the worker,
+    and fails once its attempts are used up. :meth:`setUp` creates a CustomDomain with a hosted zone, and replaces the
+    infrastructure services with a mock whose DNS service returns a fixed A record.
+    """
 
     is_taskable: MagicMock
 
@@ -58,7 +64,7 @@ class TestCreateCustomDomainDnsRecord(TestAccountMixin, TestCustomDomainQueuedTa
         self.infrastructure.dns.get_or_create_record.assert_not_called()
 
     def test_record_created_in_zone(self):
-        """Test that the record is gotten or created in the custom domain's zone, and saved."""
+        """The task requests the record in the custom domain's own zone, with one attempt, and saves it."""
         self.create(self.custom_domain.pk)
         self.infrastructure.dns.get_or_create_record.assert_called_once_with(
             zone_id="Z0000000000TEST",
@@ -73,7 +79,7 @@ class TestCreateCustomDomainDnsRecord(TestAccountMixin, TestCustomDomainQueuedTa
         self.assertEqual(dns_record.record_value, "192.0.2.1")
 
     def test_record_updated(self):
-        """Test that an existing record's value is updated, rather than recorded twice."""
+        """A record that already exists gets the new value and TTL, and isn't saved twice."""
         self.create(self.custom_domain.pk)
         self.infrastructure.dns.get_or_create_record.return_value = (
             DNSRecord(name="www.example.com", type="A", ttl=300, values=["192.0.2.2"]),
@@ -85,7 +91,7 @@ class TestCreateCustomDomainDnsRecord(TestAccountMixin, TestCustomDomainQueuedTa
         self.assertEqual(dns_record.record_ttl, 300)
 
     def test_a_record_not_yet_in_its_zone_is_checked_again(self):
-        """The task looks once, and queues itself again with the DNS service's interval, rather than sleep."""
+        """The task checks once, then queues itself again after the DNS service's interval instead of waiting."""
         self.infrastructure.dns.get_or_create_record.side_effect = DNSRecordTimeoutError("not in the zone yet")
         self.infrastructure.dns.record_wait_attempts = 10
         self.infrastructure.dns.record_wait_seconds = 15

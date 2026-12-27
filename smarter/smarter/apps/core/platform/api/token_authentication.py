@@ -1,8 +1,52 @@
 """
-Knox TokenAuthentication subclass that checks if the token is active.
+Authentication with a Smarter API key: how the platform knows which user a program acts for.
 
-The token model, :class:`~smarter.apps.core.drf.models.SmarterAuthToken`, belongs to the drf app, which is built on
-the account app, which is built on this one, so this module looks the model up by name (:func:`smarter_auth_token_model`).
+A person signs in to the web console with a password. A program, such as a school's attendance app or a CI pipeline,
+sends an API key with every request instead, in the header ``Authorization: Token <key>``. The key belongs to a user,
+and the request has that user's permissions. A key can be lost or stolen, so its owner can deactivate it, let it expire,
+restrict it to one resource, or restrict it to the addresses of their own servers. This module enforces all of that.
+
+It extends the token authentication of `django-rest-knox <https://jazzband.github.io/django-rest-knox/>`__, which stores
+only a digest of each key.
+
+**What it provides**
+
+- :class:`SmarterTokenAuthentication` checks a key. It is the default authentication of every DRF view, and the
+  middleware and the MCP server call it too.
+- :class:`SmarterScopedKeyRefused` and :class:`SmarterAddressRefused` say that a genuine key was used in the wrong
+  place.
+- :class:`SmarterTokenAuthenticationError` is the error that a refused client receives in the JSON response.
+- :class:`SmarterAnonymousUser` stands for the user of a request that has none.
+- :func:`authenticated_api_key` returns the key of a request that has been authenticated.
+- :func:`smarter_auth_token_model` returns the model of the keys.
+
+**How it works**
+
+For example, a script lists the LLMClients of its user:
+
+1. The middleware :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` finds a token in the
+   request's header, and calls :meth:`SmarterTokenAuthentication.authenticate`.
+2. Knox looks for the key's digest, and refuses a key that doesn't exist or has expired.
+3. The class then checks that the key is active, that it isn't limited to one resource, and that the request comes from
+   one of its allowed networks. It records when the key was used.
+4. The result is kept on the request, because the view authenticates the request again. The view receives the same user
+   and key without another query.
+5. If the script prompts an LLMClient, the LLMClient's view asks :func:`authenticated_api_key` for the key, so that the
+   charge is recorded against the key as well as the user.
+
+**Rules**
+
+- A refused key is answered with ``401 Unauthorized``. A valid key from an address outside its allowed networks is
+  answered with ``403 Forbidden``.
+- A log entry contains a user's id, never their name, and never the plaintext of a key.
+- The model of the keys belongs to an app that is built on this one, so the module looks it up by name instead of
+  importing it.
+
+**Where the rest is**
+
+- The key, with its fields and its expiry, is :class:`~smarter.apps.core.drf.models.SmarterAuthToken`.
+- A Proxy's callers may send their key in other headers, and may use a key that is limited to that Proxy:
+  :mod:`smarter.apps.backoffice.proxy.authentication`.
 """
 
 from __future__ import annotations
@@ -15,9 +59,7 @@ from django.apps import apps
 from django.contrib.auth.models import AnonymousUser, User
 from django.http import HttpRequest
 from django.utils import timezone
-from knox import crypto
 from knox.auth import TokenAuthentication
-from knox.settings import CONSTANTS
 from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
@@ -41,7 +83,9 @@ if TYPE_CHECKING:
 
 def smarter_auth_token_model() -> type[SmarterAuthToken]:
     """
-    Return the token model, :class:`~smarter.apps.core.drf.models.SmarterAuthToken`, looked up by name.
+    Return the model of the API keys, :class:`~smarter.apps.core.drf.models.SmarterAuthToken`.
+
+    It is looked up by name, because its app is built on this one and can't be imported here.
 
     :returns: The model class.
     """
@@ -74,20 +118,43 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class SmarterTokenAuthenticationError(SmarterException):
-    """Base class for all SmarterTokenAuthentication errors."""
+    """
+    The error that a client receives in the JSON response when its API key was refused.
+
+    The middleware :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` creates it when
+    authentication fails, and returns it in a
+    :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonErrorResponse`, the same format as any other error of
+    the API. It is put in the response, not raised.
+
+    Its message is deliberately vague. A client whose key is unknown, inactive or expired learns only that
+    authentication failed, so that a stranger who tries keys can't tell which of them exist. If a valid key was used
+    from an address outside its allowed networks, the message says so, because its owner needs to know what to fix. The
+    log has the real cause.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The error message prefix of token authentication errors."""
+        """
+        Return the words that introduce an error of this class.
+
+        :returns: The prefix of the error's message.
+        """
         return "Smarter Token Authentication error"
 
 
 class SmarterScopedKeyRefused(AuthenticationFailed):
     """
-    A key with a resource scope was used where only unscoped keys authenticate.
+    A genuine API key was refused because it may call only one resource, and this isn't an endpoint that knows which.
 
-    The token middleware lets such a request through unauthenticated, so that the view's own
-    authentication decides, e.g. the Proxy passthrough's, which allows a key scoped to its Proxy.
+    A teacher can issue a key that works for one Proxy and nothing else, so that a student who receives it can't manage
+    the account's other resources. The key's ``resource_scope`` names that Proxy. Everywhere else, the key must be
+    refused.
+
+    :meth:`SmarterTokenAuthentication.check_scope` raises it, unless the endpoint accepts such keys
+    (:attr:`SmarterTokenAuthentication.allow_scoped`). The middleware
+    :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` catches it, and passes the request
+    on without a user, so that the view makes the decision. The Proxy's view accepts the key if the Proxy is its own.
+    Any other view authenticates the request again, and answers ``401 Unauthorized``.
     """
 
     default_detail = "This API key may only call the resource it was issued for."
@@ -95,9 +162,15 @@ class SmarterScopedKeyRefused(AuthenticationFailed):
 
 class SmarterAddressRefused(AuthenticationFailed):
     """
-    A key with allowed networks was used from an address outside them, or from an unknown address.
+    A genuine API key was refused because of where the request came from.
 
-    It answers 403: the key is valid, but not from here.
+    An organization can limit a key to the addresses of its own servers, so that a stolen key is useless elsewhere. The
+    key's ``allowed_networks`` lists them. :meth:`SmarterTokenAuthentication.check_address` raises this error when the
+    client's address is outside the list, or isn't known.
+
+    The answer is ``403 Forbidden``, unlike the ``401 Unauthorized`` of every other refused key: the key is valid, and
+    sending it again won't help. The client is told the reason. Its address is personal data, so the log identifies the
+    key instead.
     """
 
     status_code = HTTPStatus.FORBIDDEN
@@ -106,7 +179,21 @@ class SmarterAddressRefused(AuthenticationFailed):
 
 # pylint: disable=W0223
 class SmarterAnonymousUser(AnonymousUser):
-    """AnonymousUser subclass for SmarterTokenAuthenticationMiddleware logging purposes."""
+    """
+    The user of a request that no key or session has authenticated.
+
+    Code that handles a request can expect it to have a user. When nobody is signed in, that is Django's
+    ``AnonymousUser``, and this class is Smarter's version of it. It has no id and no permissions, and its
+    ``is_authenticated`` is False.
+
+    The middleware :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` gives it to a request
+    that has no user, and :class:`~smarter.apps.core.account.mixins.account.AccountMixin` uses it when a key fails. It
+    is also the user in the signal that reports an unknown key.
+
+    **Fields**
+
+    - ``smarter``: the dotted path of this class, which tells a developer that Smarter, not Django, created the object.
+    """
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -115,17 +202,35 @@ class SmarterAnonymousUser(AnonymousUser):
 
 class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
     """
-    Django REST Framework (DRF) knox TokenAuthentication that also checks that the token is active.
+    Checks the API key that a program sends with a request, and returns the user whom the key belongs to.
 
-    This subclass adds:
+    It is the default authentication of Smarter's REST API, so most views use it without naming it. The key arrives in
+    the header ``Authorization: Token <key>``. Knox, the library that this class extends, refuses a key that doesn't
+    exist or has expired. This class refuses three more:
 
-    - a check of the token's ``is_active`` field, so that tokens can be disabled
-    - Django signals for token authentication events
-    - logging
-    - an update of the token's ``last_used_at`` when it is used
+    - **An inactive key.** Its owner or an administrator turned it off.
+    - **A scoped key**, which may call one resource only, unless the endpoint accepts such keys. See
+      :meth:`check_scope`.
+    - **A key used from the wrong place**, when the key has allowed networks. See :meth:`check_address`.
 
-    Authentication raises :class:`~rest_framework.exceptions.AuthenticationFailed` for any failure
-    to authenticate the request's token.
+    An accepted key is recorded as used, to within a minute, so that its owner can find the keys that nobody uses any
+    more. Each check sends the signals of :mod:`smarter.apps.core.platform.api.signals`, from which the log is written.
+
+    **How to call it**
+
+    - A DRF view lists the class in ``authentication_classes``, and DRF calls :meth:`authenticate`.
+    - Code that has a request and its token calls :meth:`authenticate_for_request`.
+    - Code that found the key elsewhere, such as in another header, creates an instance with the ``client_address``, and
+      calls :meth:`authenticate_credentials`.
+
+    The first two keep their result on the request, so that the middleware and the view check the same key only once.
+
+    **Fields**
+
+    - :attr:`client_address`: the address that the request came from.
+    - :attr:`allow_scoped`: whether scoped keys are accepted. A subclass that sets it to True must check the scope
+      itself, as :class:`~smarter.apps.backoffice.proxy.authentication.SmarterProxyTokenAuthentication` does for a
+      Proxy.
     """
 
     client_address: str | None = None
@@ -146,7 +251,11 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
 
     @property
     def formatted_class_name(self) -> str:
-        """Return the formatted class name for logging purposes."""
+        """
+        Return the class's name, formatted for a log entry.
+
+        :returns: The dotted path of the class, formatted.
+        """
         class_name = f"{__name__}.{SmarterTokenAuthentication.__name__}"
         return self.formatted_text(class_name)
 
@@ -216,8 +325,9 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
 
         :param request: The request that carries the token, or None if there is none.
         :param token: The token from the request's ``Authorization`` header.
-        :returns: A tuple of the authenticated user and their :class:`SmarterAuthToken`.
+        :returns: The authenticated user, and their API key.
         :raises AuthenticationFailed: As :meth:`authenticate_credentials` does.
+        :raises SmarterScopedKeyRefused: If the key is scoped, and :attr:`allow_scoped` is False.
         """
         client_address = None
         if request is not None:
@@ -316,24 +426,24 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         """
         Authenticate a token as knox does, then check that the token is active, unscoped, and used from its networks.
 
-        A key with a :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.resource_scope` may call only
-        that resource, so it is refused here, unless :attr:`allow_scoped` (see :meth:`check_scope`).
-        A key with :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.allowed_networks` is refused from any
-        other address, before its use is recorded (see :meth:`check_address`).
-        Knox refuses an expired key.
+        Knox refuses an unknown or expired key. A key with a
+        :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.resource_scope` may call only that resource, so it is
+        refused here, unless :attr:`allow_scoped` is True (see :meth:`check_scope`). A key with
+        :attr:`~smarter.apps.core.drf.models.SmarterAuthToken.allowed_networks` is refused from any other address,
+        before its use is recorded (see :meth:`check_address`).
 
-        Sends the token authentication request signal, and the success or failure signal. On
-        success, it updates the token's ``last_used_at`` at most once per
-        ``SmarterAuthToken.LAST_USED_RESOLUTION``, with a queryset update.
+        The method sends the token authentication request signal, and then the success or the failure signal. On
+        success, it updates the key's ``last_used_at``, at most once per
+        :data:`~smarter.apps.core.drf.models.LAST_USED_RESOLUTION`, with a queryset update.
 
-        Its log entries identify the token's user by id: ``str(User)`` is the username, which is
-        often a person's name.
+        Its log entries identify the user by id: ``str(User)`` is the username, which is often a person's name.
 
         :param token: The token from the request's ``Authorization`` header.
-        :returns: A tuple of the authenticated user and their :class:`SmarterAuthToken`.
-        :raises AuthenticationFailed: If the token is not bytes, if knox can't authenticate it, if
-            the token is not active, or if it is scoped and :attr:`allow_scoped` is False.
-        :raises SmarterAddressRefused: If the key has allowed networks and :attr:`client_address` isn't in them.
+        :returns: The authenticated user, and their API key.
+        :raises AuthenticationFailed: If the token is not bytes, if knox can't authenticate it, or if the key is not
+            active.
+        :raises SmarterScopedKeyRefused: If the key is scoped, and :attr:`allow_scoped` is False.
+        :raises SmarterAddressRefused: If the key has allowed networks, and :attr:`client_address` isn't in them.
         """
         logger.debug("called with token: %s", mask_string(token))
         if not isinstance(token, bytes):
@@ -399,45 +509,6 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         )
         logger.info("authenticated user_id=%s", user.pk)
         return (user, smarter_auth_token)
-
-    @classmethod
-    def get_user_from_request(cls, request: Request) -> User | SmarterAnonymousUser:
-        """
-        Return the user of the active token in a request's ``Authorization: Token ...`` header.
-
-        Unlike :meth:`authenticate_credentials`, this sends no signals, and doesn't update the
-        token's ``last_used_at``.
-
-        :param request: The request.
-        :returns: The token's user if the token is valid and active, otherwise a
-            :class:`SmarterAnonymousUser`.
-        """
-        logger.debug("called with request: %s", request)
-
-        auth_header = request.META.get("HTTP_AUTHORIZATION")
-        if not auth_header or not auth_header.startswith("Token "):
-            logger.warning(
-                "no valid Token authorization header found. Returning SmarterAnonymousUser.",
-            )
-            return SmarterAnonymousUser()
-        token = auth_header.split("Token ")[1].strip()
-        # As knox does: token_key holds only the token's first characters, so the
-        # token is looked up by them, and verified by comparing its hash with the digest.
-        digest = crypto.hash_token(token)
-        for auth_token in smarter_auth_token_model().objects.filter(token_key=token[: CONSTANTS.TOKEN_KEY_LENGTH]):
-            if compare_digest(digest, auth_token.digest) and auth_token.is_active:
-                # never log token_key: it is the first characters of the token itself.
-                logger.debug(
-                    "retrieved user_id=%s for token: %s",
-                    auth_token.user_id,
-                    auth_token.identifier,
-                )
-                return auth_token.user
-        logger.warning(
-            "failed to retrieve an active token for token: %s. Returning SmarterAnonymousUser.",
-            mask_string(token),
-        )
-        return SmarterAnonymousUser()
 
 
 def authenticated_api_key(request: RequestType | None) -> SmarterAuthToken | None:

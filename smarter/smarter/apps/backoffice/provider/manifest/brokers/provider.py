@@ -14,7 +14,7 @@ import datetime
 from typing import List, Optional, Type
 from urllib.parse import urljoin
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.http import HttpRequest
 
 from smarter.apps.backoffice.provider.manifest.enum import SAMProviderSpecKeys
@@ -797,8 +797,9 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
     def dependents_by_name(cls, name: str) -> SAMDependents:
         """Return the resources that name a Provider, whichever Provider of that name each of them finds.
 
-        A Guardrail keeps its provider in its ``config``, so Guardrails are filtered in Python, last,
-        and only as far as :meth:`has_dependents` reads.
+        An LLMClient names one for its prompts, and may name others for its images, speech and transcription, and for
+        the variants of its experiment. A Guardrail keeps its provider in its ``config``, so Guardrails are filtered in
+        Python, last, and only as far as :meth:`has_dependents` reads.
 
         :param name: The Provider's name.
         :type name: str
@@ -809,8 +810,24 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         from smarter.apps.backoffice.guardrail.models import Guardrail
         from smarter.apps.backoffice.llmtool.models import PluginMeta, PluginPrompt
         from smarter.apps.core.platform.sam.kinds import SAMKinds
+        from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.dependencies import (
+            experiment_provider_names,
+        )
         from smarter.apps.frontoffice.llmclient.models import LLMClient
 
+        # an experiment's variants are a list, which the database can't search by a field of its items.
+        experimenter_pks = []
+        for llmclient in LLMClient.objects.filter(experiment__isnull=False).only("pk", "experiment"):
+            variant_names = [variant_name.lower() for variant_name in experiment_provider_names(llmclient)]
+            if name.lower() in variant_names:
+                experimenter_pks.append(llmclient.pk)
+        llmclients = LLMClient.objects.filter(
+            Q(provider__iexact=name)
+            | Q(media__images__provider__iexact=name)
+            | Q(media__speech__provider__iexact=name)
+            | Q(media__transcription__provider__iexact=name)
+            | Q(pk__in=experimenter_pks)
+        )
         plugins = PluginMeta.objects.filter(
             id__in=PluginPrompt.objects.filter(provider__iexact=name).values("plugin_id")
         )
@@ -820,7 +837,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             if str((guardrail.config or {}).get("provider") or "").lower() == name.lower()
         )
         return [
-            (SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(provider__iexact=name)),
+            (SAMKinds.LLM_CLIENT.value, llmclients),
             (None, plugins),
             (SAMKinds.GUARDRAIL.value, guardrails),
         ]

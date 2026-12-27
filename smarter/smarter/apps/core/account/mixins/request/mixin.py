@@ -1,4 +1,43 @@
-""":class:`SmarterRequestMixin`, which puts the layers of the package together."""
+"""
+The last layer of the request mixin: :class:`SmarterRequestMixin`, the class that views and brokers inherit from.
+
+Whatever a request is for, Smarter has to answer the same questions first. Who sent it, and for which account do they
+act? Which LLMClient is it for? To which conversation does it belong? A prompt can arrive at an LLMClient's own web
+address, from the web console's workbench, through the REST API or from the CLI, and each of these writes the answers
+differently. An object that inherits from this class reads them from the same properties in every case.
+
+**What it provides**
+
+The other modules of the package each read one part of a request. This one combines them in
+:class:`SmarterRequestMixin`, and adds:
+
+- **The construction**: from a request, a user, an account or a user profile, in any combination, or without a request
+  that a view passes later with :meth:`~SmarterRequestMixin.smarter_request_setup`.
+- **The readiness**: :attr:`~SmarterRequestMixin.srm_ready` tells whether both the sender and the request are known.
+- **A description**: :meth:`~SmarterRequestMixin.to_json` returns everything that is known, for diagnosing a problem.
+- **Internal requests**: :meth:`~SmarterRequestMixin.set_is_internal_api_request` marks a request that one of Smarter's
+  own views makes to the CLI's API, for a user who is already signed in. The API then skips its token authentication.
+
+**How it works**
+
+For example, a visitor asks a public LLMClient a question on its own web address, without signing in:
+
+1. The LLMClient's view creates a :class:`~smarter.apps.backoffice.prompt.models.PromptHelper` with the request. It
+   inherits from this class.
+2. The layers below parse the URL, ``http://example.3141-5926-5359.api.localhost:9357/prompt/``. It names the LLMClient
+   ``example`` and the account ``3141-5926-5359``.
+3. The visitor is anonymous, so
+   :meth:`~smarter.apps.core.account.mixins.request.routes.SmarterRequestRoutesMixin.eval_llmclient_url` uses the
+   account of the URL, and its administrator as the user. The request now belongs to somebody.
+4. ``srm_ready`` is True, although nobody has signed in, and the helper can identify the LLMClient and the account.
+
+**Rules**
+
+- Step 3 happens only if the request is passed to the constructor, not if a view passes it later.
+- An object without a user isn't ready. That is normal for an anonymous request, so it is logged at DEBUG only.
+- The mark of an internal request is an attribute of the Python object, not a header, so no client can set it. The base
+  views remove it from every incoming request. No view of the platform currently sets it.
+"""
 
 from datetime import datetime
 from typing import Optional
@@ -23,65 +62,59 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class SmarterRequestMixin(SmarterRequestSessionMixin):
     """
-    Helper class for the Django request object that enforces authentication and provides lazy loading of the user, account, user profile, and session_key.
+    Everything that a view or a broker needs to know about its request, whichever kind of Smarter URL it came to.
 
-    This mixin works with any Django request object and any valid URL, but is designed
-    as a helper class for Smarter LLMClient URLs.
+    It adds the request to :class:`~smarter.apps.core.account.mixins.account.AccountMixin`: the URL, the LLMClient that
+    the URL names, the body and the prompt session, along with the user, the account and the user profile. Smarter's
+    base views, :class:`~smarter.apps.core.manifest.broker.AbstractBroker` and the helpers of LLMClients and prompts
+    inherit from it. It works with any request, but most of its properties describe LLMClient URLs.
 
-    .. note::
-        The request object is an optional positional argument due to Django view lifecycles,
-        which do not recognize the request object until after class ``__init__()``.
-        ``SmarterRequestMixin`` is included as a mixin in the Smarter base view classes.
+    **How it is created**
 
-    **Valid endpoints:**
+    Django constructs a view before the request exists, so the request is optional. A view passes it later, by calling
+    :meth:`smarter_request_setup` from its own ``setup()``. Each property is computed when it is first read.
 
-    1. Root endpoints for named URLs (public or authenticated chats)
-       (``self.is_llmclient_named_url == True``)
+    **The LLMClient URLs that it recognizes**
 
-       - ``http://example.3141-5926-5359.api.localhost:9357/`` → ``smarter.apps.frontoffice.llmclient.api.v1.views.default.DefaultLLMClientApiView``
-       - ``http://example.3141-5926-5359.api.localhost:9357/config`` → ``smarter.apps.backoffice.prompt.views.PromptConfigView``
+    1. A deployed LLMClient's own host (:attr:`is_llmclient_named_url`). It can be public.
 
-    2. Authenticated sandbox endpoints (authenticated chats)
-       (``self.is_llmclient_sandbox_url == True``)
+       - ``http://example.3141-5926-5359.api.localhost:9357/``
+       - ``http://example.3141-5926-5359.api.localhost:9357/config/``
+       - ``http://example.3141-5926-5359.api.localhost:9357/prompt/``
 
-       - ``http://localhost:9357/workbench/<str:name>/`` → ``smarter.apps.backoffice.prompt.views.PromptWorkbenchView``
-       - ``http://localhost:9357/workbench/<str:name>/config/`` → ``smarter.apps.backoffice.prompt.views.PromptConfigView``
+    2. The sandbox of the web console's workbench (:attr:`is_llmclient_sandbox_url`).
 
-    3. smarter.sh/v1 endpoints (public or authenticated chats)
-       (``self.is_llmclient_smarter_api_url == True``)
+       - ``http://localhost:9357/workbench/llm-clients/<str:hashed_id>/prompt/``
+       - ``http://localhost:9357/workbench/llm-clients/<str:hashed_id>/config/``
 
-       - ``http://localhost:9357/api/v1/workbench/<int:llmclient_id>/prompt/`` → ``smarter.apps.frontoffice.llmclient.api.v1.views.default.DefaultLLMClientApiView``
-       - ``http://localhost:9357/api/v1/workbench/<int:llmclient_id>/prompt/config/`` → ``smarter.apps.backoffice.prompt.views.PromptConfigView``
+    3. The REST API (:attr:`is_llmclient_smarter_api_url`), with the LLMClient's id or hashed id.
 
-    4. Command-line interface API endpoints (authenticated chats)
-       (``self.is_llmclient_cli_api_url == True``)
+       - ``http://localhost:9357/api/v1/llm-clients/<str:hashed_id>/prompt/``
+       - ``http://localhost:9357/api/v1/llm-clients/<str:hashed_id>/config/``
 
-       - ``http://localhost:9357/api/v1/cli/prompt/<str:name>/`` → ``smarter.apps.frontoffice.llmclient.api.v1.cli.views.nonbrokered.prompt.ApiV1CliPromptApiView``
-       - ``http://localhost:9357/api/v1/cli/prompt/config/<str:name>/`` → ``smarter.apps.frontoffice.llmclient.api.v1.cli.views.nonbrokered.chat_config.ApiV1CliPromptConfigApiView``
+    4. The API of the CLI (:attr:`is_llmclient_cli_api_url`).
 
-    5. Other endpoints (possibly deprecated or unused)
-       - ``http://localhost:9357/api/v1/prompt/``
+       - ``http://localhost:9357/api/v1/cli/prompt/<str:name>/``
+       - ``http://localhost:9357/api/v1/cli/prompt/config/<str:name>/``
 
-    **Example URLs:**
+    **Where to start**
 
-    - ``http://testserver``
-    - ``http://localhost:9357/``
-    - ``http://localhost:9357/docs/``
-    - ``http://localhost:9357/dashboard/``
-    - ``https://alpha.platform.smarter.sh/api/v1/workbench/1/llm-client/``
-    - ``http://example.com/contact/``
-    - ``http://localhost:9357/workbench/example/config/?session_key=...``
-    - ``https://hr.3141-5926-5359.alpha.api.example.com/``
-    - ``https://hr.3141-5926-5359.alpha.api.example.com/config/?session_key=...``
-    - ``http://example.3141-5926-5359.api.localhost:9357/``
-    - ``http://example.3141-5926-5359.api.localhost:9357/?session_key=...``
-    - ``http://example.3141-5926-5359.api.localhost:9357/config/``
-    - ``http://example.3141-5926-5359.api.localhost:9357/config/?session_key=...``
-    - ``http://localhost:9357/api/v1/workbench/1/prompt/``
-    - ``http://localhost:9357/api/v1/cli/prompt/smarter/?new_session=false&uid=mcdaniel``
-    - ``https://hr.smarter.sh/``
+    - :attr:`srm_ready` tells whether both the request and the identity are complete.
+    - :attr:`is_llmclient` tells whether the URL is one of the four kinds above.
+    - :attr:`smarter_request_llmclient_id` and :attr:`smarter_request_llmclient_name` identify the LLMClient.
+    - :attr:`data` is the parsed body, and :attr:`session_key` identifies the prompt session.
 
-    :ivar session_key: Unique identifier for a prompt session, generated by :meth:`generate_session_key`.
+    **Rules**
+
+    - An anonymous request to a deployed LLMClient's own host acts for the account in the URL, as the account's
+      administrator. A caller who is signed in to another account keeps their own. See :meth:`eval_llmclient_url`.
+    - A request without a user is not ready, which is normal for a public LLMClient, and is logged only at DEBUG.
+
+    :param args: Positional arguments. A request, User, Account or UserProfile among them is used if the corresponding
+        keyword argument is missing.
+    :param request: The request, or None if it doesn't exist yet.
+    :param kwargs: Keyword arguments, of which ``session_key``, ``user``, ``user_profile`` and ``account`` are read.
+    :raises SmarterValueError: If the request's user isn't the given user.
     """
 
     # pylint: disable=W0613
@@ -144,9 +177,9 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
 
     def __str__(self) -> str:
         """
-        String representation of the instance, naming its concrete class.
+        Return a description of the instance, with its concrete class, request and user profile.
 
-        :returns: A string describing the instance.
+        :returns: The description.
         """
         return (
             f"{self.__class__.__name__}[{id(self)}](request={self.smarter_request}, user_profile={self.user_profile})"
@@ -154,17 +187,17 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
 
     def __repr__(self) -> str:
         """
-        Developer representation of the instance, which is the same as :meth:`__str__`.
+        Return the same description as :meth:`__str__`.
 
-        :returns: A string representation suitable for debugging.
+        :returns: The description.
         """
         return self.__str__()
 
     def __bool__(self) -> bool:
         """
-        Boolean representation of the SmarterRequestMixin instance.
+        Return whether the instance is ready.
 
-        :returns: True if the instance is srm_ready, False otherwise, including when checking raises.
+        :returns: The value of :attr:`srm_ready`, or False if checking it raises, which is logged as an error.
         """
         try:
             return self.srm_ready
@@ -179,9 +212,9 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
 
     def __hash__(self) -> int:
         """
-        Hash representation of the SmarterRequestMixin instance.
+        Return a hash of the URL and the user profile, consistent with :meth:`__eq__`.
 
-        :returns: An integer hash of the instance's url and user profile.
+        :returns: The hash.
         """
         return hash(
             (
@@ -192,11 +225,10 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
 
     def __eq__(self, other: object) -> bool:
         """
-        Equality comparison for SmarterRequestMixin instances, by url and user_profile.
+        Return whether another instance has the same URL and user profile.
 
-        :param other: Another object to compare.
-        :returns: True if the instances are equal, or ``NotImplemented`` if
-            ``other`` is not a :class:`SmarterRequestMixin`.
+        :param other: The object to compare with.
+        :returns: True if they are equal, or ``NotImplemented`` if ``other`` is not a :class:`SmarterRequestMixin`.
         """
         if not isinstance(other, SmarterRequestMixin):
             return NotImplemented
@@ -206,17 +238,18 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
         self, *args, request: Optional[HttpRequest] = None, user: Optional[UserType] = None, **kwargs
     ) -> None:
         """
-        Initialize the SmarterRequestMixin with the request and user.
+        Give the instance its request and user, once a view has them.
 
         A view calls it from its own ``setup()``, after Django's ``View.setup()``. It isn't named
         ``setup()``, because Django's takes the request positionally, and a view inherits both.
-        It initializes the request and user attributes of the mixin. The request is set using the
-        smarter_request property setter, which also handles URL parsing and user authentication.
+        Setting the request parses its URL and authenticates its user. See
+        :attr:`~smarter.apps.core.account.mixins.request.base.SmarterRequestBase.smarter_request`.
 
-        :param args: Positional arguments passed to the setup method.
-        :param request: The HTTP request object to be associated with this mixin instance.
-        :param user: The user associated with the request, if available.
-        :param kwargs: Keyword arguments passed to the setup method.
+        :param args: Positional arguments passed to the parent's ``setup()``.
+        :param request: The request.
+        :param user: The request's user, or None if the request is anonymous.
+        :param kwargs: Keyword arguments passed to the parent's ``setup()``.
+        :raises SmarterValueError: If the request's URL can't be built, or its user isn't the user that is already set.
         """
         logger.debug(
             "called with args: %s, kwargs: %s, request: %s, user: %s",
@@ -231,11 +264,12 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
     @property
     def srm_ready(self) -> bool:
         """
-        Returns True if the request mixin is srm_ready for processing.
+        Return True if both the identity and the request are complete.
 
-        This is a convenience property to check if the request is srm_ready.
+        The identity is complete if ``am_ready`` is True, and the request if its URL has been parsed. Once True, it
+        stays True.
 
-        :returns: True if the request mixin is srm_ready, False otherwise.
+        :returns: True if the instance is ready. An anonymous request never is, unless its URL provides an account.
         """
         if self._srm_ready:
             return self._srm_ready
@@ -269,20 +303,20 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
     @property
     def _srm_ready_state(self) -> str:
         """
-        Returns a string representation of the request mixin's srm_ready state.
+        Return the state of :attr:`srm_ready` as text, for the log.
 
-        :returns: A string indicating whether the request mixin is srm_ready or not.
+        :returns: The formatted word for ready or not ready.
         """
 
         return self.formatted_state_ready if self.srm_ready else self.formatted_state_not_ready
 
     def _srm_log_ready_status(self):
         """
-        Logs the srm_ready status of the SmarterRequestMixin.
+        Log whether the instance is ready.
 
-        Not ready is logged at WARNING only when something is wrong with the
-        request itself. An anonymous caller, such as a deployed LLMClient's
-        public ``/config/`` endpoint, leaves the AccountMixin not ready by
+        A request that isn't ready is logged at WARNING only when something is wrong with the
+        request itself. An anonymous caller, such as that of a deployed LLMClient's
+        public ``/config/`` endpoint, leaves the identity incomplete by
         design, so that case is logged at DEBUG. The message is only built when it will be
         logged, because it reads the user profile.
         """
@@ -308,9 +342,12 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
 
     def to_json(self) -> SmarterDictType:
         """
-        Serialize the object.
+        Return everything that is known about the request as a dictionary, for diagnostics.
 
-        :returns: A dictionary representation of the object, with the auth header and api token masked.
+        Reading it computes every property, and generates a session key if the request has none.
+
+        :returns: The properties by name, with the ``Authorization`` header and the API key masked. ``data`` is the
+            request's whole body, which can contain private data.
         """
         retval = {
             "srm_ready": self.srm_ready,
@@ -354,14 +391,13 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
 
     def is_internal_api_request(self, request: HttpRequest) -> bool:
         """
-        Check if the request is an internal API request.
+        Return whether a request is internal: made by one of Smarter's own views to Smarter's own API.
 
-        This method checks for a custom attribute on the request object that indicates
-        whether the request is an internal API request. This can be used to bypass
-        certain authentication or permission checks for internal requests.
+        The CLI's API skips token authentication for such a request, because its user has already signed in to the web
+        console. The flag is an attribute of the request object, which a client can't set.
 
-        :param request: The Django request object.
-        :returns: True if it's an internal API request, False otherwise.
+        :param request: The request.
+        :returns: True if :meth:`set_is_internal_api_request` marked it as internal.
         """
         retval = getattr(request, SMARTER_IS_INTERNAL_API_REQUEST, False)
         logger.debug(
@@ -373,16 +409,15 @@ class SmarterRequestMixin(SmarterRequestSessionMixin):
 
     def set_is_internal_api_request(self, request: HttpRequest, value: bool = True) -> HttpRequest:
         """
-        Set the internal API request attribute on the request object.
+        Mark a request as internal, or as not internal.
 
-        This method allows you to mark a request as an internal API request by setting
-        a custom attribute on the request object. This can be used in middleware or views
-        to indicate that the request should be treated as internal.
+        The base views mark each incoming request as not internal in their ``setup()``. See
+        :meth:`is_internal_api_request`.
 
         :param request: The Django request object, or a DRF request, whose wrapped Django request
             is flagged too.
-        :param value: The value to set for the internal API request attribute (default is True).
-        :returns: The modified request object.
+        :param value: True for an internal request.
+        :returns: The same request.
         :raises SmarterValueError: If ``request`` is not a Django ``HttpRequest`` or a DRF ``Request``.
         """
         if not isinstance(request, (HttpRequest, RestFrameworkRequest)):

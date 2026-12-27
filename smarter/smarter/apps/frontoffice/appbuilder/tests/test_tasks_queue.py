@@ -1,4 +1,4 @@
-"""Test App Builder's tasks: what they save, in whatever order they run, and the one place that queues them."""
+"""Test App Builder's tasks: what they save, in whatever order they run, and that only ``queue.py`` queues them."""
 
 import datetime
 from unittest.mock import patch
@@ -27,7 +27,17 @@ KEEP_DAYS = 10000
 
 
 class TestAppBuilderTasks(QueueConventionTests, TestAppProjectBase):
-    """Every App Builder task is queued by queue.py, or sent by Celery Beat, and saves what it should."""
+    """
+    Test that ``queue.py`` or Celery Beat starts every task, and that each task saves the correct data.
+
+    Workers may run the tasks of one prompt in any order. The tests call the tasks' functions in different orders, and
+    prove that the latest version of a file wins, that a withdrawn record stays withdrawn, and that an apply that
+    arrives before its manifest saves the manifest too. A task for a deleted project saves nothing, and the purge
+    deletes only projects without recent activity.
+
+    :class:`~smarter.lib.unittest.queued_tasks.QueueConventionTests` provides the tests of ADR-030, rule 10. Add a new
+    task to ``queued_task_names``, or to ``not_queued`` if only Celery Beat starts it.
+    """
 
     queue_module = queue
     tasks_package = tasks

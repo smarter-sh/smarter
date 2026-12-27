@@ -32,6 +32,43 @@ from .relations import (
 )
 
 
+def experiment_provider_names(llmclient: LLMClient) -> List[str]:
+    """
+    Return the Providers that the variants of an LLMClient's experiment name.
+
+    It reads the stored JSON rather than validating it, so that an LLMClient whose settings are no longer valid still
+    keeps its Providers from being deleted.
+
+    :param llmclient: The LLMClient.
+    :returns: The names in ``spec.config.experiment.variants[].prompt.provider``.
+    """
+    names = []
+    experiment = llmclient.experiment or {}
+    for variant in experiment.get("variants") or []:
+        prompt = variant.get("prompt") or {}
+        name = prompt.get("provider")
+        if name:
+            names.append(name)
+    return names
+
+
+def media_provider_names(llmclient: LLMClient) -> List[str]:
+    """
+    Return the Providers that an LLMClient's images, speech and transcription name.
+
+    :param llmclient: The LLMClient.
+    :returns: The names in ``spec.config.media``. A kind of media without one uses the LLMClient's own Provider.
+    """
+    names = []
+    media = llmclient.media or {}
+    for media_kind in ("images", "speech", "transcription"):
+        settings = media.get(media_kind) or {}
+        name = settings.get("provider")
+        if name:
+            names.append(name)
+    return names
+
+
 class LLMClientBrokerDependencies(LLMClientBrokerRelations):
     """
     The fourth part of :class:`SAMLLMClientBroker`: what depends on an LLMClient, and what it depends on.
@@ -39,7 +76,7 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
     :meth:`dependents` returns the Orchestrators that use an LLMClient, and the LLMClients that may ask it a question
     (``spec.config.agents``), which keep it from being deleted: the web console's lists call it for every row, so it
     runs queries and builds no brokers. :meth:`dependencies` returns brokers for the same resources, which ``delete``
-    checks first. :meth:`references` goes the other way: the resources that the LLMClient uses (its Provider, plugins,
+    checks first. :meth:`references` goes the other way: the resources that the LLMClient uses (its Providers, plugins,
     MCP clients, guardrails, vectorsearches and extensions, the LLMClients that it may ask, its Custom Domain, its api
     key, and the Secret that its users' tokens are signed with), for the dependency tree that the web console draws.
 
@@ -75,7 +112,8 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
     def references(cls, instance: LLMClient) -> SAMDependents:
         """Return the resources that an LLMClient uses.
 
-        Its Provider, which ``spec.config.provider`` names, or the default Provider; the plugins, MCPClients,
+        Its Provider, which ``spec.config.provider`` names, or the default Provider; the Providers that its media and
+        its experiment's variants name; the plugins, MCPClients,
         Guardrails, Vectorsearches and Extensions that it lists; the LLMClients that it may ask; its Custom Domain; the api key that its url requires; and the
         Secret that its users' tokens are signed with.
         An Extension is not a SAM kind, so it is a leaf of :meth:`dependency_tree`.
@@ -91,14 +129,21 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
         from smarter.apps.backoffice.provider.manifest.brokers.provider import (
             SAMProviderBroker,
         )
+        from smarter.apps.backoffice.provider.models import Provider
         from smarter.apps.core.customdomain.models import CustomDomain
         from smarter.apps.core.platform.sam.kinds import SAMKinds
+
+        provider_names = [instance.provider, *media_provider_names(instance), *experiment_provider_names(instance)]
+        provider_pks: set[int] = set()
+        for provider_name in provider_names:
+            providers = SAMProviderBroker.providers_named(provider_name, instance.user_profile)
+            provider_pks.update(providers.values_list("pk", flat=True))
 
         def linked(link_model, field: str):
             return link_model.objects.filter(llmclient=instance).values(field)
 
         return [
-            (SAMKinds.PROVIDER.value, SAMProviderBroker.providers_named(instance.provider, instance.user_profile)),
+            (SAMKinds.PROVIDER.value, Provider.objects.filter(pk__in=provider_pks)),
             (None, PluginMeta.objects.filter(id__in=linked(LLMClientPlugin, "plugin_meta_id"))),
             (SAMKinds.MCP_CLIENT.value, MCPClient.objects.filter(id__in=linked(LLMClientMCPClients, "mcpclient_id"))),
             (SAMKinds.GUARDRAIL.value, Guardrail.objects.filter(id__in=linked(LLMClientGuardrails, "guardrail_id"))),

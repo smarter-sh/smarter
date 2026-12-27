@@ -1,4 +1,4 @@
-"""Test the UnauthenticatedPermissionClass class."""
+"""Test the permission classes of the API's views, :mod:`smarter.apps.core.platform.api.helpers`."""
 
 from unittest.mock import Mock
 
@@ -12,7 +12,11 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestUnauthenticatedPermissionClass(SmarterTestBase):
-    """Test the UnauthenticatedPermissionClass class."""
+    """
+    Test that UnauthenticatedPermissionClass allows every request, whether or not its user is authenticated.
+
+    The API's public views use it. The tests call it directly with a mock request and a mock view.
+    """
 
     def setUp(self):
         super().setUp()
@@ -33,7 +37,12 @@ class TestUnauthenticatedPermissionClass(SmarterTestBase):
 
 
 class TestSmarterAuthenticatedPermissionClass(SmarterTestBase):
-    """The class is DRF's IsAuthenticated: an authenticated user is allowed, anyone else is not."""
+    """
+    Test that SmarterAuthenticatedPermissionClass allows authenticated users only.
+
+    It behaves as Django REST Framework's ``IsAuthenticated``. A request that the platform makes to its own API is no
+    exception: it needs an authenticated user too. The tests call the permission directly with a mock request and view.
+    """
 
     def setUp(self):
         super().setUp()

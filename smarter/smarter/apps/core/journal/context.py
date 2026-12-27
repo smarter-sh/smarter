@@ -1,19 +1,44 @@
 """
-The journal entry of the request being handled: its key and the resource it was sent to, chosen when the request starts.
+The journal entry of the request that is being handled: its key, and the resource to which the request was sent.
 
-A request that costs tokens, e.g. an LLMClient's prompt or a Proxy's request, opens a :func:`journal_context` before
-it calls an LLM, and keeps it open until its response is journaled. The context chooses the entry's key up front, so
-that every :class:`~smarter.apps.core.account.models.Charge` that the request queues carries the same key
-(``Charge.journal_key``), and the entry, written later, records the resource that the request was sent to
-(``SAMJournal.resource_locator``). The usage reports of Providers and Proxies join the two: the charges hold the
-tokens and their cost; the journal holds when, by whom, and how the request ended.
+Every prompt costs money, and an organization wants to know which conversation caused a cost. The conversation is in the
+journal, and the cost is in the charges (:class:`~smarter.apps.core.account.models.Charge`). They are written by
+different code, at different times: the charges while the LLM answers, and the journal entry when the response is
+complete. This module connects them. It chooses the entry's key before the work begins, and every part of the platform
+that takes part in the request can read it.
 
-The context also notes when it was opened, for the entry's ``SAMJournal.duration_ms``. A request that came through
-:mod:`smarter.apps.core.journal.middleware` has an earlier, better time; one that Smarter made for itself, e.g. the prompt
-that a ``smarter prompt`` sends to its LLMClient, has only the context's.
+**What it provides**
 
-While the ``ENABLE_JOURNAL`` switch is off, there is no key: charges carry none, and are aggregated and deleted as
-they always were.
+- :func:`journal_context` opens a context for one request, with a new key and the resource's record locator.
+- :func:`journal_resource` names the resource later, when it is known only after the work has begun.
+- :func:`current_journal_key`, :func:`current_resource_locator` and :func:`current_journal_started` read the current
+  context.
+- :func:`journal_is_enabled` and :func:`new_journal_key` are for code that writes an entry without a context, such as
+  :mod:`smarter.apps.core.account.billing.model_calls`.
+
+**How it works**
+
+For example, a customer sends a prompt to the LLMClient ``support``:
+
+1. The view of the prompt
+   (:class:`~smarter.apps.frontoffice.llmclient.api.v1.views.base.LLMClientApiBaseViewSet`) opens a
+   :func:`journal_context` with the LLMClient's record locator. The context chooses the key.
+2. The LLM answers. :func:`~smarter.apps.core.account.tasks.queue.queue_create_charge` queues a charge for each resource
+   that pays, and stores the key in ``Charge.journal_key``.
+3. The view returns a :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse`, whose entry gets the same
+   key, and the record locator as its ``resource_locator``.
+4. A usage report joins the two. The charges contain the tokens and their cost, and the entry who asked, when, and how
+   the request ended.
+
+**Rules**
+
+- While the ``ENABLE_JOURNAL`` waffle switch is off, a context has no key. The charges have none either, and are deleted
+  after they have been added to the hourly totals.
+- A context belongs to the current thread or asyncio task, because it is stored in context variables. Contexts can be
+  nested, and each one restores the outer one when it ends.
+- A context remembers when it was opened, for the entry's ``duration_ms``. That time is used only for a request that
+  Smarter makes for itself. For all others, :mod:`smarter.apps.core.journal.middleware` has recorded an earlier and more
+  accurate one.
 """
 
 import time
@@ -34,13 +59,21 @@ _started: ContextVar[Optional[float]] = ContextVar("journal_started", default=No
 
 
 def new_journal_key() -> str:
-    """A new journal entry key."""
+    """
+    Return a key for a new journal entry.
+
+    :returns: 64 random hexadecimal characters.
+    """
     retval = hash_factory(length=JOURNAL_KEY_LENGTH)
     return retval
 
 
 def journal_is_enabled() -> bool:
-    """Whether the journal is on: the ``ENABLE_JOURNAL`` waffle switch."""
+    """
+    Return whether the platform records journal entries.
+
+    :returns: True while the ``ENABLE_JOURNAL`` waffle switch is on.
+    """
     retval = waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_JOURNAL)
     return retval
 
@@ -48,16 +81,18 @@ def journal_is_enabled() -> bool:
 @contextmanager
 def journal_context(resource_locator: str = "") -> Generator[Optional[str]]:
     """
-    Choose the journal entry key of the request being handled, and the resource that it was sent to.
+    Open the context of one request, which gives its journal entry and its charges the same key.
+
+    Open it before the request causes any charges, and build the response inside it:
 
     .. code-block:: python
 
         with journal_context(llmclient.record_locator):
-            response = handler(...)  # its charges carry the key
+            response = handler(...)  # its charges have the key
             return SmarterJournaledJsonResponse(...)  # its entry has the key and the locator
 
-    :param resource_locator: The record locator of the resource that the request was sent to.
-    :returns: The key, or None while the journal is off.
+    :param resource_locator: The record locator of the resource to which the request was sent, or empty.
+    :returns: A context manager, which yields the key, or None while the journal is off.
     """
     key = None
     if journal_is_enabled():
@@ -76,19 +111,19 @@ def journal_context(resource_locator: str = "") -> Generator[Optional[str]]:
 @contextmanager
 def journal_resource(resource_locator: str) -> Generator[None]:
     """
-    Name the resource of the entries journaled inside the context, keeping the current entry key.
+    Name the resource of the entries that are journaled inside the context, and keep the current key.
 
-    A cli command learns which resource it acts on only once its broker has found it, or created it, so it can't
-    open a :func:`journal_context` up front. Its broker names the resource as it builds its response instead:
+    A command of the CLI learns which resource it acts on only when its broker has found or created it, which is too
+    late for :func:`journal_context`. The broker names the resource when it builds its response instead:
 
     .. code-block:: python
 
         with journal_resource(broker.journal_resource_locator(command)):
             return SmarterJournaledJsonResponse(...)  # its entry has the locator
 
-    An empty locator keeps the current context's.
-
-    :param resource_locator: The record locator of the resource, or empty.
+    :param resource_locator: The record locator of the resource. If it is empty, the resource of the outer context
+        remains.
+    :returns: A context manager, which yields nothing.
     """
     if not resource_locator:
         yield
@@ -101,19 +136,33 @@ def journal_resource(resource_locator: str) -> Generator[None]:
 
 
 def current_journal_key() -> Optional[str]:
-    """The key of the current :func:`journal_context`'s entry, or None outside one, or while the journal is off."""
+    """
+    Return the key of the journal entry that the current request will have.
+
+    :returns: The key of the current :func:`journal_context`, or None outside one, or while the journal is off.
+    """
     retval = _journal_key.get()
     return retval
 
 
 def current_resource_locator() -> str:
-    """The resource of the current :func:`journal_context`, or empty outside one."""
+    """
+    Return the record locator of the resource to which the current request was sent.
+
+    :returns: The locator, from the current :func:`journal_context` or :func:`journal_resource`, or empty if neither has
+        one.
+    """
     retval = _resource_locator.get()
     return retval
 
 
 def current_journal_started() -> Optional[float]:
-    """When the current :func:`journal_context` was opened, from :func:`time.monotonic`, or None outside one."""
+    """
+    Return when the current :func:`journal_context` was opened.
+
+    :returns: The time, from :func:`time.monotonic`, or None outside a context. Only the difference to another such time
+        has a meaning.
+    """
     retval = _started.get()
     return retval
 

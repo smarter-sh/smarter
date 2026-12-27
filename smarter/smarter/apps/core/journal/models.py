@@ -1,10 +1,19 @@
 """
-The Django models of the Smarter Journal, the audit log of the Smarter api's requests and responses.
+The database model of the Smarter Journal: the record of what people and programs asked of the platform.
 
-Each :class:`SAMJournal` entry is queued by
-:class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse` while the ``ENABLE_JOURNAL``
-switch is on, and written by a Celery task, :func:`smarter.apps.core.journal.tasks.entries.create_journal_entry`.
-Each entry stores its request and its response whole, as JSON.
+:class:`SAMJournal` is the audit log itself, with one row for each request, and its docstring explains what the journal
+is for and what each column means. Start there. :class:`SAMJournalManager` creates the rows.
+
+An entry's request and response are stored whole, as JSON, in the columns that :data:`DOCUMENT_FIELDS` names.
+
+**How an entry is made**
+
+1. A view returns a :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse`, which queues the entry while
+   the ``ENABLE_JOURNAL`` waffle switch is on.
+2. A Celery worker saves it, with :func:`smarter.apps.core.journal.tasks.entries.create_journal_entry`.
+3. After twelve months, by default, :mod:`smarter.apps.core.journal.retention` deletes it.
+
+Smarter never changes an entry after it has been saved.
 """
 
 from typing import Optional
@@ -27,16 +36,30 @@ DOCUMENT_FIELDS = ("request", "response")
 
 
 class SAMJournalManager(models.Manager["SAMJournal"]):
-    """The manager of :class:`SAMJournal`."""
+    """
+    Creates and finds the entries of the journal, as ``SAMJournal.objects``.
+
+    :meth:`create_entry` is the way to save a new entry. The task that a journaled response queues calls it, in
+    :func:`~smarter.apps.core.journal.tasks.entries.write_journal_entry`, and tests call it to set up an entry. To
+    record a request from other code, queue the entry with
+    :func:`~smarter.apps.core.journal.tasks.queue.queue_journal_entry`, so that nobody waits for the database.
+
+    Everything else is Django's default manager. A query that lists entries should defer their documents:
+
+    .. code-block:: python
+
+        SAMJournal.objects.filter(user=user).defer(*DOCUMENT_FIELDS)
+    """
 
     def create_entry(self, request: JsonValue, response: JsonValue, **fields) -> "SAMJournal":
         """
-        Create a journal entry with its documents.
+        Save a new journal entry.
 
-        :param request: The serialized http request.
-        :param response: The response's JSON body.
-        :param fields: The entry's other fields, e.g. ``user``, ``thing``, ``command``, ``status_code``.
+        :param request: The request, as serialized for the journal, with its credentials redacted.
+        :param response: The JSON body of the response.
+        :param fields: The entry's other fields, e.g. ``user``, ``thing``, ``command`` and ``status_code``.
         :returns: The saved entry.
+        :raises django.db.IntegrityError: If an entry with the same ``key`` exists. The method never updates an entry.
         """
         entry = self.model(request=request, response=response, **fields)
         entry.save(force_insert=True)
@@ -45,33 +68,50 @@ class SAMJournalManager(models.Manager["SAMJournal"]):
 
 class SAMJournal(models.Model):
     """
-    Model representing a journal entry: one request to the Smarter api, and its response.
+    One entry of Smarter's audit log: who asked the platform to do what, when, and what it answered.
 
-    Every request that is answered with a :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse`
-    is journaled while the ``ENABLE_JOURNAL`` switch is on, whether it is a cli command (``api/v1/cli``),
-    an LLMClient's prompt, or a console api. Each journal entry records the user responsible, the kind of
-    entity affected, the command executed, the request and response documents, and the status code.
+    An organization that lets people work with AI has to be able to say afterwards what happened. The journal is its
+    security camera and its flight recorder: Smarter writes an entry for each request to its API, with the whole
+    request and the whole response. In practice, people read it to find out:
 
-    The request and the response are stored whole, as JSON, in :attr:`request` and :attr:`response`.
+    - who deleted an LLMClient last Tuesday, and from which API key the request came;
+    - what a customer asked a company's help desk, and exactly what the LLM answered;
+    - why ``smarter apply`` failed for a student, without asking the student to repeat it;
+    - which LLMClients answer slowly, and which requests fail.
 
-    **Example:**
+    **What is recorded**
 
-    Creating a new journal entry::
+    Every request that is answered with a :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse` is
+    journaled while the ``ENABLE_JOURNAL`` switch is on: a command of the Smarter CLI, a prompt to an LLMClient, or a
+    call of the web console's own API. A Celery task writes the entry, so the request doesn't wait for it.
 
-        entry = SAMJournal.objects.create_entry(
-            user=request.user,
-            thing=SmarterJournalThings.PROMPT.value,
-            command=SmarterJournalCliCommands.CREATE.value,
-            request={"data": "example"},
-            response={"result": "success"},
-            status_code=201
-        )
+    An entry contains what people typed, and what the LLM replied. Treat it as private data, and never copy its
+    documents to a log. Old entries are deleted by :mod:`smarter.apps.core.journal.retention`.
 
-    **See also:**
+    **Fields**
 
-    - :func:`smarter.common.utils.hash_factory`: generates unique keys for journal entries.
-    - :class:`smarter.apps.core.journal.enum.SmarterJournalCliCommands`: the valid CLI commands for journal entries.
-    - :class:`smarter.apps.core.journal.enum.SmarterJournalThings`: the valid entity types for journal entries.
+    - ``key``: the entry's id, 64 random characters, which :meth:`save` generates. The
+      :class:`~smarter.apps.core.account.models.Charge` rows of the same request have it in their ``journal_key``,
+      which connects what was said to what it cost.
+    - ``created_at`` and ``duration_ms``: when the entry was made, and how long the request took, in milliseconds.
+    - ``user``: who made the request, or null if it isn't known.
+    - ``api_key_locator``: the record locator of the API key that authenticated the request. It is empty for somebody
+      who was signed in to the web console.
+    - ``command`` and ``thing``: the verb and the noun of the request, e.g. ``apply`` and ``LLMClient``. The values
+      are those of :class:`~smarter.apps.core.journal.enum.SmarterJournalCliCommands` and
+      :class:`~smarter.apps.core.journal.enum.SmarterJournalThings`.
+    - ``resource_locator``: the record locator of the resource that the request was sent to, or empty.
+    - ``request`` and ``response``: the two documents, as JSON. They can be large, so queries that list entries should
+      defer them, with :data:`DOCUMENT_FIELDS`.
+    - ``status_code``: the HTTP status of the response.
+
+    **Example**
+
+    .. code-block:: python
+
+        # what a user deleted, newest first
+        entries = SAMJournal.objects.filter(user=user, command=SmarterJournalCliCommands.DELETE.value)
+        entries.defer(*DOCUMENT_FIELDS).order_by("-created_at")
     """
 
     key = models.CharField(primary_key=True, default=None, editable=False, max_length=64, unique=True)

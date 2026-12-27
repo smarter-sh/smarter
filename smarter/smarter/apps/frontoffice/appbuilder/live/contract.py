@@ -1,8 +1,19 @@
 """
-Define the event that notifies App Builder's page of a change in a project.
+The event: what the browser receives when part of a project changes.
 
-:class:`AppEvent` is part of the App Builder web contract: its JSON Schema is published with the contract's other models, and
-the web console generates its TypeScript type from it. Events are published and streamed through :data:`project_events`.
+An event identifies the part of a project that the page must request again. For example, when a worker saves the file
+with the id 42, the browser receives the following :class:`AppEvent`:
+
+.. code-block:: json
+
+   {"kind": "files", "status": "changed", "fileId": 42, "member": null, "activity": null}
+
+The page then requests the project's files from the API.
+
+:data:`project_events` publishes the events, and streams them to the browser. Each project has its own stream.
+
+:class:`AppEvent` is part of two published contracts. The web console generates its TypeScript type from the JSON Schema
+of the model, and the platform's OpenAPI document includes the model for the clients of the public API.
 """
 
 from typing import Literal, Optional

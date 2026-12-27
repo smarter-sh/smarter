@@ -1,4 +1,4 @@
-"""Test App Builder's team: starting it, its members' tools, and deleting what it leaves behind."""
+"""Test App Builder's team: starting it, its members' tools, and deleting its members' conversations."""
 
 from datetime import timedelta
 from typing import Optional
@@ -45,7 +45,18 @@ from .base_classes import WRITER_TOOLS, TestAppBuilderTeamBase
 
 
 class TestAppBuilderTeam(TestAppBuilderTeamBase):
-    """What App Builder and its team do for a project."""
+    """
+    Test how App Builder directs its team, and what a member of the team may do.
+
+    The team works while the user may be absent, and at the owner's expense. The tests prove that a project has one run
+    at a time, that a member has only the tools that the Orchestrator lists for it, in that project and while its step
+    runs, and that a tool that needs the user's approval is unavailable while nobody is present. Deleting the
+    conversation deletes the run and the members' conversations too, and the page shows the plan without the members'
+    messages.
+
+    No worker executes the run. :meth:`load` loads the tools for a prompt with a mock harness, and returns them with the
+    instructions that the LLM would receive.
+    """
 
     def load(self, prompt: Prompt, user: Optional[object] = None) -> tuple[Optional[toolkit.AppBuilderToolkit], str]:
         """Load the tools for a prompt, and return them with the instructions that the LLM got."""

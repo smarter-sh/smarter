@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.docs.views.webserver`: robots.txt and sitemap.xml."""
+"""Test ``sitemap.xml`` and ``robots.txt``, :mod:`smarter.apps.core.docs.views.webserver`."""
 
 import tempfile
 from http import HTTPStatus
@@ -18,7 +18,16 @@ SITEMAP_NAMESPACE = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 
 
 class TestSitemapXml(SmarterTestBase):
-    """Test that sitemap.xml lists exactly the public pages, and that robots.txt points to it."""
+    """
+    Test that ``sitemap.xml`` lists the platform's public pages, and that ``robots.txt`` refers to it.
+
+    Search engines read the sitemap to find the pages to index, so every listed url must answer a request that isn't
+    signed in with 200. The sign-up page must be listed only while the ``ENABLE_ACCOUNT_REGISTRATION`` switch is on,
+    because no one can register while it is off.
+
+    :meth:`sitemap_locs` requests the sitemap and returns the urls that it lists. The tests that depend on the switch
+    set it themselves.
+    """
 
     def setUp(self):
         super().setUp()
@@ -39,9 +48,10 @@ class TestSitemapXml(SmarterTestBase):
 
     def test_every_page_is_public(self):
         """
-        Every listed page answers an anonymous GET with 200: no 404s, redirects or login pages.
+        Every listed page answers an anonymous GET with 200, not with a redirect, a login page or a 404.
 
-        The sign-up page is the single-page console's, so the test gives it a built console.
+        The web console serves these pages, and answers 503 if it isn't built. The test therefore creates a console page
+        in a temporary ``STATIC_ROOT``.
         """
         base = smarter_settings.environment_url.rstrip("/")
         static_root = tempfile.TemporaryDirectory()
@@ -60,7 +70,7 @@ class TestSitemapXml(SmarterTestBase):
                 self.assertEqual(response.status_code, HTTPStatus.OK)
 
     def test_lists_the_sign_up_page_only_while_registration_is_open(self):
-        """The sign-up page answers 404 while registration is switched off, so the sitemap leaves it out."""
+        """The sign-up page is listed only while the registration switch is on."""
         with override_switch(SmarterWaffleSwitches.ENABLE_ACCOUNT_REGISTRATION, active=True):
             open_paths = [page_path for page_path, _ in sitemap_pages()]
         with override_switch(SmarterWaffleSwitches.ENABLE_ACCOUNT_REGISTRATION, active=False):

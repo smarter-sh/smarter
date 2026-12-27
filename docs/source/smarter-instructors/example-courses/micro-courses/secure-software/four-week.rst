@@ -106,7 +106,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 6
      - **Deterministic controls.** :doc:`Guardrails </smarter-resources/smarter-guardrail>`,
-       least privilege for tools, budgets, and measuring false positives.
+       least privilege for tools, down to a :doc:`Database </smarter-resources/smarter-database>`
+       login that can change rows and never a table, budgets, and measuring false positives. The
+       strongest control is a decision that the model never makes: ``coffee_bar`` takes an order,
+       and Smarter prices it from a :doc:`Catalog </smarter-resources/smarter-catalog>`.
    * - 2
      - Live session 2
      - Review of Assignment 1. Red team exercise against prompt-only LLMClients, then against
@@ -115,7 +118,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 3
      - Lecture 7
      - **Secrets.** Encryption at rest, :doc:`Secrets </smarter-resources/smarter-secret>`,
-       credentials out of prompts and logs, and secret scanning hooks.
+       credentials out of prompts and logs, and secret scanning hooks. Access without a stored key:
+       a :doc:`FileLibraryPlugin </smarter-resources/llmtool/plugin/file-library>`'s borrowed role,
+       the confused deputy problem, and the external id that answers it (:doc:`ADR 040
+       </adr/040-file-libraries>`).
    * - 3
      - Lecture 8
      - **SSRF and outbound requests.** Metadata addresses, DNS rebinding, and
@@ -304,8 +310,9 @@ Capstone A: A Full Threat Model and Security Review
 feature, from threat model to verified findings.
 
 Students pick a feature of Smarter that crosses trust boundaries, such as API plugins, MCP clients,
-Extensions or the chat API, and produce a threat model, a code review of the relevant modules, tests of the
-key mitigations, and a findings report.
+Extensions, file libraries, Interviews that call a tool, application databases or the chat API, and
+produce a threat model, a code review of the relevant modules, tests of the key mitigations, and a
+findings report.
 
 **What students turn in:**
 

@@ -1,4 +1,4 @@
-"""Tests of smarter.apps.core.account.api.web.views: the console's account api, /api/web/account/."""
+"""Test the console's account API at ``/api/web/account/``, :mod:`smarter.apps.core.account.api.web.views`."""
 
 import itertools
 from http import HTTPStatus
@@ -36,7 +36,7 @@ client_addresses = (f"10.9.{i // 250}.{i % 250 + 1}" for i in itertools.count())
 
 
 def account_url(name: str, **kwargs) -> str:
-    """The path of an account api endpoint."""
+    """Return the path of an endpoint of the account API."""
     if kwargs:
         # smarter.lib.django.shortcuts.reverse() doesn't take kwargs: see smarter-python-testing.
         # pylint: disable=import-outside-toplevel
@@ -47,7 +47,13 @@ def account_url(name: str, **kwargs) -> str:
 
 
 class AccountApiTestBase(TestAccountMixin):
-    """A user with a known password, and a client with its own address."""
+    """
+    Provide a user with a known password, and a client that posts to the account API, to this module's test classes.
+
+    The requests are rate limited by address, so each test's :attr:`client` has a ``REMOTE_ADDR`` of its own.
+    :meth:`setUp` creates :attr:`user`, whose username and email address are :attr:`email`, and deletes them after the
+    test. :meth:`post` sends a JSON body to an endpoint, and :meth:`errors` parses a refusal.
+    """
 
     def setUp(self):
         super().setUp()
@@ -61,23 +67,29 @@ class AccountApiTestBase(TestAccountMixin):
         super().tearDown()
 
     def post(self, name: str, body: dict, **kwargs):
-        """POST a JSON body to an account api endpoint."""
+        """Post a JSON body to an endpoint of the account API."""
         return self.client.post(account_url(name, **kwargs), body, content_type="application/json")
 
     def errors(self, response) -> AccountErrors:
-        """The response, as AccountErrors."""
+        """Return the response's body as an AccountErrors."""
         return AccountErrors.model_validate(response.json())
 
 
 class TestSignIn(AccountApiTestBase):
-    """POST /api/web/account/login/ and logout/."""
+    """
+    Test the endpoints that sign a user in and out, ``/api/web/account/login/`` and ``logout/``.
+
+    A wrong password and an unknown address get the same response, so it doesn't reveal which addresses have an account.
+    An inactive account's correct password is a 403. The endpoint requires a CSRF token on a deployed platform, and
+    limits the attempts from one address.
+    """
 
     def test_urls(self):
         self.assertEqual(account_url(AccountApiWebReverseNames.sign_in), "/api/web/account/login/")
         self.assertEqual(account_url(AccountApiWebReverseNames.sign_out), "/api/web/account/logout/")
 
     def test_sign_in_and_out(self):
-        """Signing in answers with the user's session, and signing out with a visitor's."""
+        """Signing in returns the user's session, and signing out a visitor's."""
         response = self.post(AccountApiWebReverseNames.sign_in, {"email": self.email, "password": PASSWORD})
         self.assertEqual(response.status_code, HTTPStatus.OK)
         session = ConsoleSession.model_validate(response.json())
@@ -148,7 +160,13 @@ class TestSignIn(AccountApiTestBase):
 
 
 class TestSignUp(AccountApiTestBase):
-    """POST /api/web/account/register/."""
+    """
+    Test the endpoint that registers a new user, ``/api/web/account/register/``.
+
+    A new user is inactive until they follow the link that is emailed to them. The endpoint exists only while the
+    registration switch is on, and reports each invalid value on its field. :meth:`setUp` turns the switch on and
+    patches the infrastructure email service, so no email is sent.
+    """
 
     def setUp(self):
         super().setUp()
@@ -175,13 +193,13 @@ class TestSignUp(AccountApiTestBase):
         self.assertEqual(self.infrastructure.email.send_email.call_args.kwargs["to"], self.new_email)
 
     def test_email_that_cannot_render(self):
-        """The user is created, and can ask for a new link; the response is a 500."""
+        """A failure to render the activation email is a 500."""
         with mock.patch.object(views, "sign_up", side_effect=RuntimeError("template")):
             response = self.sign_up(self.new_email)
         self.assertEqual(response.status_code, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def test_switched_off(self):
-        """While registration is off, the endpoint is not found, and creates nobody."""
+        """While registration is off, the endpoint is a 404 and creates no user."""
         with override_switch(SmarterWaffleSwitches.ENABLE_ACCOUNT_REGISTRATION, active=False):
             response = self.sign_up(self.new_email)
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
@@ -201,7 +219,7 @@ class TestSignUp(AccountApiTestBase):
         )
 
     def test_password_like_the_address_is_refused(self):
-        """Django's similarity validator compares the password with the would-be user's address."""
+        """Django's similarity validator compares the password with the new user's address."""
         response = self.sign_up(self.new_email, self.new_email)
         self.assertIn("password", self.errors(response).field_errors)
         self.assertFalse(User.objects.filter(email=self.new_email).exists())
@@ -217,7 +235,13 @@ class TestSignUp(AccountApiTestBase):
 
 
 class TestPasswordReset(AccountApiTestBase):
-    """POST /api/web/account/password-reset-request/, and /api/web/account/password-reset/<uidb64>/<token>/."""
+    """
+    Test the endpoints that email a password reset link and that set a new password with it.
+
+    A known and an unknown address get the same response, but only a known one is sent an email. A link that is invalid
+    or expired, or a password that is weak or not confirmed, changes nothing. :meth:`setUp` patches the infrastructure
+    email service and takes the parts of a real link for the user, :attr:`uidb64` and :attr:`token`.
+    """
 
     def setUp(self):
         super().setUp()
@@ -241,7 +265,7 @@ class TestPasswordReset(AccountApiTestBase):
         )
 
     def test_request_answers_alike(self):
-        """A known and an unknown address get the same answer, and only the known one gets an email."""
+        """A known and an unknown address get the same response, and only the known one is sent an email."""
         known = self.request_reset(self.email)
         unknown = self.request_reset("nobody@example.com")
         self.assertEqual(known.status_code, HTTPStatus.OK)
@@ -267,7 +291,7 @@ class TestPasswordReset(AccountApiTestBase):
         self.assertEqual(response.status_code, HTTPStatus.TOO_MANY_REQUESTS)
 
     def test_check_link(self):
-        """GET answers whether the link can be used."""
+        """A GET reports whether the link works: invalid is a 400, expired a 403, an unknown user a 404."""
         url = account_url(AccountApiWebReverseNames.password_reset, uidb64=self.uidb64, token=self.token)
         self.assertEqual(self.client.get(url).status_code, HTTPStatus.OK)
         bad = account_url(AccountApiWebReverseNames.password_reset, uidb64=self.uidb64, token="not-a-token")
@@ -301,7 +325,13 @@ class TestPasswordReset(AccountApiTestBase):
 
 
 class TestActivation(AccountApiTestBase):
-    """POST /api/web/account/activate/<uidb64>/<token>/ and activation-resend/."""
+    """
+    Test the endpoints that activate a new user with an emailed link, and that send another link.
+
+    The link signs the user in and works once. A request for another link gets the same response for every address, but
+    only a user who is waiting for activation is sent an email. :meth:`setUp` makes the user inactive, patches the
+    infrastructure email service, and takes the parts of a real link, :attr:`uidb64` and :attr:`token`.
+    """
 
     def setUp(self):
         super().setUp()
@@ -330,7 +360,7 @@ class TestActivation(AccountApiTestBase):
         )
 
     def test_activate(self):
-        """The link activates the user, and answers with their session; it can't be used again."""
+        """The link activates the user and returns their session, and can't be used again."""
         response = self.activate()
         self.assertEqual(response.status_code, HTTPStatus.OK)
         session = ConsoleSession.model_validate(response.json())
@@ -350,8 +380,25 @@ class TestActivation(AccountApiTestBase):
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
 
+    def test_deactivated_user(self):
+        """A user who activated, and was then deactivated, can't reactivate with a password reset link's token."""
+        self.assertEqual(self.activate().status_code, HTTPStatus.OK)
+        self.client.logout()
+        User.objects.filter(pk=self.user.pk).update(is_active=False)
+        self.user.refresh_from_db()
+        request = RequestFactory().get("/", HTTP_HOST="testserver")
+        reset_path = urlparse(password_reset_link(request, self.user)).path
+        # /password-reset-link/<uidb64>/<token>/
+        _, _, _, reset_token, _ = reset_path.split("/")
+        response = self.activate(token=reset_token)
+        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        self.assertEqual(self.resend(self.email).status_code, HTTPStatus.OK)
+        self.infrastructure.email.send_email.assert_not_called()
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+
     def test_resend_answers_alike(self):
-        """A waiting account, an active one and an unknown address get the same answer; only the first an email."""
+        """Every address gets the same response, and only the inactive user is sent an email."""
         waiting = self.resend(self.email)
         active = self.resend(self.non_admin_user.email)
         unknown = self.resend("nobody@example.com")
@@ -363,7 +410,7 @@ class TestActivation(AccountApiTestBase):
         self.assertEqual(self.infrastructure.email.send_email.call_args.kwargs["to"], self.email)
 
     def test_resend_errors(self):
-        """An invalid address or body is refused; an email that can't be rendered is a 500; and it is rate limited."""
+        """An invalid address or body is refused, a failure to render the email is a 500, and requests are limited."""
         response = self.resend("not-an-email")
         self.assertIn("email", self.errors(response).field_errors)
         response = self.post(AccountApiWebReverseNames.activation_resend, {})

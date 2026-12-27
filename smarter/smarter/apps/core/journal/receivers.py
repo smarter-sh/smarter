@@ -1,9 +1,26 @@
 # pylint: disable=unused-argument
 """
-Django signal receivers for the Smarter Journal.
+The signal receivers of the Journal app: the log of who read the journal, and the alarm when an entry is missing.
 
-They only log. A journal entry's request and response documents hold user content, e.g. prompts,
-manifests and LLM responses, so the receivers log an entry's key, thing, command and status code, never its documents.
+An audit log has to be watched itself. If it has a gap, someone must learn of it, and because it contains what people
+wrote, it matters who reads it. The journal announces both with signals, and the receivers in this module write them to
+the platform's log.
+
+**What it provides**
+
+- :func:`journal_entry_failed_receiver` logs an ERROR when an entry could not be saved. It is the one that operators
+  should watch, by searching the log for ``could not create journal entry``.
+- :func:`journal_entry_accessed_receiver` and :func:`journal_entries_listed_receiver` log who read the journal with its
+  REST API.
+- :func:`journal_entry_created_receiver`, :func:`samjournal_post_save` and :func:`samjournal_post_delete` log the life
+  of an entry.
+
+**Rules**
+
+- A receiver never logs an entry's request or response, which contain prompts, manifests and the answers of LLMs. It
+  logs the key, with which an authorized person can find them.
+- All of them log at DEBUG, and only while the ``RECEIVER_LOGGING`` waffle switch is on, except the first. It logs
+  regardless of the switches.
 """
 
 from django.db.models.signals import post_delete, post_save
@@ -28,12 +45,12 @@ error_logger = logging.getSmarterLogger(__name__)
 @receiver(post_save, sender=SAMJournal)
 def samjournal_post_save(sender, instance: SAMJournal, created, **kwargs):
     """
-    Signal receiver for created/saved of SAMJournal model: log the entry at DEBUG.
+    Log a journal entry that was saved.
 
-    :param sender: The SAMJournal model.
-    :param instance: The saved entry.
-    :param created: True if the entry was created.
-    :param kwargs: The rest of the signal's arguments.
+    :param sender: The :class:`~smarter.apps.core.journal.models.SAMJournal` model.
+    :param instance: The entry.
+    :param created: True if the entry is new.
+    :param kwargs: The signal's other arguments.
     """
     logger.debug(
         "SAMJournal: %s, thing: %s, command: %s, status_code: %s, created: %s",
@@ -48,11 +65,11 @@ def samjournal_post_save(sender, instance: SAMJournal, created, **kwargs):
 @receiver(post_delete, sender=SAMJournal)
 def samjournal_post_delete(sender, instance: SAMJournal, **kwargs):
     """
-    Signal receiver for deleted of SAMJournal model: log the entry's key at DEBUG.
+    Log the key of a journal entry that was deleted, e.g. in the Django admin.
 
-    :param sender: The SAMJournal model.
+    :param sender: The :class:`~smarter.apps.core.journal.models.SAMJournal` model.
     :param instance: The deleted entry.
-    :param kwargs: The rest of the signal's arguments.
+    :param kwargs: The signal's other arguments.
     """
     logger.debug(
         "SAMJournal: %s",
@@ -63,11 +80,11 @@ def samjournal_post_delete(sender, instance: SAMJournal, **kwargs):
 @receiver(journal_entry_created)
 def journal_entry_created_receiver(sender, journal: SAMJournal, **kwargs):
     """
-    Signal receiver for journal_entry_created signal: log the entry at DEBUG.
+    Log a journal entry that was recorded for a request.
 
-    :param sender: The class that sent the signal.
+    :param sender: The :class:`~smarter.apps.core.journal.models.SAMJournal` model.
     :param journal: The new entry.
-    :param kwargs: The rest of the signal's arguments.
+    :param kwargs: The signal's other arguments.
     """
     logger.debug(
         "sender: %s, journal: %s, thing: %s, command: %s, status_code: %s",
@@ -84,21 +101,21 @@ def journal_entry_created_receiver(sender, journal: SAMJournal, **kwargs):
 @receiver(journal_entry_failed)
 def journal_entry_failed_receiver(sender, user, thing, command, status, request, response, error, **kwargs):
     """
-    Signal receiver for journal_entry_failed signal.
+    Log, as an ERROR, that a request is missing from the journal.
 
-    It logs at error level, whatever the waffle switches, because a missing journal entry is a gap in an
-    audit record. Operators monitor the logs for ``could not create journal entry``. The request and
-    response documents are not logged, because they hold user content.
+    The two messages are logged regardless of the waffle switches, because the gap can't be repaired later. Operators
+    search the log for ``could not create journal entry``. The request and the response are left out, because they
+    contain what people wrote, and possibly credentials.
 
-    :param sender: The class that sent the signal.
-    :param user: The user the entry was for, or None.
-    :param thing: The kind of resource.
-    :param command: The command that was journaled.
-    :param status: The response's http status code.
-    :param request: The serialized request. Not logged.
-    :param response: The response document. Not logged.
-    :param error: The exception that stopped the entry from being created.
-    :param kwargs: Any other signal arguments.
+    :param sender: The class or function that tried to record the request.
+    :param user: The id of the user who made the request, or None.
+    :param thing: The kind of resource that the request was about.
+    :param command: The command of the request.
+    :param status: The HTTP status of the response.
+    :param request: The request, or None. It is not logged.
+    :param response: The response's data, or None. It is not logged.
+    :param error: The exception that prevented the entry from being saved.
+    :param kwargs: The signal's other arguments.
     """
     error_logger.error(
         "sender=%s, user=%s, thing=%s, command=%s, status=%s",
@@ -117,12 +134,12 @@ def journal_entry_failed_receiver(sender, user, thing, command, status, request,
 @receiver(journal_entry_accessed)
 def journal_entry_accessed_receiver(sender, journal: SAMJournal, user, **kwargs):
     """
-    Signal receiver for journal_entry_accessed signal: log the access at DEBUG.
+    Log who read a journal entry with the REST API.
 
-    :param sender: The class that sent the signal.
+    :param sender: The view.
     :param journal: The entry that was read.
     :param user: The user who read it.
-    :param kwargs: The rest of the signal's arguments.
+    :param kwargs: The signal's other arguments.
     """
     logger.debug(
         "sender: %s, journal: %s, user: %s",
@@ -135,12 +152,12 @@ def journal_entry_accessed_receiver(sender, journal: SAMJournal, user, **kwargs)
 @receiver(journal_entries_listed)
 def journal_entries_listed_receiver(sender, user, count, **kwargs):
     """
-    Signal receiver for journal_entries_listed signal: log the listing at DEBUG.
+    Log who listed journal entries with the REST API, and how many entries matched.
 
-    :param sender: The class that sent the signal.
-    :param user: The user who listed the entries.
-    :param count: The number of entries listed.
-    :param kwargs: The rest of the signal's arguments.
+    :param sender: The view.
+    :param user: The user who requested the list.
+    :param count: The number of entries on all pages of the list.
+    :param kwargs: The signal's other arguments.
     """
     logger.debug(
         "sender: %s, user: %s, count: %s",

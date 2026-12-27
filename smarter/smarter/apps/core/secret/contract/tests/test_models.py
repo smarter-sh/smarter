@@ -11,7 +11,12 @@ VALUE = "not-a-real-secret-value"
 
 
 class TestSecretContractModels(TestAccountMixin):
-    """Test the Secret contract's model against the serializer whose output it replaces."""
+    """
+    Test that the Secret contract's model produces the output of the serializer that it replaces.
+
+    Each test uses a Secret of the account's admin with a known value. The tests compare the model's JSON with the
+    serializer's, and check that the value is never part of it and that ``canDelete`` depends on the user who asks.
+    """
 
     def setUp(self):
         super().setUp()

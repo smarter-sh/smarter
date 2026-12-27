@@ -1,4 +1,4 @@
-"""Test smarter.apps.core.customdomain.tasks.queue, the one place that queues the customdomain app's Celery tasks (#1098)."""
+"""Test the module that queues the app's Celery tasks, :mod:`smarter.apps.core.customdomain.tasks.queue` (#1098)."""
 
 from unittest.mock import patch
 
@@ -29,15 +29,20 @@ QUEUED_TASKS = {
 
 def run_on_commit_now():
     """
-    Patch the queue module's ``transaction.on_commit`` to run its function at once, and record that it was called.
+    Patch the queue module's ``transaction.on_commit()`` to run its function immediately, and record the call.
 
-    :returns: The patcher, whose mock is the ``on_commit``.
+    :returns: The patcher, whose mock replaces ``on_commit``.
     """
     return patch.object(queue.transaction, "on_commit", side_effect=lambda func: func())
 
 
 class TestQueue(SmarterTestBase):
-    """Each queue_* function queues its task, with its arguments, once the transaction commits."""
+    """
+    Test that each ``queue_*`` function queues its task, with its arguments, after the transaction commits.
+
+    A transaction that is rolled back must queue nothing, because the row that a task would read doesn't exist. The
+    tasks are mocks, and :func:`run_on_commit_now` makes ``on_commit`` run its function immediately.
+    """
 
     def test_register_custom_domain(self):
         with run_on_commit_now() as on_commit, patch.object(queue, "register_custom_domain") as task:
@@ -90,7 +95,13 @@ class TestQueue(SmarterTestBase):
 
 
 class TestQueueConvention(SmarterTestBase, QueueConventionTests):
-    """Every customdomain task is queued by queue.py, and nothing else; the tasks keep their Celery names."""
+    """
+    Test that ``queue.py`` is the only module that queues a customdomain task, and that task names don't change.
+
+    A queued message holds only the name of its task, so a renamed task would fail for the messages that are already
+    waiting. :class:`~smarter.lib.unittest.queued_tasks.QueueConventionTests` provides the tests, and this class sets
+    the package and the expected names, :data:`QUEUED_TASKS`.
+    """
 
     queue_module = queue
     tasks_package = tasks
@@ -100,10 +111,15 @@ class TestQueueConvention(SmarterTestBase, QueueConventionTests):
 
 
 class TestQueuedTasksMixinBehavior(TestCustomDomainQueuedTasksMixin):
-    """The mixin keeps every task that queue.py queues from a worker, wherever it is queued from."""
+    """
+    Test that TestCustomDomainQueuedTasksMixin records every task that ``queue.py`` queues, instead of sending it.
+
+    Other apps' tests rely on the mixin to keep tasks from a worker that holds real credentials, so a new task that it
+    doesn't patch must fail here.
+    """
 
     def test_every_queued_task_is_patched(self):
-        """Each task that queue.py holds is patched, its delay and its apply_async, so a new one can't be missed."""
+        """The mixin patches ``delay`` and ``apply_async`` of every task in ``queue.py``, including a new one."""
         self.assertEqual(set(self.customdomain_tasks), set(QUEUED_TASKS))
         for name, task in queued_customdomain_tasks().items():
             with self.subTest(task=name):
@@ -111,7 +127,7 @@ class TestQueuedTasksMixinBehavior(TestCustomDomainQueuedTasksMixin):
                 self.assertIs(task.apply_async, self.customdomain_tasks[name].apply_async)
 
     def test_a_queue_function_is_recorded_not_sent(self):
-        """A queue_* function's call is recorded, with its arguments, and sent nowhere."""
+        """A ``queue_*`` function's call is recorded with its arguments."""
         queue.queue_register_custom_domain(7, "example.com")
         self.assertEqual(
             self.customdomain_calls("register_custom_domain"),

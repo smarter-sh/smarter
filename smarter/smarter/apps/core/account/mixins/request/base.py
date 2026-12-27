@@ -1,4 +1,19 @@
-"""The request itself: its state, the request and its user, authentication, and clearing the cached values."""
+"""
+The second layer of the request mixin: the request itself, its user, and authentication.
+
+A view has no request when it is constructed, and an object can be given another request later. This layer holds the
+request, and keeps everything that is derived from it consistent.
+
+**How it works**
+
+Assigning :attr:`SmarterRequestBase.smarter_request` does the following:
+
+1. :meth:`~SmarterRequestBase.clear_cached_properties` discards every value that was parsed from the previous request.
+2. The absolute URL of the request is built and parsed.
+3. If Django has authenticated the request, its user becomes the mixin's user. Otherwise,
+   :meth:`~SmarterRequestBase.authenticate` authenticates the API key in its ``Authorization`` header, because the
+   mixin can be initialized before Django REST Framework authenticates the request.
+"""
 
 from datetime import datetime
 from functools import cached_property
@@ -22,12 +37,16 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class SmarterRequestBase(SmarterRequestHeadersMixin):
     """
-    Hold the request and what is parsed from it, and resolve the request's user.
+    The request that an object handles, what was parsed from it, and the request's user.
 
-    Every later layer of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin` reads the
-    request through :attr:`smarter_request`. Its setter clears every value that was parsed from the
-    previous request. :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin` sets the
-    attributes in ``__init__()``.
+    It is the second layer of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, and isn't
+    instantiated on its own. Every later layer reads the request through :attr:`smarter_request`, whose setter clears
+    every value that was parsed from the previous request. ``SmarterRequestMixin.__init__()`` sets the attributes that
+    are declared here.
+
+    The attributes that begin with an underscore hold the parsed values, and the properties of the later layers fill
+    them in when they are first read. :attr:`is_authenticated` refers to the request's user here, whereas in
+    :class:`~smarter.apps.core.account.mixins.account.AccountMixin` it also requires an account.
     """
 
     __slots__ = (
@@ -59,21 +78,10 @@ class SmarterRequestBase(SmarterRequestHeadersMixin):
 
     def invalidate_cached_properties(self):
         """
-        Invalidates all cached properties on the instance to force re-evaluation.
+        Clear every ``@cached_property`` of the instance, so that each is computed again when it is next read.
 
-        This method removes all attributes cached by ``@cached_property`` decorators
-        from the instance's ``__dict__``. It is useful for testing or when the request
-        object changes and you need to ensure that all dependent properties are recalculated.
-
-        Example::
-
-            from smarter.apps.core.account.mixins.request import SmarterRequestMixin
-
-            class Foo(SmarterRequestMixin):
-                pass
-
-            foo = Foo(request)
-            foo.invalidate_cached_properties()
+        The :attr:`smarter_request` setter calls it, through :meth:`clear_cached_properties`. It clears the cached
+        properties of the subclasses too.
         """
         # a class is hashable; mypy checks the class against the instances' own __hash__ (python/mypy#11470).
         for name in cached_property_names(type(self)):  # type: ignore[arg-type]
@@ -82,19 +90,11 @@ class SmarterRequestBase(SmarterRequestHeadersMixin):
     @property
     def smarter_request(self) -> SmarterRequestType:
         """
-        Returns the current request object.
+        Return the request.
 
-        This property is named to avoid potential name collisions in child classes.
-        This property is preferred over standard Django request types in that
-        it more elegantly resolves idiosyncratic usage like Unit tests, Sphinx docs,
-        and other non-standard request objects.
+        The property isn't named ``request``, because Django's views have an attribute of that name.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            req = request_mixin.smarter_request
-
-        :returns: The current request object.
+        :returns: The request, or None if there is none yet.
         """
         return self._smarter_request
 
@@ -140,41 +140,34 @@ class SmarterRequestBase(SmarterRequestHeadersMixin):
     @property
     def smarter_request_user(self) -> Optional[UserType]:
         """
-        Returns the user associated with the request.
+        Return the user that the request came with.
 
-        This property is named to avoid potential name collisions in child classes.
-        It retrieves the user from the request object if available.
+        It is the user that was passed to the constructor, or else the request's own authenticated user. Read
+        :attr:`user <smarter.apps.core.account.mixins.account.AccountMixin.user>` for the user that the object acts for,
+        which an API key can also provide.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            user = request_mixin.smarter_request_user
-
-        :returns: The user associated with the request, or None if not available.
+        :returns: The user, or None.
         """
         return self._smarter_request_user
 
     @property
     def timestamp(self) -> datetime:
         """
-        Create a consistent timestamp based on the time that this object was instantiated.
+        Return the time at which this object was created.
 
-        Example::
+        It stays the same for the life of the object, so that everything that is recorded for one request has the same
+        time.
 
-            request_mixin = SmarterRequestMixin(request)
-            ts = request_mixin.timestamp
-            print(ts)  # e.g., 2025-12-01 12:34:56.789012
-
-        :returns: The time at which this object was instantiated.
+        :returns: The local time, without a time zone.
         """
         return self._timestamp
 
     @cached_property
     def srm_formatted_class_name(self) -> str:
         """
-        Returns the class name in a formatted string along with the name of this mixin.
+        Return the name of this mixin and the instance's id, formatted for logs and error messages.
 
-        :returns: Formatted class name string.
+        :returns: The formatted name.
         """
         class_name = f"{__package__}.SmarterRequestMixin[{id(self)}]"
         return self.formatted_text(class_name)
@@ -203,9 +196,9 @@ class SmarterRequestBase(SmarterRequestHeadersMixin):
 
     def clear_cached_properties(self) -> None:
         """
-        Clear the request, its parsed values, and all cached properties in this mixin.
+        Clear the request, the values that were parsed from it, and all cached properties.
 
-        :returns: None.
+        The user and the account are kept.
         """
         self._smarter_request = None
         self._url = None

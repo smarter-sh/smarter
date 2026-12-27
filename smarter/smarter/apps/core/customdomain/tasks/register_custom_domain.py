@@ -1,47 +1,35 @@
 """
-Celery tasks for registering custom domains.
+Registration: the Celery task that creates a custom domain's DNS zone, and starts its verification.
 
-This module defines the Celery task that registers a custom domain: it creates the domain's DNS zone in the cloud
-provider, and associates it with the account. The customer then delegates the domain to the zone's name servers,
-and :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain` checks the delegation, and
-creates the domain's certificate issuer.
+Before Smarter can serve a resource on a customer's domain, the domain needs a DNS zone in the cloud provider, such as
+an AWS Route53 hosted zone, which Smarter can write to. :func:`register_custom_domain` creates the zone and stores its
+id in the CustomDomain. The customer then delegates the domain to the zone's name servers.
 
-Main Tasks
-----------
+**How it works**
 
-- register_custom_domain(account_id, domain_name):
-    Registers a customer's custom domain name in the cloud provider's DNS and associates its zone with the account.
+For example, a customer registers ``example.com``:
 
-Signals
--------
+1. ``smarter apply`` creates the CustomDomain, and ``smarter deploy`` queues :func:`register_custom_domain`, with
+   :func:`~smarter.apps.core.customdomain.tasks.queue.queue_register_custom_domain`.
+2. :func:`already_registered` returns False, because the CustomDomain has no DNS zone yet.
+3. The task checks that no other account has claimed the domain, creates the zone, and stores the zone's id.
+4. The task marks the domain Verifying, and queues
+   :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain`, which waits for the
+   customer to delegate the domain, and then creates its certificate issuer.
 
-- pre_register_custom_domain: Sent before custom domain registration begins.
-- post_register_custom_domain: Sent after custom domain registration is completed.
+**Signals**
 
-Configuration
--------------
+The task sends ``pre_register_custom_domain`` when it starts, and ``post_register_custom_domain`` when the domain is
+registered, or already was.
 
-Celery task behavior (retries, backoff, queue) is controlled by `smarter_settings`.
+**Rules**
 
-Logging
--------
-
-Task execution and domain registration are logged using the smarter logging library, with waffle switches for task and custom domain logging.
-
-Usage
------
-
-Queue it with :func:`smarter.apps.core.customdomain.tasks.queue.queue_register_custom_domain`, never with ``.delay()`` (issue #1098):
-
-    queue_register_custom_domain(account_id, domain_name)
-
-Raises
-------
-
-CustomDomainExistsError
-    If the domain is already registered to another account.
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+- Always queue the task with ``queue_register_custom_domain()``, never with ``delay()`` (issue #1098). ``manage.py
+  register_custom_domain`` runs it synchronously.
+- A domain belongs to one account. The task raises
+  :class:`~smarter.apps.core.customdomain.exceptions.CustomDomainExistsError` if another account has it.
+- Celery retries the task after any exception. ``smarter_settings`` determines the queue, the number of retries and
+  the backoff.
 """
 
 from typing import Optional
@@ -68,15 +56,16 @@ logger = logging.getSmarterLogger(
 
 def already_registered(account: Account, account_id: int, domain_name: str, task_id: Optional[str]) -> bool:
     """
-    Whether the account's custom domain exists, and has its DNS zone, so there is nothing to register.
+    Return whether the account's custom domain already has its DNS zone, and resume its verification if so.
 
-    If so, its verification is queued, unless it is verified, and post_register_custom_domain is sent. If not, the
-    registration proceeds.
+    If the domain has a zone but is not verified, the function sets its status to Verifying, and queues its
+    verification. It also sends ``post_register_custom_domain``. If the domain has no zone, the function changes
+    nothing, and the caller proceeds with the registration.
 
-    :param account: The account.
-    :param account_id: Its id, for the signal.
-    :param domain_name: The resolved domain name.
-    :param task_id: The task's id, for logging and the signal.
+    :param account: The account that registers the domain.
+    :param account_id: The account's id, which the signal passes on.
+    :param domain_name: The domain, as the DNS service resolved it.
+    :param task_id: The task's id, for the log and the signal.
     :returns: True if the domain is already registered.
     """
     from . import queue  # pylint: disable=import-outside-toplevel
@@ -113,43 +102,20 @@ def already_registered(account: Account, account_id: int, domain_name: str, task
 )
 def register_custom_domain(account_id: int, domain_name: str) -> bool:
     """
-    Register a customer's custom domain name in the cloud provider's DNS and associate its zone with the account.
+    Register an account's custom domain: create its DNS zone, and queue its verification.
 
-    This Celery task performs the following steps:
-    1. Sends a pre-register signal for the custom domain.
-    2. Checks if the custom domain and its DNS zone already exist.
-    3. Ensures the domain is not registered by another account.
-    4. Creates a DNS zone for the custom domain if needed.
-    5. Associates the DNS zone with the account.
-    6. Queues the domain's verification, which waits for the customer to delegate it to the zone.
-    7. Sends a post-register signal for the custom domain.
+    The task finds the account's CustomDomain by its domain name, whichever user of the account owns it. If the
+    account has none, the task creates one, owned by the account's administrator. Running the task again for a
+    registered domain creates nothing: see :func:`already_registered`.
 
-    Parameters
-    ----------
-    account_id : int
-        The primary key of the Account for which the custom domain is being registered.
-    domain_name : str
-        The custom domain name to register.
+    A new DNS zone is a billable cloud resource.
 
-    Signals
-    -------
-    pre_register_custom_domain : django.dispatch.Signal
-        Sent before the custom domain registration begins.
-    post_register_custom_domain : django.dispatch.Signal
-        Sent after the custom domain registration is completed.
-
-    Returns
-    -------
-    bool
-        True if the domain is registered, or already was, and False if the infrastructure
-        services are not available, so nothing was done.
-
-    Raises
-    ------
-    CustomDomainExistsError
-        If the domain is already registered to another account.
-    Exception
-        Any exception raised during the registration process will trigger a retry according to Celery settings.
+    :param account_id: The id of the account that registers the domain.
+    :param domain_name: The domain, e.g. ``example.com``.
+    :returns: True if the domain is registered, or already was. False if the infrastructure services are unavailable,
+        in which case nothing was done.
+    :raises CustomDomainExistsError: If another account has already claimed the domain.
+    :raises Account.DoesNotExist: If the account does not exist.
     """
     from . import queue  # pylint: disable=import-outside-toplevel
 

@@ -1,14 +1,19 @@
 """
-The web console's language, remembered for each user.
+The web console's language, which is remembered for each user.
 
-The user menu's Language item posts to :func:`set_language`, which is Django's own
-:func:`django.views.i18n.set_language`, plus a copy of the choice in
-:attr:`UserProfile.console_language <smarter.apps.core.account.models.UserProfile.console_language>`, on each
-of the user's profiles. Django's view stores the choice in the language cookie, which
-``LANGUAGE_COOKIE_AGE`` keeps for a year. When a signed-in user's browser has no language cookie, e.g. on
-another device, or after they cleared their cookies,
-:class:`~smarter.apps.core.account.middleware.console.SmarterLocaleMiddleware` restores their choice from their
-profile, rather than falling back to the browser's ``Accept-Language`` header.
+Django stores the language that a visitor chooses in a cookie, so the choice would be lost on another device or when the
+cookies are cleared. Smarter therefore also stores it in the user's profiles.
+
+**How it works**
+
+1. The user menu's Language item posts to :func:`set_language`. It calls Django's own view,
+   :func:`django.views.i18n.set_language`, which sets the cookie for ``LANGUAGE_COOKIE_AGE``, one year.
+2. :func:`remember_console_language` copies the choice to every profile of the user (:attr:`UserProfile.console_language
+   <smarter.apps.core.account.models.UserProfile.console_language>`).
+3. When a signed-in user's browser has no language cookie,
+   :class:`~smarter.apps.core.account.middleware.console.SmarterLocaleMiddleware` reads the choice with
+   :func:`chosen_console_language` and sets the cookie again. Without a choice, Django uses the browser's
+   ``Accept-Language`` header.
 """
 
 from django.conf import settings
@@ -26,13 +31,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def console_language_code(code: str | None) -> str:
     """
-    The code of the console's language that a language code names.
+    Return the language of the console that corresponds to a language code.
 
     :param code: A language code, e.g. ``es``, ``es-MX`` or ``pt-BR``, or None.
-    :type code: str | None
-    :returns: The code, as it is in ``settings.LANGUAGES``, e.g. ``pt-br``, or ``""`` for a language that
-        the console doesn't offer.
-    :rtype: str
+    :returns: The code in the form of ``settings.LANGUAGES``, e.g. ``pt-br``, or ``""`` if the console doesn't offer the
+        language.
     """
     if not code:
         return ""
@@ -50,14 +53,12 @@ def console_language_code(code: str | None) -> str:
 
 def chosen_console_language(user_id: int) -> str:
     """
-    The language that the user chose in the web console's language menu.
+    Return the language that a user chose in the web console's language menu.
 
-    It is read only when the browser has no language cookie, so it isn't cached.
+    The result isn't cached, because it is needed only when the browser has no language cookie.
 
     :param user_id: The id of the Django user.
-    :type user_id: int
-    :returns: The language's code, or ``""`` if the user hasn't chosen one.
-    :rtype: str
+    :returns: The language's code, or ``""`` if the user hasn't chosen one, or chose one that is no longer offered.
     """
     profiles = UserProfile.objects.filter(user_id=user_id).exclude(console_language="")
     code = profiles.values_list("console_language", flat=True).first()
@@ -68,15 +69,13 @@ def chosen_console_language(user_id: int) -> str:
 
 def remember_console_language(user_id: int, code: str) -> None:
     """
-    Store the user's choice of language on each of their profiles.
+    Store a user's choice of language in each of their profiles.
 
-    It is also their :attr:`UserProfile.language <smarter.apps.core.account.models.UserProfile.language>`, the
-    language of the emails that they are sent.
+    It also becomes the language of the emails that the user receives (:attr:`UserProfile.language
+    <smarter.apps.core.account.models.UserProfile.language>`). The cached profiles are invalidated.
 
     :param user_id: The id of the Django user.
-    :type user_id: int
     :param code: The code of one of the console's languages.
-    :type code: str
     """
     profiles = UserProfile.objects.filter(user_id=user_id)
     profile_ids = list(profiles.values_list("id", flat=True))
@@ -89,12 +88,12 @@ def remember_console_language(user_id: int, code: str) -> None:
 
 def set_language(request: HttpRequest) -> HttpResponseBase:
     """
-    Django's ``set_language`` view, which also remembers a signed-in user's choice in their profiles.
+    Set the console's language, and remember it for a signed-in user.
+
+    It is Django's ``set_language`` view, extended by :func:`remember_console_language`.
 
     :param request: The language menu's form post, with ``language`` and ``next``.
-    :type request: django.http.HttpRequest
-    :returns: Django's redirect to ``next``, with the language cookie.
-    :rtype: django.http.HttpResponseBase
+    :returns: Django's response, a redirect to ``next`` with the language cookie.
     """
     response = django_set_language(request)
     if request.method != "POST":

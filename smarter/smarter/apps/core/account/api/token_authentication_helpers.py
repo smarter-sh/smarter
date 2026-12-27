@@ -1,9 +1,41 @@
 """
-The base classes of the api's authenticated views: an API key or a session, and the request's account.
+The base classes of the REST api's authenticated views: who may call a view, and on behalf of which account.
 
-Each mixes in :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, which resolves the request's user,
-user profile and account, and sends the api's request signals. The permissions and the public views' base
-classes are in :mod:`smarter.apps.core.platform.api.helpers`.
+A view of the REST api, under ``/api/v1/``, needs three things before it can handle a request: the caller must be
+authenticated, the caller's user profile and account must be known, and, for the administrative views, the caller must
+be a superuser. A view that subclasses one of the classes in this module has all three, and contains only its own
+logic.
+
+**What it provides**
+
+- :class:`SmarterAuthenticatedAPIView` and :class:`SmarterAuthenticatedListAPIView`: the base classes of views that
+  any authenticated user may call.
+- :class:`SmarterAdminAPIView` and :class:`SmarterAdminListAPIView`: the base classes of views that only superusers
+  may call. Both take their checks from :class:`SmarterAdminAPIMixin`.
+
+**How it works**
+
+Each class combines a Django REST framework (DRF) view with
+:class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, which resolves the request's user, user
+profile and account. For example, a client sends ``GET /api/v1/accounts/`` with an api key in the ``Authorization``
+header:
+
+1. Django calls ``setup()``, which gives the request to the mixin, and sends the ``api_request_initiated`` signal.
+2. DRF authenticates the request, with
+   :class:`~smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication` for an api key, or with
+   DRF's ``SessionAuthentication`` for a browser's session, and applies the view's permissions.
+3. ``initial()`` runs. A superuser view checks the user here, after DRF has authenticated the request, so that the
+   owner of an api key is recognized. The response for anyone else is ``403``.
+4. The view's own method, such as ``get()``, handles the request. It reads ``self.user_profile``.
+5. A superuser view sends the ``api_request_completed`` signal from ``finalize_response()``.
+
+**Signals**
+
+:mod:`smarter.apps.core.platform.receivers` logs both signals. :class:`SmarterAuthenticatedAPIView` sends only
+``api_request_initiated``, and :class:`SmarterAuthenticatedListAPIView` sends neither.
+
+The permission classes, and the base classes of the public views, are in
+:mod:`smarter.apps.core.platform.api.helpers`.
 """
 
 from functools import cached_property
@@ -40,13 +72,20 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SmarterAuthenticatedAPIView(APIView, SmarterRequestMixin):
     """
-    Smarter base class for DRF API detail views that require authentication.
+    The base class of REST api views that require an authenticated user, but no particular role.
 
-    Does the following:
+    Subclass it for a view of a single object or operation, such as
+    :class:`~smarter.apps.core.account.api.v1.views.usage.TokenUsageView`, and implement ``get()``, ``post()`` and so
+    on as in any DRF view. Inside them, ``self.user_profile`` and ``self.account`` identify the caller. An
+    unauthenticated request is refused before the view's method runs, unless it is an ``OPTIONS`` request.
 
-    - Adds SmarterRequestMixin to the view, so that base Smarter functionality is available to all subclasses.
-    - Adds SmarterTokenAuthentication to the default SessionAuthentication for authentication.
-    - Overrides Django's logic for initializing the request object to ensure that SmarterRequestMixin is fully initialized before any other logic runs.
+    **What it adds to DRF's APIView**
+
+    - **Authentication** by a Smarter api key or by a Django session, whichever the request carries.
+    - **SmarterRequestMixin**, which resolves the request's user, user profile and account. :meth:`setup` gives it
+      Django's request, and :meth:`initial` replaces that with DRF's authenticated request if the mixin isn't ready
+      yet.
+    - **The api_request_initiated signal**, which :meth:`setup` sends.
     """
 
     permission_classes = [SmarterAuthenticatedPermissionClass]
@@ -54,12 +93,12 @@ class SmarterAuthenticatedAPIView(APIView, SmarterRequestMixin):
 
     def get_permissions(self):
         """
-        Return the view's permissions, none for an OPTIONS request.
+        Return the view's permissions, or none for an ``OPTIONS`` request.
 
-        OPTIONS requests (CORS preflight, DRF metadata probes) never carry credentials, so they
+        ``OPTIONS`` requests, such as a CORS preflight or a DRF metadata request, never carry credentials, so they
         don't require authentication.
 
-        :returns: The permission instances, or an empty list for an OPTIONS request.
+        :returns: The permission instances, or an empty list for an ``OPTIONS`` request.
         """
         if getattr(self, "request", None) is not None and self.request.method == "OPTIONS":
             return []
@@ -117,13 +156,13 @@ class SmarterAuthenticatedAPIView(APIView, SmarterRequestMixin):
 
     def initial(self, request: Request, *args, **kwargs):
         """
-        Finish initializing SmarterRequestMixin with the DRF request, then run DRF's ``initial()``.
+        Complete the initialization of SmarterRequestMixin with DRF's request, then run DRF's ``initial()``.
 
-        This is the earliest point in the DRF view lifecycle where the request object is available.
-        Up to this point our SmarterRequestMixin, and AccountMixin classes are only partially
-        initialized. This method takes care of the rest of the initialization.
+        This is the earliest point in the lifecycle of a DRF view at which DRF's own request exists. Until then,
+        SmarterRequestMixin and AccountMixin are only partially initialized, because the user of an api key isn't
+        known.
 
-        :param request: The incoming HTTP request.
+        :param request: DRF's request.
         :param args: Passed to DRF's ``initial()``.
         :param kwargs: Passed to DRF's ``initial()``.
         """
@@ -134,13 +173,19 @@ class SmarterAuthenticatedAPIView(APIView, SmarterRequestMixin):
 
 class SmarterAuthenticatedListAPIView(ListAPIView, SmarterRequestMixin):
     """
-    Smarter base class for DRF API list views that require authentication.
+    The base class of REST api list views that require an authenticated user, but no particular role.
 
-    Does the following:
+    It is the counterpart of :class:`SmarterAuthenticatedAPIView` for views that return a list of objects. A subclass
+    implements DRF's ``get_queryset()``, which must limit the rows to those that ``self.user_profile`` may read: this
+    class checks only that the caller is authenticated.
 
-    - Adds SmarterRequestMixin to the view, so that base Smarter functionality is available to all subclasses.
-    - Adds SmarterTokenAuthentication to the default SessionAuthentication for authentication.
-    - Overrides Django's logic for initializing the request object to ensure that SmarterRequestMixin is fully initialized before any other logic runs.
+    **What it adds to DRF's ListAPIView**
+
+    - **Authentication** by a Smarter api key or by a Django session, whichever the request carries.
+    - **SmarterRequestMixin**, which resolves the request's user, user profile and account. :meth:`initial` gives it
+      DRF's authenticated request.
+
+    It sends neither of the api's request signals.
     """
 
     permission_classes = [SmarterAuthenticatedPermissionClass]
@@ -148,12 +193,12 @@ class SmarterAuthenticatedListAPIView(ListAPIView, SmarterRequestMixin):
 
     def get_permissions(self):
         """
-        Return the view's permissions, none for an OPTIONS request.
+        Return the view's permissions, or none for an ``OPTIONS`` request.
 
-        OPTIONS requests (CORS preflight, DRF metadata probes) never carry credentials, so they
+        ``OPTIONS`` requests, such as a CORS preflight or a DRF metadata request, never carry credentials, so they
         don't require authentication.
 
-        :returns: The permission instances, or an empty list for an OPTIONS request.
+        :returns: The permission instances, or an empty list for an ``OPTIONS`` request.
         """
         if getattr(self, "request", None) is not None and self.request.method == "OPTIONS":
             return []
@@ -188,9 +233,9 @@ class SmarterAuthenticatedListAPIView(ListAPIView, SmarterRequestMixin):
 
     def initial(self, request: Request, *args, **kwargs):
         """
-        Set the SmarterRequestMixin's request to the DRF request, then run DRF's ``initial()``.
+        Give DRF's request to SmarterRequestMixin, then run DRF's ``initial()``.
 
-        :param request: The incoming HTTP request.
+        :param request: DRF's request.
         :param args: Passed to DRF's ``initial()``.
         :param kwargs: Passed to DRF's ``initial()``.
         """
@@ -204,7 +249,16 @@ class SmarterAuthenticatedListAPIView(ListAPIView, SmarterRequestMixin):
 # Admin API Views
 # ------------------------------------------------------------------------------
 class SmarterAdminAPIMixin(SmarterRequestMixin):
-    """Mixin for admin API views, with checks of whether the authenticated user is a superuser or staff."""
+    """
+    The role checks of the REST api's administrative views: whether the caller is a superuser, or staff.
+
+    :class:`SmarterAdminAPIView` and :class:`SmarterAdminListAPIView` mix it in, and call :meth:`check_superuser` from
+    their ``initial()``, which refuses the request of anyone who isn't a superuser. :meth:`is_superuser` and
+    :meth:`is_staff` only report the role, for a view that adapts its response to it.
+
+    The checks read the user from the request's user profile. A user who has no profile therefore fails every check,
+    even a superuser.
+    """
 
     request: Request
 
@@ -230,7 +284,7 @@ class SmarterAdminAPIMixin(SmarterRequestMixin):
         """
         Refuse the request unless the authenticated user is a superuser.
 
-        :raises PermissionDenied: If the authenticated user is not a superuser.
+        :raises PermissionDenied: If the user isn't a superuser. DRF turns the exception into a ``403`` response.
         """
         if not self.is_superuser():
             raise PermissionDenied(f"User {self.user_profile} does not have superuser privileges.")
@@ -257,15 +311,22 @@ class SmarterAdminAPIMixin(SmarterRequestMixin):
 
 class SmarterAdminAPIView(APIView, SmarterAdminAPIMixin):
     """
-    Smarter base class for DRF API views that only superusers may use.
+    The base class of REST api views that only superusers may use.
 
-    Does the following:
+    Most of the REST api's views of a single resource derive from it, such as
+    :class:`~smarter.apps.core.account.api.v1.views.account.AccountView` and
+    :class:`~smarter.apps.core.secret.api.v1.views.SecretView`. A subclass implements ``get()``, ``post()`` and so on,
+    and needn't check the caller's role: the request of anyone but a superuser is refused with ``403`` before they
+    run.
 
-    - Adds SmarterRequestMixin to the view, so that base Smarter functionality is available to all subclasses.
-    - Adds SmarterTokenAuthentication to the default SessionAuthentication for authentication.
-    - Overrides Django's logic for initializing the request object to ensure that
-      SmarterRequestMixin is fully initialized before any other logic runs.
-    - Limits access to superusers, in ``initial()``.
+    **What it adds to DRF's APIView**
+
+    - **Authentication** by a Smarter api key or by a Django session, whichever the request carries.
+    - **SmarterRequestMixin**, which :meth:`setup` initializes with the request, and which resolves the request's
+      user, user profile and account.
+    - **The superuser check**, in :meth:`initial`.
+    - **The api_request_initiated and api_request_completed signals**, which :meth:`setup` and
+      :meth:`finalize_response` send, once per request.
     """
 
     permission_classes = [SmarterAuthenticatedPermissionClass]
@@ -321,13 +382,13 @@ class SmarterAdminAPIView(APIView, SmarterAdminAPIMixin):
         """
         Run DRF's ``initial()``, then refuse the request unless its user is a superuser.
 
-        The check runs here, after DRF has authenticated the request, so that a
-        request authenticated with an api key, rather than a session, is recognized.
+        The check runs here, after DRF has authenticated the request, so that the owner of an api key is recognized as
+        well as the user of a session.
 
-        :param request: The incoming HTTP request.
+        :param request: DRF's request.
         :param args: Passed to DRF's ``initial()``.
         :param kwargs: Passed to DRF's ``initial()``.
-        :raises PermissionDenied: If the authenticated user is not a superuser.
+        :raises PermissionDenied: If the authenticated user isn't a superuser.
         """
         super().initial(request, *args, **kwargs)
         self.check_superuser()
@@ -336,15 +397,18 @@ class SmarterAdminAPIView(APIView, SmarterAdminAPIMixin):
         self, request: HttpRequest, *args, **kwargs
     ) -> Union[HttpResponseBase, HttpResponseForbidden, Response]:
         """
-        Dispatch the request as DRF does, turning the AttributeError of a missing user into a 403.
+        Dispatch the request as DRF does, and convert an ``AttributeError`` into a ``403`` response.
 
-        The ``api_request_completed`` signal is sent by :meth:`finalize_response`, which DRF's
-        dispatch() calls, so that it is sent once per request.
+        A decorator elsewhere in the stack raises an ``AttributeError`` for a request that has no user. Any other
+        ``AttributeError`` that DRF doesn't handle has the same result, and isn't logged here.
 
-        :param request: The incoming HTTP request.
+        DRF's ``dispatch()`` calls :meth:`finalize_response`, which sends the ``api_request_completed`` signal, so the
+        signal is sent once per request.
+
+        :param request: Django's request.
         :param args: Passed to DRF's ``dispatch()``.
         :param kwargs: Passed to DRF's ``dispatch()``.
-        :returns: The view's response, or a 403 if the user is missing.
+        :returns: The view's response, or a ``403`` response.
         """
         try:
             return super().dispatch(request, *args, **kwargs)
@@ -371,15 +435,20 @@ class SmarterAdminAPIView(APIView, SmarterAdminAPIMixin):
 
 class SmarterAdminListAPIView(ListAPIView, SmarterAdminAPIMixin):
     """
-    Smarter base class for DRF list views that only superusers may use.
+    The base class of REST api list views that only superusers may use.
 
-    Does the following:
+    It is the counterpart of :class:`SmarterAdminAPIView` for views that return a list, such as
+    :class:`~smarter.apps.core.account.api.v1.views.account.AccountListView`. A subclass implements DRF's
+    ``get_queryset()``. The request of anyone but a superuser is refused with ``403`` before the queryset is read.
 
-    - Adds SmarterRequestMixin to the view, so that base Smarter functionality is available to all subclasses.
-    - Adds SmarterTokenAuthentication to the default SessionAuthentication for authentication.
-    - Overrides Django's logic for initializing the request object to ensure that
-      SmarterRequestMixin is fully initialized before any other logic runs.
-    - Limits access to superusers, in ``initial()``.
+    **What it adds to DRF's ListAPIView**
+
+    - **Authentication** by a Smarter api key or by a Django session, whichever the request carries.
+    - **SmarterRequestMixin**, which :meth:`setup` initializes with the request, and which resolves the request's
+      user, user profile and account.
+    - **The superuser check**, in :meth:`initial`.
+    - **The api_request_initiated and api_request_completed signals**, which :meth:`setup` and
+      :meth:`finalize_response` send, once per request.
     """
 
     permission_classes = [SmarterAuthenticatedPermissionClass]
@@ -433,27 +502,28 @@ class SmarterAdminListAPIView(ListAPIView, SmarterAdminAPIMixin):
         """
         Run DRF's ``initial()``, then refuse the request unless its user is a superuser.
 
-        The check runs here, after DRF has authenticated the request, so that a
-        request authenticated with an api key, rather than a session, is recognized.
+        The check runs here, after DRF has authenticated the request, so that the owner of an api key is recognized as
+        well as the user of a session.
 
-        :param request: The incoming HTTP request.
+        :param request: DRF's request.
         :param args: Passed to DRF's ``initial()``.
         :param kwargs: Passed to DRF's ``initial()``.
-        :raises PermissionDenied: If the authenticated user is not a superuser.
+        :raises PermissionDenied: If the authenticated user isn't a superuser.
         """
         super().initial(request, *args, **kwargs)
         self.check_superuser()
 
     def dispatch(self, request: HttpRequest, *args, **kwargs):
         """
-        Dispatch the request as DRF does, turning the AttributeError of a missing user into a 403.
+        Dispatch the request as DRF does, and convert an ``AttributeError`` into a ``403`` response.
 
-        The AttributeError is logged at ERROR, with its traceback.
+        A decorator elsewhere in the stack raises an ``AttributeError`` for a request that has no user. The exception
+        is logged at ERROR, with its traceback.
 
-        :param request: The incoming HTTP request.
+        :param request: Django's request.
         :param args: Passed to DRF's ``dispatch()``.
         :param kwargs: Passed to DRF's ``dispatch()``.
-        :returns: The view's response, or a 403 if the user is missing.
+        :returns: The view's response, or a ``403`` response.
         """
         try:
             response = super().dispatch(request, *args, **kwargs)

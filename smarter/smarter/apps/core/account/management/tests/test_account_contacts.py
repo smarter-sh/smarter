@@ -11,6 +11,14 @@ from .base import CommandTestBase
 
 
 class TestAccountContactCommands(CommandTestBase):
+    """
+    Test that the two commands add a contact to an account and delete it.
+
+    An account is named by its number or by its company name, and a contact by an email address or by a username. A
+    missing or unknown account, or an unknown contact, is an error. A new contact is sent the welcome email in the
+    language that the command gives, and an existing one isn't sent it again; the email is patched in that test.
+    """
+
     def contact_exists(self, email: str) -> bool:
         return AccountContact.objects.filter(account=self.account, email=email).exists()
 
@@ -37,7 +45,7 @@ class TestAccountContactCommands(CommandTestBase):
         self.assertFalse(self.contact_exists(email))
 
     def test_errors(self):
-        """Test an unknown account, an unknown contact, and no account."""
+        """An unknown account, an unknown contact and a missing account are each an error."""
         for command in ("add_account_contact", "delete_account_contact"):
             for options, message in (
                 (
@@ -64,7 +72,7 @@ class TestAccountContactCommands(CommandTestBase):
             )
 
     def test_language(self):
-        """Test that a new contact is welcomed in the given language, and an existing one isn't welcomed again."""
+        """A new contact is sent the welcome email in the given language, and an existing one isn't sent it again."""
         email = f"{self.unique()}@example.com"
         self.addCleanup(AccountContact.objects.filter(account=self.account, email=email).delete)
         with patch.object(AccountContact, "send_welcome_email") as send:

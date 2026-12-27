@@ -1,18 +1,17 @@
 """
-Django management command to reset the Django cache.
+The ``reset_cache`` command: deletes every entry of Django's default cache.
 
-This module defines the ``reset_cache`` management command for the Smarter platform.
-It provides a mechanism to clear (reset) all entries from the Django cache backend being used.
+Smarter caches objects such as accounts and user profiles. An operator runs this command when cached data is suspected
+to be out of date, for example after changing rows directly in the database. The platform refills the cache as it is
+used, so requests may be slower for a short time.
 
-Features
---------
-- Clears all cache entries for the configured Django cache backend.
-- Outputs status messages upon success or failure.
+**Command line**
 
-Typical Usage
--------------
-Used by administrators or developers via ``manage.py reset_cache`` to manually reset cached data,
-which can be helpful during development, troubleshooting, or after certain operational events.
+::
+
+    python manage.py reset_cache
+
+The command has no options of its own. It clears the whole cache, not only the entries of accounts.
 """
 
 from django.core.cache import cache
@@ -22,10 +21,21 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py command to reset the Django cache."""
+    """
+    Implements ``manage.py reset_cache``, which clears Django's default cache.
+
+    :meth:`handle` calls ``cache.clear()``. If the cache is unavailable, the command fails with a one-line error message
+    and exit status 1, so that a script that runs it can detect the failure.
+    """
 
     def handle(self, *args, **options):
-        """Reset the Django cache."""
+        """
+        Clear the cache.
+
+        :param args: Unused.
+        :param options: The parsed command-line options, which are unused.
+        :raises CommandError: If the cache could not be cleared.
+        """
         self.handle_begin()
 
         # Add logic to reset the Django cache here

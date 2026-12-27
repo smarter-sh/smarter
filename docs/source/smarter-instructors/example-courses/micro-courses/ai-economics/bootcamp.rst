@@ -87,8 +87,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        retrieval as cost multipliers. Latency as a cost. Why the cheapest model is sometimes the
        most expensive choice. Safety checks cost money too: the lab "Compare the costs" and the
        note "Ordering is a cost control" in the case study `Guardrails: Can You Trust the Model?
-       <https://smarter.sh/case-studies/guardrails>`__ show a cheap keyword check sparing the
-       price of an LLM judge.
+       <https://smarter.sh/case-studies/guardrails>`__ show a cheap keyword check sparing the price
+       of an LLM judge. The cheapest model call is the one you don't make: an :doc:`Interview
+       </smarter-resources/smarter-interview>` asks its fixed questions by rule, for no tokens at
+       all.
    * - 4
      - 45
      - **Lab 2: The model comparison.** Run the same ten tasks on three models from different
@@ -115,8 +117,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Lecture 5: Controlling spending.** :doc:`Budgets </smarter-resources/smarter-budget>` on
        users, applications, accounts and providers; warnings and hard limits;
        :doc:`cost accounting </smarter-platform/system-administration/costs-and-auditing/cost-accounting>` and chargeback to departments.
-       The six example budgets, from a student allowance to
-       a GPU budget.
+       The six example budgets, from a student allowance to a GPU budget. Storage is spending too:
+       an application's :doc:`Database </smarter-resources/smarter-database>` has a size limit and
+       an end date.
    * - 9
      - 45
      - **Lab 4: Hit the limit.** Apply a small budget to yourself, use it up, and see what happens.
@@ -251,8 +254,10 @@ Capstone A: An Investment Proposal for an AI Application
 measured unit costs to a three-year financial model.
 
 Students choose a use case in a real or realistic company, such as customer support, document
-review or sales email. They build a prototype assistant in Smarter, measure its cost and quality
-on twenty realistic tasks, and use those measurements in a financial model.
+review or sales email. They build a prototype assistant in Smarter, measure its cost and quality on
+twenty realistic tasks, and use those measurements in a financial model. Where the tasks include
+fixed questions, such as an intake form, they price an :doc:`Interview
+</smarter-resources/smarter-interview>` as the alternative to a model.
 
 **What students turn in:**
 

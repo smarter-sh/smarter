@@ -1,18 +1,34 @@
 """
-The accounts that a user belongs to, on the Users page: ``/api/web/account/user-accounts/``.
+Add a user to an account, or remove them from one, on the Users page: ``/api/web/account/user-accounts/``.
 
-- ``GET user-accounts/``: what taking the user whose id is ``user`` out of the account whose number is ``account`` would
-  delete, or why they can't be taken out of it. The page shows it before it asks.
-- ``POST user-accounts/``: add a user to an account, or remove them from one, a
+People change departments, take another course, or leave. A user's accounts then have to change, although the user stays
+the same. Removing someone from an account deletes what they own there, so this api first reports what would be lost.
+
+**What it provides**
+
+- ``GET user-accounts/?user=<id>&account=<number>``: what removing the user from the account would delete, or why they
+  can't be removed. The page shows it before it asks for confirmation.
+- ``POST user-accounts/``: add the user to an account, or remove them from one. The body is a
   :class:`~smarter.apps.core.account.api.web.contract.ChangeUserAccountRequest`.
 
-Who may do it follows the page's own rules (:mod:`smarter.apps.core.account.api.web.user_editor`): a superuser, for anyone and
-any account, and a staff user, for those whom they may change, and the accounts that they belong to themselves.
+**How it works**
 
-A user is added by ``manage.py create_user``, as on the Add New User page, so they are sent the account's welcome email.
-Removing one deletes what they own in the account (:mod:`smarter.apps.core.account.membership.leave_account`), so a request that
-doesn't say so is refused if there is anything. Nobody is removed from their only account: the next time that they signed
-in, they would be given the platform's default one.
+A user is added with ``manage.py create_user``, as on the Add New User page, so they are sent the account's welcome
+email.
+
+Removing a user deletes the resources that they own in the account: see
+:mod:`smarter.apps.core.account.membership.leave_account`. If there are any, the request is refused unless
+``deleteOwned`` is true. It is always refused if someone else's resources use one of them, or if one runs in the
+cloud: those must be deleted first.
+
+**Rules**
+
+- A superuser changes the accounts of anyone. A staff user changes those of the users whom they may change
+  (:func:`~smarter.apps.core.account.api.web.user_editor.may_change`), and only for accounts to which they belong
+  themselves.
+- Nobody is removed from their only account. The next time that they signed in, Smarter would add them to the
+  platform's default one.
+- A staff user doesn't remove themselves from an account.
 
 This endpoint is part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -65,15 +81,16 @@ from .views import errors_response
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 MAX_NAMED_RESOURCES = 10
-"""The most resources that a refusal names."""
+"""The largest number of resources that the message of a refused removal names."""
 
 
 def in_the_way_message(names: list[str]) -> str:
     """
-    Say which resources keep a user in an account.
+    Return the message that lists the resources that prevent a user's removal from an account.
 
-    :param names: Their kinds and names. There is at least one.
-    :returns: The message, in the session's language.
+    :param names: The kinds and names of the resources, at least one. The message names the first
+        :data:`MAX_NAMED_RESOURCES`.
+    :returns: The message, in the signed-in user's language.
     """
     named = ", ".join(names[:MAX_NAMED_RESOURCES])
     if len(names) > MAX_NAMED_RESOURCES:
@@ -86,10 +103,10 @@ def in_the_way_message(names: list[str]) -> str:
 
 def leaving_account(user_profile: UserProfile) -> LeavingAccount:
     """
-    Return what taking a user out of an account would do.
+    Return what removing a user from an account would do.
 
-    :param user_profile: Their profile in the account.
-    :returns: What it would delete, or why it is refused.
+    :param user_profile: The user's profile in the account.
+    :returns: What would be deleted, and the reason why the removal is refused, if it is.
     """
     names = resources_in_the_way(user_profile)
     refusal = in_the_way_message(names) if names else ""
@@ -105,8 +122,9 @@ def add_to_account(user: User, account: Account, acting_user: User) -> None:
 
     :param user: The user.
     :param account: The account.
-    :param acting_user: The user who adds them, who may.
-    :raises UserRefusedError: If they are in it already, or can't be added.
+    :param acting_user: The user who adds them, and who is allowed to.
+    :raises UserRefusedError: If the user is in the account already, is inactive or has no email address, or if the
+        command fails.
     """
     if UserProfile.objects.filter(user=user, account=account).exists():
         raise UserRefusedError(_("The user is already in this account."))
@@ -134,13 +152,14 @@ def add_to_account(user: User, account: Account, acting_user: User) -> None:
 
 def remove_from_account(user: User, account: Account, acting_user: User, delete_owned: bool) -> None:
     """
-    Remove a user from an account.
+    Remove a user from an account, and delete what they own there.
 
     :param user: The user.
     :param account: The account.
     :param acting_user: The user who removes them.
-    :param delete_owned: Whether the acting user agreed to delete what the user owns there.
-    :raises UserRefusedError: If they can't be removed, or own something that the acting user didn't agree to delete.
+    :param delete_owned: Whether the acting user agreed to delete what the user owns in the account.
+    :raises UserRefusedError: If the user isn't in the account or can't be removed from it, or if they own something
+        there that the acting user didn't agree to delete.
     """
     user_profile = UserProfile.objects.filter(user=user, account=account).first()
     if user_profile is None:
@@ -165,11 +184,12 @@ def remove_from_account(user: User, account: Account, acting_user: User, delete_
 
 def user_to_change(acting_user: User, user_id: int) -> Optional[User]:
     """
-    Return the user whose accounts another may change.
+    Return the user whose accounts are to be changed, if the signed-in user may change them.
 
-    :param acting_user: The other.
+    :param acting_user: The signed-in user.
     :param user_id: The user's id.
-    :returns: The user, or None if there is none, or the acting user may not change them, which read the same.
+    :returns: The user. None if they don't exist or the signed-in user may not change them, which the caller can't
+        tell apart.
     """
     user = users_to_find(acting_user).filter(pk=user_id).first()
     if user is None or not may_change(user, acting_user):
@@ -179,13 +199,13 @@ def user_to_change(acting_user: User, user_id: int) -> Optional[User]:
 
 def change_account(user: User, account: Account, acting_user: User, body: ChangeUserAccountRequest) -> None:
     """
-    Add a user to an account, or remove them from it.
+    Add a user to an account, or remove them from it, as the request says.
 
     :param user: The user.
     :param account: The account.
-    :param acting_user: The user who does it.
-    :param body: The request, which says which.
-    :raises UserRefusedError: If it is refused.
+    :param acting_user: The user who makes the change.
+    :param body: The request, whose ``action`` is ``add`` or ``remove``.
+    :raises UserRefusedError: If the change is refused.
     """
     if body.action == "add":
         add_to_account(user, account, acting_user)
@@ -195,10 +215,14 @@ def change_account(user: User, account: Account, acting_user: User, body: Change
 
 class UserAccountsView(SmarterAuthenticatedNeverCachedWebView):
     """
-    What removing a user from an account would do (``GET``), and adding or removing them (``POST``).
+    Preview a user's removal from an account (``GET``), and add a user to an account or remove them from one (``POST``).
 
-    Both answer 403 to a user who is neither staff nor a superuser, and 404 for a user or an account that they may not
-    change.
+    Route: ``/api/web/account/user-accounts/``. Both need a staff user or a superuser, and answer ``403`` to anyone
+    else. They answer ``404`` for a user whom the signed-in user may not change, and for an account to which they may
+    not add users.
+
+    ``GET`` changes nothing, and also reports a removal that would be refused, with the reason. ``POST`` answers
+    ``400``, with the reason, for a change that is refused.
     """
 
     http_method_names = ["get", "post"]
@@ -207,8 +231,12 @@ class UserAccountsView(SmarterAuthenticatedNeverCachedWebView):
         """
         Return what removing a user from an account would delete.
 
-        :param request: The request, whose ``user`` is the user's id, and whose ``account`` is the account's number.
-        :returns: A :class:`~smarter.apps.core.account.api.web.contract.LeavingAccount`, as JSON.
+        :param request: The request, whose query parameters are ``user``, the user's id, and ``account``, the
+            account's number.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.api.web.contract.LeavingAccount`, as JSON; or ``403`` or
+            ``404``.
         """
         acting_user = get_resolved_user(request.user)
         if not isinstance(acting_user, User) or not may_add_users(acting_user):
@@ -227,12 +255,14 @@ class UserAccountsView(SmarterAuthenticatedNeverCachedWebView):
 
     def post(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Add the user in the body to an account, or remove them from it.
+        Add a user to an account, or remove them from it.
 
         :param request: The request, whose body is a
             :class:`~smarter.apps.core.account.api.web.contract.ChangeUserAccountRequest`.
-        :returns: The user as they are now, a :class:`~smarter.apps.core.account.api.web.contract.UserDetail`, as JSON, or
-            400 with why it is refused.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The user after the change, a :class:`~smarter.apps.core.account.api.web.contract.UserDetail`, as
+            JSON; ``400``, with the reason, if the change is refused; or ``403`` or ``404``.
         """
         acting_user = get_resolved_user(request.user)
         if not isinstance(acting_user, User) or not may_add_users(acting_user):

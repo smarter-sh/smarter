@@ -96,6 +96,15 @@ Headings: `=` for the page title, `-` for sections, then `~` and `^` below
 that. Every page must be in a toctree, or Sphinx warns,
 and in only one, or the sidebar shows it in the wrong place.
 
+**Every landing page opens with a summary.** A landing page is one with a toctree, i.e. one that has pages below it, the
+Python reference included. Between its title and its first section or toctree, it says what the subject is, lists its
+features, each linked to its page, and adds what a reader must know, such as who may use it. A person or an AI should
+understand the subject from that text alone, without opening the pages below. Never publish a title with a bare toctree.
+See `smarter-framework/smarter-api/code.rst`.
+
+**Document each Python object on one page.** A warning fails the build in `publish.yml`, and the site then keeps its old
+pages. Two pages with the same autodoc target cause one, "duplicate object description": give one of them `:no-index:`.
+
 Autodoc pages are short:
 
 ```rst

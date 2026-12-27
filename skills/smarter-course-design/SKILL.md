@@ -120,7 +120,7 @@ All four places, or the course is orphaned or the counts lie:
   "18 short courses").
 - `docs/source/smarter-overview.rst` ("Why Smarter"): the count of micro
   courses and the subject table that lists every course. The landing page,
-  `docs/source/index.rst`, repeats only the total ("23 ready-to-teach courses").
+  `docs/source/index.rst`, repeats only the total ("24 ready-to-teach courses").
 - `micro-courses/course-formats.rst` only if a cross-reference is useful.
 
 `grep -rn "18 \|19 \|eighteen\|nineteen" docs/source/index.rst docs/source/smarter-overview.rst docs/source/smarter-instructor*.rst docs/source/smarter-instructors/example-courses/*.rst`

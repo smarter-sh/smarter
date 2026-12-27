@@ -1,11 +1,34 @@
 """
-The Annotation model: one row per annotation of a Smarter resource.
+The Annotation model, its queries, and the functions that read the annotations of resources.
 
-Annotations belong to :class:`smarter.apps.core.platform.models.MetaDataModel`, which is abstract, so a
-row points at its resource through Django's content types framework, as django-taggit's tags do:
-a ``content_type`` and an ``object_id``. A resource that uses multi-table inheritance, e.g. a
-``PluginMetaStatic``, keeps its annotations under its root model, ``PluginMeta``, the table that
-holds its metadata, so that both classes see the same annotations.
+An annotation is a pair of key and value that connects a Smarter resource to a record in another system. Each is stored
+as one row, so that Smarter can find every resource, of any kind, that has a particular annotation.
+
+**What it provides**
+
+- :class:`Annotation`, the row.
+- :class:`AnnotationQuerySet`, the queries: search the annotations with :meth:`~AnnotationQuerySet.with_key` and
+  :meth:`~AnnotationQuerySet.with_prefix`, and write a resource's annotations with :meth:`~AnnotationQuerySet.sync`.
+- :func:`get_cached_annotations`, which reads one resource's annotations from the cache, and
+  :func:`prefetch_annotations`, which reads those of a whole list at once.
+- :func:`annotation_root_model` and :func:`annotation_content_type`, which determine how a row identifies its resource.
+
+**How a row identifies its resource**
+
+:class:`smarter.apps.core.platform.models.MetaDataModel`, to whose subclasses annotations belong, is abstract, so a
+foreign key can't refer to it. A row uses Django's content types framework instead, as django-taggit's tags do:
+``content_type`` is the resource's model, and ``object_id`` its primary key.
+
+A resource that uses multi-table inheritance is stored under its root model. For example, the annotations of a
+``PluginMetaStatic`` are stored under ``PluginMeta``, the table that holds its metadata, so that both classes read the
+same annotations.
+
+**How it works**
+
+When an LLMClient is saved with new annotations, ``MetaDataModel`` calls :meth:`AnnotationManager.sync` with the
+complete map. ``sync()`` compares it with the stored rows, creates, updates and deletes rows until they match, and
+reports the changes to :func:`smarter.apps.core.annotation.handlers.dispatch_annotation_changes`. The receivers in
+:mod:`smarter.apps.core.annotation.receivers` invalidate the cached annotations.
 """
 
 from collections.abc import Iterable
@@ -71,13 +94,13 @@ def get_cached_annotations(content_type_id: int, pk: str) -> AnnotationsMap:
     """
     Return the annotations of one resource, from the cache when possible.
 
-    Invalidated, once the transaction commits, whenever one of the resource's rows is saved or
-    deleted, however that happens: by :meth:`AnnotationQuerySet.sync`, by the Django admin, or
-    directly (see :mod:`smarter.apps.core.annotation.receivers`).
+    The cached value is invalidated, once the transaction commits, whenever one of the resource's rows is saved or
+    deleted, whether by :meth:`AnnotationQuerySet.sync`, in the Django admin, or directly. See
+    :mod:`smarter.apps.core.annotation.receivers`.
 
     :param content_type_id: The id of the resource's content type, from :func:`annotation_content_type`.
     :param pk: The resource's primary key, as a string.
-    :returns: The annotations, in the order they were added.
+    :returns: The annotations, in the order in which they were added.
     """
     rows = Annotation.objects.filter(content_type_id=content_type_id, object_id=pk).order_by("id")
     return {row.key: row.value for row in rows}
@@ -87,11 +110,11 @@ def prefetch_annotations(instances: Iterable[models.Model]) -> None:
     """
     Read the annotations of many resources at once, in one query per kind.
 
-    This is ``prefetch_related()`` for annotations, which aren't a relation that Django can
-    prefetch. A list that shows every resource's annotations calls it with a page of resources,
-    so that the page doesn't cost one query per resource. Each instance then answers
-    :attr:`smarter.apps.core.platform.models.MetaDataModel.annotations` from what was read, until its
-    annotations are next assigned or saved. Instances that have no annotations are skipped.
+    It is the equivalent of ``prefetch_related()``, which doesn't work for annotations, because they aren't a Django
+    relation. Call it with a page of resources before showing their annotations, so that the page doesn't cost one query
+    per resource. The annotations are kept on each instance, where
+    :attr:`smarter.apps.core.platform.models.MetaDataModel.annotations` returns them until they are next assigned or
+    saved. Instances that can't have annotations, or have no primary key, are skipped.
 
     **Example:**
 
@@ -125,7 +148,32 @@ def prefetch_annotations(instances: Iterable[models.Model]) -> None:
 
 
 class AnnotationQuerySet(QuerySet["Annotation"]):
-    """Queries of annotations, across one resource, one kind, or every kind."""
+    """
+    A query for annotations, with methods for the questions that integrations ask of them.
+
+    An integration usually starts with a record in its own system, and needs the matching resources in Smarter. For
+    example, "which resources did we build for customer A-10042?" is answered with::
+
+        Annotation.objects.with_key("acme.com/crm-account-id", "A-10042").resources()
+
+    **Methods to start with**
+
+    - **To search**: :meth:`with_key` finds the annotations with a key, and :meth:`with_prefix` all of those that an
+      integration owns. :meth:`for_model` limits them to one kind of resource, and :meth:`for_object` to a single
+      resource.
+    - **To find the resources**: :meth:`resources` returns them, whatever their kind. :meth:`object_ids_for` returns
+      their primary keys, for use in another query.
+    - **To write**: :meth:`sync` replaces a resource's annotations, and :meth:`delete_for_object` deletes them.
+
+    The search methods return another ``AnnotationQuerySet``, so they can be chained in any order.
+
+    The results are not restricted to what a user may see. A caller that shows them to a user must apply that
+    restriction, or filter a permitted queryset with
+    :func:`smarter.apps.core.annotation.selectors.filter_by_annotations` instead.
+
+    Only :meth:`sync` and :meth:`delete_for_object` report changes to the annotation handlers. Django's own ``update()``
+    reports nothing, and leaves the cached annotations out of date.
+    """
 
     def for_model(self, model: ModelOrInstance) -> "AnnotationQuerySet":
         """
@@ -219,15 +267,15 @@ class AnnotationQuerySet(QuerySet["Annotation"]):
 
     def sync(self, instance: models.Model, annotations: AnnotationsMap) -> list[AnnotationChange]:
         """
-        Make a resource's annotations exactly ``annotations``, and return what changed.
+        Replace a resource's annotations, and return what changed.
 
-        Keys that aren't in ``annotations`` are removed, as ``kubectl apply`` does with a manifest's
-        annotations. Registered annotation handlers, and the ``annotations_changed`` signal, are sent
-        the changes once the transaction commits.
+        A key that isn't in ``annotations`` is removed, as when a manifest no longer contains it. Annotations that stay
+        the same are not written. Once the transaction commits, the changes are reported to the ``annotations_changed``
+        signal and to the annotation handlers.
 
         :param instance: The resource, already saved.
-        :param annotations: The resource's annotations, already validated.
-        :returns: The changes, in key order.
+        :param annotations: The complete annotations of the resource, already validated.
+        :returns: The changes, in the order of their keys.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.models import MetaDataModel
@@ -274,13 +322,13 @@ class AnnotationQuerySet(QuerySet["Annotation"]):
 
     def delete_for_object(self, instance: models.Model) -> list[AnnotationChange]:
         """
-        Delete a resource's annotations, when the resource itself is deleted.
+        Delete a resource's annotations, because the resource itself is deleted.
 
-        Handlers and the ``annotations_changed`` signal are sent the removals, with
-        ``resource_deleted=True``.
+        Once the transaction commits, the removals are reported to the ``annotations_changed`` signal and to the
+        annotation handlers, with ``resource_deleted=True``.
 
-        :param instance: The resource being deleted.
-        :returns: The removals.
+        :param instance: The resource that is being deleted.
+        :returns: The removals, in the order of their keys.
         """
         # pylint: disable=import-outside-toplevel
         from .handlers import dispatch_annotation_changes
@@ -297,9 +345,16 @@ class AnnotationQuerySet(QuerySet["Annotation"]):
 
 class AnnotationManager(models.Manager["Annotation"]):
     """
-    The manager of :class:`Annotation`, whose queries are :class:`AnnotationQuerySet`.
+    The manager behind ``Annotation.objects``, the starting point of every query for annotations.
 
-    It declares the queryset's methods, so that type checkers know them on ``Annotation.objects``.
+    It offers the methods of :class:`AnnotationQuerySet` directly, such as
+    ``Annotation.objects.with_key("acme.com/crm-account-id")``. Each method starts a new :class:`AnnotationQuerySet`,
+    and calls its method of the same name, where the behavior is described.
+
+    Django can generate such a manager from a queryset, but type checkers don't recognize the generated methods, so they
+    are declared here. A new method of :class:`AnnotationQuerySet` must be added here too before ``Annotation.objects``
+    has it. ``resources()`` and ``object_ids_for()`` are deliberately absent, because they only make sense for a
+    filtered query.
     """
 
     def get_queryset(self) -> AnnotationQuerySet:
@@ -393,13 +448,40 @@ class AnnotationManager(models.Manager["Annotation"]):
 
 class Annotation(TimestampedModel):
     """
-    One annotation of a Smarter resource: a key and a string value, as in Kubernetes.
+    A note that other software attaches to a Smarter resource: one key, and one value.
 
-    Read and write a resource's annotations through
-    :attr:`smarter.apps.core.platform.models.MetaDataModel.annotations`. Use this model directly to query
-    annotations across resources.
+    Organizations rarely use Smarter alone, and their other systems need to connect their own records to its
+    resources. An annotation stores such a connection on the resource itself, so that nobody has to add a column to
+    Smarter, or keep a table of matching ids elsewhere. In practice, an annotation might record:
 
-    **Example:**
+    - the customer in a CRM system for whom an LLMClient was built: ``acme.com/crm-account-id: A-10042``;
+    - the cost center that a finance department charges for a resource;
+    - the ticket in which a change was requested and approved;
+    - the id of the course, in a university's learning management system, to which a class section corresponds.
+
+    **How annotations differ from tags**
+
+    A tag is a word that helps people to find resources, such as ``biology``. An annotation is a pair of key and
+    value, written for a program to read. Annotations follow those of Kubernetes: the key begins with a domain name
+    that identifies the software that owns it, such as ``acme.com``, so that two integrations never overwrite each
+    other's. Smarter stores the value, and leaves its meaning to the owner.
+
+    **Working with annotations**
+
+    Users write them under ``metadata.annotations`` in a manifest. In Python, read and write the annotations of one
+    resource through :attr:`smarter.apps.core.platform.models.MetaDataModel.annotations`, which validates them. Use
+    this model directly to search the annotations of many resources.
+
+    **Fields**
+
+    - ``content_type`` and ``object_id``: the annotated resource, which can be of any model. ``object_id`` is a
+      string, because some resources have string keys. ``content_object`` returns the resource itself.
+    - ``key``: an optional prefix, a slash and a name. A resource has at most one annotation with each key.
+    - ``prefix``: the prefix of the key, e.g. ``acme.com``, or empty. :meth:`save` sets it from the key, so that every
+      annotation of one integration can be found quickly.
+    - ``value``: a string.
+
+    **Example**
 
     .. code-block:: python
 

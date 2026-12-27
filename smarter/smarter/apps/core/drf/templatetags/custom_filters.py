@@ -1,4 +1,18 @@
-"""Django template filters of the drf app."""
+"""
+Template filters of the API Keys app, for showing text that was escaped on its way to the template.
+
+Text that passed through Python's ``bytes`` or ``repr()`` can arrive in a template with an escape sequence in place of
+an accented letter, or wrapped in ``b'...'``, which means nothing to a reader. The filter :func:`unescape_unicode` turns
+it back into readable text.
+
+A template uses it as follows::
+
+    {% load custom_filters %}
+    {{ message|unescape_unicode }}
+
+The filter removes every single quote and backslash, including those that belong to the text, such as the apostrophe in
+"don't". Use it only for text without them.
+"""
 
 import codecs
 

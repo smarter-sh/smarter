@@ -18,12 +18,12 @@ telescoping series. Where it finds a second way, it copies the nearest example r
 best one, each copy becomes the next feature's template, and the codebase *diverges*, like a
 geometric series whose ratio is one or more. Smarter has done both. Its hand-rolled caches grew
 from four files at v0.14 to nine at v0.19, carrying the same bugs into each new plugin, until
-`commit eeb7a7a19
-<https://github.com/smarter-sh/smarter/commit/eeb7a7a19bccd08c0b341feecf3ca444875a1f48>`__ fixed
+`commit 572130cfb
+<https://github.com/smarter-sh/smarter/commit/572130cfbce2bf556a233f64ba5bb4c665700098>`__ fixed
 every copy in one change and wrote the rule where the agent reads first. A DNS change that ran
 on every deployment invented the host data it lacked and took production offline for twenty
 minutes. The `fix
-<https://github.com/smarter-sh/smarter/commit/eb6995baff0d9e91800edf831d93e8338dbc44e7>`__ was
+<https://github.com/smarter-sh/smarter/commit/8aa2c81b816a52a7807fd0e1282414a325f57246>`__ was
 small; what lasted was a skill that keeps every cloud call out of the tests. The
 three-part *Converge or Diverge* series on `blog.smarter.sh <https://blog.smarter.sh/>`__
 measures all of this, down to what the agent reads in each session, and this course is built on
@@ -63,7 +63,7 @@ lab, in six themes:
   written by the agent after the work, with the traps it hit.
 - `cache_results/decorators.py <https://github.com/smarter-sh/cache-results/blob/main/src/cache_results/decorators.py>`__,
   the canonical helper at the center of the course's case study, and
-  `apps/core/manifest/broker/abstract_broker_class.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class.py>`__,
+  `apps/core/manifest/broker/abstract_broker_class/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class>`__,
   the pattern every resource kind copies.
 - `.pre-commit-config.yaml <https://github.com/smarter-sh/smarter/blob/main/.pre-commit-config.yaml>`__
   and `lib/unittest/base_classes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/unittest/base_classes.py>`__,

@@ -66,6 +66,6 @@ class GlobalSearchView(SmarterAuthenticatedWebView):
         query = self.query_of(request)
         if user is None:
             return JsonResponse(GlobalSearchResponse(query=query).model_dump(mode="json"), status=HTTPStatus.OK)
-        logger.debug("query=%s user=%s", query, user.username)
+        logger.debug("query=%s user=%s", query, user)
         response = global_search(user, query)
         return JsonResponse(response.model_dump(mode="json"), status=HTTPStatus.OK)

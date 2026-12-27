@@ -1,4 +1,4 @@
-"""Test the error branches of the user api handlers and views, :mod:`smarter.apps.core.account.api.v1.views.user`."""
+"""Test the errors of the REST API's user functions and views, :mod:`smarter.apps.core.account.api.v1.views.user`."""
 
 from http import HTTPStatus
 from unittest.mock import MagicMock, patch
@@ -15,7 +15,12 @@ MODULE = "smarter.apps.core.account.api.v1.views.user"
 
 
 class TestUserViewBranches(TestAccountMixin):
-    """Test the user api's handling of unknown users, missing profiles and failures."""
+    """
+    Test the user API with unknown users, missing profiles and failed lookups.
+
+    The cases can't be produced through the urls, so the tests call the functions and :class:`UserListView` with a mock
+    request, from :meth:`request` and :meth:`list_view`, and patch the module's lookups and permission checks.
+    """
 
     def request(self, user=None, body: bytes = b"{}") -> MagicMock:
         request = MagicMock()

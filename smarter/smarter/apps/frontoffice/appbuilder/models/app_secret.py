@@ -1,4 +1,10 @@
-"""The AppSecret model, which stores the name of a Secret that a project's app requires."""
+"""
+The Secrets of an app: which passwords and API keys App Builder has requested from the user.
+
+App Builder's LLM requests a credential by name, and the user enters the value in a form on the page of the project.
+:class:`AppSecret` stores the request, so that the page knows which forms to display, and App Builder knows which
+Secrets the app requires. :mod:`smarter.apps.frontoffice.appbuilder.secrets` explains the process.
+"""
 
 from django.db import models
 
@@ -17,9 +23,9 @@ class AppSecret(TimestampedModel):
     """
     A Secret that a project's app requires, e.g. the password of a clinic's database.
 
-    This model stores the Secret's name and purpose, never its value. The user enters the value in a form on the project
-    page, which saves it in a :class:`~smarter.apps.core.secret.models.Secret` that the user owns
-    (:func:`smarter.apps.frontoffice.appbuilder.secrets.save_secret`).
+    The row contains the Secret's name, and a description of its purpose, and never its value. The value is stored,
+    encrypted, in a :class:`~smarter.apps.core.secret.models.Secret` of the same name that the user owns, which
+    :func:`smarter.apps.frontoffice.appbuilder.secrets.save_secret` creates.
     """
 
     # pylint: disable=C0115

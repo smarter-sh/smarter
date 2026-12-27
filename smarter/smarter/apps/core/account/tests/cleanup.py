@@ -51,7 +51,13 @@ ACCOUNT_ADMIN_USERNAME_PATTERN = re.compile(r"^(\d{4}-\d{4}-\d{4})" + re.escape(
 
 @dataclass
 class PurgeReport:
-    """What :func:`purge_test_artifacts` deleted, and what it could not."""
+    """
+    The number of rows that a purge of test data deleted, and the rows that it couldn't delete.
+
+    :func:`purge_test_artifacts` creates one, adds to it as it deletes each row, and returns it to the test runner,
+    which reports it. ``profiles``, ``accounts``, ``users`` and ``contacts`` are counts of deleted rows. ``failures``
+    has one text for each row that remains, which identifies the row by id and names the exception's type.
+    """
 
     profiles: int = 0
     accounts: int = 0
@@ -61,16 +67,16 @@ class PurgeReport:
 
     @property
     def deleted(self) -> int:
-        """The number of rows deleted."""
+        """The total number of deleted rows."""
         return self.profiles + self.accounts + self.users + self.contacts
 
 
 def accounts_with_other_members(account_ids: list[int]) -> set[int]:
     """
-    The accounts, of those given, that still have a profile that is not a test's.
+    Return the accounts, of those given, that still have a profile that isn't a test's.
 
     :param account_ids: The accounts' ids.
-    :returns: The ids of those that a real user belongs to, which are never deleted.
+    :returns: The ids of the accounts that a real user belongs to, which are never deleted.
     """
     profiles = UserProfile.objects.filter(account_id__in=account_ids, is_test=False)
     retval = set(profiles.values_list("account_id", flat=True))
@@ -79,10 +85,10 @@ def accounts_with_other_members(account_ids: list[int]) -> set[int]:
 
 def orphaned_account_admin_ids() -> set[int]:
     """
-    The admin users that ``get_cached_admin_user_for_account()`` created for accounts that no longer exist.
+    Return the admin users that ``get_cached_admin_user_for_account()`` created for accounts that no longer exist.
 
-    Such a user is named ``<account number>-admin``, and is a superuser. Deleting its account now deletes it too,
-    but one left by an older run, or by a deletion that bypassed ``Account.delete()``, stays without a profile.
+    Such a user is named ``<account number>-admin``, and is a superuser. Deleting its account now deletes it too, but
+    one left by an older run, or by a deletion that bypassed ``Account.delete()``, remains without a profile.
 
     :returns: The ids of those users.
     """

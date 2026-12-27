@@ -1,9 +1,19 @@
 Developer Technical Reference
 ===============================
 
-What spans the whole codebase: how the web console and the API meet, translations, settings, the shared library, and the
-project's own pipeline. Each Django app is documented with its group: the :doc:`front office </smarter-frontoffice>`, the
-:doc:`back office </smarter-backoffice>` or the :doc:`core </smarter-core>`.
+This reference covers what spans Smarter's whole codebase, for programmers who change the platform itself:
+
+- **The web console's backend**: how Django serves the React console, the JSON endpoints that the console calls, and how
+  its text is translated.
+- **Shared Python code**: the enumerations, the mixins, the settings object, the utilities, and ``smarter.lib``, the
+  library that every app builds on.
+- **The development process**: how coding agents work in the repository, and how the project builds, tests and releases
+  Smarter.
+
+Each Django app is documented with its group: the :doc:`front office </smarter-frontoffice>`, the
+:doc:`back office </smarter-backoffice>` or the :doc:`core </smarter-core>`. To build with Smarter instead of changing it,
+start at the :doc:`Smarter API </smarter-framework/smarter-api>` or the
+:doc:`SDKs </smarter-framework/smarter-sdks>`.
 
 .. toctree::
    :maxdepth: 1

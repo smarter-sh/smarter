@@ -8,6 +8,7 @@ validation, and the hooks that subclasses must implement, through SAMGuardrailBr
 """
 
 import copy
+import inspect
 import os
 from typing import Callable, Optional
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -33,8 +34,9 @@ from smarter.lib.manifest.exceptions import SAMValidationError
 from .test_abstract_broker import GUARDRAIL_DATA
 from .test_broker_base import TestSAMBrokerBaseClass
 
-# the getter of the name property: mypy types AbstractBroker.name, read from the class, as the getter itself
-NAME_GETTER: Callable[[AbstractBroker], Optional[str]] = AbstractBroker.__dict__["name"].fget
+# the getter of the name property, which AbstractBroker inherits from one of its layers. getattr_static() finds the
+# property itself: mypy types AbstractBroker.name, read from the class, as the getter.
+NAME_GETTER: Callable[[AbstractBroker], Optional[str]] = inspect.getattr_static(AbstractBroker, "name").fget
 
 MISSING = Guardrail.DoesNotExist
 MULTIPLE = Guardrail.MultipleObjectsReturned
@@ -54,7 +56,14 @@ def lookups(*outcomes):
 
 
 class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
-    """Test AbstractBroker's error and fallback branches."""
+    """
+    Test how AbstractBroker handles failed lookups, invalid values and dependencies that can't be described.
+
+    A failed lookup yields no instance, a missing name or resource isn't logged as a warning, and an error in one
+    dependency doesn't prevent ``describe()``. The hooks that a subclass must implement raise. :meth:`fresh_broker`
+    returns a SAMGuardrailBroker without a cached ORM instance, and the failures are produced by patching its properties
+    or ``Guardrail.get_cached_object``.
+    """
 
     def setUp(self):
         super().setUp()
@@ -103,7 +112,10 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
         with (
             patch.object(SAMGuardrailBroker, "orm_meta_instance", new_callable=PropertyMock, return_value=None),
             patch.object(Guardrail, "get_cached_object", side_effect=lookups(MISSING, found)),
-            patch("smarter.apps.core.manifest.broker.abstract_broker_class.serializers.serialize", return_value="[]"),
+            patch(
+                "smarter.apps.core.manifest.broker.abstract_broker_class.broker.serializers.serialize",
+                return_value="[]",
+            ),
         ):
             self.assertIs(broker.orm_instance, found)
 
@@ -142,7 +154,10 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
         with (
             patch.object(SAMGuardrailBroker, "ORMMetaModelClass", Secret),
             patch.object(Guardrail, "get_cached_object", return_value=found),
-            patch("smarter.apps.core.manifest.broker.abstract_broker_class.serializers.serialize", return_value="[]"),
+            patch(
+                "smarter.apps.core.manifest.broker.abstract_broker_class.broker.serializers.serialize",
+                return_value="[]",
+            ),
         ):
             self.assertIs(broker.orm_instance, found)
             self.assertIsNone(broker._orm_meta_instance)
@@ -169,7 +184,8 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
         with (
             patch.object(SAMGuardrailBroker, "orm_instance", new_callable=PropertyMock, return_value=MagicMock()),
             patch(
-                "smarter.apps.core.manifest.broker.abstract_broker_class.serializers.serialize", return_value="not json"
+                "smarter.apps.core.manifest.broker.abstract_broker_class.broker.serializers.serialize",
+                return_value="not json",
             ),
         ):
             self.assertIsInstance(broker.to_json(), dict)

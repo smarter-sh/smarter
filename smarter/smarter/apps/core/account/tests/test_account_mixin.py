@@ -1,11 +1,4 @@
-"""
-Test api/v1/ base class.
-
-We have somewhere in the neighborhood of 75 api endpoints to test, so we want
-ensure that:
-- our setUp and tearDown methods are as efficient as possible.
-- we are authenticating our http requests properly and consistently.
-"""
+"""Test AccountMixin, which gives a class a user, an account and a user profile that agree with each other."""
 
 from typing import Union
 from unittest.mock import MagicMock, patch
@@ -29,7 +22,14 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestAccountMixin(SmarterTestBase):
-    """Test AccountMixin."""
+    """
+    Test how AccountMixin finds the user, the account and the user profile that it wasn't given.
+
+    A user without an account gets the account of their profile, an account number gets the account, and an account
+    alone sets no user. A user who has no profile in the given account is refused. Two mixins are equal if their user
+    profiles are, and have no order. The class creates an admin and an ordinary user of one account, and an ordinary
+    user of another; it doesn't inherit from ``mixins.TestAccountMixin``, whose name it shares.
+    """
 
     admin_user: User
     account: Account
@@ -94,7 +94,7 @@ class TestAccountMixin(SmarterTestBase):
             pass
 
     def test_initializations(self) -> None:
-        """Test instantiation with all arguments."""
+        """A user and an account set the user's profile in the account."""
         # verify that the user, account, and user_profile are what we think they are
         instance = AccountMixin(user=self.mortal_user, account=self.account)
         self.assertEqual(instance.user, self.mortal_user)
@@ -126,13 +126,13 @@ class TestAccountMixin(SmarterTestBase):
         self.assertEqual(admin_user_profile.account, self.account)
 
     def test_get_cached_admin_user_for_account(self) -> None:
-        """Test get_cached_admin_user_for_account."""
+        """The account's admin user is found."""
         admin_user = get_cached_admin_user_for_account(account=self.account)
         self.assertIsNotNone(admin_user)
         self.assertEqual(admin_user, self.admin_user)
 
     def test_get_cached_user_profile(self) -> None:
-        """Test get_cached_object()."""
+        """``UserProfile.get_cached_object()`` finds a profile by user, with and without the account."""
         user_profile = UserProfile.get_cached_object(user=self.mortal_user, account=self.account)
         self.assertIsNotNone(user_profile)
         self.assertEqual(user_profile, self.user_profile)
@@ -148,26 +148,21 @@ class TestAccountMixin(SmarterTestBase):
         self.assertEqual(user_profile.cached_user, self.admin_user)  # type: ignore[return-value]
 
     def test_empty_initialization(self) -> None:
-        """Test instantiation with no arguments."""
+        """A mixin without arguments has no user, account or user profile."""
         instance = AccountMixin()
         self.assertIsNone(instance.user)
         self.assertIsNone(instance.account)
         self.assertIsNone(instance.user_profile)
 
     def test_user_initialization(self) -> None:
-        """
-        Test instantiation with a user.
-
-        Mixin should set account and
-        user_profile based on the user.
-        """
+        """A user sets the account and the user profile."""
         instance = AccountMixin(user=self.mortal_user)
         self.assertEqual(instance.user, self.mortal_user)
         self.assertEqual(instance.account, self.account)
         self.assertEqual(instance.user_profile, self.user_profile)
 
     def test_unset_user(self) -> None:
-        """Test setting user to None."""
+        """Setting the user to None is refused."""
 
         instance = AccountMixin(user=self.mortal_user)
         self.assertEqual(instance.user, self.mortal_user)
@@ -181,7 +176,7 @@ class TestAccountMixin(SmarterTestBase):
             instance.user = None
 
     def test_unset_account(self) -> None:
-        """Test setting account to None."""
+        """After the account is set to None, it is found again from the user."""
         instance = AccountMixin(user=self.mortal_user)
         self.assertEqual(instance.user, self.mortal_user)
         self.assertEqual(instance.account, self.account)
@@ -196,7 +191,7 @@ class TestAccountMixin(SmarterTestBase):
         self.assertEqual(instance.user_profile, self.user_profile)
 
     def test_unset_user_profile(self) -> None:
-        """Test setting user_profile to None."""
+        """Setting the user profile to None is refused."""
         instance = AccountMixin(user=self.mortal_user)
         self.assertEqual(instance.user, self.mortal_user)
         self.assertEqual(instance.account, self.account)
@@ -207,11 +202,7 @@ class TestAccountMixin(SmarterTestBase):
             instance.user_profile = None
 
     def test_set_account(self) -> None:
-        """
-        Test setting account.
-
-        Should set the admin user and user_profile
-        """
+        """An account alone sets neither the user nor the user profile."""
         instance = AccountMixin(account=self.account)
         self.assertIsNotNone(self.account)
         self.assertIsNotNone(instance.account)
@@ -222,12 +213,12 @@ class TestAccountMixin(SmarterTestBase):
         self.assertIsNone(instance.user_profile)
 
     def test_invalid_account_assignment(self) -> None:
-        """Test setting an invalid account."""
+        """A user and an account in which they have no profile are refused."""
         with self.assertRaises(UserProfile.DoesNotExist):
             AccountMixin(user=self.mortal_user, account=self.other_account)
 
     def test_account_number(self) -> None:
-        """Test account_number."""
+        """An account number sets the account, which can then be set to None."""
         instance = AccountMixin(account_number=self.account.account_number)
         self.assertIsNotNone(instance.account)
         self.assertEqual(instance.account, self.account)
@@ -237,7 +228,7 @@ class TestAccountMixin(SmarterTestBase):
         self.assertIsNone(instance.account)
 
     def unset_account_number(self) -> None:
-        """Test setting account_number to None."""
+        """Setting the account number to None removes the account."""
         instance = AccountMixin(account_number=self.account.account_number)
         self.assertIsNotNone(instance.account)
         self.assertEqual(instance.account, self.account)
@@ -248,34 +239,38 @@ class TestAccountMixin(SmarterTestBase):
         self.assertIsNone(instance.account_number)
 
     def test_dunder_str(self):
-        """Test that __str__() names the concrete class, without ANSI color codes."""
+        """``str()`` names the concrete class, without ANSI color codes."""
 
         class _Subclass(AccountMixin):
-            pass
+            """
+            Subclass AccountMixin without adding anything to it.
+
+            The test expects the string form to start with the name of this class.
+            """
 
         instance = _Subclass(user=self.mortal_user, account=self.account)
         self.assertEqual(str(instance), f"_Subclass[{id(instance)}](user_profile={instance.user_profile})")
         self.assertNotIn("\x1b", str(instance))
 
     def test_dunder_repr(self):
-        """Test that __repr__() is __str__()."""
+        """``repr()`` is the same as ``str()``."""
         instance = AccountMixin(user=self.mortal_user, account=self.account)
         self.assertEqual(repr(instance), str(instance))
 
     def test_dunder_bool(self):
-        """Test __bool__()."""
+        """A mixin with a user and an account is true, and one without is false."""
         instance = AccountMixin(user=self.mortal_user, account=self.account)
         self.assertTrue(bool(instance))
         empty_instance = AccountMixin()
         self.assertFalse(bool(empty_instance))
 
     def test_dunder_hash(self):
-        """Test __hash__()."""
+        """The hash of a mixin is that of its user profile."""
         instance = AccountMixin(user=self.mortal_user, account=self.account)
         self.assertEqual(hash(instance), hash(instance.user_profile))
 
     def test_dunder_eq(self):
-        """Test __eq__()."""
+        """Mixins of the same user profile are equal."""
         instance1 = AccountMixin(user=self.mortal_user, account=self.account)
         instance2 = AccountMixin(user=self.mortal_user, account=self.account)
         instance3 = AccountMixin(user=self.other_user, account=self.other_account)
@@ -284,7 +279,7 @@ class TestAccountMixin(SmarterTestBase):
         self.assertNotEqual(instance1, object())
 
     def test_no_ordering(self):
-        """Test that AccountMixin defines no order."""
+        """Comparing two mixins by order is a TypeError."""
         instance1 = AccountMixin(user=self.mortal_user, account=self.account)
         instance2 = AccountMixin(user=self.other_user, account=self.other_account)
         for method in ("__lt__", "__le__", "__gt__", "__ge__"):
@@ -296,7 +291,12 @@ class TestAccountMixin(SmarterTestBase):
 
 
 class _BrokenUserProfile:
-    """A truthy stand-in for a UserProfile whose attributes raise ``error``."""
+    """
+    Stand in for a UserProfile whose user can't be read.
+
+    Reading :attr:`user` raises the error that the test passed to the constructor. :class:`TestAccountMixinErrors` gives
+    it to an AccountMixin as its user profile.
+    """
 
     def __init__(self, error: Exception):
         self.error = error
@@ -307,7 +307,12 @@ class _BrokenUserProfile:
 
 
 class TestAccountMixinErrors(SmarterTestBase):
-    """Test that AccountMixin's lazy getters log and return None when they fail unexpectedly."""
+    """
+    Test that AccountMixin's user, account and user profile are None if looking one up fails unexpectedly.
+
+    Each lookup is made to raise an AttributeError, then a RuntimeError, by :class:`_BrokenUserProfile` or by a patch of
+    the cached lookup. A request whose user isn't a User leaves the mixin without a user.
+    """
 
     def test_request_with_an_unresolvable_user(self):
         """A request whose user isn't a User leaves the mixin without a user."""

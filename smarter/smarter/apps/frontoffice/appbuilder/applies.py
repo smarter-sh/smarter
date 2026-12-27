@@ -1,9 +1,30 @@
 """
-Apply a project's manifests on behalf of the user, for the Apply command of the project page.
+The Apply button: how a user applies an app from App Builder's page, without a conversation.
 
-This performs the same checks, and records the same results, as App Builder's own apply tool
-(:class:`~smarter.apps.frontoffice.appbuilder.assistant.files.FileTools`). The two differ in their messages: these are
-addressed to the user and translated, whereas the tool's are addressed to the LLM.
+Applying a manifest creates or updates the resource that the manifest declares. App Builder applies manifests in the
+chat, with its ``smarter_app_apply`` tool. The page of a project also has an Apply button, whose dialog lists the app's
+manifests. ``applies.py`` applies the manifests that the user selects in the dialog, and the public API uses it for the
+same purpose.
+
+**How it works**
+
+:func:`apply_project` does the work, in three steps:
+
+1. **It loads the project**, as the same :class:`~smarter.apps.frontoffice.appbuilder.assistant.context.ProjectContext`
+   that App Builder's tools use.
+2. **It checks every manifest for a conflict**, with :func:`conflict_message`. A manifest is in conflict if a resource
+   of the same kind and name already exists, and the app did not create that resource. If any manifest is in conflict,
+   :func:`apply_project` applies none of the manifests, because the others may depend on it.
+3. **It applies the manifests**, with :class:`~smarter.apps.frontoffice.appbuilder.assistant.files.FileTools`. The
+   platform therefore performs the same checks, and records the same results, as it does for the ``smarter_app_apply``
+   tool.
+
+For example, a user selects the manifests of a Guardrail and an LLMClient, and already has another LLMClient of the same
+name, which they created in the web console. The result of the LLMClient's manifest is ``failed``, with a message that
+says how to resolve the conflict. The result of the Guardrail's manifest is ``skipped``.
+
+The button and the tool differ in their messages. ``applies.py`` addresses the user, in the user's language. The tool
+addresses the LLM.
 """
 
 from django.utils.translation import gettext

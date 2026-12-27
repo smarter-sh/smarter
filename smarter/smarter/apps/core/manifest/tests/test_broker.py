@@ -1,4 +1,4 @@
-"""Test abstract Broker class."""
+"""Test AbstractBroker's properties, commands and errors, through the minimal SAMTestBroker."""
 
 import os
 from typing import Optional
@@ -36,9 +36,12 @@ logger = logging.getSmarterLogger(__name__)
 # pylint: disable=too-many-public-methods
 class TestAbstractBrokerClass(TestAccountMixin):
     """
-    Test abstract Broker class coverage gaps.
+    Test the behavior of AbstractBroker that its subclasses inherit when they override nothing.
 
-    531
+    The broker is a :class:`~smarter.apps.core.manifest.tests.abstractbroker_test_class.SAMTestBroker`, initialized from
+    a valid StaticPlugin manifest and a request of the account's non-admin user. The tests cover the text of each broker
+    error, the JSON response that reports it, the commands, which raise SAMBrokerNotImplementedError, and the broker's
+    equality, hash and string form.
     """
 
     good_manifest_path: Optional[str] = None
@@ -47,7 +50,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
 
     @classmethod
     def setUpClass(cls) -> None:
-        """Set up test fixtures."""
+        """Create the account and users, and load the manifest that the tests share."""
         super().setUpClass()
         path = os.path.join(PYTHON_ROOT, "smarter", "apps", "backoffice", "api", "v1", "cli", "tests", "data")
         cls.good_manifest_path = os.path.join(path, "good-plugin-manifest.yaml")
@@ -57,7 +60,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
         cls.good_manifest_dict = good_manifest
 
     def setUp(self):
-        """Set up test fixtures."""
+        """Create a request of the non-admin user, with a session, and a broker from the manifest."""
         super().setUp()
 
         # pylint: disable=W0613
@@ -465,7 +468,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
         return SAMTestBroker(request, manifest=self.good_manifest_dict, kind=SmarterJournalThings.STATIC_PLUGIN.value)
 
     def test_equality_with_another_type(self):
-        """Comparing a broker with anything but a broker isn't implemented."""
+        """Comparing a broker with anything but a broker returns ``NotImplemented``."""
         broker = self.make_broker()
         self.assertIs(broker.__eq__("not a broker"), NotImplemented)
         self.assertNotEqual(broker, "not a broker")

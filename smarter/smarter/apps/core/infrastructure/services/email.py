@@ -1,29 +1,38 @@
 """
-The email service: the platform's outgoing email.
+The email service: how the platform sends email, such as account activations, password resets and notices.
 
-Email does not depend on a cloud: by default Smarter sends it with SMTP, to any SMTP server,
-with :class:`SMTPEmailService`. On AWS, ``smarter_settings.subsystem_email_backend`` ``ses``
-sends it with Simple Email Service's HTTPS api instead, with the pod's IAM role and no password
-(:class:`~smarter.apps.core.infrastructure.providers.aws.email.SESEmailService`, issue #1085).
+Every part of the platform that sends email calls :meth:`EmailService.send_email`. The operator chooses how it is
+delivered, with ``smarter_settings.subsystem_email_backend``:
 
-The platform uses it through :data:`smarter.apps.core.infrastructure.services.infrastructure`
-``.email``. Tests replace it with :func:`configure_email`, e.g. with
-:class:`InMemoryEmailService`.
+- ``smtp``, the default: any SMTP server (:class:`SMTPEmailService`);
+- ``ses``: the HTTPS API of AWS Simple Email Service, with the IAM role of the pod and no password
+  (:class:`~smarter.apps.core.infrastructure.providers.aws.email.SESEmailService`, issue #1085).
 
-.. code-block:: python
-
-    from smarter.apps.core.infrastructure.services import infrastructure
-
-    infrastructure.email.send_email(subject="Welcome!", body="<p>Hello</p>", to="user@example.com", html=True)
-
-Files are attached with :class:`EmailAttachment`:
+**How it works**
 
 .. code-block:: python
+
+    from smarter.apps.core.infrastructure.services import EmailAttachment, infrastructure
 
     attachment = EmailAttachment(filename="job.log", content=log.encode("utf-8"))
-    infrastructure.email.send_email(subject="Job log", body="Attached.", to="ops@example.com", attachments=[attachment])
+    sent = infrastructure.email.send_email(
+        subject="Job log", body="<p>Attached.</p>", to="ops@example.com", html=True, attachments=[attachment]
+    )
 
-Recipients' addresses are never logged in full: they are masked with :func:`masked_recipients`.
+1. :meth:`EmailService.validate_mail_list` removes the invalid recipients.
+2. :meth:`EmailService.message` builds the message, and :meth:`EmailService.admin_bcc` adds a blind copy to the
+   platform's admin.
+3. The backend's ``_deliver()`` sends the message.
+4. The service sends the ``email_sent`` or the ``email_failed`` signal, which is logged.
+
+**Rules**
+
+- **Email never breaks the caller.** A failure is logged, and ``send_email()`` returns False.
+- **Email is optional.** Without a configured backend, each email that is not sent is logged, with instructions.
+- **Addresses are never logged in full.** :func:`masked_recipients` masks them.
+- **An email that contains a secret is not copied to the admin.** Its caller passes ``bcc_admin=False``.
+
+Tests install :class:`InMemoryEmailService` with :func:`configure_email`.
 """
 
 import smtplib
@@ -65,13 +74,13 @@ SMTP_ERRORS = (
 
 def masked_recipients(recipients: Union[str, Iterable[str], None]) -> list[str]:
     """
-    Return email addresses masked for the logs, with :func:`~smarter.common.utils.mask_email`.
+    Mask email addresses for the log, with :func:`~smarter.common.utils.mask_email`.
 
-    Smarter's logs never hold a person's email address. The masked form, e.g.
-    ``j****@example.com``, still tells recipients apart by their first character and domain.
+    Smarter's logs never contain a person's complete email address. The masked form, e.g. ``j****@example.com``, still
+    distinguishes recipients by their first character and domain.
 
-    :param recipients: An address, a list or set of addresses, or None.
-    :returns: The masked addresses, in the order that they were given.
+    :param recipients: An address, several addresses, or None.
+    :returns: The masked addresses, in the original order, or an empty list for None.
     """
     if recipients is None:
         return []
@@ -87,7 +96,20 @@ def masked_recipients(recipients: Union[str, Iterable[str], None]) -> list[str]:
 
 @dataclass(frozen=True)
 class EmailAttachment:
-    """A file attached to an email."""
+    """
+    A file to attach to an email, held in memory.
+
+    The caller creates one for each file, and passes them to :meth:`EmailService.send_email`. ``EmailService.message()``
+    converts each to a part of the message with :meth:`mime_part`. Base64 encoding adds a third to the size, which
+    counts towards the limit of the mail server.
+
+    **Fields**
+
+    - ``filename``: the name that the recipient sees.
+    - ``content``: the file's bytes. Encode text first, e.g. ``log.encode("utf-8")``.
+    - ``content_type``: the MIME type, which determines how the recipient's program opens the file. The default is
+      ``text/plain``.
+    """
 
     filename: str
     """The file's name, as the recipient sees it."""
@@ -113,7 +135,17 @@ class EmailAttachment:
 
 
 class EmailService(InfrastructureService):
-    """The platform's outgoing email."""
+    """
+    The platform's outgoing email, regardless of the backend that delivers it.
+
+    :data:`smarter.apps.core.infrastructure.services.infrastructure` ``.email`` returns the service, and callers need
+    only :meth:`send_email`. This class validates the recipients, builds the message, adds the admin's blind copy and
+    reports the result. A subclass implements :attr:`ready` and ``_deliver()``, and can override :meth:`log_not_sent` to
+    explain how to configure its backend.
+
+    The implementations are :class:`SMTPEmailService`,
+    :class:`~smarter.apps.core.infrastructure.providers.aws.email.SESEmailService` and :class:`InMemoryEmailService`.
+    """
 
     service_name = InfrastructureServiceNames.EMAIL
     error_class = EmailServiceError
@@ -121,21 +153,24 @@ class EmailService(InfrastructureService):
     @abstractmethod
     def _deliver(self, message: MIMEMultipart, recipients: list[str], bcc: list[str]) -> None:
         """
-        Deliver a message to its recipients, and blind copies to ``bcc``.
+        Deliver a message to its recipients and to those of the blind copy.
 
-        The blind copies' addresses are not in the message's headers: they are only added to
-        the envelope, so that no recipient sees them.
+        The addresses of the blind copy belong only to the envelope. They are not in the message's headers, so no
+        recipient sees them.
 
-        :raises Exception: If it cannot be delivered.
+        :param message: The message, with all its headers.
+        :param recipients: The addresses in the ``To`` header.
+        :param bcc: The addresses of the blind copy, or an empty list.
+        :raises Exception: If the message cannot be delivered. :meth:`send_email` handles it.
         """
 
     @staticmethod
     def validate_mail_list(emails: Union[str, List[str]], quiet: bool = False) -> Optional[List[str]]:
         """
-        Return the valid email addresses of a list.
+        Return the valid addresses of a list, and log the invalid ones, masked.
 
         :param emails: An email address, or a list of them.
-        :param quiet: True to not log invalid addresses.
+        :param quiet: True to omit the log messages about invalid addresses.
         :returns: The valid addresses, or None if there are none.
         """
         if isinstance(emails, str):
@@ -176,11 +211,20 @@ class EmailService(InfrastructureService):
         headers: Optional[dict[str, str]] = None,
     ) -> MIMEMultipart:
         """
-        Return a message, from ``smarter_settings.subsystem_smtp_from_email`` unless ``from_email`` is given.
+        Build a message.
 
-        It has no ``Bcc`` header: blind copies are added to the envelope by :meth:`_deliver`.
-        A message with attachments is ``multipart/mixed``, with the body as its first part.
-        ``headers`` are added after the standard ones, e.g. ``List-Unsubscribe``.
+        A message with attachments is ``multipart/mixed``, with the body as its first part, and one without is
+        ``multipart/alternative``. The message has no ``Bcc`` header: :meth:`_deliver` adds the blind copy to the
+        envelope.
+
+        :param subject: The subject.
+        :param body: The body.
+        :param to: The recipients, for the ``To`` header.
+        :param html: True if the body is HTML, or False if it is plain text.
+        :param from_email: The sender, or None for ``smarter_settings.subsystem_smtp_from_email``.
+        :param attachments: The files to attach, or None.
+        :param headers: Additional headers, e.g. ``List-Unsubscribe``, which are added after the standard ones.
+        :returns: The message.
         """
         message = MIMEMultipart("mixed" if attachments else "alternative")
         message["Subject"] = subject
@@ -211,10 +255,11 @@ class EmailService(InfrastructureService):
     @staticmethod
     def admin_bcc(recipients: list[str]) -> list[str]:
         """
-        The blind copy to the platform's admin, ``smarter_settings.platform_email_admin``.
+        Return the address of the blind copy: the platform's admin, ``smarter_settings.platform_email_admin``.
 
-        :param recipients: The email's recipients, who need no copy.
-        :returns: The admin's address, or nothing if there is no valid admin address, or the admin is a recipient.
+        :param recipients: The recipients of the email.
+        :returns: The admin's address, or an empty list if it is missing or invalid, or the admin is already a
+            recipient.
         """
         admin = smarter_settings.platform_email_admin
         if not admin or not SmarterValidator.is_valid_email(str(admin)):
@@ -237,26 +282,25 @@ class EmailService(InfrastructureService):
         headers: Optional[dict[str, str]] = None,
     ) -> bool:
         """
-        Send an email.
+        Send an email, and return whether it was sent.
 
-        Failures are logged, and announced with
-        :data:`~smarter.apps.core.infrastructure.signals.email_failed`, rather than raised, so that
-        email never breaks the request that sends it. The recipients are logged masked, with
-        :func:`masked_recipients`.
+        A failure does not raise an exception, so that email never breaks the request that sends it. The ``email_sent``
+        or ``email_failed`` signal reports the result (:mod:`smarter.apps.core.infrastructure.signals`), and the log
+        contains only masked addresses.
 
         :param subject: The subject.
-        :param body: The body, HTML if ``html`` is True.
-        :param to: The recipient, or recipients. Invalid addresses are dropped.
-        :param html: True if the body is HTML.
-        :param from_email: The sender, by default ``smarter_settings.subsystem_smtp_from_email``.
-        :param quiet: True to only log what would have been sent.
-        :param bcc_admin: Send a blind copy to the platform's admin, ``smarter_settings.platform_email_admin``.
-            Pass False for an email that carries a secret, e.g. a password reset link, which only
-            its recipient may see.
-        :param attachments: Files to attach. The message's size, attachments included, is limited
-            by the SMTP server, e.g. 10 MB for AWS Simple Email Service.
-        :param headers: More headers, e.g. ``{"List-Unsubscribe": "<https://...>"}``.
-        :returns: True if the email was sent.
+        :param body: The body.
+        :param to: The recipient or recipients. Invalid addresses are removed.
+        :param html: True if the body is HTML, or False if it is plain text.
+        :param from_email: The sender, or None for ``smarter_settings.subsystem_smtp_from_email``.
+        :param quiet: True to send nothing, and only log at debug level what would have been sent.
+        :param bcc_admin: Whether to send a blind copy to the platform's admin,
+            ``smarter_settings.platform_email_admin``. Pass False for an email that contains a secret, such as a
+            password reset link, which only its recipient may see.
+        :param attachments: The files to attach. The mail server limits the size of the whole message, e.g. to 10 MB for
+            AWS Simple Email Service.
+        :param headers: Additional headers, e.g. ``{"List-Unsubscribe": "<https://...>"}``.
+        :returns: True if the backend accepted the email, or False if it was not sent.
         """
         if not self.ready:
             if not quiet:
@@ -292,13 +336,17 @@ class EmailService(InfrastructureService):
 
 class SMTPEmailService(EmailService):
     """
-    Email, with SMTP, configured by the ``smtp_*`` settings of ``smarter_settings``.
+    Email that is delivered by an SMTP server, the default backend.
 
-    In the unit tests, nothing is sent, unless ``allow_in_tests`` is True, so that tests never
-    email real people.
+    :func:`default_email_service` creates it when ``smarter_settings.subsystem_email_backend`` is ``smtp``. The
+    ``subsystem_smtp_*`` settings contain the server's host and port, the credentials, the sender, and whether to use
+    TLS. A connection is opened for each email.
 
-    :param allow_in_tests: Send email in the unit tests.
-    :param smtp_class: The SMTP client class, e.g. a fake.
+    In the unit tests the service is never ready, so that a test cannot email a real person, unless ``allow_in_tests``
+    is True.
+
+    :param allow_in_tests: True to deliver email in the unit tests, normally with a fake ``smtp_class``.
+    :param smtp_class: The class of the SMTP client. A test passes a fake.
     """
 
     def __init__(self, allow_in_tests: bool = False, smtp_class: Callable[..., smtplib.SMTP] = smtplib.SMTP, **kwargs):
@@ -320,9 +368,11 @@ class SMTPEmailService(EmailService):
         """
         Log an email that was not sent, with instructions for configuring SMTP.
 
-        SMTP is optional, so this is logged for each email that is not sent, rather than raised.
-        In the unit tests, where email is never sent, a one-line warning is logged instead.
-        The recipients are logged masked.
+        SMTP is optional, so a missing configuration is logged for each email rather than raised. In the unit tests, a
+        one-line warning replaces the instructions.
+
+        :param subject: The email's subject.
+        :param to: The email's recipients, which are logged masked.
         """
         if running_unit_tests() and not self.allow_in_tests:
             super().log_not_sent(subject, to)
@@ -344,6 +394,15 @@ class SMTPEmailService(EmailService):
         )
 
     def _deliver(self, message: MIMEMultipart, recipients: list[str], bcc: list[str]) -> None:
+        """
+        Deliver a message with SMTP, over TLS if ``smarter_settings.subsystem_smtp_use_tls`` is True.
+
+        :param message: The message.
+        :param recipients: The addresses in the ``To`` header.
+        :param bcc: The addresses of the blind copy, which are added only to the envelope.
+        :raises EmailServiceError: If the sender, the server or the credentials are not configured.
+        :raises smtplib.SMTPException: If the server refuses the credentials or the message.
+        """
         if not smarter_settings.subsystem_smtp_from_email:
             raise EmailServiceError("smtp_from_email is not configured")
         if smarter_settings.subsystem_smtp_host is None or smarter_settings.subsystem_smtp_port is None:
@@ -363,7 +422,21 @@ class SMTPEmailService(EmailService):
 
 @dataclass
 class SentEmail:
-    """An email that :class:`InMemoryEmailService` sent."""
+    """
+    An email that :class:`InMemoryEmailService` accepted, recorded so that a test can inspect it.
+
+    ``InMemoryEmailService._deliver()`` creates one from each message, and appends it to
+    :attr:`InMemoryEmailService.outbox`. Nothing was really sent.
+
+    **Fields**
+
+    - ``recipients`` and ``bcc``: the addresses in the ``To`` header, and those of the blind copy, which the message
+      itself does not contain.
+    - ``body``: the text or HTML of the message's first part. Text that is not ASCII appears as it is encoded in the
+      message.
+    - ``headers``: all the headers of the message, including the subject and the sender.
+    - ``attachments``: the files, decoded to their original bytes.
+    """
 
     subject: str
     sender: str
@@ -376,9 +449,21 @@ class SentEmail:
 
 class InMemoryEmailService(EmailService):
     """
-    Email that is kept in :attr:`outbox`, for tests and local development.
+    An email service that keeps each message in :attr:`outbox` instead of sending it, for tests and local development.
 
-    :param ready: Whether the service is ready.
+    A test installs the service with :func:`configure_email`, runs the code that sends email, and inspects the outbox:
+
+    .. code-block:: python
+
+        email = InMemoryEmailService()
+        configure_email(lambda: email)
+        infrastructure.email.send_email(subject="Welcome!", body="Hello", to="user@example.com")
+        email.outbox[0].recipients  # ["user@example.com"]
+        configure_email(None)
+
+    Set :attr:`fail` to an error message to test a delivery that fails.
+
+    :param ready: Whether the service is ready. Pass False to test a platform without email.
     """
 
     def __init__(self, ready: bool = True, **kwargs):
@@ -394,6 +479,14 @@ class InMemoryEmailService(EmailService):
         return self._ready
 
     def _deliver(self, message: MIMEMultipart, recipients: list[str], bcc: list[str]) -> None:
+        """
+        Append a message to :attr:`outbox`, as a :class:`SentEmail`.
+
+        :param message: The message.
+        :param recipients: The addresses in the ``To`` header.
+        :param bcc: The addresses of the blind copy.
+        :raises EmailServiceError: If :attr:`fail` is set.
+        """
         if self.fail:
             raise EmailServiceError(self.fail)
         payload = message.get_payload()
@@ -436,9 +529,9 @@ _email: Optional[EmailService] = None
 
 def configure_email(factory: Optional[Callable[[], EmailService]]) -> None:
     """
-    Set the factory of the email service that :func:`get_email` returns.
+    Set the factory of the email service that :func:`get_email` returns, and discard the current service.
 
-    :param factory: Returns the service, or None to restore the default, :func:`default_email_service`.
+    :param factory: A function that returns the service, or None to restore the default, :func:`default_email_service`.
     """
     global _email_factory, _email  # pylint: disable=global-statement
     _email_factory = factory
@@ -447,12 +540,10 @@ def configure_email(factory: Optional[Callable[[], EmailService]]) -> None:
 
 def default_email_service() -> EmailService:
     """
-    The email service of ``smarter_settings.subsystem_email_backend``.
+    Create the email service that ``smarter_settings.subsystem_email_backend`` selects.
 
-    ``ses`` is :class:`~smarter.apps.core.infrastructure.providers.aws.email.SESEmailService`, SES's HTTPS api
-    with the pod's IAM role, and ``smtp`` :class:`SMTPEmailService`.
-
-    :returns: The service.
+    :returns: A :class:`~smarter.apps.core.infrastructure.providers.aws.email.SESEmailService` for ``ses``, or a
+        :class:`SMTPEmailService` for ``smtp``.
     """
     if smarter_settings.subsystem_email_backend == "ses":
         # pylint: disable=import-outside-toplevel
@@ -463,7 +554,11 @@ def default_email_service() -> EmailService:
 
 
 def get_email() -> EmailService:
-    """Return the email service, which is created once."""
+    """
+    Return the email service, which is created at the first call.
+
+    :returns: The service of the factory that :func:`configure_email` set, or that of :func:`default_email_service`.
+    """
     global _email  # pylint: disable=global-statement
     if _email is None:
         _email = _email_factory() if _email_factory is not None else default_email_service()

@@ -1,11 +1,28 @@
 """
-The kinds of Smarter Application Manifest (SAM), and their icons in the web console.
+The kinds of Smarter Application Manifest (SAM), and the icon by which people recognize each one.
 
-:class:`~smarter_types.kinds.SAMKinds` is the single definition of which kinds exist, and of the order in which manifests
-of several kinds are applied (:meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`). It is defined in the
-`smarter-types <https://docs.smarter-types.smarter.sh/>`__ package, which the platform and its Python
-SDK share, and is re-exported here. To add a kind, add it to ``SAMKinds`` in smarter-types first,
-with its place in the apply order, then give it an icon in :data:`SAM_KIND_ICONS`.
+Everything that a person creates on Smarter has a kind: an ``LLMClient``, a ``Secret``, a ``Budget``. The web console
+shows an icon for it, for example in the diagram of an LLMClient's architecture. Code that has a row from the database
+often needs to know its kind as well, in order to find the broker that can describe or delete it.
+
+**What it provides**
+
+- :class:`~smarter_types.kinds.SAMKinds` is the list of the kinds. It is defined in the
+  `smarter-types <https://docs.smarter-types.smarter.sh/>`__ package, which the platform shares with its Python SDK, and
+  is imported from here by the platform's code.
+- :func:`sam_kind_icon` returns the icon of a kind, from :data:`SAM_KIND_ICONS`.
+- :func:`kind_of_instance` returns the kind of a resource, and :func:`model_has_kind` tells whether a model's rows have
+  one.
+
+**How to add a kind**
+
+1. Add it to ``SAMKinds`` in smarter-types, with its place in
+   :meth:`~smarter_types.kinds.SAMKinds.apply_order`, the order in which manifests of several kinds are applied.
+2. Give it an icon of its own in :data:`SAM_KIND_ICONS`.
+3. If the web console has a manifest page for it, add its prefix to :data:`KIND_BY_RECORD_LOCATOR_PREFIX`.
+
+The broker of a kind is in :mod:`smarter.apps.core.platform.sam.registry`, and its feature flag in
+:mod:`smarter.apps.core.platform.sam.apps`.
 """
 
 from typing import Optional, Union
@@ -57,10 +74,11 @@ SAM_KIND_ICONS: dict[str, str] = {
     SAMKinds.VECTORSTORE.value: "cube-2",
 }
 """
-The icon of each SAM kind in the web console: the name of a `Keen Icons <https://keenthemes.com/keenicons>`__.
+The icon of each SAM kind in the web console.
 
-icon, without its ``ki-`` prefix, which the console's global stylesheet provides, e.g. ``<i class="ki-outline
-ki-lock-2"></i>`` for a Secret. Each kind has its own. See :func:`sam_kind_icon`.
+Each value is the name of a `Keen Icons <https://keenthemes.com/keenicons>`__ icon, without its ``ki-`` prefix. The
+console's global stylesheet provides the icons, e.g. ``<i class="ki-outline ki-lock-2"></i>`` for a Secret. Each kind
+has its own. See :func:`sam_kind_icon`.
 """
 
 

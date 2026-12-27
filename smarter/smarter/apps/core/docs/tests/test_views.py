@@ -1,4 +1,4 @@
-"""Test the docs pages: :mod:`smarter.apps.core.docs.views.views`."""
+"""Test the pages of the example manifests and the JSON Schemas, :mod:`smarter.apps.core.docs.views.views`."""
 
 from http import HTTPStatus
 
@@ -15,13 +15,29 @@ DOCS = DocsReverseNames.namespace
 
 
 def kind_url(name: str, kind: str) -> str:
-    """The url of a kind's docs page, e.g. ``/docs/manifest/llmclient/``."""
+    """
+    Return the url of a kind's docs page, e.g. ``/docs/manifest/llmclient/``.
+
+    :param name: The page's url name, e.g. ``DocsReverseNames.example_manifest``.
+    :param kind: The kind, in any case.
+    :returns: The url's path.
+    """
     # smarter.lib.django.shortcuts.reverse takes kwargs only with one joined name.
     return reverse(f"{DOCS}:{name}", kwargs={"kind": kind})
 
 
 class TestDocsViews(TestAccountMixin):
-    """Test that the docs pages are the console's, for anyone, and that a kind's pages exist for SAM kinds only."""
+    """
+    Test that anyone can open the pages that document the SAM kinds, and that an unknown kind has no page.
+
+    A person who writes a manifest starts from these pages: the example manifest of a kind, and the JSON Schema that the
+    manifest must satisfy. The web console renders them, so Django returns the same page for every url. It must
+    therefore check the kind itself, or a misspelled kind would get an empty page instead of a 404.
+
+    :meth:`setUp` signs in a user who is neither staff nor a superuser, and
+    :func:`~smarter.tests.resource_views.assert_console_page` requests a page as that user and then as a visitor. The
+    tests check the view and the status, not what the console shows.
+    """
 
     def setUp(self):
         super().setUp()
@@ -30,14 +46,14 @@ class TestDocsViews(TestAccountMixin):
         self.client.force_login(self.non_admin_user)
 
     def test_landing_pages(self):
-        """The example manifests and the JSON Schemas are the console's pages, signed in or not."""
+        """The indexes of the example manifests and the JSON Schemas are the console's pages, signed in or not."""
         for name in (DocsReverseNames.example_manifests, DocsReverseNames.json_schemas):
             with self.subTest(name=name):
                 self.client.force_login(self.non_admin_user)
                 assert_console_page(self, reverse(DOCS, name))
 
     def test_every_kind(self):
-        """Every kind's example manifest and JSON Schema page is the console's, for a visitor too."""
+        """A visitor can open the example manifest and the JSON Schema of every SAM kind."""
         self.client.logout()
         for kind in SAMKinds.all():
             for name in (DocsReverseNames.example_manifest, DocsReverseNames.json_schema):
@@ -46,7 +62,7 @@ class TestDocsViews(TestAccountMixin):
                     self.assertEqual(response.status_code, HTTPStatus.OK)
 
     def test_a_kind_page_is_the_console(self):
-        """A kind's pages are the console's, signed in or not."""
+        """A kind's example manifest and JSON Schema are the console's pages, signed in or not."""
         assert_console_page(self, kind_url(DocsReverseNames.example_manifest, "llmclient"))
         self.client.force_login(self.non_admin_user)
         assert_console_page(self, kind_url(DocsReverseNames.json_schema, "llmclient"))
@@ -59,7 +75,7 @@ class TestDocsViews(TestAccountMixin):
                 self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
 
     def test_is_sam_kind(self):
-        """A url's kind matches a SAM kind in any case."""
+        """A kind matches in lower case or as it is written, and an empty or misspelled one doesn't."""
         self.assertTrue(is_sam_kind("llmclient"))
         self.assertTrue(is_sam_kind("LLMClient"))
         self.assertTrue(is_sam_kind("SmarterAuthToken"))

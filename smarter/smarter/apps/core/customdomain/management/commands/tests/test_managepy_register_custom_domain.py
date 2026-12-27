@@ -1,8 +1,8 @@
 """
-Test :mod:`smarter.apps.core.customdomain.tasks.register_custom_domain`.
+Test the registration of a domain, :mod:`smarter.apps.core.customdomain.tasks.register_custom_domain`.
 
-The task is called directly, which runs it synchronously, in this process. The infrastructure
-services are mocked: no DNS zone is created, and verify_custom_domain is not queued.
+The tests call the task directly, so it runs in this process. The infrastructure services are mocked, so no DNS zone is
+created, and the verification that the task queues is recorded, not sent.
 """
 
 from unittest.mock import MagicMock, patch
@@ -25,7 +25,14 @@ Status = CustomDomain.VerificationStatusChoices
 
 
 class TestRegisterCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
-    """Test that registering a custom domain creates its DNS zone, and starts its verification."""
+    """
+    Test that registering a custom domain creates its DNS zone and queues its verification.
+
+    A domain can be new, applied earlier with a manifest, or already registered, in which case it is verified again
+    unless it is already verified. A domain that another account registered is refused. :meth:`setUp` replaces the
+    task's infrastructure services with a mock whose DNS service returns a fixed zone, and the queued tasks are
+    recorded, not sent.
+    """
 
     is_taskable: MagicMock
     infrastructure: MagicMock
@@ -58,7 +65,7 @@ class TestRegisterCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixi
         self.assertEqual(verifications[0]["hosted_zone_id"], "ZREGISTERED")
 
     def test_register_applied_domain(self):
-        """A domain applied with smarter apply is registered as it is, whoever in the account owns it."""
+        """A domain that was applied with ``smarter apply`` keeps its owner, and gets a DNS zone and a verification."""
         applied = CustomDomain.objects.create(
             name="applied_domain", user_profile=self.non_admin_user_profile, domain_name=self.domain_name
         )
@@ -72,7 +79,7 @@ class TestRegisterCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixi
         self.assertEqual(verifications[0]["hosted_zone_id"], "ZREGISTERED")
 
     def test_registered_domain_is_verified_again(self):
-        """A registered domain, with its DNS zone, that is not verified, is verified again."""
+        """A domain that has a DNS zone, but isn't verified, keeps the zone and is verified again."""
         CustomDomain.objects.create(
             user_profile=self.user_profile, domain_name=self.domain_name, aws_hosted_zone_id="ZEXISTING"
         )
@@ -93,7 +100,7 @@ class TestRegisterCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixi
         self.assertEqual(CustomDomain.objects.get(domain_name=self.domain_name).verification_status, Status.VERIFIED)
 
     def test_not_taskable(self):
-        """Without the infrastructure services, nothing is registered, and the task says so."""
+        """If the infrastructure services are unavailable, the task returns False and registers nothing."""
         self.is_taskable.return_value = False
         self.assertFalse(register_custom_domain(account_id=self.account.id, domain_name=self.domain_name))
         self.assertFalse(CustomDomain.objects.filter(domain_name=self.domain_name).exists())

@@ -51,6 +51,7 @@ from smarter.apps.backoffice.llmhost.services.engines import get_engine
 from smarter.apps.backoffice.llmhost.services.exceptions import (
     LLMHOST_UNAVAILABLE_ERRORS,
     LLMHostComputeError,
+    LLMHostConfigurationError,
 )
 from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.account.caching import smarter_cached_objects
@@ -63,6 +64,7 @@ from smarter.apps.core.manifest.broker import (
     memoized_dependencies,
     rows_with_pk,
 )
+from smarter.apps.core.secret.models import Secret
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
@@ -464,23 +466,47 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         """
         return []
 
+    @staticmethod
+    def model_token_secret(llmhost: LLMHost) -> Optional[Secret]:
+        """
+        Return the Secret of the Hugging Face token that an LLMHost downloads a gated model with.
+
+        :param llmhost: The LLMHost.
+        :returns: The Secret that its ``spec.model.tokenSecret`` finds, or None if it names none, or it isn't found.
+        """
+        spec = llmhost.spec or {}
+        model = spec.get("model") or {}
+        name = model.get("tokenSecret")
+        if not name:
+            return None
+        try:
+            secret = LLMHostService.find_secret(llmhost, name)
+        except LLMHostConfigurationError:
+            return None
+        return secret
+
     @classmethod
     def references(cls, instance: LLMHost) -> SAMDependents:
-        """Return the resources that an LLMHost uses: its LLMHostCompute, and the Secret of its api key.
+        """Return the resources that an LLMHost uses: its LLMHostCompute, and the Secrets of its api key and its model.
 
         :param instance: The LLMHost.
         :type instance: LLMHost
-        :return: Its LLMHostCompute and Secret.
+        :return: Its LLMHostCompute and Secrets.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.llmhost.models import LLMHostCompute
         from smarter.apps.core.platform.sam.kinds import SAMKinds
-        from smarter.apps.core.secret.models import Secret
 
+        secret_ids = []
+        if instance.api_key_secret is not None:
+            secret_ids.append(instance.api_key_secret.pk)
+        token_secret = cls.model_token_secret(instance)
+        if token_secret is not None:
+            secret_ids.append(token_secret.pk)
         return [
             (SAMKinds.LLM_HOST_COMPUTE.value, rows_with_pk(LLMHostCompute.objects, instance.compute_id)),
-            (SAMKinds.SECRET.value, rows_with_pk(Secret.objects, instance.api_key_secret_id)),
+            (SAMKinds.SECRET.value, Secret.objects.filter(pk__in=secret_ids)),
         ]
 
     @memoized_dependencies

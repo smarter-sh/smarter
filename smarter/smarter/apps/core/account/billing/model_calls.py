@@ -1,9 +1,11 @@
 """
-Journal and charge an LLM provider call that a resource makes for itself, outside a prompt.
+Journaling and charging for the LLM calls that a resource makes itself, rather than an LLMClient answering a prompt.
 
-A Guardrail's LLM judge and an Orchestrator's semantic router call an LLM provider on their own account, with no
-LLMClient between them and it. Such a call costs what any other call costs, so it gets a journal entry of its own,
-and is charged to everything that pays for it. A Proxy, which journals its requests itself, charges them here too.
+Some features call an LLM provider in the background. A Guardrail's LLM judge evaluates a message, an Orchestrator's
+semantic router chooses an LLMClient, and a media tool generates an image. The provider bills the platform for these
+calls like any other, so each needs its own journal entry, and a charge to every resource that pays for it.
+
+A caller journals the call first, and passes the entry's key to its charges, so that the usage reports can match them:
 
 .. code-block:: python
 
@@ -16,6 +18,11 @@ and is charged to everything that pays for it. A Proxy, which journals its reque
         response={"usage": token_usage_document(40, 6, 46)},
     )
     charge_model_call(locators, 40, 6, 46, provider="openai", model="gpt-6-luna", journal_key=journal_key)
+
+A Proxy journals its requests itself, and calls only :func:`charge_model_call`.
+
+Both functions only queue Celery tasks, and neither raises an error if that fails: a bookkeeping problem must not fail
+the user's request.
 """
 
 from collections.abc import Iterable
@@ -42,11 +49,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def token_usage_document(prompt_tokens: int, completion_tokens: int, total_tokens: int) -> SmarterDictType:
     """
-    Return a call's token usage, as a journal entry's response holds it.
+    Return the token usage of a call, in the form in which a journal entry's response stores it.
 
-    :param prompt_tokens: The prompt's tokens.
-    :param completion_tokens: The completion's tokens; none for embeddings.
-    :param total_tokens: All of the tokens.
+    :param prompt_tokens: The number of tokens in the prompt.
+    :param completion_tokens: The number of tokens in the completion, which is 0 for embeddings.
+    :param total_tokens: The total number of tokens.
     :returns: The counts, with camelCase keys.
     """
     return {
@@ -69,17 +76,19 @@ def journal_model_call(
     """
     Queue the journal entry of one LLM provider call that a resource made for itself.
 
-    Its command is ``prompt``. Nothing is journaled while the ``ENABLE_JOURNAL`` switch is off. A failure sends
-    :data:`~smarter.apps.core.journal.signals.journal_entry_failed`, and is never raised.
+    The entry's command is ``prompt``. Nothing is journaled while the ``ENABLE_JOURNAL`` switch is off. If the entry
+    can't be queued, the function sends :data:`~smarter.apps.core.journal.signals.journal_entry_failed` and returns None
+    instead of raising the error.
 
     :param sender: The function that made the call, as the sender of ``journal_entry_failed``.
     :param thing: The kind of the resource that made the call.
     :param resource_locator: The record locator of the resource that made the call.
     :param user_id: The id of the user whose request led to the call, or None.
-    :param request: What was called, e.g. the provider and the model. Never the text that was sent.
-    :param response: What came back, e.g. the usage.
+    :param request: A description of the call, e.g. the provider and the model. It must not contain the text that was
+        sent.
+    :param response: A description of the result, e.g. the token usage.
     :param api_key_locator: The record locator of the Smarter API key that sent the request, or empty.
-    :returns: The entry's key, which the call's charges carry, or None if nothing was journaled.
+    :returns: The entry's key, for :func:`charge_model_call`, or None if nothing was journaled.
     """
     if not journal_is_enabled():
         return None
@@ -129,19 +138,20 @@ def charge_model_call(
     priced_as: Optional[str] = None,
 ) -> None:
     """
-    Charge one LLM provider call's tokens to each of the resources that pay for it.
+    Charge the tokens of one LLM provider call to each of the resources that pay for it.
 
-    The charges are created by a Celery task. A failure is logged, and never fails the request.
+    A Celery task creates each charge. If a charge can't be queued, the error is logged, and the other resources are
+    still charged.
 
     :param resource_locators: The record locators of the resources.
-    :param prompt_tokens: The prompt's tokens.
-    :param completion_tokens: The completion's tokens; none for embeddings.
-    :param total_tokens: All of the tokens.
+    :param prompt_tokens: The number of tokens in the prompt.
+    :param completion_tokens: The number of tokens in the completion, which is 0 for embeddings.
+    :param total_tokens: The total number of tokens.
     :param provider: The Provider's name, to price the tokens.
-    :param model: The model, to price the tokens.
-    :param journal_key: The key of the call's journal entry, or None while the journal is off.
-    :param charge_type: What the call made: a completion, or e.g. an image (:attr:`ChargeTypes.MEDIA`).
-    :param priced_as: The provider name whose prices price the tokens, if not ``provider``'s.
+    :param model: The model's name, to price the tokens.
+    :param journal_key: The key of the call's journal entry, or None if it was not journaled.
+    :param charge_type: What the call produced: a completion, or e.g. an image (:attr:`ChargeTypes.MEDIA`).
+    :param priced_as: The name of the provider whose prices apply, if not ``provider``'s own.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.account.tasks.queue import queue_create_charge

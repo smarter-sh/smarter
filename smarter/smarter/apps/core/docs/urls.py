@@ -1,8 +1,17 @@
 """
-URL configuration of the docs app, ``/docs/``: the pages of the example manifests, the JSON Schemas and the OpenAPI.
+The URLs of the Docs app, mounted at ``/docs/``.
 
-document, which the single-page console shows (see :mod:`smarter.apps.core.docs.views.views`), and the OpenAPI
-document's earlier address.
+The pages describe the kinds of Smarter Application Manifest (SAM) and the Smarter API. The web console renders all of
+them (see :mod:`smarter.apps.core.docs.views.views`), and anyone may read them without signing in:
+
+- ``/docs/``: redirects to the example manifests.
+- ``/docs/manifests/`` and ``/docs/manifest/<kind>/``: the example manifests, and the example of one kind.
+- ``/docs/json-schemas/`` and ``/docs/json-schema/<kind>/``: the JSON Schemas, and the schema of one kind.
+- ``/docs/openapi/``: the API's OpenAPI document, rendered as a page.
+- ``/docs/openapi.json``: the document's former address, which redirects to ``/api/v1/openapi.json``.
+
+A kind in a URL is not case-sensitive. The Smarter CLI's help links to the pages in lower case, for example
+``/docs/manifest/llmclient/``.
 """
 
 from django.shortcuts import redirect
@@ -19,7 +28,20 @@ from .views.views import (
 
 
 class DocsReverseNames:
-    """The names of the docs app's urls, e.g. ``reverse(DocsReverseNames.namespace, DocsReverseNames.openapi)``."""
+    """
+    The names of the documentation pages' URLs, by which other code links to the pages without writing their paths.
+
+    A page such as ``/docs/openapi/`` is linked from several places, among them the documentation menu of the web
+    console and ``sitemap.xml``. They look up its URL by one of these names, so the path is defined only in
+    ``urlpatterns``, and can change there. The class is a set of constants, and is never instantiated.
+
+    Pass :attr:`namespace` and a name to :func:`~smarter.lib.django.shortcuts.reverse`. The names of the pages about one
+    kind, :attr:`example_manifest` and :attr:`json_schema`, also need the ``kind``.
+
+    .. code-block:: python
+
+        reverse(DocsReverseNames.namespace, DocsReverseNames.openapi)  # "/docs/openapi/"
+    """
 
     namespace = namespace
     example_manifests = "example_manifests"

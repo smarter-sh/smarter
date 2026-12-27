@@ -1,5 +1,15 @@
 # pylint: disable=unused-argument
-"""Django signal receivers of Smarter annotations."""
+"""
+The Django signal receivers that keep annotations consistent with their resources, and the caches with the annotations.
+
+- :func:`delete_annotations` deletes the annotations of a deleted resource. The database can't do it, because a row
+  refers to its resource by content type, not by a foreign key.
+- :func:`invalidate_cached_annotations` discards a resource's cached annotations when one of its rows changes.
+- ``connect_listview_cache()`` does the same for the web console's lists, which show annotations and filter by them.
+
+For example, a superuser corrects the value of an annotation in the Django admin. Neither the resource nor its manifest
+is saved, but Django sends ``post_save`` for the Annotation row, so the next request reads the corrected value.
+"""
 
 from django.db import transaction
 from django.db.models.signals import post_delete, post_save

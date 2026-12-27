@@ -64,6 +64,7 @@ from smarter.apps.core.journal.contract.models import (
     SAMJournalApiEnvelope,
     SAMJournalApiErrorResponse,
 )
+from smarter.apps.core.platform.sam.schemas import EXTERNAL_DOCS_KEY, external_docs
 from smarter.apps.core.secret.contract.models import SECRET_API_MODELS
 from smarter.apps.frontoffice.appbuilder.api.v1.contract import APP_BUILDER_API_MODELS
 from smarter.apps.frontoffice.appbuilder.folder.contract import FOLDER_MODELS
@@ -145,6 +146,8 @@ def cli_schemas() -> tuple[dict[str, OpenApiSchema], list[str]]:
     # own kind, so its schema's kind is a const, which a generated client also types as a literal.
     for kind, name in kind_schemas.items():
         schemas[name]["properties"]["kind"]["const"] = kind  # type: ignore[index,call-overload]
+        # the link to the kind's documentation, as in its own sam/<Kind>.schema.json.
+        schemas[name][EXTERNAL_DOCS_KEY] = external_docs(kind)  # type: ignore[index,call-overload]
     schemas["SAMManifest"] = {
         "description": "A SAM manifest of any kind. Its kind selects its schema.",
         "oneOf": [ref(name) for name in kind_schemas.values()],

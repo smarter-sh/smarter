@@ -24,8 +24,17 @@ students can read, test and try to break:
   :doc:`Secrets </smarter-resources/smarter-secret>`, referred to by name; API Plugins whose keys
   are added by Smarter, not by the model; and a :doc:`Proxy </smarter-resources/smarter-proxy>`
   that keeps provider keys on the server.
-- **Least privilege for tools.** SQL Plugins that run a fixed, parameterized query, and MCP
-  clients that offer only the tools on an allow list.
+- **Least privilege for tools.** SQL Plugins that run a fixed, parameterized query, MCP clients that
+  offer only the tools on an allow list, and a :doc:`Database </smarter-resources/smarter-database>`
+  for each application, whose tools log in with an account that can change rows and never a table.
+- **Decisions the model never makes.** A shopper can talk a model into a discount, so an order's
+  cart is priced by Smarter from a :doc:`Catalog </smarter-resources/smarter-catalog>`, and an
+  :doc:`Interview </smarter-resources/smarter-interview>` decides which step comes next and what a
+  quiz's score is.
+- **Access without a stored key.** A :doc:`FileLibraryPlugin
+  </smarter-resources/llmtool/plugin/file-library>` reads a customer's S3 bucket through a role that
+  it borrows for minutes, on the condition of an external id that Smarter generates, which stops
+  another user of the platform from borrowing it: the confused deputy problem, solved in the open.
 - **A software supply chain for third-party code.** :doc:`Extensions
   </smarter-framework/extensibility>` run unsandboxed, with the platform's own access, so the
   `registry client
@@ -52,10 +61,11 @@ evidence that students can analyze afterwards.
 Applications; injection and cross-site scripting, and how Django defends against them;
 authentication, access control and broken object-level authorization; prompt injection, direct and
 indirect, jailbreaks and data exfiltration; guardrails as deterministic controls, and measuring
-their false positives; secrets at rest and in prompts; server-side request forgery, cloud metadata
-addresses and DNS rebinding; infrastructure security, from containers to network policies; threat
-modeling with data flow diagrams and STRIDE; secure development with static analysis, dependency
-scanning and code review; and responsible disclosure and incident response.
+their false positives; secrets at rest and in prompts; cross-account access and the confused deputy;
+server-side request forgery, cloud metadata addresses and DNS rebinding; infrastructure security,
+from containers to network policies; threat modeling with data flow diagrams and STRIDE; secure
+development with static analysis, dependency scanning and code review; and responsible disclosure
+and incident response.
 
 **Look at.**
 
@@ -70,10 +80,11 @@ Each course plan lists every file that it uses, defense by defense, under *Smart
 Code*.
 
 **Read.** :doc:`/smarter-platform/system-administration/security`, :doc:`/smarter-platform/system-administration/security/security-faq`,
-:doc:`/smarter-resources/smarter-guardrail`, :doc:`ADR 016 on security </adr/016-security>`, `Django
-and httpx: An LLM Proxy That Keeps Provider API Keys Away From Callers
-<https://blog.smarter.sh/2026/03/07/smarter-llm-proxy-api-keys/>`__, `Django Multi-Tenancy Without
-Schemas: Tenant Isolation as Queryset Rules, and a Profile Switcher That Can't Be Spoofed
+:doc:`/smarter-resources/smarter-guardrail`, :doc:`/smarter-resources/llmtool/plugin/file-library`,
+:doc:`ADR 016 on security </adr/016-security>`, `Django and httpx: An LLM Proxy That Keeps Provider
+API Keys Away From Callers <https://blog.smarter.sh/2026/03/07/smarter-llm-proxy-api-keys/>`__,
+`Django Multi-Tenancy Without Schemas: Tenant Isolation as Queryset Rules, and a Profile Switcher
+That Can't Be Spoofed
 <https://blog.smarter.sh/2026/01/15/smarter-tenant-isolation-django-querysets/>`__, `Helm, cosign
 and Amazon ECR: What Smarter's Supply Chain Verifies, and What It Takes on Trust
 <https://blog.smarter.sh/2026/04/23/helm-cosign-supply-chain/>`__, `Calico Network Policies: Pod

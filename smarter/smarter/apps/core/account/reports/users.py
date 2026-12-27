@@ -1,18 +1,28 @@
 """
-The account reports: who an organization's users are, and what they have spent.
+The account reports: who the users of an account are, and what they have spent.
 
-- :func:`build_users_report`: the user list, every user that the signed-in user may see, banded by account, with when
-  each last signed in, whether they are active, and their lifetime usage;
-- :func:`build_account_choices`: the accounts whose company name contains some text, for the user list's Account
-  filter;
-- :func:`build_user_detail`: one user, their usage by month, and the resources that they own.
+An administrator uses these reports to see which people have access to an account, when each last signed in, and how
+much of the account's spending each is responsible for.
 
-A user's usage is their profile's charges (:data:`~smarter.apps.core.account.reports.charges.USER_PREFIX`): every LLM call
-that they made, aggregated or not, as their budgets read it. Tools' charges aren't charged to the user, so a call's
-tokens are counted once.
+**What it provides**
 
-Who sees whom is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: a superuser sees every account, an
-account's administrator their account, and anyone else only themselves.
+- **The user list**: :func:`build_users_report` returns every user that the signed-in user may see, grouped by account,
+  with the time of their last sign-in, whether they are active, and their lifetime usage.
+- **The list's Account filter**: :func:`build_account_choices` returns the accounts whose company name contains the text
+  that the user typed.
+- **The detail of one user**: :func:`build_user_detail` returns the user's usage by month, and the resources that they
+  own. The caller first obtains the user's profile from :func:`detail_profile`, which enforces the permission.
+
+**Where the usage comes from**
+
+A user's usage is the sum of the charges to their :class:`~smarter.apps.core.account.models.UserProfile`, the same
+charges that budgets read. It includes every LLM call that the user made, whether or not the charge has been aggregated.
+Smarter doesn't charge the calls of tools to the user, so the tokens of an LLM call that used a tool are counted once.
+
+**Who sees whom**
+
+:func:`~smarter.apps.core.account.reports.scope.usage_scope` decides. A superuser sees every account, an account's
+administrator sees their own account, and everyone else sees only themselves.
 """
 
 import functools
@@ -66,11 +76,12 @@ from .scope import usage_scope
 
 def visible_profiles(user_profile: UserProfile, scope: UsageScope) -> QuerySet[UserProfile]:
     """
-    The user profiles that a user may see in the account reports.
+    Return the user profiles that a user may see in the account reports.
 
     :param user_profile: The signed-in user's profile.
-    :param scope: Their :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
-    :returns: Every profile for a superuser, their account's for its administrator, else their own.
+    :param scope: The user's :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
+    :returns: Every profile for the scope ``all``, the profiles of the user's account for ``account``, or only the
+        user's own profile for ``own``.
     """
     profiles = UserProfile.objects.all()
     if scope == "account":
@@ -82,11 +93,11 @@ def visible_profiles(user_profile: UserProfile, scope: UsageScope) -> QuerySet[U
 
 def visible_accounts(user_profile: UserProfile, scope: UsageScope) -> QuerySet[Account]:
     """
-    The accounts that a user may see in the account reports.
+    Return the accounts that a user may see in the account reports.
 
     :param user_profile: The signed-in user's profile.
-    :param scope: Their :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
-    :returns: Every account for a superuser, else their own.
+    :param scope: The user's :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
+    :returns: Every account for the scope ``all``, otherwise only the user's own.
     """
     accounts = Account.objects.all()
     if scope != "all":
@@ -96,10 +107,10 @@ def visible_accounts(user_profile: UserProfile, scope: UsageScope) -> QuerySet[A
 
 def usage_totals(actuals: Actuals) -> UserUsageTotals:
     """
-    The usage of some actuals, as the contract has it.
+    Convert a resource's actuals into the totals that the reports' JSON contains.
 
-    :param actuals: A resource's actuals, e.g. a user's.
-    :returns: Their totals, with the cost in USD.
+    :param actuals: The actuals of a resource, such as a user profile.
+    :returns: The totals, with the cost in USD as a float.
     """
     retval = UserUsageTotals(
         requests=actuals.records,
@@ -113,9 +124,9 @@ def usage_totals(actuals: Actuals) -> UserUsageTotals:
 
 def add_actuals(totals: Actuals, more: Actuals) -> None:
     """
-    Add some actuals to others.
+    Add one set of actuals to another, in place.
 
-    :param totals: The actuals that are added to.
+    :param totals: The running totals, which this modifies.
     :param more: The actuals to add.
     """
     totals.records += more.records
@@ -127,10 +138,10 @@ def add_actuals(totals: Actuals, more: Actuals) -> None:
 
 def full_name(user: User) -> str:
     """
-    A user's first and last names.
+    Return a user's first and last names, separated by a space.
 
     :param user: The user.
-    :returns: The names, or empty if they have none.
+    :returns: The names that the user has, or an empty string if the user has neither.
     """
     names = [user.first_name or "", user.last_name or ""]
     retval = " ".join(name for name in names if name)
@@ -139,7 +150,7 @@ def full_name(user: User) -> str:
 
 def account_user(profile: UserProfile, actuals: Actuals) -> AccountUser:
     """
-    One row of the user list.
+    Build one row of the user list.
 
     :param profile: The user's profile, with its user.
     :param actuals: The profile's lifetime actuals.
@@ -163,11 +174,11 @@ def account_user(profile: UserProfile, actuals: Actuals) -> AccountUser:
 
 def build_users_report(user_profile: UserProfile, query: AccountUsersQuery) -> AccountUsersReport:
     """
-    The user list, as a user may see it: their users, banded by account, with their lifetime usage.
+    Build the user list: the users that the signed-in user may see, grouped by account, with their lifetime usage.
 
     :param user_profile: The signed-in user's profile.
-    :param query: The report's query: its Account filter.
-    :returns: The report. An account without users has no band.
+    :param query: The report's query, which contains the Account filter.
+    :returns: The report. An account without any users is omitted.
     """
     scope = usage_scope(user_profile)
     profiles = visible_profiles(user_profile, scope).select_related("user", "account")
@@ -212,12 +223,13 @@ def build_users_report(user_profile: UserProfile, query: AccountUsersQuery) -> A
 
 def build_account_choices(user_profile: UserProfile, query: AccountChoicesQuery) -> AccountChoices:
     """
-    The accounts that the user list's Account filter suggests for some text.
+    Return the accounts that the user list's Account filter suggests for the text that the user typed.
 
     :param user_profile: The signed-in user's profile.
-    :param query: The text that the user typed.
-    :returns: The accounts that they may see whose company name contains it, by company name; all of them, to
-        :data:`~smarter.apps.core.account.api.web.reports.contract.MAX_ACCOUNT_CHOICES`, for no text.
+    :param query: The query, which contains the text.
+    :returns: The accounts that the user may see and whose company name contains the text, in order of company name, or
+        all accounts that the user may see if the text is empty. There are at most
+        :data:`~smarter.apps.core.account.api.web.reports.contract.MAX_ACCOUNT_CHOICES`.
     """
     scope = usage_scope(user_profile)
     accounts = visible_accounts(user_profile, scope)
@@ -239,11 +251,11 @@ def build_account_choices(user_profile: UserProfile, query: AccountChoicesQuery)
 
 def detail_profile(user_profile: UserProfile, user_profile_id: int) -> Optional[UserProfile]:
     """
-    A user profile whose detail a user may see.
+    Return the user profile with an id, if the signed-in user may see its detail.
 
     :param user_profile: The signed-in user's profile.
-    :param user_profile_id: The profile's id.
-    :returns: The profile, with its user and account, or None if there is none that they may see.
+    :param user_profile_id: The id of the profile to return.
+    :returns: The profile, with its user and account, or None if it does not exist or the signed-in user may not see it.
     """
     scope = usage_scope(user_profile)
     profiles = visible_profiles(user_profile, scope).select_related("user", "account")
@@ -252,20 +264,22 @@ def detail_profile(user_profile: UserProfile, user_profile_id: int) -> Optional[
 
 
 NOT_RESOURCES = (("prompt", "Prompt"),)
-"""The models with an owner that a user's detail doesn't list, by app label and name: a Prompt is a chat session,.
+"""
+The owned models that a user's detail omits, by app label and model name.
 
-one per conversation, not a resource that the user built.
+A Prompt has an owner, but it is a chat session, one per conversation, and not a resource that the user built.
 """
 
 
 @functools.cache
 def owned_resource_models() -> tuple[type[MetaDataWithOwnershipModel], ...]:
     """
-    The models of the resources that a user may own: every concrete model with an owner.
+    Return the models of the resources that a user can own: every concrete model that has an owner.
 
-    Computed once.
+    The parent models of multi-table inheritance and the models in :data:`NOT_RESOURCES` are excluded. The result is
+    cached for the lifetime of the process.
 
-    :returns: The models, by name.
+    :returns: The models, in order of name.
     """
     candidates: list[type[MetaDataWithOwnershipModel]] = []
     for model_class in apps.get_models():
@@ -295,10 +309,12 @@ def owned_resource_models() -> tuple[type[MetaDataWithOwnershipModel], ...]:
 
 def owned_resources(profile: UserProfile) -> list[OwnedResource]:
     """
-    The resources that a user owns, with each one's lifetime usage.
+    Return the resources that a user owns, with the lifetime usage of each.
 
-    :param profile: The user's profile: resources are owned by a profile, in its account.
-    :returns: The resources, by kind and name.
+    :param profile: The user's profile. A profile, not a user, owns a resource, so the resources are those of one
+        account.
+    :returns: The resources, in order of kind and name. Smarter never discloses the primary key of an API key, which is
+        the digest of its token, so an API key has no ``resource_id``.
     """
     found: list[tuple[str, MetaDataWithOwnershipModel]] = []
     for model_class in owned_resource_models():
@@ -327,13 +343,13 @@ def owned_resources(profile: UserProfile) -> list[OwnedResource]:
 
 def usage_months(locator: str, start: date, end: date) -> tuple[list[UserUsageMonth], Actuals]:
     """
-    A user's, or an account's, usage in each month of a range.
+    Return the usage of a user profile or an account in each month of a range.
 
-    :param locator: The record locator of the user's profile, or of the account.
-    :param start: The range's first month's first day.
+    :param locator: The record locator of the user profile, or of the account.
+    :param start: The first day of the range's first month.
     :param end: The range's last day.
-    :returns: Every month of the range, oldest first, with none of the days after its end; and the months' actuals,
-        added up.
+    :returns: Every month of the range, oldest first, and the sum of the months' actuals. The last month ends on
+        ``end``, and excludes any later usage.
     """
     starts = period_starts("month", start, end)
     first_time, _ = range_bounds(starts[0], end)
@@ -362,13 +378,13 @@ def usage_months(locator: str, start: date, end: date) -> tuple[list[UserUsageMo
 
 def build_user_detail(user_profile: UserProfile, profile: UserProfile, query: UserDetailQuery) -> UserDetailReport:
     """
-    A user's detail: who they are, their usage by month, and the resources that they own.
+    Build the detail of one user: who they are, their usage by month, and the resources that they own.
 
     :param user_profile: The signed-in user's profile.
-    :param profile: The profile to report on, one that :func:`detail_profile` found.
-    :param query: The report's range.
+    :param profile: The profile to report on, which :func:`detail_profile` returned.
+    :param query: The report's range of dates.
     :returns: The report.
-    :raises UsageQueryError: if the range ends before it starts, or has too many months.
+    :raises UsageQueryError: If the range ends before it starts, or has too many months.
     """
     scope = usage_scope(user_profile)
     first_day, last_day = report_range("month", query.start, query.end, today_utc())

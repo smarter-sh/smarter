@@ -1,4 +1,4 @@
-"""Test annotation selectors."""
+"""Test annotation selectors, :mod:`smarter.apps.core.annotation.selectors`."""
 
 from decimal import Decimal
 
@@ -14,7 +14,15 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestAnnotationSelectors(SmarterTestBase):
-    """Test the syntax of Kubernetes label selectors, applied to annotations."""
+    """
+    Test how annotation selectors are parsed, and which resources each operator selects.
+
+    The syntax is that of Kubernetes label selectors: ``key``, ``!key``, ``key=value`` and ``key!=value``. A resource
+    must meet every requirement of a selector, and ``key!=value`` also selects resources without the key.
+
+    The class creates three Budgets: :attr:`a` and :attr:`b` have different values of :attr:`key`, only :attr:`b` has
+    :attr:`flag`, and :attr:`c` has no annotations. :meth:`select` returns those that a selector matches.
+    """
 
     key: str
     flag: str
@@ -45,12 +53,12 @@ class TestAnnotationSelectors(SmarterTestBase):
         super().tearDownClass()
 
     def select(self, *selector) -> set[int]:
-        """The pks of this class's budgets that match the selector."""
+        """Return the primary keys of the class's Budgets that meet every one of these requirements."""
         queryset = Budget.objects.filter(pk__in=[self.a.pk, self.b.pk, self.c.pk])
         return set(filter_by_annotations(queryset, list(selector)).values_list("pk", flat=True))
 
     def test_parse(self):
-        """Test each operator, and that values may contain '=', '!' and commas."""
+        """Test the parsing of each operator, and that a value may contain ``=``, ``!`` and commas."""
         cases = (
             ("acme.com/id", "exists", None),
             (" !acme.com/id ", "not_exists", None),
@@ -67,7 +75,7 @@ class TestAnnotationSelectors(SmarterTestBase):
                 )
 
     def test_str_round_trips(self):
-        """Test that a requirement prints as the selector it was parsed from."""
+        """Test that the string form of a requirement is the selector that it was parsed from."""
         for text in ("acme.com/id", "!acme.com/id", "acme.com/id=x", "acme.com/id!=x"):
             with self.subTest(text=text):
                 self.assertEqual(str(parse_annotation_requirement(text)), text)
@@ -79,14 +87,14 @@ class TestAnnotationSelectors(SmarterTestBase):
                 parse_annotation_requirement(text)
 
     def test_parse_selector(self):
-        """Test None, a string, a list with blanks, and parsed requirements."""
+        """Test that None is no requirement, a string is one, and that blanks in a list are skipped."""
         requirement = AnnotationRequirement(key="acme.com/id", operator="exists")
         self.assertEqual(parse_annotation_selector(None), [])
         self.assertEqual(parse_annotation_selector("acme.com/id"), [requirement])
         self.assertEqual(parse_annotation_selector(["", requirement]), [requirement])
 
     def test_filter(self):
-        """Test that each operator filters as in Kubernetes, and that requirements are ANDed."""
+        """Test which Budgets each operator selects, and that several requirements must all be met."""
         self.assertEqual(self.select(), {self.a.pk, self.b.pk, self.c.pk})
         self.assertEqual(self.select(self.key), {self.a.pk, self.b.pk})
         self.assertEqual(self.select("!" + self.key), {self.c.pk})

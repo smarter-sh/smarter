@@ -5,11 +5,8 @@ They are routed in the web console's api, at ``/api/web/interview/`` (:mod:`smar
 and the Interview list page's React app calls them.
 """
 
-from django.db import models
-
 from smarter.apps.core.account.api.web.listview import SmarterListApiView
 from smarter.apps.core.account.api.web.listview.actions import (
-    SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
@@ -52,26 +49,11 @@ class InterviewListApiCloneView(InterviewListApiActionMixin, SmarterListApiClone
 
 
 class InterviewListApiDeleteView(InterviewListApiActionMixin, SmarterListApiDeleteView):
-    """Delete an Interview that the user owns, and that no LLMClient uses."""
+    """
+    Delete an Interview that the user owns, and that no LLMClient uses.
 
-    def delete_row(self, row: models.Model) -> str:
-        """
-        Delete an Interview, unless an LLMClient uses it: its LLMClients protect it.
-
-        Its runs, and their answers, are deleted with it.
-
-        :param row: The Interview.
-        :returns: The message that confirms it.
-        :raises SmarterListActionRefusedError: If LLMClients use it.
-        """
-        llmclients = getattr(row, "llmclients")
-        names = sorted(llmclients.values_list("name", flat=True))
-        if names:
-            name = getattr(row, "name")
-            raise SmarterListActionRefusedError(
-                f"Interview {name} cannot be deleted while LLMClients use it: {', '.join(names)}."
-            )
-        return super().delete_row(row)
+    Its runs, and their answers, are deleted with it.
+    """
 
 
 class InterviewListApiRenameView(InterviewListApiActionMixin, SmarterListApiRenameView):

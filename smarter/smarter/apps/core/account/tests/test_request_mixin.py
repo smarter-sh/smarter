@@ -1,5 +1,5 @@
 # pylint: disable=W0212,C0302
-"""Test SmarterRequestMixin."""
+"""Test SmarterRequestMixin, which classifies a request by its url and finds its session key, client and account."""
 
 import hashlib
 from datetime import datetime
@@ -29,7 +29,12 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class DummyRequest(HttpRequest):
-    """A minimal HttpRequest subclass for testing."""
+    """
+    Stand in for a request, without a url, headers or a user.
+
+    The class declares a ``META`` with a host and a cookie, but Django's ``HttpRequest.__init__()`` gives each instance
+    an empty one. ``test_params_handles_attribute_error`` uses it.
+    """
 
     META = {
         "HTTP_HOST": "localhost",
@@ -42,25 +47,19 @@ class DummyRequest(HttpRequest):
 
 class TestSmarterRequestMixin(TestAccountMixin):
     """
-    Test SmarterRequestMixin.
+    Test the properties that SmarterRequestMixin reads from a request, with the urls that Smarter serves.
 
-    example urls:
-    - http://testserver
-    - http://localhost:9357/
-    - http://localhost:9357/docs/
-    - http://localhost:9357/dashboard/
-    - https://alpha.platform.smarter.sh/api/v1/workbench/1/llm-client/
-    - https://alpha.platform.smarter.sh/api/v1/cli/prompt/example/
-    - http://example.com/contact/
-    - http://localhost:9357/workbench/example/config/?session_key=1aeee4c1f183354247f43f80261573da921b0167c7c843b28afd3cb5ebba0d9a
-    - https://hr.3141-5926-5359.alpha.api.smarter.sh/
-    - https://hr.3141-5926-5359.alpha.api.smarter.sh/config/?session_key=38486326c21ef4bcb7e7bc305bdb062f16ee97ed8d2462dedb4565c860cd8ecc
-    - http://example.3141-5926-5359.api.localhost:9357/
-    - http://example.3141-5926-5359.api.localhost:9357/?session_key=9913baee675fb6618519c478bd4805c4ff9eeaab710e4f127ba67bb1eb442126
-    - http://example.3141-5926-5359.api.localhost:9357/config/
-    - http://example.3141-5926-5359.api.localhost:9357/config/?session_key=9913baee675fb6618519c478bd4805c4ff9eeaab710e4f127ba67bb1eb442126
-    - http://localhost:9357/api/v1/workbench/1/prompt/
-    - https://hr.smarter.sh/
+    The mixin recognizes the four urls at which an LLMClient answers, and no other url:
+
+    - named: ``http://example.3141-5926-5359.api.localhost:9357/config/``;
+    - sandbox: ``http://localhost:9357/workbench/llm-clients/<hashed id>/prompt/``;
+    - REST API: ``http://localhost:9357/api/v1/llm-clients/1/prompt/``;
+    - cli: ``http://localhost:9357/api/v1/cli/prompt/example/``.
+
+    It finds the chat session's key in the url or a cookie, and ignores one that is malformed. Most tests send a real
+    request with Django's test client, and create the mixin from the response's ``wsgi_request``.
+    :meth:`wsgi_request_factory` creates a request without sending it, and :meth:`get_smarter_request_mixin` a mixin for
+    a url, as the Smarter admin. A test deletes a cached property from the instance's ``__dict__`` to compute it again.
     """
 
     def setUp(self):
@@ -77,7 +76,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         super().tearDown()
 
     def wsgi_request_factory(self) -> RequestFactory:
-        """Create a RequestFactory with default headers and query parameters."""
+        """Return a RequestFactory with a session key, a uid and a user agent."""
         return RequestFactory(
             SERVER_NAME="localhost",
             SERVER_PORT=8000,
@@ -106,18 +105,18 @@ class TestSmarterRequestMixin(TestAccountMixin):
         return SmarterRequestMixin(request)
 
     def test_init_without_request_object(self):
-        """Test that SmarterRequestMixin raises SmarterValueError when initialized without a request object."""
+        """A mixin can be created without a request."""
         SmarterRequestMixin(request=None)
 
     def test_unauthenticated_instantiation(self):
-        """Test that SmarterRequestMixin can be instantiated with an unauthenticated request."""
+        """The mixin of an anonymous request can be serialized."""
         request = self.wsgi_request_factory().get("/")
 
         srm = SmarterRequestMixin(request)
         self.assertIsNotNone(srm.to_json())
 
     def test_authenticated_instantiation(self):
-        """Test that SmarterRequestMixin can be instantiated with an authenticated request."""
+        """The mixin of a signed-in user's request can be serialized."""
         if not isinstance(self.client, Client):
             raise TypeError("Expected self.client to be an instance of django.test.Client")
         self.client.login(username=self.admin_user.username, password="12345")
@@ -128,7 +127,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNotNone(srm.to_json())
 
     def test_unauthenticated_base_case(self):
-        """Test that SmarterRequestMixin can be instantiated with an unauthenticated request."""
+        """An anonymous request to a host that isn't Smarter's has no user or account, and isn't an LLMClient's."""
         host_name = "testserver"
         if not isinstance(self.client, Client):
             raise TypeError("Expected self.client to be an instance of django.test.Client")
@@ -175,12 +174,9 @@ class TestSmarterRequestMixin(TestAccountMixin):
 
     def test_named_api_url(self):
         """
-        Test that SmarterRequestMixin can be instantiated with an unauthenticated request.
+        A named url is classified as an LLMClient's, and has the user and account of the Smarter admin.
 
-        http://example.3141-5926-5359.api.localhost:9357/
-
-        we need to authenticate with the Smarter admin account and the dev environment
-        needs to be fully initialized.
+        The test is skipped if the Smarter admin can't sign in, as on a platform that isn't initialized.
         """
         url = "http://example.3141-5926-5359.api.localhost:9357/"
         smarter_admin_user_profile = get_cached_smarter_admin_user_profile()
@@ -210,11 +206,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(srm.domain, "example.3141-5926-5359.api.localhost:9357")
 
     def test_sandbox_url(self):
-        """
-        Test that SmarterRequestMixin can be instantiated with an unauthenticated request.
-
-        http://localhost:9357/workbench/example/config/?session_key=1aeee4c1f183354247f43f80261573da921b0167c7c843b28afd3cb5ebba0d9a
-        """
+        """A workbench url with a hashed id is classified as a sandbox url, and not as an API url."""
         smarter_admin_user_profile = get_cached_smarter_admin_user_profile()
         if smarter_admin_user_profile is None:
             self.skipTest("Smarter admin user profile is not available")
@@ -237,11 +229,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertTrue(srm.is_llmclient)
 
     def test_api_url(self):
-        """
-        Test that SmarterRequestMixin can be instantiated with an unauthenticated request.
-
-        http://localhost:9357/api/v1/prompt/1/prompt/
-        """
+        """The url ``/api/v1/prompt/1/prompt/`` is classified as an LLMClient's API url."""
         smarter_admin_user_profile = get_cached_smarter_admin_user_profile()
         if smarter_admin_user_profile is None:
             self.skipTest("Smarter admin user profile is not available")
@@ -262,11 +250,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(srm.path, path)
 
     def test_api_cli_url(self):
-        """
-        Test that SmarterRequestMixin can be instantiated with an unauthenticated request.
-
-        http://localhost:9357/api/v1/cli/prompt/example/config/
-        """
+        """The url ``/api/v1/cli/prompt/example/`` is classified as an LLMClient's cli url."""
         smarter_admin_user_profile = get_cached_smarter_admin_user_profile()
         if smarter_admin_user_profile is None:
             self.skipTest("Smarter admin user profile is not available")
@@ -294,12 +278,12 @@ class TestSmarterRequestMixin(TestAccountMixin):
     # GitHub Copilot Coverage Tests for uncovered lines in smarter/apps/core/account/mixins/request.py
     ###########################################################################
     def test_qualified_request_no_path(self):
-        """Qualified_request returns False if no path."""
+        """A mixin can be created without a request."""
 
         SmarterRequestMixin(request=None)
 
     def test_qualified_request_internal_subnet(self):
-        """Qualified_request returns False if netloc starts with 192.168."""
+        """A request to an internal address, 192.168.x.x, isn't qualified."""
 
         settings.ALLOWED_HOSTS.append("192.168.1.1")
         response = self.client.get("/dashboard/", SERVER_NAME="192.168.1.1", SERVER_PORT=80, HTTP_HOST="192.168.1.1")
@@ -308,11 +292,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.qualified_request)
 
     def test_qualified_request_amnesty_url(self):
-        """
-        Qualified_request returns False if path in amnesty_urls.
-
-        ["readiness", "healthz", "favicon.ico", "robots.txt", "sitemap.xml"]
-        """
+        """A request for ``/readiness``, without a trailing slash, is qualified."""
         response = self.client.get(
             "/readiness",
         )
@@ -321,7 +301,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertTrue(mixin.qualified_request)
 
     def test_qualified_request_admin_path(self):
-        """Qualified_request returns False if path starts with /admin/."""
+        """A request for ``/admin`` isn't qualified."""
 
         response = self.client.get("/admin")
         request = response.wsgi_request
@@ -329,7 +309,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.qualified_request)
 
     def test_qualified_request_docs_path(self):
-        """Qualified_request returns False if path starts with /docs/."""
+        """A request for ``/docs`` isn't qualified."""
 
         response = self.client.get("/docs")
         request = response.wsgi_request
@@ -337,7 +317,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.qualified_request)
 
     def test_qualified_request_static_extension(self):
-        """Qualified_request returns False if path ends with static extension."""
+        """A request for a stylesheet isn't qualified."""
 
         response = self.client.get("/styles.css")
         request = response.wsgi_request
@@ -345,7 +325,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.qualified_request)
 
     def test_qualified_request_true(self):
-        """Qualified_request returns True if all checks pass."""
+        """A request for the dashboard is qualified."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -353,7 +333,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertTrue(mixin.qualified_request)
 
     def test_url_property_raises_if_parse_result_invalid(self):
-        """Url property raises if _parse_result is not ParseResult."""
+        """The url is None if it can't be parsed."""
 
         response = self.client.get("not a very good url")
         request = response.wsgi_request
@@ -362,7 +342,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNone(mixin.url)
 
     def test_url_property_logs_and_raises_if_url_not_set(self):
-        """Url property logs error and raises if _url is not set."""
+        """The url is computed again after the cached properties are cleared."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -373,7 +353,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNotNone(mixin.url)
 
     def test_parsed_url_property_raises(self):
-        """Parsed_url property returns None if not ParseResult."""
+        """The parsed url is computed again after the cached properties are cleared."""
 
         settings.ALLOWED_HOSTS.append("192.168.1.1")
         response = self.client.get("/dashboard/", SERVER_NAME="192.168.1.1", SERVER_PORT=80, HTTP_HOST="192.168.1.1")
@@ -385,7 +365,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNotNone(mixin.parsed_url)
 
     def test_params_handles_attribute_error(self):
-        """Params property handles AttributeError and logs error."""
+        """The params of a request without a query string are empty."""
 
         mixin = SmarterRequestMixin(DummyRequest())
         mixin._params = None
@@ -393,7 +373,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(result, QueryDict(""))
 
     def test_cache_key_logs_and_returns_none(self):
-        """Cache_key returns None and logs warning if smarter_request is None."""
+        """Without a request, ``cache_key`` is None and a warning is logged."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -410,7 +390,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNone(result)
 
     def test_required_cache_key(self):
-        """Required_cache_key is cache_key, and raises rather than return None, which callers would share as a key."""
+        """``required_cache_key`` raises if ``cache_key`` is None, because callers would share None as a key."""
         mixin = SmarterRequestMixin.__new__(SmarterRequestMixin)
         mixin._cache_key = "cached_key"
         self.assertEqual(mixin.required_cache_key, "cached_key")
@@ -421,7 +401,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             _ = without_request.required_cache_key
 
     def test_path_returns_none_if_no_request(self):
-        """Path returns None if smarter_request is None."""
+        """Without a request, ``path`` is None."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -435,13 +415,13 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNone(mixin.path)
 
     def test_root_domain_none_if_no_request(self):
-        """Root_domain returns None if smarter_request is None."""
+        """Without a request, ``root_domain`` is None."""
         mixin = SmarterRequestMixin(request=None)
         mixin.smarter_request = None
         self.assertIsNone(mixin.root_domain)
 
     def test_root_domain_none_if_url_none(self):
-        """Root_domain returns None if url is None."""
+        """``root_domain`` is None after the request is removed."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -457,7 +437,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
     @patch.object(SmarterRequestMixin, "is_llmclient_sandbox_url", new=property(lambda self: True))
     @patch.object(SmarterRequestMixin, "url_path_parts", new=property(lambda self: ["workbench", "example", "config"]))
     def test_smarter_request_llmclient_name_sandbox_url(self):
-        """Extract llmclient name from sandbox URL."""
+        """The LLMClient's name is read from a sandbox url."""
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
@@ -472,7 +452,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
     @patch.object(SmarterRequestMixin, "is_llmclient", new=property(lambda self: True))
     @patch.object(SmarterRequestMixin, "url_path_parts", new=property(lambda self: None))
     def test_smarter_request_llmclient_name_sandbox_url_exception(self):
-        """Exception in extracting llmclient name from sandbox URL."""
+        """Reading the name from a sandbox url without path parts logs a message, and raises nothing."""
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
@@ -489,7 +469,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
     @patch.object(SmarterRequestMixin, "is_llmclient_sandbox_url", new=property(lambda self: False))
     @patch.object(SmarterRequestMixin, "is_llmclient_smarter_api_url", new=property(lambda self: True))
     def test_is_llmclient_smarter_api_url(self):
-        """Smarter api url has no llmclient name."""
+        """A mixin can be created for a url that is classified as a REST API url."""
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
@@ -508,7 +488,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         SmarterRequestMixin, "url_path_parts", new=property(lambda self: ["api", "v1", "cli", "prompt", "mybot"])
     )
     def test_smarter_request_llmclient_name_cli_api_url(self):
-        """Extract llmclient name from CLI API URL."""
+        """The LLMClient's name is read from a cli url."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -521,15 +501,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         )
 
     def test_is_environment_root_domain_true(self):
-        """
-        Returns True if parsed_url.netloc and path match environment root domain.
-
-        if not self.smarter_request:
-            return False
-        if not self.parsed_url:
-            return False
-        return self.parsed_url.netloc == smarter_settings.environment_platform_domain and self.parsed_url.path == "/"
-        """
+        """The root path of the platform's own domain is the environment's root domain."""
 
         host_name = "root.domain"
 
@@ -545,7 +517,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertTrue(mixin.is_environment_root_domain)
 
     def test_is_environment_root_domain_false(self):
-        """Returns False if parsed_url is missing."""
+        """A request to another host isn't for the environment's root domain."""
 
         response = self.client.get("/")
         request = response.wsgi_request
@@ -555,7 +527,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.is_environment_root_domain)
 
     def test_is_environment_root_domain_path_not_root(self):
-        """Returns False if path is not root."""
+        """Another path of the platform's domain isn't the environment's root domain."""
 
         host_name = "root.domain"
 
@@ -571,7 +543,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertFalse(mixin.is_environment_root_domain)
 
     def test_is_llmclient_true(self):
-        """Returns True if any llmclient URL type is True."""
+        """A named url is an LLMClient's."""
 
         host_name = "example.3141-5926-5359.api.localhost:9357"
 
@@ -583,7 +555,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertTrue(mixin.is_llmclient)
 
     def test_is_llmclient_false(self):
-        """Returns False if not a qualified request."""
+        """A host outside of Smarter isn't an LLMClient's."""
 
         host_name = "wikipedia.org"
 
@@ -595,7 +567,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.is_llmclient)
 
     def test_is_smarter_api_true(self):
-        """Returns True if 'api' in url_path_parts."""
+        """A host with an ``api`` subdomain is the Smarter API's."""
 
         host_name = "example.3141-5926-5359.api.stackademy.edu"
 
@@ -607,7 +579,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertTrue(mixin.is_smarter_api)
 
     def test_is_smarter_api_false(self):
-        """Returns False if not a smarter API URL."""
+        """A host without an ``api`` subdomain isn't the Smarter API's."""
 
         host_name = "cdn.stackademy.edu"
 
@@ -619,17 +591,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.is_smarter_api)
 
     def test_is_llmclient_smarter_api_url_true(self):
-        """
-        Returns True for valid smarter API llmclient URL.
-
-        Returns True if the URL is of the form:
-
-            - http://localhost:9357/api/v1/workbench/1/prompt/
-              path_parts: ['api', 'v1', 'workbench', '<int:pk>', 'prompt']
-
-            - http://localhost:9357/api/v1/llm-clients/1556/prompt/
-              path_parts: ['api', 'v1', 'llmclients', '<int:pk>', 'prompt']
-        """
+        """The url ``/api/v1/llm-clients/<int:pk>/prompt/`` is an LLMClient's REST API url."""
         host_name = "localhost:9357"
         response = self.client.get(
             f"http://{host_name}/api/v1/llm-clients/1/prompt/",
@@ -653,7 +615,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             logger.warning("Exception during SmarterRequestMixin instantiation: %s", e)
 
     def test_is_llmclient_smarter_api_url_false(self):
-        """Returns False for invalid smarter API llmclient URL."""
+        """Any other path isn't an LLMClient's REST API url."""
 
         host_name = "localhost:9357"
         response = self.client.get(
@@ -675,7 +637,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             logger.warning("Exception during SmarterRequestMixin instantiation: %s", e)
 
     def test_is_llmclient_cli_api_url_true(self):
-        """Returns True for valid CLI API llmclient URL."""
+        """The url ``/api/v1/cli/prompt/<name>/`` is an LLMClient's cli url."""
         host_name = "localhost:9357"
         response = self.client.get(
             f"http://{host_name}/api/v1/cli/prompt/example/", SERVER_NAME=host_name, SERVER_PORT=80, HTTP_HOST=host_name
@@ -699,7 +661,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertTrue(mixin.is_llmclient_cli_api_url)
 
     def test_is_llmclient_cli_api_url_false(self):
-        """Returns False for invalid CLI API llmclient URL."""
+        """Any other path isn't an LLMClient's cli url."""
 
         host_name = "localhost:9357"
         response = self.client.get(
@@ -724,7 +686,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.is_llmclient_cli_api_url)
 
     def test_is_llmclient_named_url_true(self):
-        """Returns True for valid named llmclient URL."""
+        """A host with a name and an account number is an LLMClient's named url."""
         host_name = "example.3141-5926-5359.api.localhost:9357"
         response = self.client.get(f"http://{host_name}/", SERVER_NAME=host_name, SERVER_PORT=80, HTTP_HOST=host_name)
         request = response.wsgi_request
@@ -736,7 +698,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertTrue(mixin.is_llmclient_named_url)
 
     def test_is_llmclient_named_url_false(self):
-        """Returns False for invalid named llmclient URL."""
+        """The API's own host isn't an LLMClient's named url."""
         host_name = "api.localhost:9357"
         response = self.client.get(f"http://{host_name}/", SERVER_NAME=host_name, SERVER_PORT=80, HTTP_HOST=host_name)
         request = response.wsgi_request
@@ -748,7 +710,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.is_llmclient_named_url)
 
     def test_is_llmclient_sandbox_url_true(self):
-        """Returns True for valid sandbox URL."""
+        """A workbench url with a hashed id, on the platform's domain, is a sandbox url."""
 
         host_name = "platform.example.com"
 
@@ -772,7 +734,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertTrue(mixin.is_llmclient_sandbox_url)
 
     def test_is_llmclient_sandbox_url_false(self):
-        """Returns False for invalid sandbox URL."""
+        """The root path of the platform's domain isn't a sandbox url."""
 
         host_name = "platform.example.com"
 
@@ -789,7 +751,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertFalse(mixin.is_llmclient_sandbox_url)
 
     def test_is_default_domain_true(self):
-        """Returns True if environment_api_domain in url."""
+        """A url that contains the environment's API domain has the default domain."""
 
         host_name = "platform.example.com"
 
@@ -806,7 +768,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertTrue(mixin.is_default_domain)
 
     def test_is_default_domain_false(self):
-        """Returns False if environment_api_domain not in url."""
+        """A url of another domain doesn't have the default domain."""
 
         host_name = "cats.com"
 
@@ -822,7 +784,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.is_default_domain)
 
     def test_path_property_empty_path(self):
-        """Returns '/' if parsed_url.path is empty string."""
+        """The path of a url without one is ``/``."""
 
         response = self.client.get("")
         request = response.wsgi_request
@@ -834,7 +796,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.path, "/")
 
     def test_path_property_normal(self):
-        """Returns parsed_url.path if present."""
+        """The path is the url's."""
         response = self.client.get("/fu/man/chou/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
@@ -845,7 +807,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.path, "/fu/man/chou/")
 
     def test_root_domain_extracted(self):
-        """Returns extracted root domain from url."""
+        """The root domain is the host's registered domain."""
 
         host_name = "dogs.com"
 
@@ -861,7 +823,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual("dogs.com", mixin.root_domain)
 
     def test_root_domain_extracted_domain_only(self):
-        """Returns only domain if suffix missing."""
+        """The root domain of a host without a public suffix is the host's name."""
 
         host_name = "dogs"
 
@@ -877,7 +839,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual("dogs", mixin.root_domain, f"Root domain should be 'dogs' but got {mixin.root_domain}")
 
     def test_subdomain_extracted(self):
-        """Returns extracted subdomain from url."""
+        """The subdomain is every part of the host before the registered domain."""
 
         host_name = "hr.3141-5926-5359.alpha.api.example.com"
 
@@ -899,7 +861,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         )
 
     def test_subdomain_none(self):
-        """Returns None if no smarter_request or url."""
+        """A host without a subdomain has None."""
 
         host_name = "example.com"
 
@@ -919,7 +881,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNone(mixin.subdomain)
 
     def test_api_token_none(self):
-        """Api_token returns None if auth_header is not a string."""
+        """A request without an Authorization header has no API token."""
 
         if not isinstance(self.client, Client):
             raise TypeError("Expected self.client to be an instance of django.test.Client")
@@ -930,7 +892,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNone(mixin.api_token)
 
     def test_api_token_valid(self):
-        """Api_token returns token bytes if header starts with 'Token '."""
+        """The API token is what follows ``Token`` in the header, as bytes."""
         response = self.client.get(
             path="/",
             headers={"Authorization": "Token abc123"},
@@ -942,21 +904,21 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertEqual(mixin.api_token, b"abc123")
 
     def test_qualified_request_static_asset(self):
-        """Qualified_request returns False for static asset extension."""
+        """A request for a stylesheet by a relative path isn't qualified."""
         response = self.client.get("styles.css")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
         self.assertFalse(mixin.qualified_request)
 
     def test_qualified_request_true_all_checks(self):
-        """Qualified_request returns True if all checks pass."""
+        """A request for the dashboard is qualified."""
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
         self.assertTrue(mixin.qualified_request)
 
     def test_params_returns_params(self):
-        """Params property returns QueryDict if present."""
+        """The params are the url's query parameters."""
 
         response = self.client.get(
             path="/dashboard/",
@@ -969,7 +931,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.params["foo"], "bar")  # type: ignore
 
     def test_params_handles_attribute_error_and_returns_none(self):
-        """Params property handles AttributeError and logs error."""
+        """The params of a request without ``META`` are empty, and a warning is logged."""
 
         response = self.client.get(
             path="/dashboard/",
@@ -985,13 +947,13 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.params, QueryDict(""))
 
     def test_cache_key_returns_cached(self):
-        """Cache_key returns _cache_key if already set."""
+        """A cache key that is already set is returned."""
         mixin = SmarterRequestMixin.__new__(SmarterRequestMixin)
         mixin._cache_key = "cached_key"
         self.assertEqual(mixin.cache_key, "cached_key")
 
     def test_cache_key_returns_none_if_no_smarter_request(self):
-        """Cache_key returns None if smarter_request is None."""
+        """Without a request, ``cache_key`` is None."""
         response = self.client.get("/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
@@ -1004,7 +966,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNone(mixin.cache_key)
 
     def test_cache_key_computes_and_sets(self):
-        """Cache_key computes and sets a deterministic (reproducible) cache_key."""
+        """The same request always has the same cache key."""
 
         response = self.client.get("/")
         request = response.wsgi_request
@@ -1039,7 +1001,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.cache_key, saved_mixin_cache_key)
 
     def test_uid_returns_value(self):
-        """Uid property returns value from params."""
+        """The uid is the url's ``uid`` parameter."""
         response = self.client.get(
             path="/dashboard/",
             query_params={"uid": "abc123"},
@@ -1050,14 +1012,14 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.uid, "abc123")
 
     def test_uid_returns_none(self):
-        """Uid property returns None if params is not QueryDict."""
+        """Without a ``uid`` parameter, the uid is None."""
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
         self.assertIsNone(mixin.uid)
 
     def test_session_key(self):
-        """Client_key property warns and returns session_key."""
+        """The session key is the url's parameter."""
         session_key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         response = self.client.get(
             path="/dashboard/",
@@ -1068,17 +1030,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.session_key, session_key)
 
     def test_ip_address_returns_value(self):
-        """
-        Ip_address property returns REMOTE_ADDR.
-
-        if (
-            self.smarter_request is not None
-            and hasattr(self.smarter_request, "META")
-            and isinstance(self.smarter_request.META, dict)
-        ):
-            return self.smarter_request.META.get("REMOTE_ADDR", "") or "ip_address"
-        return None
-        """
+        """The IP address is the request's ``REMOTE_ADDR``."""
         host_name = "wafflehouse.com"
         settings.ALLOWED_HOSTS.append(host_name)
 
@@ -1095,7 +1047,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.ip_address, "1.2.3.4")
 
     def test_ip_address_returns_default(self):
-        """Ip_address property returns default if REMOTE_ADDR missing."""
+        """Without ``REMOTE_ADDR``, the IP address is the text ``ip_address``."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -1108,7 +1060,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.ip_address, "ip_address")
 
     def test_user_agent_returns_value(self):
-        """User_agent property returns HTTP_USER_AGENT."""
+        """The user agent is the request's ``HTTP_USER_AGENT``."""
 
         host_name = "wafflehouse.com"
         settings.ALLOWED_HOSTS.append(host_name)
@@ -1126,7 +1078,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.user_agent, "test-user-agent")
 
     def test_user_agent_returns_default(self):
-        """User_agent property returns default if HTTP_USER_AGENT missing."""
+        """Without ``HTTP_USER_AGENT``, the user agent is the text ``user_agent``."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -1135,7 +1087,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.user_agent, "user_agent")
 
     def test_user_agent_returns_none(self):
-        """User_agent property returns None if no smarter_request."""
+        """Without a request, the user agent is None."""
         if not isinstance(self.client, Client):
             raise ValueError("Expected self.client to be an instance of django.test.Client")
         response = self.client.get("/dashboard/")
@@ -1145,7 +1097,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNone(mixin.user_agent)
 
     def test_is_config_true(self):
-        """Is_config returns True if 'config' in url_path_parts."""
+        """An LLMClient's url that has ``config`` in its path is a config url."""
         path = "/workbench/llm-clients/rMTAwMDAwOQx"
 
         response = self.client.post(
@@ -1158,35 +1110,35 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertTrue(mixin.is_config)
 
     def test_is_dashboard_true(self):
-        """Is_dashboard returns True if url_path_parts[-1] == 'dashboard'."""
+        """The url ``/dashboard/`` is the dashboard's."""
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
         self.assertTrue(mixin.is_dashboard)
 
     def test_is_dashboard_false(self):
-        """Is_dashboard returns False if not dashboard."""
+        """Any other url isn't the dashboard's."""
         response = self.client.get("/not-the-dashboard/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
         self.assertFalse(mixin.is_dashboard)
 
     def test_is_workbench_true(self):
-        """Is_workbench returns True if url_path_parts[-1] == 'workbench'."""
+        """The url ``/workbench/`` is the workbench's."""
         response = self.client.get("/workbench/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
         self.assertTrue(mixin.is_workbench)
 
     def test_is_workbench_false(self):
-        """Is_workbench returns False if not workbench or no smarter_request."""
+        """Any other url isn't the workbench's."""
         response = self.client.get("we/are/elsewhere/")
         request = response.wsgi_request
         mixin = SmarterRequestMixin(request)
         self.assertFalse(mixin.is_workbench)
 
     def test_is_environment_root_domain_false_path_not_root(self):
-        """Is_environment_root_domain returns False if path is not '/'."""
+        """Another path of another domain isn't the environment's root domain."""
         host_name = "spam.com"
 
         settings.ALLOWED_HOSTS.append(host_name)
@@ -1199,7 +1151,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertFalse(mixin.is_environment_root_domain)
 
     def test_find_session_key_url(self):
-        """Find_session_key returns session_key from url and validates."""
+        """``find_session_key()`` finds the key in the url."""
 
         session_key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         response = self.client.get(
@@ -1212,7 +1164,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.find_session_key(), session_key)
 
     def test_find_session_key_body(self):
-        """Find_session_key returns session_key from body data."""
+        """``find_session_key()`` finds the key in the data of a GET, which is sent in the url."""
         session_key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         response = self.client.get("/dashboard/", data={SMARTER_CHAT_SESSION_KEY_NAME: session_key})
         request = response.wsgi_request
@@ -1221,7 +1173,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.find_session_key(), session_key)
 
     def test_find_session_key_cookie(self):
-        """Find_session_key returns session_key from cookie."""
+        """``find_session_key()`` finds the key in the cookie."""
 
         session_key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         self.client.cookies[SMARTER_CHAT_SESSION_KEY_NAME] = session_key
@@ -1232,7 +1184,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.find_session_key(), session_key)
 
     def test_find_session_key_ignores_a_malformed_cookie(self):
-        """A malformed session_key cookie, e.g. one that another application set on a parent domain, starts a new session."""
+        """A malformed cookie, e.g. one that another application set on a parent domain, starts a new session."""
         self.client.cookies[SMARTER_CHAT_SESSION_KEY_NAME] = "not-a-session-key"
         request = self.client.get("/dashboard/").wsgi_request
         mixin = SmarterRequestMixin(request)
@@ -1242,7 +1194,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertNotEqual(mixin.session_key, "not-a-session-key")
 
     def test_find_session_key_skips_a_malformed_url_key(self):
-        """A malformed key in the url doesn't hide a well formed one in the cookie."""
+        """A malformed key in the url doesn't hide a valid one in the cookie."""
         session_key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         self.client.cookies[SMARTER_CHAT_SESSION_KEY_NAME] = session_key
         request = self.client.get("/dashboard/", query_params={SMARTER_CHAT_SESSION_KEY_NAME: "deadbeef"}).wsgi_request
@@ -1251,7 +1203,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertEqual(mixin.find_session_key(), session_key)
 
     def test_accepted_session_key(self):
-        """Accepted_session_key() strips a key, and returns None for a missing or malformed one."""
+        """``accepted_session_key()`` strips a key, and returns None for a missing or malformed one."""
         session_key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         mixin = SmarterRequestMixin(self.client.get("/dashboard/").wsgi_request)
 
@@ -1262,7 +1214,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIsNone(mixin.accepted_session_key("deadbeef", "get() parameters"))
 
     def test_to_json_not_ready(self):
-        """To_json returns a dict regardless of whether its ready."""
+        """``to_json()`` returns the same fields whether or not the mixin is ready."""
 
         response = self.client.get("/dashboard/")
         request = response.wsgi_request
@@ -1288,7 +1240,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertIn("llmclient_name", json_dump)
 
     def test_request_mixins_are_not_ordered(self):
-        """Request mixins compare for equality by url and user_profile, but have no order."""
+        """Two mixins are equal if their url and user profile are, and have no order."""
         first = SmarterRequestMixin(self.wsgi_request_factory().get("/a/"))
         second = SmarterRequestMixin(self.wsgi_request_factory().get("/b/"))
         with self.assertRaises(TypeError):
@@ -1299,10 +1251,14 @@ class TestSmarterRequestMixin(TestAccountMixin):
         self.assertIs(first.__eq__("not a request mixin"), NotImplemented)
 
     def test_str_names_the_concrete_class(self):
-        """Str() names the subclass, not SmarterRequestMixin, without ANSI color codes."""
+        """``str()`` names the subclass, not SmarterRequestMixin, without ANSI color codes."""
 
         class _Subclass(SmarterRequestMixin):
-            pass
+            """
+            Subclass SmarterRequestMixin without adding anything to it.
+
+            The test expects the string form to start with the name of this class.
+            """
 
         srm = _Subclass(self.wsgi_request_factory().get("/"))
         self.assertTrue(str(srm).startswith(f"{_Subclass.__name__}[{id(srm)}]"))
@@ -1317,7 +1273,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
             self.assertFalse(bool(srm))
 
     def test_invalidate_cached_properties(self):
-        """Test that the cached properties are recomputed after they're invalidated."""
+        """``invalidate_cached_properties()`` removes the cached values, so they are computed again."""
         srm = SmarterRequestMixin(self.wsgi_request_factory().get("/"))
         srm.__dict__["is_config"] = "stale"
         srm.invalidate_cached_properties()
@@ -1342,7 +1298,7 @@ class TestSmarterRequestMixin(TestAccountMixin):
                 srm._srm_log_ready_status()
 
     def test_log_ready_status_not_ready_with_account_is_warning(self):
-        """Not ready for any other reason is still a WARNING."""
+        """A mixin that isn't ready for any other reason is logged as a WARNING."""
         srm = SmarterRequestMixin(self.wsgi_request_factory().get("/"))
         with (
             patch.object(SmarterRequestMixin, "srm_ready", new_callable=PropertyMock, return_value=False),
@@ -1362,7 +1318,13 @@ class TestSmarterRequestMixin(TestAccountMixin):
 
 
 class TestSmarterRequestMixinCacheKeyParts(TestAccountMixin):
-    """The parts of the prompt session's cache key, and their fallbacks."""
+    """
+    Test the parts from which the cache key of a chat session is made.
+
+    They are the user's id and the ``uid`` that the client sends, with fixed values for an anonymous user and a missing
+    uid. The key is their hash and doesn't depend on the class, so every view finds the same key for the same client.
+    :meth:`mixin` returns a mixin for a url and a user.
+    """
 
     def mixin(self, url: str, user) -> SmarterRequestMixin:
         """Return a mixin for a GET of url by user."""

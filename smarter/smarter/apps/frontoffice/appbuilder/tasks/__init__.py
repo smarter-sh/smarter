@@ -1,14 +1,27 @@
 """
-Celery tasks of the App Builder app, and the functions that queue them.
+Background work: App Builder's Celery tasks, and the functions that queue them.
 
-- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.projects`: saves changes to a project, and purges projects that have
+Saving a file, generating a repository and dumping a database all take time. Celery workers do this work in the
+background, so that the user and App Builder can continue without waiting.
+
+- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.projects` saves changes to a project, and purges projects that have
   been idle for longer than the operator's retention period.
-- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.deboard`: builds the archive with which a user exports an app from
+- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.repositories` generates a project's repository from the template.
+- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.deboard` builds the archive with which a user exports an app from
   Smarter.
-- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.repositories`: generates a project's repository with
-  smarter-cookiecutter.
-- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.queue`: the ``queue_*`` functions. All other code must queue these
-  tasks through them (ADR-030, rule 10). The exception is ``purge_app_projects``, which Celery Beat schedules by name.
+- :mod:`~smarter.apps.frontoffice.appbuilder.tasks.queue` contains the ``queue_*`` functions.
+
+**Queueing a task**
+
+All other code queues a task by calling its ``queue_*`` function (ADR-030, rule 10). For example:
+
+.. code-block:: python
+
+   from smarter.apps.frontoffice.appbuilder.tasks import queue_generate_app_repository
+
+   queue_generate_app_repository(project.pk)
+
+The exception is ``purge_app_projects``, which Celery Beat schedules by name.
 """
 
 from .queue import (

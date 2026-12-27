@@ -1,9 +1,37 @@
 """
-List the user's other App Builder apps for the LLM.
+The user's other apps: how App Builder identifies the app that a user refers to.
 
-Users often have several apps, and tend to refer to one by its purpose, or by when they last worked on it, rather than
-by its exact name. This module provides the LLM with a summary of each app, so that it can identify the likely matches
-and offer them to the user as links.
+A user with several apps often describes an app instead of naming it: "the one for the clinic", or "what I worked on last month". Each
+conversation with App Builder is about one app, and App Builder's instructions describe only that app. To find the user's other apps,
+App Builder calls its ``smarter_app_list_apps`` tool.
+
+**How it works**
+
+The ``smarter_app_list_apps`` tool returns the result of :func:`apps_of`, which is a list of the user's apps, at most
+:data:`MAXIMUM_APPS`, with the most recently used app first. Each :class:`AppSummary` in the list contains:
+
+- **the app's name and description**, which say what the app is for;
+- **the beginning of the user's first message**, from :func:`opening_of`, if the app has no description. The first message usually
+  says what the user wants to build;
+- **two dates**: when the user created the app, and when the user last worked on the app;
+- **the URL of the app's page**, from :func:`app_url`, which App Builder gives to the user as a link.
+
+The LLM compares the user's words with the summaries, and chooses the apps that match. For example, if the user says "the one for the
+clinic", the LLM would choose an app with the following summary, because the name and the description both mention a clinic:
+
+.. code-block:: json
+
+   {
+     "name": "Clinic Front Desk",
+     "description": "Answers a clinic's calls at night.",
+     "opening": "",
+     "created": "2026-11-02T15:04:00Z",
+     "lastWorkedOn": "2026-11-20T09:30:00Z",
+     "url": "/app-builder/rMTAwx/",
+     "isThisOne": false
+   }
+
+``isThisOne`` is true for the app that the current conversation is about.
 """
 
 import datetime
@@ -35,7 +63,12 @@ OPENING_LENGTH = 200
 
 
 class AppSummary(BaseModel):
-    """A summary of one of the user's apps."""
+    """
+    One of the user's apps, with the information from which the LLM recognizes the app that the user describes.
+
+    :func:`apps_of` creates one :class:`AppSummary` for each app. ``opening`` contains the beginning of the user's first message if
+    the app has no description, and is otherwise empty.
+    """
 
     name: str
     description: str = Field(description="What it does, or empty.")

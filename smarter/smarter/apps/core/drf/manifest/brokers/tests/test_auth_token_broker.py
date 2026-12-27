@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position,protected-access
-"""Test SAMSmarterAuthTokenBroker."""
+"""Test the broker of API keys, :mod:`smarter.apps.core.drf.manifest.brokers.auth_token`."""
 
 import copy
 import os
@@ -41,20 +41,19 @@ logger = logging.getSmarterLogger(__name__)
 
 class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
     """
-    Test the Smarter SAMSmarterAuthTokenBroker.
+    Provide a SAMSmarterAuthTokenBroker, initialized from ``data/auth-token.yaml``, to this module's test classes.
 
-    TestSAMBrokerBaseClass provides common setup for SAM broker tests,
-    including SmarterDictType and HttpRequest properties.
+    A broker carries out the CLI's commands, such as ``apply`` and ``describe``, for one kind of manifest. This one's
+    kind is SmarterAuthToken, an API key.
+
+    The class has no tests. It sets the broker's class and the test manifest for
+    :class:`~smarter.apps.core.manifest.tests.test_broker_base.TestSAMBrokerBaseClass`, which provides the user, the
+    request and the parsed manifest. :attr:`broker` is the broker, and :attr:`kwargs` the arguments with which a test
+    calls its commands. A test that needs another broker assigns it to ``self._broker``.
     """
 
     def setUp(self):
-        """
-        Test-level setup.
-
-        Before we delve into the actual unit tests, we need to
-        ensure that our test environment is properly configured and that we
-        can initialize the precursors for testing the SAMSmarterAuthTokenBroker.
-        """
+        """Configure the base class with the broker's class and the test manifest."""
         super().setUp()
         self._broker_class = SAMSmarterAuthTokenBroker
         self._here = os.path.abspath(os.path.dirname(__file__))
@@ -62,7 +61,7 @@ class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
 
     @property
     def ready(self) -> bool:
-        """Return True if the broker is ready."""
+        """Return True if the base class is ready, after asserting the types of the manifest and the request."""
         if not super().ready:
             return False
 
@@ -75,7 +74,7 @@ class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
 
     @property
     def SAMBrokerClass(self) -> type[SAMSmarterAuthTokenBroker]:
-        """Return the SAMSmarterAuthTokenBroker class definition for this test."""
+        """Return the class of the broker under test."""
         return SAMSmarterAuthTokenBroker
 
     @property
@@ -84,7 +83,7 @@ class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
 
     @property
     def kwargs(self) -> SmarterDictType:
-        """Return default kwargs for broker methods."""
+        """Return the keyword arguments of the broker's commands: the name in the manifest's metadata."""
         if not self.ready:
             raise RuntimeError(f"{self.formatted_class_name}.kwargs accessed before ready state")
         if not self.broker.manifest:
@@ -96,14 +95,18 @@ class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
 
 class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
     """
-    Test the Smarter SAMSmarterAuthTokenBroker.
+    Test SAMSmarterAuthTokenBroker's initialization, properties and commands, with real requests and API keys.
 
-    TestSAMBrokerBaseClass provides common setup for SAM broker tests,
-    including SmarterDictType and HttpRequest properties.
+    Applying a manifest creates an API key, or updates the one with the same name. A new key must have a digest of its
+    own, because the digest is the primary key: keys with an empty one would overwrite each other. The key gets the
+    manifest's tags, its annotations, and its allowed networks in their canonical form. An API key has no logs and can't
+    be prompted, so ``logs()`` and ``prompt()`` aren't implemented.
+
+    Only the ``broker_ready`` signal is patched, in the test that counts how often it is sent.
     """
 
     def test_setup(self):
-        """Verify that setup initialized the broker correctly."""
+        """The fixtures are ready, and a broker is created from them."""
         self.assertTrue(self.ready)
         self.assertIsNotNone(self.non_admin_user_profile, "Non-admin user profile not initialized in base class setup.")
         self.assertIsInstance(self.manifest_data, dict)
@@ -117,11 +120,11 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         logger.info("SAMSmarterAuthTokenBroker initialized successfully for testing.")
 
     def test_is_valid(self):
-        """Test that the is_valid property returns True."""
+        """A broker with a valid manifest is valid."""
         self.assertTrue(self.broker.is_valid)
 
     def test_immutability(self):
-        """Test that the broker instance is immutable after initialization."""
+        """The broker's kind and its manifest's fields can't be reassigned."""
 
         with self.assertRaises(AttributeError):
             self.broker.kind = "NewKind"  # type: ignore
@@ -145,7 +148,7 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
                 self.broker.manifest.status.adminAccount = None  # type: ignore
 
     def test_ready_sends_broker_ready_once(self):
-        """A SAMSmarterAuthTokenBroker sends broker_ready the first time it is ready, and not again."""
+        """The broker sends ``broker_ready`` the first time that it is ready, and not again."""
         with patch("smarter.apps.core.drf.manifest.brokers.auth_token.broker_ready") as broker_ready:
             broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
             self.assertTrue(broker.ready)
@@ -153,11 +156,11 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         broker_ready.send.assert_called_once_with(sender=type(broker), broker=broker)
 
     def test_ready(self):
-        """Test that the test setup is ready."""
+        """The manifest, request and broker of the test are ready."""
         self.assertTrue(self.ready)
 
     def test_sam_broker_initialization(self):
-        """Test that the SAMSmarterAuthTokenBroker initializes correctly."""
+        """The test manifest's sections are accepted by the SAMSmarterAuthToken model and its nested models."""
         # Verify that our SAM manifest is capable of initializing the SAM Model.
         metadata = {**required(self.manifest_data["metadata"], "manifest_metadata")}
         logger.info("loading manifest spec: %s", self.manifest_data["spec"])
@@ -172,7 +175,7 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         )
 
     def test_broker_initialization(self):
-        """Test that the broker initializes with required properties."""
+        """A new broker has the SmarterAuthToken kind and ORM model."""
         broker: SAMSmarterAuthTokenBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMSmarterAuthTokenBroker)
         self.assertEqual(broker.kind, "SmarterAuthToken")
@@ -180,37 +183,37 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         self.assertEqual(broker.ORMModelClass.__name__, "SmarterAuthToken")
 
     def test_initialization_from_class(self):
-        """Test initialization of SAMSmarterAuthTokenBroker from class."""
+        """A broker created from a request and a manifest dict is ready."""
         broker: SAMSmarterAuthTokenBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMSmarterAuthTokenBroker)
         self.assertTrue(broker.ready)
 
     def test_to_json(self):
-        """Test to_json method returns JSON serializable output."""
+        """``to_json()`` returns a dict that serializes to JSON."""
         d = json.loads(json.dumps(self.broker.to_json()))
         self.assertIsInstance(d, dict)
 
     def test_manifest_initialization(self):
-        """Test that the manifest property can initialize the broker and model."""
+        """A broker is created from another broker's manifest model."""
         broker = self.SAMBrokerClass(self.request, self.broker.manifest)
         self.assertIsInstance(broker, SAMSmarterAuthTokenBroker)
 
     def test_manifest_model_initialization(self):
-        """Test that the manifest property can initialize a SAMSmarterAuthToken model."""
+        """The manifest model is rebuilt from its own dump."""
         sam_account = SAMSmarterAuthToken(**self.broker.manifest.model_dump())  # type: ignore
         self.assertIsInstance(sam_account, SAMSmarterAuthToken)
 
     def test_formatted_class_name(self):
-        """Test formatted_class_name returns a string containing SAMSmarterAuthTokenBroker."""
+        """The formatted class name is a string."""
         name = self.broker.formatted_class_name
         self.assertIsInstance(name, str)
 
     def test_kind_property(self):
-        """Test kind property returns 'SmarterAuthToken'."""
+        """The broker's kind is SmarterAuthToken."""
         self.assertEqual(self.broker.kind, "SmarterAuthToken")
 
     def test_manifest_property(self):
-        """Test manifest property returns a SAMSmarterAuthToken or None if not ready."""
+        """Reading the manifest doesn't raise."""
         try:
             _ = self.broker.manifest
         # pylint: disable=broad-except
@@ -218,24 +221,19 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
             self.fail(f"manifest property raised: {e}")
 
     def test_manifest_to_django_orm(self):
-        """Test manifest_to_django_orm returns a dict."""
+        """The manifest is converted to a dict of ORM fields."""
         if self.broker.manifest:
             orm_dict = self.broker.manifest_to_django_orm()
             self.assertIsInstance(orm_dict, dict)
 
     def test_django_orm_to_manifest_dict(self):
-        """Test django_orm_to_manifest_dict returns a dict or raises if manifest is not set."""
+        """The ORM instance is converted to a manifest dict."""
         if self.broker.manifest:
             manifest_dict = self.broker.django_orm_to_manifest_dict()
             self.assertIsInstance(manifest_dict, dict)
 
     def test_example_manifest(self):
-        """
-        Test example_manifest method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``example_manifest()`` returns a complete manifest in a journaled response."""
         response = self.broker.example_manifest(self.request)  # type: ignore
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -243,12 +241,7 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         self.assertTrue(is_valid_response)
 
     def test_get(self):
-        """
-        Test get method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``get()`` returns the titles and items of the user's API keys in a journaled response."""
         response = self.broker.get(self.request, **self.kwargs)  # type: ignore
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -256,12 +249,7 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         self.assertTrue(is_valid_response)
 
     def test_apply(self):
-        """
-        Test apply method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``apply()`` saves the manifest's fields, tags, annotations and canonical networks, and creates a digest."""
         logger.debug("request body: %s", self.request.body.decode() if self.request.body else None)
         response = self.broker.apply(self.request, **self.kwargs)  # type: ignore
         logger.debug("response: %s", response.content.decode())
@@ -320,12 +308,7 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         )
 
     def test_describe(self):
-        """
-        Stub: test describe method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``describe()`` returns an applied API key, including its allowed networks."""
         response = self.broker.apply(self.request, **self.kwargs)  # type: ignore
         response = self.broker.describe(self.request, **self.kwargs)  # type: ignore
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
@@ -334,38 +317,28 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         self.assertIn("2001:4860::/32", response.content.decode())
 
     def test_delete(self):
-        """Stub: test delete method."""
+        """A placeholder without assertions: ``delete()`` is not tested here."""
 
     def test_undeploy(self):
-        """
-        Test undeploy method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``undeploy()`` succeeds with a journaled response."""
         response = self.broker.undeploy(self.request, **self.kwargs)  # type: ignore
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
         logger.info("Describe response: %s", response.content.decode())
 
     def test_chat_not_implemented(self):
-        """Test prompt method raises not implemented."""
+        """An API key can't be prompted: ``prompt()`` is not implemented."""
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)  # type: ignore
 
     def test_logs_returns_ok(self):
-        """Stub: test logs method returns ok response."""
+        """An API key has no logs: ``logs()`` is not implemented, despite the test's name."""
 
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.logs(self.request, **self.kwargs)  # type: ignore
 
     def test_deploy(self):
-        """
-        Test deploy method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``deploy()`` succeeds for an applied API key, with a journaled response."""
         response = self.broker.apply(self.request, **self.kwargs)  # type: ignore
         response = self.broker.deploy(self.request, **self.kwargs)  # type: ignore
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
@@ -374,10 +347,16 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
 
 
 class TestSmarterAuthTokenBroker2(TestSmarterAuthTokenBrokerBase):
+    """
+    Test ``delete()`` for a request that has no manifest.
+
+    Without a manifest the broker doesn't know which API key is meant, so it isn't ready and must refuse. The test
+    removes the request's body and creates a new broker for it.
+    """
 
     # pylint: disable=W0212
     def test_delete_smarter_auth_token_not_found(self):
-        """Test delete method raises not found for missing smarter_auth_token."""
+        """``delete()`` raises SAMBrokerNotReadyError if the request has no manifest."""
         self.request._body = None  # type: ignore
         self._broker = self.SAMBrokerClass(self.request)
 
@@ -386,10 +365,16 @@ class TestSmarterAuthTokenBroker2(TestSmarterAuthTokenBrokerBase):
 
 
 class TestSmarterAuthTokenBroker3(TestSmarterAuthTokenBrokerBase):
+    """
+    Test ``describe()`` for a request that has no manifest.
+
+    As in :class:`TestSmarterAuthTokenBroker2`, the broker doesn't know which API key is meant. The test removes the
+    request's body, creates a new broker for it, and accepts either a not ready or a not found error.
+    """
 
     # pylint: disable=W0212
     def test_describe_smarter_auth_token_not_found(self):
-        """Test describe method raises not found for missing smarter_auth_token."""
+        """``describe()`` raises a not found or a not ready error if the request has no manifest."""
         request = self.request
         request._body = None  # type: ignore
         self._broker = self.SAMBrokerClass(request)
@@ -398,9 +383,25 @@ class TestSmarterAuthTokenBroker3(TestSmarterAuthTokenBrokerBase):
 
 
 class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
-    """Test the SAMSmarterAuthTokenBroker branches that the happy-path tests don't reach."""
+    """
+    Test the broker's error handling, its permissions, and what it logs about an API key.
+
+    An error must be reported as what it is: two keys with the same name are the user's to rename, so that is a 400,
+    while a failure of the database is the platform's. A user who doesn't administer the account can't manage another
+    user's key, and a staff user can't create one for a superuser, because the key would give them the superuser's
+    permissions. A key's digest and an account's company name are never logged.
+
+    :meth:`patch_property` replaces one of the broker's properties until the end of the test. Most tests use it, or
+    patch the ORM's lookup, to produce a case that a valid manifest can't.
+    """
 
     def patch_property(self, name: str, value) -> None:
+        """
+        Replace one of the broker's properties until the end of the test.
+
+        :param name: The property's name.
+        :param value: The value that it returns.
+        """
         patcher = patch.object(SAMSmarterAuthTokenBroker, name, new_callable=PropertyMock, return_value=value)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -410,7 +411,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         self.assertEqual(error.get_formatted_err_message, "Smarter API SmarterAuthToken Manifest Broker Error")
 
     def test_loggable_fields(self):
-        """A token is logged without its digest or token_key, which identify the token itself."""
+        """A key is logged without its ``digest`` or ``token_key``, which are derived from the token."""
         token = MagicMock(spec=SmarterAuthToken)
         token.digest = "digest-value"
         token.token_key = "key-value"
@@ -423,7 +424,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         self.assertIsNone(loggable_fields(None))
 
     def test_without_a_username(self):
-        """Without a manifest or a user there's no token, nor an ORM meta instance."""
+        """Without a username, the broker finds no API key and has no ORM meta instance."""
         broker = self.broker
         broker._smarter_auth_token = None
         broker._orm_meta_instance = None
@@ -434,7 +435,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         self.assertIsNone(broker._orm_meta_instance)
 
     def test_orm_meta_instance_setter(self):
-        """The ORM instance is reused, and a token that's missing or can't be read leaves no ORM meta instance."""
+        """The ORM instance is reused, and a key that is missing or can't be read leaves no ORM meta instance."""
         broker = self.broker
         orm_instance = MagicMock(spec=SmarterAuthToken)
         broker._orm_instance = orm_instance
@@ -449,7 +450,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
                 self.assertIsNone(broker._orm_meta_instance)
 
     def test_duplicate_names(self):
-        """Two API keys of a user with the broker's name: a clear warning and error, not a generic failure (#971)."""
+        """If a user has two API keys with the broker's name, the warning and the error say to rename one (#971)."""
         broker = self.broker
         broker._orm_instance = None
         broker._orm_meta_instance = None
@@ -466,10 +467,12 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
                 _ = broker.smarter_auth_token
 
     def test_duplicate_names_are_a_client_error(self):
-        """The duplicate-names error is a 400 that says what to rename, not a 500 that calls it a bug.
+        """
+        The duplicate-names error is a 400 with the reason, not a 500 that reports a bug.
 
-        A broker error chained to another exception is an internal error, so the error is raised from None, by
-        describe's lookup and by orm_instance, which apply and delete use.
+        A broker error that is chained to another exception counts as an internal error. The error is therefore raised
+        ``from None``, both by the lookup that ``describe()`` uses and by ``orm_instance``, which ``apply()`` and
+        ``delete()`` use.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.api.v1.cli.views.base import (
@@ -491,7 +494,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
             self.assertEqual(http_status_for_exception(error), 400)
 
     def test_orm_meta_instance_setter_logs_the_account_number(self):
-        """The log names the account by its number, never its string form, which has the company name (#971)."""
+        """The log identifies the account by its number, without its company name (#971)."""
         broker = self.broker
         broker._orm_instance = None
         self.patch_property("token_username", self.admin_user.username)
@@ -573,7 +576,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
                         self.broker.get(self.request, **self.kwargs)
 
     def test_apply_and_delete_permissions(self):
-        """A user who doesn't administer the account may not apply or delete another user's auth token."""
+        """A user who doesn't administer the account can't apply or delete another user's API key."""
         self.broker.apply(self.request, **self.kwargs)
         non_staff = MagicMock(spec=self.admin_user.__class__, is_staff=False, is_superuser=False)
         for user in ("not a user", non_staff):
@@ -585,7 +588,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
                         self.broker.delete(self.request, **self.kwargs)
 
     def test_allowed_networks_are_validated(self):
-        """A manifest whose allowedNetworks holds anything but CIDR ranges or addresses is invalid."""
+        """A manifest is invalid if ``allowedNetworks`` has anything but CIDR ranges or addresses."""
         with self.assertRaises(ValidationError):
             SAMSmarterAuthTokenSpecConfig(isActive=True, username="admin", allowedNetworks=["the office"])
         config = SAMSmarterAuthTokenSpecConfig(isActive=True, username="admin")
@@ -602,11 +605,13 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         with patch(
             "smarter.apps.core.drf.manifest.brokers.auth_token.User.objects.get", side_effect=user_model.DoesNotExist
         ):
-            with self.assertRaises(SAMBrokerError):
+            with self.assertRaises(SAMBrokerError) as raised:
                 self.broker.apply(self.request, **self.kwargs)
+        # the message is for the person who applied the manifest, so it has no stack trace.
+        self.assertNotIn("Traceback", str(raised.exception))
 
     def test_staff_cannot_issue_keys_for_superusers(self):
-        """A staff user who isn't a superuser can't apply a token for a superuser."""
+        """A staff user who isn't a superuser can't apply an API key for a superuser."""
         staff = MagicMock(spec=self.admin_user.__class__, is_staff=True, is_superuser=False, username="staff")
         superuser = MagicMock(is_superuser=True)
         with (
@@ -647,7 +652,16 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
 
 
 class TestSmarterAuthTokenBrokerAccountAdmin(TestSmarterAuthTokenBrokerBase):
-    """Test that an account admin who isn't staff manages api keys of their own account's users, and no others."""
+    """
+    Test for whom an account admin, who isn't staff, can create an API key.
+
+    An API key acts as its user, so whoever creates one for another person could act as that person. An account admin
+    may therefore create a key for themselves, but not for a user of another account, nor for a staff user, whose role
+    is higher than their own.
+
+    :meth:`setUp` makes the account's non-admin user an account admin, and :meth:`broker_for` returns a broker that acts
+    as that user. :class:`TestSmarterAuthTokenBrokerMember` repeats the tests for an ordinary member.
+    """
 
     def setUp(self):
         super().setUp()
@@ -655,9 +669,11 @@ class TestSmarterAuthTokenBrokerAccountAdmin(TestSmarterAuthTokenBrokerBase):
 
     def broker_for(self, username: str) -> SAMSmarterAuthTokenBroker:
         """
-        A broker of a new api key of ``username``, applied by the account admin.
+        Return a broker that acts as the account admin, whose manifest requests a new API key for a user.
 
-        :param username: The api key's user.
+        The key is deleted after the test.
+
+        :param username: The user who gets the API key.
         :returns: The broker.
         """
         data = copy.deepcopy(required(self.manifest_data, "the test manifest"))
@@ -700,7 +716,13 @@ class TestSmarterAuthTokenBrokerAccountAdmin(TestSmarterAuthTokenBrokerBase):
 
 
 class TestSmarterAuthTokenBrokerMember(TestSmarterAuthTokenBrokerAccountAdmin):
-    """Test that a user who administers nothing manages their own api keys, and nobody else's."""
+    """
+    Test that a user who administers nothing manages their own API keys, and no other user's.
+
+    Anyone may have a program that calls Smarter, so an ordinary member may create and delete keys for themselves. The
+    class inherits the fixtures of :class:`TestSmarterAuthTokenBrokerAccountAdmin`, removes the account admin role in
+    :meth:`setUp`, and overrides each test, because its outcome or its reason differs.
+    """
 
     def setUp(self):
         super().setUp()
@@ -724,4 +746,4 @@ class TestSmarterAuthTokenBrokerMember(TestSmarterAuthTokenBrokerAccountAdmin):
             broker.apply(self.request, name=broker.manifest.metadata.name)  # type: ignore[union-attr]
 
     def test_refuses_a_staff_user(self):
-        """Not repeated: a member is refused every other user, whatever their role."""
+        """Not repeated: a member is refused every other user, regardless of role."""

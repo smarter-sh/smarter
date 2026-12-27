@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test Account."""
+"""Test the Account model and get_resolved_user()."""
 
 from unittest.mock import MagicMock
 
@@ -21,14 +21,19 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestAccount(SmarterTestBase):
-    """Test Account model."""
+    """
+    Test creating, changing and caching an Account, and giving a user a profile in one.
+
+    Saving an account refreshes its cached copy, which ``UserProfile.cached_account`` reads. The class creates one user,
+    and each test creates an account and deletes it.
+    """
 
     user: User
     company_name: str
 
     @classmethod
     def setUpClass(cls):
-        """Set up test fixtures."""
+        """Create the user whose profile a test creates."""
         super().setUpClass()
         logger.debug("called.")
         hashed_slug = hash_factory()
@@ -43,13 +48,13 @@ class TestAccount(SmarterTestBase):
 
     @classmethod
     def tearDownClass(cls):
-        """Clean up test fixtures."""
+        """Delete the class's user."""
         logger.debug("called.")
         cls.user.delete()
         super().tearDownClass()
 
     def test_create(self):
-        """Test that we can create an account."""
+        """An account is created with its contact details, and deleted."""
         account = Account.objects.create(
             name=self.hash_suffix + self.company_name.lower().replace(" ", "_").replace("-", "_")
             or "default_account_name",
@@ -65,7 +70,7 @@ class TestAccount(SmarterTestBase):
         account.delete()
 
     def test_update(self):
-        """Test that we can update an account."""
+        """A change of company name is saved, and the other fields keep their values."""
         account = Account.objects.create(
             name=self.hash_suffix + self.company_name.lower().replace(" ", "_").replace("-", "_")
             or "default_account_name",
@@ -107,7 +112,7 @@ class TestAccount(SmarterTestBase):
         self.assertEqual(Account.get_cached_object(account_number=account.account_number).phone_number, "0987654321")
 
     def test_account_with_profile(self):
-        """Test that we can create an account and associate a user_profile."""
+        """A UserProfile connects a user to an account."""
         account = Account.objects.create(
             name=self.hash_suffix + self.company_name.lower().replace(" ", "_").replace("-", "_")
             or "default_account_name",
@@ -135,7 +140,12 @@ class TestAccount(SmarterTestBase):
 
 
 class TestGetResolvedUser(SmarterTestBase):
-    """Test the get_resolved_user function."""
+    """
+    Test that get_resolved_user() returns the user inside a SimpleLazyObject.
+
+    Django's authentication middleware sets ``request.user`` to such an object. A user that isn't wrapped is returned as
+    it is. The users are mocks, so nothing is read from the database.
+    """
 
     def test_returns_wrapped_for_simplelazyobject(self):
         fake_user = MagicMock()

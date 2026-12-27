@@ -1,4 +1,4 @@
-"""Test SmarterAuthTokenMiniSerializer class."""
+"""Test the short form of an API key, SmarterAuthTokenMiniSerializer."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -20,7 +20,13 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestSmarterAuthTokenMiniSerializer(SmarterTestBase):
-    """Test the SmarterAuthTokenMiniSerializer class."""
+    """
+    Test that SmarterAuthTokenMiniSerializer serializes an unusual time of last use.
+
+    The broker's ``get()`` serializes each of a user's keys with it, so one key with an odd ``last_used_at``, without a
+    time zone or in the future, must not make the list fail. :meth:`setUp` creates an account, an admin and an API key,
+    whose ``last_used_at`` each test sets without saving it.
+    """
 
     def setUp(self):
         super().setUp()

@@ -1,20 +1,60 @@
 """
-App Builder's toolkit, which defines the tools that its LLM may call and dispatches each call to its handler.
+The toolkit: what App Builder can do, and which actions require the user's approval.
 
-The tools are implemented by Smarter itself, and run within the prompt. A tool that changes the project updates the
-prompt's in-memory copy (:class:`~smarter.apps.frontoffice.appbuilder.assistant.context.ProjectContext`), and queues a
-task that saves the change (:mod:`smarter.apps.frontoffice.appbuilder.tasks.queue`).
+App Builder's LLM works by using tools. To use a tool, the LLM replies with the tool's name and arguments, instead of an answer for the
+user. Smarter runs the tool, and sends the result back to the LLM. :class:`AppBuilderToolkit` receives every request from the LLM to use
+a tool, checks the request, and passes the request to the Python method that does the work.
 
-This module handles the design document, the requirements, decisions and notes, and the searches of the conversation and
-of the user's apps. The other handlers are in :mod:`~smarter.apps.frontoffice.appbuilder.assistant.files`,
-:mod:`~smarter.apps.frontoffice.appbuilder.assistant.databases`,
-:mod:`~smarter.apps.frontoffice.appbuilder.assistant.references` and
-:mod:`~smarter.apps.frontoffice.appbuilder.assistant.teamwork`.
+**What App Builder can do**
 
-Calls that take effect outside the project require the user's approval: applying manifests, running a database script,
-and running a command on the user's computer, unless the user's own rules already allow that command.
+- **Design the app.** App Builder names the app, and writes ``docs/Design.md``. The methods are in :class:`AppBuilderToolkit`.
+- **Record requirements, decisions and notes.** The methods are in :class:`AppBuilderToolkit`.
+- **Search the conversation**, with :mod:`~smarter.apps.frontoffice.appbuilder.assistant.history`.
+- **List the user's other apps**, with :mod:`~smarter.apps.frontoffice.appbuilder.assistant.apps`.
+- **Look up Smarter's documentation and source code**, with :mod:`~smarter.apps.frontoffice.appbuilder.assistant.references`.
+- **Build the app**: write manifests, ask the user for passwords and API keys, and apply the manifests to the platform, with
+  :mod:`~smarter.apps.frontoffice.appbuilder.assistant.files`.
+- **Create and change the app's database tables**, with :mod:`~smarter.apps.frontoffice.appbuilder.assistant.databases`.
+- **Delegate work to a team of LLMClients**, with :mod:`~smarter.apps.frontoffice.appbuilder.assistant.teamwork`.
 
-What users say about their apps is private, so this module never logs it.
+**What requires the user's approval**
+
+Smarter asks the user for approval in the chat before App Builder:
+
+- applies manifests, because applying a manifest creates or changes a resource on the platform;
+- runs an SQL script, because an SQL script changes the app's data;
+- runs a command on the user's computer, unless the user's permission rules already allow or deny the command;
+- changes a file for which the user's permission rules say ``ask``.
+  :mod:`~smarter.apps.frontoffice.appbuilder.assistant.permissions` explains the rules.
+
+All other tools run immediately.
+
+App Builder's team works in the background, where the user is absent. If a member of the team uses a tool that requires approval, Smarter
+rejects the request, and tells the LLM to say in its answer what the user should do, and why.
+
+**How it works**
+
+The harness is the part of Smarter that manages the conversation between a user and an LLM. For example, the LLM asks to apply the
+manifest of a clinic's LLMClient. The harness then makes the following Python calls:
+
+.. code-block:: python
+
+   toolkit = AppBuilderToolkit(context)
+   arguments = {"manifests": ["src/frontoffice/llm-clients/clinic-front-desk.yaml"]}
+
+   # 1. The harness asks whose approval smarter_app_apply requires. waits_for() returns ToolWait.USER, so the harness displays
+   #    the request in the chat, and waits for the user to allow or deny it.
+   toolkit.waits_for("smarter_app_apply", arguments)  # ToolWait.USER
+
+   # 2. The user allows the request. answer() validates the arguments, and calls FileTools.apply(), which applies the manifest.
+   answer = toolkit.answer("smarter_app_apply", arguments)
+
+   # 3. The harness sends answer.output to the LLM, and the LLM continues the conversation.
+   answer.output["status"]  # "applied"
+
+**Privacy**
+
+What a user says about their app is private. :class:`AppBuilderToolkit` logs only the project's id and the name of the tool.
 """
 
 import uuid
@@ -124,7 +164,23 @@ If the call's arguments include a ``path``, it takes precedence.
 
 class AppBuilderToolkit:
     """
-    The App Builder tools that are available to a prompt.
+    The connection between the harness and App Builder's tools.
+
+    The harness, which manages the conversation of every LLMClient, uses the tools of any class that implements the
+    :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit` protocol. :class:`AppBuilderToolkit` implements the protocol for App
+    Builder. The most important parts of the protocol are:
+
+    - :attr:`tools`: the description of each tool, which the harness sends to the LLM.
+    - :meth:`owns`: whether a tool is one of App Builder's.
+    - :meth:`waits_for`: whose approval a tool requires before it runs.
+    - :meth:`display_name`: the message that the chat displays while a tool runs.
+    - :meth:`answer`: runs a tool, and returns the tool's result.
+
+    :meth:`answer` runs a tool in two steps. :meth:`call` validates the arguments, and :meth:`run` calls the Python method that does
+    the tool's work.
+
+    A member of App Builder's team has only the tools that the Orchestrator's manifest lists for the member. When App Builder answers
+    a message that Smarter sent, instead of the user, App Builder has every tool except the :data:`ATTENDED_TOOLS`.
 
     :param context: The state of the project.
     :param allowed: The function names of the tools that a member of the team may use, or None for App Builder itself,

@@ -1,24 +1,45 @@
 """
-The Add New Account page's api, under the console's account api, ``/api/web/account/new-accounts/``.
+The Add New Account page's api: check accounts before they are created, and create them.
 
-- ``GET new-accounts/``: the choices on the page: the countries, time zones and currencies. The page finds the accounts
-  that a new one may be put under as the user types, with :mod:`smarter.apps.core.account.api.web.administered_accounts`.
-- ``POST new-accounts/``: check, or create, up to :data:`MAX_NEW_ACCOUNTS` accounts. With ``dryRun``, nothing is
-  saved: each result says whether the account can be created.
+An administrator often creates several accounts at once, such as one for each section of a course or each department of
+a company. The page therefore accepts many rows, from a CSV file or a spreadsheet, and this api can check them all
+before it creates any.
 
-Only a staff user or a superuser may call it, as for the Add New User page (:mod:`smarter.apps.core.account.api.web.new_users`).
-It never changes an existing account: one whose company name or account number is taken is refused. Each account is
-created by ``manage.py create_account``, in a transaction of its own, so one that is refused doesn't stop the others.
+**What it provides**
 
-An account's ``parent`` and ``shareScope`` decide who reads whose resources, so they follow the rules of
-:doc:`ADR-036 </adr/036-account-hierarchy>`: a user puts an account only under one that they administer, it shares only
-with itself or its ancestors, and only a superuser shares one with the Smarter account, which is every account. Only a
-superuser creates an account without a parent, because the owner of a top-level account is billed for its usage.
+- ``GET /api/web/account/new-accounts/``: the page's choices: the countries, time zones and currencies. The page finds
+  the accounts under which a new one can be created with
+  :mod:`smarter.apps.core.account.api.web.administered_accounts`.
+- ``POST`` to the same path: check, or create, up to :data:`~smarter.apps.core.account.const.MAX_NEW_ACCOUNTS`
+  accounts. With ``dryRun``, nothing is saved, and each result says whether the account can be created.
+- :func:`find_parent` and :func:`check_share_scope`: the rules of the account hierarchy, which the Account page
+  (:mod:`smarter.apps.core.account.api.web.account_editor`) and the sharing diagram
+  (:mod:`smarter.apps.core.account.api.web.sharing_map`) apply too.
 
-A staff user joins each account that they create, as its administrator, because staff may only add users to accounts
-that they belong to. They aren't sent its welcome email. A superuser, who administers every account, doesn't join. The
-console acts as a user's newest profile until they choose one, so the request also keeps the staff user's session on
-the profile that it was on.
+**How it works**
+
+For example, a staff user creates accounts for the four sections of a course. The page first posts them with
+``dryRun``, and shows any that would be refused. It then posts them without it. :func:`create_new_account` creates
+each one with ``manage.py create_account``, in a transaction of its own, so an account that is refused doesn't prevent
+the others from being created. The response has a result for each account, in the same order.
+
+An existing account is never changed: an account whose company name or number is taken is refused.
+
+**Rules**
+
+Only a staff user or a superuser may call the endpoint, as for the Add New User page
+(:mod:`smarter.apps.core.account.api.web.new_users`). An account's ``parent`` and ``shareScope`` decide who can read
+whose resources, so they follow :doc:`ADR-036 </adr/036-account-hierarchy>`:
+
+- A user creates an account only under one that they administer. Only a superuser creates one without a parent,
+  because the owner of a top-level account is billed for its usage.
+- An account shares its resources only with the accounts under itself or under one of its ancestors. Only a superuser
+  shares them with the Smarter account, which means every account on the platform.
+
+A staff user becomes a member of each account that they create, as its administrator, because staff may add users only
+to accounts to which they belong. They aren't sent the account's welcome email. A superuser administers every account,
+and doesn't join. The console acts as a user's newest profile until they choose one, so the request also keeps the
+staff user's session on the profile that it was using: see :func:`keep_selected_profile`.
 
 This endpoint is part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -87,22 +108,35 @@ from .views import errors_response
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 MAX_COMPANY_NAME_LENGTH = 255
-"""The longest company name that an account may have."""
+"""The longest company name that an account may have, in characters."""
 
 PLACEHOLDER_ACCOUNT_NUMBER = "9999-9999-9999"
-"""The account number that stands for none: saving an account with it gives it a random one."""
+"""
+The account number that stands for none.
+
+An account that is saved with it gets a random one, so a user may not enter it.
+"""
 
 
 class NewAccountRefusedError(Exception):
-    """An account that can't be created, with why, in the session's language."""
+    """
+    An account that can't be created or changed.
+
+    Its message is the reason, in the user's language.
+
+    The functions that validate an account raise it, for example when the company name is taken, or the user doesn't
+    administer the parent. On the Add New Account page, the message becomes that of the account's ``refused`` result,
+    and the request goes on with the next account. The Account page and the sharing diagram answer ``400`` with the
+    message.
+    """
 
 
 def detail_error_message(error: AccountDetailError) -> str:
     """
-    Say why an account's detail is refused, in the session's language.
+    Return the message for the user about a detail of an account that was refused.
 
-    :param error: The error.
-    :returns: The message.
+    :param error: The error, which has the detail's name and why it was refused.
+    :returns: The message, in the user's language.
     """
     if error.reason == "too_long":
         labels = {
@@ -129,10 +163,10 @@ def detail_error_message(error: AccountDetailError) -> str:
 
 def account_details(new_account: NewAccount) -> AccountDetails:
     """
-    Return a new account's details, as the command takes them.
+    Return a new account's details in the form that the ``create_account`` command accepts.
 
     :param new_account: The new account.
-    :returns: The details. An empty one is None, which leaves the model's default.
+    :returns: The details. An empty one is None, so that the model's default applies.
     """
     values = {}
     for name in ACCOUNT_DETAIL_FIELDS:
@@ -142,13 +176,13 @@ def account_details(new_account: NewAccount) -> AccountDetails:
 
 def find_parent(new_account: NewAccount, acting_user: User) -> Optional[Account]:
     """
-    Return the account that a new one is put under.
+    Return the account under which another one is to be placed.
 
-    :param new_account: The new account.
-    :param acting_user: The user who creates it, who must administer the parent.
+    :param new_account: The account, new or changed.
+    :param acting_user: The user who creates or changes it, who must administer the parent.
     :returns: The parent, or None for directly under the Smarter account.
-    :raises NewAccountRefusedError: If it doesn't exist or the user doesn't administer it, which read the same, or if
-        there is none and the user isn't a superuser.
+    :raises NewAccountRefusedError: If the parent doesn't exist or the user doesn't administer it, which have the same
+        message, or if there is no parent and the user isn't a superuser.
     """
     if new_account.parent in ("", SMARTER_ACCOUNT_NUMBER):
         if acting_user.is_superuser:
@@ -169,12 +203,13 @@ def find_parent(new_account: NewAccount, acting_user: User) -> Optional[Account]
 
 def check_share_scope(new_account: NewAccount, parent: Optional[Account], acting_user: User) -> None:
     """
-    Check that a new account may share its resources with the accounts that it names.
+    Check that an account may share its resources as its ``share_scope`` says.
 
-    :param new_account: The new account.
-    :param parent: The account that it is put under, if any.
-    :param acting_user: The user who creates it.
-    :raises NewAccountRefusedError: If it isn't the account itself or an ancestor, or only a superuser may.
+    :param new_account: The account, new or changed.
+    :param parent: The account's parent, or None for directly under the Smarter account.
+    :param acting_user: The user who creates or changes it.
+    :raises NewAccountRefusedError: If the share scope is neither the account itself nor an ancestor, or if it is the
+        Smarter account and the user isn't a superuser.
     """
     share_scope = new_account.share_scope
     if share_scope in ("", SHARE_WITH_SELF):
@@ -196,9 +231,11 @@ def check_new_account(new_account: NewAccount, acting_user: User) -> None:
     """
     Check that an account can be created.
 
+    Nothing is saved.
+
     :param new_account: The new account.
     :param acting_user: The user who creates it.
-    :raises NewAccountRefusedError: If its values are invalid, or another account's.
+    :raises NewAccountRefusedError: If a value is invalid, or another account has its company name or number.
     """
     account_number = new_account.account_number
     if not new_account.company_name:
@@ -225,7 +262,7 @@ def check_new_account(new_account: NewAccount, acting_user: User) -> None:
 
 def join_as_administrator(user: User, account: Account) -> None:
     """
-    Add the staff user who created an account to it, as its administrator, without sending them its welcome email.
+    Add a staff user to the account that they created, as its administrator, without sending them the welcome email.
 
     :param user: The staff user.
     :param account: The account.
@@ -247,12 +284,12 @@ def join_as_administrator(user: User, account: Account) -> None:
 
 def create_new_account(new_account: NewAccount, acting_user: User) -> str:
     """
-    Create an account, with ``manage.py create_account``, which a staff user then joins.
+    Create an account with ``manage.py create_account``, and add the staff user who created it.
 
-    :param new_account: The new account.
-    :param acting_user: The user who creates it.
-    :returns: Its account number.
-    :raises NewAccountRefusedError: If it can't be created.
+    :param new_account: The new account. Without an account number, it gets a random one.
+    :param acting_user: The user who creates it. A superuser isn't added.
+    :returns: The account's number.
+    :raises NewAccountRefusedError: If the account can't be created.
     """
     check_new_account(new_account, acting_user)
     account_number = new_account.account_number or Account.randomized_account_number()
@@ -275,12 +312,15 @@ def create_new_account(new_account: NewAccount, acting_user: User) -> str:
 
 def new_account_result(new_account: NewAccount, acting_user: User, dry_run: bool) -> NewAccountResult:
     """
-    Check or create one account of a request.
+    Check or create one of a request's accounts, and return the result.
+
+    An unexpected failure is logged and reported as ``refused``, so that the response still has the results of the
+    other accounts.
 
     :param new_account: The new account.
     :param acting_user: The user who creates it.
     :param dry_run: Whether to only check it.
-    :returns: The result: ``refused``, with why, if it can't be created.
+    :returns: ``new`` for an account that can be created, ``created``, or ``refused`` with the reason.
     """
     new_account = new_account.stripped()
     given_number = new_account.account_number
@@ -305,9 +345,12 @@ def new_account_result(new_account: NewAccount, acting_user: User, dry_run: bool
 
 def keep_selected_profile(request: http.HttpRequest, user: User) -> None:
     """
-    Keep the session on the profile that the console acts as, before its user gets a newer one.
+    Store the profile that the web console acts as in the session, before its user gets a newer one.
 
-    :param request: The request, whose session may have a chosen profile already.
+    Without a stored profile, the console acts as the user's newest, so it would switch to the account that they just
+    created.
+
+    :param request: The request, whose session may already have a selected profile, which is then kept.
     :param user: The request's user.
     """
     if request.session.get(SELECTED_USER_PROFILE_SESSION_KEY):
@@ -322,7 +365,7 @@ def everyone(user: User) -> Optional[NewUserAccount]:
     Return the Smarter account, for a user who may share an account with the whole platform.
 
     :param user: The user.
-    :returns: The account, or None for a user who isn't a superuser.
+    :returns: The account's number and name, or None for a user who isn't a superuser.
     """
     if not user.is_superuser:
         return None
@@ -337,9 +380,9 @@ def new_accounts_options(user: User) -> NewAccountsOptions:
     Return the choices that a user has on the Add New Account page.
 
     :param user: The user.
-    :returns: The choices. The time zone starts as the one that Smarter's servers run in, the
-        language as the web console's default, and the country and currency as the Account manifest's, which the page
-        replaces with those of the user's browser.
+    :returns: The choices, and the values with which the page starts. The time zone is that of Smarter's servers, the
+        language is the web console's default, and the country and currency are those of the Account manifest. The
+        page replaces the country and currency with those of the user's browser.
     """
     defaults = NewAccountDefaults(
         country=ACCOUNT_DEFAULT_COUNTRY,
@@ -363,19 +406,26 @@ def new_accounts_options(user: User) -> NewAccountsOptions:
 
 class NewAccountsView(SmarterAuthenticatedNeverCachedWebView):
     """
-    The choices on the Add New Account page (``GET``), and checking or creating accounts (``POST``).
+    Return the choices on the Add New Account page (``GET``), and check or create accounts (``POST``).
 
-    Both answer 403 to a user who is neither staff nor a superuser.
+    Route: ``/api/web/account/new-accounts/``. Both need a staff user or a superuser, and answer ``403`` to anyone
+    else.
+
+    ``POST`` answers ``200`` even if accounts are refused: each account has a result of its own, in the order of the
+    request, so the page can show what is wrong with each. ``400`` means that the body itself is invalid, and that
+    nothing was created.
     """
 
     http_method_names = ["get", "post"]
 
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return the choices that the user has.
+        Return the choices that the user has on the page.
 
         :param request: The request.
-        :returns: A :class:`~smarter.apps.core.account.api.web.contract.NewAccountsOptions`, as JSON.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.api.web.contract.NewAccountsOptions`, as JSON; or ``403``.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User) or not may_add_users(user):
@@ -385,11 +435,14 @@ class NewAccountsView(SmarterAuthenticatedNeverCachedWebView):
 
     def post(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Check or create the accounts in the body, a :class:`~smarter.apps.core.account.api.web.contract.NewAccountsRequest`.
+        Check or create the accounts in the body.
 
-        :param request: The request.
-        :returns: A :class:`~smarter.apps.core.account.api.web.contract.NewAccountsResponse`, as JSON, with a result for
-            each account, in the same order, or 400 for an invalid body.
+        :param request: The request, whose body is a
+            :class:`~smarter.apps.core.account.api.web.contract.NewAccountsRequest`.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.api.web.contract.NewAccountsResponse`, as JSON, with a result
+            for each account, in the same order; ``400`` for an invalid body; or ``403``.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User) or not may_add_users(user):

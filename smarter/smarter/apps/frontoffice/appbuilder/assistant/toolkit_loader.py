@@ -1,7 +1,27 @@
 """
-Load App Builder's toolkit for a prompt of one of its projects, or for a prompt of a member of its team.
+The entry point: how a prompt to an LLMClient becomes a prompt to App Builder.
 
-The loader is registered in :mod:`smarter.apps.backoffice.llmtool.toolkit_loaders` (ADR-050).
+App Builder is an LLMClient. The harness, the part of Smarter that manages the conversation between a user and an LLM, treats App Builder
+like every other LLMClient. :func:`load_toolkit` gives App Builder two things that other LLMClients lack: knowledge of the user's
+project, and the tools with which App Builder builds an app.
+
+**How it works**
+
+The harness calls :func:`load_toolkit` for every message that a user sends to an LLMClient.
+:mod:`smarter.apps.backoffice.llmtool.toolkit_loaders` contains the list of functions that the harness calls (ADR-050).
+:func:`load_toolkit` then takes the following steps:
+
+1. **Identify the LLMClient.** :func:`load_toolkit` continues only for App Builder and for the members of App Builder's team, and only if
+   the LLM is able to use tools.
+2. **Find the project.** Each project has one conversation between the user and App Builder, which identifies the project. A member of the
+   team has a conversation of its own, so :func:`member_step` finds the conversation in which App Builder started the team.
+3. **Verify the owner.** :func:`load_toolkit` continues only if the user owns the project, which keeps each project private to its owner.
+4. **Load the project** from the database, as a :class:`~smarter.apps.frontoffice.appbuilder.assistant.context.ProjectContext`, and
+   inject the project's state into the system prompt.
+5. **Return the tools**, as an :class:`~smarter.apps.frontoffice.appbuilder.assistant.toolkit.AppBuilderToolkit`. A member of the team
+   gets only the tools that the Orchestrator's manifest lists for the member, which :func:`allowed_tools` reads.
+
+In every other case, :func:`load_toolkit` returns None, and the conversation continues without App Builder's tools.
 """
 
 from typing import Optional

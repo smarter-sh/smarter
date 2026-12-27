@@ -14,13 +14,23 @@ from smarter.lib.manifest.exceptions import SAMValidationError
 
 
 class Thing(SmarterBasePydanticModel):
-    """A concrete model, to test the base model's constructor and validators."""
+    """
+    A concrete subclass of SmarterBasePydanticModel, with which the tests exercise its constructor and validators.
+
+    The base model has no fields of its own to validate, so :class:`TestSmarterBasePydanticModel` creates instances of
+    this class.
+    """
 
     label: Optional[str] = None
 
 
 class TestSmarterBasePydanticModel(TestAccountMixin):
-    """Test that a model can be built with a user or a user profile, and that 'None' strings are None."""
+    """
+    Test the constructor that every manifest model inherits, and its handling of ``None`` strings.
+
+    A model can be created with a user, a user profile or neither, and a field whose value is the string ``None``
+    becomes None. The tests create :class:`Thing` with the test account's user and profile.
+    """
 
     def test_user_profile(self):
         # the owner is a keyword argument of the constructor, not a field, so it is passed as a dict of any values.
@@ -50,7 +60,12 @@ class TestSmarterBasePydanticModel(TestAccountMixin):
 
 
 class TestMetadataValidators(TestAccountMixin):
-    """Test the metadata's name, version, tags and annotations validators."""
+    """
+    Test the validators of a manifest's metadata: its name, version, tags and annotations.
+
+    Annotations are accepted as a map, as the legacy list of maps, or as JSON, and always become a map of strings. The
+    validators are exercised through a concrete metadata model.
+    """
 
     def test_name(self):
         validate = AbstractSAMMetadataBase.validate_name
@@ -98,7 +113,12 @@ class TestMetadataValidators(TestAccountMixin):
 
 
 class TestAbstractSAMBaseValidators(TestAccountMixin):
-    """Test the manifest's apiVersion and metadata validators."""
+    """
+    Test the validators of a manifest's top level: its apiVersion and its metadata.
+
+    Every kind's manifest model inherits them from AbstractSAMBase. The tests check the versions that are accepted, and
+    the errors for the others.
+    """
 
     def test_api_version(self):
         validate = AbstractSAMBase.validate_apiVersion

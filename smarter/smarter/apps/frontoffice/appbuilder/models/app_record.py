@@ -1,4 +1,12 @@
-"""The AppRecord model, which stores a project's requirements and decisions, and App Builder's own notes."""
+"""
+Requirements, decisions and notes: what App Builder has learned about an app, stored outside the conversation.
+
+In a long conversation, Smarter replaces the older messages with a summary, which may omit what the user said on the
+first day. For example, a user says that the clinic's assistant must never give medical advice. App Builder stores the
+requirement as an :class:`AppRecord`, and Smarter includes every active record in every prompt, regardless of its age.
+The LLM therefore neither forgets a requirement nor asks about it again.
+:mod:`smarter.apps.frontoffice.appbuilder.assistant.context` explains how the records become part of the prompt.
+"""
 
 from django.db import models
 
@@ -18,26 +26,41 @@ KEY_LENGTH = 8
 
 class AppRecord(TimestampedModel):
     """
-    A requirement of a project's app, a design decision and its rationale, or one of App Builder's own notes.
+    A requirement, a decision or a note about a project's app.
 
-    Notes preserve conclusions that App Builder would otherwise have to derive again: a tentative idea, an open
-    question, an option that was rejected and the reason, or a summary of a file that the user provided. Notes are not
-    written to the app's repository, and are deleted together with the conversation that they came from.
+    - **A requirement** is something that the app must do, such as "It never gives medical advice."
+    - **A decision** is a choice about the app's design. ``reason`` contains the rationale, in the user's own terms.
+    - **A note** is App Builder's own. It preserves a conclusion that App Builder would otherwise have to derive again:
+      a tentative idea, an open question, an option that was rejected and the reason, or a summary of a file that the
+      user provided. Notes are not written to the app's repository, and are deleted together with the conversation that
+      they came from.
 
-    Every prompt includes all of the project's active records, regardless of their age, so that the LLM neither forgets
-    one nor asks about it again. A record that no longer applies is withdrawn rather than deleted, which preserves the
-    history of what was changed and why.
+    A record that no longer applies is withdrawn rather than deleted, which preserves the history of what was changed
+    and why. ``key`` identifies the record within its project, so that the LLM can withdraw it.
     """
 
     class Kind(models.TextChoices):
-        """The type of a record."""
+        """
+        The type of a record, which determines where the record appears and how long it is kept.
+
+        App Builder's LLM chooses the type when it records something. A ``REQUIREMENT`` is something that the app must
+        do, and a ``DECISION`` is a choice about its design. Both belong to the app, and remain when the user deletes
+        the conversation. A ``NOTE`` is App Builder's own conclusion from the conversation, and is deleted together with
+        it.
+        """
 
         REQUIREMENT = "requirement", "Requirement"
         DECISION = "decision", "Decision"
         NOTE = "note", "Note"
 
     class Status(models.TextChoices):
-        """Whether a record is still in effect."""
+        """
+        Whether a record still applies.
+
+        A record is ``ACTIVE`` until App Builder's LLM withdraws it, for example because the user has changed their
+        mind. A ``WITHDRAWN`` record remains in the database with its ``withdrawn_reason``, and neither the prompts nor
+        the page include it.
+        """
 
         ACTIVE = "active", "Active"
         WITHDRAWN = "withdrawn", "Withdrawn"

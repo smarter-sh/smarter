@@ -1,5 +1,24 @@
 # pylint: disable=W0718
-"""The User broker's conversion between a User manifest and the Django ORM."""
+"""
+Conversion between a User manifest and the ``User`` and ``UserProfile`` models, in both directions.
+
+To the person who writes a manifest, a user is one thing: a name, an email address, a description, a list of accounts.
+The database keeps it in several rows. The ``User`` has what is true of the person everywhere, and a ``UserProfile`` for
+each account has the description, version, tags and annotations that belong to the membership. The broker converts one
+form into the other.
+
+- **From the manifest to the models**, for ``smarter apply``: :meth:`~UserBrokerConversion.manifest_to_django_orm`
+  returns the values to save, by their snake_case names. For example, ``firstName: Ada`` becomes ``{"first_name":
+  "Ada"}``.
+- **From the models to the manifest**, for ``smarter describe``: :attr:`~UserBrokerConversion.manifest` builds the
+  manifest of an existing user.
+
+**What a manifest never reveals**
+
+- The password, or the name of the Secret from which it was set.
+- The other accounts to which the person belongs, unless a superuser asks. Otherwise, the administrator of one client of
+  a consultancy could see who the other clients are. See :meth:`~UserBrokerConversion.memberships_for_manifest`.
+"""
 
 from typing import Optional
 
@@ -31,35 +50,26 @@ from .identity import UserBrokerIdentity
 
 
 class UserBrokerConversion(UserBrokerIdentity):
-    """Converting between a User manifest and the Django ORM."""
+    """
+    The part of the User broker that converts between a User manifest and the Django models.
+
+    It extends :class:`~smarter.apps.core.identity.manifest.brokers.user.identity.UserBrokerIdentity`, which finds the
+    user. Start with :attr:`manifest`, which the commands use whether the request contained a manifest or only a name.
+
+    :meth:`manifest_to_django_orm` and :meth:`django_orm_to_manifest_dict` are the two directions of the conversion.
+    :meth:`cache_invalidations` must run after every change, because a user's profiles are cached.
+    """
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the Smarter API User manifest (Pydantic model) into a dictionary suitable for Django ORM operations.
+        Convert the manifest's ``metadata`` and ``spec.config`` into values for the Django models.
 
-        :returns: A dictionary with keys and values formatted for Django ORM model assignment.
+        The result also contains values that must not be written to a ``User``, such as ``username``, ``tags`` and the
+        name of the ``password_secret``. ``apply_user_fields()`` removes them.
 
-        .. note::
-
-           Field names are automatically converted from camelCase to snake_case to match Django conventions.
-
-        .. attention::
-
-           The returned dictionary may include fields that are not editable in the Django ORM model. Ensure you filter out read-only fields before saving.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           orm_data = broker.manifest_to_django_orm()
-           for key, value in orm_data.items():
-               setattr(user, key, value)
-           user.save()
-
-        See Also:
-
-           - :meth:`django_orm_to_manifest_dict`
-           - :class:`smarter.apps.core.account.models.User`
+        :returns: The values, by their snake_case names.
+        :raises SAMUserBrokerError: If the manifest is missing or of another kind.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
         """
         if not isinstance(self.manifest, SAMUser):
             raise SAMUserBrokerError(
@@ -83,32 +93,10 @@ class UserBrokerConversion(UserBrokerIdentity):
     @camel_case()
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """
-        Convert a Django ORM `User` model instance into a dictionary formatted for Pydantic manifest consumption.
+        Return the user's manifest as a dictionary with camelCase keys.
 
-        :returns: A dictionary representing the Smarter API User manifest, or `None` if the user is not set.
-
-        .. note::
-
-           Field names are automatically converted from snake_case to camelCase for compatibility with Pydantic models.
-
-        :raises: :class:`SAMUserBrokerError` if `self.brokered_user` is not set.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           manifest_dict = broker.django_orm_to_manifest_dict()
-           if manifest_dict:
-               print(manifest_dict["spec"]["config"]["email"])
-
-        See Also:
-
-           - :meth:`manifest_to_django_orm`
-           - :class:`SAMUser`
-           - :class:`smarter.apps.core.account.models.User`
-           - :class:`smarter.lib.manifest.enum.SamKeys`
-           - :class:`smarter.lib.manifest.enumSAMMetadataKeys`
-           - :class:`smarter.lib.manifest.enumSAMUserSpecKeys`
+        :returns: The manifest's sections, by key.
+        :raises SAMUserBrokerError: If the broker has no manifest.
         """
         if not self.manifest:
             raise SAMUserBrokerError("User manifest is not set", thing=self.kind)
@@ -124,24 +112,21 @@ class UserBrokerConversion(UserBrokerIdentity):
     @property
     def manifest(self) -> Optional[SAMUser]:
         """
-        Get the manifest for the Smarter API User as a Pydantic model.
+        The User manifest, or None if there is neither manifest data nor an existing user.
 
-        :returns: A `SAMUser` Pydantic model instance representing the Smarter API User manifest, or None if not initialized.
+        It is built once, and then kept:
 
-        .. note::
+        1. If the request contains a manifest, it is validated and returned.
+        2. Otherwise, the manifest is built from :attr:`brokered_user` and their profile. ``passwordSecret`` is always
+           null, and ``status`` describes the user's own account, which is not necessarily that of the user who made the
+           request.
 
-           The top-level manifest model (`SAMUser`) must be explicitly initialized with manifest data, typically using ``**data`` from the client's manifest data.
+        It is also None if the request has no account and the broker has no user, as for an unauthenticated request for
+        the example manifest.
 
-        .. warning::
-
-           If the manifest data or its metadata is missing, the manifest will not be initialized and None may be returned.
-
-        **Example usage**::
-
-            # Access the manifest property
-            manifest = broker.manifest
-            if manifest:
-                print(manifest.apiVersion, manifest.kind)
+        :raises SAMUserBrokerError: If the user has no profile that the requester may see, or the stored manifest is not
+            a ``SAMUser``.
+        :raises pydantic.ValidationError: If the request's manifest is not valid.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMUser):
@@ -210,10 +195,10 @@ class UserBrokerConversion(UserBrokerIdentity):
     @property
     def orm_instance(self) -> Optional[User]:
         """
-        Return the Django ORM model instance for the broker.
+        The user's database row, or None if the broker has no name or no user has it.
 
-        :return: The Django ORM model instance for the broker.
-        :rtype: Optional[TimestampedModel]
+        It is looked up by username, and then kept. A missing user is logged at DEBUG, because the caller decides
+        whether that is an error.
         """
         if self._orm_instance:
             return self._orm_instance
@@ -253,7 +238,13 @@ class UserBrokerConversion(UserBrokerIdentity):
             return None
 
     def orm_meta_instance_setter(self) -> None:
-        """Override the base method to initialize the ORM meta model instance for the broker."""
+        """
+        Set the broker's metadata instance, which for this kind is the ``User`` itself.
+
+        It overrides the base method, which looks for a resource by its owner, because a user has none. The user that
+        :attr:`orm_instance` already found is reused, and otherwise they are looked up by username. If they do not
+        exist, or the lookup fails, the reason is logged, and the metadata instance remains unset.
+        """
         if self._orm_instance:
             logger.debug(
                 "ORM instance is already set. Setting ORM meta instance to ORM instance.",
@@ -293,10 +284,10 @@ class UserBrokerConversion(UserBrokerIdentity):
 
     def cache_invalidations(self) -> None:
         """
-        Invalidate any relevant caches for the brokered user.
+        Discard the user's cached profiles, after the user has changed.
 
-        Invalidates the cached UserProfile of the brokered user in each account they belong to, which with
-        ``spec.accounts`` need not include the current account.
+        Every account to which the user belongs is included, because ``spec.accounts`` need not list the account of
+        whoever applied the manifest. The base method then sends the signal that invalidates the caches of other apps.
         """
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         accounts = [self.account]
@@ -312,12 +303,13 @@ class UserBrokerConversion(UserBrokerIdentity):
 
     def memberships_for_manifest(self) -> Optional[list[SAMUserAccountMembership]]:
         """
-        The brokered user's memberships, for ``describe``: every one, but only for a superuser.
+        Return the user's memberships for the manifest's ``spec.accounts``, if the requester is a superuser.
 
-        Anyone else sees the user as a member of the current account only, without ``spec.accounts``, so that a
-        user's other accounts aren't shown to the administrators of one of them.
+        For anyone else, the manifest omits ``spec.accounts``, so that the administrators of one account cannot see to
+        which others a user belongs.
 
-        :returns: The memberships, or None.
+        :returns: Every membership, oldest first, or None if the requester is not a superuser or the user does not
+            exist.
         """
         if not isinstance(self.user, User) or not self.user.is_superuser:
             return None

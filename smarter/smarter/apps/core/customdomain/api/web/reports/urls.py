@@ -1,15 +1,15 @@
 """
-URL configuration for the usage reports of a CustomDomain in the web console's api.
+The URLs of the usage reports of custom domains, in the web console's API.
 
-These are mounted at ``/api/web/customdomain/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
+The console requests them to show how much the applications on a domain are used, and what they cost. They are mounted
+at ``/api/web/customdomain/reports/``:
 
-- ``summary/``: the usage of every one of the CustomDomains that the user may read.
-- ``usage/<custom_domain_id>/``: the usage report of a CustomDomain.
-- ``history/<custom_domain_id>/``: a page of its requests, newest first.
+- ``summary/``: the usage of each custom domain that the user may read.
+- ``usage/<custom_domain_id>/``: the usage report of one custom domain.
+- ``history/<custom_domain_id>/``: a page of the requests of one custom domain, newest first.
 
-These reports are read on demand; none is part of a scheduled distribution.
-
-These endpoints are part of Smarter's Django-React integration. See
+:mod:`smarter.apps.core.account.reports.engine.views` documents the query strings and the responses. A report is built
+when the console requests it, and none is distributed on a schedule. See also
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -31,17 +31,18 @@ app_name = namespace
 
 class CustomDomainReportsApiWebReverseNames:
     """
-    Reverse view names for the usage reports of a CustomDomain in the web console's api.
+    The names of the URL patterns of the usage reports of custom domains.
 
-    Example
-    -------
+    Code that needs the URL of a report passes one of the names to :func:`~smarter.lib.django.shortcuts.reverse`,
+    prefixed with ``namespace``:
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
 
         url = reverse(
             f"{CustomDomainReportsApiWebReverseNames.namespace}:{CustomDomainReportsApiWebReverseNames.usage}",
-            kwargs={"custom_domain_id": resource.pk},
+            kwargs={"custom_domain_id": custom_domain.pk},
         )
     """
 

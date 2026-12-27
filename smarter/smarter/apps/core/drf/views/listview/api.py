@@ -1,7 +1,27 @@
 # pylint: disable=W0613
-"""The json apis of the web console's React list app of API keys (AuthTokens): list, clone, delete and rename."""
+"""
+The API of the web console's API key list: the pages of the list, and the actions on its rows.
 
+On the API Keys page, a user looks for a key among those of their account, sorts them, for example by when they were
+last used, and clones, renames or deletes one. Every list in the console works in the same way, so the shared views in
+:mod:`smarter.apps.core.account.api.web.listview` implement the pages, the sorting, the permissions and the caching.
+
+This module has only what is particular to API keys:
+
+- **Their id.** The primary key of an API key is the digest of its token, which must not appear in a URL. The actions
+  therefore find a key by its public ``key_id``.
+- **Their tags.** They are in a table of their own, so sorting the list by tags needs the first tag of each key: see
+  :data:`SORT_FIELDS`.
+
+The endpoints are mounted under ``/api/web/authtoken/`` by :mod:`smarter.apps.core.drf.api.web.urls`. The console issues
+and revokes keys, and shows their usage, with another API: :mod:`smarter.apps.core.drf.api.web.keys`.
+"""
+
+from http import HTTPStatus
+
+from django.db import models
 from django.db.models import OuterRef, QuerySet, Subquery
+from django.http import JsonResponse
 
 from smarter.apps.core.account.api.web.listview import SmarterListApiView
 from smarter.apps.core.account.api.web.listview.actions import (
@@ -34,19 +54,22 @@ SORT_FIELDS = {
     "lastUsedAt": "last_used_at",
     "expiresAt": "expiry",
 }
-"""Every column of the API key list, and the field that sorts it.
+"""
+The columns by which the API key list can be sorted, and the model field that sorts each.
 
-``tags`` sorts by the key's first tag, in alphabetical order, which :meth:`AuthTokenListApiView.get_queryset` adds to
+``tags`` sorts by the key's first tag in alphabetical order, which :meth:`AuthTokenListApiView.get_queryset` adds to
 each key. Sorting by the relation itself would list a key once for each of its tags.
 """
 
 
 class AuthTokenListApiView(SmarterListApiView):
     """
-    Return one page of the API keys available to the authenticated user, as json.
+    Returns one page of the API keys that the user may see: ``/api/web/authtoken/listview/``.
 
-    This is the list api of the ``smarter-authtoken-list`` React app. See
-    :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView` for the response and its caching.
+    The API key list of the web console calls it. An optional last component of the path, ``owned``, ``shared`` or
+    ``all``, selects the keys by owner. See
+    :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView` for the query parameters, the response
+    and its caching.
     """
 
     model = AuthToken
@@ -70,7 +93,12 @@ class AuthTokenListApiView(SmarterListApiView):
 
 
 class AuthTokenListApiActionMixin(SmarterListApiActionView):
-    """The API key list's resource, for its clone, rename and delete apis."""
+    """
+    What the Clone, Rename and Delete views of the API key list have in common.
+
+    It tells the shared views which model and serializer to use, and that a URL's ``authtoken_id`` is a key's
+    ``key_id``. After an action, the shared view calls :meth:`invalidate_caches`.
+    """
 
     model = AuthToken
     serializer_class = AuthTokenSerializer
@@ -79,17 +107,55 @@ class AuthTokenListApiActionMixin(SmarterListApiActionView):
     lookup_field = "key_id"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached API keys."""
+        """
+        Discard the cached API keys of the user who performed the action.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_authtokens_for_user_profile(user_profile=user_profile)
 
 
 class AuthTokenListApiCloneView(AuthTokenListApiActionMixin, SmarterListApiCloneView):
-    """Clone an API key that the user may read."""
+    """
+    Copies an API key that the user may read: ``POST /api/web/authtoken/clone/<authtoken_id>/<new_name>/``.
+
+    The copy belongs to the user, and has a new token of its own. The response is the new key's row, with the token
+    added as ``token``. It is the only response that ever contains it, because Smarter saves only a digest, so the
+    console shows it to the user, who copies it now or never. The response is ``404`` if the user may not read the
+    original. See :meth:`~smarter.apps.core.drf.models.SmarterAuthToken.clone_with_token` for what is copied.
+    """
+
+    def act(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> JsonResponse:
+        """
+        Clone the API key, and return the clone with its secret token.
+
+        :param user_profile: The owner of the clone.
+        :param row: The API key.
+        :param new_name: The clone's name.
+        :returns: The clone, in the same form as the rows of the list, and its ``token``.
+        """
+        clone, token = getattr(row, "clone_with_token")(new_name=new_name, user_profile=user_profile)
+        self.invalidate_caches(user_profile)
+        data = self.serialize(clone)
+        # the token is a credential: it is in this response only, and is never logged.
+        data["token"] = token
+        return JsonResponse(data, status=HTTPStatus.OK)
 
 
 class AuthTokenListApiDeleteView(AuthTokenListApiActionMixin, SmarterListApiDeleteView):
-    """Delete an API key that the user owns."""
+    """
+    Deletes an API key that the user may manage: ``POST /api/web/authtoken/delete/<authtoken_id>/``.
+
+    The key stops working at once, and its budgets are detached. Only the key's owner, an administrator of its account
+    or a superuser may delete it. For anyone else, the response is ``404``.
+    """
 
 
 class AuthTokenListApiRenameView(AuthTokenListApiActionMixin, SmarterListApiRenameView):
-    """Rename an API key that the user owns."""
+    """
+    Renames an API key that the user may manage: ``POST /api/web/authtoken/rename/<authtoken_id>/<new_name>/``.
+
+    The name is converted to snake_case. The token doesn't change, so programs that use the key aren't affected. The
+    response is the key's row, or ``404`` if the user isn't the key's owner, an administrator of its account or a
+    superuser.
+    """

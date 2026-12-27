@@ -1,8 +1,31 @@
 # pylint: disable=C0302
 """
-The LLMClient that a request's url names, and which kind of Smarter url it is: a deployed LLMClient's own host,.
+The fourth layer of the request mixin: which kind of LLMClient URL a request came to, and which LLMClient it names.
 
-the workbench's sandbox, the smarter api or the cli api.
+An LLMClient answers at several URLs, and each identifies it in a different way: by name and account number in the host,
+by hashed id in the workbench's path, by id in the REST API, or by name in the CLI's API. This layer recognizes each
+kind, and extracts what identifies the LLMClient, so that the code that loads the LLMClient doesn't parse URLs.
+
+**What it provides**
+
+- **The kind of URL**: ``is_llmclient_named_url``, ``is_llmclient_sandbox_url``, ``is_llmclient_smarter_api_url`` and
+  ``is_llmclient_cli_api_url``. ``is_llmclient`` is True for any of them.
+- **The LLMClient**: ``smarter_request_llmclient_id`` or ``smarter_request_llmclient_name``.
+- **The account**: ``url_account_number``, for a deployed LLMClient's own host.
+- **The endpoint**: ``is_config`` and the other properties that recognize one page.
+
+**How it works**
+
+For example, someone who isn't signed in opens ``http://example.3141-5926-5359.api.localhost:9357/config/``, the public
+host of a deployed LLMClient:
+
+1. ``is_llmclient_named_url`` is True: the host is in the environment's api domain, it contains an account number, and
+   ``/config`` is one of the paths in ``NAMED_URL_PATHS``.
+2. ``smarter_request_llmclient_name`` is ``'example'``, and ``url_account_number`` is ``'3141-5926-5359'``.
+3. :meth:`SmarterRequestRoutesMixin.eval_llmclient_url` loads the account, and makes its administrator the request's
+   user.
+
+This layer reads only the URL. It doesn't check that the LLMClient exists, or who may use it.
 """
 
 import re
@@ -30,32 +53,39 @@ netloc_pattern_named_url = re.compile(
 
 
 NAMED_URL_PATHS = ("", "/config", "/prompt", "/feedback", "/jsi18n")
-"""The paths, without a trailing slash, that a deployed LLMClient's own host serves.
+"""
+The paths, without a trailing slash, that a deployed LLMClient's own host serves.
 
-``/jsi18n`` is the message catalog of the endpoints page that a browser sees there (issue #962).
-See ``smarter.urls.llmclients``.
+``/jsi18n`` is the message catalog that a browser loads for the host's endpoints page (#962). See
+``smarter.urls.llmclients``.
 """
 
 
 class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     """
-    Recognize the url patterns of Smarter's LLMClients, and find the LLMClient and account that a url names.
+    The LLMClient, and the account, that a request's URL names.
 
-    See :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin` for the endpoints.
+    It is the fourth layer of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, and isn't
+    instantiated on its own. See ``SmarterRequestMixin`` for the URLs that it recognizes.
+
+    Start with :attr:`is_llmclient`. If it is True, the request is for an LLMClient, and
+    :attr:`smarter_request_llmclient_id` or :attr:`smarter_request_llmclient_name` holds what the URL says of which one:
+    the id when the URL has a hashed id, and otherwise the name. If it is False, both are None.
+
+    Reading :attr:`is_llmclient_named_url` can set the account, as a side effect.
     """
 
     @cached_property
     def smarter_request_llmclient_id(self) -> Optional[int]:
         """
-        Extract the llmclient id from the URL.
+        Return the id of the LLMClient that the URL contains.
 
-        For example, for this url the property decodes the hashed id ``rMTAwMDAyNwx`` into the
-        llmclient's id::
+        A hashed id in the path is decoded, e.g. ``rMTAwMDAyNwx`` in this URL::
 
             http://localhost:9357/workbench/llm-clients/rMTAwMDAyNwx/prompt/
 
-        :returns: The llmclient id as an integer, or None if not found. A named url and a sandbox
-            url without a hashed id return None.
+        :returns: The LLMClient's id, or None if the URL isn't an LLMClient's, or identifies it by name, as a deployed
+            LLMClient's own host does.
         """
         if not self.is_llmclient:
             return None
@@ -87,14 +117,14 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @property
     def url_account_number(self) -> Optional[str]:
         """
-        Extract the account number from the URL, using ``SmarterValidator.VALID_ACCOUNT_NUMBER_PATTERN``.
+        Return the account number that the URL contains.
 
-        For example, this url returns ``"3141-5926-5359"``::
+        For example, this URL returns ``"3141-5926-5359"``::
 
             http://example.3141-5926-5359.api.localhost:9357/config
 
-        :returns: The account number as a string, or None if there is no request, the request is
-            not qualified, or the url has no account number.
+        :returns: The account number, or None if there is no request, the request is
+            not qualified, or the URL has no account number.
         """
         if self._url_account_number:
             return self._url_account_number
@@ -109,13 +139,16 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def smarter_request_llmclient_name(self) -> Optional[str]:
         """
-        Extract the llmclient name from the URL.
+        Return the name of the LLMClient that the URL contains.
 
-        For example, this url returns ``"example"``::
+        It is the first label of a deployed LLMClient's host, the second segment of a sandbox URL's path, or the last
+        segment of a CLI URL's path, converted by :meth:`_llmclient_name_from_url_part`. For example, this URL returns
+        ``"example"``::
 
             http://example.3141-5926-5359.api.localhost:9357/config
 
-        :returns: The llmclient name as a string, or None if not found.
+        :returns: The name, or None if the URL isn't an LLMClient's, or is the REST API's, which identifies the
+            LLMClient by id.
         """
         if not self.is_llmclient:
             return None
@@ -157,12 +190,12 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @classmethod
     def _llmclient_name_from_host(cls, netloc: str) -> Optional[str]:
         """
-        Convert the host of a named llmclient url to an llmclient name.
+        Convert the host of a deployed LLMClient to an LLMClient name.
 
-        The name comes from the host's first label: ``example`` in ``example-username.api.localhost:9357``.
+        The name comes from the host's first label: ``example`` in ``example.3141-5926-5359.api.localhost:9357``.
 
-        :param netloc: The url's network location, its host and port. It may be empty.
-        :returns: The llmclient name, or None if ``netloc`` is empty.
+        :param netloc: The URL's network location, its host and port. It may be empty.
+        :returns: The LLMClient's name, or None if ``netloc`` is empty.
         """
         first_label = None
         if netloc:
@@ -172,13 +205,12 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @staticmethod
     def _llmclient_name_from_url_part(part: Optional[str]) -> Optional[str]:
         """
-        Convert a part of a url, a host label or a path segment, to an llmclient name.
+        Convert a part of a URL, a host label or a path segment, to an LLMClient name.
 
-        A hyphenated part is cut at its first hyphen, and the rest is converted from an
-        RFC 1034 compliant name to snake case.
+        A hyphenated part is cut at its first hyphen, so ``example-username`` becomes ``example``.
 
-        :param part: The url part, or None.
-        :returns: The llmclient name, or None if ``part`` is None.
+        :param part: The part, or None.
+        :returns: The LLMClient's name, or None if ``part`` is None.
         """
         name = part
         if name and "-" in name:
@@ -190,16 +222,16 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_config(self) -> bool:
         """
-        Return True if the URL resolves to a config endpoint.
+        Return True if the URL is an LLMClient's config endpoint, which Smarter Chat reads when it starts.
 
         Examples::
 
-            http://testserver/api/v1/cli/prompt/config/testc7098865f39202d5/
-            http://localhost:9357/workbench/example/config/?session_key=1aeee4c1f183354247f43f80261573da921b0167c7c843b28afd3cb5ebba0d9a
-            http://localhost:9357/api/v1/workbench/<int:llmclient_id>/prompt/config/
-            http://example.api.localhost:9357/config
+            http://localhost:9357/api/v1/cli/prompt/config/example/
+            http://localhost:9357/workbench/llm-clients/<str:hashed_id>/config/
+            http://localhost:9357/api/v1/llm-clients/<int:llmclient_id>/config/
+            http://example.3141-5926-5359.api.localhost:9357/config
 
-        :returns: True if the URL is an llmclient url whose path includes ``config``, otherwise False.
+        :returns: True if the URL is an LLMClient's, and ``config`` is a segment of its path.
         """
         if not self.is_llmclient:
             return False
@@ -212,9 +244,9 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_dashboard(self) -> bool:
         """
-        Return True if the URL resolves to a dashboard endpoint.
+        Return True if the URL is a dashboard page.
 
-        :returns: True if the URL's path ends with ``/dashboard/``, otherwise False.
+        :returns: True if the URL's path ends with ``/dashboard/``.
         """
         if not self.smarter_request:
             return False
@@ -234,9 +266,9 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_workbench(self) -> bool:
         """
-        Return True if the URL resolves to a workbench endpoint.
+        Return True if the URL is the workbench's list page, not the page of one LLMClient.
 
-        :returns: True if the URL's path ends with ``/workbench/``, otherwise False.
+        :returns: True if the URL's path ends with ``/workbench/``.
         """
         if not self.smarter_request:
             return False
@@ -256,10 +288,9 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_environment_root_domain(self) -> bool:
         """
-        Return True if the URL resolves to the environment root domain.
+        Return True if the URL is the home page of the environment's platform.
 
-        :returns: True if the URL's host is the environment's platform domain and its path is
-            ``/``, otherwise False.
+        :returns: True if the URL's host is the environment's platform domain and its path is ``/``.
         """
         if not self.smarter_request:
             return False
@@ -274,23 +305,23 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_llmclient(self) -> bool:
         """
-        Return True if the URL resolves to an llmclient endpoint.
+        Return True if the URL is an LLMClient's, of any kind.
 
-        Conditions are checked in a lazy sequence to avoid unnecessary processing. The order
-        matters: :attr:`is_llmclient_named_url` loads the url's account as a side effect.
+        The four kinds are checked in turn, and the first match ends the check. The order
+        matters: :attr:`is_llmclient_named_url` loads the URL's account as a side effect.
 
         Examples::
 
-            http://localhost:9357/api/v1/prompt/1/prompt/
-            http://localhost:9357/api/v1/cli/prompt/example/
             http://example.3141-5926-5359.api.localhost:9357/
-            http://localhost:9357/api/v1/llm-clients/1556/prompt/
             http://localhost:9357/workbench/llm-clients/<str:hashed_id>/prompt/
             http://localhost:9357/workbench/llm-clients/<str:hashed_id>/config/
             http://localhost:9357/workbench/llm-clients/<str:hashed_id>/manifest/
+            http://localhost:9357/api/v1/prompt/1/prompt/
+            http://localhost:9357/api/v1/llm-clients/1556/prompt/
+            http://localhost:9357/api/v1/cli/prompt/example/
 
-        :returns: True if the request is qualified and its URL is a named, sandbox, smarter api
-            or cli api llmclient url, otherwise False.
+        :returns: True if the request is qualified and its URL is a named, sandbox, REST API
+            or CLI URL of an LLMClient.
         """
         if not self.qualified_request:
             return False
@@ -307,14 +338,14 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_smarter_api(self) -> bool:
         """
-        Return True if the URL is of the form ``http://localhost:9357/api/v1/``.
+        Return True if the URL is one of Smarter's APIs, by its path or by its host.
 
         Examples::
 
-            path_parts: ['api', 'v1', 'llm-clients', '1', 'prompt']
+            http://localhost:9357/api/v1/llm-clients/1/prompt/
             http://api.localhost:9357/
 
-        :returns: True if ``api`` is a segment of the URL's path or a label of its host, otherwise False.
+        :returns: True if ``api`` is a segment of the URL's path or a label of its host.
         """
         if not self.smarter_request:
             return False
@@ -332,22 +363,17 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_llmclient_smarter_api_url(self) -> bool:
         """
-        Return True if the URL is a smarter api llmclient endpoint.
+        Return True if the URL is an LLMClient's endpoint in the REST API.
 
-        These are the forms of the url::
+        The path has five segments: ``api``, ``v1``, ``llm-clients`` or ``workbench``, the LLMClient's id or hashed id,
+        and ``prompt``, ``config`` or ``feedback``. Examples::
 
             http://localhost:9357/api/v1/llm-clients/32/config/
-
-            http://localhost:9357/api/v1/workbench/1/prompt/
-            path_parts: ['api', 'v1', 'workbench', '<int:pk>', 'prompt']
-
             http://localhost:9357/api/v1/llm-clients/1556/prompt/
-            path_parts: ['api', 'v1', 'llm-clients', '<int:pk>', 'prompt']
-
             http://localhost:9357/api/v1/llm-clients/rMTAwMDAwNwx/prompt/
-            path_parts: ['api', 'v1', 'llm-clients', '<str:hashed_id>', 'prompt']
+            http://localhost:9357/api/v1/workbench/1/prompt/
 
-        :returns: True if the URL matches a smarter API llmclient endpoint, otherwise False.
+        :returns: True if the request is qualified and its path has this form.
         """
         if not self.qualified_request:
             return False
@@ -376,13 +402,14 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_llmclient_cli_api_url(self) -> bool:
         """
-        Return True if the URL is of the form ``http://localhost:9357/api/v1/cli/prompt/example/``.
+        Return True if the URL is an LLMClient's endpoint in the CLI's API.
 
-        The expected path parts are::
+        Examples::
 
-            ['api', 'v1', 'cli', 'prompt', 'example']
+            http://localhost:9357/api/v1/cli/prompt/example/
+            http://localhost:9357/api/v1/cli/prompt/config/example/
 
-        :returns: True if the URL matches the CLI llmclient API pattern, otherwise False.
+        :returns: True if the third and fourth segments of the path are ``cli`` and ``prompt``.
         """
         if not self.smarter_request:
             return False
@@ -403,20 +430,21 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_llmclient_named_url(self) -> bool:
         """
-        Return True if the url is a deployed LLMClient's own host.
+        Return True if the URL is a deployed LLMClient's own host.
 
-        These are the forms of the url::
+        Examples::
 
-            https://example-username.3141-5926-5359.api.example.com/
-            http://example-username.3141-5926-5359.api.localhost:9357/
-            http://example-username.3141-5926-5359.api.localhost:9357/config/
-            http://example-username.3141-5926-5359.api.localhost:9357/prompt/
-            http://example-username.3141-5926-5359.api.localhost:9357/jsi18n/
+            https://example.3141-5926-5359.api.example.com/
+            http://example.3141-5926-5359.api.localhost:9357/
+            http://example.3141-5926-5359.api.localhost:9357/config/
+            http://example.3141-5926-5359.api.localhost:9357/prompt/
+            http://example.3141-5926-5359.api.localhost:9357/jsi18n/
 
-        As a side effect, when the url has an account number and :attr:`account` is not set,
-        the account is loaded from the account number.
+        Only the paths in :data:`NAMED_URL_PATHS` count. As a side effect, when the URL has an account number and
+        ``account`` is not set, the account is loaded from the account number.
 
-        :returns: True if the URL matches the named llmclient pattern, otherwise False.
+        :returns: True if the URL's host is in the environment's api domain and contains an account number.
+        :raises Account.DoesNotExist: If there is no account with the URL's account number, and ``account`` is not set.
         """
         if not self.qualified_request:
             return False
@@ -445,19 +473,19 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_llmclient_sandbox_url(self) -> bool:
         """
-        Return True if the URL is an llmclient sandbox endpoint.
+        Return True if the URL is an LLMClient's sandbox, where its developer tries it out.
 
-        Web console urls::
+        Pages of the web console's workbench::
 
             http://localhost:9357/workbench/llm-clients/<str:hashed_id>/prompt/
             http://localhost:9357/workbench/llm-clients/<str:hashed_id>/config/
             http://localhost:9357/workbench/llm-clients/<str:hashed_id>/manifest/
 
-        Api urls::
+        The REST API::
 
             http://localhost:9357/api/v1/prompt/1/prompt/
 
-        :returns: True if the URL matches an llmclient sandbox endpoint, otherwise False.
+        :returns: True if the request is qualified and its URL has one of these forms.
         """
         if not self.qualified_request:
             return False
@@ -490,12 +518,10 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @staticmethod
     def _is_api_prompt_sandbox_path(path_parts: list[str]) -> bool:
         """
-        Return True if the url path is the smarter api's sandbox prompt endpoint, for :attr:`is_llmclient_sandbox_url`.
+        Return True if a path is the REST API's sandbox prompt endpoint, for :attr:`is_llmclient_sandbox_url`.
 
-        The path parts must be exactly ``['api', 'v1', 'prompt', '<int:id>', 'prompt']``.
-
-        :param path_parts: The url's path parts.
-        :returns: True if the path matches, otherwise False.
+        :param path_parts: The segments of the URL's path.
+        :returns: True if they are exactly ``['api', 'v1', 'prompt', '<int:id>', 'prompt']``.
         """
         if (
             len(path_parts) == 5
@@ -511,11 +537,11 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @staticmethod
     def _is_workbench_sandbox_path(path_parts: list[str]) -> bool:
         """
-        Return True if the url path is a web console workbench sandbox page, for :attr:`is_llmclient_sandbox_url`.
+        Return True if a path is a sandbox page of the web console's workbench, for :attr:`is_llmclient_sandbox_url`.
 
-        :param path_parts: The url's path parts.
-        :returns: True if the path parts are ``['workbench', 'llm-clients', '<str:hashed_id>', <page>]``,
-            where ``<page>`` is ``config``, ``prompt`` or ``manifest``, otherwise False.
+        :param path_parts: The segments of the URL's path.
+        :returns: True if they are ``['workbench', 'llm-clients', '<str:hashed_id>', <page>]``,
+            where ``<page>`` is ``config``, ``prompt`` or ``manifest``.
         """
         if len(path_parts) != 4:
             return False
@@ -534,9 +560,11 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def is_default_domain(self) -> bool:
         """
-        Return True if the URL is on the default api domain for the environment, e.g. ``api.alpha.platform.smarter.sh``.
+        Return True if the URL is on the environment's api domain, e.g. ``alpha.api.example.com``.
 
-        :returns: True if the URL contains the environment's api domain, otherwise False.
+        The hosts of deployed LLMClients are subdomains of it, so it is also True for them.
+
+        :returns: True if the URL contains ``smarter_settings.environment_api_domain``.
         """
         if not self.smarter_request:
             return False
@@ -547,13 +575,13 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
     @cached_property
     def api_subdomain(self) -> Optional[str]:
         """
-        Extract the API subdomain, the first label of the host, from an llmclient URL.
+        Return the first label of the host of an LLMClient's URL.
 
-        For example, this url returns ``'hr'``::
+        For example, this URL returns ``'hr'``::
 
-            https://hr.3141-5926-5359.alpha.api.example.com/llm-client/
+            https://hr.3141-5926-5359.alpha.api.example.com/
 
-        :returns: The API subdomain, or None if the url is not an llmclient url.
+        :returns: The label, or None if the URL is not an LLMClient's.
         """
         if not self.smarter_request:
             return None
@@ -565,16 +593,14 @@ class SmarterRequestRoutesMixin(SmarterRequestUrlMixin):
 
     def eval_llmclient_url(self) -> None:
         """
-        Resolve the account and user of a request to a deployed LLMClient's own host.
+        Resolve the account and the user of a request to a deployed LLMClient's own host.
 
-        For a named url, e.g. ``http://example.3141-5926-5359.api.localhost:9357/``, the account
-        is loaded from the url's account number when :attr:`account` is not already set, and then,
-        when :attr:`user` is not set, the user becomes that account's admin user.
+        Such a request can be anonymous, because an LLMClient can be public. The account is then loaded from the URL's
+        account number, and that account's administrator becomes the user, so that the request has an owner. A caller
+        who is already authenticated keeps their own user and account.
 
-        Other llmclient urls, the smarter api and cli api urls, need no follow up here. A request
-        that is not an llmclient request is left as it is.
-
-        :returns: None. Sets :attr:`account` and :attr:`user` as a side effect.
+        The other kinds of LLMClient URL identify the LLMClient in the path, so nothing is done for them, nor for a
+        request that isn't an LLMClient's.
         """
         if not self.is_llmclient:
             return

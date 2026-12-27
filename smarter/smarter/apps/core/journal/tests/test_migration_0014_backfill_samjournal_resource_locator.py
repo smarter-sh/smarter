@@ -13,7 +13,7 @@ migration = import_module("smarter.apps.core.journal.migrations.0014_backfill_sa
 
 
 def model_with_names(rows: list[tuple[int, str]]) -> SimpleNamespace:
-    """A stand-in for a historical model whose rows have the given ids and names."""
+    """Return a stand-in for a historical model whose rows have the given ids and names."""
     objects = Mock()
     objects.values_list.return_value = rows
     model = SimpleNamespace(objects=objects)
@@ -21,7 +21,13 @@ def model_with_names(rows: list[tuple[int, str]]) -> SimpleNamespace:
 
 
 class TestBackfillHelpers(SmarterTestBase):
-    """Test the migration's helpers, which find the resource of an old entry from its request document."""
+    """
+    Test how the migration identifies the resource of an old entry from its stored request.
+
+    The url of a prompt names an LLMClient by id, hashed id or name, and a name that several rows share identifies none
+    of them. The helpers are called directly, with request documents and the stand-in models of
+    :func:`model_with_names`.
+    """
 
     def test_hashed_id_matches_the_models(self):
         """The migration's hashed id is the one that TimestampedModel.hashed_id computes for the same id."""

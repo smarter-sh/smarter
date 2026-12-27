@@ -1,9 +1,33 @@
 """
-The tools that run SQL scripts in an app's own databases, and that report the databases' status (ADR-054).
+Database changes: how App Builder creates tables and loads data in the app's own databases.
 
-The LLM never has access to the database's credentials. It writes a numbered script, which is saved in the app's
-repository. The console displays the entire script to the user, and the tool call does not run until the user approves
-it. A worker then backs up the database and runs the script (:mod:`smarter.apps.backoffice.storage.scripts`).
+An app can store data of its own, such as a clinic's appointments. App Builder adds a Database, which is a kind of SAM resource, to
+the app. Smarter creates the database empty, and App Builder writes SQL scripts that create the tables and load the data. An
+incorrect SQL script can destroy the user's data, so Smarter has three safeguards (ADR-054):
+
+- **The user approves every script.** The web console displays the entire script, and waits for the user to approve it.
+- **Smarter backs up the database** before it runs each script.
+- **Smarter keeps the database's password to itself.** App Builder's LLM writes the SQL, and a Celery worker connects to the database
+  and runs the SQL.
+
+**How it works**
+
+For example, a clinic's app has a Database named ``clinic``, and needs a table of visits:
+
+1. The LLM uses the ``smarter_app_run_database_script`` tool, with the name of the database and the SQL of the script.
+2. :meth:`DatabaseTools.must_ask` checks that the database exists. If the database is missing, Smarter rejects the script
+   immediately, and tells the LLM to apply the Database's manifest first.
+3. The web console displays the script, and the user approves it.
+4. :meth:`DatabaseTools.run_script` saves the script in the project's files, as
+   ``src/backoffice/databases/scripts/clinic/001-create-visits.sql``.
+5. A Celery worker backs up the database and runs the script, with the functions in
+   :mod:`smarter.apps.backoffice.storage.scripts`.
+6. :meth:`DatabaseTools.outcome` waits up to :data:`WAIT_SECONDS` seconds for the worker, and returns the outcome to the LLM. If the
+   script fails, the outcome includes the database's error message, from which the LLM corrects the script. If the script takes
+   longer, the LLM checks on the script later with the ``smarter_app_database_status`` tool.
+
+Smarter numbers the scripts of each database, and runs them in the order of their numbers. The project's files therefore contain a
+complete record of the scripts that App Builder ran.
 """
 
 import time
@@ -63,7 +87,13 @@ def script_summary(script: DatabaseScript) -> SmarterDictType:
 
 class DatabaseTools:
     """
-    The database tools of a prompt.
+    The tools with which App Builder changes an app's databases, and checks their status.
+
+    - ``smarter_app_run_database_script`` runs an SQL script, with :meth:`run_script`.
+    - ``smarter_app_database_status`` reports whether a database is ready, how full the database is, and the outcome of each
+      script, with :meth:`status`.
+
+    App Builder can use the tools only with a Database that one of the app's own manifests declares.
 
     :param context: The state of the project.
     :param files: The file tools, which save the scripts to the project.

@@ -1,4 +1,4 @@
-"""Test the Annotation model, its queries, and MetaDataModel.annotations."""
+"""Test the Annotation model and the annotations of a resource, :mod:`smarter.apps.core.annotation.models`."""
 
 from decimal import Decimal
 
@@ -19,10 +19,20 @@ from smarter.apps.core.annotation.validation import SmarterAnnotationError
 
 
 class TestAnnotationModel(TestAccountMixin):
-    """Test that a resource's annotations are rows, kept exactly as assigned, and deleted with it."""
+    """
+    Test how a resource's annotations are assigned, saved, cached, queried and deleted.
+
+    Annotations are assigned as a map or a list of maps, and written as one row per key when the resource is saved.
+    Saving makes the stored rows exactly the assigned map, and deleting the resource deletes them. Reads are cached, and
+    the cache must reflect a change that was made through another instance. A model whose table extends another's, e.g.
+    ApiConnection, stores its annotations under its root model.
+
+    The tests annotate real Budgets, which :meth:`budget` creates and deletes after each test. :meth:`test_queries` also
+    annotates the test account.
+    """
 
     def budget(self, **annotations) -> Budget:
-        """A throwaway Budget, deleted after the test."""
+        """Create a Budget with these annotations, which is deleted after the test."""
         budget = Budget(
             name=f"test_annotations_{self.hash_suffix}_{Budget.objects.count()}", periodic_limit=Decimal("1")
         )
@@ -33,7 +43,7 @@ class TestAnnotationModel(TestAccountMixin):
         return budget
 
     def test_assign_and_save(self):
-        """Test that assigned annotations are written on save, and read back as a map of strings."""
+        """Test that assigned annotations are written only when the resource is saved, as a map of strings."""
         budget = self.budget()
         self.assertEqual(budget.annotations, {})
         budget.annotations = [{"acme.com/crm-id": "A-1"}, {"acme.com/active": True}]
@@ -47,7 +57,7 @@ class TestAnnotationModel(TestAccountMixin):
         self.assertEqual(str(row), "acme.com/crm-id=A-1")
 
     def test_constructor_and_create(self):
-        """Test that annotations passed to the constructor, as manifests' brokers do, are saved."""
+        """Test that annotations passed to the constructor, as the brokers do, are saved with the resource."""
         # annotations is a constructor argument of annotatable models, not a field, so django-stubs refuses it
         budget = Budget.objects.create(  # type: ignore[misc]
             name=f"test_annotations_create_{self.hash_suffix}",
@@ -58,7 +68,7 @@ class TestAnnotationModel(TestAccountMixin):
         self.assertEqual(Budget.objects.get(pk=budget.pk).annotations, {"acme.com/id": "7"})
 
     def test_sync_reports_changes(self):
-        """Test that saving makes the rows exactly the annotations, as kubectl apply does, and reports what changed."""
+        """Test that ``sync()`` makes the rows exactly the given map, and returns each change."""
         budget = self.budget(**{"acme.com/a": "1", "acme.com/b": "2"})
         changes = Annotation.objects.sync(budget, {"acme.com/b": "3", "acme.com/c": "4"})
         self.assertEqual(
@@ -73,7 +83,7 @@ class TestAnnotationModel(TestAccountMixin):
         self.assertEqual(Annotation.objects.sync(budget, {"acme.com/b": "3", "acme.com/c": "4"}), [])
 
     def test_set_and_remove_annotation(self):
-        """Test the immediate, one-key helpers."""
+        """Test that one annotation is set or removed immediately, and that an invalid key is refused."""
         budget = self.budget(**{"acme.com/a": "1"})
         budget.set_annotation("acme.com/b", 2)
         self.assertEqual(Budget.objects.get(pk=budget.pk).annotations, {"acme.com/a": "1", "acme.com/b": "2"})
@@ -84,7 +94,7 @@ class TestAnnotationModel(TestAccountMixin):
             budget.set_annotation("Bad Key", "x")
 
     def test_unsaved_instance(self):
-        """Test that an unsaved resource has no annotations, and save_annotations() waits for a pk."""
+        """Test that an unsaved resource keeps its assigned annotations, and that ``save_annotations()`` writes none."""
         budget = Budget(name="unsaved")
         self.assertEqual(budget.annotations, {})
         budget.annotations = {"acme.com/a": "1"}
@@ -98,7 +108,7 @@ class TestAnnotationModel(TestAccountMixin):
         self.assertEqual(budget.annotations, {"acme.com/a": "1"})
 
     def test_cache_is_invalidated(self):
-        """Test that a cached read sees changes made through another instance."""
+        """Test that a cached read returns a change that was made through another instance."""
         budget = self.budget(**{"acme.com/a": "1"})
         content_type_id = annotation_content_type(budget).pk
         self.assertEqual(get_cached_annotations(content_type_id, str(budget.pk)), {"acme.com/a": "1"})
@@ -108,7 +118,7 @@ class TestAnnotationModel(TestAccountMixin):
         self.assertEqual(budget.annotations, {"acme.com/a": "2"})
 
     def test_deleted_with_the_resource(self):
-        """Test that deleting a resource deletes its annotations."""
+        """Test that deleting a resource deletes its annotations, and that deleting them again returns no changes."""
         budget = self.budget(**{"acme.com/a": "1"})
         content_type = annotation_content_type(budget)
         pk = budget.pk
@@ -117,13 +127,13 @@ class TestAnnotationModel(TestAccountMixin):
         self.assertEqual(Annotation.objects.delete_for_object(Budget(pk=pk)), [])
 
     def test_root_model(self):
-        """Test that multi-table children keep their annotations under their root model."""
+        """Test that a model whose table extends another's keeps its annotations under its root model."""
         self.assertIs(annotation_root_model(ApiConnection), ConnectionBase)
         self.assertIs(annotation_root_model(Budget), Budget)
         self.assertEqual(annotation_content_type(ApiConnection), annotation_content_type(ConnectionBase))
 
     def test_queries(self):
-        """Test the queries by key, value, prefix and model, and the lookup across kinds."""
+        """Test finding annotations by key, value, prefix and model, and the resources that have them."""
         key = f"crm.acme-{self.hash_suffix}.com/account-id"
         budget = self.budget(**{key: "A-10042"})
         other = self.budget(**{key: "A-99999"})
@@ -141,7 +151,7 @@ class TestAnnotationModel(TestAccountMixin):
         self.assertEqual(list(Budget.with_annotation(key, "A-99999")), [other])
 
     def test_prefetch_annotations(self):
-        """Test that a list of resources reads its annotations in one query, until they change."""
+        """Test that a list of resources reads its annotations with one query, and that later changes replace them."""
         first = self.budget(**{"acme.com/a": "1", "acme.com/b": "2"})
         second = self.budget(**{"acme.com/a": "3"})
         empty = self.budget()
@@ -174,7 +184,7 @@ class TestAnnotationModel(TestAccountMixin):
         self.assertEqual(page[2].annotations, {"acme.com/z": "9"})
 
     def test_prefetch_annotations_of_nothing(self):
-        """Test that an empty list costs no query."""
+        """Test that prefetching for an empty list runs no query."""
         with CaptureQueriesContext(connection) as queries:
             prefetch_annotations([])
         self.assertEqual(queries.captured_queries, [])

@@ -3,7 +3,7 @@
     "JsonValue": {},
     "SAMJournalApiEnvelope": {
       "additionalProperties": true,
-      "description": "The fields that every journaled response adds beside the view's own data.",
+      "description": "The two fields that Smarter adds to a journaled response: the version of the API, and what the response is about.\n\nThe rest of the response depends on the command. For example, the response to ``smarter describe`` has the\nresource's manifest in ``data``, beside::\n\n    {\"api\": \"smarter.sh/v1\", \"metadata\": {\"command\": \"describe\", \"thing\": \"Guardrail\", \"key\": \"4f1c...e9a2\"}}\n\nA client can read these two fields without knowing which command was sent. A response whose body is a JSON list has\nneither, because a list can't contain them.\n\n**Fields**\n\n- ``api``: the version of the API, e.g. ``smarter.sh/v1``.\n- ``metadata``: the command, the kind of resource, and the key of the record in the Smarter Journal.",
       "properties": {
         "api": {
           "default": "smarter.sh/v1",
@@ -24,7 +24,7 @@
     },
     "SAMJournalApiErrorBody": {
       "additionalProperties": true,
-      "description": "The ``error`` of a journaled error response: the same shape for every error of the cli and the other journaled apis.\n\nThe field names are the values of :class:`smarter.apps.core.journal.enum.SmarterJournalApiResponseErrorKeys`.",
+      "description": "Why a request failed: the ``error`` of a journaled response.\n\nEvery error of the command-line API, and of the other APIs that are journaled, has this form, so one function of a\nclient can display all of them. Show ``description`` to the user, and decide with ``status`` whether to send the\nrequest again.\n\n**Fields**\n\n- ``errorClass``: the type of the error, e.g. ``SAMBrokerNotFoundError``.\n- ``description``: an explanation for a person, or null.\n- ``status``: the HTTP status of the response, e.g. 404.\n- ``args``: what the error was about, normally the URL of the request, e.g.\n  ``url=https://example.com/api/v1/cli/apply/``.\n- ``cause``: the error that led to this one, with its type, or ``Python Exception`` if there was none.\n- ``context``, ``thing`` and ``command``: what the request was for. ``context`` combines the other two in one text,\n  e.g. ``thing=Guardrail, command=describe``.\n- ``stacktrace``: where in Smarter's code the error happened, which helps when reporting a bug. It is absent from\n  the responses that a web browser may receive.",
       "properties": {
         "args": {
           "$ref": "#/$defs/JsonValue",
@@ -101,7 +101,7 @@
     },
     "SAMJournalApiErrorResponse": {
       "additionalProperties": true,
-      "description": "The body of a journaled error response.\n\n:class:`SAMJournalApiEnvelope`'s ``api`` and ``metadata`` are added beside ``error``.",
+      "description": "The body of a journaled response to a request that failed.\n\nA client recognizes a failure by the ``error`` key, or by the HTTP status of the response, which is the same as\n``error.status``. The response also has the ``api`` and ``metadata`` of every journaled response\n(``SAMJournalApiEnvelope``). An administrator can find the failed request with ``metadata.key``.\n\n**Fields**\n\n- ``error``: what went wrong.",
       "properties": {
         "error": {
           "$ref": "#/$defs/SAMJournalApiErrorBody"
@@ -115,7 +115,7 @@
     },
     "SAMJournalApiMetadata": {
       "additionalProperties": true,
-      "description": "The ``metadata`` of a journaled response: its command and thing, and, when the journal is enabled, the key of its journal entry.\n\n``command`` and ``thing`` are the strings of the values that the view passed, which may be\n``\"None\"`` when it passed none, so they are not limited to the journal's choices.",
+      "description": "What a journaled response is about, and where its record is: the ``metadata`` of the response.\n\nFor example, the response to ``smarter describe guardrail no_medical_advice`` contains::\n\n    {\"command\": \"describe\", \"thing\": \"Guardrail\", \"key\": \"4f1c...e9a2\"}\n\nKeep the ``key``. An administrator can find the exact request and response with it, at ``/api/v1/journal/<key>/``.\nThe record is saved shortly after the response is sent, so it may take a moment to appear.\n\n**Fields**\n\n- ``command``: what was done, e.g. ``apply`` or ``prompt``.\n- ``thing``: the kind of resource, e.g. ``Guardrail``.\n- ``key``: 64 hexadecimal characters. It is absent while the platform's journal is off, or if the request could not\n  be recorded.\n\n``command`` and ``thing`` can be the text ``None``, for a response that concerns no command or no kind of resource,\nsuch as that of ``smarter version``.",
       "properties": {
         "command": {
           "description": "The journal's command, e.g. apply.",
@@ -151,7 +151,7 @@
     },
     "SAMJournalApiOrmModel": {
       "additionalProperties": false,
-      "description": "A journal entry: a :class:`smarter.apps.core.journal.models.SAMJournal` row.\n\nIts fields are exactly the row's fields, so extra fields are forbidden. It is built from the row by\n:meth:`from_model`.",
+      "description": "One record of the Smarter Journal exactly as the platform stores it, with snake_case names.\n\nThe Smarter Journal is the platform's audit log. Each record is one request to the API: who sent it, what it asked\nfor, what the platform answered, and how long that took. The journal's REST API returns ``SAMJournalApiEntry``\ninstead, whose names are in camelCase, and whose ``user`` is a username rather than an id.\n\n**Fields**\n\n- ``key``: the record's id, which the client received in the ``metadata`` of the response.\n- ``created_at``: when the response was made.\n- ``user``: the id of the user who made the request, or null for an anonymous request.\n- ``command`` and ``thing``: the verb and the noun of the request, e.g. ``apply`` and ``Guardrail``.\n- ``request`` and ``response``: the request with its credentials redacted, and the JSON body of the response.\n- ``status_code``: the HTTP status of the response.\n- ``resource_locator``: identifies the resource to which the request was sent, e.g. ``llmclient-rc2x``, or empty.\n- ``api_key_locator``: identifies the Smarter API key that authenticated the request. It is empty for a user who was\n  signed in to the web console.\n- ``duration_ms``: how long the request took, in milliseconds, or null if it isn't known.",
       "properties": {
         "api_key_locator": {
           "default": "",
@@ -161,33 +161,40 @@
           "type": "string"
         },
         "command": {
-          "description": "SAMJournal.command.",
-          "enum": [
-            "apply",
-            "prompt",
-            "chat_config",
-            "delete",
-            "deploy",
-            "describe",
-            "get",
-            "journal",
-            "logs",
-            "example_manifest",
-            "status",
-            "json_schema",
-            "version",
-            "undeploy",
-            "validate",
-            "whoami",
-            "resources",
-            "documents",
-            "passthrough",
-            "approve",
-            "reject",
-            "feedback"
+          "anyOf": [
+            {
+              "enum": [
+                "apply",
+                "prompt",
+                "chat_config",
+                "delete",
+                "deploy",
+                "describe",
+                "get",
+                "journal",
+                "logs",
+                "example_manifest",
+                "status",
+                "json_schema",
+                "version",
+                "undeploy",
+                "validate",
+                "whoami",
+                "resources",
+                "documents",
+                "passthrough",
+                "approve",
+                "reject",
+                "feedback"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
           ],
-          "title": "Command",
-          "type": "string"
+          "description": "SAMJournal.command. Blank if the response named no command.",
+          "title": "Command"
         },
         "created_at": {
           "anyOf": [
@@ -246,40 +253,49 @@
           "type": "integer"
         },
         "thing": {
-          "description": "SAMJournal.thing.",
-          "enum": [
-            "Account",
-            "ApiConnection",
-            "ApiPlugin",
-            "SmarterAuthToken",
-            "Budget",
-            "Catalog",
-            "CustomDomain",
-            "Database",
-            "FileLibraryPlugin",
-            "FileStore",
-            "Guardrail",
-            "ImageSearchPlugin",
-            "Interview",
-            "LLMClient",
-            "MCPClient",
-            "Orchestrator",
-            "Prompt",
-            "ChatConfig",
-            "Proxy",
-            "Provider",
-            "Secret",
-            "SkillPlugin",
-            "SqlConnection",
-            "SqlPlugin",
-            "Plugin",
-            "User",
-            "Vectorsearch",
-            "Vectorstore",
-            "WebsearchPlugin"
+          "anyOf": [
+            {
+              "enum": [
+                "Account",
+                "ApiConnection",
+                "ApiPlugin",
+                "SmarterAuthToken",
+                "Budget",
+                "Catalog",
+                "CustomDomain",
+                "Database",
+                "FileLibraryPlugin",
+                "FileStore",
+                "Guardrail",
+                "ImageSearchPlugin",
+                "Interview",
+                "LLMClient",
+                "LLMHost",
+                "LLMHostCompute",
+                "MCPClient",
+                "Orchestrator",
+                "Prompt",
+                "ChatConfig",
+                "Proxy",
+                "Provider",
+                "Secret",
+                "SkillPlugin",
+                "SqlConnection",
+                "SqlPlugin",
+                "Plugin",
+                "User",
+                "Vectorsearch",
+                "Vectorstore",
+                "WebsearchPlugin"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
           ],
-          "title": "Thing",
-          "type": "string"
+          "description": "SAMJournal.thing. Blank if the request concerned no kind of resource.",
+          "title": "Thing"
         },
         "user": {
           "anyOf": [
@@ -308,7 +324,7 @@
     },
     "SAMJournalApiResponse": {
       "additionalProperties": true,
-      "description": "A journaled response: the envelope, beside the view's own data, e.g. ``data`` or ``error``.",
+      "description": "Any journaled response, whether the request succeeded or failed.\n\nValidate a response with it if you don't know yet how the request ended. Then check ``error``: it is null or absent\nif the request succeeded. The command's own result, such as ``data`` or ``message``, is among the additional fields.\n\n**Fields**\n\n- ``api`` and ``metadata``: the version of the API, and what the response is about.\n- ``error``: the reason for a failure, or null.",
       "properties": {
         "api": {
           "default": "smarter.sh/v1",

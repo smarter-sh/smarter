@@ -7,7 +7,7 @@ was done. Claude Code wrote a complete new resource kind: the
 `plugin <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/image/>`__,
 its Pydantic manifest models, broker, migrations, sample manifests, documentation and tests. It
 then wrote the `commit
-<https://github.com/smarter-sh/smarter/commit/1da6bccc3847f0d06e1b801496cbb838cffb0dab>`__, whose
+<https://github.com/smarter-sh/smarter/commit/95df72167b55913fc42236905c8bcc175e752cda>`__, whose
 body explains every change and how it was tested, and the work was merged in
 `pull request #775 <https://github.com/smarter-sh/smarter/pull/775>`__ and deployed to
 production. Students saw the whole process, and how they could use the same skills to build their
@@ -27,7 +27,7 @@ shaped for agents, and the written instructions that make them effective:
   `smarter-development <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-development/SKILL.md>`__,
   which says which narrower skill to load for each kind of work.
 - Skills that grew from repeated mistakes, such as the caching rules added in
-  `commit eeb7a7a19 <https://github.com/smarter-sh/smarter/commit/eeb7a7a19bccd08c0b341feecf3ca444875a1f48>`__,
+  `commit 572130cfb <https://github.com/smarter-sh/smarter/commit/572130cfbce2bf556a233f64ba5bb4c665700098>`__,
   and scripts such as
   `check-docs.sh <https://github.com/smarter-sh/smarter/blob/main/skills/smarter-sphinx-docs/scripts/check-docs.sh>`__
   that replace a 20-minute documentation build with a check that takes seconds.

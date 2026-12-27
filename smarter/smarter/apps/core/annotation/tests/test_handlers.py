@@ -1,4 +1,4 @@
-"""Test annotation handlers and the annotations_changed signal."""
+"""Test annotation handlers and the ``annotations_changed`` signal, :mod:`smarter.apps.core.annotation.handlers`."""
 
 from decimal import Decimal
 from unittest.mock import patch
@@ -12,14 +12,23 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 def outside_handler(event: handlers.AnnotationEvent) -> None:
-    """A handler that pretends to live outside Smarter."""
+    """Do nothing: a handler whose module is set to one outside Smarter, to test which prefixes it may register."""
 
 
 outside_handler.__module__ = "acme_integration.handlers"
 
 
 class TestAnnotationHandlers(SmarterTestBase):
-    """Test that handlers see their own prefix's changes, after commit, and can't break a save."""
+    """
+    Test which annotation changes a handler receives, and that a failing handler can't break a save.
+
+    A handler is registered for a domain, and is called once for each changed annotation whose key is under that domain
+    or a subdomain of it. The ``annotations_changed`` signal is sent for every change, whatever its key. Only Smarter's
+    own code may register a handler for ``smarter.sh``.
+
+    :meth:`setUp` registers a handler for :attr:`domain`, which is unique to the test, and that handler adds each event
+    to :attr:`events`. The changes are made by saving and deleting real Budgets.
+    """
 
     def setUp(self):
         super().setUp()
@@ -29,7 +38,7 @@ class TestAnnotationHandlers(SmarterTestBase):
         self.addCleanup(handlers.unregister_annotation_handler, self.domain, self.events.append)
 
     def budget(self, **annotations) -> Budget:
-        """A throwaway Budget."""
+        """Create a Budget with these annotations, which is deleted after the test."""
         # annotations is a property, which Django's constructor sets, but django-stubs only knows fields.
         budget = Budget.objects.create(  # type: ignore[misc]
             name=f"test_handlers_{self.hash_suffix}_{Budget.objects.count()}",
@@ -40,7 +49,7 @@ class TestAnnotationHandlers(SmarterTestBase):
         return budget
 
     def test_handler_sees_its_prefix_and_subdomains(self):
-        """Test that a handler is called for its domain and subdomains, once per change, and not for others."""
+        """Test that a handler is called once per change under its domain and subdomains, and not for other domains."""
         budget = self.budget(**{f"{self.domain}/a": "1", f"crm.{self.domain}/b": "2", "other.com/c": "3"})
         self.assertEqual(
             [(e.change.key, e.change.action, e.object_id, e.model_label) for e in self.events],
@@ -52,7 +61,7 @@ class TestAnnotationHandlers(SmarterTestBase):
         self.assertTrue(all(e.instance is budget and not e.resource_deleted for e in self.events))
 
     def test_handler_sees_deletion(self):
-        """Test that deleting a resource reports its annotations as removed, with resource_deleted."""
+        """Test that deleting a resource reports its annotations as removed, with ``resource_deleted`` set."""
         budget = self.budget(**{f"{self.domain}/a": "1"})
         pk = budget.pk
         self.events.clear()
@@ -62,7 +71,7 @@ class TestAnnotationHandlers(SmarterTestBase):
         self.assertTrue(self.events[0].resource_deleted)
 
     def test_failing_handler_is_isolated(self):
-        """Test that a handler's exception is logged, and the other handlers and the save go on."""
+        """Test that a handler's exception is logged, and that the other handler is called and the resource is saved."""
 
         def broken(event: handlers.AnnotationEvent) -> None:
             raise RuntimeError("legacy system is down")
@@ -76,7 +85,7 @@ class TestAnnotationHandlers(SmarterTestBase):
         self.assertEqual(budget.annotations, {f"{self.domain}/a": "1"})
 
     def test_signal(self):
-        """Test that annotations_changed is sent with every change, and a failing receiver is logged."""
+        """Test that ``annotations_changed`` is sent for a key without a handler, and a failing receiver is logged."""
         received = []
 
         def receiver(sender, **kwargs):
@@ -94,7 +103,7 @@ class TestAnnotationHandlers(SmarterTestBase):
         logged.assert_called_once()
 
     def test_register(self):
-        """Test the decorator, duplicate registrations and unregistering."""
+        """Test that the decorator registers a handler, and that registering or unregistering it twice has no effect."""
         domain = f"crm-{self.hash_suffix}.com"
 
         @handlers.annotation_handler(domain)
@@ -109,7 +118,7 @@ class TestAnnotationHandlers(SmarterTestBase):
         self.assertEqual(handlers.handlers_for_key(f"{domain}/x"), [])
 
     def test_register_errors(self):
-        """Test that a prefix must be a domain, and that only Smarter handles smarter.sh."""
+        """Test that a prefix must be a domain, and that only Smarter's own code may handle ``smarter.sh``."""
         with self.assertRaises(SmarterAnnotationError):
             handlers.register_annotation_handler("Not A Domain", outside_handler)
         for prefix in ("smarter.sh", "llmclient.smarter.sh"):
@@ -124,7 +133,7 @@ class TestAnnotationHandlers(SmarterTestBase):
         self.assertIn(smarter_handler, handlers.handlers_for_key("smarter.sh/x"))
 
     def test_no_changes_no_dispatch(self):
-        """Test that nothing is sent without changes, or for an unsaved resource."""
+        """Test that no handler is called without changes, or for an unsaved resource."""
         change = AnnotationChange(key=f"{self.domain}/a", old_value=None, new_value="1")
         handlers.dispatch_annotation_changes(Budget(), [])
         handlers.dispatch_annotation_changes(Budget(), [change])

@@ -6,7 +6,7 @@ and Pydantic, taught on Smarter's code base. Smarter is a large Django project, 
 in `smarter/smarter/apps/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps>`__
 that share one deliberately rigid layout, more than five thousand unit tests, and patterns that
 tutorial projects never reach: a `broker layer
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class.py>`__
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class>`__
 that turns YAML manifests into database rows, Pydantic models for every manifest and contract, a
 Pydantic `Settings
 <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf/settings>`__ class,
@@ -113,7 +113,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Lecture 4: Models and migrations.** Fields, relationships, ``Meta`` options, and how
        migrations work. Adding a field to a resource: the checklist of files it touches, and why
        Smarter adds a new migration, rather than regenerating ``0001_initial.py``, for an app that
-       holds production data.
+       holds production data. ``StoredData``, the abstract model that the Database and FileStore
+       kinds share, as a second use of inheritance after the ownership base class.
    * - 7
      - 45
      - **Lab 3: Add a field.** Add an optional field to the Guardrail manifest, through the
@@ -132,11 +133,12 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        round trip and an invalid value. Ungraded, but leads into the capstone.
    * - 10
      - 45
-     - **Lecture 6: Beyond the request.** Management commands, Celery tasks and the beat
-       scheduler, caching with ``@cache_results``, and signals. Reading
+     - **Lecture 6: Beyond the request.** Management commands, Celery tasks and the beat scheduler,
+       caching with ``@cache_results``, and signals. The catalog app's ``tasks/`` is the pair to
+       read: Beat finds the Catalogs that are due, and queues one load for each. Reading
        ``smarter/smarter/apps/core/account/management/commands/``. "Waiting without blocking, and
-       without racing" in the deploy case study is a Celery task that reschedules itself instead
-       of sleeping, and survives a deploy and an undeploy that run at once.
+       without racing" in the deploy case study is a Celery task that reschedules itself instead of
+       sleeping, and survives a deploy and an undeploy that run at once.
    * - 11
      - 30
      - **Capstone kickoff.** Students choose a capstone, create a branch, and write a plan of the

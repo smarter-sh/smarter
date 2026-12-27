@@ -1,4 +1,8 @@
-"""Test :mod:`smarter.apps.core.account.contract.models`, and the accounts' real responses against the OpenAPI document."""
+"""
+Test the account contract's models, and the REST API's real responses against the OpenAPI document.
+
+The models are in :mod:`smarter.apps.core.account.contract.models`.
+"""
 
 from datetime import datetime
 from http import HTTPStatus
@@ -26,7 +30,12 @@ from smarter.lib import json
 
 
 class TestAccountContractModels(TestAccountMixin):
-    """Test the account contract's models against the serializer whose output they replace."""
+    """
+    Test that the contract's model of a user profile has the same JSON as the serializer that it replaces.
+
+    The model reads and writes camelCase, and refuses a field that it doesn't have. The profile is the test account's
+    admin user's.
+    """
 
     def test_user_profile_is_the_serializers_output(self):
         model = AccountApiUserProfile.from_model(self.user_profile)
@@ -45,7 +54,14 @@ class TestAccountContractModels(TestAccountMixin):
 
 
 class TestAccountApiContract(OpenApiResponseMixin, TestAccountMixin):
-    """Test the accounts' REST models against the serializers, and the views' responses against the document."""
+    """
+    Test that the account models match the serializers' JSON, and that every account route matches the OpenAPI document.
+
+    The class creates an account contact, marked as welcomed so that saving it sends no email. The responses are real
+    ones, requested as a superuser from the list and detail routes of accounts, users, user profiles and contacts; a
+    missing user and a user who isn't a superuser give the error responses. :meth:`assertSameJson` compares a model with
+    a serializer.
+    """
 
     contact: AccountContact
 

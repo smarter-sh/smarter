@@ -1,11 +1,10 @@
 """
-Test :mod:`smarter.apps.core.account.admin.site`: the admin console's permission helpers, its ModelAdmin base classes,.
+Test the admin console: its permission helpers, its ModelAdmin base classes and RestrictedAdminSite.
 
-the mixin that every Smarter admin shares, and RestrictedAdminSite.
-
-The users are the account's admin, who is a superuser, its non-admin user, a staff user of the same account, a
-staff user of another account (the outsider), and an anonymous user. The resources are an api key that the
-account's admin owns, a Guardrail that an LLMClient uses, and a Guardrail that nothing uses.
+They are in :mod:`smarter.apps.core.account.admin.site`. The users are the account's admin, who is a superuser, its
+non-admin user, a staff user of the same account, a staff user of another account (the outsider), and an anonymous user.
+The resources are an API key that the account's admin owns, a Guardrail that an LLMClient uses, and a Guardrail that
+nothing uses.
 """
 
 import copy
@@ -93,7 +92,15 @@ def admin_url(model, page: str, *args) -> str:
 
 # pylint: disable=too-many-public-methods
 class TestDashboardAdmin(TestAccountMixin):
-    """Test the admin console's role based access control, and the mixin of every Smarter admin."""
+    """
+    Test which rows and pages of the admin console each role gets, and the behaviour that every Smarter admin shares.
+
+    A superuser sees every row, and staff the resources of their own account only. The shared behaviour is joining the
+    foreign keys of a list, searching it, exporting manifests, and deleting a resource with its broker, which refuses to
+    delete one that another resource uses. Some tests call the admins' methods with a request, and others open the pages
+    with a signed-in client. :meth:`unused_guardrail` creates a resource that can be deleted. ``delete_with_broker()``
+    and the manifest export are patched where a test needs them to fail.
+    """
 
     api_key: SmarterAuthToken
     staff_user: User
@@ -248,7 +255,7 @@ class TestDashboardAdmin(TestAccountMixin):
     # permission tiers
     # -------------------------------------------------------------------------
     def test_customer_model_admin(self):
-        """Staff see and change their own account's api key; the outsider sees the list, but not the key."""
+        """Staff see and change their own account's API key, which isn't in the outsider's list."""
         model_admin = SmarterCustomerModelAdmin(SmarterAuthToken, RestrictedAdminSite())
         admin_request = self.request(self.admin_user)
         staff_request = self.request(self.staff_user)
@@ -283,7 +290,7 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertFalse(model_admin.get_queryset(anonymous_request).exists())
 
     def test_customer_model_admin_anonymous_user_is_not_a_warning(self):
-        """An anonymous visitor of the admin, e.g. of its login page, gets no access and logs no warning (issue #979)."""
+        """An anonymous visitor, e.g. of the login page, gets no access, and no warning is logged (issue #979)."""
         model_admin = SmarterCustomerModelAdmin(LLMPrices, RestrictedAdminSite())
         # Django's request.user is a SimpleLazyObject, which wraps an AnonymousUser when no one is signed in.
         lazy_anonymous_user = SimpleLazyObject(AnonymousUser)
@@ -433,6 +440,12 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertFalse(prices_admin.get_list_select_related(self.request(self.admin_user)))
 
         class OwnSelectRelatedAdmin(SmarterSuperUserOnlyModelAdmin):
+            """
+            A model admin that sets ``list_select_related`` itself.
+
+            The base class otherwise chooses the related rows to join, and must leave this value as it is.
+            """
+
             list_select_related = ["user"]
 
         own = OwnSelectRelatedAdmin(SmarterAuthToken, RestrictedAdminSite())
@@ -450,6 +463,13 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertIsInstance(form_field.widget, widgets.ForeignKeyRawIdWidget)
 
         class OwnRawIdAdmin(SmarterSuperUserOnlyModelAdmin):
+            """
+            A model admin that names its only raw id field, ``user``.
+
+            The base class otherwise finds the raw id fields of the model, which for SmarterAuthToken include
+            ``user_profile``.
+            """
+
             raw_id_fields = ("user",)
 
         own = OwnRawIdAdmin(SmarterAuthToken, RestrictedAdminSite())
@@ -463,6 +483,12 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertNotIsInstance(groups_field.widget, widgets.ManyToManyRawIdWidget)
 
         class GroupsRawIdAdmin(SmarterSuperUserOnlyModelAdmin):
+            """
+            A model admin that names a many-to-many field, ``groups``, as a raw id field.
+
+            Without it, the form shows a user's groups with another widget.
+            """
+
             raw_id_fields = ("groups",)
 
         groups_admin = GroupsRawIdAdmin(User, RestrictedAdminSite())
@@ -500,7 +526,7 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertEqual(sorted(missing), [])
 
     def test_owned_resources_are_searched_by_default(self):
-        """The list of an owned resource searches its name, description and owner, unless its admin says otherwise."""
+        """An owned resource's list searches its name, description and owner, unless its admin sets other fields."""
         request = self.request(self.admin_user)
         token_admin = SmarterCustomerModelAdmin(SmarterAuthToken, RestrictedAdminSite())
         self.assertEqual(
@@ -540,6 +566,12 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertNotIn("export_manifests", guardrail_admin.get_actions(popup))
 
         class NoActionsAdmin(SmarterSuperUserOnlyModelAdmin):
+            """
+            A model admin that turns its actions off, with ``actions = None``.
+
+            The base class must not add the export of manifests to it.
+            """
+
             actions = None
 
         no_actions = NoActionsAdmin(Guardrail, RestrictedAdminSite())
@@ -606,7 +638,7 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertTrue(Guardrail.objects.filter(pk=self.guardrail.pk).exists())
 
     def test_delete_page_deletes_with_the_broker(self):
-        """A Guardrail that nothing uses is deleted by its broker."""
+        """The broker deletes a Guardrail that nothing uses."""
         unused = self.unused_guardrail()
         with patch(
             "smarter.apps.backoffice.console.resource_detail.delete_with_broker", wraps=self.real_delete_with_broker()
@@ -617,14 +649,14 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertFalse(Guardrail.objects.filter(pk=unused.pk).exists())
 
     def real_delete_with_broker(self):
-        """Return the real delete_with_broker, for a patch that wraps it."""
+        """Return the real ``delete_with_broker()``, for a patch that wraps it."""
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.console.resource_detail import delete_with_broker
 
         return delete_with_broker
 
     def test_delete_model_failure_shows_the_list_with_the_error(self):
-        """When the broker doesn't delete the resource, the admin says so, instead of reporting a delete."""
+        """If the broker doesn't delete the resource, the admin shows the error instead of reporting a delete."""
         model_admin = SmarterSuperUserOnlyModelAdmin(Guardrail, smarter_restricted_admin_site)
         model_admin.message_user = MagicMock()  # type: ignore[method-assign]
         request = self.request(self.admin_user)
@@ -639,7 +671,7 @@ class TestDashboardAdmin(TestAccountMixin):
         self.assertTrue(Guardrail.objects.filter(pk=unused.pk).exists())
 
     def test_delete_model_of_a_row_without_a_kind(self):
-        """A row that isn't a SAM resource is deleted as Django deletes it."""
+        """A row that isn't a SAM resource is deleted by Django."""
         model_admin = SmarterSuperUserOnlyModelAdmin(LLMPrices, smarter_restricted_admin_site)
         price = LLMPrices.objects.create(
             charge_type="prompt", provider=f"test-admin-{self.hash_suffix}", model="example", price=0

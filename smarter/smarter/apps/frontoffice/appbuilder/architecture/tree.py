@@ -1,13 +1,37 @@
 """
-Build the architecture tree that the web console displays, with the platform status of each resource.
+The live architecture: how the web console shows which of an app's resources exist, and whether they work.
 
-The tree extends the dependency tree of an LLMClient's Architecture tab
-(:mod:`smarter.apps.backoffice.console.dependency_tree`) to an entire app, and adds a status to each resource that the
-app declares. It also includes the infrastructure behind those resources: the DNS record, TLS certificate and Kubernetes
-ingress of each deployed LLMClient, and the storage of each Database and FileStore.
+The diagram in the app's repository shows how the app is designed. A user who has applied the app also wants to know its
+current state: whether each resource exists, whether the manifest has changed since, and whether the LLMClient's
+hostname works yet. ``tree.py`` answers these questions with a tree that the web console displays in place of the
+diagram.
 
-The status of the infrastructure is read from the database, where Smarter's workers record it. Building the tree
-therefore sends no requests to the Kubernetes cluster or to the cloud provider.
+**What it shows**
+
+- **The status of each resource that the app declares**, such as ``applied`` or ``modified``. :data:`ArchitectureStatus`
+  explains each status.
+- **The resources that the app uses but does not declare**, such as a Provider, together with their own dependencies.
+- **The infrastructure** that Smarter creates: the DNS record, TLS certificate and Kubernetes ingress of each deployed
+  LLMClient, from :func:`deployment_nodes`, and the storage of each Database and FileStore, with its usage, from
+  :func:`storage_node`.
+- **Leftovers**: resources that still exist on the platform, although the user has deleted their manifests.
+
+**How it works**
+
+:meth:`ArchitectureTree.architecture` builds the tree in three steps:
+
+1. It gets the design of the app from :mod:`~smarter.apps.frontoffice.appbuilder.architecture.plan`.
+2. For each node of the design, it finds the resource on the platform, and determines the status.
+3. It adds the leftovers.
+
+For example, a user applies a clinic's LLMClient, and opens the page while Smarter deploys the LLMClient. The LLMClient
+is ``applied``, and its DNS record is ``pending``. When Smarter has verified the DNS record, the status changes to
+``ready``.
+
+Smarter's workers record the status of the infrastructure in the database, and ``tree.py`` reads it there. Building the
+tree therefore sends no request to the Kubernetes cluster or to the cloud provider. The dependencies of each resource
+come from :mod:`smarter.apps.backoffice.console.dependency_tree`, which also serves the Architecture tab of an
+LLMClient.
 """
 
 from typing import Literal, Optional
@@ -82,7 +106,28 @@ Each is a Keen Icons name, as returned by :func:`~smarter.apps.core.platform.sam
 
 
 class AppArchitectureNode(AppBuilderModel):
-    """A resource of the app, or an item of infrastructure that Smarter creates for one, with its dependencies."""
+    """
+    One card of the live architecture: a resource, or a piece of infrastructure, with those that it uses beneath it.
+
+    The tree contains the resources that the app declares, the resources of others that they use, such as a Provider,
+    and the infrastructure that Smarter creates for them, such as an LLMClient's DNS record or a Database's storage.
+
+    **Fields**
+
+    - ``kind`` and ``icon``: the SAM kind of a resource. The root is ``App``, and infrastructure has a descriptive kind,
+      such as ``DNS record``.
+    - ``name``: null for infrastructure that doesn't exist yet, and for a resource that the user may not read.
+      ``readable`` is false in the second case.
+    - ``status``: for a resource of the app, ``planned``, ``modified``, ``applied``, ``missing``, or ``leftover`` if its
+      manifest was deleted and the resource remains. For infrastructure, ``planned``, ``pending``, ``ready``, ``failed``
+      or ``deleted``. It is null for the app itself, and for a resource that the app only uses, unless that resource is
+      ``missing``.
+    - ``owner``, ``record_locator``, ``url`` and ``detail_url``: who owns the resource, and where to find it. They are
+      null for infrastructure, and for a resource that doesn't exist yet.
+    - ``used_bytes`` and ``limit_bytes``: the size and the limit of a Database's or a FileStore's storage. They are null
+      for every other node, and until the storage is ready.
+    - ``children``: what the resource uses. A resource that several others use appears beneath each of them.
+    """
 
     kind: str = Field(..., description="The SAM kind, or App, Extension, or what Smarter makes, e.g. DNS record.")
     icon: str = Field(..., description="The kind's icon, a Keen Icons name without its ki- prefix.")
@@ -127,7 +172,16 @@ class AppArchitectureNode(AppBuilderModel):
 
 
 class AppArchitecture(AppBuilderModel):
-    """The architecture of an app: its resources, and the infrastructure that they run on."""
+    """
+    The live architecture of an app, which the web console displays in place of the diagram in the repository.
+
+    ``tree`` is a node for the app itself. Its children are the resources that no other resource of the app uses, and
+    the resources whose manifests were deleted but that are still on the platform. It has no children while the app has
+    no manifests.
+
+    The statuses are those at the time of the request. An ``AppEvent`` of the kind ``architecture`` tells the page to
+    request the tree again.
+    """
 
     tree: AppArchitectureNode = Field(..., description="The app, and beneath it its resources.")
 
@@ -214,7 +268,18 @@ def storage_node(kind: str, stored: Optional[Database | FileStore]) -> AppArchit
 
 
 class ArchitectureTree:
-    """Builds a project's architecture tree, subject to the read permissions of the project's owner."""
+    """
+    Builds the tree of one project's resources, with their current status.
+
+    :meth:`architecture` returns the complete tree. It combines three kinds of nodes:
+
+    - :meth:`own_node` creates the node of a resource that the app declares.
+    - :meth:`used_node` creates the node of a resource that the app only uses, such as a Provider.
+    - :meth:`leftovers` returns the nodes of the resources whose manifests were deleted.
+
+    The tree respects the permissions of the project's owner: it hides the details of a resource that the owner may not
+    read.
+    """
 
     def __init__(self, project: AppProject):
         """

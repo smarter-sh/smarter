@@ -1,4 +1,15 @@
-"""Account urls for smarter api."""
+"""
+The URLs of the account REST api, which :mod:`smarter.apps.backoffice.api.v1.urls` mounts at ``/api/v1/accounts/``.
+
+- **For superusers**: accounts (``/`` and ``<account_id>/``), their users (``users/``), contacts (``contacts/``) and
+  user profiles (``user-profiles/``), each as a list and by id, and ``batch-create-users/``, which creates the users
+  of an account in one request.
+- **For every authenticated user, about themselves**: ``usage/``, the user's token usage, and ``data-exports/``, the
+  exports of the user's own data.
+
+The views are in :mod:`smarter.apps.core.account.api.v1.views`. The web console has an api of its own for managing
+accounts and users, whose URLs are in :mod:`smarter.apps.core.account.api.web.urls`.
+"""
 
 from django.urls import path
 
@@ -17,7 +28,13 @@ app_name = namespace
 
 
 class AccountAPINamespaces:
-    """Namespace for account api urls."""
+    """
+    The names of the URL patterns of the account REST api.
+
+    Code that needs the URL of an endpoint passes one of these names to :func:`~smarter.lib.django.shortcuts.reverse`,
+    together with the namespaces under which the api is mounted, instead of writing the path itself. Each name is
+    derived from its view's class name: ``AccountListView`` becomes ``account_list_view``.
+    """
 
     account_view = to_snake_case(AccountView.__name__)
     account_list_view = to_snake_case(AccountListView.__name__)

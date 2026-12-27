@@ -9,10 +9,16 @@ from smarter.apps.core.annotation.models import Annotation
 
 
 class TestAnnotationAdmin(TestAccountMixin):
-    """Test that the admin can't move an annotation to another resource."""
+    """
+    Test that a superuser can't move an existing annotation to another resource in the Django admin.
+
+    An annotation identifies its resource by ``content_type`` and ``object_id``. The admin accepts both on a new row and
+    makes them read-only on a saved one, because a move would leave the first resource's cached annotations unchanged.
+    The test reads the fields from the model admin that is registered, and sends no request.
+    """
 
     def test_resource_is_readonly_once_saved(self):
-        """Test that content_type and object_id can be set on a new row, but not changed on a saved one."""
+        """Test that ``content_type`` and ``object_id`` are editable on a new row, and read-only on a saved one."""
         model_admin = smarter_restricted_admin_site._registry[Annotation]  # pylint: disable=W0212
         self.assertIsInstance(model_admin, AnnotationAdmin)
         request = RequestFactory().get("/")

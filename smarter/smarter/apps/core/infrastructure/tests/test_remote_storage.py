@@ -1,10 +1,10 @@
 """
-Test :mod:`smarter.apps.core.infrastructure.services.remote_storage`, with the in-memory provider's remote storage, and.
+Test how the platform reads files from an operator's storage, in memory and in AWS S3.
 
-:class:`~smarter.apps.core.infrastructure.providers.aws.remote_storage.S3RemoteStorageService` with stubbed clients.
-
-The STS and S3 clients are real boto3 clients, with fake credentials, whose requests botocore's Stubber answers, so
-nothing reaches AWS. A download url is computed locally, without a request.
+The tests cover :mod:`smarter.apps.core.infrastructure.services.remote_storage` with the in-memory provider, and
+:class:`~smarter.apps.core.infrastructure.providers.aws.remote_storage.S3RemoteStorageService`. The STS and S3 clients
+are real boto3 clients with fake credentials, and botocore's ``Stubber`` supplies their responses, so nothing reaches
+AWS. A download URL is computed locally, without a request.
 """
 
 import base64
@@ -59,7 +59,12 @@ KEY = "slides/week-1.pdf"
 
 
 def private_key_pem(private_key) -> str:
-    """Return a private key as PEM text, as an operator would paste it into a Secret."""
+    """
+    Return a private key as PEM text, as an operator would store it in a Secret.
+
+    :param private_key: The key, from the ``cryptography`` package.
+    :returns: The unencrypted key, in PKCS #8 format.
+    """
     pem = private_key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,
@@ -70,17 +75,25 @@ def private_key_pem(private_key) -> str:
 
 def cloudfront_base64_decode(value: str) -> bytes:
     """
-    Decode a CloudFront signed url's Signature.
+    Decode the signature of a CloudFront signed URL.
 
-    CloudFront writes base64 with three characters swapped, so that it is safe in a url: ``-`` for ``+``, ``_`` for
-    ``=`` and ``~`` for ``/``. This swaps them back, then decodes it.
+    CloudFront replaces three characters of base64, so that the result is safe in a URL: ``+`` with ``-``, ``=`` with
+    ``_`` and ``/`` with ``~``. This function restores them before it decodes the value.
+
+    :param value: The URL's ``Signature`` parameter.
+    :returns: The signature.
     """
     standard = value.replace("-", "+").replace("_", "=").replace("~", "/")
     return base64.b64decode(standard)
 
 
 def fake_client(service: str):
-    """Return a real boto3 client with fake credentials, for botocore's Stubber."""
+    """
+    Return a real boto3 client with fake credentials, for botocore's ``Stubber``.
+
+    :param service: The name of the AWS service, e.g. ``s3``.
+    :returns: The client.
+    """
     return boto3.client(
         service,
         region_name="us-east-1",
@@ -92,7 +105,12 @@ def fake_client(service: str):
 
 
 def assume_role_response(expires_in: timedelta = timedelta(minutes=15)) -> dict:
-    """Return an AssumeRole response whose credentials expire after ``expires_in``."""
+    """
+    Return the response of STS to a request to assume a role.
+
+    :param expires_in: The time until the credentials in the response expire.
+    :returns: The response.
+    """
     expiration = datetime.now(timezone.utc) + expires_in
     return {
         "Credentials": {
@@ -109,7 +127,11 @@ def assume_role_response(expires_in: timedelta = timedelta(minutes=15)) -> dict:
 
 
 def assume_role_params() -> dict:
-    """Return the parameters with which Smarter assumes :data:`BUCKET`'s role."""
+    """
+    Return the parameters that STS must receive when the platform assumes the role of :data:`BUCKET`.
+
+    :returns: The parameters.
+    """
     return {
         "RoleArn": BUCKET.role_arn,
         "RoleSessionName": ROLE_SESSION_NAME,
@@ -119,7 +141,14 @@ def assume_role_params() -> dict:
 
 
 class TestInMemoryRemoteStorageService(InfrastructureTestBase):
-    """Test the operations of the remote storage service, with the in-memory provider's."""
+    """
+    Test the operations with which the platform reads files that an operator keeps in their own storage.
+
+    The operator allows this with a role that requires an external id, so the platform can list the files and give a
+    person a link to one. A link works for 15 minutes at most, and can also lead to the operator's CDN. The platform's
+    own bucket needs no role. The tests use the in-memory provider's service: they add files with ``add_file()``,
+    examine ``assumed_roles``, and simulate an error with ``fail``.
+    """
 
     def setUp(self):
         super().setUp()
@@ -132,7 +161,7 @@ class TestInMemoryRemoteStorageService(InfrastructureTestBase):
         self.assertEqual(str(self.remote_storage), "memory.remote_storage")
 
     def test_list_files(self):
-        """Files are listed by prefix, in the order of their keys, up to the limit, through the bucket's role."""
+        """Files are listed by prefix, sorted by key, up to the limit, through the bucket's role."""
         self.remote_storage.add_file(BUCKET, "slides/week-2.pdf")
         self.remote_storage.add_file(BUCKET, KEY, size=2048)
         self.remote_storage.add_file(BUCKET, "images/logo.png")
@@ -149,20 +178,20 @@ class TestInMemoryRemoteStorageService(InfrastructureTestBase):
         self.assertEqual(self.remote_storage.assumed_roles[0], (BUCKET.role_arn, BUCKET.external_id))
 
     def test_platform_bucket_assumes_no_role(self):
-        """The platform's own bucket is read with the platform's own credentials, so no role is assumed."""
+        """The platform's own bucket is read without assuming a role."""
         self.remote_storage.add_file(PLATFORM_BUCKET, "stackademy/syllabi/CS101.pdf")
         files = self.remote_storage.list_files(PLATFORM_BUCKET, prefix="stackademy/")
         self.assertEqual([remote_file.key for remote_file in files], ["stackademy/syllabi/CS101.pdf"])
         self.assertEqual(self.remote_storage.assumed_roles, [])
 
     def test_another_external_id_is_refused(self):
-        """A role is assumed only with the external id that its trust policy names."""
+        """A role cannot be assumed with an external id other than its own."""
         self.remote_storage.add_file(BUCKET, KEY)
         with self.assertRaises(RemoteStorageServiceError):
             self.remote_storage.list_files(OTHER_ROLE)
 
     def test_download_url(self):
-        """A download url names the file, when it expires, and whether the browser shows it."""
+        """A download URL contains its expiry, the file's name, and whether the browser displays the file."""
         self.remote_storage.add_file(BUCKET, KEY)
         url = self.remote_storage.download_url(BUCKET, KEY, expires_in=300, filename="week-1.pdf")
         query = parse_qs(urlparse(url).query)
@@ -175,7 +204,7 @@ class TestInMemoryRemoteStorageService(InfrastructureTestBase):
         self.assertNotIn("filename", attachment)
 
     def test_expiry_out_of_range(self):
-        """A download url, or a CDN's, lasts between one second and fifteen minutes."""
+        """A URL that would last less than one second or more than 15 minutes is refused."""
         cdn = RemoteCdn(domain="cdn.example.com", key_pair_id="K2TESTING", private_key=SecretStr("not a key"))
         for expires_in in (0, MAX_DOWNLOAD_URL_SECONDS + 1):
             with self.assertRaises(RemoteStorageServiceError):
@@ -184,7 +213,7 @@ class TestInMemoryRemoteStorageService(InfrastructureTestBase):
                 self.remote_storage.cdn_url(cdn, KEY, expires_in=expires_in)
 
     def test_cdn_url(self):
-        """A CDN's url names the file on the CDN, and its key pair, and its private key never shows."""
+        """A CDN URL contains the file's path and the key pair's id, and the CDN's ``repr()`` hides its private key."""
         cdn = RemoteCdn(domain="cdn.example.com", key_pair_id="K2TESTING", private_key=SecretStr("the private key"))
         url = self.remote_storage.cdn_url(cdn, KEY, expires_in=300)
         parsed = urlparse(url)
@@ -200,7 +229,7 @@ class TestInMemoryRemoteStorageService(InfrastructureTestBase):
             self.remote_storage.list_files(BUCKET)
 
     def test_failures_are_translated(self):
-        """A backend's error is raised as RemoteStorageServiceError, and announced with a signal."""
+        """An error is raised as RemoteStorageServiceError, and sends the failure signal."""
         events = self.capture(infrastructure_operation_failed)
         self.remote_storage.fail = "the role is gone"
         cdn = RemoteCdn(domain="cdn.example.com", key_pair_id="K2TESTING", private_key=SecretStr("the private key"))
@@ -216,7 +245,14 @@ class TestInMemoryRemoteStorageService(InfrastructureTestBase):
 
 
 class TestS3RemoteStorageService(InfrastructureTestBase):
-    """Test the S3 implementation of the remote storage service, with stubbed STS and S3 clients."""
+    """
+    Test the requests with which the platform reads an operator's S3 bucket.
+
+    The platform assumes the operator's role with STS, and reuses the temporary credentials until they are about to
+    expire. Its own bucket is read with its own AWS session. A CloudFront URL is signed with the operator's private key.
+    ``setUp()`` creates the service with a stubbed STS client, and patches ``s3_client_of()`` so that a role's S3 client
+    is also a stub. The stubs check the parameters of each request.
+    """
 
     def setUp(self):
         super().setUp()
@@ -234,7 +270,7 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         self.addCleanup(self.s3_client_of_patcher.stop)
 
     def test_list_files(self):
-        """The role is assumed with the external id, then the bucket is listed, without its folders."""
+        """The role is assumed with the external id, and the bucket's files are listed without its folders."""
         self.sts_stubber.add_response("assume_role", assume_role_response(), assume_role_params())
         last_modified = datetime(2026, 3, 1, tzinfo=timezone.utc)
         contents = [
@@ -258,7 +294,7 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         self.assertEqual(region, BUCKET.region)
 
     def test_list_files_stops_at_the_limit(self):
-        """A listing stops at its limit, without asking for the next page."""
+        """A listing ends when it reaches the limit, without requesting the next page."""
         self.sts_stubber.add_response("assume_role", assume_role_response(), assume_role_params())
         last_modified = datetime(2026, 3, 1, tzinfo=timezone.utc)
         contents = [
@@ -274,7 +310,7 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         self.assertEqual([remote_file.key for remote_file in files], ["a.pdf"])
 
     def test_credentials_are_reused_until_near_expiry(self):
-        """A role is assumed once while its credentials last, and again when they are about to expire."""
+        """A role's credentials are reused, and requested again when they are about to expire."""
         self.sts_stubber.add_response("assume_role", assume_role_response(), assume_role_params())
         self.remote_storage.download_url(BUCKET, KEY, expires_in=60)
         self.remote_storage.download_url(BUCKET, KEY, expires_in=60)
@@ -290,7 +326,7 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         self.sts_stubber.assert_no_pending_responses()
 
     def test_platform_bucket_uses_the_platform_credentials(self):
-        """The platform's own bucket is read by a client of the platform's own session, made once, without STS."""
+        """The platform's own bucket is read with a client of its own session, created once, without STS."""
         session = MagicMock()
         session.client.return_value = self.s3
         last_modified = datetime(2026, 3, 1, tzinfo=timezone.utc)
@@ -314,7 +350,7 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         self.assertEqual(session.client.call_args.kwargs["region_name"], PLATFORM_BUCKET.region)
 
     def test_platform_bucket_in_the_session_region(self):
-        """A platform bucket without a region is read in the region of the platform's AWS session."""
+        """A platform bucket without a region is read in the region of the AWS session."""
         session = MagicMock()
         session.client.return_value = self.s3
         bucket = RemoteBucket(name=PLATFORM_BUCKET.name, region=None)
@@ -326,13 +362,13 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         self.assertIsNone(session.client.call_args.kwargs["region_name"])
 
     def test_platform_bucket_without_a_session(self):
-        """Without an AWS session, the platform's own bucket can't be read."""
+        """Without an AWS session, the platform's own bucket cannot be read."""
         with patch.object(AWSProvider, "session", new_callable=PropertyMock, return_value=None):
             with self.assertRaises(RemoteStorageServiceError):
                 self.remote_storage.list_files(PLATFORM_BUCKET)
 
     def test_download_url(self):
-        """A download url is signed with Signature Version 4, expires, and is shown in the browser."""
+        """A download URL has a Signature Version 4 and an expiry, and is displayed in the browser by default."""
         self.sts_stubber.add_response("assume_role", assume_role_response(), assume_role_params())
         url = self.remote_storage.download_url(BUCKET, KEY, expires_in=300, filename='week "1".pdf')
         parsed = urlparse(url)
@@ -350,7 +386,7 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         self.assertNotIn("response-content-disposition", plain)
 
     def test_cdn_url(self):
-        """A CloudFront url is signed with the operator's private key, which its public key verifies."""
+        """A CloudFront URL has a valid signature of the operator's private key."""
         private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         cdn = RemoteCdn(
             domain="cdn.example.com", key_pair_id="K2TESTING", private_key=SecretStr(private_key_pem(private_key))
@@ -376,7 +412,7 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         private_key.public_key().verify(signature, policy.encode("utf-8"), padding.PKCS1v15(), sha1)
 
     def test_cdn_url_needs_an_rsa_key(self):
-        """A private key that isn't RSA, which CloudFront can't verify, is refused."""
+        """A private key that is not an RSA key is refused, because CloudFront cannot verify its signatures."""
         private_key = ec.generate_private_key(ec.SECP256R1())
         cdn = RemoteCdn(
             domain="cdn.example.com", key_pair_id="K2TESTING", private_key=SecretStr(private_key_pem(private_key))
@@ -385,7 +421,7 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
             self.remote_storage.cdn_url(cdn, KEY, expires_in=60)
 
     def test_refused_role_is_translated(self):
-        """A role that refuses Smarter, e.g. for a wrong external id, is raised as RemoteStorageServiceError."""
+        """If AWS refuses the role, e.g. for a wrong external id, RemoteStorageServiceError is raised."""
         self.sts_stubber.add_client_error("assume_role", service_error_code="AccessDenied", http_status_code=403)
         with self.assertRaises(RemoteStorageServiceError):
             self.remote_storage.list_files(BUCKET)
@@ -416,14 +452,14 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         self.assertEqual(session.client.call_args.args, ("sts",))
 
     def test_sts_client_without_session(self):
-        """Without AWS credentials there is no STS client."""
+        """Without an AWS session, the STS client cannot be created."""
         provider = AWSProvider(allow_in_tests=True)
         with patch.object(AWSProvider, "session", new=None):
             with self.assertRaises(RemoteStorageServiceError):
                 _ = S3RemoteStorageService(provider).sts_client
 
     def test_refused_in_unit_tests(self):
-        """An AWS provider that isn't allowed in the tests never makes a client, and isn't ready."""
+        """In the unit tests, a provider that is not explicitly allowed is not ready, and creates no client."""
         remote_storage = S3RemoteStorageService(AWSProvider())
         self.assertFalse(remote_storage.ready)
         with self.assertRaises(Exception):

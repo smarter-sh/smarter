@@ -1,4 +1,12 @@
-"""Dev views for working on the email templates of :class:`smarter.apps.core.account.models.ContactEmail`."""
+"""
+Previews of the emails that Smarter sends to account contacts, for developers who work on the templates.
+
+An email template is difficult to check in an inbox, because each change requires another email. These views render the
+welcome email and the Slack invitation in the browser instead, in any of the platform's languages. Nothing is sent.
+
+:mod:`smarter.apps.core.account.urls` adds the urls only in the local environment. The emails themselves are defined by
+:class:`smarter.apps.core.account.models.ContactEmail`.
+"""
 
 # pylint: disable=W0613
 
@@ -16,28 +24,30 @@ from smarter.lib.django.views import SmarterNeverCachedWebView
 from smarter.lib.typing import SmarterDictType
 
 PREVIEW_EMAIL_ADDRESS = "preview@example.com"
-"""The recipient whose unsubscribe link a preview shows."""
+"""The email address of the imaginary recipient, for whom a preview's unsubscribe link is created."""
 
 
 class EmailPreviewView(SmarterNeverCachedWebView):
     """
-    Dev view for working on a contact email's template.
+    The base class of the views that preview an email to account contacts in the browser.
 
-    The email is rendered in the request's language, or in the language of the
-    ``language`` query parameter, one of ``settings.LANGUAGES``. The urls are only
-    added in the local environment.
+    A subclass sets :attr:`contact_email` to the email that it previews. The url's ``first_name`` is used in the
+    greeting. The email is rendered in the language of the request, or in that of the ``language`` query parameter,
+    which must be one of ``settings.LANGUAGES``, so that a developer can check each translation.
+
+    The views have no authentication, because their urls exist only in the local environment.
     """
 
     contact_email: ContactEmail = WELCOME_EMAIL
 
     @property
     def email_template(self) -> str:
-        """The email's template."""
+        """Return the path of the email's template."""
         return self.contact_email.template_name
 
     def email_context(self, first_name: str) -> SmarterDictType:
         """
-        Return the context of the email's template.
+        Return the context with which the email's template is rendered.
 
         :param first_name: The recipient's first name.
         :returns: The context.
@@ -46,9 +56,10 @@ class EmailPreviewView(SmarterNeverCachedWebView):
 
     def get(self, request, *args, **kwargs):
         """
-        Render the contact email's template, in the requested language.
+        Return the email, rendered in the requested language.
 
-        :param request: The request; its ``language`` query parameter defaults to the active language.
+        :param request: The request. Its ``language`` query parameter defaults to the active language.
+        :param args: Unused.
         :param kwargs: ``first_name``, for the greeting.
         :returns: The rendered email, or a 400 response for an unknown language.
         """
@@ -63,10 +74,13 @@ class EmailPreviewView(SmarterNeverCachedWebView):
 
 class EmailWelcomeView(EmailPreviewView):
     """
-    Dev view for working on the welcome email template.
+    Previews the welcome email, which every new account contact receives.
 
-    http://localhost:9357/account/email/welcome/larry/
-    http://localhost:9357/account/email/welcome/larry/?language=es
+    It is available only in the local environment, at ``/account/email/welcome/<first_name>/``. For example, these urls
+    render the email to Larry in the browser's language and in Spanish::
+
+        http://localhost:9357/account/email/welcome/larry/
+        http://localhost:9357/account/email/welcome/larry/?language=es
     """
 
     contact_email = WELCOME_EMAIL
@@ -74,10 +88,13 @@ class EmailWelcomeView(EmailPreviewView):
 
 class EmailSlackInvitationView(EmailPreviewView):
     """
-    Dev view for working on the Slack invitation email template.
+    Previews the Slack invitation, which account contacts receive some days after the welcome email.
 
-    http://localhost:9357/account/email/slack-invitation/larry/
-    http://localhost:9357/account/email/slack-invitation/larry/?language=fr
+    It is available only in the local environment, at ``/account/email/slack-invitation/<first_name>/``. For example,
+    these urls render the email to Larry in the browser's language and in French::
+
+        http://localhost:9357/account/email/slack-invitation/larry/
+        http://localhost:9357/account/email/slack-invitation/larry/?language=fr
     """
 
     contact_email = SLACK_INVITATION_EMAIL

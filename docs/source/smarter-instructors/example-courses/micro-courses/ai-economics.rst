@@ -17,6 +17,10 @@ application, and weigh it against quality, on a platform that they can run thems
 - **Models are interchangeable.** An LLMClient's ``provider`` and ``defaultModel`` are two lines
   of its manifest, so the same tasks run on models from different providers with no other change,
   and the comparison is fair.
+- **Some turns need no model.** An :doc:`Interview </smarter-resources/smarter-interview>` asks its
+  fixed questions by rule, and pays for tokens only when a model grades a written answer or fills in
+  a step. The same intake, held once by a prompt and once by an Interview, prices the choice between
+  a model and ordinary software.
 - **Self-hosting has a real price.** Smarter's
   `seven built-in compute profiles <https://github.com/smarter-sh/example-manifests/tree/main/smarter/llmhost-computes>`__
   carry their AWS on-demand price per hour, from one NVIDIA L4 at about $0.98 to eight H100s at
@@ -35,12 +39,12 @@ application, and weigh it against quality, on a platform that they can run thems
 
 **What the course covers.** The unit of AI cost: tokens, input and output prices, cached input and
 conversation length; quality, latency and cost, and comparing models fairly; tools, retrieval,
-long system prompts and multi-step workflows as cost multipliers; the fixed and variable costs of
-running an AI platform, and the marginal cost per user; self-hosting, GPU utilization and total
-cost of ownership; measuring value, building a business case with scenarios and sensitivity
-analysis, and pricing an AI product; budgets, warnings, limits and chargeback; and the wider
-economy: falling prices, open and closed models, the data center build-out, vendor concentration,
-and labor and productivity.
+long system prompts and multi-step workflows as cost multipliers, and rules in place of a model as a
+cost saver; the fixed and variable costs of running an AI platform, and the marginal cost per user;
+self-hosting, GPU utilization and total cost of ownership; measuring value, building a business case
+with scenarios and sensitivity analysis, and pricing an AI product; budgets, warnings, limits and
+chargeback; and the wider economy: falling prices, open and closed models, the data center
+build-out, vendor concentration, and labor and productivity.
 
 **Look at.**
 
@@ -66,6 +70,9 @@ httpx: An LLM Proxy That Keeps Provider API Keys Away From Callers
   and rebuild the costs in a spreadsheet from the price list.
 - Run the same set of tasks on three models from different providers. Record the cost, the
   latency and a quality score for each, and recommend one.
+- Take a support request through ``help_desk``, whose Interview asks fixed questions, and through an
+  LLMClient whose system prompt asks the same ones. Compare the tokens, the cost and the consistency
+  of the two.
 - Write a business case for an AI application: what it costs per user per month in model charges
   and in infrastructure, and what it saves. The infrastructure figures in :doc:`kubernetes` and
   the compute prices above are a realistic starting point.

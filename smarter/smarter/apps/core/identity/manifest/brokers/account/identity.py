@@ -1,4 +1,15 @@
-"""The Account broker's state, and the Account that it brokers."""
+"""
+The first part of the Account broker: which account a command is about.
+
+Two accounts are involved in every command, and confusing them would be a serious mistake. A superuser who belongs to
+the account ``smarter`` runs ``smarter describe account biology_101``. The names keep the two apart:
+
+- ``account``, which every broker inherits, is the account of the user who sent the command, here ``smarter``.
+- ``brokered_account`` is the account that the command is about, here ``biology_101``.
+
+:class:`AccountBrokerIdentity` finds the latter by its name. It also tells the abstract broker which Django model,
+Pydantic model and serializer belong to the kind ``Account``. The other modules of the broker build on it.
+"""
 
 from typing import Optional, Type
 
@@ -17,7 +28,15 @@ from .common import (
 
 
 class AccountBrokerIdentity(AbstractBroker[Account, Account]):
-    """Its state, and the Account that it brokers."""
+    """
+    The part of the Account broker that finds the account, and names the classes that represent one.
+
+    It extends :class:`~smarter.apps.core.manifest.broker.AbstractBroker` directly, and is the base of the broker's
+    other parts. An account is its own metadata model, so both type arguments are ``Account``.
+
+    Start with :attr:`brokered_account`, which looks up the account by :attr:`name` and keeps it for the rest of the
+    request. :meth:`account_by_number` finds any other account to which the manifest refers.
+    """
 
     _manifest: Optional[SAMAccount] = None
     _pydantic_model: Type[SAMAccount] = SAMAccount
@@ -40,15 +59,10 @@ class AccountBrokerIdentity(AbstractBroker[Account, Account]):
     @property
     def brokered_account(self) -> Optional[Account]:
         """
-        In order to disambiguate between the AccountMixin.account.
+        The account that the manifest describes, or None if it does not exist yet or the broker has no name.
 
-        (the authenticated account making the request) and the Account
-        resource being brokered, we use the term "brokered_account".
-
-        Get the Django ORM `Account` instance associated with this broker.
-
-        :returns: The `Account` instance if set, otherwise None.
-        :rtype: Optional[Account]
+        It is not the same as ``account``, which is the account of the user who made the request. The account is looked
+        up by :attr:`name`, through the cache, and kept once it is found.
         """
         if self._brokered_account:
             return self._brokered_account
@@ -71,10 +85,9 @@ class AccountBrokerIdentity(AbstractBroker[Account, Account]):
     @brokered_account.setter
     def brokered_account(self, value: Account) -> None:
         """
-        Set the Django ORM `Account` instance associated with this broker.
+        Set the account that the broker manages, for example to a new one that ``apply()`` is about to save.
 
-        :param value: The `Account` instance to set.
-        :type value: Account
+        :param value: The account.
         """
         self._brokered_account = value
         logger.debug("set to Account: %s", self._brokered_account)
@@ -93,38 +106,19 @@ class AccountBrokerIdentity(AbstractBroker[Account, Account]):
 
     @property
     def formatted_class_name(self) -> str:
-        """
-        Returns a formatted class name string for use in logging, providing a more readable identifier for this broker class.
-
-        :returns: The formatted class name, including the parent class and `SAMAccountBroker()`.
-        :rtype: str
-
-        **Example usage**::
-
-            logger.info(broker.formatted_class_name)
-        """
+        """The name of the broker's class and the id of the instance, formatted for log messages."""
         parent_class = super().formatted_class_name
         this_class = f".{type(self).__name__}[{id(self)}]"
         return f"{parent_class}{self.formatted_text(this_class)}"
 
     @property
     def kind(self) -> str:
-        """
-        Get the manifest kind for the Smarter API Account.
-
-        :returns: The manifest kind string for the Smarter API Account.
-        :rtype: str
-        """
+        """The SAM kind that the broker handles, ``Account``."""
         return MANIFEST_KIND
 
     @property
     def name(self) -> Optional[str]:
-        """
-        Get the name of the Smarter API Account.
-
-        :returns: The name of the Smarter API Account, or None if not set.
-        :rtype: Optional[str]
-        """
+        """The account's name, or None if neither the manifest, the request nor a known account supplies one."""
         retval = super().name
         if retval:
             return retval
@@ -134,22 +128,17 @@ class AccountBrokerIdentity(AbstractBroker[Account, Account]):
 
     @property
     def SerializerClass(self) -> Type[AccountSerializer]:
-        """
-        Get the Django REST Framework serializer class for the Smarter API Account.
-
-        :returns: The `AccountSerializer` class.
-        :rtype: Type[ModelSerializer]
-        """
+        """The serializer of the rows that ``get`` returns, ``AccountSerializer``."""
         return AccountSerializer
 
     def account_by_number(self, account_number: Optional[str], field_name: str) -> Optional[Account]:
         """
-        The account that ``parent`` or ``shareScope`` names.
+        Return the account to which the manifest's ``parent`` or ``shareScope`` refers.
 
-        :param account_number: The account number from the manifest, or None.
-        :param field_name: The manifest field, for the error message.
+        :param account_number: The account number in the manifest, or None.
+        :param field_name: The name of the manifest's field, which the error reports.
         :returns: The account, or None if the manifest omits the field.
-        :raises SAMAccountBrokerError: if no account has that number.
+        :raises SAMAccountBrokerError: If no account has the number.
         """
         if account_number is None:
             return None
@@ -166,24 +155,17 @@ class AccountBrokerIdentity(AbstractBroker[Account, Account]):
     # Smarter manifest abstract method implementations
     ###########################################################################
     ORMMetaModelClass = Account
-    """The Django ORM model that holds the resource's name and owner: :class:`Account`."""
+    """The Django model that holds the name of an account, :class:`Account` itself.
+
+    An account has no owner.
+    """
 
     @property
     def ORMModelClass(self) -> Type[Account]:
-        """
-        Get the Django ORM model class for the Smarter API Account.
-
-        :returns: The Django ORM `Account` model class.
-        :rtype: Type[Account]
-        """
+        """The Django model of an account, :class:`~smarter.apps.core.account.models.Account`."""
         return Account
 
     @property
     def SAMModelClass(self) -> Type[SAMAccount]:
-        """
-        Return the Pydantic model class for the broker.
-
-        :return: The Pydantic model class definition for the broker.
-        :rtype: Type[SAMAccount]
-        """
+        """The Pydantic model of an Account manifest, ``SAMAccount``."""
         return SAMAccount

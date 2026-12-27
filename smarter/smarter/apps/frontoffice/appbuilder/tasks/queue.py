@@ -1,10 +1,20 @@
 """
-The functions that queue the App Builder app's Celery tasks.
+Queueing: the functions through which all other code starts App Builder's Celery tasks.
 
-All other code must queue these tasks through this module, and never call ``<task>.delay()`` or ``<task>.apply_async()``
-directly (ADR-030, rule 10). The exception is ``purge_app_projects``, which Celery Beat schedules by name. Each function
-waits until the current transaction commits before it queues its task. The arguments contain the user's private data,
-and must never be logged.
+Each task has a ``queue_*`` function in this module, and all other code calls that function instead of the task's own
+``delay()`` or ``apply_async()`` (ADR-030, rule 10). The ``queue_*`` functions apply the same rules to every task:
+
+- **The task starts after the current transaction commits.** A worker that started earlier might not find the rows that
+  the transaction saves.
+- **The arguments are plain values**, which Celery can send to the worker as JSON. For example, a ``datetime`` becomes a
+  string in ISO 8601 format.
+- **A task that saves App Builder's work runs immediately if the caller is itself a Celery task.** The members of App
+  Builder's team run in Celery tasks, and the next step of a run may read what the previous step wrote. :func:`save`
+  implements the rule.
+
+The exception is ``purge_app_projects``, which has no function here, because Celery Beat schedules it by name.
+
+The arguments contain the user's private data, and must never be logged.
 """
 
 import datetime

@@ -1,8 +1,8 @@
 """
-Test SmarterTokenAuthenticationMiddleware with its waffle switch on.
+Test the API key middleware with its waffle switch on, :mod:`smarter.apps.core.drf.middleware`.
 
-The middleware does nothing while ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH is off,
-so these tests turn the switch on, and authenticate requests with real tokens.
+The middleware does nothing while the ``ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH`` switch is off, so these tests turn it on,
+and authenticate requests with real tokens.
 """
 
 import asyncio
@@ -31,7 +31,16 @@ API_PATH = "/api/v1/cli/whoami/"
 
 
 class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
-    """Test the middleware's token authentication, with the switch on."""
+    """
+    Test how the middleware authenticates a request, and what it returns if that fails.
+
+    A valid token makes its owner the request's user, for that request only: a program doesn't sign in, so no session is
+    started and ``last_login`` doesn't change. The token is authenticated once per request, even if Django REST
+    Framework checks it again. An invalid token is a 401, and the view isn't called.
+
+    :meth:`setUp` patches the waffle switch on, and gives the middleware a view that returns ``ok``, so a test can
+    recognize a request that reached it. :meth:`request` builds a request with an ``Authorization`` header.
+    """
 
     def setUp(self):
         super().setUp()
@@ -54,7 +63,7 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         return request
 
     def test_valid_token(self):
-        """Test that a valid token logs in its user."""
+        """Test that a valid token makes its owner the request's user, and sends the success signal."""
         request = self.request(authorization=f"Token {self.token_key}")
         with patch(f"{MODULE}.smarter_token_authentication_success") as success:
             response = http_response(self.middleware(request))
@@ -63,7 +72,7 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         success.send.assert_called_once()
 
     def test_valid_token_does_not_log_the_user_in(self):
-        """The token's user is the request's user, without a session login, which would write last_login."""
+        """A valid token starts no session, and leaves the user's ``last_login`` unchanged."""
         self.admin_user.refresh_from_db()
         last_login = self.admin_user.last_login
         request = self.request(authorization=f"Token {self.token_key}")
@@ -76,7 +85,7 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         self.assertEqual(asyncio.run(request.auser()), self.admin_user)
 
     def test_the_token_is_authenticated_once_per_request(self):
-        """A later check of the same request's token, e.g. by DRF, reuses the middleware's."""
+        """Django REST Framework's later check of the token reuses the middleware's result."""
         request = self.request(authorization=f"Token {self.token_key}")
         self.middleware(request)
         with patch.object(SmarterTokenAuthentication, "authenticate_credentials") as authenticate_credentials:
@@ -87,14 +96,14 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         self.assertEqual(user, self.admin_user)
 
     def test_invalid_token(self):
-        """Test that an invalid token returns a 401, without calling the view."""
+        """Test that an invalid token is a 401, and sends the failure signal."""
         with patch(f"{MODULE}.smarter_token_authentication_failure") as failure:
             response = http_response(self.middleware(self.request(authorization="Token not-a-valid-token")))
         self.assertEqual(response.status_code, HTTPStatus.UNAUTHORIZED)
         failure.send.assert_called_once()
 
     def test_requests_that_are_passed_through(self):
-        """Test that non-api urls, and requests without a token, are passed to the view unauthenticated."""
+        """A url outside the API, and a request without a valid ``Token`` header, reach the view."""
         cases = [
             self.request("/dashboard/", authorization=f"Token {self.token_key}"),
             self.request(),
@@ -121,7 +130,7 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         self.assertEqual(response.content, b"ok")
 
     def test_async(self):
-        """Test that the async middleware authenticates, and returns the view's response, not its coroutine."""
+        """Test that the asynchronous middleware authenticates, and returns the view's response, not a coroutine."""
 
         async def get_response(request):
             return HttpResponse("async ok")
@@ -135,7 +144,7 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         self.assertEqual(request.user, self.admin_user)
 
     def test_authenticate_request_errors(self):
-        """Test that an authentication backend that returns no user is an authentication failure."""
+        """Test that a request for which the authentication returns no user is refused."""
         from rest_framework.exceptions import (  # pylint: disable=import-outside-toplevel
             AuthenticationFailed,
         )
@@ -149,7 +158,7 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
                     SmarterTokenAuthenticationMiddleware.authenticate_request(self.request())
 
     def test_validate_token_lifetime(self):
-        """Test that an expired token, or a token that isn't found, is logged, and a missing digest is ignored."""
+        """Test that a key that is too old or unknown is logged, and that an object without a digest is ignored."""
         with patch(f"{MODULE}.logger") as logger:
             # deliberately not an api key, which is ignored
             self.middleware.validate_token_lifetime(user=self.admin_user, auth_obj=object())  # type: ignore[arg-type]

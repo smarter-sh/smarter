@@ -1,35 +1,38 @@
 """
-Email a job's log, by default to the platform's admin, ``smarter_settings.platform_email_admin``, and post it to Slack.
+The ``email_job_log`` command: how an operator learns the outcome of a Kubernetes Job without reading its log.
 
-The Helm chart's init Job tees its output to a file, and runs this command last, so that the
-admin, or whoever ``--to`` names, learns how each install and upgrade went without reading
-``kubectl logs``. Values of environment variables that look like credentials are redacted from
-the log before it is sent.
+The Helm chart's init Job, which runs at each installation and upgrade, and its scheduled database backup Job write
+their output to a file, and run this command last. It emails the log, and can also post the outcome to a Slack channel.
 
-``--summary`` names a second, short file, whose text is shown at the top of the email's body, for
-example the name, size and location of the file that a backup Job saved. The Helm chart's scheduled
-database backup Job uses it.
+**What it sends**
 
-The whole log is attached to the email. A log larger than ``--max-attachment-bytes`` would
-exceed the SMTP server's message size limit, so it is saved instead to the platform's default
-file storage, which is public (an S3 bucket with a ``public-read`` ACL, served by the CDN), under
-an unguessable name, and the email links to it. If it cannot be saved, the email carries the
-log's last ``--lines`` lines instead.
+- **The outcome**: the job's name, and whether the job succeeded.
+- **The summary**, if ``--summary`` names a file: a short text at the top of the message, e.g. the name, size and
+  location of the file that the backup Job saved.
+- **The complete log**, as an attachment of the email, and as a file in the thread of the Slack message.
 
-It is sent with :data:`~smarter.apps.core.infrastructure.services.infrastructure` ``.email``, which
-also sends the admin a blind copy when someone else is the recipient.
+**How it works**
 
-``--slack-channel`` also posts the job's outcome to a Slack channel, whatever became of the email,
-with :data:`~smarter.apps.core.infrastructure.services.infrastructure` ``.slack``, when Slack is
-configured (``SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN``). The message says whether the job succeeded, followed by
-the summary, if any, and the whole log, redacted, is uploaded into the message's thread, as the same
-file that the email attaches. If it cannot be uploaded, e.g. because the bot lacks the scope
-``files:write``, the thread gets the log's last lines that fit in a Slack message instead, and the
-link to the log, if it was saved to public storage. Text from the log, the summary and the job's
-name is escaped, so that it cannot mention anyone, e.g. with ``<!channel>``.
+1. :func:`redact` removes the values of the environment variables that look like credentials from the log and the
+   summary.
+2. A log of at most ``--max-attachment-bytes`` is attached to the email. A larger one would exceed the size limit of the
+   mail server, so :func:`save_public` saves it to the platform's default file storage, and the email links to it. That
+   storage is public (an S3 bucket with a ``public-read`` ACL, served by the CDN), so the file has a name that cannot be
+   guessed. If the log cannot be saved, the email contains its last ``--lines`` lines.
+3. ``infrastructure.email`` sends the email to ``--to``, by default the platform's admin,
+   ``smarter_settings.platform_email_admin``. The admin also receives a blind copy of an email to anyone else.
+4. If ``--slack-channel`` is given, :meth:`Command.post_to_slack` posts the outcome with ``infrastructure.slack``,
+   whether or not the email was sent. If the log cannot be uploaded, e.g. because the bot lacks the scope
+   ``files:write``, the thread receives the last lines that fit in a message, and the link to the log if it was saved to
+   public storage.
 
-The command never fails, so that it never changes the job's outcome: neither email nor Slack
-changes its exit status.
+**Rules**
+
+- **The command does not change the outcome of the job.** A failure to email or post is logged and reported, but does
+  not affect the exit status.
+- **Text from the job is escaped** before it is posted to Slack, so that it cannot mention anyone, e.g. with
+  ``<!channel>``.
+- **Slack is optional.** Without ``SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN``, nothing is posted.
 
 .. code-block:: console
 
@@ -61,17 +64,26 @@ from smarter.lib.django.validators import SmarterValidator
 logger = logging.getSmarterLogger(__name__)
 
 SECRET_ENV_NAME = re.compile(r"PASSWORD|SECRET|TOKEN|KEY", re.IGNORECASE)
-"""Environment variables whose values are redacted from the log."""
+"""
+The words by which :func:`redact` recognizes an environment variable that contains a credential.
+
+The values of the variables whose names contain one of them are removed from the log.
+"""
 
 MIN_SECRET_LENGTH = 6
-"""Shorter values, e.g. a port number, are too common to redact."""
+"""
+The minimum length of a value that is redacted, in characters.
+
+A shorter value, e.g. a port number, occurs so often in a log by chance that redacting it would make the log unreadable.
+"""
 
 REDACTED = "********"
 
 MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
-"""The largest log that is attached.
+"""
+The size of the largest log that is attached to the email, in bytes, unless ``--max-attachment-bytes`` gives another.
 
-Base64 encoding adds a third, and AWS SES accepts 10 MB messages.
+Base64 encoding adds a third to the size of an attachment, and AWS Simple Email Service accepts messages of up to 10 MB.
 """
 
 STORAGE_FOLDER = "job-logs"
@@ -86,9 +98,12 @@ Slack shortens a message's text after 4,000 characters.
 
 def secret_values() -> list[str]:
     """
-    The values of the environment variables that look like credentials, longest first.
+    Return the values of the environment variables that look like credentials, longest first.
 
-    :returns: The values to redact.
+    A variable looks like a credential if its name contains ``PASSWORD``, ``SECRET``, ``TOKEN`` or ``KEY``. Values
+    shorter than :data:`MIN_SECRET_LENGTH` are excluded, because they also occur in ordinary text.
+
+    :returns: The values. A longer value precedes a shorter one that it contains, so that it is redacted completely.
     """
     values = {
         value for name, value in os.environ.items() if SECRET_ENV_NAME.search(name) and len(value) >= MIN_SECRET_LENGTH
@@ -98,10 +113,10 @@ def secret_values() -> list[str]:
 
 def redact(text: str) -> str:
     """
-    Replace the values of the environment variables that look like credentials.
+    Replace each value of :func:`secret_values` in a text with :data:`REDACTED`.
 
-    :param text: The log.
-    :returns: The log, redacted.
+    :param text: The text, e.g. a job's log.
+    :returns: The redacted text.
     """
     for value in secret_values():
         text = text.replace(value, REDACTED)
@@ -110,13 +125,12 @@ def redact(text: str) -> str:
 
 def read_summary_text(filename: str) -> str:
     """
-    The summary of a job: the text of ``--summary``, redacted.
+    Read and redact the summary of a job, from the file that ``--summary`` names.
 
-    A summary that is missing or empty, for example because the job failed before it wrote one, is
-    left out, and the email and Slack message are sent without it.
+    A missing file is logged and ignored, because a job that fails may not have written its summary.
 
-    :param filename: The summary file, or an empty string for none.
-    :returns: The summary, or an empty string.
+    :param filename: The path of the file, or empty if the job has no summary.
+    :returns: The summary, or an empty string if there is none.
     """
     if not filename:
         return ""
@@ -129,21 +143,21 @@ def read_summary_text(filename: str) -> str:
 
 def slack_code_block(text: str) -> str:
     """
-    Return text as a Slack ``mrkdwn`` code block, escaped.
+    Format text as a code block in Slack's ``mrkdwn``, and escape it.
 
-    :param text: The text, e.g. a log's last lines.
-    :returns: The code block. Backticks that would end it early are broken up.
+    :param text: The text, e.g. the last lines of a log.
+    :returns: The code block. Three consecutive backticks in the text are separated, so that they do not end the block.
     """
     return "```\n" + escape(text).replace("```", "`\u200b``") + "\n```"
 
 
 def slack_tail(log: list[str], limit: int = SLACK_TAIL_CHARACTERS) -> list[str]:
     """
-    The log's last lines that fit in a Slack message, once escaped.
+    Return the last lines of a log that fit in a Slack message after they are escaped.
 
-    :param log: The log's lines.
-    :param limit: The most characters, escaped, newlines included.
-    :returns: The last lines, in order. If even the last line is too long, its end.
+    :param log: The lines of the log.
+    :param limit: The maximum number of characters, after escaping, including newlines.
+    :returns: The lines, in their original order. If the last line alone is too long, only the end of it is returned.
     """
     tail: list[str] = []
     size = 0
@@ -181,7 +195,15 @@ def save_public(filename: str, content: bytes) -> str:
 
 
 class Command(SmarterCommand):
-    """Django manage.py email_job_log command."""
+    """
+    Email the log of a finished job, and optionally post the job's outcome to Slack.
+
+    The Helm chart's init and backup Jobs run the command as their last step, with ``--file``, the path of the log, and
+    ``--status``, the job's exit status, of which 0 is success. ``--job`` is the name that appears in the subject.
+
+    The command reports its own failures in its output and in the log, and never through its exit status, so that a mail
+    server that is unavailable cannot make a successful job fail. The module's documentation describes every step.
+    """
 
     help = (
         "Email a job's log, by default to the platform's admin (smarter_settings.platform_email_admin), with credentials "
@@ -234,13 +256,13 @@ class Command(SmarterCommand):
     # pylint: disable=too-many-locals
     def handle(self, *args, **options):
         """
-        Email the job's redacted log, attached, linked, or as its last lines, and optionally post it to Slack.
+        Send the redacted log of the job by email, and optionally post the outcome to Slack.
 
-        A log larger than ``--max-attachment-bytes`` is saved to public file storage and linked. Failures
-        to save, email, or post are logged and reported.
+        A log larger than ``--max-attachment-bytes`` is saved to public file storage. Failures to read, save, email or
+        post the log are reported, not raised.
 
         :param args: Unused.
-        :param options: The command's options, see :meth:`add_arguments`.
+        :param options: The command's options. See :meth:`add_arguments`.
         """
         self.handle_begin()
         job = options["job"]
@@ -295,16 +317,16 @@ class Command(SmarterCommand):
         self, job: str, log: list[str], filename: str, content: bytes, size: str, lines: int
     ) -> tuple[str, str]:
         """
-        Save a log too large to attach to public file storage, and describe where it is for the email.
+        Save a log that is too large to attach to public file storage, and describe its location for the email.
 
         :param job: The job's name.
-        :param log: The log's lines, redacted.
-        :param filename: The log file's name.
-        :param content: The log file's contents.
-        :param size: The log's size, for the email, e.g. ``1200 lines, 6,000,000 bytes``.
-        :param lines: How many of the log's last lines to put in the email if it cannot be saved.
-        :returns: The log's public URL, or an empty string if it cannot be saved; and the email's note about the
-            log, in HTML: its link, or its last lines.
+        :param log: The lines of the log, redacted.
+        :param filename: The name of the log file.
+        :param content: The contents of the log file.
+        :param size: The description of the log's size in the email, e.g. ``1200 lines, 6,000,000 bytes``.
+        :param lines: The number of the log's last lines to include in the email if the log cannot be saved.
+        :returns: The public URL of the log, or an empty string if it could not be saved, and the paragraph in HTML,
+            which contains either the link or the last lines.
         """
         url = ""
         try:
@@ -326,13 +348,13 @@ class Command(SmarterCommand):
 
     def _send_email(self, job: str, to: str, subject: str, body: str, attachments: list[EmailAttachment]) -> bool:
         """
-        Email the job's log, and say whether it was sent.
+        Email the job's log, and print whether it was sent.
 
         :param job: The job's name.
         :param to: The recipient.
-        :param subject: The email's subject.
-        :param body: The email's body, in HTML.
-        :param attachments: The log, if it is attached, or nothing.
+        :param subject: The subject.
+        :param body: The body, in HTML.
+        :param attachments: The log, or an empty list if it is not attached.
         :returns: True if the email was sent.
         """
         emailed = infrastructure.email.send_email(subject=subject, body=body, to=to, html=True, attachments=attachments)
@@ -357,18 +379,18 @@ class Command(SmarterCommand):
         read_error: str,
     ) -> None:
         """
-        Post the job's outcome to Slack with :meth:`post_to_slack`, and report a failure instead of raising it.
+        Post the job's outcome with :meth:`post_to_slack`, and report an exception instead of raising it.
 
         :param job: The job's name.
         :param channel: The Slack channel, without its ``#``.
-        :param subject: The message's title.
+        :param subject: The title of the message.
         :param status: The job's exit status.
         :param summary: The job's summary, or an empty string.
-        :param log: The log's lines, redacted, or None if it could not be read.
-        :param filename: The log file's name.
-        :param content: The log file's contents.
-        :param url: The log's public URL, or an empty string.
-        :param read_error: Why the log could not be read, or an empty string.
+        :param log: The lines of the log, redacted, or None if it could not be read.
+        :param filename: The name of the log file.
+        :param content: The contents of the log file.
+        :param url: The public URL of the log, or an empty string.
+        :param read_error: The reason that the log could not be read, or an empty string.
         """
         try:
             self.post_to_slack(channel, subject, status, summary, log, filename, content, url, read_error)
@@ -391,22 +413,22 @@ class Command(SmarterCommand):
         read_error: str,
     ) -> bool:
         """
-        Post the job's outcome to a Slack channel, with its log in the message's thread.
+        Post the job's outcome to a Slack channel, and upload the log to the message's thread.
 
-        The message is the outcome, with an emoji, and the summary, if any. The whole log is
-        uploaded into its thread. If it cannot be uploaded, the thread gets the log's last lines
-        that fit in a message, and the link to the log, if it was saved to public storage.
+        The message contains the outcome, with an emoji, and the summary, if there is one. If the log cannot be
+        uploaded, the thread receives its last lines instead, and the link to the log, if it was saved to public
+        storage.
 
         :param channel: The channel's name, e.g. ``smarter``, or its id.
-        :param title: The email's subject, e.g. ``[platform.example.com] smarter-job-init SUCCEEDED``.
+        :param title: The title of the message, e.g. ``[platform.example.com] smarter-job-init SUCCEEDED``.
         :param status: The job's exit status.
         :param summary: The job's summary, redacted, or an empty string.
-        :param log: The log's lines, redacted, or None if it could not be read.
-        :param filename: The log's file name, as the email attaches it.
-        :param content: The log, as the email attaches it.
-        :param url: The log's public url, if it was saved to public storage, or an empty string.
-        :param read_error: Why the log could not be read, or an empty string.
-        :returns: True if the outcome was posted, whether or not the log was.
+        :param log: The lines of the log, redacted, or None if it could not be read.
+        :param filename: The name of the log file.
+        :param content: The contents of the log file.
+        :param url: The public URL of the log, or an empty string if it was not saved to public storage.
+        :param read_error: The reason that the log could not be read, or an empty string.
+        :returns: True if the outcome was posted, even if the log was not.
         """
         slack = infrastructure.slack
         if not slack.ready:

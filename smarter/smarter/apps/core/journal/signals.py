@@ -1,4 +1,18 @@
-"""Signals for the Smarter Journal."""
+"""
+The signals of the Journal app: the events of the audit log to which other code can react.
+
+An organization may want to do something when the audit log changes or is read, e.g. alert its security team when
+somebody reads an entry. The journal announces these events with Django signals, so that such code can be added without
+changing the journal.
+
+- :data:`journal_entry_created`: a request was recorded.
+- :data:`journal_entry_failed`: a request could not be recorded, which leaves a gap in the log.
+- :data:`journal_entry_accessed`: somebody read an entry with the REST API.
+- :data:`journal_entries_listed`: somebody listed entries with the REST API.
+
+:mod:`smarter.apps.core.journal.receivers` logs each of them. Reading an entry in the Django admin or in a report of the
+web console sends no signal.
+"""
 
 from django.dispatch import Signal
 
@@ -22,8 +36,9 @@ journal_entry_failed = Signal()
 """
 Signal sent when a journal entry could not be saved.
 
-It is sent by the journaled response when the entry could neither be queued nor saved, and the
-response is returned without a key, or by the Celery task, when its last try fails.
+The code that made the entry sends it if the entry could be neither queued nor saved. That is normally a journaled
+response, which is then returned without a key. It can also be the code that journals a Proxy's request, or a resource's
+own LLM call. The Celery task sends it when its last attempt fails.
 
 **Arguments:**
 
@@ -31,7 +46,7 @@ response is returned without a key, or by the Celery task, when its last try fai
 - ``thing`` (``str``): The journal's thing, e.g. Guardrail.
 - ``command`` (``str``): The journal's command, e.g. apply.
 - ``status`` (``int``): The response's http status.
-- ``request`` (``HttpRequest``): The request, or None from the task.
+- ``request`` (``HttpRequest``): The request, or None if the sender has none, as the task.
 - ``response`` (``dict``): The response's JSON, or None if it could not be serialized, or from the task.
 - ``error`` (``Exception``): The error that prevented the entry from being saved.
 
