@@ -1,8 +1,14 @@
 # pylint: disable=W0613
 """
-This module contains views to implement the React.
+The web console's api for the Connection list: the list itself, and its clone, rename and delete actions.
 
-ConnectionBase list view in the Smarter Dashboard.
+The list shows ApiConnections and SqlConnections together, since both have a row in the table of
+:class:`~smarter.apps.backoffice.connection.models.ConnectionBase`. Renaming and deleting need only that row. Cloning
+needs the connection's settings as well, so :class:`ConnectionListApiCloneView` clones the ApiConnection or the
+SqlConnection itself.
+
+The behavior that all of the console's lists share is in :mod:`smarter.apps.core.account.api.web.listview`. The urls are
+in :mod:`smarter.apps.backoffice.connection.api.web.urls`.
 """
 
 from django.db import models, transaction
@@ -38,19 +44,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class ConnectionListApiView(SmarterListApiView):
     """
-    Render the connection list view for the Smarter Workbench web console.
+    Return the connections that the signed-in user may read, as JSON, for the Connection list page.
 
-    This view displays all connections available to the authenticated user as cards, providing a quick overview and access to connection details.
-
-    :param request: Django HTTP request object.
-    :type request: ASGIRequest
-    :param args: Additional positional arguments.
-    :type args: tuple
-    :param kwargs: Additional keyword arguments.
-    :type kwargs: dict
-
-    :returns: Rendered HTML page with a card for each connection, or a 404 error page if the user is not authenticated.
-    :rtype: HttpResponse
+    The url may restrict the list to the user's own connections, ``owned``, or to those of other people, ``shared``. The
+    list is cached until a connection, or a plugin that uses one, changes: see
+    :mod:`smarter.apps.backoffice.connection.receivers`.
     """
 
     model = ConnectionBase
@@ -67,7 +65,17 @@ CONCRETE_CONNECTIONS = {
 
 
 class ConnectionListApiActionMixin(SmarterListApiActionView):
-    """The connection list's resource, for its clone, rename and delete apis."""
+    """
+    What the clone, rename and delete actions of the Connection list have in common.
+
+    It sets the model, the serializer, the name of the url's parameter and the label in messages, and discards the
+    user's cached connections after each action. It precedes the action's own class among the bases:
+
+    .. code-block:: python
+
+        class ConnectionListApiDeleteView(ConnectionListApiActionMixin, SmarterListApiDeleteView):
+            ...
+    """
 
     model = ConnectionBase
     serializer_class = ConnectionSerializer
@@ -75,12 +83,19 @@ class ConnectionListApiActionMixin(SmarterListApiActionView):
     kind_label = "Connection"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached connections."""
+        """
+        Discard the cached lists of the user's connections, after an action has changed one of them.
+
+        :param user_profile: The user's UserProfile.
+        """
         invalidate_all_cached_connections_for_user_profile(user_profile=user_profile)
 
 
 class ConnectionListApiCloneView(ConnectionListApiActionMixin, SmarterListApiCloneView):
-    """Clone a connection that the user may read: its concrete ApiConnection or SqlConnection, with its subclass row."""
+    """Clone a connection that the user may read.
+
+    The clone belongs to the user.
+    """
 
     def clone_row(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> models.Model:
         """
@@ -103,10 +118,10 @@ class ConnectionListApiCloneView(ConnectionListApiActionMixin, SmarterListApiClo
 
     def serialize(self, row: models.Model) -> SmarterDictType:
         """
-        Return the clone, with its kind's serializer.
+        Serialize the clone with the serializer of its kind.
 
-        :param row: The clone.
-        :returns: Its serializer's data.
+        :param row: The clone, an ApiConnection or a SqlConnection.
+        :returns: The serialized settings.
         """
         _, serializer_class = CONCRETE_CONNECTIONS[getattr(row, "kind")]
         data = dict(serializer_class(row, context={"request": self.request}).data)
@@ -114,8 +129,8 @@ class ConnectionListApiCloneView(ConnectionListApiActionMixin, SmarterListApiClo
 
 
 class ConnectionListApiDeleteView(ConnectionListApiActionMixin, SmarterListApiDeleteView):
-    """Delete a connection that the user owns."""
+    """Delete a connection that the user may manage."""
 
 
 class ConnectionListApiRenameView(ConnectionListApiActionMixin, SmarterListApiRenameView):
-    """Rename a connection that the user owns."""
+    """Rename a connection that the user may manage."""

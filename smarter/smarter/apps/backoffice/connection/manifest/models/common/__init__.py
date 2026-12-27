@@ -1,4 +1,9 @@
-"""Models that the ApiConnection and SqlConnection manifests share."""
+"""
+Pydantic models of an API request's parameters, query string and headers, and of the values that test them.
+
+The manifests of SqlPlugins and ApiPlugins use the models of the same names in
+:mod:`smarter.apps.backoffice.llmtool.manifest.models.common`. No code of the platform imports the ones in this module.
+"""
 
 from enum import Enum
 from typing import Any, List, Optional, Union
@@ -10,7 +15,12 @@ from smarter.lib.django.validators import SmarterValidator
 
 
 class UrlParam(BaseModel):
-    """One parameter of a request's query string, such as ``units=metric``."""
+    """
+    One parameter of a request's query string, such as ``units=metric``.
+
+    Both parts are converted to text, and rejected unless they are clean strings. See
+    :meth:`~smarter.lib.django.validators.SmarterValidator.validate_clean_string`.
+    """
 
     key: str = Field(..., description="The name of the parameter, e.g. units.")
     value: Union[str, int, float, bool] = Field(..., description="The value of the parameter, e.g. metric.")
@@ -45,7 +55,11 @@ class UrlParam(BaseModel):
 
 
 class RequestHeader(BaseModel):
-    """One HTTP header of a request, such as ``Accept: application/json``."""
+    """
+    One HTTP header of a request, such as ``Accept: application/json``.
+
+    The name and the value are checked, so that a header can't contain a line break that would add another header.
+    """
 
     name: str = Field(..., description="The name of the header, e.g. Accept.")
     value: Union[str, int, float, bool] = Field(..., description="The value of the header, e.g. application/json.")
@@ -82,7 +96,11 @@ class RequestHeader(BaseModel):
 
 
 class TestValue(BaseModel):
-    """The value that a parameter takes when the query or request is tested."""
+    """
+    The value that a parameter takes when the query or request is tested.
+
+    The value is converted to text, since it is inserted into the text of a query or a url.
+    """
 
     name: str = Field(..., description="The name of the parameter.")
     value: Any = Field(..., description="The value that the parameter takes in a test.")
@@ -103,15 +121,32 @@ class TestValue(BaseModel):
 
 
 class ParameterType(str, Enum):
-    """The JSON Schema data types that a parameter can have."""
+    """
+    The JSON Schema data types that a parameter can have.
+
+    The LLM is told the type of each parameter, so that it supplies a value of that type.
+    """
 
     STRING = "string"
+    """Text."""
+
     NUMBER = "number"  # Used for both float and double
+    """A number with or without a decimal part."""
+
     INTEGER = "integer"
+    """A whole number."""
+
     BOOLEAN = "boolean"
+    """True or false."""
+
     OBJECT = "object"
+    """A JSON object, i.e. named values."""
+
     ARRAY = "array"
+    """A list of values."""
+
     NULL = "null"
+    """No value."""
 
 
 class Parameter(BaseModel):

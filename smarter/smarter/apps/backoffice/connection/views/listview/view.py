@@ -10,4 +10,4 @@ from smarter.apps.core.platform.console.app import ConsoleAppView
 
 
 class ConnectionListView(ConsoleAppView):
-    """The Connection list page: the single-page console's, at the path that Django served it at."""
+    """Serve the single-page console at the url of the Connection list page, ``/connection/``."""

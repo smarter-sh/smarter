@@ -1,5 +1,11 @@
-"""Constants of the ApiConnection manifest."""
+"""
+The kind of the ApiConnection manifest.
+
+The manifest's models, the broker and the serializer import it from here, and the value itself comes from the
+``smarter-types`` package, which the platform shares with its SDKs.
+"""
 
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.API_CONNECTION.value
+"""The value of ``kind`` in the manifest, ``ApiConnection``."""

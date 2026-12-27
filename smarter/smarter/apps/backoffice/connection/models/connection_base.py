@@ -1,4 +1,10 @@
-"""ConnectionBase abstract model."""
+"""
+The model that every connection extends, whichever its kind.
+
+:class:`ConnectionBase` makes it possible to list, rename and delete connections without knowing whether each is an
+:class:`~smarter.apps.backoffice.connection.models.ApiConnection` or a
+:class:`~smarter.apps.backoffice.connection.models.SqlConnection`.
+"""
 
 from abc import abstractmethod
 
@@ -20,65 +26,51 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class ConnectionBase(MetaDataWithOwnershipModel):
     """
-    Abstract base class for all connection models in the Smarter platform.
+    The metadata, owner and kind of a connection, which ApiConnection and SqlConnection extend.
 
-    ``ConnectionBase`` defines the shared interface and core fields required for representing connection
-    configurations to external data sources, such as SQL databases and remote APIs. This class is not
-    intended to be instantiated directly, but rather to be subclassed by concrete connection models like
-    :class:`SqlConnection` and :class:`ApiConnection`, each of which implements the logic for a specific
-    connection type.
+    The model isn't abstract. It has a table of its own, and each connection has a row in it as well as in the table of
+    its kind (Django's `multi-table inheritance
+    <https://docs.djangoproject.com/en/6.0/topics/db/models/#multi-table-inheritance>`_). A query of ``ConnectionBase``
+    therefore returns the connections of both kinds, but without their settings: the web console's Connection list needs
+    no more than that.
 
-    This base class enforces a consistent structure for connection models by providing:
-      - An ``account`` field to associate the connection with a specific user account.
-      - A ``name`` field, validated to ensure snake_case and no spaces, for uniquely identifying the connection.
-      - A ``kind`` field to distinguish between connection types (e.g., SQL, API).
-      - Descriptive metadata fields such as ``description`` and ``version``.
-      - An abstract ``connection_string`` property that must be implemented by subclasses to return a usable connection string.
-      - Class methods for retrieving and caching connections for a user, supporting efficient access and management of connection objects.
+    Create an :class:`~smarter.apps.backoffice.connection.models.SqlConnection` or an
+    :class:`~smarter.apps.backoffice.connection.models.ApiConnection`, never a ``ConnectionBase``. A new kind of
+    connection extends this class, implements :attr:`connection_string`, and adds its kind to
+    :attr:`CONNECTION_KIND_CHOICES` and :attr:`manifest_url`.
 
-    Subclasses are responsible for implementing the logic to establish, test, and manage connections to their
-    respective data sources, as well as any additional configuration or validation required for their protocols.
-
-    This class is foundational for the Smarter connection architecture, ensuring that all connection models
-    adhere to a uniform interface and can be managed, validated, and retrieved in a consistent manner.
-
-    See also:
-
-    - :class:`smarter.apps.backoffice.connection.models.SqlConnection`
-    - :class:`smarter.apps.backoffice.connection.models.ApiConnection`
+    The name, description, version, tags, owner and sharing come from
+    :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel`.
     """
 
     CONNECTION_KIND_CHOICES = [
         (SAMKinds.SQL_CONNECTION.value, SAMKinds.SQL_CONNECTION.value),
         (SAMKinds.API_CONNECTION.value, SAMKinds.API_CONNECTION.value),
     ]
+    """The choices of :attr:`kind`: the SAM kinds ``SqlConnection`` and ``ApiConnection``."""
 
     kind = models.CharField(
         help_text="The kind of connection. Example: 'SQL', 'API'.",
         max_length=50,
         choices=CONNECTION_KIND_CHOICES,
     )
+    """The SAM kind of the connection, which says which table holds its settings."""
 
     @property
     def is_billable_resource(self) -> bool:
         """
-        Indicates whether the model instance is considered a billable resource.
+        Return True: the use of a connection can be charged, so its budgets are checked.
 
-        This property can be overridden in subclasses to specify which models are billable.
-        By default, it returns False, indicating that the base TimestampedModel is not billable.
-
-        :returns: True if the instance is billable, False otherwise.
-        :rtype: bool
+        :returns: True.
         """
         return True
 
     @property
     def formatted_class_name(self) -> str:
         """
-        Returns the class name formatted for logging.
+        Return the class name and the instance's id, formatted for the log.
 
-        :return: The formatted class name as a string.
-        :rtype: str
+        :returns: The formatted class name.
         """
 
         class_name = f"{__name__}.{ConnectionBase.__name__}[{id(self)}]"
@@ -87,23 +79,14 @@ class ConnectionBase(MetaDataWithOwnershipModel):
     @property
     def manifest_url(self) -> str:
         """
-        Returns the URL to the plugin's manifest.
-
-        This property constructs the URL to the plugin's manifest based on its kind and RFC 1034-compliant name.
-        The URL follows the pattern: ``/plugins/{kind}/{name}/manifest/``, where ``{kind}`` is the RFC 1034-compliant kind
-        of the plugin, and ``{name}`` is the RFC 1034-compliant name of the plugin.
-
-        .. warning::
-
-            ToDo: This should be implemented by the subclass. This base *SHOULD* return a NotImplementedError.
-
-        **Example:**
+        Return the url of the connection's manifest page in the web console.
 
         .. code-block:: python
 
-            self.rfc1034_compliant_kind  # 'static'
-            self.rfc1034_compliant_name  # 'example-plugin
-            self.manifest_url  # '/plugins/static/example-plugin/manifest/'
+            sql_connection.manifest_url  # "/connection/connections/sql-connection/<hashed id>/"
+
+        :returns: The url's path.
+        :raises SmarterConfigurationError: If the connection's kind is neither SqlConnection nor ApiConnection.
         """
         if self.kind == SAMKinds.SQL_CONNECTION.value:
             # pylint: disable=C0415
@@ -132,35 +115,30 @@ class ConnectionBase(MetaDataWithOwnershipModel):
     @property
     @abstractmethod
     def connection_string(self) -> str:
-        """Return the connection string."""
+        """
+        Return a text that identifies the connection, with its credentials masked.
+
+        Each kind implements it.
+
+        :returns: The connection string.
+        :raises NotImplementedError: Always, in this class.
+        """
         raise NotImplementedError
 
     @classmethod
     def get_cached_connections_for_user(cls, user: User, invalidate: bool = False) -> list["ConnectionBase"]:
         """
-        Return a list of all instances of all concrete subclasses of :class:`ConnectionBase`.
+        Return the ApiConnections and SqlConnections that a user may read, from the cache if possible.
 
-        This method retrieves all connection objects (such as :class:`SqlConnection` and :class:`ApiConnection`)
-        associated with the user's account, across all concrete subclasses of :class:`ConnectionBase`.
-        It is useful for enumerating all available connections for a given user, regardless of connection type.
-
-        :param user: The user whose connections should be retrieved.
-        :type user: User
-        :return: A list of all connection instances for the user's account.
-        :rtype: list[ConnectionBase]
-
-        **Example:**
+        Unlike a query of ``ConnectionBase``, it returns instances of the concrete models, with their settings.
 
         .. code-block:: python
 
-            connections = ConnectionBase.get_cached_connections_for_user(user)
-            # returns [<SqlConnection ...>, <ApiConnection ...>, ...]
+            ConnectionBase.get_cached_connections_for_user(user)  # [<SqlConnection: ...>, <ApiConnection: ...>]
 
-        See also:
-
-        - :class:`SqlConnection`
-        - :class:`ApiConnection`
-        - :func:`smarter.apps.core.account.caching.get_cached_account_for_user`
+        :param user: The user.
+        :param invalidate: Whether to discard the cached result first.
+        :returns: The connections. The list is empty if ``user`` is None.
         """
 
         if user is None:

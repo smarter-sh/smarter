@@ -1,4 +1,11 @@
-"""The manifest of a connection."""
+"""
+The Pydantic model that the manifests of both kinds of connection extend.
+
+:class:`SAMConnectionCommon` defines the ``metadata`` and ``status`` sections.
+:class:`~smarter.apps.backoffice.connection.manifest.models.api_connection.model.SAMApiConnection` and
+:class:`~smarter.apps.backoffice.connection.manifest.models.sql_connection.model.SAMSqlConnection` add their own
+``spec``.
+"""
 
 from typing import ClassVar, Optional
 
@@ -15,6 +22,11 @@ from .status import (
 )
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""
+The ``class_identifier`` of the shared model, ``Connection``.
+
+SAM models use it to name themselves in error messages.
+"""
 
 
 class SAMConnectionCommon(AbstractSAMBase):

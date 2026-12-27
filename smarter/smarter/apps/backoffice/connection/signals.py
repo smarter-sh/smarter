@@ -1,4 +1,28 @@
-"""Signals for connection app."""
+"""
+The signals that report the attempts, successes and failures of connections and their queries.
+
+:class:`~smarter.apps.backoffice.connection.models.SqlConnection` and
+:class:`~smarter.apps.backoffice.connection.models.ApiConnection` send them each time they reach, or fail to reach, a
+database or an API. The receivers in :mod:`smarter.apps.backoffice.connection.receivers` write them to the log.
+
+A connection and a query are reported separately, because they fail for different reasons. If the credentials are
+rejected, the owner of the connection must act. If the connection works but the query fails, the plugin's SQL or
+endpoint is at fault.
+
+To respond to a signal, connect a receiver to it:
+
+.. code-block:: python
+
+    from django.dispatch import receiver
+
+    from smarter.apps.backoffice.connection.signals import sql_connection_failed
+
+    @receiver(sql_connection_failed, dispatch_uid="count_failed_sql_connections")
+    def count_failed_sql_connections(sender, connection, error, **kwargs):
+        ...
+
+A receiver runs in the process and the request that sent the signal, and must not log the connection's credentials.
+"""
 
 from django.dispatch import Signal
 

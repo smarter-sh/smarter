@@ -1,4 +1,11 @@
-"""The ``spec`` section of an ApiConnection manifest."""
+"""
+The Pydantic models of the ``spec`` section in the manifest of an ApiConnection.
+
+:class:`SAMApiConnectionSpec` is the section, and :class:`ApiConnection` its ``connection`` field, whose validators
+reject an invalid url, authentication method, timeout or proxy before anything is saved. This ``ApiConnection``
+describes a manifest. The Django model of the same name,
+:class:`smarter.apps.backoffice.connection.models.ApiConnection`, describes a row in the database.
+"""
 
 import os
 from typing import ClassVar, Optional
@@ -20,7 +27,14 @@ from .const import (
 from .enum import AuthMethods
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
+"""The name of this module, ``spec``."""
+
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""
+The ``class_identifier`` of the section, ``ApiConnection.spec``.
+
+SAM models use it to name themselves in error messages.
+"""
 
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.CONNECTION_LOGGING])

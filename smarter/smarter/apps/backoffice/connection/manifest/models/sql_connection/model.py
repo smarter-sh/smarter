@@ -1,4 +1,29 @@
-"""The manifest of a SqlConnection."""
+"""
+The Pydantic model of a SqlConnection manifest.
+
+:class:`SAMSqlConnection` validates the whole document, and its ``spec`` is in
+:mod:`smarter.apps.backoffice.connection.manifest.models.sql_connection.spec`. The broker,
+:class:`~smarter.apps.backoffice.connection.manifest.brokers.sql_connection.SAMSqlConnectionBroker`, converts the model
+to and from the Django model.
+
+.. code-block:: yaml
+
+    apiVersion: smarter.sh/v1
+    kind: SqlConnection
+    metadata:
+      name: stackademy_sql
+      description: Stackademy's course catalog
+      version: 1.0.0
+    spec:
+      connection:
+        dbEngine: django.db.backends.mysql
+        authenticationMethod: tcpip
+        hostname: mysql.example.com
+        port: 3306
+        database: stackademy
+        username: reader
+        password: stackademy_password # the name of a Secret
+"""
 
 from typing import ClassVar, Optional
 
@@ -18,6 +43,11 @@ from .const import MANIFEST_KIND
 from .spec import SAMSqlConnectionSpec
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""
+The ``class_identifier`` of the manifest's model, ``SqlConnection``.
+
+SAM models use it to name themselves in error messages.
+"""
 
 
 class SAMSqlConnection(SAMConnectionCommon):

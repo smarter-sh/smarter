@@ -1,4 +1,10 @@
-"""SqlConnection model."""
+"""
+The SqlConnection model: the address, login and TLS settings of a SQL database, and the queries that run on it.
+
+The model prepares each query and reports its result. The query itself is run by
+:func:`~smarter.apps.backoffice.connection.execution.execute_sql_call`, which doesn't use Smarter's own database and can
+therefore run in the tool worker (ADR-038).
+"""
 
 from http import HTTPStatus
 from typing import Optional, Union
@@ -52,34 +58,37 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SqlConnection(ConnectionBase):
     """
-    Stores SQL connection configuration.
+    A SQL database that Smarter can query: its address, and how Smarter connects and signs in to it.
 
-    This model defines the connection details for a SQL database,
-    including database engine, authentication method, host, port, credentials, SSL/TLS,
-    and proxy settings. It provides methods for establishing connections using various
-    authentication methods (TCP/IP, SSH, LDAP), executing queries, and validating the connection.
+    SqlPlugins refer to a SqlConnection. The plugin supplies the SQL, and the connection runs it:
 
-    ``SqlConnection`` is a concrete subclass of :class:`ConnectionBase` and is referenced by
-    :class:`PluginDataSql` to provide the database connection. It supports
-    advanced features such as connection pooling, SSL configuration, SSH tunneling, and proxy
-    authentication, enabling secure and flexible integration with a wide range of SQL databases.
+    .. code-block:: python
 
-    This model is responsible for:
-      - Managing connection credentials and secrets using the :class:`Secret` model.
-      - Constructing Django-compatible database connection settings and connection strings.
-      - Providing methods for testing connectivity, executing SQL queries, and handling connection errors.
-      - Supporting multiple authentication methods, including TCP/IP, SSH tunneling, and LDAP.
-      - Integrating with Django's database backend and connection pooling mechanisms.
-      - Emitting signals for connection attempts, successes, failures, and query events for observability.
+        connection = SqlConnection.objects.with_read_permission_for(user).get(name="stackademy_sql")
+        connection.execute_query("SELECT name FROM courses", limit=2)  # '[{"name": "..."}, {"name": "..."}]'
 
-    Typical use cases include plugins that need to query organizational databases, perform analytics,
-    or retrieve structured data from remote SQL servers as part of the Smarter plugin ecosystem.
+    **Two ways to connect**
 
-    See also:
+    - :meth:`execute_query` and :meth:`execute_change` pass the query to the tool runner, which may run it in the tool
+      worker, a process without access to Smarter's own database (ADR-038). Each query opens a connection and closes it.
+      Plugins use this way.
+    - :attr:`connection` opens a Django database connection in the current process, which stays open until
+      :meth:`close`. Use the model as a context manager, so that it is always closed.
 
-    - :class:`ConnectionBase`
-    - :class:`PluginDataSql`
-    - :class:`smarter.apps.core.account.models.Secret`
+    **Authentication.** :attr:`authentication_method` decides how the database is reached:
+
+    - ``tcpip`` and ``none`` connect directly.
+    - ``tcpip_ssh`` connects through an SSH server, which the ``proxy_*`` fields describe. See
+      :mod:`smarter.apps.backoffice.connection.ssh`.
+    - ``ldap_user_pwd`` connects directly, and adds ``authentication: LDAP`` to the driver's options.
+
+    **Signals.** Each attempt, success and failure sends a signal. See
+    :mod:`smarter.apps.backoffice.connection.signals`.
+
+    .. note::
+
+        :attr:`pool_size` and :attr:`max_overflow` are stored, but have no effect: Smarter doesn't pool these
+        connections. The only database driver that Smarter installs is PyMySQL, for MySQL and MariaDB.
     """
 
     # pylint: disable=C0115
@@ -88,41 +97,43 @@ class SqlConnection(ConnectionBase):
         verbose_name_plural = "SQL Connections"
 
     _connection: Optional[BaseDatabaseWrapper] = None
+    """The open database connection, or None.
+
+    :attr:`connection` sets it, and :meth:`close` clears it.
+    """
+
     _tunnel: Optional[SshTunnel] = None
+    """The SSH tunnel of the open database connection, or None if it has none."""
 
     connected: Optional[bool] = None
     """
-    Whether the most recent :meth:`execute_query` established a database connection, which.
+    Whether the most recent query reached the database and signed in to it, even if the query itself then failed.
 
-    includes authenticating to the database. ``None`` until a query is executed.
+    It is None until a query has run. It isn't stored in the database.
     """
 
     def __enter__(self) -> "SqlConnection":
         """
-        Use the SQL connection as a context manager, which closes its database.
-
-        connection on exit.
+        Return the connection, for use in a ``with`` block, which closes its database connection at the end.
 
         .. code-block:: python
 
-            with SqlConnection.objects.get(name="my-database") as sql_connection:
+            with SqlConnection.objects.get(name="my_database") as sql_connection:
                 sql_connection.connection.cursor().execute("SELECT 1;")
 
-        :return: This SQL connection.
-        :rtype: SqlConnection
+        :returns: This SqlConnection. The database connection is opened when :attr:`connection` is first read.
         """
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         """
-        Close the database connection when the ``with`` block exits.
+        Close the database connection at the end of a ``with`` block.
 
-        Exceptions propagate.
+        An exception raised in the block propagates.
 
-        :param exc_type: The exception type raised in the ``with`` block, if any.
-        :param exc_value: The exception raised in the ``with`` block, if any.
-        :param traceback: The traceback of the exception, if any.
-        :return: None
+        :param exc_type: The type of the exception raised in the block, or None.
+        :param exc_value: The exception, or None.
+        :param traceback: Its traceback, or None.
         """
         self.close()
 
@@ -130,11 +141,7 @@ class SqlConnection(ConnectionBase):
     """The query with which :meth:`test_connection` tests that the database can be reached."""
 
     DBMS_DEFAULT_TIMEOUT = 30
-    """
-    The default timeout for database connections in seconds.
-
-    30 seconds is a reasonable default that balances responsiveness with network latency.
-    """
+    """The value of :attr:`timeout` for a connection that doesn't set it, in seconds."""
     DBMS_CHOICES = [
         (DbEngines.MYSQL.value, DbEngines.MYSQL.value),
         (DbEngines.POSTGRES.value, DbEngines.POSTGRES.value),
@@ -143,14 +150,24 @@ class SqlConnection(ConnectionBase):
         (DbEngines.MSSQL.value, DbEngines.MSSQL.value),
         (DbEngines.SYBASE.value, DbEngines.SYBASE.value),
     ]
-    """The supported database management systems (DBMS) for SQL connections."""
+    """
+    The choices of :attr:`db_engine`, which are Django database backends.
+
+    The values are those of :class:`~smarter.apps.backoffice.connection.manifest.models.sql_connection.enum.DbEngines`.
+    """
     DBMS_AUTHENITCATION_METHODS = [
         (DBMSAuthenticationMethods.NONE.value, "None"),
         (DBMSAuthenticationMethods.TCPIP.value, "Standard TCP/IP"),
         (DBMSAuthenticationMethods.TCPIP_SSH.value, "Standard TCP/IP over SSH"),
         (DBMSAuthenticationMethods.LDAP_USER_PWD.value, "LDAP User/Password"),
     ]
-    """The supported authentication methods for SQL connections."""
+    """
+    The authentication methods, each with a descriptive label.
+
+    :attr:`authentication_method` takes its choices from
+    :meth:`DBMSAuthenticationMethods.choices() <smarter.apps.backoffice.connection.manifest.models.sql_connection.enum.DBMSAuthenticationMethods.choices>`
+    instead.
+    """
     db_engine = models.CharField(
         help_text="The type of database management system. Example: 'MariaDB', 'PostgreSQL', 'MS SQL Server', 'Oracle'.",
         default=DbEngines.MYSQL.value,
@@ -159,21 +176,16 @@ class SqlConnection(ConnectionBase):
         blank=True,
         null=True,
     )
-    """
-    The type of database management system.
-
-    Example: 'MariaDB', 'PostgreSQL', 'MS SQL Server', 'Oracle'.
-    """
+    """The Django database backend, e.g. ``django.db.backends.mysql``."""
     authentication_method = models.CharField(
         help_text="The authentication method to use for the connection. Example: 'Standard TCP/IP', 'Standard TCP/IP over SSH', 'LDAP User/Password'.",
         max_length=255,
         choices=DBMSAuthenticationMethods.choices(),
         default=DBMSAuthenticationMethods.TCPIP.value,
     )
-    """
-    The authentication method to use for the connection.
+    """How the database is reached, e.g. ``tcpip`` or ``tcpip_ssh``.
 
-    Example: 'Standard TCP/IP', 'Standard TCP/IP over SSH', 'LDAP User/Password'.
+    See the class's description.
     """
     timeout = models.IntegerField(
         help_text="The timeout for the database connection in seconds. Default is 30 seconds.",
@@ -181,59 +193,57 @@ class SqlConnection(ConnectionBase):
         validators=[MinValueValidator(1)],
         blank=True,
     )
-    """
-    The timeout for the database connection in seconds.
-
-    Default is 30 seconds.
-    """
+    """The number of seconds to wait for the database: to connect and, on MySQL and PostgreSQL, for a query to finish."""
 
     # SSL/TLS fields
     use_ssl = models.BooleanField(
         default=False, help_text="Whether to use SSL/TLS for the connection.", blank=True, null=True
     )
-    """Whether to use SSL/TLS for the connection."""
+    """Whether the connection to the database is encrypted with TLS."""
     ssl_cert = models.TextField(
         blank=True, null=True, help_text="The client's SSL certificate, PEM content, if the server requires one."
     )
+    """The client's certificate, as PEM content, if the database requires one.
+
+    Never a file path.
+    """
+
     ssl_key = models.TextField(blank=True, null=True, help_text="The client certificate's key, PEM content.")
+    """The key of the client's certificate, as PEM content.
+
+    Never a file path.
+    """
+
     ssl_ca = models.TextField(
         blank=True,
         null=True,
         help_text="The Certificate Authority (CA) certificate, PEM content, that verifies the server.",
     )
     """
-    The SSL certificate for the connection, if required.
+    The certificate of the authority (CA) that signed the database's certificate, as PEM content.
 
-    The SSL key for the connection, if required.
-    The Certificate Authority (CA) certificate for verifying the server.
+    If it is empty, the database's certificate is verified against the CAs of the operating system.
     """
 
     # connection fields
     hostname = models.CharField(
         max_length=255, help_text="The remote host of the SQL connection. Should be a valid internet domain name."
     )
-    """
-    The remote host of the SQL connection.
+    """The host of the database.
 
-    Should be a valid internet domain name.
+    With ``tcpip_ssh``, it is the host as the SSH server reaches it, e.g. ``127.0.0.1``.
     """
     port = models.IntegerField(
         default=3306, help_text="The port of the SQL connection. example: 3306 for MariaDB.", blank=True, null=True
     )
-    """
-    The port of the SQL connection.
+    """The port of the database.
 
-    example: 3306 for MariaDB.
-    5432 for PostgreSQL, 1521 for Oracle, 1433 for MS SQL Server.
-    5000 for Sybase.
-    1234 for SQLite (not commonly used).
-    3306 is a reasonable default as MariaDB is widely used.
-    5432 could also be a reasonable default as PostgreSQL is also widely used.
+    The default, and the port that is used if the field is empty, is MySQL's, 3306.
     """
     database = models.CharField(max_length=255, help_text="The name of the database to connect to.")
-    """The name of the database to connect to."""
+    """The name of the database."""
     username = models.CharField(max_length=255, blank=True, null=True, help_text="The database username.")
-    """The database username."""
+    """The username with which Smarter signs in to the database."""
     password = models.ForeignKey(
         Secret,
         on_delete=models.CASCADE,
@@ -242,13 +252,15 @@ class SqlConnection(ConnectionBase):
         blank=True,
         null=True,
     )
-    """
-    The password for authentication, if required.
+    """The Secret that holds the password, or None.
 
-    See: :class:`smarter.apps.core.account.models.Secret`
+    Deleting the Secret deletes the connection.
     """
     pool_size = models.IntegerField(default=5, help_text="The size of the connection pool.", blank=True, null=True)
-    """The size of the connection pool."""
+    """The number of connections to keep open.
+
+    It has no effect: Smarter doesn't pool these connections.
+    """
     max_overflow = models.IntegerField(
         default=10,
         help_text="The maximum number of connections to allow beyond the pool size.",
@@ -256,7 +268,10 @@ class SqlConnection(ConnectionBase):
         blank=True,
         null=True,
     )
-    """The maximum number of connections to allow beyond the pool size."""
+    """The number of connections beyond :attr:`pool_size`.
+
+    It has no effect.
+    """
 
     # Proxy fields
     proxy_protocol = models.CharField(
@@ -267,31 +282,29 @@ class SqlConnection(ConnectionBase):
         blank=True,
         null=True,
     )
-    """The protocol to use for the proxy connection."""
+    """The protocol of the proxy.
+
+    Only :meth:`test_proxy` uses it, and a manifest can't set it.
+    """
     proxy_host = models.CharField(
         max_length=255,
         blank=True,
         null=True,
         help_text="The remote host of the SQL proxy connection. Should be a valid internet domain name.",
     )
-    """
-    The remote host of the SQL proxy connection.
+    """The host of the SSH server, for ``tcpip_ssh``.
 
-    Should be a valid internet domain name.
+    The other authentication methods ignore it.
     """
     proxy_port = models.IntegerField(blank=True, null=True, help_text="The port of the SQL proxy connection.")
-    """
-    The port of the SQL proxy connection.
+    """The port of the SSH server, for ``tcpip_ssh``.
 
-    8080 is a common default for HTTP proxies.
-    3128 is another common default for HTTP proxies.
-    1080 is a common default for SOCKS proxies.
-    8080 is a reasonable default as it is widely used for HTTP proxies.
+    If it is empty, port 22 is used.
     """
     proxy_username = models.CharField(
         max_length=255, blank=True, null=True, help_text="The username for the proxy connection."
     )
-    """The username for the proxy connection."""
+    """The username with which Smarter signs in to the SSH server."""
     proxy_password = models.ForeignKey(
         Secret,
         on_delete=models.CASCADE,
@@ -300,10 +313,9 @@ class SqlConnection(ConnectionBase):
         blank=True,
         null=True,
     )
-    """
-    The password for the proxy connection, if required.
+    """The Secret that holds the password for the SSH server.
 
-    See: :class:`smarter.apps.core.account.models.Secret`
+    Deleting the Secret deletes the connection.
     """
     ssh_known_hosts = models.TextField(
         blank=True,
@@ -311,35 +323,20 @@ class SqlConnection(ConnectionBase):
         help_text="The known_hosts file content for verifying SSH connections. Usually comes from ~/.ssh/known_hosts.",
     )
     """
-    The known_hosts file content for verifying SSH connections.
+    The host keys of the SSH server, in the format of ``~/.ssh/known_hosts``.
 
-    Usually comes from ~/.ssh/known_hosts.
+    ``tcpip_ssh`` requires it: a server whose key isn't listed is refused. To obtain it, run ``ssh-keyscan``.
     """
 
     @property
     def connection(self) -> Optional[BaseDatabaseWrapper]:
         """
-        Return the database connection if it exists, otherwise create a new one.
+        Return the open database connection, and open one first if necessary.
 
-        This property returns the current database connection for this SQL connection instance.
-        If a connection has already been established, it is returned; otherwise, a new connection
-        is created using the configured authentication method and connection parameters.
+        The connection is opened in the current process, not by the tool runner. It stays open until :meth:`close`.
 
-        :return: The database connection object, or None if the connection could not be established.
-        :rtype: Optional[BaseDatabaseWrapper]
-
-        **Example:**
-
-        .. code-block:: python
-
-            conn = sql_connection.connection
-            if conn:
-                # Use the database connection
-                ...
-
-        See also:
-
-        - :meth:`get_connection`
+        :returns: Django's database connection, or None if the database can't be reached or refuses the login.
+        :raises SmarterValueError: If the authentication method isn't supported.
         """
         if self._connection:
             return self._connection
@@ -349,28 +346,22 @@ class SqlConnection(ConnectionBase):
     @property
     def db_options(self) -> SmarterDictType:
         """
-        Return the database connection options.
+        Return the options of the database connection: its timeouts, TLS certificates and LDAP setting.
 
-        This property constructs and returns a dictionary of options for the database connection,
-        including SSL/TLS settings and authentication method if applicable.
-
-        - :attr:`timeout`, in the driver's own options: for MySQL, ``connect_timeout``,
-          ``read_timeout`` and ``write_timeout``, and for PostgreSQL, ``connect_timeout`` and a
-          ``statement_timeout``. Without them, PyMySQL waits forever for a query's reply, and a
-          slow query holds the request's thread for as long as it runs. Other engines get none.
-        - If SSL is enabled (``use_ssl`` is True), the returned dictionary includes the keys ``ca``, ``cert``, and ``key`` for SSL configuration.
-        - If the authentication method is LDAP user/password, the dictionary includes an ``authentication`` key set to ``LDAP``.
-
-        :return: A dictionary of database connection options.
-        :rtype: dict
-
-        **Example:**
+        - The timeouts are :attr:`timeout`, under the names that the driver uses. MySQL has ``connect_timeout``,
+          ``read_timeout`` and ``write_timeout``. PostgreSQL has ``connect_timeout`` and a ``statement_timeout``.
+          Without them, PyMySQL waits forever for a reply, and a slow query occupies the request's thread for as long as
+          it runs. Other engines get none.
+        - ``ssl``, if :attr:`use_ssl` is True, contains the certificates as PEM content.
+          :func:`~smarter.apps.backoffice.connection.tls.driver_options` converts them to the driver's own form.
+        - ``authentication`` is ``LDAP`` if the authentication method is ``ldap_user_pwd``.
 
         .. code-block:: python
 
-            options = sql_connection.db_options
-            # returns: {'connect_timeout': 30, 'read_timeout': 30, 'write_timeout': 30,
-            #           'ssl': {'ca': '...', 'cert': '...', 'key': '...'}, 'authentication': 'LDAP'}
+            # a MySQL connection without TLS.
+            sql_connection.db_options  # {"connect_timeout": 30, "read_timeout": 30, "write_timeout": 30}
+
+        :returns: The options. They can be converted to JSON, so that a tool call can carry them to the tool worker.
         """
         retval: SmarterDictType = {}
         timeout = self.timeout or self.DBMS_DEFAULT_TIMEOUT
@@ -391,39 +382,17 @@ class SqlConnection(ConnectionBase):
     @property
     def django_db_connection(self) -> SmarterDictType:
         """
-        Return the database connection settings for Django.
+        Return the connection as an entry of Django's ``DATABASES`` setting.
 
-        This property constructs and returns a dictionary of settings compatible with Django's database
-        connection handler, using the current SQL connection instance's configuration.
+        The keys are ``ENGINE``, ``NAME``, ``USER``, ``PASSWORD``, ``HOST``, ``PORT`` and ``OPTIONS``. See `Django's
+        documentation <https://docs.djangoproject.com/en/6.0/ref/settings/#databases>`_.
 
-        The returned dictionary includes the following keys:
+        .. warning::
 
-        - ``ENGINE``: The database backend engine (e.g., ``django.db.backends.mysql``).
-        - ``NAME``: The name of the database.
-        - ``USER``: The database username.
-        - ``PASSWORD``: The password for authentication, if set.
-        - ``HOST``: The database host.
-        - ``PORT``: The database port as a string.
-        - ``OPTIONS``: Additional database connection options (such as SSL or authentication settings).
+            ``PASSWORD`` is the decrypted password. Never log the result.
 
-        :return: A dictionary of Django database connection settings.
-        :rtype: dict
-
-        **Example:**
-
-        .. code-block:: python
-
-            settings = sql_connection.django_db_connection
-            # returns:
-            # {
-            #     "ENGINE": "django.db.backends.mysql",
-            #     "NAME": "mydb",
-            #     "USER": "myuser",
-            #     "PASSWORD": "mypassword",
-            #     "HOST": "localhost",
-            #     "PORT": "3306",
-            #     "OPTIONS": {...}
-            # }
+        :returns: The settings.
+        :raises SqlConnectionTlsError: If the TLS certificates aren't valid.
         """
         retval = {
             "ENGINE": self.db_engine,
@@ -439,40 +408,21 @@ class SqlConnection(ConnectionBase):
     @property
     def connection_string(self) -> str:
         """
-        Return the database connection string.
+        Return a url that describes the connection, with the password masked.
 
-        This property constructs and returns a database connection string based on the current
-        SQL connection instance's configuration.
+        See :meth:`get_connection_string`.
 
-        :return: A database connection string.
-        :rtype: str
+        :returns: The connection string.
         """
         return self.get_connection_string()
 
     def connect_tcpip(self) -> Optional[BaseDatabaseWrapper]:
         """
-        Establish a test database connection using Standard TCP/IP.
+        Open a direct connection to the database, for the authentication methods ``tcpip`` and ``none``.
 
-        This method attempts to create and validate a database connection using the standard TCP/IP authentication method,
-        based on the current SQL connection instance's configuration. It emits signals for connection attempts, successes,
-        and failures for observability.
+        Sends ``sql_connection_attempted``, then ``sql_connection_success`` or ``sql_connection_failed``.
 
-        :return: The database connection object if successful, otherwise None.
-        :rtype: Optional[BaseDatabaseWrapper]
-
-        **Example:**
-
-        .. code-block:: python
-
-            db_wrapper = sql_connection.connect_tcpip()
-            if db_wrapper:
-                # Connection established, use db_wrapper...
-                pass
-
-        See also:
-
-        - :meth:`django.db.utils.ConnectionHandler`
-        - :meth:`SqlConnection.django_db_connection`
+        :returns: Django's database connection, or None if the database can't be reached or refuses the login.
         """
         sql_connection_attempted.send(sender=self.__class__, connection=self)
         try:
@@ -520,16 +470,17 @@ class SqlConnection(ConnectionBase):
 
     def connect_tcpip_ssh(self) -> Optional[BaseDatabaseWrapper]:
         """
-        Establish a database connection through an SSH tunnel.
+        Open a connection to the database through an SSH tunnel, for the authentication method ``tcpip_ssh``.
 
-        It opens an :class:`~smarter.apps.backoffice.connection.ssh.SshTunnel` to the SSH server, which forwards a
-        loopback port to the database, and connects the database driver to that port. The tunnel stays
-        open while the connection is used, and :meth:`close` closes both. The SSH server's host key must
-        be in ``ssh_known_hosts``: an unknown one is refused, never learned. It emits signals for
-        connection attempts, successes, and failures for observability.
+        An :class:`~smarter.apps.backoffice.connection.ssh.SshTunnel` forwards a port of this machine to the database,
+        and the database driver connects to that port. The tunnel stays open for as long as the connection, and
+        :meth:`close` closes both. If the host key of the SSH server isn't in :attr:`ssh_known_hosts`, the server is
+        refused.
 
-        :return: The database connection object if successful, otherwise None.
-        :rtype: Optional[BaseDatabaseWrapper]
+        Sends ``sql_connection_attempted``, then ``sql_connection_success`` or ``sql_connection_failed``.
+
+        :returns: Django's database connection, or None if the SSH server or the database can't be reached or refuses
+            the login.
         """
         sql_connection_attempted.send(sender=self.__class__, connection=self)
         try:
@@ -567,14 +518,14 @@ class SqlConnection(ConnectionBase):
 
     def connect_ldap_user_pwd(self) -> Optional[BaseDatabaseWrapper]:
         """
-        Establish a database connection using LDAP User/Password authentication.
+        Open a direct connection to a database that verifies the username and password with LDAP.
 
-        This method attempts to create and validate a database connection using LDAP User/Password authentication,
-        based on the current SQL connection instance's configuration. It emits signals for connection attempts, successes,
-        and failures for observability.
+        It differs from :meth:`connect_tcpip` in the ``authentication`` option that :attr:`db_options` adds, and in that
+        it reports any exception as a failed connection.
 
-        :return: The database connection object if successful, otherwise None.
-        :rtype: Optional[BaseDatabaseWrapper]
+        Sends ``sql_connection_attempted``, then ``sql_connection_success`` or ``sql_connection_failed``.
+
+        :returns: Django's database connection, or None if the database can't be reached or refuses the login.
         """
         try:
             # Example: Customize the connection string for LDAP authentication
@@ -593,37 +544,27 @@ class SqlConnection(ConnectionBase):
 
     def test_connection(self) -> bool:
         """
-        Test whether the database can be reached, and accepts the connection's credentials.
+        Test whether the database can be reached and accepts the credentials.
 
-        The test is a query, run by the tool runner like any other (:meth:`execute_query`), so that it
-        connects from where a SqlPlugin's queries do. Where the tool worker is enabled, the app's own
-        pods may have no way to reach the database (ADR-038).
+        The test is a query, :attr:`TEST_QUERY`, which the tool runner executes like any other. It therefore connects
+        from the same place as the plugins' queries do. Where the tool worker is enabled, the app's own pods may be
+        unable to reach the database (ADR-038).
 
-        :return: True if the connection was established, also when the database refuses the test query.
-            False otherwise.
+        :meth:`validate` calls it whenever the connection is saved.
 
-        .. important::
-
-            This method is called by :meth:`validate`, e.g. when a broker reports whether the
-            connection is ready.
-
-        See also:
-
-        - :meth:`run_sql`
+        :returns: True if the connection was established, even if the database then refused the query. False otherwise.
         """
         result = self.run_sql(self.TEST_QUERY)
         return result is not None
 
     def get_connection(self) -> Optional[BaseDatabaseWrapper]:
         """
-        Establish a database connection based on the authentication method.
+        Open a new database connection with the connection's authentication method.
 
-        This method attempts to establish a database connection using the configured authentication method
-        for this SQL connection instance. The authentication method can be standard TCP/IP, TCP/IP over SSH,
-        LDAP user/password, or none. Returns the database connection object if successful, otherwise None.
+        Read :attr:`connection` instead, which reuses the open connection, and which :meth:`close` can close.
 
-        :return: The database connection object if successful, otherwise None.
-        :rtype: Optional[BaseDatabaseWrapper]
+        :returns: Django's database connection, or None if the database can't be reached or refuses the login.
+        :raises SmarterValueError: If the authentication method isn't supported.
         """
         if self.authentication_method == DBMSAuthenticationMethods.NONE.value:
             retval = self.connect_tcpip()
@@ -648,13 +589,9 @@ class SqlConnection(ConnectionBase):
 
     def close(self):
         """
-        Close the database connection.
+        Close the database connection, and its SSH tunnel, if they are open.
 
-        This method closes the current database connection associated with this SQL connection instance,
-        if it exists. If an error occurs while closing the connection, it is logged and the connection
-        reference is cleared.
-
-        :return: None
+        An error while the database connection is closed is logged and not raised.
         """
         if self._connection:
             try:
@@ -798,10 +735,12 @@ class SqlConnection(ConnectionBase):
 
     def test_proxy(self) -> bool:
         """
-        Test the proxy connection by making a request to a known URL through the proxy.
+        Test the proxy by requesting ``https://www.google.com`` through it.
 
-        :return: True if the proxy connection is successful, otherwise False.
-        :rtype: bool
+        This makes a network call. It tests an HTTP proxy, not the SSH server of ``tcpip_ssh``. Without a proxy, the
+        request is sent directly.
+
+        :returns: True if the response status is 200 or 308, otherwise False.
         """
         proxy_dict: Optional[SmarterDictType] = None
         if self.proxy_protocol is not None and self.proxy_host is not None:
@@ -822,28 +761,18 @@ class SqlConnection(ConnectionBase):
 
     def get_connection_string(self, masked: bool = True) -> str:
         """
-        Return the connection string.
-
-        This method constructs and returns a database connection string based on the current
-        connection instance's configuration. If ``masked`` is True, sensitive information such as
-        the password or API key will be masked in the returned string.
-
-        :param masked: Whether to mask sensitive information in the connection string.
-        :type masked: bool
-        :return: The constructed connection string.
-        :rtype: str
-
-        **Example:**
+        Return a url that describes the connection.
 
         .. code-block:: python
 
-            conn_str = sql_connection.get_connection_string(masked=True)
-            # returns: 'mysql://user:******@host:3306/dbname'
+            sql_connection.get_connection_string()  # "django.db.backends.mysql://user:******@host:3306/dbname"
 
-        .. important::
+        .. warning::
 
-            Unlike most of the Smarter codebase, this method does not use Pydantic SecretStr for masking
-            to avoid adding Pydantic as a dependency for the entire ``smarter`` package.
+            With ``masked=False``, the url contains the decrypted password. Never log it.
+
+        :param masked: Whether to replace the password by asterisks.
+        :returns: The connection string.
         """
         password: Optional[str]
         if masked:
@@ -855,10 +784,13 @@ class SqlConnection(ConnectionBase):
 
     def validate(self) -> bool:
         """
-        Override the validate method to test the SQL connection.
+        Check the certificates, and test whether the database can be reached.
 
-        :return: True if the connection test is successful, otherwise False.
-        :rtype: bool
+        ``save()`` calls it, so saving a SqlConnection queries the database. An unreachable database doesn't prevent the
+        connection from being saved, but an invalid certificate does. Sends ``sql_connection_validated``.
+
+        :returns: True if the database can be reached and accepts the credentials, otherwise False.
+        :raises SmarterValueError: If ``sslCa``, ``sslCert`` or ``sslKey`` isn't PEM content.
         """
         super().validate()
         # the certificates are PEM content, never paths of the platform's own files (#1195).
@@ -871,16 +803,11 @@ class SqlConnection(ConnectionBase):
 
     def save(self, *args, **kwargs):
         """
-        Override the save method to validate the field dicts.
+        Convert the name to snake_case if necessary, validate the connection, and save it.
 
-        This method ensures that all relevant fields are validated before saving the model instance.
-        For example, it checks that the name is in snake_case and converts it if necessary, logs a warning if conversion occurs,
-        and calls the model's ``validate()`` method to enforce any additional validation logic defined on the model.
-        After validation, it proceeds with the standard Django save operation.
-
-        :param args: Positional arguments passed to the parent save method.
-        :param kwargs: Keyword arguments passed to the parent save method.
-        :return: None
+        :param args: Positional arguments for Django's ``save()``.
+        :param kwargs: Keyword arguments for Django's ``save()``.
+        :raises SmarterValueError: If the name isn't a string, or the validation fails. See :meth:`validate`.
         """
 
         # this should never happen, but the linter complains without it.
@@ -898,6 +825,11 @@ class SqlConnection(ConnectionBase):
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
+        """
+        Return the name and the connection string, with the password masked.
+
+        :returns: The text, or ``unassigned`` if the connection has no name yet.
+        """
         return self.name + " - " + self.get_connection_string() if isinstance(self.name, str) else "unassigned"
 
 

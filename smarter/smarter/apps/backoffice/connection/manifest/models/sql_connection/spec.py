@@ -1,4 +1,10 @@
-"""The ``spec`` section of a SqlConnection manifest."""
+"""
+The Pydantic models of the ``spec`` section in the manifest of a SqlConnection.
+
+:class:`SAMSqlConnectionSpec` is the section, and :class:`Connection` its ``connection`` field, whose validators reject
+an invalid host, port, authentication method or certificate before anything is saved. The Django model that stores the
+settings is :class:`smarter.apps.backoffice.connection.models.SqlConnection`.
+"""
 
 import os
 from typing import ClassVar, Optional
@@ -20,7 +26,14 @@ from .const import (
 from .enum import DbEngines, DBMSAuthenticationMethods
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
+"""The name of this module, ``spec``."""
+
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""
+The ``class_identifier`` of the section, ``SqlConnection.spec``.
+
+SAM models use it to name themselves in error messages.
+"""
 
 
 class Connection(SmarterBasePydanticModel):
@@ -121,12 +134,17 @@ class Connection(SmarterBasePydanticModel):
     @field_validator("port")
     def validate_port(cls, v, values) -> Optional[int]:
         """
-        Default ``port`` from the database engine when it is missing, and validate its range.
+        Validate that ``port`` is between 1 and 65535.
+
+        If a manifest omits the port, this method isn't called, and
+        :class:`~smarter.apps.backoffice.connection.models.SqlConnection` connects to port 3306, whichever the engine.
 
         :param v: The port, or None.
-        :param values: The values of the model's other fields, used to look up ``dbEngine``.
-        :returns: The port, or the default port of the database engine when the port is None and the engine has one.
-        :raises SAMValidationError: if the port is not between 1 and 65535.
+        :param values: Pydantic's description of the field that is being validated.
+        :returns: The port, unchanged.
+        :raises SAMValidationError: If the port isn't between 1 and 65535.
+        :raises AttributeError: If the manifest sets the port to null, since ``values`` isn't the mapping of fields that
+            the code expects.
         """
         if v is None:
             db_engine = values.get("dbEngine")
