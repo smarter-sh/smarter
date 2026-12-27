@@ -1,4 +1,9 @@
-"""The read-only ``status`` section of a Guardrail manifest."""
+"""
+The read-only ``status`` section of a Guardrail manifest.
+
+The ``describe`` command returns it. It counts the guardrail's events of the last 30 days. Smarter ignores the section
+in a manifest that is applied.
+"""
 
 import datetime
 import os
@@ -14,6 +19,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``Guardrail.status``."""
 
 
 class SAMGuardrailStatus(AbstractSAMStatusBase):

@@ -1,5 +1,5 @@
 """
-Build the Guardrail reports from the :class:`~smarter.apps.backoffice.guardrail.models.GuardrailEvent` rows.
+Builds the Guardrail reports from the rows of :class:`~smarter.apps.backoffice.guardrail.models.GuardrailEvent`.
 
 - :func:`build_summary`: every guardrail that the user may read, and its events over a range of days;
 - :func:`build_detail`: one guardrail's events by day or week, and by outcome, stage, severity and source;
@@ -9,13 +9,13 @@ Build the Guardrail reports from the :class:`~smarter.apps.backoffice.guardrail.
 Nothing is recorded for the reports alone. They count events, so findings and errors, not prompts: a guardrail that
 finds two things in one prompt records two, and one that finds nothing records none.
 
-Every report counts only the user's :func:`~smarter.apps.backoffice.guardrail.services.visibility.visible_events`, those of the
-LLMClients and Proxies that they manage, even for a guardrail of their own.
+Every report counts only the user's :func:`~smarter.apps.backoffice.guardrail.services.visibility.visible_events`, those
+of the LLMClients and Proxies that they manage, even for a guardrail of their own.
 
 :func:`~smarter.apps.backoffice.guardrail.tasks.purge_guardrail_events` deletes events after
-:data:`~smarter.apps.backoffice.guardrail.tasks.EVENT_RETENTION_DAYS` days, except those that await review, so a range starts no
-earlier than :func:`earliest_day`: an older day would count only the events that were left. The number of events that
-await review counts every day's.
+:data:`~smarter.apps.backoffice.guardrail.tasks.EVENT_RETENTION_DAYS` days, except those that await review, so a range
+starts no earlier than :func:`earliest_day`: an older day would count only the events that were left. The number of
+events that await review counts every day's.
 """
 
 from datetime import date, datetime, timedelta
@@ -77,7 +77,12 @@ FAILED = Q(error__gt="")
 # What every report shares
 ###############################################################################
 def event_counts() -> SmarterDictType:
-    """The aggregates of a set of events: the database's part of :class:`GuardrailEventCounts`."""
+    """
+    Return the aggregates of a set of events: the database's part of :class:`GuardrailEventCounts`.
+
+    :returns: The aggregates by name, for ``aggregate()`` or ``annotate()``: ``events``, ``errors``, ``blocked``,
+        ``redacted`` and ``monitored``.
+    """
     retval: SmarterDictType = {
         "events": Count("id"),
         "errors": Count("id", filter=FAILED),
@@ -90,7 +95,7 @@ def event_counts() -> SmarterDictType:
 
 def counts_of(row: SmarterDictType) -> SmarterDictType:
     """
-    The fields of :class:`GuardrailEventCounts`, from a row of :func:`event_counts`.
+    Return the fields of :class:`GuardrailEventCounts`, from a row of :func:`event_counts`.
 
     :param row: The row, which may have other columns too.
     :returns: The fields, with the ``findings``: the events that aren't errors.
@@ -102,7 +107,7 @@ def counts_of(row: SmarterDictType) -> SmarterDictType:
 
 def grouped(events: QuerySet[GuardrailEvent], *columns: str) -> list[SmarterDictType]:
     """
-    The counts of each value of some columns.
+    Return the counts of each value of some columns.
 
     :param events: The events.
     :param columns: The columns.
@@ -114,7 +119,7 @@ def grouped(events: QuerySet[GuardrailEvent], *columns: str) -> list[SmarterDict
 
 def totals_of(events: QuerySet[GuardrailEvent]) -> GuardrailEventCounts:
     """
-    The counts of a set of events.
+    Return the counts of a set of events.
 
     :param events: The events.
     :returns: Their counts.
@@ -125,10 +130,11 @@ def totals_of(events: QuerySet[GuardrailEvent]) -> GuardrailEventCounts:
 
 def earliest_day(today: date) -> date:
     """
-    The first day whose events are all kept.
+    Return the first day whose events are all kept.
 
     :param today: Today, in UTC.
-    :returns: The first of the last :data:`~smarter.apps.backoffice.guardrail.tasks.EVENT_RETENTION_DAYS` days, today included.
+    :returns: The first of the last :data:`~smarter.apps.backoffice.guardrail.tasks.EVENT_RETENTION_DAYS` days, today
+        included.
     """
     retval = today - timedelta(days=EVENT_RETENTION_DAYS - 1)
     return retval
@@ -136,7 +142,7 @@ def earliest_day(today: date) -> date:
 
 def event_range(query: GuardrailSummaryQuery, granularity: str, today: date) -> tuple[date, date]:
     """
-    The range of days that a report covers, no earlier than :func:`earliest_day`.
+    Return the range of days that a report covers, no earlier than :func:`earliest_day`.
 
     :param query: The report's query.
     :param granularity: The length of its periods, which decides the default range.
@@ -167,7 +173,7 @@ def in_range(events: QuerySet[GuardrailEvent], start: date, end: date) -> QueryS
 
 def reportable_guardrails(user: User, events: QuerySet[GuardrailEvent]) -> QuerySet[Guardrail]:
     """
-    The guardrails that a user may report on.
+    Return the guardrails that a user may report on.
 
     :param user: The user.
     :param events: The events that the user may see.
@@ -189,7 +195,7 @@ SummaryKey = tuple[Optional[int], str]
 
 def summary_key(row: SmarterDictType) -> SummaryKey:
     """
-    The summary's row of some events.
+    Return the summary's row of some events.
 
     :param row: A row of the events, with their ``guardrail_id`` and ``guardrail_name``.
     :returns: The row's key. A guardrail that was renamed has one row, whatever name its events have.
@@ -202,7 +208,7 @@ def summary_key(row: SmarterDictType) -> SummaryKey:
 
 def summary_rows(user: User, events: QuerySet[GuardrailEvent]) -> dict[SummaryKey, GuardrailSummaryRow]:
     """
-    The summary's rows, without their counts: each guardrail, by name, then each name of deleted ones.
+    Return the summary's rows, without their counts: each guardrail, by name, then each name of deleted ones.
 
     :param user: The user.
     :param events: The events that the user may see.
@@ -228,7 +234,7 @@ def summary_rows(user: User, events: QuerySet[GuardrailEvent]) -> dict[SummaryKe
 
 def build_summary(user_profile: UserProfile, query: GuardrailSummaryQuery) -> GuardrailSummaryReport:
     """
-    Every guardrail that a user may report on, and its events over a range of days.
+    Return every guardrail that a user may report on, and its events over a range of days.
 
     :param user_profile: The user's profile.
     :param query: The range.
@@ -280,7 +286,7 @@ def build_summary(user_profile: UserProfile, query: GuardrailSummaryQuery) -> Gu
 ###############################################################################
 def detail_guardrail(user_profile: UserProfile, guardrail_id: int) -> Optional[Guardrail]:
     """
-    A guardrail that a user may report on.
+    Return a guardrail that a user may report on.
 
     :param user_profile: The user's profile.
     :param guardrail_id: The guardrail's id.
@@ -296,7 +302,7 @@ def detail_periods(
     events: QuerySet[GuardrailEvent], granularity: str, start: date, end: date
 ) -> list[GuardrailDetailPeriod]:
     """
-    The events of each period of a range.
+    Return the events of each period of a range.
 
     :param events: The range's events.
     :param granularity: The length of the periods: ``day`` or ``week``.
@@ -316,7 +322,7 @@ def detail_periods(
 
 def source_rows(events: QuerySet[GuardrailEvent]) -> list[GuardrailSourceRow]:
     """
-    The events of each LLMClient and Proxy, the most events first.
+    Return the events of each LLMClient and Proxy, the most events first.
 
     :param events: The events.
     :returns: The rows. The events whose LLMClient or Proxy was deleted share one, which is named
@@ -392,7 +398,7 @@ def build_detail(user_profile: UserProfile, guardrail: Guardrail, query: Guardra
 ###############################################################################
 def filtered(events: QuerySet[GuardrailEvent], query: GuardrailEventsQuery) -> QuerySet[GuardrailEvent]:
     """
-    Only the events that a query asks for.
+    Return only the events that a query asks for.
 
     :param events: The events.
     :param query: The query, each of whose fields narrows them.
@@ -422,7 +428,7 @@ def filtered(events: QuerySet[GuardrailEvent], query: GuardrailEventsQuery) -> Q
 
 def report_event(event: GuardrailEvent, can_review: bool) -> GuardrailReportEvent:
     """
-    An event, as the reports list it.
+    Return an event, as the reports list it.
 
     :param event: The row, whose ``llmclient``, ``proxy`` and ``reviewed_by`` should be fetched with it.
     :param can_review: Whether the user may mark it as reviewed.
@@ -468,11 +474,11 @@ def report_event(event: GuardrailEvent, can_review: bool) -> GuardrailReportEven
 
 def build_events_page(user_profile: UserProfile, query: GuardrailEventsQuery) -> GuardrailEventsPage:
     """
-    A page of the events that a user may see, newest first.
+    Return a page of the events that a user may see, newest first.
 
     :param user_profile: The user's profile.
-    :param query: The filters, and which page. A page's cursor is the id of its last event, so that every page costs
-        the same, however deep.
+    :param query: The filters, and which page. A page's cursor is the id of its last event, so that every page costs the
+        same, however deep.
     :returns: The page.
     """
     visible = visible_events(user_profile.user)

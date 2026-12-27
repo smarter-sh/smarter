@@ -1,4 +1,8 @@
-"""The ``metadata`` section of a Guardrail manifest."""
+"""
+The ``metadata`` section of a Guardrail manifest: its name, description, version, tags and annotations.
+
+It has the fields that every kind has. See :class:`~smarter.apps.core.manifest.models.AbstractSAMMetadataBase`.
+"""
 
 import os
 from typing import ClassVar
@@ -12,6 +16,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``Guardrail.metadata``."""
 
 
 class SAMGuardrailMetadata(AbstractSAMMetadataBase):

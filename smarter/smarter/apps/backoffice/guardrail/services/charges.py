@@ -40,14 +40,14 @@ def charged_locators(
     smarter_api_key: Optional[SmarterAuthToken] = None,
 ) -> list[str]:
     """
-    The record locators of everything that a guardrail's call is charged to.
+    Return the record locators of everything that a guardrail's call is charged to.
 
     :param usage: The call.
     :param user_profile: Who pays for the request that the guardrail screened.
     :param source_locator: The record locator of the LLMClient or Proxy whose request it screened, or empty.
     :param smarter_api_key: The Smarter API key that sent the request, or None.
-    :returns: The Guardrail's, the Provider's, the source's, the user's, the account's and the key's, as far as
-        they are known.
+    :returns: The Guardrail's, the Provider's, the source's, the user's, the account's and the key's, as far as they are
+        known.
     """
     candidates = [usage.guardrail_locator, usage.provider_locator, source_locator]
     retval = [locator for locator in candidates if locator]

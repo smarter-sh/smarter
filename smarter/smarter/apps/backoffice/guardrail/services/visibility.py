@@ -1,13 +1,13 @@
 """
-Who may see, and who may review, a :class:`~smarter.apps.backoffice.guardrail.models.GuardrailEvent`.
+Decides who may see, and who may review, the events of guardrails.
 
 An event excerpts the prompt, or the reply, that triggered a guardrail: up to
-:data:`~smarter.apps.backoffice.guardrail.services.events.MAX_EXCERPT_LENGTH` characters of it, masked for the ``pii`` and
-``secrets`` categories only. So an event belongs to those who manage the LLMClient or Proxy whose prompt it was, never
-to the guardrail's owner, whose guardrail other accounts may use.
+:data:`~smarter.apps.backoffice.guardrail.services.events.MAX_EXCERPT_LENGTH` characters of it, masked for the ``pii``
+and ``secrets`` categories only. So an event belongs to those who manage the LLMClient or Proxy whose prompt it was,
+never to the guardrail's owner, whose guardrail other accounts may use.
 
-Reviewing takes more: only an administrator of the account, or a superuser, may mark its events as reviewed, so that
-the owner of an LLMClient, e.g. a student, can't dismiss an event of their own prompt.
+Reviewing takes more: only an administrator of the account, or a superuser, may mark its events as reviewed, so that the
+owner of an LLMClient, e.g. a student, can't dismiss an event of their own prompt.
 """
 
 from typing import Optional, Union
@@ -22,7 +22,7 @@ from smarter.apps.core.account.models import User, UserProfile
 
 def administered_account_ids(user: User) -> list[int]:
     """
-    The accounts that a user administers, through any of their profiles.
+    Return the accounts that a user administers, through any of their profiles.
 
     :param user: The user.
     :returns: The accounts' ids.
@@ -36,10 +36,10 @@ def administered_account_ids(user: User) -> list[int]:
 
 def events_of_accounts(account_ids: list[int]) -> Q:
     """
-    The events that the administrators of accounts may see and review, whoever owns the LLMClient or Proxy.
+    Return the events that the administrators of accounts may see and review, whoever owns the LLMClient or Proxy.
 
-    They include those of a private LLMClient or Proxy, which the administrators may not see or manage, so that
-    nobody avoids the review of their prompts by keeping their LLMClient private.
+    They include those of a private LLMClient or Proxy, which the administrators may not see or manage, so that nobody
+    avoids the review of their prompts by keeping their LLMClient private.
 
     :param account_ids: The accounts' ids.
     :returns: The condition on the events.
@@ -56,7 +56,7 @@ def visible_events(
     user: Union[AbstractBaseUser, AnonymousUser, None], events: Optional[QuerySet[GuardrailEvent]] = None
 ) -> QuerySet[GuardrailEvent]:
     """
-    The guardrail events that a user may see.
+    Return the guardrail events that a user may see.
 
     :param user: The user.
     :param events: The events to choose from. Every event by default.
@@ -87,7 +87,7 @@ def reviewable_events(
     user: Union[AbstractBaseUser, AnonymousUser, None], events: Optional[QuerySet[GuardrailEvent]] = None
 ) -> QuerySet[GuardrailEvent]:
     """
-    The guardrail events that a user may mark as reviewed.
+    Return the guardrail events that a user may mark as reviewed.
 
     :param user: The user.
     :param events: The events to choose from. Every event by default.
@@ -108,7 +108,7 @@ def reviewable_events(
 
 def may_review(user: Union[AbstractBaseUser, AnonymousUser, None]) -> bool:
     """
-    Whether a user may review any account's events: a superuser, or an administrator of an account.
+    Return whether a user may review any account's events: a superuser, or an administrator of an account.
 
     :param user: The user.
     :returns: True if :func:`reviewable_events` may have events for them.

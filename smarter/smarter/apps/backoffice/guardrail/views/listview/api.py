@@ -1,8 +1,9 @@
 # pylint: disable=W0613
 """
-This module contains views to implement the React.
+The api of the web console's Guardrail list: the list itself, and its clone, rename and delete actions.
 
-Guardrail list view in the Smarter Dashboard.
+The list's pages, search and sorting are those of every resource list: see
+:mod:`smarter.apps.core.account.api.web.listview`. This module says which model and columns they use.
 """
 
 from smarter.apps.backoffice.guardrail.caching import (
@@ -34,19 +35,9 @@ SORT_FIELDS = {
 
 class GuardrailListApiView(SmarterListApiView):
     """
-    Render the guardrail list view for the Smarter Workbench web console.
+    Return a page of the Guardrails that the user may read, as JSON.
 
-    This view displays all guardrails available to the authenticated user as cards, providing a quick overview and access to guardrail details.
-
-    :param request: Django HTTP request object.
-    :type request: ASGIRequest
-    :param args: Additional positional arguments.
-    :type args: tuple
-    :param kwargs: Additional keyword arguments.
-    :type kwargs: dict
-
-    :returns: Rendered HTML page with a card for each guardrail, or a 404 error page if the user is not authenticated.
-    :rtype: HttpResponse
+    See :class:`~smarter.apps.core.account.api.web.listview.SmarterListApiView` for the query string and the response.
     """
 
     model = Guardrail
@@ -56,14 +47,22 @@ class GuardrailListApiView(SmarterListApiView):
 
 
 class GuardrailListApiActionMixin(SmarterListApiActionView):
-    """The Guardrail list's resource, for its clone, rename and delete apis."""
+    """
+    What the clone, rename and delete views have in common: the model, and the caches to clear.
+
+    Each view adds one action of :mod:`smarter.apps.core.account.api.web.listview.actions`.
+    """
 
     model = Guardrail
     serializer_class = GuardrailSerializer
     id_kwarg = "guardrail_id"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached Guardrails."""
+        """
+        Clear the user's cached Guardrails, after an action changed them.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_guardrails_for_user_profile(user_profile=user_profile)
 
 

@@ -59,7 +59,12 @@ class GuardrailAdmin(SmarterCustomerModelAdmin):
     ordering = ["priority", "name"]
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the Guardrails that the user has permission to manage.
+
+        :param request: The admin request.
+        :returns: The Guardrails, or none for a user who can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -69,12 +74,12 @@ class GuardrailAdmin(SmarterCustomerModelAdmin):
 
 class GuardrailEventAdmin(SmarterCustomerModelAdmin):
     """
-    GuardrailEvent model admin: the review queue of guardrails.
+    The Django admin of guardrail events: the review queue.
 
-    Events are read only, except ``reviewed``, which records who reviewed the event, and when. A user sees the
-    events of the LLMClients and the Proxies that they manage, whose prompts the events excerpt: see
-    :func:`~smarter.apps.backoffice.guardrail.services.visibility.visible_events`. Only an administrator of the account, or a
-    superuser, may review them.
+    Events are read only, except ``reviewed``, which records who reviewed the event, and when. A user sees the events of
+    the LLMClients and the Proxies that they manage, whose prompts the events excerpt: see
+    :func:`~smarter.apps.backoffice.guardrail.services.visibility.visible_events`. Only an administrator of the account,
+    or a superuser, may review them.
     """
 
     model = GuardrailEvent
@@ -126,7 +131,12 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
         return False
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership of the LLMClient or the Proxy, and role."""
+        """
+        Return the events of the LLMClients and Proxies that the user manages.
+
+        :param request: The admin request.
+        :returns: The events.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         return visible_events(user, qs)

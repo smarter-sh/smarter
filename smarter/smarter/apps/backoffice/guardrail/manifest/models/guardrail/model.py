@@ -1,4 +1,9 @@
-"""The manifest of a Guardrail."""
+"""
+The Pydantic model of a whole Guardrail manifest.
+
+:class:`SAMGuardrail` validates a manifest when it is applied, and its JSON Schema is part of the Smarter api contract.
+Its sections are in modules of their own, beside this one: ``metadata``, ``spec`` and ``status``.
+"""
 
 from typing import ClassVar, Optional
 
@@ -14,6 +19,7 @@ from .spec import SAMGuardrailSpec
 from .status import SAMGuardrailStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of the manifest in error messages: ``Guardrail``."""
 
 
 class SAMGuardrail(AbstractSAMBase):

@@ -85,6 +85,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``Guardrail.spec``."""
 
 REGEX_FLAGS = ("IGNORECASE", "MULTILINE", "DOTALL")
 """The regex flags that ``flags`` may contain."""
@@ -107,7 +108,12 @@ def choice(value: Optional[str], choices: list[str], field: str) -> str:
 
 
 def compile_flags(flags: list[str]) -> int:
-    """Return the combined ``re`` flags for a list of flag names."""
+    """
+    Combine named flags of Python's ``re`` module.
+
+    :param flags: Names of :data:`REGEX_FLAGS`.
+    :returns: The flags, as ``re.compile()`` takes them.
+    """
     combined = 0
     for flag in flags:
         combined |= getattr(re, flag)
@@ -388,7 +394,13 @@ class SAMGuardrailSpecConfig(AbstractSAMSpecBase):
 
     @model_validator(mode="after")
     def validate_strategy_fields(self) -> "SAMGuardrailSpecConfig":
-        """Validate the fields of the guardrail's strategy."""
+        """
+        Validate the fields of the guardrail's strategy, e.g. that ``regex`` has a ``pattern``.
+
+        :returns: The validated model.
+        :raises SAMValidationError: If a field that the strategy needs is missing or invalid, or ``threshold`` is set
+            for a strategy that has no score.
+        """
         strategy = self.strategy
         # each strategy's own fields are checked by the method that this dictionary maps it to.
         strategy_validators = {
@@ -475,7 +487,13 @@ class SAMGuardrailSpecConfig(AbstractSAMSpecBase):
 
     @model_validator(mode="after")
     def validate_action_fields(self) -> "SAMGuardrailSpecConfig":
-        """Validate that the action is possible with the strategy."""
+        """
+        Validate that the strategy allows the action.
+
+        :returns: The validated model.
+        :raises SAMValidationError: If redact or transform has a strategy that doesn't locate what it matches, or
+            transform has no ``replacement``.
+        """
         if self.action in (SAMGuardrailAction.REDACT.value, SAMGuardrailAction.TRANSFORM.value):
             if self.strategy not in SAMGuardrailStrategy.locating():
                 raise SAMValidationError(

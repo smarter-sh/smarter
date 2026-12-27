@@ -29,12 +29,15 @@ _STRATEGIES: dict[str, BaseGuardrailStrategy] = {
     GuardrailStrategy.MODERATION: ModerationStrategy(),
     GuardrailStrategy.LLM_JUDGE: LLMJudgeStrategy(),
 }
+"""The one instance of each strategy, by its name in the manifest."""
 
 
 def get_strategy(strategy: str) -> BaseGuardrailStrategy:
     """
-    Return the strategy for a :class:`~smarter.apps.backoffice.guardrail.models.GuardrailStrategy` value.
+    Return the strategy of a name.
 
+    :param strategy: The name, a :class:`~smarter.apps.backoffice.guardrail.models.GuardrailStrategy` value.
+    :returns: The strategy, an instance that every prompt shares.
     :raises GuardrailStrategyNotImplementedError: If the strategy is unknown.
     """
     try:

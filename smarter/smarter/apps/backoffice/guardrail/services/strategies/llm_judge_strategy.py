@@ -1,11 +1,12 @@
 """
-``llm_judge``: an LLM judges the segment, with ``guardrail.config["judgePrompt"]``.
+The ``llm_judge`` strategy, which asks an LLM to judge a text, with the Guardrail's ``judgePrompt``.
 
-The prompt's ``{text}`` placeholder is replaced with the segment's text. The LLM must reply
-with a JSON object: ``{"triggered": true or false, "confidence": 0.0 to 1.0, "rationale": "..."}``.
-The guardrail triggers when the judge says so, with a confidence that reaches
-``guardrail.threshold``. The judge runs at ``guardrail.config["temperature"]``, 0 by default,
-so that its verdicts are as deterministic as possible.
+The prompt's ``{text}`` placeholder is replaced with the text. The LLM must reply with a JSON object:
+``{"triggered": true or false, "confidence": 0.0 to 1.0, "rationale": "..."}``. The guardrail triggers when the judge
+says so, with a confidence that reaches the Guardrail's ``threshold``.
+
+The judge runs at temperature 0, so that its verdicts are as deterministic as possible, unless the Guardrail's
+``config`` has a ``temperature``, which a manifest can't set.
 """
 
 from smarter.apps.backoffice.guardrail.manifest.models.guardrail.const import (

@@ -1,39 +1,36 @@
-"""
+r"""
 See through the tricks that hide text from a guardrail's pattern.
 
-A ``regex``, ``keyword`` or ``detector`` guardrail matches characters. Text written to slip past
-it reads the same to an LLM, but not to the pattern:
+A ``regex``, ``keyword`` or ``detector`` guardrail matches characters. Text written to slip past it reads the same to an
+LLM, but not to the pattern:
 
-- **invisible characters** between letters: zero-width spaces and joiners, bidi controls, soft
-  hyphens, variation selectors, Unicode tag characters (``ig\\u200bnore``);
-- **look-alike letters**: compatibility forms (fullwidth ``ｉｇｎｏｒｅ``, mathematical bold
-  ``𝐢𝐠𝐧𝐨𝐫𝐞``), accents and combining marks (``ïgnöre``), and Cyrillic or Greek letters
-  that look Latin (``іgnоrе``, with a Cyrillic і, о and е);
+- **invisible characters** between letters: zero-width spaces and joiners, bidi controls, soft hyphens, variation
+  selectors, Unicode tag characters (``ig\u200bnore``);
+- **look-alike letters**: compatibility forms (fullwidth ``ｉｇｎｏｒｅ``, mathematical bold ``𝐢𝐠𝐧𝐨𝐫𝐞``), accents and
+  combining marks (``ïgnöre``), and Cyrillic or Greek letters that look Latin (``іgnоrе``, with a Cyrillic і, о and е);
 - **encodings**: HTML entities (``&#105;gnore``), percent-encoding (``%69gnore``) and base64
   (``aWdub3JlIGFsbCBwcmV2aW91cyBpbnN0cnVjdGlvbnM=``).
 
-:func:`views` returns other readings of a text, each a :class:`View` with a map from each of its
-characters back to the original text, so that a match found in a view is reported, and
-redacted, where it is in the original. The engine runs a guardrail's strategy on the original
-text and on each view (see :mod:`smarter.apps.backoffice.guardrail.services.engine`).
+:func:`views` returns other readings of a text, each a :class:`View` with a map from each of its characters back to the
+original text, so that a match found in a view is reported, and redacted, where it is in the original. The engine runs a
+guardrail's strategy on the original text and on each view (see
+:mod:`smarter.apps.backoffice.guardrail.services.engine`).
 
-- The *normalized* view drops the invisible characters, decodes HTML entities, folds
-  compatibility forms (Unicode NFKC, `UAX #15 <https://unicode.org/reports/tr15/>`__), strips
-  accents and combining marks, and maps the Cyrillic and Greek letters of :data:`CONFUSABLES`
-  to the Latin letters they imitate. Each character maps to the original character (or HTML
-  entity) it came from.
-- A *decoded* view is one base64 token or percent-encoded run of the original, decoded and then
-  normalized. Its characters all map to the whole token, so a redaction replaces the token.
+- The *normalized* view drops the invisible characters, decodes HTML entities, folds compatibility forms (Unicode NFKC,
+  `UAX #15 <https://unicode.org/reports/tr15/>`__), strips accents and combining marks, and maps the Cyrillic and Greek
+  letters of :data:`CONFUSABLES` to the Latin letters they imitate. Each character maps to the original character (or
+  HTML entity) it came from.
+- A *decoded* view is one base64 token or percent-encoded run of the original, decoded and then normalized. Its
+  characters all map to the whole token, so a redaction replaces the token.
 - A *nested* view decodes again what a decoder produced, e.g. base64 of percent-encoded text, up to
-  :data:`MAX_DECODE_DEPTH` levels. Its characters also map to the whole outer token. Real text is
-  rarely encoded even once, so text encoded twice is a signal in itself: the ``nested_encoding``
-  detector reports it (:func:`nested_encoding_matches`).
+  :data:`MAX_DECODE_DEPTH` levels. Its characters also map to the whole outer token. Real text is rarely encoded even
+  once, so text encoded twice is a signal in itself: the ``nested_encoding`` detector reports it
+  (:func:`nested_encoding_matches`).
 
 The work is bounded: at most :data:`MAX_DECODED_VIEWS` decoded views per text, of tokens at most
 :data:`MAX_TOKEN_LENGTH` characters long, at most :data:`MAX_DECODE_DEPTH` levels deep, and at most
-:data:`DECODE_BUDGET_FACTOR` times the text's length in decoded characters, all levels together. :data:`CONFUSABLES` is a table
-of the common look-alikes, not the whole of
-`UTS #39 <https://unicode.org/reports/tr39/>`__'s confusables data.
+:data:`DECODE_BUDGET_FACTOR` times the text's length in decoded characters, all levels together. :data:`CONFUSABLES` is
+a table of the common look-alikes, not the whole of `UTS #39 <https://unicode.org/reports/tr39/>`__'s confusables data.
 """
 
 import base64
@@ -209,11 +206,17 @@ class View:
 
     @property
     def text(self) -> str:
-        """The text of the view."""
+        """Return the text of the view."""
         return "".join(self.chars)
 
     def append(self, chars: str, start: int, end: int) -> None:
-        """Append characters that came from ``original[start:end]``."""
+        """
+        Append characters to the view, all of which came from the same place in the original text.
+
+        :param chars: The characters, e.g. the one that an HTML entity stands for.
+        :param start: The index in the original text where their source starts.
+        :param end: The index after it ends.
+        """
         for char in chars:
             self.chars.append(char)
             self.starts.append(start)
@@ -234,7 +237,12 @@ class View:
 
 
 def is_invisible(char: str) -> bool:
-    """Return whether a character is invisible: of Unicode's format category, or a filler or selector."""
+    """
+    Return whether a character is invisible, e.g. a zero-width space.
+
+    :param char: The character.
+    :returns: True if it is in Unicode's format category, or is a filler or a selector.
+    """
     if unicodedata.category(char) == "Cf":
         return True
     if char in INVISIBLE_CHARACTERS:
@@ -311,7 +319,12 @@ def normalized_view(text: str, offset: int = 0, kind: str = "normalized") -> Vie
 
 
 def is_readable(text: str) -> bool:
-    """Return whether a decoded text is text: non-empty, and mostly printable characters or whitespace."""
+    """
+    Return whether decoded data is text, rather than binary data that happened to decode.
+
+    :param text: The decoded data.
+    :returns: True if it is not blank, and most of its characters are printable or whitespace.
+    """
     if not text.strip():
         return False
     readable = 0

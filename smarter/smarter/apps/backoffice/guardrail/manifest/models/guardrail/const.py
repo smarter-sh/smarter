@@ -1,4 +1,9 @@
-"""Constants of the Guardrail manifest."""
+"""
+Provides the defaults and the limits of the Guardrail manifest's fields.
+
+The manifest's model enforces the limits when a manifest is applied. The strategies use the same defaults when a prompt
+runs, for a field that the manifest leaves out.
+"""
 
 from smarter_types import SAMKinds
 
@@ -7,6 +12,7 @@ from smarter.apps.backoffice.provider.const import (  # noqa: F401  # pylint: di
 )
 
 MANIFEST_KIND = SAMKinds.GUARDRAIL.value
+"""The ``kind`` of the manifest: Guardrail."""
 
 DEFAULT_PRIORITY = 100
 """Default evaluation order of a Guardrail.
@@ -29,7 +35,16 @@ DEFAULT_THRESHOLD = 0.8
 """Default confidence threshold of the scored strategies."""
 
 MAX_PATTERN_LENGTH = 4000
+"""The most characters of a ``pattern``."""
+
 MAX_KEYWORDS = 500
+"""The most ``keywords`` that a guardrail can have."""
+
 MAX_REFERENCE_TEXTS = 50
+"""The most ``referenceTexts`` that a guardrail can have."""
+
 MAX_JUDGE_PROMPT_LENGTH = 8000
+"""The most characters of a ``judgePrompt``."""
+
 MAX_MESSAGE_LENGTH = 1000
+"""The most characters of the ``message`` of a block action."""

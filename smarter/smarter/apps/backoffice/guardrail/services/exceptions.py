@@ -1,4 +1,10 @@
-"""Exceptions raised by the Guardrail service."""
+"""
+The exceptions that running a guardrail raises.
+
+All of them are a :class:`GuardrailServiceError`. The engine catches those of a strategy, and records the guardrail as
+failed, so they don't reach the user. :class:`GuardrailBlockedError` is the exception: the prompt pipeline raises it to
+end a prompt.
+"""
 
 
 class GuardrailServiceError(Exception):
@@ -7,10 +13,10 @@ class GuardrailServiceError(Exception):
 
 class GuardrailConfigError(GuardrailServiceError):
     """
-    Raised for a :class:`~smarter.apps.backoffice.guardrail.models.Guardrail` whose configuration is invalid or incomplete for its strategy, e.g. ``strategy=regex`` without a ``pattern``.
+    Raised for a Guardrail whose configuration is not valid for its strategy.
 
-    Manifests are validated when they are applied, so this indicates a Guardrail that was
-    changed outside of a manifest, e.g. in the Django admin.
+    For example, a regex guardrail has no ``pattern``. Manifests are validated when they are applied, so this indicates
+    a Guardrail that was changed outside of a manifest, e.g. in the Django admin.
     """
 
 
