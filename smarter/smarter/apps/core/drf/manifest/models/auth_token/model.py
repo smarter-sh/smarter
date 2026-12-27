@@ -5,7 +5,7 @@ An organization that manages its platform with manifests can include its API key
 what it is for, whether it is active and from where it may be used, and a change to any of these can be reviewed like a
 change to code. It never contains the key's token, which is a secret.
 
-:class:`SAMSmarterAuthToken` is the manifest as a whole. Its three sections are in the modules beside this one:
+:class:`SAMAuthToken` is the manifest as a whole. Its three sections are in the modules beside this one:
 ``metadata``, ``spec`` and ``status``. :mod:`smarter.apps.core.drf.manifest.brokers.auth_token` applies manifests, and
 creates one from a key that exists.
 """
@@ -18,14 +18,14 @@ from smarter.apps.core.manifest.models import AbstractSAMBase
 from smarter.lib.manifest.enum import SAMKeys
 
 from .const import MANIFEST_KIND
-from .metadata import SAMSmarterAuthTokenMetadata
-from .spec import SAMSmarterAuthTokenSpec
-from .status import SAMSmarterAuthTokenStatus
+from .metadata import SAMAuthTokenMetadata
+from .spec import SAMAuthTokenSpec
+from .status import SAMAuthTokenStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
 
 
-class SAMSmarterAuthToken(AbstractSAMBase):
+class SAMAuthToken(AbstractSAMBase):
     """
     The manifest of an API key, with which a program calls Smarter as the user who owns the key.
 
@@ -35,7 +35,7 @@ class SAMSmarterAuthToken(AbstractSAMBase):
     .. code-block:: yaml
 
         apiVersion: smarter.sh/v1
-        kind: SmarterAuthToken
+        kind: AuthToken
         metadata:
           name: website_chat
           description: The chat window of www.example.com
@@ -63,15 +63,15 @@ class SAMSmarterAuthToken(AbstractSAMBase):
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
-    metadata: SAMSmarterAuthTokenMetadata = Field(
+    metadata: SAMAuthTokenMetadata = Field(
         ...,
         description=f"{class_identifier}.{SAMKeys.METADATA.value}[obj]: Required, the {MANIFEST_KIND} metadata.",
     )
-    spec: SAMSmarterAuthTokenSpec = Field(
+    spec: SAMAuthTokenSpec = Field(
         ...,
         description=f"{class_identifier}.{SAMKeys.SPEC.value}[obj]: Required, the {MANIFEST_KIND} specification.",
     )
-    status: Optional[SAMSmarterAuthTokenStatus] = Field(
+    status: Optional[SAMAuthTokenStatus] = Field(
         default=None,
         description=f"{class_identifier}.{SAMKeys.STATUS.value}[obj]: Optional, Read-only. Stateful status information about the {MANIFEST_KIND}.",
     )

@@ -34,7 +34,7 @@ their last billing periods: see :doc:`/smarter-platform/system-administration/co
 Several budgets apply to each prompt at once. The **Budgets** tab of the Prompt Engineer's Workbench, and of a Proxy's
 detail, shows the ones that a prompt must fit in, and which of them runs out first.
 
-A budget can also be attached to an API key, as ``kind: SmarterAuthToken`` in ``spec.resources``,
+A budget can also be attached to an API key, as ``kind: AuthToken`` in ``spec.resources``,
 or in the web console: in a Proxy's **API Keys** tab, or in an API key's **Usage & Budgets** tab,
 which show the key's spending against each of its budgets. Every charge of a request made with
 the key, through a Proxy or an LLMClient's chat, counts against it.

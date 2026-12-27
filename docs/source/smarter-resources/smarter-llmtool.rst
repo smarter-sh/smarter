@@ -35,7 +35,7 @@ The app's own seven kinds are the **plugins**. Each is a manifest, and the kind 
 
    * - Kind
      - What the LLM gets
-   * - :doc:`Plugin <llmtool/plugin/static>`
+   * - :doc:`StaticPlugin <llmtool/plugin/static>`
      - Facts that you write in the manifest itself
    * - :doc:`SqlPlugin <llmtool/plugin/sql>`
      - The result of a query of your database, through a :doc:`SqlConnection <connection/resources/sql>`

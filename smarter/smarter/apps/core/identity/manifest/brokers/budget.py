@@ -34,10 +34,10 @@ import datetime
 from decimal import Decimal
 from typing import List, Optional, Type
 
-from django.apps import apps
 from django.db import transaction
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
+from smarter_types import SAMKinds
 
 from smarter.apps.core.account.models import (
     Account,
@@ -46,9 +46,9 @@ from smarter.apps.core.account.models import (
     UserProfile,
 )
 from smarter.apps.core.account.models.budget import (
-    RESOURCE_MODELS,
     is_visible,
     resolve_resource,
+    resource_model,
     resource_to_manifest,
 )
 from smarter.apps.core.account.serializers import BudgetSerializer
@@ -74,7 +74,6 @@ from smarter.apps.core.manifest.broker import (
     memoized_dependencies,
 )
 from smarter.lib import logging
-from smarter.lib.django.models import TimestampedModel
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
@@ -267,21 +266,21 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
             if resolve_resource(resource.recordLocator) is None:
                 raise SAMBudgetBrokerError(f"Resource {resource.recordLocator} not found.", thing=self.kind)
             return resource.recordLocator
-        if resource.kind == "Account":
+        if resource.kind == SAMKinds.ACCOUNT.value:
             account = Account.objects.filter(account_number=resource.name).first()
             if account is None:
                 raise SAMBudgetBrokerError(f"Account {resource.name} not found.", thing=self.kind)
             return account.record_locator
         account = self.resolve_account(resource.accountNumber)
-        if resource.kind == "User":
+        if resource.kind == SAMKinds.USER.value:
             user_profile = UserProfile.objects.filter(user__username=resource.name, account=account).first()
             if user_profile is None:
                 raise SAMBudgetBrokerError(
                     f"User {resource.name} not found in account {account.account_number}.", thing=self.kind
                 )
             return user_profile.record_locator
-        model: Type[TimestampedModel] = apps.get_model(RESOURCE_MODELS[resource.kind])  # type: ignore[index]
-        instance = model.objects.filter(name=resource.name, user_profile__account=account).order_by("pk").first()  # type: ignore[attr-defined]
+        model = resource_model(str(resource.kind))
+        instance = model.objects.filter(name=resource.name, user_profile__account=account).order_by("pk").first()
         if instance is None:
             raise SAMBudgetBrokerError(
                 f"{resource.kind} {resource.name} not found in account {account.account_number}.", thing=self.kind

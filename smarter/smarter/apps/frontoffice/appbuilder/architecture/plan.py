@@ -95,6 +95,9 @@ tree. Beyond this limit, resources are added as leaves.
 CUSTOM_DOMAIN = (SAMKinds.CUSTOM_DOMAIN.value,)
 PLUGINS = tuple(kind.value for kind in SAMKinds.all_plugins())
 
+ANY_PLUGIN = "Plugin"
+"""The label of a plugin whose exact kind is unknown."""
+
 PEOPLE = (SAMKinds.ACCOUNT, SAMKinds.USER)
 """The kinds that say whose a resource is, or who may use it, and so are not part of what an app is built from."""
 
@@ -197,7 +200,7 @@ class PlanNode:
         For a plugin that the app does not declare, whose exact kind is therefore unknown, it is the generic ``Plugin``.
         """
         if self.kinds == PLUGINS:
-            return SAMKinds.STATIC_PLUGIN.value
+            return ANY_PLUGIN
         return self.kinds[0]
 
 

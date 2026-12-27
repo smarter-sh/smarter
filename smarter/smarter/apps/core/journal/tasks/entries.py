@@ -8,6 +8,7 @@ gains nothing from waiting for it. The response therefore only queues the entry,
 
 - :class:`SAMJournalEntryRecord` is an entry on its way to the database, as JSON.
 - :func:`create_journal_entry` is the task. Only :mod:`smarter.apps.core.journal.tasks.queue` queues it.
+- :func:`report_lost_entry` tells the operator that a record could not be saved.
 - :func:`write_journal_entry` saves a record. The task calls it, and so does the queue module when Celery's broker is
   unavailable.
 
@@ -33,7 +34,7 @@ from datetime import datetime
 from typing import Optional
 
 from django.db import DataError
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from smarter.apps.core.journal.const import TASK_NAME_PREFIX
 from smarter.apps.core.journal.contract.const import JOURNAL_KEY_PATTERN
@@ -49,8 +50,8 @@ from smarter.workers.celery import app
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 
-NOT_RETRYABLE = (DataError,)
-"""Errors that fail the same way on every retry, e.g. a value too long for its column."""
+NOT_RETRYABLE = (DataError, ValidationError)
+"""Errors that fail the same way on every retry, e.g. a value too long for its column, or an invalid record."""
 
 
 class SAMJournalEntryRecord(BaseModel):
@@ -80,7 +81,8 @@ class SAMJournalEntryRecord(BaseModel):
       request, and of the resource to which it was sent. Each is empty if there is none.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    # the message of a ValidationError is logged, so it must not quote the request or the response.
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     key: str = Field(..., pattern=JOURNAL_KEY_PATTERN, description="SAMJournal.key, chosen by the response.")
     created_at: datetime = Field(..., description="When the response was made, not when the entry was saved.")
@@ -102,6 +104,29 @@ class SAMJournalEntryRecord(BaseModel):
     )
     duration_ms: Optional[int] = Field(
         default=None, ge=0, description="SAMJournal.duration_ms: how long the request took, or null if it isn't known."
+    )
+
+
+def report_lost_entry(record: SAMJournalEntryRecord | dict[str, JsonValue], error: Exception) -> None:
+    """
+    Send ``journal_entry_failed`` for an entry that can't be saved, whose receiver logs the gap in the journal.
+
+    :param record: The entry, or its JSON if it isn't a valid record.
+    :param error: The error that prevented the entry from being saved.
+    """
+    if isinstance(record, SAMJournalEntryRecord):
+        fields = record.model_dump(include={"user_id", "thing", "command", "status_code"})
+    else:
+        fields = dict(record)
+    journal_entry_failed.send(
+        sender=SAMJournal,
+        user=fields.get("user_id"),
+        thing=fields.get("thing"),
+        command=fields.get("command"),
+        status=fields.get("status_code"),
+        request=None,
+        response=None,
+        error=error,
     )
 
 
@@ -154,22 +179,13 @@ def create_journal_entry(self, record: dict[str, JsonValue]) -> None:
     :param record: The entry, a :class:`SAMJournalEntryRecord` as JSON.
     :raises pydantic.ValidationError: If the record is invalid.
     """
-    entry = SAMJournalEntryRecord.model_validate(record)
     try:
+        entry = SAMJournalEntryRecord.model_validate(record)
         write_journal_entry(entry)
     except Exception as e:
         is_final = isinstance(e, NOT_RETRYABLE) or self.request.retries >= self.max_retries
         if is_final:
-            journal_entry_failed.send(
-                sender=SAMJournal,
-                user=entry.user_id,
-                thing=entry.thing,
-                command=entry.command,
-                status=entry.status_code,
-                request=None,
-                response=None,
-                error=e,
-            )
+            report_lost_entry(record, e)
         raise
 
 
@@ -177,5 +193,6 @@ __all__ = [
     "NOT_RETRYABLE",
     "SAMJournalEntryRecord",
     "create_journal_entry",
+    "report_lost_entry",
     "write_journal_entry",
 ]

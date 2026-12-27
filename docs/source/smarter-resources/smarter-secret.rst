@@ -59,7 +59,6 @@ Technical Reference
 
    secret/api
    secret/admin
-   secret/caching
    secret/const
    secret/management
    secret/manifest

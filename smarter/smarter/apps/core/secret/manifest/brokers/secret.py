@@ -166,11 +166,6 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             self.ready_state,
         )
 
-    def init_secret(self):
-        """Forget the manifest and the transformer, so that the next access builds them again."""
-        self._manifest = None
-        self._secret_transformer = None
-
     @property
     def secret_transformer(self) -> Optional[SecretTransformer]:
         """
@@ -535,7 +530,8 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         The user's Secret of that name is updated if it exists, and created otherwise. Any user may apply a Secret. It
         always becomes, or remains, the user's own.
 
-        If the manifest has no ``expiration_date``, an existing Secret keeps its own. If its value is the masked text
+        If the manifest has no ``expiration_date``, an existing Secret keeps its own. ``expiration_date: null`` removes
+        it. If its value is the masked text
         that :meth:`describe` returns, the Secret keeps its credential. The tags are saved separately,
         because Django stores them in another table.
 
@@ -695,12 +691,14 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
         Most refer to it with a foreign key. An ImageSearchPlugin, a FileLibraryPlugin, an LLMHost's model and an
         MCPClient's OAuth client contain its name instead. They depend on this Secret if it is the one that the name
-        finds for them.
+        finds for them. A FileLibraryPlugin and an MCPClient that sign in with OAuth also have foreign keys to the
+        Secrets that hold their tokens, which Smarter creates. An Extension, which isn't a SAM kind, uses the Secrets of
+        its settings.
 
         :param instance: The Secret.
         :returns: The LLMClients, ApiConnections, SqlConnections, Databases, Providers, Proxies, LLMHosts, MCPClients,
-            WebsearchPlugins, ImageSearchPlugins, FileLibraryPlugins, Vectorstores and Vectorsearches that refer to
-            the Secret, by kind.
+            WebsearchPlugins, ImageSearchPlugins, FileLibraryPlugins, Vectorstores, Vectorsearches and Extensions that
+            refer to the Secret, by kind.
         """
         # pylint: disable=import-outside-toplevel
         from django.db.models import Q
@@ -714,6 +712,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         )
         from smarter.apps.backoffice.llmhost.models import LLMHost
         from smarter.apps.backoffice.llmtool.models import (
+            Extension,
             PluginDataFileLibrary,
             PluginDataImageSearch,
             PluginDataWebsearch,
@@ -752,6 +751,10 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         file_library_plugins = PluginMeta.objects.filter(id__in=file_libraries.values("plugin_id"))
         image_search_users = rows_that_find(image_search_plugins, instance, secret_of)
         file_library_users = rows_that_find(file_library_plugins, instance, secret_of)
+        token_holders = PluginDataFileLibrary.objects.filter(
+            Q(oauth_access_token=instance) | Q(oauth_refresh_token=instance)
+        )
+        signed_in_file_libraries = PluginMeta.objects.filter(id__in=token_holders.values("plugin_id"))
 
         hosts_with_token = LLMHost.objects.filter(spec__model__tokenSecret__iexact=name)
         found_hosts = rows_that_find(hosts_with_token, instance, SAMLLMHostBroker.model_token_secret)
@@ -775,12 +778,19 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             (SAMKinds.PROVIDER.value, Provider.objects.filter(api_key=instance)),
             (SAMKinds.PROXY.value, Proxy.objects.filter(api_key_secret=instance)),
             (SAMKinds.LLM_HOST.value, LLMHost.objects.filter(Q(api_key_secret=instance) | Q(pk__in=llmhost_pks))),
-            (SAMKinds.MCP_CLIENT.value, MCPClient.objects.filter(Q(credentials=instance) | is_oauth_client_secret)),
+            (
+                SAMKinds.MCP_CLIENT.value,
+                MCPClient.objects.filter(
+                    Q(credentials=instance) | Q(oauth_refresh_token=instance) | is_oauth_client_secret
+                ),
+            ),
             (SAMKinds.WEBSEARCH_PLUGIN.value, plugins),
             (SAMKinds.IMAGE_SEARCH_PLUGIN.value, image_search_users),
             (SAMKinds.FILE_LIBRARY_PLUGIN.value, file_library_users),
+            (SAMKinds.FILE_LIBRARY_PLUGIN.value, signed_in_file_libraries),
             (SAMKinds.VECTORSTORE.value, VectorstoreMeta.objects.filter(api_key_secret=instance)),
             (SAMKinds.VECTORSEARCH.value, Vectorsearch.objects.filter(auth_secret=instance)),
+            (Extension.__name__, Extension.objects.filter(settings__secret=instance).distinct()),
         ]
 
     @classmethod
@@ -834,6 +844,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         if self.secret:
             try:
                 self.secret.delete()
+                self.cache_invalidations()
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMSecretBrokerError(

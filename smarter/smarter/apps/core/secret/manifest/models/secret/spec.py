@@ -79,7 +79,7 @@ class SAMSecretSpecConfig(AbstractSAMSpecBase):
       A value of fewer than eight characters is masked entirely.
     - ``expiration_date``: when the credential expires, as a date or a time. A time without a time zone is in UTC.
       Smarter doesn't delete an expired Secret, or obtain a new credential. A Proxy refuses to use an expired one. If
-      the field is omitted for an existing Secret, the stored date is kept.
+      the field is omitted for an existing Secret, the stored date is kept. ``expiration_date: null`` removes it.
 
     To change a credential, apply the manifest again with the new value. To change something else, e.g. the
     description, the output of ``smarter describe`` can be applied with its masked value, which keeps the credential.

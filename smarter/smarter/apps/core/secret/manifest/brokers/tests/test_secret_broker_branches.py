@@ -270,5 +270,3 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
         broker = self.broker
         self.patch_property("secret_transformer", None)
         self.assertIsNone(broker.secret)
-        broker.init_secret()
-        self.assertIsNone(broker._manifest)

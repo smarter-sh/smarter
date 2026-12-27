@@ -39,7 +39,10 @@ from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
 )
-from smarter.apps.core.journal.tasks.entries import SAMJournalEntryRecord
+from smarter.apps.core.journal.tasks.entries import (
+    SAMJournalEntryRecord,
+    report_lost_entry,
+)
 from smarter.apps.core.journal.tasks.queue import queue_journal_entry
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import logging
@@ -189,7 +192,11 @@ def journal_decision(approval: ToolCallApproval, response: SmarterDictType, jour
         response=response,
         resource_locator=llmclient.record_locator if llmclient else "",
     )
-    queue_journal_entry(record)
+    try:
+        queue_journal_entry(record)
+    # the decision is made, and the prompt is finished, whether or not they could be journaled.
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        report_lost_entry(record, e)
 
 
 def forget_run_context(approval: ToolCallApproval) -> None:

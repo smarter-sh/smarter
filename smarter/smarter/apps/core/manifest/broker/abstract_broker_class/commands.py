@@ -221,14 +221,14 @@ class BrokerCommands(BrokerResponses[ModelT, MetaModelT]):
         Return the JSON Schema of the kind's manifest, with a link to the kind's documentation.
 
         The schema comes from :func:`smarter.apps.core.platform.sam.schemas.manifest_schema`. The response is journaled
-        with the command ``example_manifest``.
+        with the command ``json_schema``.
 
         :param request: The request.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
         :returns: The journaled response, whose data is the schema.
         """
-        command = SmarterJournalCliCommands(self.example_manifest.__name__)
+        command = SmarterJournalCliCommands.JSON_SCHEMA
 
         kind = required(self.kind, "kind")
         data = manifest_schema(kind, self.SAMModelClass)

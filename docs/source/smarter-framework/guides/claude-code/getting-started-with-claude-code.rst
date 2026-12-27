@@ -439,8 +439,8 @@ kinds most relevant to your initial setup are:
      - A deployable conversational AI resource.  Not used directly in this
        tutorial, but it is the principal resource kind you will work with
        once you move beyond basic Claude Code usage.
-   * - ``Plugin``
-     - Extends a LLMClient's knowledge domain using function-calling and data
+   * - The plugins, e.g. ``SqlPlugin``
+     - Extend a LLMClient's knowledge domain using function-calling and data
        connectors (SQL, REST API, static data).  Out of scope for this
        tutorial but documented at
        ``https://docs.smarter.sh/smarter-resources/smarter-llmtool.html``

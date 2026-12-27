@@ -53,7 +53,7 @@ class ResourceLock(TimestampedModel):
     resource_locator = models.CharField(
         max_length=255,
         db_index=True,
-        help_text="The TimestampedModel.resource_locator of the resource that this lock is associated with.",
+        help_text="The TimestampedModel.record_locator of the resource that this lock is associated with.",
     )
     expiration_date = models.DateTimeField(
         null=True,

@@ -740,8 +740,10 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
     def cache_invalidations(self) -> None:
         """Invalidate any relevant caches when the manifest or connection data changes."""
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
-        if self.connection:
-            SqlConnection.get_cached_object(invalidate=True, pk=self.connection.id)  # type: ignore
+        # self.connection would create a deleted connection again, from the manifest.
+        connection = self._connection
+        if connection:
+            SqlConnection.get_cached_object(invalidate=True, pk=connection.pk)
         super().cache_invalidations()
 
     def example_manifest(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
@@ -1180,6 +1182,8 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         if self.connection:
             try:
                 self.connection.delete()
+                self._connection = None
+                self.cache_invalidations()
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e

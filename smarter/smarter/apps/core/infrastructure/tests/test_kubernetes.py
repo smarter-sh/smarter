@@ -11,10 +11,13 @@ import tempfile
 from typing import Optional
 from unittest.mock import patch
 
+import yaml
+
 from smarter.apps.core.infrastructure.exceptions import (
     InfrastructureConfigurationError,
     KubernetesServiceError,
 )
+from smarter.apps.core.infrastructure.models import InfrastructureResource
 from smarter.apps.core.infrastructure.services import (
     InMemoryKubernetesService,
     KubectlKubernetesService,
@@ -179,6 +182,8 @@ class FakeKubectl:
         :param args: The command's arguments, after ``kubectl``.
         :returns: The resource, or an empty output or an error if it does not exist, or all resources of the kind.
         """
+        if args[-2:] == ["-o", "name"]:
+            return self._get_names(args)
         kind, rest = args[1], args[2:]
         if rest and not rest[0].startswith("-"):
             resource = self.resources.get((kind, rest[0]))
@@ -189,6 +194,23 @@ class FakeKubectl:
             return completed(stdout=json.dumps(resource))
         items = [r for (k, _), r in self.resources.items() if k == kind]
         return completed(stdout=json.dumps({"items": items}))
+
+    def _get_names(self, args: list[str]) -> subprocess.CompletedProcess:
+        """
+        Simulate ``kubectl get -o name``, whatever the selector: list every resource of the comma-separated kinds.
+
+        kubectl adds the API group to a kind outside the core group, e.g. ``statefulset.apps``.
+
+        :param args: The command's arguments, after ``kubectl``.
+        :returns: One resource per line.
+        """
+        kinds = args[1].split(",")
+        lines = []
+        for kind, name in self.resources:
+            if kind in kinds:
+                qualified_kind = "statefulset.apps" if kind == "statefulset" else kind
+                lines.append(f"{qualified_kind}/{name}\n")
+        return completed(stdout="".join(lines))
 
     def _delete(self, args: list[str]) -> subprocess.CompletedProcess:
         """
@@ -424,12 +446,26 @@ class TestKubernetesResources(KubernetesTestBase):
     def test_delete_billable(self):
         events = self.capture(billable_resource_destroyed)
         self.assertTrue(self.kubernetes.delete_resource("persistentvolumeclaim", "models", NAMESPACE))
-        self.assertTrue(self.kubernetes.delete_resources(["statefulset", "persistentvolumeclaim"], NAMESPACE, "a=b"))
         destroyed = [(e["resource_type"], e["resource_name"]) for e in self.sent(events, billable_resource_destroyed)]
-        self.assertEqual(
-            destroyed,
-            [("kubernetes.persistentvolumeclaim", "models"), ("kubernetes.persistentvolumeclaim", "a=b")],
-        )
+        self.assertEqual(destroyed, [("kubernetes.persistentvolumeclaim", "models")])
+
+    def test_delete_by_selector_closes_the_ledger_rows(self):
+        """The rows that applying a manifest created are closed when a selector deletes its resources."""
+        name = f"test-ledger-{self.hash_suffix}"
+        rows = InfrastructureResource.objects.filter(resource_name=name)
+        self.addCleanup(rows.delete)
+        claim = {"kind": "PersistentVolumeClaim", "metadata": {"name": name}}
+        statefulset = {"kind": "StatefulSet", "metadata": {"name": name}, "spec": {"volumeClaimTemplates": [claim]}}
+        self.kubernetes.apply_manifest(yaml.safe_dump_all([claim, statefulset]))
+        self.assertEqual(rows.filter(status=InfrastructureResource.Status.ACTIVE).count(), 2)
+
+        self.kubectl.resources[("persistentvolumeclaim", name)] = claim
+        self.kubectl.resources[("statefulset", name)] = statefulset
+        kinds = ["statefulset", "service", "persistentvolumeclaim"]
+        self.assertTrue(self.kubernetes.delete_resources(kinds, NAMESPACE, "a=b"))
+        self.assertEqual(rows.count(), 2)
+        self.assertEqual(rows.filter(status=InfrastructureResource.Status.DESTROYED).count(), 2)
+        self.assertFalse(InfrastructureResource.objects.filter(resource_name="a=b").exists())
 
     def test_delete_requires_a_selector(self):
         with self.assertRaises(KubernetesServiceError):

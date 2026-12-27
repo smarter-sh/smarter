@@ -107,6 +107,9 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/sslvpn/login/login",
             "/userportal/webpages/myaccount/login.jsp",
             "/vpn/index.html",
+            "/wp-config.txt",
+            "/blog/wp-config.bak2",
+            "/.vite/manifest.json",
             # issue #1307: dumps and archives, credential dotfiles, Spring Boot's actuator, editors' backups.
             "/backup.zip",
             "/backup.tar.gz",
@@ -161,6 +164,7 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/docs/manifest/sqlconnection/",
             "/admin/journal/samjournal",
             "/admin/journal/samjournal/foo/bar",
+            "/static/react/.vite/manifest.json",
         ]:
             with self.subTest(amnesty=amnesty):
                 req = self.make_request(amnesty)
@@ -463,6 +467,8 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             ".bash_history",
             "history",
             "wp-config.php~",
+            "wp-config.txt",
+            "wp-config",
             ".env1",
             ".env_copy",
             "environment",

@@ -110,7 +110,7 @@ def branding(request: "HttpRequest") -> SmarterDictType:  # pylint: disable=unus
                 ),
                 "login_url": urljoin(smarter_settings.environment_url, "/login/"),
                 "learn_url": str(smarter_settings.platform_branding_docs_url).rstrip("/"),
-                "workbench_exmample_url": urljoin(smarter_settings.environment_url, "/workbench/"),
+                "workbench_example_url": urljoin(smarter_settings.environment_url, "/workbench/"),
             }
         }
         logger.debug("cached branding context: %s", logging.SmarterFormattedText.json(context))

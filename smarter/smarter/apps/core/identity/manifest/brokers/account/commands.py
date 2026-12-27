@@ -118,7 +118,7 @@ class AccountBrokerCommands(AccountBrokerDependencies):
             )
         )
         status = SAMAccountStatus(
-            adminAccount="123456789",
+            adminAccount="example_user",
             recordLocator="abc123",
             created=datetime.datetime(2024, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc),
             modified=datetime.datetime(2024, 1, 2, 0, 0, 0, tzinfo=datetime.timezone.utc),

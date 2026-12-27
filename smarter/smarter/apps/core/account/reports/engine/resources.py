@@ -14,9 +14,8 @@ for each kind:
 
 **How it finds the model**
 
-The module looks models up by app label instead of importing them, so it doesn't depend on the apps whose resources it
-names. :data:`RESOURCE_MODELS` lists the kinds that reports commonly name. Because a CLI command can act on any kind of
-resource, such as a Secret or a Budget, :func:`locator_models` adds every other model that has record locators.
+:func:`locator_models` finds every model that has record locators among those that Django has loaded, so the module
+doesn't depend on the apps whose resources it names, and a new kind needs no change here.
 
 Smarter API keys are the exception, because their record locator contains the ``key_id`` instead of a hashed id.
 :func:`~smarter.apps.core.account.reports.charges.resolve_api_keys` finds their names.
@@ -27,7 +26,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Optional
 
-from django.apps import apps
 from django.db.models import Model
 
 from smarter.apps.core.account.reports.charges import (
@@ -38,24 +36,11 @@ from smarter.apps.core.account.reports.charges import (
 from smarter.lib.django.models.timestamped_model import TimestampedModel
 from smarter.lib.manifest.record_locator import models_by_record_locator_prefix
 
-RESOURCE_MODELS: dict[str, tuple[str, str, str]] = {
-    "customdomain": ("customdomain", "CustomDomain", "name"),
-    "extension": ("llmtool", "Extension", "display_name"),
-    "guardrail": ("guardrail", "Guardrail", "name"),
-    "llmclient": ("llmclient", "LLMClient", "name"),
-    "mcpclient": ("mcpclient", "MCPClient", "name"),
-    "pluginmeta": ("llmtool", "PluginMeta", "name"),
-    "provider": ("provider", "Provider", "name"),
-    "proxy": ("proxy", "Proxy", "name"),
-    "vectorsearch": ("vectorsearch", "Vectorsearch", "name"),
-}
-"""The kinds of resource that a report can name, by record locator prefix: app label, model and name field."""
-
 NAME_FIELDS = ("name", "display_name", "company_name", "username")
 """
-The fields that can contain the name of a row whose model isn't in :data:`RESOURCE_MODELS`.
+The fields that can contain the name of a resource.
 
-The first one that the model has is used.
+The first one that the resource's model has is used.
 """
 
 TOOL_KINDS = ("pluginmeta", "mcpclient", "extension", "vectorsearch")
@@ -99,9 +84,8 @@ def locator_models() -> dict[str, tuple[type[Model], str]]:
     """
     Return the model of each kind of record locator, and the field that contains its rows' names.
 
-    The result contains the kinds of :data:`RESOURCE_MODELS`, and every other model whose rows have hashed record
-    locators. For the latter, the name field is the first of :data:`NAME_FIELDS` that the model has. The result is
-    cached for the lifetime of the process.
+    The result contains every model whose rows have hashed record locators. The name field is the first of
+    :data:`NAME_FIELDS` that the model has. The result is cached for the lifetime of the process.
 
     :returns: The model and its name field, by record locator prefix. The name field is empty for a model that has none.
     """
@@ -116,8 +100,6 @@ def locator_models() -> dict[str, tuple[type[Model], str]]:
                 name_field = candidate
                 break
         retval[prefix] = (model_class, name_field)
-    for kind, (app_label, model_name, name_field) in RESOURCE_MODELS.items():
-        retval[kind] = (apps.get_model(app_label, model_name), name_field)
     return retval
 
 
@@ -185,7 +167,6 @@ def resolve_resources(record_locators: Iterable[Optional[str]]) -> dict[str, Res
 
 __all__ = [
     "NAME_FIELDS",
-    "RESOURCE_MODELS",
     "TOOL_KINDS",
     "ResolvedResource",
     "kind_of",

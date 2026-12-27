@@ -420,9 +420,11 @@ class UserProfileLookups(MetaDataModel):
         """
         Return the profiles of a user, one per account that they belong to, from the cache if they are there.
 
-        :param invalidate: Whether to clear the cached list first. It has no effect without a ``user``.
-        :param user: The user. Without one, every profile on the platform is returned.
-        :param kwargs: Ignored.
+        :param invalidate: Whether to clear the cached list first. Without a ``user``, the profiles are always read from
+            the database, so there is nothing to clear.
+        :param user: The user. Without one, the profiles of every user are returned.
+        :param kwargs: Filters on the profiles, as for Django's ``filter()``, e.g. ``account=account``. The filtered
+            profiles are read from the database.
         :returns: The profiles.
         """
 
@@ -443,12 +445,17 @@ class UserProfileLookups(MetaDataModel):
             )
             return retval
 
+        user_profiles: QuerySet["UserProfile"]
         if isinstance(user, User):
             if invalidate:
-                _get_objects_by_user.invalidate(user_id=user.id, class_name=cls.__name__)  # type: ignore[call-arg]
-            return _get_objects_by_user(user_id=user.id, class_name=cls.__name__)  # type: ignore[return-value]
+                _get_objects_by_user.invalidate(user_id=user.pk, class_name=cls.__name__)  # type: ignore[call-arg]
+            user_profiles = _get_objects_by_user(user_id=user.pk, class_name=cls.__name__)
+        else:
+            user_profiles = super().get_cached_objects(invalidate=invalidate)  # type: ignore[assignment]
 
-        return super().get_cached_objects()  # type: ignore[return-value]
+        if kwargs:
+            return user_profiles.filter(**kwargs)
+        return user_profiles
 
 
 __all__ = [

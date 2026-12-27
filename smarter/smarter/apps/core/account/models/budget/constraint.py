@@ -95,7 +95,7 @@ class ResourceConstraint(TimestampedModel):
     resource_locator = models.CharField(
         max_length=255,
         db_index=True,
-        help_text="The TimestampedModel.resource_locator of the resource that this constraint is associated with.",
+        help_text="The TimestampedModel.record_locator of the resource that this constraint is associated with.",
     )
     is_active = models.BooleanField(default=True, help_text="Whether the budget is enforced.")
     start_date = models.DateTimeField(

@@ -59,7 +59,7 @@ NOT_TOOLS = frozenset(
         SAMKinds.PROVIDER.value,
         SAMKinds.GUARDRAIL.value,
         SAMKinds.CUSTOM_DOMAIN.value,
-        SAMKinds.AUTH_TOKEN.value,
+        SAMKinds.AUTH_TOKEN_V2.value,
         SAMKinds.SECRET.value,
     }
 )

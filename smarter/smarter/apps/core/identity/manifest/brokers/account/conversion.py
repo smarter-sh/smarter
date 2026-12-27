@@ -13,8 +13,9 @@ and refers to the account above by its number, because that is what they know. T
 
 **Rules**
 
-- An address or telephone field that is empty in the database is described with a placeholder, such as ``missing city``.
-  Remove the placeholders before you apply a manifest that ``smarter describe`` returned, because they would be saved.
+- A manifest that ``smarter describe`` returned can be applied again. An address or telephone field that is empty in the
+  database is null in the manifest. The country, language, timezone and currency can't be null in a manifest, so an empty
+  one is described, and then saved, as the default that Smarter uses for it.
 - An account is cached by its id, its name and its number. :meth:`~AccountBrokerConversion.cache_invalidations` discards
   all three after a change.
 """
@@ -22,7 +23,9 @@ and refers to the account above by its number, because that is what they know. T
 from typing import Optional
 
 from django.core import serializers
+from django.db.models import Q
 
+from smarter.apps.core.account import validators
 from smarter.apps.core.account.models import Account, UserProfile
 from smarter.apps.core.identity.manifest.models.account.metadata import (
     SAMAccountMetadata,
@@ -71,8 +74,7 @@ class AccountBrokerConversion(AccountBrokerIdentity):
         It is built once, and then kept:
 
         1. If the request contains a manifest, it is validated and returned.
-        2. Otherwise, the manifest is built from :attr:`brokered_account`. An empty address or telephone field is
-           represented by a placeholder, such as ``missing city``.
+        2. Otherwise, the manifest is built from :attr:`brokered_account`. An empty address or telephone field is null.
 
         :raises SAMAccountBrokerError: If the stored manifest is not a ``SAMAccount``.
         :raises pydantic.ValidationError: If the request's manifest is not valid.
@@ -100,31 +102,31 @@ class AccountBrokerConversion(AccountBrokerIdentity):
         elif self.brokered_account:
             account_number = str(self.brokered_account.account_number)
             status = SAMAccountStatus(
-                adminAccount=account_number,
+                adminAccount=self.administrator_username(self.brokered_account),
                 recordLocator=self.brokered_account.record_locator,
                 created=required(self.brokered_account.created_at, "account.created_at"),
                 modified=required(self.brokered_account.updated_at, "account.updated_at"),
             )
             metadata = SAMAccountMetadata(
                 name=str(self.brokered_account.name) or account_number.replace(" ", "_"),
-                description=self.brokered_account.company_name,
+                description=self.brokered_account.description or self.brokered_account.company_name,
                 version=self.brokered_account.version,
                 tags=self.brokered_account.tags_list,
                 accountNumber=self.brokered_account.account_number,
                 annotations=self.brokered_account.annotations,
             )
             config = SAMAccountSpecConfig(
-                companyName=self.brokered_account.company_name or "missing company name",
-                phoneNumber=self.brokered_account.phone_number or "missing phone number",
-                address1=self.brokered_account.address1 or "missing address1",
-                address2=self.brokered_account.address2 or "missing address2",
-                city=self.brokered_account.city or "missing city",
-                state=self.brokered_account.state or "missing state",
-                postalCode=self.brokered_account.postal_code or "missing postal code",
-                country=self.brokered_account.country or "US",
-                language=self.brokered_account.language or "en-US",
-                timezone=self.brokered_account.timezone or "America/New_York",
-                currency=self.brokered_account.currency or "USD",
+                companyName=self.brokered_account.company_name,
+                phoneNumber=self.brokered_account.phone_number,
+                address1=self.brokered_account.address1,
+                address2=self.brokered_account.address2,
+                city=self.brokered_account.city,
+                state=self.brokered_account.state,
+                postalCode=self.brokered_account.postal_code,
+                country=self.brokered_account.country or validators.ACCOUNT_DEFAULT_COUNTRY,
+                language=self.brokered_account.language or validators.ACCOUNT_DEFAULT_LANGUAGE,
+                timezone=self.brokered_account.timezone or validators.ACCOUNT_DEFAULT_TIMEZONE,
+                currency=self.brokered_account.currency or validators.ACCOUNT_DEFAULT_CURRENCY,
                 parent=self.related_account_number(self.brokered_account.parent_id),  # type: ignore[attr-defined]
                 shareScope=self.related_account_number(self.brokered_account.share_scope_id),  # type: ignore[attr-defined]
                 useSharedResources=self.brokered_account.use_shared_resources,
@@ -203,6 +205,22 @@ class AccountBrokerConversion(AccountBrokerIdentity):
             "parent": parent,
             "share_scope": share_scope,
         }
+
+    @staticmethod
+    def administrator_username(account: Account) -> Optional[str]:
+        """
+        Return the username of an account's administrator, for the manifest's ``status.adminAccount``.
+
+        Unlike :meth:`UserProfile.admin_for_account() <smarter.apps.core.account.models.UserProfile.admin_for_account>`,
+        it only reads: describing an account without an administrator doesn't create one.
+
+        :param account: The account.
+        :returns: The username of the administrator with the lowest id, or None if there is none.
+        """
+        is_administrator = Q(is_account_admin=True) | Q(user__is_staff=True)
+        administrators = UserProfile.objects.filter(is_administrator, account=account).order_by("user__id")
+        username = administrators.values_list("user__username", flat=True).first()
+        return username
 
     @staticmethod
     def related_account_number(account_id: Optional[int]) -> Optional[str]:

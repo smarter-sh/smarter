@@ -166,9 +166,11 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
              :meth:`SAMConnectionBaseBroker.apply`
         """
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
-        if self.connection:
+        # self.connection would create a deleted connection again, from the manifest.
+        connection = self._connection
+        if connection:
             ModelClass = self.ORMMetaModelClass
-            ModelClass.get_cached_object(invalidate=True, pk=self.connection.id)  # type: ignore
+            ModelClass.get_cached_object(invalidate=True, pk=connection.pk)  # type: ignore
         return super().cache_invalidations()
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> Optional[SmarterJournaledJsonResponse]:

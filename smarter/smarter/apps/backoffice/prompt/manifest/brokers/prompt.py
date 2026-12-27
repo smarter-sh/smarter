@@ -425,6 +425,8 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         if self.chat_object:
             try:
                 self.chat_object.delete()
+                self._chat = None
+                self.cache_invalidations()
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMPromptBrokerError(f"Failed to delete {self.kind}", thing=self.kind, command=command) from e

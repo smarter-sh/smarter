@@ -244,6 +244,9 @@ class BrokerResponses(BrokerReadiness[ModelT, MetaModelT]):
         elif command == SmarterJournalCliCommands.MANIFEST_EXAMPLE:
             kind = self.kind
             message = message or f"{kind} example manifest successfully generated"
+        elif command == SmarterJournalCliCommands.JSON_SCHEMA:
+            kind = self.kind
+            message = message or f"{kind} JSON Schema successfully generated"
         else:
             kind = self.kind
             message = message or f"{kind} {self.name} {operated} successfully"

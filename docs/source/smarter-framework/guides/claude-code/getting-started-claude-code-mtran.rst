@@ -83,7 +83,7 @@ Kubernetes, with four main sections:
    Identifies the manifest schema version (e.g., ``smarter.sh/v1``).
 
 ``kind``
-   The type of resource (e.g., ``LLMClient``, ``Plugin``, ``User``).
+   The type of resource (e.g., ``LLMClient``, ``StaticPlugin``, ``User``).
 
 ``metadata``
    Human-readable identifiers: ``name``, ``description``, ``version``.

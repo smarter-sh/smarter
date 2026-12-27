@@ -121,27 +121,7 @@ def create_custom_domain_dns_record(
             countdown=countdown,
         )
         return
-    try:
-        # note: we cannot use the get_or_create method here because
-        # of validation errors that are raised if record_value is
-        # not present.
-        dns_record = CustomDomainDNS.objects.get(
-            custom_domain=custom_domain,
-            record_name=record.name,
-            record_type=record.type,
-        )
-        dns_record.record_value = ",".join(record.values)
-        dns_record.record_ttl = record.ttl or record_ttl
-        dns_record.save()
-    except CustomDomainDNS.DoesNotExist:
-        dns_record = CustomDomainDNS(
-            custom_domain=custom_domain,
-            record_name=record.name,
-            record_type=record.type,
-            record_value=",".join(record.values),
-            record_ttl=record.ttl or record_ttl,
-        )
-        dns_record.save()
+    CustomDomainDNS.save_copy(custom_domain, record, record_ttl)
 
     post_create_custom_domain_dns_record.send(
         sender=create_custom_domain_dns_record,

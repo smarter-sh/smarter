@@ -9,7 +9,7 @@ removing it, because Smarter ignores it.
 """
 
 import os
-from typing import ClassVar
+from typing import ClassVar, Optional
 
 from pydantic import Field
 
@@ -30,7 +30,8 @@ class SAMAccountStatus(AbstractSAMStatusBase):
 
     **Fields**
 
-    - ``adminAccount``: the account's own number.
+    - ``adminAccount``: the username of the account's administrator, the one with the lowest id if it has several. It is
+      null if the account has no administrator.
     - ``recordLocator``: identifies the account in Smarter's reports and budgets.
     - ``created`` and ``modified``: when the account was created, and when it last changed.
     - ``dependencies``: the users who belong to the account.
@@ -38,6 +39,7 @@ class SAMAccountStatus(AbstractSAMStatusBase):
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
-    adminAccount: str = Field(
+    adminAccount: Optional[str] = Field(
+        default=None,
         description=f"{class_identifier}.adminAccount: The designated Smarter admin user for this {MANIFEST_KIND}. Read only.",
     )

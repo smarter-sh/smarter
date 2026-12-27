@@ -29,7 +29,8 @@ class DrfConfig(SmarterAppConfig):
     The class only declares what the app contributes to the platform. Its base class,
     :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`, does the work in ``ready()``:
 
-    - :attr:`sam_brokers`: the broker that applies manifests of the kind ``SmarterAuthToken``.
+    - :attr:`sam_brokers`: the brokers that apply manifests of the kind ``AuthToken``, and of its deprecated name
+      ``SmarterAuthToken``.
     - :attr:`services`: the function that issues an API key to a student. ``manage.py create_user``, in the Account app,
       needs it. The Account app can't import it, because this app is built on that one.
     - :attr:`ready_modules`: the receivers that keep the cached API keys current.
@@ -37,7 +38,8 @@ class DrfConfig(SmarterAppConfig):
 
     name = f"smarter.apps.core.{namespace}"
     sam_brokers = {
-        SAMKinds.AUTH_TOKEN.value: "smarter.apps.core.drf.manifest.brokers.auth_token.SAMSmarterAuthTokenBroker",
+        SAMKinds.AUTH_TOKEN_V2.value: "smarter.apps.core.drf.manifest.brokers.auth_token.SAMAuthTokenBroker",
+        SAMKinds.AUTH_TOKEN.value: "smarter.apps.core.drf.manifest.brokers.smarter_auth_token.SAMSmarterAuthTokenBroker",
     }
     """
     The broker of each of the app's SAM kinds, as a dotted path.

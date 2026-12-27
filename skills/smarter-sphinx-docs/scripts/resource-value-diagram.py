@@ -63,7 +63,7 @@ BENEFITS = [
         draw.TEAL,
         "Security at every layer",
         ["Encrypted credentials, isolated", "tools, least privilege throughout"],
-        "Secret · SmarterAuthToken",
+        "Secret · AuthToken",
     ),
     (
         "tree",

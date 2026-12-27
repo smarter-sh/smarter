@@ -1,7 +1,7 @@
 Signals
 ========
 
-The SmarterAuthToken broker sends ``broker_ready``, and the receivers keep each user's cached API keys
+The AuthToken broker sends ``broker_ready``, and the receivers keep each user's cached API keys
 current, and log a new or deleted key by its public ``key_id``.
 
 .. automodule:: smarter.apps.core.drf.signals

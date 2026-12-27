@@ -45,6 +45,7 @@ Exception
 from typing import Optional
 
 from smarter.apps.core.customdomain.cluster_issuer import cluster_issuer_name
+from smarter.apps.core.customdomain.models import CustomDomainDNS
 from smarter.apps.core.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.frontoffice.llmclient.const import TASK_NAME_PREFIX
 from smarter.apps.frontoffice.llmclient.models import LLMClient
@@ -109,11 +110,13 @@ def deploy_custom_api(llmclient_id: int) -> Optional[str]:
     if smarter_settings.app_llmclient_tasks_create_dns_record:
         # the custom host's A record is a copy of the platform API domain's A record, in the
         # custom domain's own DNS zone.
-        _, created = infrastructure.dns.create_domain_a_record(
+        record, created = infrastructure.dns.create_domain_a_record(
             hostname=custom_host,
             api_host_domain=llmclient.base_api_domain,
             zone_id=custom_domain.aws_hosted_zone_id,
         )
+        # the owner reads the record in the custom domain's manifest and in the web console.
+        CustomDomainDNS.save_copy(custom_domain, record)
         logger.info("%s the A record of %s task_id: %s", "created" if created else "verified", custom_host, task_id)
     if smarter_settings.app_llmclient_tasks_create_ingress_manifest:
         # cert-manager issues the custom host's own TLS certificate for its ingress, with the custom domain's

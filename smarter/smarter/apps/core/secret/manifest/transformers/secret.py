@@ -30,7 +30,7 @@ For example, a user applies the manifest of ``crm_api_key`` a second time, with 
 
 # python stuff
 from datetime import datetime
-from typing import Optional, Union
+from typing import Optional
 
 import yaml
 
@@ -52,7 +52,6 @@ from smarter.apps.core.secret.manifest.models.secret.spec import (
 from smarter.apps.core.secret.manifest.models.secret.status import SAMSecretStatus
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.signals import (
-    secret_deleted,
     secret_initializing,
     secret_ready,
     secret_saved,
@@ -168,13 +167,13 @@ class SecretTransformer(SmarterHelperMixin):
         manifest: Optional[SAMSecret] = None,
         secret_id: Optional[int] = None,
         secret: Optional[Secret] = None,
-        data: Optional[Union[SmarterDictType, str]] = None,
+        data: Optional[SmarterDictType] = None,
         **kwargs,
     ):
         """
         Create a transformer for the Secret that the arguments identify, of which at least one is required.
 
-        If ``data`` is a dictionary, the Secret is also saved, by :meth:`create`.
+        If there is ``data``, the Secret is also saved, by :meth:`create`.
 
         :param args: Positional arguments, for the base class.
         :param user_profile: The owner of the Secret.
@@ -183,10 +182,10 @@ class SecretTransformer(SmarterHelperMixin):
         :param manifest: The manifest, as the broker validated it.
         :param secret_id: The id of an existing Secret.
         :param secret: An existing Secret, which takes precedence over ``secret_id``.
-        :param data: The manifest as a dictionary. A string is ignored.
+        :param data: The manifest, parsed into a dictionary.
         :param kwargs: Keyword arguments, for the base class.
         :raises SmarterSecretTransformerError: If nothing identifies the Secret, there is no user profile, no Secret
-            has the id, or the API version isn't supported.
+            has the id, the API version isn't supported, or ``data`` isn't a dictionary, e.g. unparsed YAML.
         :raises SAMValidationError: If the manifest isn't a Secret manifest.
         """
         # manifest and data hold the secret's unencrypted value, so only whether they were passed is logged.
@@ -235,7 +234,7 @@ class SecretTransformer(SmarterHelperMixin):
         if manifest:
             self._init_manifest(manifest)
 
-        if isinstance(data, dict):
+        if data:
             self._init_data(data)
 
         if self.ready:
@@ -301,14 +300,18 @@ class SecretTransformer(SmarterHelperMixin):
         Validate a manifest that was parsed from YAML or JSON, and save the Secret.
 
         :param data: The manifest, as a dictionary.
+        :raises SmarterSecretTransformerError: If it isn't a dictionary.
         :raises SAMValidationError: If its kind isn't ``Secret``, or its API version isn't supported.
         :raises pydantic.ValidationError: If it isn't a valid Secret manifest.
         """
+        if not isinstance(data, dict):
+            raise SmarterSecretTransformerError(
+                f"data must be a manifest that was parsed into a dictionary, not {type(data).__name__}."
+            )
         logger.debug(
             "Initializing secret transformer with data keys: %s",
             sorted(data),
         )
-        # we received a manifest, parsed into a dict.
         self.api_version = data.get(SAMKeys.APIVERSION.value, self.api_version)
         if data.get(SAMKeys.KIND.value) != self.kind:
             raise SAMValidationError(f"Expected kind of {self.kind}, but got {data.get(SAMKeys.KIND.value)}.")
@@ -543,15 +546,13 @@ class SecretTransformer(SmarterHelperMixin):
         When the credential expires, or None.
 
         It comes from the manifest, or from the stored Secret if the manifest has no ``expiration_date``. Applying a
-        manifest without a date therefore keeps the stored one.
+        manifest without the field therefore keeps the stored date, and applying ``expiration_date: null`` removes it.
         """
-        if (
-            self._manifest
-            and self._manifest.spec
-            and self._manifest.spec.config
-            and self._manifest.spec.config.expiration_date
-        ):
-            return self._manifest.spec.config.expiration_date if self._manifest.spec.config.expiration_date else None
+        if self._manifest:
+            config = self._manifest.spec.config
+            # model_fields_set has the names of the fields that the manifest contains, whether or not they are null.
+            if "expiration_date" in config.model_fields_set:
+                return config.expiration_date
         if self.secret:
             return self.secret.expires_at if self.secret.expires_at else None
         return None
@@ -924,21 +925,16 @@ class SecretTransformer(SmarterHelperMixin):
 
         The broker's ``delete`` command, which checks this, deletes the Secret itself, and doesn't call the method.
 
-        **Side effects:** sends ``secret_deleted``.
-
         :returns: True if the transformer was :attr:`ready`, or False otherwise.
         """
 
         if not self.ready:
             return False
 
-        secret_id = self.id
-        secret_name = self.name
         if isinstance(self.secret, Secret):
             self.secret.delete()
         self._secret = None
         self._secret_serializer = None
-        secret_deleted.send(sender=self.__class__, secret_id=secret_id, secret_name=secret_name)
         return True
 
     def to_json(self, version: str = "v1") -> Optional[SmarterDictType]:

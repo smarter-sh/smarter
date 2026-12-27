@@ -137,12 +137,12 @@ class TestSmarterStaticPluginBroker(PluginBrokerEdgeCasesMixin, TestSAMBrokerBas
         Test that the SAMStaticPluginBroker can be initialized from the request and its manifest data.
 
         1. broker is an instance of SAMStaticPluginBroker.
-        2. broker.kind is "Plugin".
+        2. broker.kind is "StaticPlugin".
         3. broker.ORMModelClass is SAMStaticPlugin.
         """
         broker: SAMStaticPluginBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMStaticPluginBroker)
-        self.assertEqual(broker.kind, "Plugin")
+        self.assertEqual(broker.kind, "StaticPlugin")
         self.assertIsNotNone(broker.ORMModelClass)
         self.assertEqual(broker.ORMModelClass.__name__, "PluginDataStatic")
 
@@ -176,8 +176,8 @@ class TestSmarterStaticPluginBroker(PluginBrokerEdgeCasesMixin, TestSAMBrokerBas
         self.assertIn("SAMStaticPluginBroker", name)
 
     def test_kind_property(self):
-        """Test that the kind property returns "Plugin"."""
-        self.assertEqual(self.broker.kind, "Plugin")
+        """Test that the kind property returns "StaticPlugin"."""
+        self.assertEqual(self.broker.kind, "StaticPlugin")
 
     def test_manifest_property(self):
         """Test that the manifest property returns a SAMStaticPlugin instance."""

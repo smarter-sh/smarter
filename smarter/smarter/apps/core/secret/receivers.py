@@ -106,7 +106,7 @@ def secret_post_save(sender: type[Secret], instance: Secret, created, **kwargs):
 @receiver(post_delete, sender=Secret)
 def secret_post_delete(sender: type[Secret], instance: Secret, **kwargs):
     """
-    Log a deleted Secret.
+    Log a deleted Secret, and send the ``secret_deleted`` signal.
 
     :param sender: The model class.
     :param instance: The Secret that was deleted.
@@ -116,6 +116,7 @@ def secret_post_delete(sender: type[Secret], instance: Secret, **kwargs):
         instance,
         instance.id,  # type: ignore
     )
+    secret_deleted.send(sender=sender, secret_id=instance.pk, secret_name=instance.name)
 
 
 @receiver(secret_created)
@@ -155,13 +156,13 @@ def secret_edited_receiver(sender, secret: Secret, **kwargs):
 @receiver(secret_deleted)
 def secret_deleted_receiver(sender, secret_id, secret_name, **kwargs):
     """
-    Log the ``secret_deleted`` signal.
+    Log the ``secret_deleted`` signal, at DEBUG level, because :func:`secret_post_delete` logs the deletion at INFO.
 
     :param sender: The signal's sender.
     :param secret_id: The deleted Secret's id.
     :param secret_name: The deleted Secret's name.
     """
-    logger.info(
+    logger.debug(
         "from %s, Secret id %s, name: %s",
         sender_name(sender),
         secret_id,

@@ -937,6 +937,8 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         if provider:
             try:
                 provider.delete()
+                self._provider = None
+                self.cache_invalidations()
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMProviderBrokerError(

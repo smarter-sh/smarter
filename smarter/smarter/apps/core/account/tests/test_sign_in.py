@@ -50,6 +50,35 @@ class TestSignIn(TestAccountMixin):
             self.assertIsNone(sign_in.sign_in_with_email(self.request(), self.email, "wrong"))
             log_login_failure.assert_called_once()
 
+    def test_inactive_subscription(self):
+        """Only the correct password of an active user reveals an inactive subscription, and only it is audited so."""
+        with (
+            mock.patch.object(sign_in, "switch_is_active", return_value=True),
+            mock.patch.object(sign_in, "verify_payment_status", return_value=False) as verify_payment_status,
+        ):
+            self.assertFalse(sign_in.has_inactive_subscription("nobody@example.com", PASSWORD))
+            self.assertFalse(sign_in.has_inactive_subscription(self.email, "wrong"))
+            verify_payment_status.assert_not_called()
+            self.assertTrue(sign_in.has_inactive_subscription(self.email, PASSWORD))
+            verify_payment_status.assert_called_once_with(self.email, self.email)
+            with (
+                mock.patch.object(sign_in, "authenticate", return_value=None),
+                mock.patch.object(sign_in, "log_login_failure") as log_login_failure,
+            ):
+                self.assertIsNone(sign_in.sign_in_with_email(self.request(), self.email, PASSWORD))
+            log_login_failure.assert_called_once_with(self.email, LoginFailure.INACTIVE_SUBSCRIPTION)
+            User.objects.filter(pk=self.user.pk).update(is_active=False)
+            self.assertFalse(sign_in.has_inactive_subscription(self.email, PASSWORD))
+
+    def test_inactive_subscription_without_multitenant_authentication(self):
+        """While multitenant authentication is off, no subscription is checked."""
+        with (
+            mock.patch.object(sign_in, "switch_is_active", return_value=False),
+            mock.patch.object(sign_in, "verify_payment_status") as verify_payment_status,
+        ):
+            self.assertFalse(sign_in.has_inactive_subscription(self.email, PASSWORD))
+        verify_payment_status.assert_not_called()
+
     def test_email_is_taken_in_any_case(self):
         self.assertTrue(sign_in.email_is_taken(self.email.upper()))
         self.assertFalse(sign_in.email_is_taken("nobody@example.com"))
