@@ -1,9 +1,21 @@
 # pylint: disable=W0613,C0115,R0913
 """
-Verification functions for the Provider model.
+The verification of a Provider: the checks that it must pass before LLMClients may use it.
 
-This module contains functions to verify various aspects of a provider, such as API connectivity,
-logo, contact email, support email, website_url URL, terms of service URL, privacy policy URL, TOS acceptance, and production API key.
+:func:`verify_provider` runs them, in a Celery task (:mod:`smarter.apps.backoffice.provider.tasks.verify`), and
+activates a Provider that passes or deactivates one that fails. It stops at the first check that fails:
+
+1. the API answers, and accepts the API key;
+2. the Provider has a logo;
+3. its contact email address and its support email address are verified;
+4. its website, terms of service, documentation and privacy policy urls each return the page they should;
+5. the terms of service were accepted;
+6. the environment holds a production API key.
+
+Each check is a function of its own. It records its result as a
+:class:`~smarter.apps.backoffice.provider.models.ProviderVerification`, and is skipped while its last success is still
+valid, which is for ``VERIFICATION_LIFETIME`` seconds. The verification of a Provider's models is separate: see
+:mod:`smarter.apps.backoffice.provider.verification.provider_model`.
 """
 
 from smarter.apps.backoffice.provider.models import (
@@ -26,7 +38,12 @@ from smarter.lib.django import waffle
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )
@@ -36,7 +53,16 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 def verify_provider_api_connectivity(provider: Provider, **kwargs) -> bool:
-    """Verify the API connectivity of the provider."""
+    """
+    Check that the Provider's API answers 200 to a request that is authenticated with its API key.
+
+    See :meth:`~smarter.apps.backoffice.provider.models.Provider.test_connectivity`, which sends the request.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises SmarterValueError: If the Provider has no base url.
+    """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.API_CONNECTIVITY
     )
@@ -50,7 +76,15 @@ def verify_provider_api_connectivity(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_logo(provider: Provider, **kwargs) -> bool:
-    """Verify the logo of the provider."""
+    """
+    Check that the Provider has a logo, whose file name ends in ``.png``, ``.jpg``, ``.jpeg`` or ``.svg``.
+
+    The file itself is not read.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
 
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.LOGO
@@ -67,7 +101,13 @@ def verify_provider_logo(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_contact_email(provider: Provider, **kwargs) -> bool:
-    """Verify the contact email of the provider."""
+    """
+    Check that the Provider has a contact email address, and a date on which it was verified.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
 
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.CONTACT_EMAIL
@@ -81,7 +121,13 @@ def verify_provider_contact_email(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_support_email(provider: Provider, **kwargs) -> bool:
-    """Verify the support email of the provider."""
+    """
+    Check that the Provider has a support email address, and a date on which it was verified.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
 
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.SUPPORT_EMAIL
@@ -95,7 +141,13 @@ def verify_provider_support_email(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_website_url(provider: Provider, **kwargs) -> bool:
-    """Verify the website_url URL of the provider."""
+    """
+    Check that the Provider's website url returns an HTML page, whatever it says.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.WEBSITE_URL
     )
@@ -108,7 +160,15 @@ def verify_provider_website_url(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_terms_of_service_url(provider: Provider, **kwargs) -> bool:
-    """Verify the terms of service URL of the provider."""
+    """
+    Check that the Provider's terms of service url returns an HTML page that contains "Terms of Service".
+
+    The case of the text doesn't matter.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.TOS_URL
     )
@@ -123,7 +183,15 @@ def verify_provider_terms_of_service_url(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_docs_url(provider: Provider, **kwargs) -> bool:
-    """Verify the documentation URL of the provider."""
+    """
+    Check that the Provider's documentation url returns an HTML page that contains "Documentation".
+
+    The case of the text doesn't matter.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.DOCS_URL
     )
@@ -136,7 +204,15 @@ def verify_provider_docs_url(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_privacy_policy_url(provider: Provider, **kwargs) -> bool:
-    """Verify the privacy policy URL of the provider."""
+    """
+    Check that the Provider's privacy policy url returns an HTML page that contains "Privacy Policy".
+
+    The case of the text doesn't matter.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.PRIVACY_POLICY_URL
     )
@@ -151,7 +227,13 @@ def verify_provider_privacy_policy_url(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_tos_accepted(provider: Provider, **kwargs) -> bool:
-    """Verify if the provider has accepted the terms of service."""
+    """
+    Check that a user accepted the vendor's terms of service, on a recorded date.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.TOS_ACCEPTANCE
     )
@@ -164,7 +246,17 @@ def verify_provider_tos_accepted(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider_production_api_key(provider: Provider, **kwargs) -> bool:
-    """Verify the production API key of the provider."""
+    """
+    Check that the environment holds the Provider's production API key, and that it isn't empty.
+
+    The key is not tried. See :meth:`~smarter.apps.backoffice.provider.models.Provider.production_api_key`.
+
+    :param provider: The Provider.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises SmarterConfigurationError: If the environment variable is not set, which ends the verification with an error
+        instead of recording a failure.
+    """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.PRODUCTION_API_KEY
     )
@@ -177,7 +269,20 @@ def verify_provider_production_api_key(provider: Provider, **kwargs) -> bool:
 
 
 def verify_provider(provider_id, **kwargs):
-    """Run test bank on provider."""
+    """
+    Run a Provider's checks, in the module's order, until one fails, then activate or deactivate the Provider.
+
+    A Provider that passes them all becomes ``VERIFIED`` and is activated. One that fails any becomes ``FAILED`` and is
+    deactivated. A Provider that is deprecated, suspended or flagged fails without any check. The signal
+    ``provider_verification_success`` or ``provider_verification_failure`` reports the result. An id without a Provider
+    is logged as an error, and nothing else happens.
+
+    :param provider_id: The Provider's id.
+    :param kwargs: Unused.
+    :raises SmarterValueError: If the Provider has no base url.
+    :raises SmarterConfigurationError: If the environment has no production API key for the Provider. The Provider then
+        keeps its status, and the Celery task that called this function retries it.
+    """
     try:
         provider = Provider.objects.get(id=provider_id)
     except Provider.DoesNotExist:

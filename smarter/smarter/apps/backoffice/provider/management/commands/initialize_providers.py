@@ -1,19 +1,20 @@
 """
 The ``initialize_providers`` management command: create or update the built-in Providers of every Smarter platform.
 
-``manage.py initialize_platform`` calls it on every deployment, so it is idempotent: it changes only what differs.
-For each built-in vendor (Anthropic, Cohere, Fireworks, Google AI, Meta AI, Mistral, OpenAI and Together AI) it:
+``manage.py initialize_platform`` calls it on every deployment, so it is idempotent: it changes only what differs. For
+each built-in vendor (Anthropic, Cohere, Fireworks, Google AI, Meta AI, Mistral, OpenAI and Together AI) it:
 
-- reads the vendor's api key from its Secret, owned by the Smarter admin (:data:`~smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_API_KEY_SECRET_NAMES`);
+- reads the vendor's api key from its Secret, owned by the Smarter admin
+  (:data:`~smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_API_KEY_SECRET_NAMES`);
 - creates or updates the Provider, owned by the Smarter admin, with its base url, logo, web pages and api key;
-- lists the vendor's models from its models endpoint, with the vendor's own authentication
-  (:func:`bearer_auth_headers`, :func:`anthropic_auth_headers` or :func:`googleai_auth_headers`), and creates or
-  updates a ProviderModel for each of its chat models, whose creation queues the model's verification.
+- lists the vendor's models from its models endpoint, with the vendor's own authentication (:func:`bearer_auth_headers`,
+  :func:`anthropic_auth_headers` or :func:`googleai_auth_headers`), and creates or updates a ProviderModel for each of
+  its chat models, whose creation queues the model's verification.
 
 It also checks that the Smarter admin's Secrets of the Google service account, the Google Maps api key (which the
-weather Extension uses) and the OpenAI and Anthropic admin api keys (which read their billing) exist. A vendor whose key is missing or whose api
-fails is logged and skipped, so that the others are still initialized; the command fails at the end if any step
-failed, and lists the api keys that are missing and where to get them.
+weather Extension uses) and the OpenAI and Anthropic admin api keys (which read their billing) exist. A vendor whose key
+is missing or whose api fails is logged and skipped, so that the others are still initialized; the command fails at the
+end if any step failed, and lists the api keys that are missing and where to get them.
 """
 
 from collections.abc import Callable
@@ -51,6 +52,7 @@ from smarter.lib.typing import SmarterDictType
 logger = logging.getSmarterLogger(__name__)
 
 HERE = Path(__file__).resolve().parent
+"""The folder of this module, whose ``data/logos/`` holds the Providers' logos."""
 
 CONTEXT_WINDOW_KEYS = (
     # Anthropic: {"id": "claude-sonnet-5-6", "max_input_tokens": 1000000, "max_tokens": 128000, ...}
@@ -126,33 +128,30 @@ class Command(SmarterCommand):
 
     def initialize_google_service_account(self):
         """
-        Initialize Google service account credentials.
+        Check that the Google service account's Secret exists, and that its value is JSON.
 
-        A Google service account is a special identity that allows an application,
-        rather than a person, to securely authenticate with Google APIs and
-        services. It uses cryptographic credentials to prove its identity and
-        obtain temporary access tokens without requiring a user to log in. The
-        service account can only perform the actions that have been explicitly
-        granted to it through Google Cloud IAM permissions.
+        A Google service account is a special identity that allows an application, rather than a person, to securely
+        authenticate with Google APIs and services. It uses cryptographic credentials to prove its identity and obtain
+        temporary access tokens without requiring a user to log in. The service account can only perform the actions
+        that have been explicitly granted to it through Google Cloud IAM permissions.
 
-        Example service account JSON structure::
+        The Secret's value is the JSON file that Google Cloud gives for the service account:
 
-            service_account_json = {
-            "type": "service_account",
-            "project_id": "my-project",
-            "private_key_id": "PRIVATE-KEY-ID",
-            "private_key": "PRIVATE-KEY-DATA",
-            "client_email": "my-service-account@my-project.iam.gserviceaccount.com",
-            "client_id": "CLIENT-ID",
-            "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-            "token_uri": "https://oauth2.googleapis.com/token",
-            "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-            "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/my-service-account%40my-project.iam.gserviceaccount.com",
-            "universe_domain": "googleapis.com"
+        .. code-block:: json
+
+            {
+                "type": "service_account",
+                "project_id": "my-project",
+                "private_key_id": "PRIVATE-KEY-ID",
+                "private_key": "PRIVATE-KEY-DATA",
+                "client_email": "my-service-account@my-project.iam.gserviceaccount.com",
+                "client_id": "CLIENT-ID",
+                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+                "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/my-service-account%40my-project.iam.gserviceaccount.com",
+                "universe_domain": "googleapis.com"
             }
-
-            service_account_b64 = base64.b64encode(json.dumps(service_account_json).encode("utf-8")).decode("ascii")
-            print(service_account_b64)
         """
         # the Secret holds the service account's json, which initialize_bootstrap_secrets creates (issue #1099).
         secret, value = self.admin_secret(GOOGLE_SERVICE_ACCOUNT_SECRET_NAME)
@@ -198,14 +197,21 @@ class Command(SmarterCommand):
         models_params: Optional[dict[str, str]] = None,
     ):
         """
-        Initialize a provider and its models.
+        Create or update one vendor's Provider and its models.
 
-        - create/update api key secret
-        - create/update provider
-        - create/update provider models
+        It reads the vendor's API key Secret, creates or updates the Provider, saves its logo, and creates or updates
+        its models from the vendor's own listing. Without an API key the listing can't be read, so only the default
+        model is created, and the key is reported as missing at the end of the command. The Provider is created all the
+        same, so that the LLMClients and Proxies that name it can be applied.
 
-        :param auth_headers: returns the headers that authenticate to the provider's models api, given its key.
-        :param models_params: query parameters for the models api, e.g. a page size.
+        :param api_key_secret_name: The name of the Smarter admin's Secret that holds the API key, e.g.
+            ``openai_api_key``.
+        :param name: The Provider's name, e.g. ``openai``, which is also the folder of its logo.
+        :param provider_configuration: The Provider's other fields, e.g. its ``base_url`` and its ``default_model``.
+        :param logo_filename: The file name of the logo.
+        :param provider_api_url: The page where a person gets an API key, which the report of a missing key shows.
+        :param auth_headers: Returns the headers that authenticate to the vendor's models api, given its key.
+        :param models_params: Query parameters for the models api, e.g. a page size.
         """
         self.echo_banner(name)
         logger.info("initializing the %s provider", name)
@@ -795,16 +801,14 @@ class Command(SmarterCommand):
     @staticmethod
     def has_logo(provider: Provider, logo: bytes) -> bool:
         """
-        Whether a provider's stored logo is the given image.
+        Return whether a Provider's stored logo is the given image.
 
-        Every deploy runs this command. Saving the logo again uploads it, and saves the provider.
+        Every deployment runs this command, and saving a logo uploads it and saves the Provider, so an unchanged logo
+        isn't saved again.
 
-        :param provider: The provider.
-        :type provider: Provider
-        :param logo: The logo's bytes.
-        :type logo: bytes
-        :returns: True if the provider has a logo, and its content is ``logo``.
-        :rtype: bool
+        :param provider: The Provider.
+        :param logo: The image's bytes.
+        :returns: True if the Provider has a logo with the same content. False if it has none, or it can't be read.
         """
         if not provider.logo:
             return False
@@ -851,7 +855,11 @@ class Command(SmarterCommand):
         )
 
     def echo_banner(self, name: str):
-        """Echo a banner to the console."""
+        """
+        Write a banner to the command's output, which says that a Provider is being initialized.
+
+        :param name: The Provider's name.
+        """
         self.stdout.write(self.style.SUCCESS("-" * 40))
         self.stdout.write(self.style.SUCCESS(f"Initializing {name} provider..."))
         self.stdout.write(self.style.SUCCESS("-" * 40))

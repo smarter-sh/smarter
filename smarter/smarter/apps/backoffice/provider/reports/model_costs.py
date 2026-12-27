@@ -6,17 +6,17 @@ The Model costs reports: what each model costs, over every Provider, and one mod
   LLMClients, Proxies and Guardrails) that used it.
 
 Their rows are the Providers' charges, of which each model call has one, as a Provider's own report's are
-(:mod:`smarter.apps.backoffice.provider.reports.usage`), so a model's calls are the same in both. A model is named as its calls
-were charged: an LLMClient's calls by the model that it is configured with, a Proxy's by the one that the provider
-answered, e.g. ``gpt-4o-mini-2024-07-18``. They aren't combined, so that each row has the calls of one price.
+(:mod:`smarter.apps.backoffice.provider.reports.usage`), so a model's calls are the same in both. A model is named as
+its calls were charged: an LLMClient's calls by the model that it is configured with, a Proxy's by the one that the
+provider answered, e.g. ``gpt-4o-mini-2024-07-18``. They aren't combined, so that each row has the calls of one price.
 
 A call of a model without an LLM price has no cost, and budgets that measure cost don't see it: its row's
-``unpriced_requests`` counts it. A price isn't applied to earlier calls, so a model may have a price now
-(``is_priced``) and unpriced calls.
+``unpriced_requests`` counts it. A price isn't applied to earlier calls, so a model may have a price now (``is_priced``)
+and unpriced calls.
 
-Who sees which calls is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision. A superuser's report counts every
-charge that the Providers ever had, from :class:`~smarter.apps.core.account.models.AggregatedCharges` too, which names no
-model: those calls are one unattributed row.
+Who sees which calls is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision. A superuser's report
+counts every charge that the Providers ever had, from :class:`~smarter.apps.core.account.models.AggregatedCharges` too,
+which names no model: those calls are one unattributed row.
 """
 
 from datetime import date
@@ -79,6 +79,7 @@ PRICES_URL_NAME = "admin:account_llmprices_changelist"
 """The url name of the Django admin's list of LLM prices."""
 
 MILLION = 1_000_000
+"""The number of tokens that a price is for: LLM prices are in USD per million tokens."""
 
 
 def prices_url(user: User) -> Optional[str]:
@@ -113,7 +114,11 @@ def all_provider_charges(start: date, end: date) -> QuerySet[Charge]:
 
 
 def provider_locators() -> list[str]:
-    """The record locator of every Provider that was ever charged, deleted ones too."""
+    """
+    Return the record locator of every Provider that was ever charged, including those since deleted.
+
+    :returns: The locators, sorted.
+    """
     retval: set[str] = set()
     for model_class in (Charge, AggregatedCharges):
         rows = model_class.objects.filter(resource_locator__startswith=PROVIDER_PREFIX)  # type: ignore[attr-defined]
@@ -240,7 +245,12 @@ def build_model_costs(user_profile: UserProfile, query: ModelCostsQuery) -> Mode
 
 
 def float_or_none(value: Optional[Decimal]) -> Optional[float]:
-    """A price as a number, or None if there is none."""
+    """
+    Return a price as a float, for the report's JSON.
+
+    :param value: The price, or None if there is none.
+    :returns: The price, or None.
+    """
     if value is None:
         return None
     return float(value)

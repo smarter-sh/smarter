@@ -19,6 +19,7 @@ from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this module's models in their errors: ``Provider.status``."""
 
 
 class SAMProviderStatus(AbstractSAMStatusBase):

@@ -29,7 +29,12 @@ from .const import MANIFEST_KIND
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )
@@ -39,6 +44,7 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this module's models in their errors: ``Provider.spec``."""
 
 
 class SAMProviderSpecProvider(SmarterBasePydanticModel):

@@ -40,7 +40,11 @@ from .base import (
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
 
 VENDOR = "openai"
+"""The name of the vendor whose billing this module reads."""
+
 BASE_URL = "https://api.openai.com/v1/organization"
+"""The base url of OpenAI's organization api, which has its Costs and Usage apis."""
+
 PAGE_LIMIT = 31
 """Daily buckets per page: the most that the usage api allows, and no more than the costs api's."""
 
@@ -59,7 +63,11 @@ class OpenAICostAmount(OpenAIModel):
 
 
 class OpenAICostResult(OpenAIModel):
-    """One result of a cost bucket."""
+    """
+    One cost of one day, for one line item and project.
+
+    ``line_item`` is what was billed, e.g. a model's input tokens, and ``project_id`` is the project that was billed.
+    """
 
     amount: OpenAICostAmount = Field(default_factory=OpenAICostAmount)
     line_item: Optional[str] = None
@@ -74,7 +82,11 @@ class OpenAICostBucket(OpenAIModel):
 
 
 class OpenAICostPage(OpenAIModel):
-    """A page of cost buckets."""
+    """
+    One page of the costs, with one bucket per day.
+
+    ``has_more`` says whether there is another page, which is requested with ``next_page``.
+    """
 
     data: list[OpenAICostBucket] = Field(default_factory=list)
     has_more: bool = False
@@ -82,7 +94,11 @@ class OpenAICostPage(OpenAIModel):
 
 
 class OpenAIUsageResult(OpenAIModel):
-    """One result of a completions usage bucket."""
+    """
+    The tokens and requests of one API key in one day, in one project.
+
+    It covers completions only, not e.g. embeddings or images.
+    """
 
     input_tokens: int = 0
     output_tokens: int = 0
@@ -99,7 +115,11 @@ class OpenAIUsageBucket(OpenAIModel):
 
 
 class OpenAIUsagePage(OpenAIModel):
-    """A page of completions usage buckets."""
+    """
+    One page of the completions usage, with one bucket per day.
+
+    ``has_more`` says whether there is another page, which is requested with ``next_page``.
+    """
 
     data: list[OpenAIUsageBucket] = Field(default_factory=list)
     has_more: bool = False
@@ -107,7 +127,12 @@ class OpenAIUsagePage(OpenAIModel):
 
 
 class OpenAIProjectApiKey(OpenAIModel):
-    """One of a project's API keys."""
+    """
+    One of a project's API keys, without the key itself.
+
+    ``redacted_value`` shows only the key's start and end, by which :func:`~.base.key_matches_hint` recognizes the
+    Provider's own key.
+    """
 
     id: str
     name: Optional[str] = None
@@ -115,7 +140,11 @@ class OpenAIProjectApiKey(OpenAIModel):
 
 
 class OpenAIProjectApiKeyList(OpenAIModel):
-    """A page of a project's API keys."""
+    """
+    One page of the list of a project's API keys.
+
+    ``has_more`` says whether there is another page, which starts after ``last_id``.
+    """
 
     data: list[OpenAIProjectApiKey] = Field(default_factory=list)
     has_more: bool = False
@@ -172,7 +201,12 @@ def get_json(client: httpx.Client, path: str, params: SmarterDictType) -> Smarte
 
 
 def bucket_day(start_time: int) -> date:
-    """The UTC day of a bucket that starts at a Unix time."""
+    """
+    Return the day of a daily bucket, in UTC.
+
+    :param start_time: When the bucket starts, as a Unix time.
+    :returns: The day.
+    """
     moment = datetime.fromtimestamp(start_time, tz=dt_timezone.utc)
     retval = moment.date()
     return retval

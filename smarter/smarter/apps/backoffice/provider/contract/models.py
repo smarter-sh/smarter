@@ -92,11 +92,8 @@ class ProviderApiProvider(AccountApiModel):
         The contract's model of a Provider.
 
         :param provider: The row, whose ``user_profile``, ``api_key`` and ``tos_accepted_by`` should be fetched with it.
-        :type provider: smarter.apps.backoffice.provider.models.Provider
         :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
         :returns: The model.
-        :rtype: ProviderApiProvider
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.console.console_pages import resource_detail_url
@@ -192,11 +189,8 @@ class ProviderApiModel(AccountApiModel):
         The contract's model of a provider's model.
 
         :param provider_model: The row, whose ``provider`` should be fetched with it.
-        :type provider_model: smarter.apps.backoffice.provider.models.ProviderModel
         :param user: The requesting user, for the provider's ``can_delete``.
-        :type user: object
         :returns: The model.
-        :rtype: ProviderApiModel
         """
         fields = {
             name: getattr(provider_model, name)

@@ -19,6 +19,7 @@ from .spec import SAMProviderSpec
 from .status import SAMProviderStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this module's model in its errors: ``Provider``."""
 
 
 class SAMProvider(AbstractSAMBase):

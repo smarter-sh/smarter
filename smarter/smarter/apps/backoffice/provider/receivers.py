@@ -58,7 +58,12 @@ from .signals import (
 
 
 def should_log(level):
-    """Return whether this module logs: while the RECEIVER_LOGGING waffle switch is on."""
+    """
+    Return whether this module logs: while the RECEIVER_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 

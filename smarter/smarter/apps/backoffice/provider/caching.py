@@ -1,32 +1,23 @@
 # pylint: disable=W0613,W0212
 """
-Cache management utilities for Provider objects.
+Cached queries of the Providers that a user owns, that others share with them, and that they may read.
 
-This module provides functions for efficient type-annotated retrieval and
-caching of Provider querysets. It includes utilities to:
+The lists of Providers in the web console and in the api are read far more often than a Provider changes, so each query
+is cached for each user profile, with :func:`cache_results.cache_results`. There are three pairs of functions, one that
+reads a query and one that discards its cached result:
 
-- Retrieve and cache Providers owned by a user profile
-- Retrieve and cache Providers shared with a user profile
-- Retrieve and cache Providers available to a user profile (owned or shared)
-- Invalidate caches for owned, shared, and available Providers
-- Invalidate all Provider-related caches for a user profile
+- :func:`get_cached_providers_owned_by_user_profile` and :func:`invalidate_cached_providers_owned_by_user_profile`;
+- :func:`get_cached_providers_shared_with_user_profile` and
+  :func:`invalidate_cached_providers_shared_with_user_profile`;
+- :func:`get_cached_providers_available_to_user_profile` and
+  :func:`invalidate_cached_providers_available_to_user_profile`, for both the owned and the shared.
 
-Functions:
+:func:`invalidate_all_cached_providers_for_user_profile` discards all three. Call it after a change to a Provider, as
+the console's Provider list does.
 
-    - get_cached_providers_owned_by_user_profile(user_profile)
-    - invalidate_cached_providers_owned_by_user_profile(user_profile)
-    - get_cached_providers_shared_with_user_profile(user_profile)
-    - invalidate_cached_providers_shared_with_user_profile(user_profile)
-    - get_cached_providers_available_to_user_profile(user_profile)
-    - invalidate_cached_providers_available_to_user_profile(user_profile)
-    - invalidate_all_cached_providers_for_user_profile(user_profile)
-
-Dependencies:
-
-    - Django ORM
-    - cache_results.cache_results
-    - smarter.apps.core.account.models.user_profile.UserProfile
-    - smarter.apps.backoffice.provider.models.Provider
+Each public function takes a :class:`~smarter.apps.core.account.models.user_profile.UserProfile` and passes its id to a
+private function, which is the one that is cached: the arguments of a cached function are its cache key, so they must be
+plain values. The lookups of one Provider by its name are in :mod:`smarter.apps.backoffice.provider.models`.
 """
 
 from cache_results import cache_results
@@ -45,6 +36,13 @@ logger = logging.getSmarterLogger(
 
 @cache_results()
 def _get_cached_providers_owned_by_user_profile(user_profile_id: int) -> models.QuerySet[Provider]:
+    """
+    Return the Providers that a user profile owns, cached by the profile's id.
+
+    :param user_profile_id: The user profile's id.
+    :returns: The Providers.
+    :raises UserProfile.DoesNotExist: If there is no such user profile.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Provider.objects.owned_by(user_profile.user)  # type: ignore
     return retval
@@ -52,28 +50,15 @@ def _get_cached_providers_owned_by_user_profile(user_profile_id: int) -> models.
 
 def get_cached_providers_owned_by_user_profile(user_profile: UserProfile) -> models.QuerySet[Provider]:
     """
-    Retrieve the Providers owned by the given UserProfile, using caching to optimize performance.
-
-    This function returns a queryset of Provider objects that are owned by the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose owned Providers should be retrieved.
-    :type user_profile: UserProfile
-
-    :returns: A Django queryset containing the Provider objects owned by the user.
-    :rtype: QuerySet[Provider]
+    Return the Providers that a user profile owns, from the cache if they are in it.
 
     .. code-block:: python
 
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> providers = get_cached_providers_owned_by_user_profile(user_profile)
-        >>> for bot in providers:
-        ...     print(bot.name)
+        for provider in get_cached_providers_owned_by_user_profile(user_profile):
+            print(provider.name)
 
-    .. seealso::
-
-        - :func:`invalidate_cached_providers_owned_by_user_profile` - Invalidate the cache for owned Providers of a user profile.
+    :param user_profile: The user profile.
+    :returns: The Providers.
     """
 
     return _get_cached_providers_owned_by_user_profile(user_profile.id)  # type: ignore
@@ -81,15 +66,22 @@ def get_cached_providers_owned_by_user_profile(user_profile: UserProfile) -> mod
 
 def invalidate_cached_providers_owned_by_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of Providers owned by the given UserProfile.
+    Discard the cached result of :func:`get_cached_providers_owned_by_user_profile` for a user profile.
 
-    :param user_profile: The user profile whose cached Providers should be invalidated.
+    :param user_profile: The user profile.
     """
     _get_cached_providers_owned_by_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_providers_shared_with_user_profile(user_profile_id: int) -> models.QuerySet[Provider]:
+    """
+    Return the Providers that others share with a user profile, cached by the profile's id.
+
+    :param user_profile_id: The user profile's id.
+    :returns: The Providers.
+    :raises UserProfile.DoesNotExist: If there is no such user profile.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Provider.objects.shared_with(user_profile.user)  # type: ignore
     return retval
@@ -97,27 +89,10 @@ def _get_cached_providers_shared_with_user_profile(user_profile_id: int) -> mode
 
 def get_cached_providers_shared_with_user_profile(user_profile: UserProfile) -> models.QuerySet[Provider]:
     """
-    Retrieve the Providers shared with the given UserProfile, using caching to optimize performance.
+    Return the Providers that others share with a user profile, from the cache if they are in it.
 
-    This function returns a queryset of Provider objects that are shared with the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose shared Providers should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the Provider objects shared with the user.
-    :rtype: QuerySet[Provider]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> shared_providers = get_cached_providers_shared_with_user_profile(user_profile)
-        >>> for bot in shared_providers:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_providers_shared_with_user_profile` - Invalidate the cache for shared Providers of a user profile.
+    :param user_profile: The user profile.
+    :returns: The Providers.
     """
 
     return _get_cached_providers_shared_with_user_profile(user_profile.id)  # type: ignore
@@ -125,15 +100,22 @@ def get_cached_providers_shared_with_user_profile(user_profile: UserProfile) -> 
 
 def invalidate_cached_providers_shared_with_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of Providers shared with the given UserProfile.
+    Discard the cached result of :func:`get_cached_providers_shared_with_user_profile` for a user profile.
 
-    :param user_profile: The user profile whose cached Providers should be invalidated.
+    :param user_profile: The user profile.
     """
     _get_cached_providers_shared_with_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_providers_available_to_user_profile(user_profile_id) -> models.QuerySet[Provider]:
+    """
+    Return the Providers that a user profile may read, its own and those shared with it, cached by the profile's id.
+
+    :param user_profile_id: The user profile's id.
+    :returns: The Providers.
+    :raises UserProfile.DoesNotExist: If there is no such user profile.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Provider.objects.with_read_permission_for(user_profile.user)  # type: ignore
     return retval
@@ -141,28 +123,10 @@ def _get_cached_providers_available_to_user_profile(user_profile_id) -> models.Q
 
 def get_cached_providers_available_to_user_profile(user_profile: UserProfile) -> models.QuerySet[Provider]:
     """
-    Retrieve the Providers available to the given UserProfile, using caching to optimize performance.
+    Return the Providers that a user profile may read, its own and those shared with it, from the cache if possible.
 
-    This function returns a queryset of Provider objects that are available to the specified user profile,
-    which may include both owned and shared Providers. The results are cached to reduce database queries
-    and improve performance. If the cache is invalidated, the queryset is fetched from the database again
-    and re-cached.
-
-    :param user_profile: The user profile whose available Providers should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the Provider objects available to the user.
-    :rtype: QuerySet[Provider]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> available_providers = get_cached_providers_available_to_user_profile(user_profile)
-        >>> for bot in available_providers:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_providers_available_to_user_profile` - Invalidate the cache for available Providers of a user profile.
+    :param user_profile: The user profile.
+    :returns: The Providers.
     """
 
     return _get_cached_providers_available_to_user_profile(user_profile.id)  # type: ignore
@@ -170,36 +134,21 @@ def get_cached_providers_available_to_user_profile(user_profile: UserProfile) ->
 
 def invalidate_cached_providers_available_to_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of Providers available to the given UserProfile.
+    Discard the cached result of :func:`get_cached_providers_available_to_user_profile` for a user profile.
 
-    :param user_profile: The user profile whose cached Providers should be invalidated.
+    :param user_profile: The user profile.
     """
     _get_cached_providers_available_to_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 def invalidate_all_cached_providers_for_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate all cached Provider querysets related to the given UserProfile.
+    Discard every cached result of this module for a user profile: the owned, the shared and the available Providers.
 
-    This function invalidates the caches for all Provider querysets that are related to the specified user profile,
-    including owned, shared, and available Providers. This is useful when a change occurs that may
-    affect any of these querysets, ensuring that subsequent calls will fetch fresh data from the database.
+    Call it after a change to a Provider that the user profile may read, e.g. when it is renamed or deleted, so that the
+    next read comes from the database.
 
-    :param user_profile: The user profile for which to invalidate cached Provider querysets.
-    :type user_profile: UserProfile
-    :returns: None
-    :rtype: None
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> invalidate_all_cached_providers_for_user_profile(user_profile)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_providers_owned_by_user_profile` - Invalidate the cache for owned Providers of a user profile.
-        - :func:`invalidate_cached_providers_shared_with_user_profile` - Invalidate the cache for shared Providers of a user profile.
-        - :func:`invalidate_cached_providers_available_to_user_profile` - Invalidate the cache for available Providers of a user profile.
+    :param user_profile: The user profile.
     """
     invalidate_cached_providers_owned_by_user_profile(user_profile=user_profile)
     invalidate_cached_providers_shared_with_user_profile(user_profile=user_profile)

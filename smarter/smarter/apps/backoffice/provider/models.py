@@ -65,7 +65,12 @@ from .signals import (
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )
@@ -77,10 +82,22 @@ CONNECTIVITY_TIMEOUT = 10
 """Seconds that :meth:`Provider.test_connectivity` waits for the API."""
 
 CACHE_TIMEOUT = int(60 / 2)  # 30 seconds
+"""
+Seconds that this module's functions, e.g. :func:`get_provider`, cache a Provider or a model: 30.
+
+A prompt reads its Provider on every request, so the lookups are cached. The time is short so that a Provider that is
+deactivated stops answering prompts soon after.
+"""
 
 
 class ProviderModelTypedDict(TypedDict):
-    """TypedDict for provider model information."""
+    """
+    The settings of one Provider's model, with its Provider's name, url and API key.
+
+    :func:`get_model_for_provider` returns one, so that a caller can send the model a request without reading either
+    row. Its keys are the values of :class:`~smarter.apps.backoffice.provider.manifest.enum.ProviderModelEnum`.
+    ``api_key`` is the key itself, not masked, so the dictionary must never be logged.
+    """
 
     api_key: str
     provider_name: str
@@ -108,47 +125,120 @@ class ProviderModelTypedDict(TypedDict):
 
 
 class ProviderStatus(models.TextChoices):
-    """The verification and lifecycle status of a Provider."""
+    """
+    The status of a Provider: how its verification went, or that it was suspended or deprecated.
+
+    A Provider starts as ``UNVERIFIED``. :meth:`Provider.verify` makes it ``VERIFYING``, and the verification, which
+    runs in a Celery task, makes it ``VERIFIED`` or ``FAILED``
+    (:func:`~smarter.apps.backoffice.provider.verification.provider.verify_provider`). Only a ``VERIFIED`` Provider can
+    be activated: see :attr:`Provider.can_activate`.
+    """
 
     UNVERIFIED = "unverified", "Unverified"
+    """The Provider has never been verified, or it was reset."""
+
     VERIFYING = "verifying", "Verifying"
+    """A verification was requested and has not finished."""
+
     FAILED = "failed", "Verification Failed"
+    """The last verification failed, which also deactivated the Provider."""
+
     VERIFIED = "verified", "Verified"
+    """The Provider passed every check of its last verification."""
+
     SUSPENDED = "suspended", "Suspended"
+    """An administrator suspended the Provider, which also deactivated it."""
+
     DEPRECATED = "deprecated", "Deprecated"
+    """An administrator deprecated the Provider, which also deactivated it."""
 
 
 class ProviderVerificationTypes(models.TextChoices):
-    """The kinds of verification test that a Provider undergoes."""
+    """
+    The checks that a Provider's verification consists of.
+
+    Each is one function of :mod:`smarter.apps.backoffice.provider.verification.provider`, and its result is one
+    :class:`ProviderVerification` row.
+    """
 
     API_CONNECTIVITY = "api_connectivity", "Api Connectivity"
+    """The API answers a request that is authenticated with the Provider's API key."""
+
     LOGO = "logo", "Logo"
+    """The Provider has a logo, which is a PNG, JPEG or SVG file."""
+
     CONTACT_EMAIL = "contact_email", "Contact Email"
+    """The Provider has a contact email address, which has been verified."""
+
     SUPPORT_EMAIL = "support_email", "Support Email"
+    """The Provider has a support email address, which has been verified."""
+
     WEBSITE_URL = "website_url", "Website URL"
+    """The website url returns an HTML page."""
+
     TOS_URL = "tos_url", "Terms of Service URL"
+    """The terms of service url returns an HTML page that contains "Terms of Service"."""
+
     DOCS_URL = "docs_url", "Documentation URL"
+    """The documentation url returns an HTML page that contains "Documentation"."""
+
     PRIVACY_POLICY_URL = "privacy_policy_url", "Privacy Policy URL"
+    """The privacy policy url returns an HTML page that contains "Privacy Policy"."""
+
     TOS_ACCEPTANCE = "tos_acceptance", "Terms of Service Acceptance"
+    """A user accepted the vendor's terms of service, on a recorded date."""
+
     PRODUCTION_API_KEY = "production_api_key", "Production API Key"
+    """The environment holds the Provider's production API key: see :meth:`Provider.production_api_key`."""
 
 
 class ProviderModelVerificationTypes(models.TextChoices):
-    """The kinds of capability verification test that a Provider's model undergoes."""
+    """
+    The capabilities of a Provider's model that its verification checks.
+
+    Each is one function of :mod:`smarter.apps.backoffice.provider.verification.provider_model`, which runs only if the
+    model claims the capability with the matching ``supports_*`` field, and its result is one
+    :class:`ProviderModelVerification` row.
+    """
 
     STREAMING = "streaming", "Streaming"
+    """The model streams its answer (``supports_streaming``)."""
+
     TOOLS = "tools", "Tools"
+    """The model accepts a request that offers it a tool (``supports_tools``)."""
+
     TEXT_INPUT = "text_input", "Text Input"
+    """The model accepts a text prompt (``supports_text_input``)."""
+
     IMAGE_INPUT = "image_input", "Image Input"
+    """The model accepts a prompt that contains an image (``supports_image_input``)."""
+
     AUDIO_INPUT = "audio_input", "Audio Input"
+    """The Provider transcribes an audio file (``supports_audio_input``)."""
+
     FINE_TUNING = "fine_tuning", "Fine Tuning"
+    """The Provider accepts a fine-tuning job of the model (``supports_fine_tuning``)."""
+
     SEARCH = "search", "Search"
+    """The Provider's search endpoint, which OpenAI has withdrawn, so this check always fails (``supports_search``)."""
+
     CODE_INTERPRETER = "code_interpreter", "Code Interpreter"
+    """The model is one of those known to have a code interpreter (``supports_code_interpreter``)."""
+
     TEXT_TO_IMAGE = "text_to_image", "Text to Image"
+    """The model generates an image from a text prompt (``supports_image_generation``)."""
+
     TEXT_TO_AUDIO = "text_to_audio", "Text to Audio"
+    """The model generates speech from text (``supports_audio_generation``)."""
+
     TEXT_TO_TEXT = "text_to_text", "Text to Text"
+    """The model answers a text prompt with text (``supports_text_generation``)."""
+
     TRANSLATION = "translation", "Translation"
+    """The model translates a word into Spanish (``supports_translation``)."""
+
     SUMMARIZATION = "summarization", "Summarization"
+    """The model summarizes a paragraph in ten words or fewer (``supports_summarization``)."""
 
 
 class ProviderApis(models.TextChoices):
@@ -161,7 +251,10 @@ class ProviderApis(models.TextChoices):
     """
 
     OPENAI_CHAT_COMPLETIONS = "openai-chat-completions", "OpenAI Chat Completions"
+    """OpenAI's Chat Completions api, which most LLM vendors and self-hosted servers also offer."""
+
     ANTHROPIC_MESSAGES = "anthropic-messages", "Anthropic Messages"
+    """Anthropic's Messages api."""
 
 
 class Provider(MetaDataWithOwnershipModel):
@@ -282,32 +375,18 @@ class Provider(MetaDataWithOwnershipModel):
     @property
     def is_billable_resource(self) -> bool:
         """
-        Indicates whether the model instance is considered a billable resource.
+        Return whether the Provider's use is charged: always True.
 
-        This property can be overridden in subclasses to specify which models are billable.
-        By default, it returns False, indicating that the base TimestampedModel is not billable.
-
-        :returns: True if the instance is billable, False otherwise.
-        :rtype: bool
+        :returns: True.
         """
         return True
 
     @property
     def manifest_url(self) -> Optional[str]:
         """
-        Returns the URL to the plugin's manifest.
+        Return the path of the Provider's page in the web console, which shows its manifest.
 
-        This property constructs the URL to the plugin's manifest based on its kind and RFC 1034-compliant name.
-        The URL follows the pattern: ``/plugins/{kind}/{name}/manifest/``, where ``{kind}`` is the RFC 1034-compliant kind
-        of the plugin, and ``{name}`` is the RFC 1034-compliant name of the plugin.
-
-        **Example:**
-
-        .. code-block:: python
-
-            self.rfc1034_compliant_kind  # 'static'
-            self.rfc1034_compliant_name  # 'example-plugin
-            self.manifest_url  # '/plugins/static/example-plugin/manifest/'
+        :returns: The path, whose last part is the Provider's hashed id, e.g. ``/provider/providers/<hashed_id>/``.
         """
         # pylint: disable=C0415
         from .urls import ProviderReverseNames
@@ -319,16 +398,39 @@ class Provider(MetaDataWithOwnershipModel):
 
     @property
     def is_official_provider(self) -> bool:
-        """Check if the provider is an official provider."""
+        """
+        Return whether this is one of Smarter's built-in Providers, which the Smarter admin owns.
+
+        :returns: True if the Provider's owner is the Smarter admin.
+        """
         return self.user_profile == smarter_cached_objects.smarter_admin_user_profile
 
     @property
     def tos_accepted(self) -> bool:
-        """Check if the terms of service have been accepted."""
+        """
+        Return whether the vendor's terms of service were accepted.
+
+        :returns: True if both the date and the user of the acceptance are recorded.
+        """
         return self.tos_accepted_at is not None and self.tos_accepted_by is not None
 
     def production_api_key(self, mask: bool = True) -> str:
-        """Return the production API key for the provider."""
+        """
+        Return the Provider's production API key, which is read from the environment.
+
+        The environment variable is the Provider's name in upper case, followed by ``_API_KEY``.
+        :attr:`authorization_header` prefers this key to the Provider's Secret.
+
+        .. code-block:: python
+
+            provider.name  # openai
+            provider.production_api_key()  # ********
+            provider.production_api_key(mask=False)  # the value of OPENAI_API_KEY
+
+        :param mask: Whether to return ``********`` in place of the key. Pass False only to authenticate a request.
+        :returns: The key, or its mask.
+        :raises SmarterConfigurationError: If the environment variable is not set.
+        """
         api_key_name = f"{self.name.upper()}_API_KEY"
         api_key = os.environ.get(api_key_name)
         if api_key is None:
@@ -367,7 +469,13 @@ class Provider(MetaDataWithOwnershipModel):
 
     @property
     def can_activate(self) -> bool:
-        """Check if the provider can be activated."""
+        """
+        Return whether the Provider meets every condition of :meth:`activate`.
+
+        It must be ``VERIFIED``, with its terms of service accepted, and must not be deprecated, suspended or flagged.
+
+        :returns: True if the Provider can be activated.
+        """
         return (
             self.status == ProviderStatus.VERIFIED
             and not self.is_deprecated
@@ -381,19 +489,14 @@ class Provider(MetaDataWithOwnershipModel):
     @property
     def rfc1034_compliant_name(self) -> Optional[str]:
         """
-        Returns a URL-friendly name for the llmclient.
-
-        This property returns an RFC 1034-compliant name for the llmclient, suitable for use in URLs and DNS labels.
-
-        **Example:**
+        Return the Provider's name in a form that is valid in a url or a DNS label (RFC 1034).
 
         .. code-block:: python
 
-            self.name = 'Example LLMClient 1'
-            self.rfc1034_compliant_name  # 'example-llmclient-1'
+            provider.name  # Acme_LLM
+            provider.rfc1034_compliant_name  # acme-llm
 
-        :return: The RFC 1034-compliant name, or None if ``self.name`` is not set.
-        :rtype: Optional[str]
+        :returns: The name, or None if the Provider has none.
         """
         if self.name:
             return rfc1034_compliant_str(self.name)
@@ -401,12 +504,14 @@ class Provider(MetaDataWithOwnershipModel):
 
     def test_connectivity(self) -> bool:
         """
-        Test connectivity to the provider's API, and its API key, with a GET of :attr:`connectivity_test_path`.
+        Test the Provider's API and its API key, with a GET of :attr:`connectivity_test_path`.
 
-        The request goes through :func:`~smarter.apps.backoffice.provider.egress.provider_http_client`, so a custom Provider's
-        host is called through the tool worker (ADR-038).
+        The path is joined to :attr:`base_url`, and may be an absolute url. The request goes through
+        :func:`~smarter.apps.backoffice.provider.egress.provider_http_client`, so a custom Provider's host is called
+        through the tool worker (ADR-038). A Provider without an API key is called without authentication.
 
         :returns: True if the API answers 200; False otherwise, including on a network error.
+        :raises SmarterValueError: If the Provider has no base url.
         """
         # pylint: disable=import-outside-toplevel
         from .egress import provider_http_client
@@ -448,10 +553,11 @@ class Provider(MetaDataWithOwnershipModel):
 
     def verify(self):
         """
-        Request a batch of acceptance tests.
+        Request the verification of the Provider, which runs in a Celery task.
 
-        Set the status but don't change the is_verified flag.
-        This is used to indicate that the provider is being verified but has not yet been activated.
+        It sets the status to ``VERIFYING`` and sends the signal ``provider_verification_requested``, whose receiver
+        queues the task. ``is_active`` and ``is_verified`` keep their values until the task ends, so a Provider that is
+        in use stays in use while it is verified again.
         """
         self.status = ProviderStatus.VERIFYING
         self.save()
@@ -461,7 +567,14 @@ class Provider(MetaDataWithOwnershipModel):
         )
 
     def activate(self):
-        """Activate the provider."""
+        """
+        Activate the Provider, so that LLMClients can use it, and send the signal ``provider_activated``.
+
+        An active Provider is left as it is. A Provider that can't be activated is deactivated if it was active, and an
+        error says why.
+
+        :raises SmarterValueError: If the Provider doesn't meet a condition of :attr:`can_activate`.
+        """
         if not self.can_activate:
             self._deactivate_and_raise_why_not_activatable()
         if not self.is_active:
@@ -499,7 +612,11 @@ class Provider(MetaDataWithOwnershipModel):
             raise SmarterValueError("Provider must be verified before activation.")
 
     def deactivate(self):
-        """Deactivate the provider."""
+        """
+        Deactivate the Provider, so that no LLMClient can use it, and send the signal ``provider_deactivated``.
+
+        Its other fields, e.g. its status, keep their values.
+        """
         self.is_active = False
         self.save()
         provider_deactivated.send(
@@ -508,7 +625,11 @@ class Provider(MetaDataWithOwnershipModel):
         )
 
     def suspend(self):
-        """Suspend the provider."""
+        """
+        Suspend the Provider: set its status to ``SUSPENDED``, and deactivate it.
+
+        It sends the signals ``provider_deactivated`` and ``provider_suspended``.
+        """
         self.status = ProviderStatus.SUSPENDED
         self.is_suspended = True
         self.save()
@@ -519,7 +640,11 @@ class Provider(MetaDataWithOwnershipModel):
         )
 
     def unsuspend(self):
-        """Unsuspend the provider."""
+        """
+        End the Provider's suspension, and send the signal ``provider_unsuspended``.
+
+        The Provider is reset, so it must be verified again before it can be activated: see :meth:`reset`.
+        """
         self.reset()
         provider_unsuspended.send(
             sender=self.__class__,
@@ -527,7 +652,11 @@ class Provider(MetaDataWithOwnershipModel):
         )
 
     def deprecate(self):
-        """Deprecate the provider."""
+        """
+        Deprecate the Provider: set its status to ``DEPRECATED``, and deactivate it.
+
+        It sends the signals ``provider_deactivated`` and ``provider_deprecated``.
+        """
         self.status = ProviderStatus.DEPRECATED
         self.is_deprecated = True
         self.save()
@@ -538,7 +667,11 @@ class Provider(MetaDataWithOwnershipModel):
         )
 
     def undeprecate(self):
-        """Undeprecate the provider."""
+        """
+        End the Provider's deprecation, and send the signal ``provider_undeprecated``.
+
+        The Provider is reset, so it must be verified again before it can be activated: see :meth:`reset`.
+        """
         self.reset()
         provider_undeprecated.send(
             sender=self.__class__,
@@ -546,7 +679,12 @@ class Provider(MetaDataWithOwnershipModel):
         )
 
     def flag(self):
-        """Flag the provider."""
+        """
+        Flag the Provider for review, and deactivate it.
+
+        Its status keeps its value, so that :meth:`unflag` can activate a verified Provider again. It sends the signals
+        ``provider_deactivated`` and ``provider_flagged``.
+        """
         self.is_flagged = True
         self.save()
         self.deactivate()
@@ -556,7 +694,12 @@ class Provider(MetaDataWithOwnershipModel):
         )
 
     def unflag(self):
-        """Unflag the provider."""
+        """
+        Remove the Provider's flag, and send the signal ``provider_unflagged``.
+
+        A Provider that meets the conditions of :attr:`can_activate` is activated again. Any other is reset: see
+        :meth:`reset`.
+        """
         self.is_flagged = False
         self.save()
         if self.can_activate:
@@ -569,7 +712,11 @@ class Provider(MetaDataWithOwnershipModel):
         )
 
     def reset(self):
-        """Reset the provider to its initial state."""
+        """
+        Return the Provider to its initial state: unverified, inactive, and neither deprecated, flagged nor suspended.
+
+        Its verifications are kept, so those that are still valid are not run again by the next :meth:`verify`.
+        """
         self.status = ProviderStatus.UNVERIFIED
         self.is_active = False
         self.is_verified = False
@@ -667,16 +814,15 @@ class Provider(MetaDataWithOwnershipModel):
         cls, invalidate: Optional[bool] = False, user: Optional[User] = None, name: Optional[str] = ""
     ) -> Optional["Provider"]:
         """
-        Return a single instance of Provider by name for the given user.
+        Return the Provider of this name that the user's account owns.
 
-        This method caches the results to improve performance.
+        It is :meth:`get_cached_provider_by_account_id_and_name`, for the account of a user.
 
-        :param user: The user whose provider should be retrieved.
-        :type user: User
-        :param name: The name of the provider to retrieve.
-        :type name: str
-        :return: A Provider instance if found, otherwise None.
-        :rtype: Optional[Provider]
+        :param invalidate: If True, discard the cached account and Provider first, so that both are read from the
+            database.
+        :param user: The user whose account owns the Provider.
+        :param name: The Provider's name.
+        :returns: The Provider, or None if the user has no account, or the account has no Provider of this name.
         """
 
         account = get_cached_account_for_user(invalidate=invalidate, user=user)
@@ -685,7 +831,7 @@ class Provider(MetaDataWithOwnershipModel):
         return cls.get_cached_provider_by_account_id_and_name(invalidate=invalidate, account_id=account.id, name=name)  # type: ignore
 
     def validate(self) -> None:
-        """Validate the provider before saving."""
+        """Accept every Provider: it has no rules of its own to check before it is saved."""
 
     def __str__(self) -> str:
         """String representation of the provider."""
@@ -788,9 +934,12 @@ class ProviderVerification(TimestampedModel):
     @property
     def is_valid(self) -> bool:
         """
-        Check if the verification is valid: it succeeded, less than ``VERIFICATION_LIFETIME`` seconds ago.
+        Return whether the check succeeded less than ``VERIFICATION_LIFETIME`` seconds ago.
 
-        A verification saved within the last second has an ``elapsed_updated`` of 0, which is valid.
+        A check with a valid result need not run again. A verification saved within the last second has an
+        ``elapsed_updated`` of 0, which is valid.
+
+        :returns: True if the result still holds. A failed check, or a row that has not been saved, is never valid.
         """
         if self.elapsed_updated is None:
             return False
@@ -798,7 +947,11 @@ class ProviderVerification(TimestampedModel):
 
     @property
     def next_verification(self) -> Optional[datetime.datetime]:
-        """Get the next verification time, or None for a verification that has not been saved yet."""
+        """
+        Return when the check is due again: ``VERIFICATION_LEAD_TIME`` seconds before its result expires.
+
+        :returns: The time, or None for a verification that has not been saved yet.
+        """
         if self.updated_at is None:
             return None
         return self.updated_at + datetime.timedelta(seconds=VERIFICATION_LIFETIME - VERIFICATION_LEAD_TIME)
@@ -838,9 +991,12 @@ class ProviderModelVerification(TimestampedModel):
     @property
     def is_valid(self) -> bool:
         """
-        Check if the verification is valid: it succeeded, less than ``VERIFICATION_LIFETIME`` seconds ago.
+        Return whether the check succeeded less than ``VERIFICATION_LIFETIME`` seconds ago.
 
-        A verification saved within the last second has an ``elapsed_updated`` of 0, which is valid.
+        A check with a valid result need not run again. A verification saved within the last second has an
+        ``elapsed_updated`` of 0, which is valid.
+
+        :returns: True if the result still holds. A failed check, or a row that has not been saved, is never valid.
         """
         if self.elapsed_updated is None:
             return False
@@ -848,7 +1004,11 @@ class ProviderModelVerification(TimestampedModel):
 
     @property
     def next_verification(self) -> Optional[datetime.datetime]:
-        """Get the next verification time, or None for a verification that has not been saved yet."""
+        """
+        Return when the check is due again: ``VERIFICATION_LEAD_TIME`` seconds before its result expires.
+
+        :returns: The time, or None for a verification that has not been saved yet.
+        """
         if self.updated_at is None:
             return None
         return self.updated_at + datetime.timedelta(seconds=VERIFICATION_LIFETIME - VERIFICATION_LEAD_TIME)
@@ -861,10 +1021,15 @@ class ProviderModelVerification(TimestampedModel):
 @cache_results(timeout=CACHE_TIMEOUT)
 def get_provider(provider_name: str) -> Provider:
     """
-    Get the provider by name and account number.
+    Return the active Provider of this name, whoever owns it.
 
-    This is the primary way to
-    retrieve a provider. Raises a Smarter error if anything goes wrong.
+    It checks no permission: :func:`get_cached_active_provider_for_user` returns only a Provider that a user may read.
+    The result is cached for :data:`CACHE_TIMEOUT` seconds.
+
+    :param provider_name: The Provider's name, e.g. ``openai``.
+    :returns: The Provider.
+    :raises SmarterValueError: If no Provider has this name.
+    :raises SmarterBusinessRuleViolationError: If the Provider, or the account that owns it, is not active.
     """
 
     try:
@@ -889,21 +1054,18 @@ def get_provider(provider_name: str) -> Provider:
 @cache_results(timeout=CACHE_TIMEOUT)
 def get_cached_active_provider_for_user(provider_name: str, username: str) -> Optional[Provider]:
     """
-    Return the active Provider with this name that the user may read, or None.
+    Return the active Provider of this name that the user may read, or None.
 
-    Prompts and guardrails look up their Provider on every request, so the result is
-    cached, briefly, as the module's other Provider lookups are.
+    Prompts and guardrails look up their Provider on every request, so the result is cached for :data:`CACHE_TIMEOUT`
+    seconds.
 
     .. code-block:: python
 
         provider = get_cached_active_provider_for_user("openai", request.user.username)
 
     :param provider_name: The Provider's name.
-    :type provider_name: str
     :param username: The username of the user who reads the Provider.
-    :type username: str
     :returns: The Provider, or None if there is no such active Provider that the user may read.
-    :rtype: Optional[Provider]
     """
     try:
         user = get_cached_user_for_username(username=username)
@@ -922,10 +1084,11 @@ def get_cached_active_provider_for_user(provider_name: str, username: str) -> Op
 @cache_results(timeout=CACHE_TIMEOUT)
 def get_providers() -> list[Provider]:
     """
-    Get all active providers.
+    Return every active Provider, whoever owns it, with its owner and account already read.
 
-    This is the primary way to retrieve all providers.
-    Raises a Smarter error if anything goes wrong.
+    It checks no permission. The result is cached for :data:`CACHE_TIMEOUT` seconds.
+
+    :returns: The Providers, or an empty list if none is active.
     """
     try:
         providers = Provider.objects.filter(is_active=True).select_related(
@@ -941,11 +1104,22 @@ def get_providers() -> list[Provider]:
 @cache_results(timeout=CACHE_TIMEOUT)
 def get_model_for_provider(provider_name: str, model_name: Optional[str] = None) -> ProviderModelTypedDict:
     """
-    Get the model for a provider by name and account number.
+    Return the settings of one of a Provider's active models, with the Provider's url and production API key.
 
-    This is the
-    primary way to retrieve a model for a provider. Raises a Smarter error if
-    anything goes wrong.
+    The result is cached for :data:`CACHE_TIMEOUT` seconds.
+
+    .. code-block:: python
+
+        model = get_model_for_provider("openai", "gpt-5.5")
+        model["base_url"]  # https://api.openai.com/v1/
+        model["supports_tools"]  # True
+
+    :param provider_name: The Provider's name, e.g. ``openai``.
+    :param model_name: The model's name, or None for the Provider's default model.
+    :returns: The model's settings. They contain the API key itself, so never log them.
+    :raises SmarterValueError: If there is no such Provider or model, or the Provider has no default model.
+    :raises SmarterBusinessRuleViolationError: If the Provider, its owner's account, or the model is not active.
+    :raises SmarterConfigurationError: If the environment has no production API key for the Provider.
     """
     provider = get_provider(provider_name=provider_name)
 
@@ -1002,11 +1176,15 @@ def get_model_for_provider(provider_name: str, model_name: Optional[str] = None)
 @cache_results(timeout=CACHE_TIMEOUT)
 def get_models_for_provider(provider_name: str) -> list[ProviderModelTypedDict]:
     """
-    Get all models for a provider by name and account number.
+    Return the settings of each of a Provider's active models, as :func:`get_model_for_provider` returns one's.
 
-    This is the
-    primary way to retrieve all models for a provider. Raises a Smarter error if
-    anything goes wrong.
+    The result is cached for :data:`CACHE_TIMEOUT` seconds.
+
+    :param provider_name: The Provider's name, e.g. ``openai``.
+    :returns: The models' settings, or an empty list if the Provider has no active model.
+    :raises SmarterValueError: If no Provider has this name.
+    :raises SmarterBusinessRuleViolationError: If the Provider, or the account that owns it, is not active.
+    :raises SmarterConfigurationError: If the environment has no production API key for the Provider.
     """
     provider = get_provider(provider_name=provider_name)
     provider_models = ProviderModel.objects.filter(provider=provider, is_active=True)
