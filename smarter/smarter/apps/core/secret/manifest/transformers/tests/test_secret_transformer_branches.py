@@ -1,6 +1,7 @@
 """Test the SecretTransformer's initialization options, ORM-backed properties and error branches."""
 
 import copy
+from typing import Optional
 from unittest.mock import patch
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
@@ -67,6 +68,60 @@ class TestSecretTransformerBranches(TestAccountMixin):
         self.addCleanup(secret_created.disconnect, received)
         self.create_secret("created_once")
         self.assertEqual(senders, [Secret])
+
+    def stored_value(self, name: str) -> Optional[str]:
+        """Return the credential of a Secret, as the database has it."""
+        secret = Secret.objects.get(user_profile=self.user_profile, name=name)
+        return secret.get_secret(update_last_accessed=False)
+
+    def test_masked_value_keeps_the_credential(self):
+        """Applying the masked manifest again, with a new description, changes the description only."""
+        name = required(self.create_secret("masked").name, "name")
+        described = required(SecretTransformer(user_profile=self.user_profile, name=name).to_json(), "manifest")
+        self.assertEqual(described["spec"]["config"]["value"], "********word")
+        described["metadata"]["description"] = "changed"
+        SecretTransformer(user_profile=self.user_profile, data=described)
+        self.assertEqual(self.stored_value(name), "test-password")
+        self.assertEqual(Secret.objects.get(user_profile=self.user_profile, name=name).description, "changed")
+
+    def test_masked_short_value_keeps_the_credential(self):
+        """A short credential, which is masked entirely, is kept too."""
+        name = f"transformer_branches_masked_short_{self.hash_suffix}"
+        data = self.manifest_data(name)
+        data["spec"]["config"]["value"] = "abc"
+        SecretTransformer(user_profile=self.user_profile, data=data)
+        described = required(SecretTransformer(user_profile=self.user_profile, name=name).to_json(), "manifest")
+        self.assertEqual(described["spec"]["config"]["value"], "************")
+        SecretTransformer(user_profile=self.user_profile, data=described)
+        self.assertEqual(self.stored_value(name), "abc")
+
+    def test_masked_value_of_another_credential(self):
+        """Masked text that isn't that of the stored credential is refused, and nothing changes."""
+        name = required(self.create_secret("masked_other").name, "name")
+        data = self.manifest_data(name)
+        data["metadata"]["description"] = "changed"
+        data["spec"]["config"]["value"] = "********1234"
+        with self.assertRaisesRegex(SAMValidationError, "masked text"):
+            SecretTransformer(user_profile=self.user_profile, data=data)
+        self.assertEqual(self.stored_value(name), "test-password")
+        self.assertNotEqual(Secret.objects.get(user_profile=self.user_profile, name=name).description, "changed")
+
+    def test_masked_value_without_a_stored_secret(self):
+        """Masked text doesn't create a Secret."""
+        name = f"transformer_branches_masked_new_{self.hash_suffix}"
+        data = self.manifest_data(name)
+        data["spec"]["config"]["value"] = "********word"
+        with self.assertRaisesRegex(SAMValidationError, "masked text"):
+            SecretTransformer(user_profile=self.user_profile, data=data)
+        self.assertFalse(Secret.objects.filter(user_profile=self.user_profile, name=name).exists())
+
+    def test_new_value_replaces_the_credential(self):
+        """A manifest with a new credential still changes it, even one with asterisks in it."""
+        name = required(self.create_secret("new_value").name, "name")
+        data = self.manifest_data(name)
+        data["spec"]["config"]["value"] = "pass*word*with*stars"
+        SecretTransformer(user_profile=self.user_profile, data=data)
+        self.assertEqual(self.stored_value(name), "pass*word*with*stars")
 
     def test_data_dict_of_the_wrong_kind(self):
         """A manifest dict of another kind is rejected."""

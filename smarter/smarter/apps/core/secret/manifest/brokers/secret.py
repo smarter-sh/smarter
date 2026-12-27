@@ -535,7 +535,8 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         The user's Secret of that name is updated if it exists, and created otherwise. Any user may apply a Secret. It
         always becomes, or remains, the user's own.
 
-        If the manifest has no ``expiration_date``, an existing Secret keeps its own. The tags are saved separately,
+        If the manifest has no ``expiration_date``, an existing Secret keeps its own. If its value is the masked text
+        that :meth:`describe` returns, the Secret keeps its credential. The tags are saved separately,
         because Django stores them in another table.
 
         **Side effects:** the Secret and its tags are saved, the signals in :mod:`smarter.apps.core.secret.signals`
@@ -628,7 +629,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         """
         Return the manifest of one of the user's Secrets, with its status, for ``smarter describe``.
 
-        The value is masked, so the response can't be applied again without replacing it.
+        The value is masked. If the response is applied again, the stored credential is kept.
 
         **Side effects:** the value is decrypted in order to mask it, which updates ``last_accessed`` and sends the
         ``secret_accessed`` signal.

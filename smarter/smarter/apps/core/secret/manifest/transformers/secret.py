@@ -47,6 +47,7 @@ from smarter.apps.core.secret.manifest.models.secret.model import SAMSecret
 from smarter.apps.core.secret.manifest.models.secret.spec import (
     SAMSecretSpec,
     SAMSecretSpecConfig,
+    is_masked_value,
 )
 from smarter.apps.core.secret.manifest.models.secret.status import SAMSecretStatus
 from smarter.apps.core.secret.models import Secret
@@ -60,6 +61,7 @@ from smarter.apps.core.secret.signals import (
 from smarter.common.api import SmarterApiVersions
 from smarter.common.exceptions import SmarterException
 from smarter.common.mixins import SmarterHelperMixin
+from smarter.common.utils import mask_string
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
@@ -637,6 +639,33 @@ class SecretTransformer(SmarterHelperMixin):
             self._secret_serializer = SecretSerializer(self.secret)
         return self._secret_serializer
 
+    def encrypted_value_to_save(self) -> Optional[bytes]:
+        """
+        Return the ciphertext to store for the manifest's value, which is the stored one if the value is only masked.
+
+        ``smarter describe`` masks the credential, so a user who describes a Secret, corrects its description, and
+        applies the result sends ``********word`` as the value. They want to keep the credential. The masked text says
+        which one they mean, so the method compares it to the stored credential, masked in the same way.
+
+        :returns: The ciphertext of the manifest's value, or the stored ciphertext if the value is its masked text.
+        :raises SAMValidationError: If the value is masked text, but not that of the stored credential, e.g. because
+            the manifest was described on another platform, or before the credential changed.
+        """
+        value = self.value
+        if not value or not is_masked_value(value):
+            return self.encrypted_value
+
+        stored_ciphertext = self.secret.encrypted_value if self.secret and self.secret.pk else None
+        if self.secret and stored_ciphertext is not None:
+            stored_value = self.secret.get_secret(update_last_accessed=False)
+            if stored_value and value in (stored_value, mask_string(stored_value)):
+                return bytes(stored_ciphertext)
+
+        raise SAMValidationError(
+            f"The value of {self.kind} {self.name} is masked text, as smarter describe returns it, and does not match "
+            "a stored credential. Replace it with the credential itself."
+        )
+
     def manifest_to_django_orm(self) -> Optional[SmarterDictType]:
         """
         Return the values with which the manifest's Secret is saved, by the names of the model's fields.
@@ -644,6 +673,7 @@ class SecretTransformer(SmarterHelperMixin):
         The value is encrypted. ``sharing`` is the manifest's, or else the default for the owner's account.
 
         :returns: The values, or None if there is no manifest.
+        :raises SAMValidationError: If the manifest contains the masked text of another credential.
         """
         if not self.manifest:
             return None
@@ -657,7 +687,7 @@ class SecretTransformer(SmarterHelperMixin):
             "annotations": self.annotations,
             "last_accessed": self.last_accessed,
             "expires_at": self.expires_at,
-            "encrypted_value": self.encrypted_value,
+            "encrypted_value": self.encrypted_value_to_save(),
         }
         # a manifest without sharing means the default, which is private.
         if self.user_profile is not None:
@@ -802,6 +832,7 @@ class SecretTransformer(SmarterHelperMixin):
 
         :returns: True if the Secret was saved, or False if there is no manifest.
         :raises SmarterSecretTransformerError: If the manifest can't be converted.
+        :raises SAMValidationError: If the manifest contains the masked text of another credential.
         """
 
         if not self._manifest:
@@ -835,12 +866,14 @@ class SecretTransformer(SmarterHelperMixin):
         """
         Save the manifest's values, including the credential, to the existing Secret.
 
-        Its id, owner and ``last_accessed`` don't change.
+        Its id, owner and ``last_accessed`` don't change. The credential doesn't change either if the manifest has its
+        masked text (:meth:`encrypted_value_to_save`).
 
         **Side effects:** the Secret and its tags are saved, which sends ``secret_edited``, and then
         ``secret_updated``.
 
         :returns: True if the Secret was saved, or False if there is no manifest or no stored Secret.
+        :raises SAMValidationError: If the manifest contains the masked text of another credential.
         """
 
         if not self._manifest:

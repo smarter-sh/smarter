@@ -22,13 +22,14 @@ This is the only place in which a user writes a credential for Smarter:
 
 **Rules**
 
-- A described manifest can't be applied again as it is. Its value is the masked text, which would replace the
-  credential.
+- The masked text never becomes the credential. If a described manifest is applied again, the stored credential is
+  kept. If the masked text belongs to another credential, or there is no stored one, Smarter refuses the manifest.
 - Only the conversion masks the value. The attribute ``value``, and the ``str()`` of the model, contain the plain
   text, so never log either.
 """
 
 import os
+import re
 from datetime import datetime, timezone
 from typing import ClassVar, Optional
 
@@ -44,6 +45,24 @@ from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+
+MASKED_VALUE_PATTERN = re.compile(r"\*{4,8}.{4}")
+"""
+The form of a masked credential.
+
+It is four to eight asterisks, and then four characters, which are asterisks too if the credential is short.
+"""
+
+
+def is_masked_value(value: str) -> bool:
+    """
+    Return whether a value looks like the masked text that ``smarter describe`` returns in place of a credential.
+
+    :param value: The value of ``spec.config.value``.
+    :returns: True for e.g. ``********word`` and ``************``.
+    """
+    match = MASKED_VALUE_PATTERN.fullmatch(value)
+    return match is not None
 
 
 class SAMSecretSpecConfig(AbstractSAMSpecBase):
@@ -62,8 +81,8 @@ class SAMSecretSpecConfig(AbstractSAMSpecBase):
       Smarter doesn't delete an expired Secret, or obtain a new credential. A Proxy refuses to use an expired one. If
       the field is omitted for an existing Secret, the stored date is kept.
 
-    To change a credential, apply the manifest again with the new value. Never apply the output of ``smarter
-    describe`` without replacing its masked value, because the masked text would then become the credential.
+    To change a credential, apply the manifest again with the new value. To change something else, e.g. the
+    description, the output of ``smarter describe`` can be applied with its masked value, which keeps the credential.
     """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".configuration"
