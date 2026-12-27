@@ -275,10 +275,6 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 mask_email(username),
                 self.name,
             )
-            logger.debug(
-                "SmarterAuthTokens: %s",
-                SmarterAuthToken.objects.all(),
-            )
         return self._smarter_auth_token
 
     @smarter_auth_token.setter

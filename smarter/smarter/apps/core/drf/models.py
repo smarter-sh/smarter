@@ -157,10 +157,9 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
                 auth_token.tags.set(tags)
         # never log token_key: it is the first characters of the token itself.
         logger.info(
-            "created API key %s (%s) for user %s, expiring %s",
-            auth_token.name,
+            "created API key %s for user_id=%s, expiring %s",
             auth_token.key_id,
-            user,
+            user.pk,
             expiry,
         )
         return auth_token, token
