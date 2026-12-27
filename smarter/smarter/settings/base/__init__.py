@@ -1,9 +1,9 @@
 """
-Smarter base settings, shared by all environments.
+The Django settings that all environments share.
 
-This package provides the base Django settings for all Smarter environments. Each environment's
-module, e.g. :mod:`smarter.settings.prod`, star-imports it, as it did the single ``base.py`` module
-that it replaces. For strongly-typed, project-specific settings, see ``smarter_settings``.
+The module of each environment, e.g. :mod:`smarter.settings.prod`, imports all names of this package and then adds its
+own settings. Most values come from ``smarter_settings``, the typed and validated configuration of the platform. See
+:mod:`smarter.common.conf`.
 
 The settings are grouped by subject, one module each:
 

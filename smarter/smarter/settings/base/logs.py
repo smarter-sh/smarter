@@ -1,4 +1,13 @@
-"""Logging settings: the formatters, filters, handlers and loggers, applied with ``dictConfig``."""
+"""
+Logging settings: the format, the destinations and the levels of the log.
+
+All processes of the platform log to the console, which Kubernetes collects, and to Redis, from which the web console
+displays the log. :data:`LOGGING` describes the configuration in detail. It is applied when this module is imported, so
+that the remaining settings modules already log in the same format.
+
+Users can see the log in the web console, so log messages must not contain credentials or personal data. Some of the
+formatters and filters mask such values.
+"""
 
 from logging import config as logging_config
 
@@ -85,11 +94,10 @@ LOGGING = {
     },
 }
 """
-Comprehensive logging configuration for the Smarter platform.
+The logging configuration of all processes of the platform.
 
-This dictionary configures Python's built-in logging system for the Smarter
-application. It defines log formatters, handlers, filters, and loggers to
-control how log messages are processed and where they are sent.
+It is a dictionary for :func:`logging.config.dictConfig`. A logger receives a message, its filters discard or mask it,
+and its handlers send it to a destination in the format of their formatter.
 
 Formatters
 ----------
@@ -183,10 +191,6 @@ References
 ----------
 - Django logging documentation: https://docs.djangoproject.com/en/6.0/topics/logging/
 - Python logging documentation: https://docs.python.org/3/library/logging.config.html#logging-config-dictschema
-
-This configuration ensures that health check requests do not clutter logs, and
-that logs are available both in the console and in Redis for further processing
-or monitoring.
 """
 
 logging_config.dictConfig(LOGGING)

@@ -1,5 +1,14 @@
 # pylint: disable=E0402,E0602,unused-wildcard-import,wildcard-import
-"""Django settings for platform.smarter.sh."""
+"""
+The Django settings of the prod environment, e.g. https://platform.smarter.sh/.
+
+They extend :mod:`smarter.settings.base_aws`, which contains what all environments on AWS have in common. This module
+adds only what depends on the environment, i.e. the patterns of its hosts.
+
+The module is selected with ``SMARTER_ENVIRONMENT=prod``. An installation with another domain replaces settings such as
+:data:`CORS_ALLOWED_ORIGIN_REGEXES` with ``DJANGO_*`` environment variables. See
+:mod:`smarter.settings.utils.overrides`.
+"""
 
 import os
 import sys
@@ -30,9 +39,19 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https?://[\w-]+\.platform\.smarter\.sh$",
     r"^https?://[\w-]+\.api\.smarter\.sh$",
 ]
+"""
+Patterns of the origins that may send cross-origin requests.
 
-# see: https://python-social-auth.readthedocs.io/en/latest/configuration/settings.html
+In this order, they match the hosts of deployed LLMClients, ``<name>.<account number>.api.smarter.sh``, and the
+subdomains of the web console and of the api.
+"""
+
 SOCIAL_AUTH_REDIRECT_IS_HTTPS = True
+"""
+Use ``https`` in the url to which a social provider returns the user, because the platform is served only over HTTPS.
+
+See: https://python-social-auth.readthedocs.io/en/latest/configuration/settings.html
+"""
 
 # The deployment's overrides overwrite every setting above: the overrides file, then
 # DJANGO_* environment variables (the Helm chart's env on Kubernetes, .env locally). No setting is

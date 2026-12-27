@@ -1,4 +1,15 @@
-"""Security settings: the CSRF and session cookies, the TLS proxy header, and the silenced security checks."""
+"""
+Security settings: the CSRF and session cookies, the detection of HTTPS, and the silenced system checks.
+
+The values here are suitable for local development over plain HTTP. :mod:`smarter.settings.base_aws` replaces those that
+must be stricter when the platform is served over HTTPS, e.g. :data:`SESSION_COOKIE_SECURE`.
+
+CSRF protection prevents another website from sending a request with the session of a signed-in user. Django sends a
+token in a cookie, and requires it in a header or form field of every unsafe request, such as a ``POST``. A foreign
+website can't read the cookie, and therefore can't send the header.
+:class:`smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware` extends Django's middleware for the hosts
+of deployed LLMClients.
+"""
 
 from smarter.common.conf import smarter_settings
 
@@ -7,122 +18,68 @@ from smarter.common.conf import smarter_settings
 # -------------------------------
 CSRF_COOKIE_SECURE = False
 """
-A boolean that determines whether the CSRF cookie should be marked as "secure".
+Whether the browser sends the CSRF cookie only over HTTPS.
 
-False here, for local development over plain ``http://localhost``, where a browser would drop a
-secure cookie. ``smarter.settings.base_aws`` sets it to True.
+It is False here, because local development uses ``http://localhost``, and True in :mod:`smarter.settings.base_aws`. It
+works behind a proxy that terminates TLS, since the browser applies it to the url that it requested.
 
-A proxy that terminates TLS doesn't get in the way. Django adds the ``Secure`` attribute to the
-cookie whether or not it sees the request as secure, and the browser enforces it against the url it
-loaded, which is ``https://``. The web console's JavaScript can still read the cookie: ``Secure``
-only keeps it off plain HTTP connections.
-
-See:
-
-- `Django reference: <https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-secure>`__
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-secure
 """
 
 CSRF_COOKIE_NAME = "csrftoken"
 """
-The name of the CSRF cookie.
+The name of the CSRF cookie, which is Django's default.
 
-Default is 'csrftoken'. This is a placeholder for Smarter-specific
-functionality in smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware.
+The session api sends the name to the web console, so that its JavaScript can find the cookie.
 
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-name
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-name
 """
 
 CSRF_COOKIE_SAMESITE = "lax"
 """
-The value for the SameSite flag on the CSRF cookie.
+Keep the browser from sending the CSRF cookie with cross-site requests, except when the user follows a link.
 
-Default is 'Lax'. Smarters needs
-this to be 'Lax' to support cross-site requests from smarter-prompt React frontends.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-samesite
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-samesite
 """
 
 CSRF_COOKIE_AGE = 60 * 60 * 24
 """
-The age of the CSRF cookie, in seconds.
+The lifetime of the CSRF cookie, in seconds (one day).
 
-Default is 60 * 60 * 24 (1 day). This is a placeholder
-for Smarter-specific functionality in smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware.
-The default value should be sufficient for most use cases, unless your use case involves
-e-commerce checkouts that need a shorter CSRF token lifetime.
+The session lasts longer (:data:`SESSION_COOKIE_AGE`). ``SmarterCsrfViewMiddleware`` therefore renews the cookie while
+the user is active.
 
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-age
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-age
 """
 
 CSRF_COOKIE_DOMAIN = smarter_settings.environment_platform_domain
 """
-The domain to use for the CSRF cookie.
+The domain of the CSRF cookie, which is that of the web console.
 
-This is set to the Smarter platform domain derived
-from smarter_settings.
+The browser also sends it to subdomains.
 
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-domain
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
-- smarter_settings.environment_platform_domain
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-domain
 """
 
 CSRF_COOKIE_PATH = "/"
 """
-The path to use for the CSRF cookie.
+The path of the CSRF cookie, so that the browser sends it with requests for all pages.
 
-Default is '/'.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-path
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-path
 """
 
 CSRF_COOKIE_HTTPONLY = False
 """
-A boolean that determines whether the CSRF cookie should be marked as "HttpOnly".
+Let JavaScript read the CSRF cookie, because the web console sends its value in the ``X-CSRFToken`` header.
 
-Default is False
-because the smarter-prompt React frontend needs to read the CSRF cookie value via JavaScript to
-include it in the 'X-CSRFToken' header of HTTP requests.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-httponly
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-httponly
 """
 
 CSRF_HEADER_NAME = "HTTP_X_CSRFTOKEN"
 """
-The name of the HTTP header that carries the CSRF token value.
+The request header that contains the CSRF token, ``X-CSRFToken``, in the notation of Django's ``request.META``.
 
-Default is 'HTTP_X_CSRFTOKEN',
-which corresponds to the 'X-CSRFToken' header sent by smarter-prompt React frontends.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-header-name
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-header-name
 """
 
 CSRF_TRUSTED_ORIGINS = [
@@ -130,122 +87,82 @@ CSRF_TRUSTED_ORIGINS = [
     smarter_settings.environment_api_domain,
 ]
 """
-A list of trusted origins for cross-site request forgery protection.
+The other origins from which unsafe requests are accepted.
 
-This is initialized
-here with the Smarter platform and API domains derived from smarter_settings.
+The values here have no effect. Django requires a scheme, e.g. ``https://``, which they don't have. The modules of all
+environments replace them, e.g. :mod:`smarter.settings.base_aws`.
 
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-trusted-origins
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
-- smarter_settings.environment_platform_domain
-- smarter_settings.environment_api_domain
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-trusted-origins
 """
 
 CSRF_USE_SESSIONS = False
 """
-A boolean that determines whether to store the CSRF token in the user session instead of.
+Store the CSRF token in a cookie instead of the session, because the web console reads it from the cookie.
 
-a cookie. Default is False because smarter-prompt React frontends rely on the CSRF cookie.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-use-sessions
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-use-sessions
 """
 
 # -------------------------------
 # Django session settings
 # -------------------------------
-# Whether to set the flag restricting cookie leaks on cross-site requests.
-# This can be 'Lax', 'Strict', 'None', or False to disable the flag.
 SESSION_COOKIE_SAMESITE = "lax"
 """
-The value for the SameSite flag on the session cookie.
+Keep the browser from sending the session cookie with cross-site requests, except when the user follows a link.
 
-Default is 'Lax'. Smarters needs
-this to be 'Lax' to support cross-site requests from smarter-prompt React frontends.
+The other values are ``Strict``, which excludes links too, ``None``, which always sends the cookie, and False, which
+omits the attribute.
 
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-samesite
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-samesite
 """
 
 SESSION_COOKIE_SECURE = False
 """
-A boolean that determines whether the session cookie should be marked as "secure".
+Whether the browser sends the session cookie only over HTTPS.
 
-False here, for local development over plain ``http://localhost``, where a browser would drop a
-secure cookie. ``smarter.settings.base_aws`` sets it to True. A proxy that terminates TLS doesn't get
-in the way: see ``CSRF_COOKIE_SECURE``.
+It is False here and True in :mod:`smarter.settings.base_aws`, for the same reasons as :data:`CSRF_COOKIE_SECURE`.
 
-See:
-
-- `Django reference: <https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-secure>`__
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-secure
 """
 
 SESSION_COOKIE_NAME = "sessionid"
 """
-The name of the session cookie.
+The name of the session cookie, which is Django's default.
 
-Default is 'sessionid'. This is a placeholder for Smarter-specific
-functionality in smarter.apps.backoffice.prompt.views.PromptWorkbenchView.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-name
-- `Smarter Prompt: <https://github.com/smarter-sh/smarter-prompt/README.md>`__
-- `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-name
 """
 
 SESSION_COOKIE_AGE = 1209600 * 2
 """
-The age of the session cookie, in seconds.
+The lifetime of a user session, in seconds (28 days), after which the user must sign in again.
 
-Default is 1209600 (2 weeks).
+It is twice Django's default of two weeks.
+
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-age
 """
 
 SESSION_COOKIE_DOMAIN = smarter_settings.environment_platform_domain
 """
-The domain to use for the session cookie.
+The domain of the session cookie, which is that of the web console.
 
-This is set to the Smarter platform domain derived
-from smarter_settings.
+The browser also sends it to subdomains.
 
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-domain
-- smarter_settings.environment_platform_domain
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-domain
 """
 
 SESSION_COOKIE_PATH = "/"
 """
-The path to use for the session cookie.
+The path of the session cookie, so that the browser sends it with requests for all pages.
 
-Default is '/'. This is a placeholder.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-path
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-path
 """
 
 SESSION_COOKIE_HTTPONLY = True
 """
-A boolean that determines whether the session cookie should be marked as "HttpOnly".
+Keep JavaScript from reading the session cookie, so that a cross-site scripting attack can't steal the session.
 
-True, Django's default: the browser doesn't let JavaScript read the session cookie, so a
-cross-site scripting bug can't steal a login. The web console doesn't read it.
+The web console doesn't need to read it.
 
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-httponly
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-cookie-httponly
 """
 
 SECURE_PROXY_SSL_HEADER: tuple[str, str] | None = None

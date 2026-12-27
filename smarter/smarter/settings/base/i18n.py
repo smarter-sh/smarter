@@ -1,33 +1,34 @@
-"""Internationalization settings: the web console's languages, message catalogs and time zone."""
+"""
+Internationalization settings: the languages of the web console, the message catalogs and the time zone.
+
+The console is available in every language in :data:`LANGUAGES`. For each request,
+:class:`smarter.apps.core.account.middleware.console.SmarterLocaleMiddleware` selects the language from the language
+cookie, the user's profile or the browser's ``Accept-Language`` header. Dates are stored in UTC.
+
+See :doc:`/smarter-framework/developer-reference/translations` and https://docs.djangoproject.com/en/6.0/topics/i18n/.
+"""
 
 from .core import BASE_DIR
 
-# Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
 LANGUAGE_CODE = "en"
 """
-The default language code for Smarter.
+The default language, English, in which all messages are written in the source code.
 
-Default is 'en', English, the source language of every message in the web console.
+It applies if neither the user nor the browser requests another language in :data:`LANGUAGES`.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#language-code
 """
 
 TIME_ZONE = "UTC"
 """
-The default time zone for Smarter.
-
-Default is 'UTC'.
+The default time zone, UTC, in which dates are displayed and entered unless another one is activated.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#time-zone
 """
 
 USE_I18N = True
 """
-A boolean that specifies whether Django's internationalization system.
-
-should be enabled. Default is True. I18N support is important for
-Smarter to support multiple languages and locales.
+Enable Django's translation system, so that messages are translated to the language of the request.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#use-i18n
 """
@@ -87,14 +88,10 @@ See: https://docs.djangoproject.com/en/6.0/ref/settings/#locale-paths
 
 USE_TZ = True
 """
-A boolean that specifies whether Django should use timezone-aware datetimes.
+Use datetimes that include a time zone, and store them in UTC.
 
-Default is True. Timezone support is important for Smarter to handle
-date and time data correctly across different time zones.
-
-timezone-aware datetimes help ensure that timestamps are accurate
-and consistent regardless of the user's location. These were
-released in Django 1.4 and are now standard practice for web applications.
+Create the current time with :func:`django.utils.timezone.now`. ``datetime.now()`` returns a value without a time zone,
+which can't be compared with the others.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#use-tz
 """
