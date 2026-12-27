@@ -149,6 +149,8 @@ class TestSmarterAuthTokenMore(TestAccountMixin):
         self.assertTrue(self.token.identifier)
         self.assertNotEqual(self.token.identifier, self.token.digest)
         self.assertIn(self.token.identifier, str(self.token))
+        # str() is written to logs, so it doesn't name the user.
+        self.assertNotIn(self.token.user.get_username(), str(self.token))
 
     def test_manifest_url(self):
         self.assertEqual(self.token.manifest_url, f"/authtoken/{self.token.key_id}/")

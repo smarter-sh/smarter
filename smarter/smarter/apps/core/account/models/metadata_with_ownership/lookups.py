@@ -18,6 +18,7 @@ from django.db import models
 from smarter.apps.core.account.models.account import Account
 from smarter.apps.core.account.models.user_profile import UserProfile
 from smarter.common.exceptions import SmarterValueError
+from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -75,7 +76,7 @@ class OwnedResourceLookups(OwnedResourceSharing):
         if username and not user and not user_profile:
             logger.debug(
                 "Resolving user_profile from username: %s",
-                username,
+                mask_email(username),
             )
             user_profile = UserProfile.get_cached_object(invalidate=invalidate, username=username)
             user = user_profile.cached_user if user_profile else None
@@ -337,7 +338,7 @@ class OwnedResourceLookups(OwnedResourceSharing):
                 name,
                 user,
                 user_profile,
-                username,
+                mask_email(username),
                 account,
             )
             return cls._fetch_by_pk(pk, taggit)
@@ -360,7 +361,7 @@ class OwnedResourceLookups(OwnedResourceSharing):
                 name,
                 user,
                 user_profile,
-                username,
+                mask_email(username),
                 account,
             )
             return cls._fetch_by_name_and_user_profile(name, user_profile_id, taggit, class_name)
@@ -383,7 +384,7 @@ class OwnedResourceLookups(OwnedResourceSharing):
                 name,
                 user,
                 user_profile,
-                username,
+                mask_email(username),
                 account,
             )
             return cls._fetch_by_name_and_account(name, account_id, taggit, class_name)
@@ -405,7 +406,7 @@ class OwnedResourceLookups(OwnedResourceSharing):
                 name,
                 user,
                 user_profile,
-                username,
+                mask_email(username),
                 account,
             )
             return cls._fetch_by_session_key(session_key, taggit, class_name)

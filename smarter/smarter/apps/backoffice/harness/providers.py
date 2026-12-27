@@ -45,6 +45,7 @@ from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.mixins import SmarterHelperMixin
+from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.typing import SmarterDictType
@@ -127,13 +128,13 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
                 if not provider_orm:
                     raise SmarterValueError(f"Provider {provider_name} not found for user {user}.") from e
                 logger.warning(
-                    f"Multiple default providers found for user {username}. Choosing the first one: {provider_orm}."
+                    f"Multiple default providers found for user {mask_email(username)}. Choosing the first one: {provider_orm}."
                 )
 
             logger.debug(
                 "fetched and cached provider ORM for provider_name: %s, username: %s: %s",
                 provider_name,
-                username,
+                mask_email(username),
                 provider_orm,
             )
             return provider_orm

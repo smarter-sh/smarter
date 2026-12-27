@@ -23,6 +23,7 @@ from django.db.models import QuerySet
 from smarter.apps.core.account.models.account import Account
 from smarter.apps.core.account.session.profile_selection import selected_user_profile_id
 from smarter.apps.core.platform.models import MetaDataModel
+from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -303,12 +304,12 @@ class UserProfileLookups(MetaDataModel):
             user = User.objects.get(username=username)
             logger.debug(
                 "fetched user by username: %s",
-                username,
+                mask_email(username),
             )
         except User.DoesNotExist as e:
             logger.error(
                 "No user found with username %s.",
-                username,
+                mask_email(username),
             )
             raise User.DoesNotExist(f"No user found with username {username}") from e
         return user
@@ -367,7 +368,7 @@ class UserProfileLookups(MetaDataModel):
                 pk,
                 name,
                 user_id,
-                username,
+                mask_email(username),
                 account_id,
                 invalidate,
             )

@@ -69,6 +69,7 @@ from smarter.apps.core.manifest.broker import (
     SAMDependents,
     memoized_dependencies,
 )
+from smarter.common.utils import mask_email
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import logging
 from smarter.lib.manifest.broker import (
@@ -256,7 +257,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         try:
             logger.debug(
                 "Retrieving SmarterAuthToken for user %s with name %s",
-                username,
+                mask_email(username),
                 self.name,
             )
             self._smarter_auth_token = SmarterAuthToken.objects.get(user__username=username, name=self.name)
@@ -271,7 +272,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         except SmarterAuthToken.DoesNotExist:
             logger.debug(
                 "SmarterAuthToken for user %s with name %s does not exist.",
-                username,
+                mask_email(username),
                 self.name,
             )
             logger.debug(
@@ -593,7 +594,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         except SmarterAuthToken.MultipleObjectsReturned:
             logger.warning(
                 "%s",
-                self.duplicate_names_message(username),
+                self.duplicate_names_message(mask_email(username)),
             )
         except SmarterAuthToken.DoesNotExist:
             logger.warning(

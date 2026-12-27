@@ -540,7 +540,7 @@ class UserListView(AccountListViewBase):
         logger.debug(
             "request: %s, user: %s, user_profile: %s is_authenticated: %s",
             smarter_build_absolute_uri(self.request),
-            self.request.user.username if self.request.user else "Anonymous",  # type: ignore[assignment]
+            self.request.user,
             self.user_profile,
             is_authenticated_request(self.request),
         )

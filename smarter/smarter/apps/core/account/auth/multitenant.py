@@ -51,6 +51,7 @@ from smarter.apps.core.account.const import namespace as account_namespace
 from smarter.apps.core.account.models import User
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
+from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
 
@@ -141,7 +142,7 @@ def subscription_status_code(username: str, email: Optional[str] = None) -> int:
     status_code = response.status_code
     logger.info(
         "Subscription status API response for user %s: %s",
-        username,
+        mask_email(username),
         status_code,
     )
     if status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
@@ -206,7 +207,7 @@ def log_status_error(err_type: str, username: str, err: Exception, stack_info: b
     logger.error(
         "%s error occurred while verifying payment status for user %s: %s",
         err_type,
-        username,
+        mask_email(username),
         err,
         stack_info=stack_info,
     )

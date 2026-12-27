@@ -93,9 +93,12 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
         self.closed = False
 
     @property
-    def username(self) -> str:
-        """The connected user's name, for the log."""
-        return str(getattr(self.scope.get("user"), "username", "anonymous"))
+    def user(self) -> object:
+        """The connected user, or None.
+
+        The log shows their id.
+        """
+        return self.scope.get("user")
 
     async def refuse(self, reason: str) -> None:
         """
@@ -105,7 +108,7 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
         """
         logger.warning(
             "refused a terminal connection from %s: %s.",
-            self.username,
+            self.user,
             reason,
         )
         await self.close()
@@ -140,7 +143,7 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
         try:
             await self.shell.start()
         except OSError as e:
-            logger.error("could not start a shell for %s: %s", self.username, e)
+            logger.error("could not start a shell for %s: %s", self.user, e)
             await self.send(text_data=TerminalExitMessage(reason="failed").model_dump_json())
             await self.close()
             return
@@ -157,7 +160,7 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
         self.watchdog = asyncio.get_running_loop().create_task(self.watch())
         logger.info(
             "started a terminal session for %s on %s, as %s, shell pid %s.",
-            self.username,
+            self.user,
             session.hostname,
             session.user,
             session.pid,
@@ -172,7 +175,7 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
             await self.shell.terminate()
             logger.info(
                 "ended the terminal session of %s, shell pid %s, after %d seconds (close code %s).",
-                self.username,
+                self.user,
                 self.shell.pid,
                 time.monotonic() - self.started,
                 code,
@@ -236,7 +239,7 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
                 continue
             logger.info(
                 "ending the terminal session of %s: %s.",
-                self.username,
+                self.user,
                 self.exit_reason,
             )
             assert self.shell is not None

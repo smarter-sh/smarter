@@ -142,7 +142,7 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
         """
         logger.debug(
             "Listing the extensions available to user %s.",
-            request.user.username if request.user else "None",  # type: ignore[union-attr]
+            request.user,
         )
         extensions, pagination = paginate_listview(
             request,

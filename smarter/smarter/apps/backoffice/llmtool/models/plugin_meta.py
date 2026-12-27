@@ -23,7 +23,7 @@ from smarter.apps.core.account.models import (
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.mixins import SmarterHelperMixin
-from smarter.common.utils import rfc1034_compliant_str, to_snake_case
+from smarter.common.utils import mask_email, rfc1034_compliant_str, to_snake_case
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.validators import SmarterValidator
@@ -244,7 +244,7 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
             "called with pk: %s, name: %s, user: %s, user_profile: %s, account: %s, plugin_class: %s",
             pk,
             name,
-            user.username if user else None,
+            user,
             user_profile.id if user_profile else None,  # type: ignore[attr-defined]
             account.id if account else None,  # type: ignore[attr-defined]
             plugin_class,
@@ -334,7 +334,7 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         except (UserProfile.DoesNotExist, User.DoesNotExist):
             logger.debug(
                 "No UserProfile found for username: %s, account: %s",
-                username,
+                mask_email(username),
                 account.id if account else None,  # type: ignore[attr-defined]
             )
             user_profile = None
@@ -403,7 +403,7 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         except (UserProfile.DoesNotExist, User.DoesNotExist):
             logger.debug(
                 "No UserProfile found for user: %s, account: %s",
-                user.username,
+                user,
                 account.id if account else None,  # type: ignore[attr-defined]
             )
             return None

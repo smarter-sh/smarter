@@ -221,7 +221,7 @@ class UserBrokerAuthority(UserBrokerConversion):
         brokered_user.set_password(password)
         logger.debug(
             "set the password of user %s from Secret id %s",
-            brokered_user.username,
+            brokered_user,
             secret.pk,
         )
 

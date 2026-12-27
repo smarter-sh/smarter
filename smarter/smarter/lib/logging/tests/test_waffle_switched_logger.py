@@ -3,8 +3,13 @@
 import logging
 from unittest.mock import MagicMock
 
+from django.contrib.auth.models import AnonymousUser, User
+from django.core.exceptions import SynchronousOnlyOperation
+from django.utils.functional import SimpleLazyObject
+
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper, getSmarterLogger
+from smarter.lib.logging.waffle_switched_logger import loggable_argument
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 LOGGER_NAME = "smarter.test.waffle_switched_logger"
@@ -169,3 +174,31 @@ class TestCallerPrefix(SmarterTestBase):
     def test_a_message_that_is_not_a_string(self):
         record = self.logged(lambda: self.logger.error(ValueError("bad value")))
         self.assertTrue(record.getMessage().endswith(" bad value"))
+
+    def test_a_user_is_logged_by_id(self):
+        """A username is personal data, so a user among the arguments is written as their id."""
+        user = User(pk=42, username="jane.doe@example.com")
+        lazy_user = SimpleLazyObject(lambda: user)
+        record = self.logged(lambda: self.logger.info("called by %s and %s", user, lazy_user))
+        self.assertTrue(record.getMessage().endswith(" called by user 42 and user 42"))
+
+    def test_a_user_without_an_id(self):
+        """An anonymous user, and one that isn't saved yet, have no id to log."""
+        for user in (AnonymousUser(), User(username="jane.doe@example.com")):
+            with self.subTest(user=type(user).__name__):
+                self.assertEqual(loggable_argument(user), "anonymous or unsaved user")
+
+    def test_a_user_that_cannot_be_loaded(self):
+        """A failure to load request.user doesn't break the code that logs it."""
+
+        def fail():
+            raise SynchronousOnlyOperation("no database call here")
+
+        record = self.logged(lambda: self.logger.info("called by %s", SimpleLazyObject(fail)))
+        self.assertTrue(record.getMessage().endswith(" called by unknown user"))
+
+    def test_other_arguments_are_kept(self):
+        """Any argument that isn't a user is passed on as it is."""
+        for value in (None, 3, "jane", {"a": 1}, MagicMock(), User):
+            with self.subTest(value=value):
+                self.assertIs(loggable_argument(value), value)

@@ -241,7 +241,7 @@ class Command(RepositoryLoader):
         logger.debug(
             "applying the manifests of %s as %s.",
             self.url,
-            self.user_profile.user.username,
+            self.user_profile.user,
         )
 
         local_path = tempfile.mkdtemp(prefix="load_from_github-")

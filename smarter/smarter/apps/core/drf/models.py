@@ -61,7 +61,7 @@ from smarter.common.exceptions import (
     SmarterBusinessRuleViolationError,
     SmarterValueError,
 )
-from smarter.common.utils import to_snake_case
+from smarter.common.utils import mask_email, to_snake_case
 from smarter.common.utils.networks import address_in_networks, normalized_networks
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
@@ -687,8 +687,13 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):  # type: ignore[d
         return auth_tokens
 
     def __str__(self) -> str:
-        """Return the key's name, user and masked digest."""
-        return str(self.name) + " (" + str(self.user) + ") " + str(self.identifier)
+        """
+        Return the key's name, masked username and masked digest.
+
+        It is written to logs, so the username, which is often an email address, is masked.
+        """
+        username = mask_email(str(self.user))
+        return f"{self.name} ({username}) {self.identifier}"
 
 
 @cache_results(SmarterAuthToken.cache_expiration)

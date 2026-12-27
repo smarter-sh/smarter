@@ -38,6 +38,7 @@ from typing_extensions import deprecated
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterConfigurationError
+from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -395,11 +396,11 @@ def get_cached_user_for_username(invalidate: Optional[bool] = False, username: O
             logger.debug("retrieving and caching user %s", user)
             return user  # type: ignore[return-value]
         except User.DoesNotExist as e:
-            logger.debug("user with username %s does not exist", username)
+            logger.debug("user with username %s does not exist", mask_email(username))
             raise e
 
     if username is None:
-        logger.debug("user with username %s does not exist", username)
+        logger.debug("user with username %s does not exist", mask_email(username))
         raise User.DoesNotExist()
 
     if invalidate:
