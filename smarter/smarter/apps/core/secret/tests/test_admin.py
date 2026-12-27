@@ -1,8 +1,10 @@
 """Test the Secret admin, :mod:`smarter.apps.core.secret.admin`."""
 
+from http import HTTPStatus
 from unittest.mock import MagicMock
 
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
+from django.urls import reverse
 
 from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
@@ -62,10 +64,58 @@ class TestSecretAdmin(TestAccountMixin):
         form = self.form_class(anonymous, self.secret)(instance=self.secret)
         self.assertTrue(all(field.disabled for field in form.fields.values()))
 
-    def test_form_masks_the_value_of_an_existing_secret(self):
+    def test_form_of_an_existing_secret(self):
+        """The form of an existing Secret has an empty, optional value field."""
         form = self.form_class(self.admin_user, self.secret)(instance=self.secret)
-        self.assertEqual(form.fields["value"].initial, "********")
+        self.assertIsNone(form.fields["value"].initial)
+        self.assertFalse(form.fields["value"].required)
         self.assertFalse(form.fields["name"].disabled)
+        self.assertNotIn(SECRET_VALUE, form.as_p())
+
+    def admin_page(self, name: str, *args) -> str:
+        """Return the url of one of the admin's Secret pages, ``add`` or ``change``."""
+        return reverse(f"{smarter_restricted_admin_site.name}:secret_secret_{name}", args=args)
+
+    def submit(self, url: str, name: str, value: str):
+        """Submit the form of a Secret page as the superuser, as a browser does, and return the response."""
+        client = Client()
+        client.force_login(self.admin_user)
+        self.addCleanup(client.logout)
+        data = {
+            "name": name,
+            "user_profile": self.user_profile.pk,
+            "description": "changed in the admin",
+            "expires_at_0": "",
+            "expires_at_1": "",
+            "value": value,
+        }
+        response = client.post(url, data=data)
+        return response
+
+    def test_add_a_secret(self):
+        """The add page creates a Secret, and reports a missing value on the form instead of failing."""
+        name = f"test_secret_admin_added_{self.hash_suffix}"
+        self.addCleanup(Secret.objects.filter(name=name).delete)
+        url = self.admin_page("add")
+        response = self.submit(url, name, value="")
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertIn(b"This field is required", response.content)
+        self.assertFalse(Secret.objects.filter(name=name).exists())
+
+        response = self.submit(url, name, value="added-value")
+        self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:3000])
+        self.assertEqual(Secret.objects.get(name=name).get_secret(update_last_accessed=False), "added-value")
+
+    def test_change_a_secret(self):
+        """The change page keeps the stored value if the field is blank, and replaces it otherwise."""
+        url = self.admin_page("change", self.secret.pk)
+        for value, expected in (("", SECRET_VALUE), ("replaced-value", "replaced-value")):
+            with self.subTest(value=value):
+                response = self.submit(url, self.secret.name, value=value)
+                self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:3000])
+                secret = Secret.objects.get(pk=self.secret.pk)
+                self.assertEqual(secret.description, "changed in the admin")
+                self.assertEqual(secret.get_secret(update_last_accessed=False), expected)
 
     def test_form_clean(self):
         """Test that the transient value is included in the cleaned data."""

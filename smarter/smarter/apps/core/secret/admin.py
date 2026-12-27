@@ -44,9 +44,9 @@ class SecretAdminForm(forms.ModelForm):
     """
     The form of the Secret admin page, which adds a ``value`` field for the plain text of the credential.
 
-    ``value`` is not a field of the model, which stores only the ciphertext. The form never contains the stored value:
-    for an existing Secret, the field's initial value is ``********``. :meth:`SecretAdmin.save_model` encrypts what
-    the user submits.
+    ``value`` is not a field of the model, which stores only the ciphertext. :meth:`SecretAdmin.save_model` encrypts
+    what the user submits. A new Secret needs a value. For an existing one the field is empty, and stays so unless the
+    user replaces the credential, so saving the page for another reason keeps the stored value.
 
     :class:`SecretAdmin` creates the form for each request, and passes the ``user``. Without an authenticated user,
     every field is disabled.
@@ -54,8 +54,8 @@ class SecretAdminForm(forms.ModelForm):
 
     value = forms.CharField(
         required=False,
-        widget=forms.PasswordInput(render_value=True),
-        help_text="Put your secret here...",
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        help_text="The credential to store. It is encrypted.",
     )
 
     model = Secret
@@ -79,33 +79,11 @@ class SecretAdminForm(forms.ModelForm):
                 field.disabled = True
             return
 
-        def has_all_permission():
-            """Return False: the form never reveals a stored value, whoever the user is."""
-            return False
-
-        if self.instance and self.instance.pk:
-            logger.debug(
-                "Initializing SecretAdminForm for existing Secret: %s",
-                self.instance,
-            )
-            try:
-                if has_all_permission():
-                    instance: Secret = self.instance
-                    self.fields["value"].initial = instance.get_secret(update_last_accessed=False)
-                else:
-                    logger.debug(
-                        "User %s does not have permission to view the Secret value. Setting 'value' field to '********'.",
-                        self.user,
-                    )
-                    self.fields["value"].initial = "********"
-            # pylint: disable=broad-except
-            except Exception as e:
-                logger.exception(
-                    "Failed to initialize 'value' field for Secret with id %s. Got the following error: %s",
-                    self.instance.pk,
-                    e,
-                )
-                self.fields["value"].initial = None
+        is_new = self.instance.pk is None
+        value_field = self.fields["value"]
+        value_field.required = is_new
+        if not is_new:
+            value_field.help_text = "Leave it blank to keep the current value."
 
     def clean(self):
         """
@@ -162,6 +140,7 @@ class SecretAdmin(SmarterCustomerModelAdmin, SmarterHelperMixin):
         "description",
         "expires_at",
         "display_value",
+        "value",
     )
     list_display = ("user_profile", "name", "description", "created_at", "updated_at", "last_accessed", "expires_at")
 
