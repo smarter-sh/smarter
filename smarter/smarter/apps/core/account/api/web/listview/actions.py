@@ -6,7 +6,7 @@ list api under ``/api/web/<app>/``: see :mod:`smarter.apps.backoffice.api.web`.
 
 - ``clone/<id>/<new_name>/`` copies a resource that the user may read. The user owns the copy.
 - ``rename/<id>/<new_name>/`` renames a resource that the user may manage.
-- ``delete/<id>/`` deletes a resource that the user may manage.
+- ``delete/<id>/`` deletes a resource that the user may manage, unless another resource uses it.
 
 A user may manage the resources that they own. Staff and account administrators may manage all of those in their
 account, and a superuser every one.
@@ -51,6 +51,7 @@ from django.http import HttpRequest, JsonResponse
 from rest_framework import serializers
 
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
+from smarter.apps.core.platform.sam import registry
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
@@ -66,7 +67,7 @@ logger = logging.getSmarterLogger(__name__)
 
 class SmarterListActionRefusedError(Exception):
     """
-    An action on a list's row that can't be performed, such as deleting a custom domain that an LLMClient uses.
+    An action on a list's row that can't be performed, such as deleting a Secret that a connection uses.
 
     An app raises it in its override of :meth:`SmarterListApiCloneView.clone_row`,
     :meth:`SmarterListApiRenameView.rename_row` or :meth:`SmarterListApiDeleteView.delete_row`.
@@ -350,12 +351,72 @@ class SmarterListApiDeleteView(SmarterListApiActionView):
     superusers. For anyone else, the response is ``404``, even if they may read the resource. The response is
     ``{"message": "..."}``, which confirms the deletion.
 
-    An app inherits from it together with its mixin. It overrides :meth:`delete_row` if a resource can't always be
-    deleted, for example because another resource uses it, or if something outside the database must be deleted too.
+    A resource that another one uses can't be deleted, as with ``smarter delete``. The response is then ``400``, and
+    names the resources in the way (:meth:`refuse_if_in_use`). The list's ``can_delete`` follows the same rule, so the
+    console normally doesn't offer the deletion.
+
+    An app inherits from it together with its mixin. It overrides :meth:`delete_row` if a resource can't be deleted for
+    another reason, or if something outside the database must be deleted too.
     """
 
     verb = "deleting"
     takes_new_name = False
+
+    def kind_of(self, row: models.Model) -> Optional[str]:
+        """
+        Return a resource's SAM kind: that of the list's serializer, or else the resource's own, as a plugin has.
+
+        :param row: The resource.
+        :returns: The kind, e.g. ``Secret``, or None if neither is set.
+        """
+        serializer_meta = getattr(self.serializer_class, "Meta", None)
+        kind = getattr(serializer_meta, "kind", None)
+        if kind is None:
+            kind = getattr(row, "kind", None)
+        return getattr(kind, "value", kind)
+
+    def refuse_if_in_use(self, user_profile: "UserProfile", row: models.Model) -> None:
+        """
+        Refuse to delete a resource that other resources use, because they would break or be deleted with it.
+
+        The ``dependents()`` of the kind's broker finds them, for this view and for ``smarter delete`` alike. The
+        message names those of the user's own account, or all of them for a superuser. It gives only the number of the
+        others, because their names are another account's business.
+
+        :param user_profile: The user's profile.
+        :param row: The resource.
+        :raises SmarterListActionRefusedError: If another resource uses it.
+        """
+        kind = self.kind_of(row)
+        broker_class = registry.get_broker(kind) if kind else None
+        if broker_class is None:
+            logger.warning("no broker for kind %s, so the dependencies of id %s are not checked.", kind, row.pk)
+            return
+
+        names = set()
+        hidden = set()
+        for dependents_kind, dependents in broker_class.dependents(row):
+            for dependent in dependents:
+                # a plugin's row has a kind of its own
+                dependent_kind = dependents_kind or getattr(dependent, "kind", None)
+                dependent_kind = getattr(dependent_kind, "value", dependent_kind)
+                owner = getattr(dependent, "user_profile", None)
+                is_own_account = owner is not None and owner.account_id == user_profile.account_id  # type: ignore
+                if is_own_account or user_profile.user.is_superuser:
+                    names.add(f"{dependent_kind} {getattr(dependent, 'name', dependent.pk)}")
+                else:
+                    hidden.add((dependent_kind, dependent.pk))
+        if not names and not hidden:
+            return
+
+        users = sorted(names)
+        if hidden:
+            users.append(f"{len(hidden)} in other accounts")
+        name = getattr(row, "name", row.pk)
+        raise SmarterListActionRefusedError(
+            f"{self.label} {name} cannot be deleted while other resources use it: {', '.join(users)}. "
+            "Delete them, or remove their references to it, first."
+        )
 
     def delete_row(self, row: models.Model) -> str:
         """
@@ -363,8 +424,7 @@ class SmarterListApiDeleteView(SmarterListApiActionView):
 
         :param row: The resource.
         :returns: The message that confirms the deletion.
-        :raises SmarterListActionRefusedError: If the resource can't be deleted, for example because another one uses
-            it.
+        :raises SmarterListActionRefusedError: If the resource can't be deleted.
         """
         row_id = getattr(row, self.lookup_field)
         row.delete()
@@ -379,7 +439,9 @@ class SmarterListApiDeleteView(SmarterListApiActionView):
         :param row: The resource.
         :param new_name: Always empty.
         :returns: ``{"message": "..."}``.
+        :raises SmarterListActionRefusedError: If another resource uses it, or :meth:`delete_row` refuses.
         """
+        self.refuse_if_in_use(user_profile, row)
         message = self.delete_row(row)
         self.invalidate_caches(user_profile)
         return JsonResponse({"message": message}, status=HTTPStatus.OK)

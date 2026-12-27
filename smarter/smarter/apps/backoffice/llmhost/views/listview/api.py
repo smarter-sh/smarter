@@ -5,8 +5,6 @@ This module contains views to implement the React.
 LLMHost and LLMHostCompute list views in the Smarter Dashboard.
 """
 
-from django.db import models
-
 from smarter.apps.backoffice.llmhost.caching import (
     invalidate_all_cached_llmhost_computes_for_user_profile,
     invalidate_all_cached_llmhosts_for_user_profile,
@@ -18,7 +16,6 @@ from smarter.apps.backoffice.llmhost.serializers import (
 )
 from smarter.apps.core.account.api.web.listview import SmarterListApiView
 from smarter.apps.core.account.api.web.listview.actions import (
-    SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
@@ -124,26 +121,11 @@ class LLMHostComputeListApiCloneView(LLMHostComputeListApiActionMixin, SmarterLi
 
 
 class LLMHostComputeListApiDeleteView(LLMHostComputeListApiActionMixin, SmarterListApiDeleteView):
-    """Delete an LLMHostCompute that the user owns, and its node group, unless LLMHosts use it."""
+    """
+    Delete an LLMHostCompute that the user owns, and its node group, unless LLMHosts use it.
 
-    def delete_row(self, row: models.Model) -> str:
-        """
-        Delete an LLMHostCompute, unless LLMHosts use it.
-
-        Its pre_delete receiver deletes the node group.
-
-        :param row: The LLMHostCompute.
-        :returns: The message that confirms it.
-        :raises SmarterListActionRefusedError: If LLMHosts use it.
-        """
-        llmhosts = getattr(row, "llmhosts")
-        names = sorted(llmhosts.values_list("name", flat=True))
-        if names:
-            name = getattr(row, "name")
-            raise SmarterListActionRefusedError(
-                f"LLMHostCompute {name} cannot be deleted while LLMHosts use it: {', '.join(names)}."
-            )
-        return super().delete_row(row)
+    Its pre_delete receiver deletes the node group.
+    """
 
 
 class LLMHostComputeListApiRenameView(LLMHostComputeListApiActionMixin, SmarterListApiRenameView):

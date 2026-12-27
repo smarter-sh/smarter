@@ -9,10 +9,6 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import models, transaction
 
-from smarter.apps.backoffice.storage.manifest.brokers.database import SAMDatabaseBroker
-from smarter.apps.backoffice.storage.manifest.brokers.file_store import (
-    SAMFileStoreBroker,
-)
 from smarter.apps.backoffice.storage.models import Database, FileStore
 from smarter.apps.backoffice.storage.provide import provide
 from smarter.apps.backoffice.storage.serializers import (
@@ -21,7 +17,6 @@ from smarter.apps.backoffice.storage.serializers import (
 )
 from smarter.apps.core.account.api.web.listview import SmarterListApiView
 from smarter.apps.core.account.api.web.listview.actions import (
-    SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
@@ -59,30 +54,11 @@ class StoredDataCloneView(SmarterListApiCloneView):
 
 
 class StoredDataDeleteView(SmarterListApiDeleteView):
-    """Delete a Database or FileStore, unless other resources depend on it."""
+    """
+    Delete a Database or FileStore, unless other resources depend on it.
 
-    broker_class: Any
-
-    def delete_row(self, row: models.Model) -> str:
-        """
-        Delete the resource.
-
-        Its data is deleted asynchronously by a Celery worker, after a final backup.
-
-        :param row: The resource.
-        :returns: The confirmation message.
-        :raises SmarterListActionRefusedError: If other resources depend on it.
-        """
-        names = []
-        for kind, dependents in self.broker_class.dependents(row):
-            for name in dependents.values_list("name", flat=True):
-                names.append(f"{kind} {name}")
-        if names:
-            raise SmarterListActionRefusedError(
-                f"{self.label} {getattr(row, 'name')} cannot be deleted while other resources use it: "
-                f"{', '.join(sorted(names))}."
-            )
-        return super().delete_row(row)
+    Its data is deleted asynchronously by a Celery worker, after a final backup.
+    """
 
 
 class DatabaseListApiView(SmarterListApiView):
@@ -102,7 +78,6 @@ class DatabaseListApiActionMixin(SmarterListApiActionView):
     model = Database
     serializer_class = DatabaseSerializer
     id_kwarg = "database_id"
-    broker_class = SAMDatabaseBroker
 
 
 class DatabaseListApiCloneView(DatabaseListApiActionMixin, StoredDataCloneView):
@@ -137,7 +112,6 @@ class FileStoreListApiActionMixin(SmarterListApiActionView):
     model = FileStore
     serializer_class = FileStoreSerializer
     id_kwarg = "file_store_id"
-    broker_class = SAMFileStoreBroker
 
 
 class FileStoreListApiCloneView(FileStoreListApiActionMixin, StoredDataCloneView):

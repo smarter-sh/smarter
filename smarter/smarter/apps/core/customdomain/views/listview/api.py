@@ -16,18 +16,14 @@ and the permissions.
 
 **Rules**
 
-- A custom domain that an LLMClient uses cannot be deleted, because ``LLMClient.custom_domain`` cascades: deleting the
-  domain would delete the LLMClient too.
+- A custom domain that an LLMClient or a Proxy uses cannot be deleted, here or with ``smarter delete``.
 - Deleting a custom domain deletes the Smarter resource and its ClusterIssuer, but not its DNS zone, e.g. an AWS
   Route53 hosted zone.
 - Renaming a custom domain changes the name of the Smarter resource, not the domain name.
 """
 
-from django.db import models
-
 from smarter.apps.core.account.api.web.listview import SmarterListApiView
 from smarter.apps.core.account.api.web.listview.actions import (
-    SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
@@ -109,32 +105,12 @@ class CustomDomainListApiCloneView(CustomDomainListApiActionMixin, SmarterListAp
 
 class CustomDomainListApiDeleteView(CustomDomainListApiActionMixin, SmarterListApiDeleteView):
     """
-    Deletes a custom domain that the user has ownership permission for, unless an LLMClient uses it.
+    Deletes a custom domain that the user has ownership permission for, unless an LLMClient or a Proxy uses it.
 
     The endpoint is ``/api/web/customdomain/delete/<custom_domain_id>/``. The response is a confirmation, ``404`` if
-    the user may not delete the custom domain, or ``400`` if an LLMClient uses it (:meth:`delete_row`).
-
-    A Proxy that uses the domain does not prevent the deletion here, although it does in the broker's ``delete``
-    command. The Proxy's ``custom_domain`` is then set to None.
+    the user may not delete the custom domain, or ``400`` if an LLMClient or a Proxy uses it. Deleting the domain would
+    delete the LLMClient too, because ``LLMClient.custom_domain`` cascades, and a Proxy would lose its custom host.
     """
-
-    def delete_row(self, row: models.Model) -> str:
-        """
-        Delete a custom domain, unless an LLMClient uses it.
-
-        ``LLMClient.custom_domain`` cascades, so deleting the domain would delete the LLMClient too.
-
-        :param row: The custom domain.
-        :returns: The message that confirms the deletion.
-        :raises SmarterListActionRefusedError: If an LLMClient uses the custom domain.
-        """
-        llmclient = getattr(row, "llmclient", None)
-        if llmclient is not None:
-            name = getattr(row, "name")
-            raise SmarterListActionRefusedError(
-                f"Custom domain {name} cannot be deleted, because LLMClient {llmclient.name} uses it."
-            )
-        return super().delete_row(row)
 
 
 class CustomDomainListApiRenameView(CustomDomainListApiActionMixin, SmarterListApiRenameView):

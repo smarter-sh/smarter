@@ -22,7 +22,7 @@ The endpoints are mounted under ``/api/web/secret/`` by :mod:`smarter.apps.core.
   and superusers. The list's ``shared`` tab is therefore empty for most users.
 - Renaming a Secret breaks every manifest that refers to it by the old name, and the resources that look it up by name
   when they need it.
-- :class:`SecretListApiDeleteView` doesn't check whether another resource uses the Secret, as ``smarter delete`` does.
+- A Secret that another resource uses can't be deleted, here or with ``smarter delete``.
 """
 
 from smarter.apps.core.account.api.web.listview import SmarterListApiView
@@ -107,12 +107,8 @@ class SecretListApiDeleteView(SecretListApiActionMixin, SmarterListApiDeleteView
     The credential is erased from the database and can't be restored. The response is a confirmation, or ``404`` if
     the user is neither the Secret's owner, nor a superuser, nor an administrator of the account that shares it.
 
-    The view doesn't look for resources that use the Secret, although ``smarter delete`` does. What happens to one
-    that refers to the Secret depends on its model:
-
-    - A Provider or a Proxy loses its credential.
-    - An ApiConnection or a SqlConnection is deleted with the Secret.
-    - A Vectorsearch prevents the deletion, and the response is ``400``.
+    The response is ``400`` while another resource uses the Secret. Otherwise a Provider would lose its credential, and
+    a connection would be deleted together with the Secret.
     """
 
 
