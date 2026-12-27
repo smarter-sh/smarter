@@ -1,8 +1,10 @@
 """
-Django URL patterns of the infrastructure app: the ledger of cloud resources.
+The URL of the infrastructure app's page in the web console.
 
-how we got here:
- - /infrastructure/
+- ``/infrastructure/``: the Infrastructure Resource list, which shows the ledger of cloud resources to superusers.
+
+:mod:`smarter.urls.console` mounts the URL. The page loads its data from ``/api/web/infrastructure/``, whose URLs are in
+:mod:`smarter.apps.core.infrastructure.api.web.urls`.
 """
 
 from django.urls import path
@@ -17,10 +19,12 @@ app_name = namespace
 
 class InfrastructureReverseNames:
     """
-    Named URL patterns of the infrastructure app's console pages.
+    The names of the URL patterns of the infrastructure app's console pages.
 
-    The endpoint that the list page's React app calls is in the web console's api:
-    see :class:`smarter.apps.core.infrastructure.api.web.urls.InfrastructureApiWebReverseNames`.
+    Code that needs the URL of a page, such as the web console's sidebar, passes one of the names to
+    :func:`~smarter.lib.django.shortcuts.reverse`, together with ``namespace``, instead of writing the path itself. The
+    names of the API that the page calls are in
+    :class:`smarter.apps.core.infrastructure.api.web.urls.InfrastructureApiWebReverseNames`.
     """
 
     namespace = namespace

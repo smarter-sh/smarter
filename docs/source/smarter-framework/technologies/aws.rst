@@ -1,13 +1,18 @@
 Amazon Web Services (AWS)
 =========================================
 
-`AWS <https://aws.amazon.com/>`_ is a comprehensive and widely adopted cloud platform,
-offering over 200 fully featured cloud infrastructure services from data centers globally.
-It provides a variety of infrastructure services such as computing power,
-storage options, and networking capabilities, enabling businesses to scale and grow efficiently.
+Smarter runs on `Amazon Web Services <https://aws.amazon.com/>`_ in production. It uses these services:
 
-The Smarter Framework natively deploys to AWS using various services such as
-EKS, Route 53, Certificate Manager and Simple Email Service to create a scalable and secure environment for applications.
+- **EKS** runs the platform's containers on Kubernetes.
+- **Route 53** holds the DNS records of the platform, of each deployed
+  :doc:`LLMClient </smarter-resources/smarter-llmclient>` and of each
+  :doc:`custom domain </smarter-resources/smarter-custom-domain>`.
+- **Certificate Manager** issues TLS certificates.
+- **S3** stores static files and private exports, and **CloudFront** delivers the static files.
+- **Simple Email Service** sends the platform's email.
+
+Terraform scripts create all of it. The code calls AWS in one place only, the AWS provider of the
+:doc:`infrastructure services <infrastructure>`, which the pages below document.
 
 Terraform
 -----------------------------------------

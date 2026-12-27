@@ -1,8 +1,26 @@
 # pylint: disable=W0718
-"""The smarter cli's commands for Accounts: apply, get, describe, delete, and those that Accounts refuse."""
+"""
+The commands of the kind ``Account``: what ``smarter apply``, ``get`` and ``describe`` do with an account.
+
+An administrator uses them to create the accounts of an organization, to list those that exist, and to read the settings
+of one. Each command is a method of :class:`AccountBrokerCommands`. It receives the HTTP request that the command line
+sent, and returns a response, which is recorded in the Smarter Journal.
+
+**Who may do what**
+
+An account is part of the platform's own structure, and whoever could change one could give it access to the resources
+of others. ``apply``, ``get`` and ``describe`` are therefore for superusers only. Anyone may get the example manifest.
+
+**What isn't implemented**
+
+``delete`` isn't, because deleting an account would delete its users' profiles, and everything that they own.
+``deploy``, ``undeploy`` and ``prompt`` have no meaning for an account.
+
+A command that fails raises a :class:`~smarter.lib.manifest.broker.SAMBrokerError`, which the API converts into an error
+response.
+"""
 
 import datetime
-import traceback
 from typing import TYPE_CHECKING
 
 from django.core import serializers
@@ -49,23 +67,25 @@ if TYPE_CHECKING:
 
 
 class AccountBrokerCommands(AccountBrokerDependencies):
-    """The smarter cli's commands for Accounts."""
+    """
+    The part of the Account broker that implements the commands of the ``smarter`` command line.
+
+    It extends :class:`~smarter.apps.core.identity.manifest.brokers.account.dependencies.AccountBrokerDependencies`, and
+    with it every other part, whose methods it combines.
+    :class:`~smarter.apps.core.identity.manifest.brokers.account.SAMAccountBroker`, the class that is registered for the
+    kind, adds nothing to it.
+
+    Start with :meth:`apply`, which creates or updates an account, and :meth:`describe`, which returns its manifest.
+    """
 
     def example_manifest(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an example manifest for the Smarter API Account.
+        Return an example of an Account manifest, whose values are all fictitious.
 
-        :returns: A JSON response containing an example Smarter API Account manifest.
-        :rtype: SmarterJournaledJsonResponse
-
-        See Also:
-
-            - :class:`SAMAccount`
-            - :class:`SAMAccountMetadata`
-            - :class:`SAMAccountSpec`
-            - :class:`SAMKeys`
-            - :class:`SAMMetadataKeys`
-            - :class:`SAMAccountSpecKeys`
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data is the example manifest.
         """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         logger.debug("called")
@@ -114,18 +134,16 @@ class AccountBrokerCommands(AccountBrokerDependencies):
 
     def get(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Get the manifest(s) for the Smarter API Account.
+        Return the platform's accounts, in the order of their names, up to ``MAX_RESULTS``.
 
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :returns: A JSON response containing the Smarter API Account manifest(s).
-        :rtype: SmarterJournaledJsonResponse
-
-        :raises SAMBrokerNotReadyError: If the broker's account is not set.
-        :raises SAMAccountBrokerError: If there is an error retrieving or serializing the account data.
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: The command's parameters. ``name`` limits the result to one account, and an annotation selector
+            to those that match.
+        :returns: The journaled response, with the titles of the columns and one item for each account, or an error
+            response if an account cannot be serialized.
+        :raises SAMAccountBrokerError: If the request has no authenticated user.
+        :raises SAMBrokerPermissionError: If the user is not a superuser.
         """
         # name: str = None, all_objects: bool = False, tags: str = None
         command = SmarterJournalCliCommands(self.get.__name__)
@@ -186,37 +204,22 @@ class AccountBrokerCommands(AccountBrokerDependencies):
 
     def apply(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Applies the manifest by copying its data to the Django ORM `Account` model and saving the model to the database.
+        Create the account that the manifest describes, or update it if it exists.
 
-        .. note::
+        The manifest's values are copied onto the ``Account``, which is saved. Read-only fields, such as ``id`` and
+        ``created_at``, are excluded, and the account's number is applied separately, by ``apply_account_number()``. The
+        tags are set after the account is saved, because they are rows that refer to it. Finally, the account's cached
+        copies are discarded.
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :returns: A JSON response indicating the result of the apply operation.
-        :rtype: SmarterJournaledJsonResponse
-
-        :raises SAMBrokerNotReadyError: If the broker's account is not set.
-        :raises SAMBrokerError: If an error occurs during the apply process.
-
-        .. caution::
-
-            Fields that are not editable (such as ``id``, ``created_at``, ``updated_at``, and ``account_number``) are removed from the data before saving.
-
-        **Example usage**::
-
-            response = broker.apply(request)
-            print(response.status_code, response.data)
-
-        .. seealso::
-
-            - :meth:`manifest_to_django_orm`
-            - :meth:`django_orm_to_manifest_dict`
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data identifies the account by API version, kind and name.
+        :raises SAMAccountBrokerError: If the request has no authenticated user, or the manifest's account number is
+            refused.
+        :raises SAMBrokerPermissionError: If the user is not a superuser.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMBrokerError: If the account cannot be saved.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.apply.__name__)
@@ -273,24 +276,18 @@ class AccountBrokerCommands(AccountBrokerDependencies):
                 serializers.serialize("json", [brokered_account]),
             )
         except Exception as e:
-            tb = traceback.format_exc()
-            raise SAMBrokerError(message=f"Error in {command}: {e}\n{tb}", thing=self.kind, command=command) from e
+            raise SAMBrokerError(message=f"Error in {command}: {e}", thing=self.kind, command=command) from e
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=self.command_result())
 
     def prompt(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Prompt functionality is not implemented for the Smarter API Account.
+        Raise an exception, because an account cannot be prompted.
 
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :raises SAMBrokerNotImplementedError: Always raised to indicate that prompt is not implemented.
-
-        :returns: A JSON response indicating that prompt is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.prompt.__name__)
@@ -298,17 +295,16 @@ class AccountBrokerCommands(AccountBrokerDependencies):
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Describe the manifest for the Smarter API Account.
+        Return the manifest of an existing account.
 
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :raises SAMBrokerNotReadyError: Raised when no account is found.
-
-        :returns: A JSON response with the manifest description.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose data is the account's manifest, including its status.
+        :raises SAMAccountBrokerError: If the request has no authenticated user.
+        :raises SAMBrokerPermissionError: If the user is not a superuser.
+        :raises SAMBrokerNotFoundError: If no account has the name.
+        :raises SAMBrokerError: If the manifest cannot be built.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
         logger.debug("called for %s", self.name)
@@ -338,19 +334,12 @@ class AccountBrokerCommands(AccountBrokerDependencies):
 
     def delete(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Raise an exception, because an account cannot be deleted with a manifest.
 
-            Delete functionality is not implemented for the Smarter API Account.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :raises SAMBrokerNotImplementedError: Always raised to indicate that delete is not implemented.
-
-        :returns: A JSON response indicating that delete is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.delete.__name__)
@@ -358,19 +347,12 @@ class AccountBrokerCommands(AccountBrokerDependencies):
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Raise an exception, because an account cannot be deployed.
 
-            Deploy functionality is not implemented for the Smarter API Account.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :raises SAMBrokerNotImplementedError: Always raised to indicate that deploy is not implemented.
-
-        :returns: A JSON response indicating that deploy is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.deploy.__name__)
@@ -378,19 +360,12 @@ class AccountBrokerCommands(AccountBrokerDependencies):
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Raise an exception, because an account cannot be undeployed.
 
-            Undeploy functionality is not implemented for the Smarter API Account.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :raises SAMBrokerNotImplementedError: Always raised to indicate that undeploy is not implemented.
-
-        :returns: A JSON response indicating that undeploy is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.undeploy.__name__)
@@ -398,15 +373,12 @@ class AccountBrokerCommands(AccountBrokerDependencies):
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return a logs response whose logs are empty: an Account keeps none.
+        Return empty logs, because an account has none.
 
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :returns: A successful response whose logs are empty.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The journaled response, whose logs are an empty string.
         """
         logger.debug("called")
         return self.json_response_logs()

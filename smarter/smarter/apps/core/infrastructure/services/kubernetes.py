@@ -1,21 +1,46 @@
 """
-The Kubernetes service: resources in the platform's Kubernetes cluster.
+The Kubernetes service: how Smarter runs its customers' chatbots and models on the platform's cluster.
 
-Kubernetes does not depend on a cloud: only the cluster's credentials do. So
-:class:`KubernetesService` is implemented once, by :class:`KubectlKubernetesService`, with
-`kubectl <https://kubernetes.io/docs/reference/kubectl/>`__, and the cloud provider contributes
-only the kubeconfig, with
-:meth:`~smarter.apps.core.infrastructure.providers.base.CloudProvider.update_kubeconfig`, e.g.
-``aws eks update-kubeconfig`` for AWS EKS.
+Smarter deploys workloads while people use it. Deploying an LLMClient gives it a web address, which requires an Ingress
+and a TLS certificate. Deploying a self-hosted LLM or a vectorstore starts a server and reserves a disk for it. The
+Kubernetes cluster hosts all of these. This module creates, reads and deletes them, by running `kubectl
+<https://kubernetes.io/docs/reference/kubectl/>`__.
 
-The platform uses it through :data:`smarter.apps.core.infrastructure.services.infrastructure`
-``.kubernetes``. Tests replace it with :func:`configure_kubernetes`.
+The cluster can be in any cloud. Only its credentials depend on the cloud, so the service is implemented once, and the
+cloud provider contributes a kubeconfig and a token.
 
-.. code-block:: python
+**What it provides**
 
-    from smarter.apps.core.infrastructure.services import infrastructure
+- :class:`KubernetesService`: the operations, available as
+  :data:`smarter.apps.core.infrastructure.services.infrastructure` ``.kubernetes``.
+- :class:`KubectlKubernetesService`: the implementation that every real platform uses.
+- :class:`InMemoryKubernetesService`: a cluster in memory, for tests, installed with :func:`configure_kubernetes`.
+- :func:`billable_resources`, :func:`redacted_manifest` and :func:`manifest_kinds`: what a manifest costs, how it can be
+  logged, and what it contains.
+- :func:`traefik_router_middlewares`: the annotation that applies the platform's rate limits to an Ingress.
 
-    infrastructure.kubernetes.apply_manifest(manifest)
+**How it works**
+
+For example, an LLMClient is deployed at ``support.3141-5926-5359.api.example.com``:
+
+1. The deployment task renders the manifest of an Ingress for the host, and passes it to
+   :meth:`KubernetesService.apply_manifest`.
+2. The service confirms that it can read the environment's namespace (:attr:`KubectlKubernetesService.ready`), logs the
+   manifest without the values of its Secrets, and runs ``kubectl apply``.
+3. cert-manager, which runs in the cluster, finds the new Ingress, obtains a certificate for the host, and saves it in a
+   Secret named ``support.3141-5926-5359.api.example.com-tls``.
+4. The task calls :meth:`KubernetesService.verify_ingress_resources` until the Ingress, the certificate and the Secret
+   all exist.
+
+**Rules**
+
+- **Check readiness before applying.** On a cluster that is not ready, ``apply_manifest()`` logs an error and returns
+  normally. A caller that must know tests ``ready`` first.
+- **Reading does not raise.** A resource that does not exist and a cluster that cannot be reached both return None.
+  :meth:`KubernetesService.find_resources` distinguishes the two for a whole kind.
+- **Billable resources are announced** with the signals of :mod:`smarter.apps.core.infrastructure.signals`, and so reach
+  the ledger.
+- **kubectl refuses to run in the unit tests**, because the cluster credentials of the Smarter containers are real.
 """
 
 import os
@@ -63,10 +88,11 @@ def traefik_router_middlewares(namespace: str) -> str:
     """
     Return the value of an Ingress's ``traefik.ingress.kubernetes.io/router.middlewares`` annotation.
 
-    Traefik names a Middleware of the Kubernetes CRD provider ``<namespace>-<name>@kubernetescrd``.
+    Traefik names a Middleware of the Kubernetes CRD provider ``<namespace>-<name>@kubernetescrd``. For the namespace
+    ``smarter-platform-prod``, the value begins with ``smarter-platform-prod-https-redirect@kubernetescrd``.
 
-    :param namespace: The namespace of the Middlewares, the environment's.
-    :returns: :data:`TRAEFIK_ROUTER_MIDDLEWARES`, so named, separated by commas.
+    :param namespace: The environment's namespace, which contains the Middlewares.
+    :returns: The names of :data:`TRAEFIK_ROUTER_MIDDLEWARES` in this form, separated by commas.
     """
     names = [f"{namespace}-{middleware}@kubernetescrd" for middleware in TRAEFIK_ROUTER_MIDDLEWARES]
     annotation = ",".join(names)
@@ -75,13 +101,12 @@ def traefik_router_middlewares(namespace: str) -> str:
 
 def in_cluster_server() -> Optional[str]:
     """
-    Return the Kubernetes api server's url, if Smarter runs in a pod that has a ServiceAccount token.
+    Return the URL of the Kubernetes API server, if Smarter runs in a pod that has a ServiceAccount token.
 
-    Kubernetes sets ``KUBERNETES_SERVICE_HOST`` and ``KUBERNETES_SERVICE_PORT`` in every pod, and
-    mounts the token in :data:`SERVICE_ACCOUNT_DIRECTORY`, unless ``automountServiceAccountToken``
-    is false.
+    Kubernetes sets ``KUBERNETES_SERVICE_HOST`` and ``KUBERNETES_SERVICE_PORT`` in every pod, and mounts the token in
+    :data:`SERVICE_ACCOUNT_DIRECTORY`, unless the pod sets ``automountServiceAccountToken`` to false.
 
-    :returns: The url, or None outside a cluster, or without a token.
+    :returns: The URL, e.g. ``https://10.100.0.1:443``, or None outside a cluster, or if the pod has no token.
     """
     host = os.environ.get("KUBERNETES_SERVICE_HOST")
     if not host:
@@ -119,11 +144,11 @@ KUBECTL_NOT_FOUND_MARKERS = ("(NotFound)", " not found")
 
 def stderr_has(stderr: str, markers: tuple[str, ...]) -> bool:
     """
-    Return True when kubectl's stderr contains one of the markers.
+    Return whether kubectl's error output contains one of several phrases.
 
-    :param stderr: kubectl's stderr.
+    :param stderr: The error output of kubectl.
     :param markers: The phrases to look for, e.g. :data:`KUBECTL_NOT_FOUND_MARKERS`.
-    :returns: True when one of them is in the stderr.
+    :returns: True if the output contains at least one of them.
     """
     for marker in markers:
         if marker in stderr:
@@ -133,17 +158,17 @@ def stderr_has(stderr: str, markers: tuple[str, ...]) -> bool:
 
 def kubectl_namespace_problem(namespace: str, stderr: str) -> str:
     """
-    Explain why ``kubectl get namespace`` failed, from kubectl's stderr.
+    Explain why ``kubectl get namespace`` failed, from kubectl's error output.
 
-    A missing namespace, credentials that the cluster refuses, credentials that aren't allowed to
-    read it, and an api server that can't be reached all fail with a non-zero exit, and only the
-    stderr tells them apart. The credentials are checked first: a refused request never learns
-    whether the namespace exists. When the stderr matches none of them, the explanation names
-    every cause it could be, rather than guess one (issue #1105).
+    Four different problems produce the same non-zero exit status: the namespace does not exist, the cluster rejects the
+    credentials, the credentials do not permit reading the namespace, or the API server cannot be reached. Only the
+    error output distinguishes them. The credentials are examined first, because a rejected request never reveals
+    whether the namespace exists. If the output matches none of the known phrases, the explanation lists the possible
+    causes instead of naming the wrong one (issue #1105).
 
-    :param namespace: The namespace that kubectl read.
-    :param stderr: kubectl's stderr.
-    :returns: The cause, in a sentence without a final period.
+    :param namespace: The namespace that kubectl tried to read.
+    :param stderr: The error output of kubectl.
+    :returns: The cause, as a sentence without a final period.
     """
     if stderr_has(stderr, KUBECTL_UNAUTHORIZED_MARKERS):
         return (
@@ -164,14 +189,15 @@ def kubectl_namespace_problem(namespace: str, stderr: str) -> str:
 
 def billable_resources(manifest: str) -> list[tuple[str, str]]:
     """
-    Return the resources of a manifest that provision billable cloud resources.
+    Return the resources of a manifest for which the cloud provider will charge.
 
-    - a PersistentVolumeClaim provisions a block storage volume.
-    - a StatefulSet's volumeClaimTemplates provision one volume per replica.
-    - a Service of type LoadBalancer provisions a cloud load balancer.
+    - A PersistentVolumeClaim creates a block storage volume.
+    - A StatefulSet with ``volumeClaimTemplates`` creates one volume for each replica.
+    - A Service of type LoadBalancer creates a cloud load balancer.
 
-    :param manifest: A Kubernetes manifest, which may have several YAML documents.
-    :returns: The (kind, name) of each, e.g. ``("persistentvolumeclaim", "data")``.
+    :param manifest: A Kubernetes manifest, which can contain several YAML documents.
+    :returns: The kind, in lower case, and the name of each, e.g. ``("persistentvolumeclaim", "data")``. The list is
+        empty if the manifest is not valid YAML.
     """
     retval: list[tuple[str, str]] = []
     try:
@@ -194,13 +220,13 @@ def billable_resources(manifest: str) -> list[tuple[str, str]]:
 
 def redacted_manifest(manifest: str) -> str:
     """
-    Return a manifest that can be logged: the values of its Secrets replaced with ``<redacted>``.
+    Return a copy of a manifest that can be logged, with the values of its Secrets replaced by ``<redacted>``.
 
-    A Secret's ``data`` and ``stringData`` hold credentials, e.g. an LLMHost's provider API key,
-    in plain text or base64.
+    The ``data`` and ``stringData`` of a Secret contain credentials, e.g. the API key of a self-hosted LLM, in plain
+    text or in base64. The names of the values are kept.
 
-    :param manifest: A Kubernetes manifest, which may have several YAML documents.
-    :returns: The manifest, with each Secret value redacted, or a placeholder if it isn't valid YAML.
+    :param manifest: A Kubernetes manifest, which can contain several YAML documents.
+    :returns: The redacted manifest, or a placeholder if the manifest is not valid YAML.
     """
     try:
         documents = list(yaml.safe_load_all(manifest))
@@ -215,7 +241,13 @@ def redacted_manifest(manifest: str) -> str:
 
 
 def manifest_kinds(manifest: str) -> list[str]:
-    """Return the kinds of a manifest's resources, e.g. ``["Ingress"]``."""
+    """
+    Return the kinds of the resources in a manifest.
+
+    :param manifest: A Kubernetes manifest, which can contain several YAML documents.
+    :returns: The kinds, in the order of the documents, e.g. ``["Ingress"]``. The list is empty if the manifest is not
+        valid YAML.
+    """
     try:
         return [str(doc.get("kind")) for doc in yaml.safe_load_all(manifest) if isinstance(doc, dict)]
     except yaml.YAMLError:
@@ -224,12 +256,25 @@ def manifest_kinds(manifest: str) -> list[str]:
 
 class KubernetesService(InfrastructureService):
     """
-    The platform's Kubernetes cluster.
+    The Kubernetes cluster on which the platform runs what its users deploy.
 
-    Implementations provide the primitives: :meth:`apply_manifest`, :meth:`get_resource`,
-    :meth:`list_resources`, :meth:`delete_resource`, :meth:`delete_resources` and
-    :meth:`get_pod_logs`, and optionally :meth:`find_resources`, for the inventory. The ingress
-    operations that LLMClient deployments use are built on them.
+    A cluster is a group of servers that run containers, and Kubernetes decides which server runs what. An operator
+    normally creates it with Terraform, and several environments of Smarter can share it, each in its own namespace.
+    Smarter asks the cluster for *resources*: an Ingress publishes a chatbot at a host name, a StatefulSet runs a
+    vectorstore, and a PersistentVolumeClaim reserves the disk on which it keeps its data. Kubernetes then creates
+    whatever the resource describes, and keeps it running.
+
+    :data:`smarter.apps.core.infrastructure.services.infrastructure` ``.kubernetes`` returns the service. Its operations
+    are in three groups:
+
+    - **Change the cluster**: :meth:`apply_manifest`, :meth:`delete_resource` and :meth:`delete_resources`.
+    - **Read it**: :meth:`get_resource`, :meth:`get_resources`, :meth:`list_resources`, :meth:`find_resources` and
+      :meth:`get_pod_logs`.
+    - **Publish a host**: :meth:`verify_ingress_resources` and :meth:`delete_ingress_resources`, which treat a host's
+      Ingress, certificate and Secret as one unit.
+
+    A subclass implements the abstract methods of the first two groups. The third is built on them here. A resource is
+    represented as the dict that ``kubectl get -o json`` prints, not as an object of a Kubernetes library.
     """
 
     service_name = InfrastructureServiceNames.KUBERNETES
@@ -244,31 +289,34 @@ class KubernetesService(InfrastructureService):
     @abstractmethod
     def apply_manifest(self, manifest: str) -> None:
         """
-        Create or update the resources of a manifest.
+        Create the resources of a manifest, or update those that exist.
 
-        :raises KubernetesServiceError: If the cluster rejects them.
+        :param manifest: The manifest, which can contain several YAML documents.
+        :raises KubernetesServiceError: If the cluster rejects the manifest.
         """
 
     @abstractmethod
     def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
-        Return a resource, or None if it does not exist or the cluster is unavailable.
+        Return a resource of the cluster.
 
         :param kind: The kind, e.g. ``ingress``.
-        :param name: The resource's name.
-        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
-        :returns: The resource, as ``kubectl get -o json`` returns it, or None.
+        :param name: The name of the resource.
+        :param namespace: The namespace, or None for a kind that has none, e.g. ``clusterissuer``.
+        :returns: The resource, as ``kubectl get -o json`` prints it, or None if it does not exist or the cluster is
+            unavailable.
         """
 
     def get_resources(self, resources: list[tuple[str, str]], namespace: str) -> dict[tuple[str, str], SmarterDictType]:
         """
-        Return several resources at once.
+        Return several resources of a namespace.
 
-        Implementations may override it to fetch them in one request. This one gets each in turn.
+        This implementation reads them one at a time. A subclass can override it to read them in one request.
 
-        :param resources: The (kind, name) of each resource, with a lowercase kind, e.g. ``("ingress", "app")``.
+        :param resources: The kind and the name of each resource, with the kind in lower case, e.g. ``("ingress",
+            "app")``.
         :param namespace: The namespace.
-        :returns: The resources that exist, keyed by their (kind, name).
+        :returns: The resources that exist, by kind and name. Those that do not exist are absent.
         """
         retval: dict[tuple[str, str], SmarterDictType] = {}
         for kind, name in resources:
@@ -280,36 +328,41 @@ class KubernetesService(InfrastructureService):
     @abstractmethod
     def list_resources(self, kind: str, namespace: str, selector: Optional[str] = None) -> list[SmarterDictType]:
         """
-        Return the resources of a kind, optionally those that match a label selector.
+        Return the resources of a kind, or those of them that match a label selector.
+
+        The list is also empty if the cluster cannot be read. Use :meth:`find_resources` to distinguish the two.
 
         :param kind: The kind, e.g. ``pods``.
         :param namespace: The namespace.
-        :param selector: A label selector, e.g. ``app=qdrant``, or None for all.
+        :param selector: A label selector, e.g. ``app=qdrant``, or None for every resource of the kind.
         :returns: The resources, or an empty list.
         """
 
     # pylint: disable=W0613
     def find_resources(self, kind: str, namespace: Optional[str] = None) -> Optional[list[SmarterDictType]]:
         """
-        Return every resource of a kind, for the inventory.
+        Return every resource of a kind, and distinguish a kind without resources from one that cannot be listed.
 
-        Unlike :meth:`list_resources`, it tells a kind that has no resources from one that could
-        not be listed, so that the inventory never mistakes an unavailable cluster for an empty one.
-        This implementation cannot list, and returns None.
+        The inventory requires the difference: it records the resources that no longer exist as destroyed, and must not
+        do so merely because the cluster is unavailable. This implementation cannot list resources, and always returns
+        None.
 
         :param kind: The kind, e.g. ``node``.
-        :param namespace: The namespace of a namespaced kind, or None for a cluster-scoped kind,
-            e.g. a node.
-        :returns: The resources, or None if they could not be listed, e.g. because the cluster
-            is unavailable, or the kind's CustomResourceDefinition is not installed.
+        :param namespace: The namespace, or None for a kind that has none, such as ``node``.
+        :returns: The resources, or None if they cannot be listed, e.g. because the cluster is unavailable, or the
+            CustomResourceDefinition of the kind is not installed.
         """
         return None
 
     @abstractmethod
     def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
-        """Delete a resource by name: in a namespace, or, with namespace None, of a cluster-scoped kind.
+        """
+        Delete a resource by its name.
 
-        A resource that does not exist counts as deleted.
+        :param kind: The kind, e.g. ``ingress``.
+        :param name: The name of the resource.
+        :param namespace: The namespace, or None for a kind that has none, e.g. ``clusterissuer``.
+        :returns: True if the resource no longer exists, including if it did not exist before.
         """
 
     @abstractmethod
@@ -317,7 +370,12 @@ class KubernetesService(InfrastructureService):
         """
         Delete the resources of several kinds that match a label selector.
 
-        Idempotent. A selector is required, so that a namespace is never emptied by mistake.
+        The method can be repeated safely. The selector is required, so that a mistake cannot empty a namespace.
+
+        :param kinds: The kinds, e.g. ``["statefulset", "service"]``.
+        :param namespace: The namespace.
+        :param selector: A label selector, e.g. ``app=qdrant``.
+        :returns: True if no matching resource remains, including if there was none.
         """
 
     @abstractmethod
@@ -328,13 +386,18 @@ class KubernetesService(InfrastructureService):
         Return the most recent log lines of the pods that match a label selector.
 
         :param namespace: The namespace.
-        :param selector: A label selector.
-        :param container: The container, or None for the pod's default.
-        :param tail: How many lines of each pod.
-        :returns: The logs, or None if they could not be read.
+        :param selector: A label selector, e.g. ``app=qdrant``.
+        :param container: The container, or None for the default container of each pod.
+        :param tail: The maximum number of lines of each pod.
+        :returns: The log lines, or None if they cannot be read.
         """
 
     def _sleep(self, seconds: float) -> None:
+        """
+        Wait between two checks of a certificate, in a method of its own so that a test can replace it.
+
+        :param seconds: The time to wait, in seconds.
+        """
         time.sleep(seconds)
 
     # --------------------------------------------------------------------------
@@ -342,44 +405,46 @@ class KubernetesService(InfrastructureService):
     # --------------------------------------------------------------------------
     def verify_ingress(self, name: str, namespace: str) -> bool:
         """
-        Whether an Ingress exists.
+        Return whether an Ingress exists.
 
-        :param name: The Ingress's name.
-        :param namespace: The Ingress's namespace.
-        :returns: True if it exists.
+        :param name: The name of the Ingress, which is the host that it publishes.
+        :param namespace: The namespace of the Ingress.
+        :returns: True if it exists. False if it does not, or if the cluster is unavailable.
         """
         return self.get_resource("ingress", name, namespace) is not None
 
     def verify_secret(self, name: str, namespace: str) -> bool:
         """
-        Whether a Secret exists.
+        Return whether a Secret exists, without examining its values.
 
-        :param name: The Secret's name.
-        :param namespace: The Secret's namespace.
-        :returns: True if it exists.
+        :param name: The name of the Secret.
+        :param namespace: The namespace of the Secret.
+        :returns: True if it exists. False if it does not, or if the cluster is unavailable.
         """
         return self.get_resource("secret", name, namespace) is not None
 
     def verify_certificate(self, name: str, namespace: str) -> bool:
         """
-        Whether a cert-manager Certificate exists, and is Ready, i.e. issued.
+        Return whether a cert-manager Certificate exists and has been issued.
 
-        :param name: The Certificate's name.
-        :param namespace: The Certificate's namespace.
+        :param name: The name of the Certificate, e.g. ``example.com-tls``.
+        :param namespace: The namespace of the Certificate.
+        :returns: True if its ``Ready`` condition is true.
         """
         return self._certificate_ready(self.get_resource("certificate", name, namespace), name, namespace)
 
     def _certificate_ready(self, certificate: Optional[SmarterDictType], name: str, namespace: str) -> bool:
         """
-        Whether a cert-manager Certificate exists, and its Ready condition is True.
+        Return whether a cert-manager Certificate has been issued, i.e. whether its ``Ready`` condition is true.
 
-        For a certificate that isn't ready, the condition's ``reason`` and ``message`` are logged: they are where
-        cert-manager explains a failed issuance, e.g. an ACME rate limit or a pending order (issue #1336).
+        If it has not, the ``reason`` and the ``message`` of the condition are logged. They contain cert-manager's
+        explanation of a certificate that cannot be issued, e.g. a rate limit of the certificate authority (issue
+        #1336).
 
-        :param certificate: The Certificate, or None if it doesn't exist.
-        :param name: The Certificate's name.
-        :param namespace: The Certificate's namespace.
-        :returns: True if it is issued.
+        :param certificate: The Certificate, or None if it does not exist.
+        :param name: The name of the Certificate, for the log.
+        :param namespace: The namespace of the Certificate, for the log.
+        :returns: True if it is issued. False if it is not, or does not exist.
         """
         if certificate is None:
             return False
@@ -408,15 +473,18 @@ class KubernetesService(InfrastructureService):
         self, hostname: str, namespace: str, max_attempts: int = 30
     ) -> tuple[bool, bool, bool]:
         """
-        Verify that a host's Ingress, its cert-manager Certificate, and its TLS Secret exist.
+        Return whether the Ingress, the certificate and the TLS Secret of a host exist.
 
-        The Ingress is named after the host, and the Certificate and Secret ``<host>-tls``.
+        The Ingress has the name of the host. The Certificate and the Secret are both named ``<host>-tls``. The three
+        are read once, and only the certificate is then checked again, because cert-manager needs time to have it
+        issued. The results for the Ingress and the Secret are therefore those of the first check.
 
         :param hostname: The host, e.g. ``example.3141-5926-5359.api.example.com``.
         :param namespace: The namespace.
-        :param max_attempts: How many times to check the Certificate, a minute apart. A Celery
-            task passes 1, and checks again later, so that it does not block its worker.
-        :returns: Whether the Ingress, the Certificate, and the Secret are verified.
+        :param max_attempts: The maximum number of checks of the certificate, :attr:`certificate_wait_seconds` apart. A
+            Celery task passes 1 and schedules itself again, so that it does not occupy its worker.
+        :returns: Three values: whether the Ingress exists, whether the certificate is issued, and whether the Secret
+            exists.
         """
         secret_name = f"{hostname}-tls"
         # one request for all three: each kubectl call also fetches a cluster token, which is slow.
@@ -435,21 +503,21 @@ class KubernetesService(InfrastructureService):
 
     def delete_ingress(self, name: str, namespace: str) -> bool:
         """
-        Delete an Ingress.
+        Delete an Ingress, after which its host is no longer published.
 
-        :param name: The Ingress's name.
-        :param namespace: The Ingress's namespace.
-        :returns: True if it was deleted, or did not exist.
+        :param name: The name of the Ingress.
+        :param namespace: The namespace of the Ingress.
+        :returns: True if it no longer exists.
         """
         return self.delete_resource("ingress", name, namespace)
 
     def delete_certificate(self, name: str, namespace: str) -> bool:
         """
-        Delete a cert-manager Certificate.
+        Delete a cert-manager Certificate, but not the Secret that contains the issued certificate.
 
-        :param name: The Certificate's name.
-        :param namespace: The Certificate's namespace.
-        :returns: True if it was deleted, or did not exist.
+        :param name: The name of the Certificate.
+        :param namespace: The namespace of the Certificate.
+        :returns: True if it no longer exists.
         """
         return self.delete_resource("certificate", name, namespace)
 
@@ -457,17 +525,21 @@ class KubernetesService(InfrastructureService):
         """
         Delete a Secret.
 
-        :param name: The Secret's name.
-        :param namespace: The Secret's namespace.
-        :returns: True if it was deleted, or did not exist.
+        :param name: The name of the Secret.
+        :param namespace: The namespace of the Secret.
+        :returns: True if it no longer exists.
         """
         return self.delete_resource("secret", name, namespace)
 
     def delete_ingress_resources(self, hostname: str, namespace: str) -> tuple[bool, bool, bool]:
         """
-        Delete a host's Ingress, its cert-manager Certificate, and its TLS Secret.
+        Delete the Ingress, the certificate and the TLS Secret of a host.
 
-        :returns: Whether the Ingress, the Certificate, and the Secret were deleted.
+        Each is deleted even if deleting another one fails.
+
+        :param hostname: The host, e.g. ``example.3141-5926-5359.api.example.com``.
+        :param namespace: The namespace.
+        :returns: Three values: whether the Ingress, the Certificate and the Secret no longer exist.
         """
         secret_name = f"{hostname}-tls"
         return (
@@ -479,19 +551,29 @@ class KubernetesService(InfrastructureService):
 
 class KubectlKubernetesService(KubernetesService):
     """
-    The platform's Kubernetes cluster, through kubectl.
+    The platform's real cluster, which the service controls by running the ``kubectl`` command.
 
-    The cluster is ready once kubectl is configured, with the provider's
-    :meth:`~smarter.apps.core.infrastructure.providers.base.CloudProvider.update_kubeconfig`, and the
-    environment's namespace, ``smarter_settings.environment_namespace``, exists.
+    Every operation is one ``kubectl`` process, as if an operator had typed the command. :func:`get_kubernetes` creates
+    one instance for each Python process, for the configured cloud provider.
 
-    In a pod (see :func:`in_cluster_server`), kubectl authenticates as the pod's ServiceAccount
-    instead, so Smarter has exactly the permissions of the Helm chart's Role and ClusterRole,
-    and needs neither a kubeconfig nor the provider's token.
+    **How kubectl authenticates**
 
-    :param provider: The cloud provider that writes the kubeconfig. None for a cluster whose
-        kubeconfig is already in place.
-    :param allow_in_tests: Allow kubectl in the unit tests, e.g. when subprocess is mocked.
+    - **In a pod**, as the pod's ServiceAccount (see :func:`in_cluster_server`). Smarter then has the permissions of the
+      Helm chart's Role and ClusterRole and no others, and needs no kubeconfig.
+    - **Elsewhere**, e.g. on a developer's computer, with the kubeconfig that the cloud provider writes
+      (:meth:`~smarter.apps.core.infrastructure.providers.base.CloudProvider.update_kubeconfig`), and a token that the
+      provider creates (:meth:`~smarter.apps.core.infrastructure.providers.base.CloudProvider.get_kubernetes_token`).
+    - **Without a provider**, with the kubeconfig that is already in place.
+
+    **Readiness**
+
+    The service is ready when kubectl is configured and can read the environment's namespace,
+    ``smarter_settings.environment_namespace``. Both results are kept once they succeed, so a cluster that becomes
+    unavailable later is still reported as ready, and its operations fail individually. A failed check is repeated the
+    next time.
+
+    :param provider: The cloud provider that supplies the credentials, or None if a kubeconfig is already in place.
+    :param allow_in_tests: True to permit kubectl in the unit tests, normally with ``subprocess`` mocked.
     """
 
     def __init__(self, provider: Optional["CloudProvider"] = None, allow_in_tests: bool = False, **kwargs):
@@ -510,7 +592,11 @@ class KubectlKubernetesService(KubernetesService):
     # --------------------------------------------------------------------------
     @property
     def configured(self) -> bool:
-        """Whether kubectl is configured for the cluster."""
+        """
+        Whether kubectl has what it needs to authenticate with the cluster.
+
+        Outside a pod, the first check makes the provider write the kubeconfig. A successful result is kept.
+        """
         if not self._configured:
             if self.provider is None:
                 logger.info("kubectl is configured: it uses the kubeconfig that is already in place.")
@@ -529,9 +615,9 @@ class KubectlKubernetesService(KubernetesService):
     @property
     def namespace_verified(self) -> bool:
         """
-        Whether the environment's namespace exists.
+        Whether kubectl has read the environment's namespace, ``smarter_settings.environment_namespace``.
 
-        When it can't be read, :attr:`namespace_unverified_reason` says why.
+        A successful result is kept. After a failure, :attr:`namespace_unverified_reason` contains the cause.
         """
         if not self._namespace_verified:
             namespace = smarter_settings.environment_namespace
@@ -545,7 +631,7 @@ class KubectlKubernetesService(KubernetesService):
     @property
     def namespace_unverified_reason(self) -> Optional[str]:
         """
-        Why the last check of the environment's namespace failed, or None.
+        The reason that the last check of the environment's namespace failed, or None if it succeeded or was not made.
 
         :type: Optional[str]
         """
@@ -554,12 +640,11 @@ class KubectlKubernetesService(KubernetesService):
     @property
     def ready(self) -> bool:
         """
-        Whether kubectl is configured for the cluster, and the environment's namespace exists.
+        Whether kubectl is configured for the cluster and can read the environment's namespace.
 
-        Records the connection state, which sends a signal when it changes. Its error names why
-        the namespace couldn't be read: that it doesn't exist, that the cluster refused kubectl's
-        credentials, that they aren't allowed to read it, or that the cluster can't be reached
-        (:meth:`namespace_problem`).
+        The result is recorded with :meth:`connection_state`, which sends a signal when it changes. The signal's error
+        names the cause of a failure, as :meth:`namespace_problem` describes it: the namespace does not exist, the
+        credentials are rejected or insufficient, or the cluster cannot be reached.
         """
         if not self.configured:
             return self.connection_state(False, "kubectl is not configured for the cluster")
@@ -570,12 +655,12 @@ class KubectlKubernetesService(KubernetesService):
 
     @property
     def kubeconfig_path(self) -> str:
-        """The path of the platform's kubeconfig file."""
+        """The path of the platform's kubeconfig file, ``.kube/config`` in ``smarter_settings.data_directory``."""
         return os.path.join(smarter_settings.data_directory, ".kube", "config")
 
     @property
     def kubeconfig(self) -> SmarterDictType:
-        """The platform's kubeconfig file."""
+        """The contents of the platform's kubeconfig file, read once."""
         if self._kubeconfig is None:
             self._kubeconfig = get_readonly_yaml_file(self.kubeconfig_path)
         return self._kubeconfig
@@ -585,13 +670,14 @@ class KubectlKubernetesService(KubernetesService):
     # --------------------------------------------------------------------------
     def _bearer_token(self) -> Optional[str]:
         """
-        Return the provider's bearer token for the cluster, which is reused until it expires.
+        Return the token with which kubectl authenticates, or None for kubectl to use its kubeconfig.
 
-        Without one, kubectl authenticates with its kubeconfig, which for EKS runs ``aws eks
-        get-token`` on every call: a Python process that takes seconds to start on a busy worker.
+        - In a pod, it is the token of the pod's ServiceAccount. The file is read each time, because Kubernetes replaces
+          the token before it expires.
+        - Elsewhere, the cloud provider creates it, and it is reused until it expires. Without it, the kubeconfig of an
+          EKS cluster runs ``aws eks get-token`` for every kubectl command, which takes seconds on a busy worker.
 
-        In a pod, it is the pod's ServiceAccount token, read on every call, because the kubelet
-        replaces the file before the token expires.
+        :returns: The token, or None if there is no provider, or the provider cannot create one.
         """
         if in_cluster_server():
             token_path = os.path.join(SERVICE_ACCOUNT_DIRECTORY, "token")
@@ -607,9 +693,12 @@ class KubectlKubernetesService(KubernetesService):
 
     def _kubectl(self, *args: str, stdin: Optional[str] = None) -> subprocess.CompletedProcess:
         """
-        Run kubectl, with the provider's bearer token, if it has one.
+        Run kubectl with the credentials of the platform.
 
-        :raises InfrastructureConfigurationError: In the unit tests, unless allowed.
+        :param args: The arguments, e.g. ``"get", "ingress"``.
+        :param stdin: The text to send to its standard input, e.g. a manifest, or None.
+        :returns: The completed process. A non-zero exit status does not raise an exception.
+        :raises InfrastructureConfigurationError: In the unit tests, unless ``allow_in_tests`` is True.
         """
         refuse_in_unit_tests("the Kubernetes cluster", self.allow_in_tests)
         command = ["kubectl", *args]
@@ -626,10 +715,11 @@ class KubectlKubernetesService(KubernetesService):
 
     def _kubectl_json_result(self, *args: str) -> tuple[Optional[SmarterDictType], str]:
         """
-        Run kubectl with ``-o json``, and return its output, and its stderr when it fails.
+        Run kubectl with ``-o json``, and return its parsed output together with its error output.
 
-        :returns: The output, or None if kubectl fails or its output is empty or not json; and
-            kubectl's stderr when it fails, which names the cause, or an empty string.
+        :param args: The arguments, without ``-o json``.
+        :returns: Two values. The first is the parsed output, or None if kubectl failed, printed nothing, or printed
+            something that is not JSON. The second is the error output if kubectl failed, or an empty string.
         """
         result = self._kubectl(*args, "-o", "json")
         if result.returncode != 0:
@@ -653,21 +743,24 @@ class KubectlKubernetesService(KubernetesService):
         return output, ""
 
     def _kubectl_json(self, *args: str) -> Optional[SmarterDictType]:
-        """Run kubectl with ``-o json``, and return its output, or None if it fails or is empty."""
+        """
+        Run kubectl with ``-o json``, and return its parsed output.
+
+        :param args: The arguments, without ``-o json``.
+        :returns: The output, or None if kubectl failed, printed nothing, or printed something that is not JSON.
+        """
         output, _ = self._kubectl_json_result(*args)
         return output
 
     def namespace_problem(self, namespace: str) -> Optional[str]:
         """
-        Return why kubectl can't read a namespace, or None when it exists.
+        Return the reason that kubectl cannot read a namespace.
 
-        kubectl fails the same way, with a non-zero exit, when the namespace doesn't exist, when the
-        cluster refuses kubectl's credentials, when they aren't allowed to read it, and when the api
-        server can't be reached. Its stderr tells them apart (:func:`kubectl_namespace_problem`), so
-        that the connection's error names the real cause (issue #1105).
+        :func:`kubectl_namespace_problem` derives the reason from kubectl's error output, so that a connection failure
+        is reported with its real cause (issue #1105).
 
         :param namespace: The namespace.
-        :returns: The cause, in a sentence, or None when the namespace exists.
+        :returns: The cause, as a sentence without a final period, or None if the namespace exists.
         """
         if not self.configured:
             return "kubectl is not configured for the cluster"
@@ -682,20 +775,27 @@ class KubectlKubernetesService(KubernetesService):
         return problem
 
     def verify_namespace(self, namespace: str) -> bool:
-        """Whether a namespace exists."""
+        """
+        Return whether a namespace exists and can be read.
+
+        :param namespace: The namespace.
+        :returns: True if kubectl can read it. :meth:`namespace_problem` returns the reason if it cannot.
+        """
         problem = self.namespace_problem(namespace)
         return problem is None
 
     def apply_manifest(self, manifest: str) -> None:
         """
-        Create or update the resources of a manifest, with ``kubectl apply``.
+        Create the resources of a manifest with ``kubectl apply``, or update those that exist.
 
-        Resources that provision billable cloud resources, see :func:`billable_resources`, are
-        announced with the billable resource signals. Nothing is applied if the cluster is not
-        ready.
+        The manifest is logged first, with the values of its Secrets redacted. The resources that the cloud provider
+        bills for (:func:`billable_resources`) are announced with the billable resource signals before and after, and
+        ``resource_applied`` is then sent for the whole manifest.
 
-        :param manifest: The manifest, which may have several YAML documents.
-        :raises KubernetesServiceError: If the cluster rejects it.
+        If the cluster is not ready, nothing is applied: the method logs an error, and returns normally.
+
+        :param manifest: The manifest, which can contain several YAML documents.
+        :raises KubernetesServiceError: If the cluster rejects the manifest.
         """
         logger.info(
             "applying a manifest to the cluster:\n%s",
@@ -721,11 +821,11 @@ class KubectlKubernetesService(KubernetesService):
 
     def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
-        Return a resource with ``kubectl get``.
+        Return a resource, with ``kubectl get``.
 
         :param kind: The kind, e.g. ``ingress``.
-        :param name: The resource's name.
-        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
+        :param name: The name of the resource.
+        :param namespace: The namespace, or None for a kind that has none, e.g. ``clusterissuer``.
         :returns: The resource, or None if it does not exist, kubectl fails, or the cluster is not ready.
         """
         if not self.ready:
@@ -738,12 +838,16 @@ class KubectlKubernetesService(KubernetesService):
 
     def get_resources(self, resources: list[tuple[str, str]], namespace: str) -> dict[tuple[str, str], SmarterDictType]:
         """
-        Return several resources with one ``kubectl get``.
+        Return several resources of a namespace, with one ``kubectl get``.
 
-        Each kubectl call fetches a cluster token, e.g. with ``aws eks get-token``, which takes
-        seconds, so one call rather than several frees a Celery worker sooner. If the call fails,
-        e.g. because a kind's CustomResourceDefinition is not installed, each resource is fetched
-        in turn.
+        One command instead of several releases a Celery worker sooner. If the command fails, e.g. because the
+        CustomResourceDefinition of one of the kinds is not installed, the resources are read one at a time, so that one
+        unknown kind does not hide the others.
+
+        :param resources: The kind and the name of each resource, with the kind in lower case, e.g. ``("ingress",
+            "app")``.
+        :param namespace: The namespace.
+        :returns: The resources that exist, by kind and name. The dict is empty if the cluster is not ready.
         """
         if not resources or not self.ready:
             return {}
@@ -783,11 +887,11 @@ class KubectlKubernetesService(KubernetesService):
 
     def list_resources(self, kind: str, namespace: str, selector: Optional[str] = None) -> list[SmarterDictType]:
         """
-        Return the resources of a kind with ``kubectl get``, optionally those that match a label selector.
+        Return the resources of a kind, or those of them that match a label selector, with ``kubectl get``.
 
         :param kind: The kind, e.g. ``pods``.
         :param namespace: The namespace.
-        :param selector: A label selector, e.g. ``app=qdrant``, or None for all.
+        :param selector: A label selector, e.g. ``app=qdrant``, or None for every resource of the kind.
         :returns: The resources, or an empty list if there are none, kubectl fails, or the cluster is not ready.
         """
         if not self.ready:
@@ -800,12 +904,11 @@ class KubectlKubernetesService(KubernetesService):
 
     def find_resources(self, kind: str, namespace: Optional[str] = None) -> Optional[list[SmarterDictType]]:
         """
-        Return every resource of a kind with ``kubectl get``, for the inventory.
+        Return every resource of a kind, with ``kubectl get``, or None if they cannot be listed.
 
         :param kind: The kind, e.g. ``node``.
-        :param namespace: The namespace of a namespaced kind, or None for a cluster-scoped kind.
-        :returns: The resources, or None if they could not be listed, e.g. because kubectl failed, its
-            output is not a list, or the cluster is not ready.
+        :param namespace: The namespace, or None for a kind that has none.
+        :returns: The resources, or None if kubectl fails, its output is not a list, or the cluster is not ready.
         """
         if not self.ready:
             return None
@@ -831,17 +934,17 @@ class KubectlKubernetesService(KubernetesService):
 
     def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
         """
-        Delete a resource with ``kubectl delete``.
+        Delete a resource by its name, with ``kubectl delete``.
 
-        A resource that does not exist counts as deleted.
-
-        Sends the destroying and destroyed resource signals, which record it in the ledger, billable if
-        its kind is in ``BILLABLE_KUBERNETES_KINDS``.
+        After a successful deletion, a destroyed signal updates the ledger. If the kind is in
+        :data:`~smarter.apps.core.infrastructure.const.BILLABLE_KUBERNETES_KINDS`, a destroying signal is also sent
+        before it.
 
         :param kind: The kind, e.g. ``ingress``.
-        :param name: The resource's name.
-        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
-        :returns: True if it was deleted, False if kubectl failed or the cluster is not ready.
+        :param name: The name of the resource.
+        :param namespace: The namespace, or None for a kind that has none, e.g. ``clusterissuer``.
+        :returns: True if the resource no longer exists, including if it did not exist before. False if kubectl failed
+            or the cluster is not ready.
         """
         if not self.ready:
             return False
@@ -867,12 +970,16 @@ class KubectlKubernetesService(KubernetesService):
         """
         Delete the resources of several kinds that match a label selector, with one ``kubectl delete``.
 
-        Sends the destroying and destroyed resource signals for each billable kind.
+        Signals are sent only for the kinds in
+        :data:`~smarter.apps.core.infrastructure.const.BILLABLE_KUBERNETES_KINDS`. One signal covers all the deleted
+        resources of the kind, and its resource name is the selector, because kubectl is not asked which resources
+        matched.
 
         :param kinds: The kinds, e.g. ``["statefulset", "service"]``.
         :param namespace: The namespace.
-        :param selector: A label selector, which is required, so that a namespace is never emptied by mistake.
-        :returns: True if they were deleted, False if kubectl failed or the cluster is not ready.
+        :param selector: A label selector, e.g. ``app=qdrant``. It is required, so that a mistake cannot empty a
+            namespace.
+        :returns: True if no matching resource remains. False if kubectl failed or the cluster is not ready.
         :raises KubernetesServiceError: If ``kinds`` or ``selector`` is empty.
         """
         if not kinds or not selector:
@@ -904,11 +1011,11 @@ class KubectlKubernetesService(KubernetesService):
         Return the most recent log lines of the pods that match a label selector, with ``kubectl logs``.
 
         :param namespace: The namespace.
-        :param selector: A label selector.
-        :param container: The container, or None for the pod's default.
-        :param tail: How many lines of each pod.
-        :returns: The logs, each line prefixed with its pod. If kubectl fails, its output and error,
-            which explain why, e.g. a pod that is still pulling its image. None if the cluster is not ready.
+        :param selector: A label selector, e.g. ``app=qdrant``.
+        :param container: The container, or None for the default container of each pod.
+        :param tail: The maximum number of lines of each pod.
+        :returns: The log lines, each after the name of its pod. If kubectl fails, its output and error output instead,
+            which explain the reason, e.g. that a pod is still downloading its image. None if the cluster is not ready.
         """
         if not self.ready:
             return None
@@ -929,14 +1036,14 @@ class KubectlKubernetesService(KubernetesService):
 
 def matches_selector(item: SmarterDictType, selector: Optional[str]) -> bool:
     """
-    Decide whether a resource's labels match a label selector, as ``kubectl get -l`` does.
+    Return whether the labels of a resource match a label selector, as ``kubectl get -l`` decides it.
 
-    Only equality requirements are supported, e.g. ``app.kubernetes.io/name=smarter,tier=web``, which
-    are all that the platform uses. Every requirement must match.
+    Only requirements of equality are supported, e.g. ``app.kubernetes.io/name=smarter,tier=web``, which are all that
+    the platform uses. Every requirement must match.
 
-    :param item: The resource, as ``kubectl get -o json`` returns it.
-    :param selector: The selector, or None or an empty string, which every resource matches.
-    :returns: True if every requirement of the selector matches one of the resource's labels.
+    :param item: The resource, as ``kubectl get -o json`` prints it.
+    :param selector: The selector. None and an empty string match every resource.
+    :returns: True if every requirement matches a label of the resource.
     """
     if not selector:
         return True
@@ -951,15 +1058,31 @@ def matches_selector(item: SmarterDictType, selector: Optional[str]) -> bool:
 
 class InMemoryKubernetesService(KubernetesService):
     """
-    A Kubernetes cluster in memory, for tests and local development.
+    A substitute for the cluster that keeps its resources in memory, for tests and local development.
 
-    Its resources are :attr:`items`: lists of resources, as ``kubectl get -o json`` returns them,
-    keyed by kind, e.g. ``{"pod": [...], "node": [...]}``. A kind that is not a key cannot be
-    listed: :meth:`find_resources` returns None for it, as for a cluster that is unavailable, or a
-    CustomResourceDefinition that is not installed.
+    A test installs it with :func:`configure_kubernetes`, defines what the cluster contains, runs the code under test,
+    and inspects what the code applied:
 
-    :param ready: Whether the cluster is ready.
-    :param provider_name: The provider's name, in signals and logs.
+    .. code-block:: python
+
+        cluster = InMemoryKubernetesService()
+        cluster.items["ingress"] = [{"metadata": {"name": "app.example.com", "namespace": "smarter"}}]
+        configure_kubernetes(lambda: cluster)
+        infrastructure.kubernetes.verify_ingress("app.example.com", "smarter")  # True
+        cluster.manifests  # every manifest that the code applied
+        configure_kubernetes(None)
+
+    It differs from a real cluster in three ways:
+
+    - :meth:`apply_manifest` only records the manifest. The resources do not appear in ``items``.
+    - It sends no resource signals, so the ledger is not updated.
+    - A kind that is not a key of ``items`` cannot be listed. :meth:`find_resources` returns None for it, as for a real
+      cluster that is unavailable.
+
+    ``items`` contains lists of resources by kind, each in the form that ``kubectl get -o json`` prints.
+
+    :param ready: Whether the cluster is ready. Pass False to test a platform without a cluster.
+    :param provider_name: The name of the provider in signals and logs.
     """
 
     def __init__(self, ready: bool = True, provider_name: str = "memory", **kwargs):
@@ -981,9 +1104,8 @@ class InMemoryKubernetesService(KubernetesService):
         Return the resources of a kind in one namespace, or in every namespace.
 
         :param kind: The kind, e.g. ``pod``.
-        :param namespace: The namespace, or None for every namespace, e.g. for a cluster-scoped kind
-            such as ``node``.
-        :returns: The resources, in the order of :attr:`items`.
+        :param namespace: The namespace, or None for every namespace, e.g. for a kind that has none.
+        :returns: The resources, in the order of ``items``.
         """
         found = []
         for item in self.items.get(kind, []):
@@ -1005,12 +1127,12 @@ class InMemoryKubernetesService(KubernetesService):
 
     def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
-        Find one resource of :attr:`items` by its kind, name and namespace.
+        Return a resource of ``items``.
 
         :param kind: The kind, e.g. ``ingress``.
-        :param name: The resource's name.
-        :param namespace: The resource's namespace, or None for a cluster-scoped kind.
-        :returns: The resource, or None if there is none.
+        :param name: The name of the resource.
+        :param namespace: The namespace, or None to search every namespace.
+        :returns: The first resource that matches, or None if there is none.
         """
         for item in self._in(kind, namespace):
             metadata = item.get("metadata") or {}
@@ -1020,12 +1142,12 @@ class InMemoryKubernetesService(KubernetesService):
 
     def list_resources(self, kind: str, namespace: str, selector: Optional[str] = None) -> list[SmarterDictType]:
         """
-        Return the resources of a kind in a namespace that match a label selector, and record the call.
+        Return the resources of a kind that match a label selector, and record the call in :attr:`calls`.
 
         :param kind: The kind, e.g. ``pod``.
         :param namespace: The namespace.
-        :param selector: An equality label selector, or None for every resource (see :func:`matches_selector`).
-        :returns: The resources, or an empty list if the cluster is not ready, or has none.
+        :param selector: A selector that :func:`matches_selector` supports, or None for every resource.
+        :returns: The resources, or an empty list if there are none or the cluster is not ready.
         """
         self.calls.append((kind, namespace))
         if not self.ready:
@@ -1038,12 +1160,11 @@ class InMemoryKubernetesService(KubernetesService):
 
     def find_resources(self, kind: str, namespace: Optional[str] = None) -> Optional[list[SmarterDictType]]:
         """
-        Return every resource of a kind, and record the call.
+        Return every resource of a kind, and record the call in :attr:`calls`.
 
         :param kind: The kind, e.g. ``node``.
-        :param namespace: The namespace of a namespaced kind, or None for every namespace.
-        :returns: The resources, or None if the cluster is not ready, or the kind is not a key of
-            :attr:`items`, as for a cluster that cannot be read.
+        :param namespace: The namespace, or None for every namespace.
+        :returns: The resources, or None if the cluster is not ready or the kind is not a key of ``items``.
         """
         self.calls.append((kind, namespace))
         if not self.ready:
@@ -1054,12 +1175,12 @@ class InMemoryKubernetesService(KubernetesService):
 
     def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
         """
-        Remove a resource from :attr:`items`.
+        Remove a resource from ``items``.
 
         :param kind: The kind.
-        :param name: The resource's name.
-        :param namespace: The resource's namespace, or None for a cluster-scoped kind.
-        :returns: True, also for a resource that does not exist, as Kubernetes' delete is idempotent.
+        :param name: The name of the resource.
+        :param namespace: The namespace, or None to search every namespace.
+        :returns: Always True, also for a resource that does not exist.
         """
         item = self.get_resource(kind, name, namespace)
         if item is not None:
@@ -1068,12 +1189,12 @@ class InMemoryKubernetesService(KubernetesService):
 
     def delete_resources(self, kinds: list[str], namespace: str, selector: str) -> bool:
         """
-        Remove the resources of several kinds that match a label selector from :attr:`items`.
+        Remove the resources of several kinds that match a label selector from ``items``.
 
         :param kinds: The kinds, e.g. ``["ingress", "service"]``.
         :param namespace: The namespace.
-        :param selector: An equality label selector (see :func:`matches_selector`).
-        :returns: True.
+        :param selector: A selector that :func:`matches_selector` supports.
+        :returns: Always True.
         """
         for kind in kinds:
             matching = self.list_resources(kind, namespace, selector)
@@ -1085,7 +1206,7 @@ class InMemoryKubernetesService(KubernetesService):
         self, namespace: str, selector: str, container: Optional[str] = None, tail: int = 200
     ) -> Optional[str]:
         """
-        Return no log lines: the in-memory cluster runs no pods.
+        Return no log lines, because the in-memory cluster runs no pods.
 
         :param namespace: Ignored.
         :param selector: Ignored.
@@ -1102,10 +1223,12 @@ _kubernetes: Optional[KubernetesService] = None
 
 def configure_kubernetes(factory: Optional[Callable[[], KubernetesService]]) -> None:
     """
-    Set the factory of the Kubernetes service that :func:`get_kubernetes` returns.
+    Set the function that creates the Kubernetes service, normally so that a test can replace the cluster.
 
-    :param factory: Returns the service, or None to restore the default,
-        :class:`KubectlKubernetesService` with the configured cloud provider.
+    The current service is discarded, and the next call of :func:`get_kubernetes` creates another.
+
+    :param factory: A function that returns the service, or None to restore the default, a
+        :class:`KubectlKubernetesService` for the configured cloud provider.
     """
     global _kubernetes_factory, _kubernetes  # pylint: disable=global-statement
     _kubernetes_factory = factory
@@ -1114,10 +1237,13 @@ def configure_kubernetes(factory: Optional[Callable[[], KubernetesService]]) -> 
 
 def get_kubernetes() -> KubernetesService:
     """
-    Return the Kubernetes service.
+    Return the Kubernetes service of this process, and create it if necessary.
 
-    It is created once, and again if the cloud provider is reconfigured, so that it keeps its
-    readiness, rather than configuring kubectl for each call.
+    The service is kept, because it remembers that kubectl is configured. A new one is created if the cloud provider was
+    replaced, so that it never uses the credentials of the previous provider.
+
+    :returns: The service that the function given to :func:`configure_kubernetes` created, or a
+        :class:`KubectlKubernetesService` by default.
     """
     global _kubernetes  # pylint: disable=global-statement
     if _kubernetes_factory is not None:

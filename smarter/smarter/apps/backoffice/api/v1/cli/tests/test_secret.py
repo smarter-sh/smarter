@@ -141,8 +141,8 @@ class TestApiCliV1Secret(ApiV1CliTestBase):
 
         # dump the manifest to json
         manifest_json = json.loads(manifest.model_dump_json())
-
-        logger.info("manifest_json=%s", json.dumps(manifest_json))
+        # model_dump_json() masks the value, and a new Secret needs the real one.
+        manifest_json["spec"]["config"]["value"] = manifest.spec.config.value
 
         # retrieve the current manifest by calling "describe"
         path = reverse(self.namespace + ApiV1CliReverseViews.apply)
@@ -201,6 +201,26 @@ class TestApiCliV1Secret(ApiV1CliTestBase):
             response_metadata_annotations,
             msg=f"manifest={manifest_metadata_annotations} response={response_metadata_annotations}",
         )
+
+        # the described manifest can be applied again: its masked value doesn't replace the credential.
+        secret = Secret.objects.get(name="test_secret", user_profile=self.user_profile)
+        self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
+        self.assertNotEqual(data["spec"]["config"]["value"], manifest.spec.config.value)
+        data["metadata"]["description"] = "described, edited and applied again"
+        path = reverse(self.namespace + ApiV1CliReverseViews.apply)
+        response, status = self.get_response(path=path, data=data)
+        self.assertEqual(status, HTTPStatus.OK, msg=f"response={response}")
+        secret.refresh_from_db()
+        self.assertEqual(secret.description, "described, edited and applied again")
+        self.assertEqual(secret.get_secret(update_last_accessed=False), manifest.spec.config.value)
+
+        # the masked text of another credential is refused.
+        data["spec"]["config"]["value"] = "********1234"
+        response, status = self.get_response(path=path, data=data)
+        self.assertGreaterEqual(status, HTTPStatus.BAD_REQUEST)
+        self.assertIn("masked text", json.dumps(response))
+        secret.refresh_from_db()
+        self.assertEqual(secret.get_secret(update_last_accessed=False), manifest.spec.config.value)
 
     def test_03_describe(self):
         """Invoke the describe endpoint to verify that the Secret was created."""

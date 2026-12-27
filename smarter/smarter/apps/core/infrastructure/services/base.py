@@ -1,18 +1,33 @@
 """
-The base class of every infrastructure service.
+The base class of the infrastructure services: the behavior that every service has, whoever implements it.
 
-:class:`InfrastructureService` gives each service, whichever provider implements it:
+The services differ in what they do, but the platform must be able to log, audit and handle the errors of all of them in
+the same way. :class:`InfrastructureService` implements what they have in common, so that a new service or a new cloud
+provider contains only its own operations.
 
-- its identity in signals and logs: :attr:`~InfrastructureService.service_name` and
+**What it provides**
+
+- **An identity** in signals and logs: :attr:`~InfrastructureService.service_name` and
   :attr:`~InfrastructureService.provider_name`.
-- the signals of :mod:`smarter.apps.core.infrastructure.signals`, sent with :meth:`~InfrastructureService.send`,
-  and the lifecycle helpers that send them in the right order.
-- :meth:`~InfrastructureService.operation`, which translates a provider's SDK errors into the
-  service's own exception, so that the platform never catches a provider's exceptions.
-- the unit test guard: :func:`refuse_in_unit_tests`.
+- **Signals**: :meth:`~InfrastructureService.send` sends the signals of :mod:`smarter.apps.core.infrastructure.signals`,
+  and the methods from :meth:`~InfrastructureService.creating_resource` to
+  :meth:`~InfrastructureService.destroyed_resource` select the right one for each stage of a resource's life.
+- **Error handling**: :meth:`~InfrastructureService.operation` converts an exception of a provider's SDK to the
+  exception of the service, so that the platform never depends on an SDK.
+- **A guard for the unit tests**: :func:`refuse_in_unit_tests` prevents a test from reaching real infrastructure.
+- **A description of a resource that was found**: :class:`DiscoveredResource`, for the inventory
+  (:mod:`smarter.apps.core.infrastructure.services.inventory`).
 
-:class:`DiscoveredResource` describes a resource that a service found, rather than created, for
-the inventory, :mod:`smarter.apps.core.infrastructure.services.inventory`.
+**How it works**
+
+This is how :meth:`~smarter.apps.core.infrastructure.services.dns.DNSService.get_or_create_zone` creates a zone:
+
+.. code-block:: python
+
+    resource = self.creating_resource("dns.zone", "example.com", billable=True)  # sends billable_resource_creating
+    with self.operation("create_zone"):  # an SDK's error becomes a DNSServiceError
+        zone = self._create_zone("example.com")
+    self.created_resource(resource, resource_id=zone.id)  # sends billable_resource_created
 """
 
 from abc import ABC, abstractmethod
@@ -51,18 +66,21 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def refuse_in_unit_tests(what: str, allow_in_tests: bool = False) -> None:
     """
-    Refuse to reach real infrastructure from the unit tests.
+    Raise an exception if real infrastructure is about to be used in the unit tests.
 
-    The Smarter containers' cloud credentials and kubeconfig are real, and can create billable
-    resources. A real service calls this before it reaches its backend. Tests install a fake,
-    e.g. :class:`~smarter.apps.core.infrastructure.providers.memory.InMemoryProvider` with
-    :func:`~smarter.apps.core.infrastructure.providers.configure_provider`, or pass
-    ``allow_in_tests=True`` when they mock the backend themselves, or are tagged
-    :data:`~smarter.tests.runner.INFRASTRUCTURE`.
+    The cloud credentials and the kubeconfig of the Smarter containers are real, and can create billable resources. A
+    service that is implemented with real infrastructure calls this function before it connects. A test has three
+    options:
 
-    :param what: What is refused, for the error message.
-    :param allow_in_tests: True to allow it anyway.
-    :raises InfrastructureConfigurationError: In the unit tests, unless allowed.
+    - install a fake, e.g. :class:`~smarter.apps.core.infrastructure.providers.memory.InMemoryProvider` with
+      :func:`~smarter.apps.core.infrastructure.providers.configure_provider`;
+    - mock the backend, and pass ``allow_in_tests=True`` to the service;
+    - use the real infrastructure deliberately, in a test that is tagged :data:`~smarter.tests.runner.INFRASTRUCTURE`,
+      which also passes ``allow_in_tests=True``.
+
+    :param what: The infrastructure that is refused, for the error message, e.g. ``AWS``.
+    :param allow_in_tests: True to permit it.
+    :raises InfrastructureConfigurationError: In the unit tests, unless ``allow_in_tests`` is True.
     """
     if running_unit_tests() and not allow_in_tests:
         raise InfrastructureConfigurationError(
@@ -74,14 +92,20 @@ def refuse_in_unit_tests(what: str, allow_in_tests: bool = False) -> None:
 @dataclass
 class DiscoveredResource:
     """
-    A resource that exists in the platform's infrastructure, whoever created it.
+    A resource that exists in the platform's infrastructure, regardless of what created it, e.g. a Kubernetes node.
 
-    e.g. a Kubernetes node, or the Kubernetes cluster itself.
+    The inventory creates one for each Kubernetes resource that it lists, and the cloud provider creates one for the
+    cluster and for each of its add-ons and node groups.
+    :func:`~smarter.apps.core.infrastructure.services.inventory.reconcile` compares them with the ledger, and discards
+    them.
 
-    :param resource_type: The kind of resource, e.g. ``kubernetes.node``.
-    :param resource_name: The resource's name, e.g. ``ip-192-168-1-1.ec2.internal``.
-    :param resource_id: The provider's id of the resource, if any, e.g. its ARN.
-    :param billable: Whether the provider bills for the resource.
+    **Fields**
+
+    - ``resource_type``: the type under which the ledger records the resource, e.g. ``kubernetes.node``.
+    - ``resource_name``: the name that identifies the resource within its type. The comparison with the ledger uses the
+      name, not the id.
+    - ``resource_id``: the provider's id, e.g. an ARN, or empty if the provider has not assigned one.
+    - ``billable``: whether the provider bills for the resource itself.
     """
 
     resource_type: str
@@ -92,10 +116,21 @@ class DiscoveredResource:
 
 class InfrastructureService(ABC, SmarterHelperMixin):
     """
-    The base class of every infrastructure service.
+    The base class of every infrastructure service and of the cloud providers.
 
-    :param provider_name: The name of the cloud provider that implements the service, e.g. ``aws``.
-        Services that do not depend on a cloud, e.g. SMTP email, use their protocol's name.
+    A subclass, such as :class:`~smarter.apps.core.infrastructure.services.dns.DNSService`, defines the operations of
+    one kind of infrastructure, and sets :attr:`service_name` and :attr:`error_class`. Its own subclasses implement the
+    operations with a particular backend, and must implement :attr:`ready`.
+
+    **Writing an operation**
+
+    1. Call :meth:`require_ready`, so that an unconfigured service fails with a clear exception.
+    2. Call the backend within :meth:`operation`, which reports and translates its errors.
+    3. If the operation creates or destroys a resource, surround it with :meth:`creating_resource` and
+       :meth:`created_resource`, or with :meth:`destroying_resource` and :meth:`destroyed_resource`.
+
+    :param provider_name: The name of the provider that implements the service, e.g. ``aws``. A service that does not
+        depend on a cloud uses the name of its backend, e.g. ``smtp`` or ``loki``.
     """
 
     service_name: str = "service"
@@ -118,13 +153,13 @@ class InfrastructureService(ABC, SmarterHelperMixin):
     @property
     @abstractmethod
     def ready(self) -> bool:
-        """Whether the service is authenticated and connected, i.e. it can be used."""
+        """Whether the service can be used, i.e. it is configured, and authenticated if its backend requires that."""
 
     def require_ready(self) -> None:
         """
-        Raise unless the service is ready.
+        Raise an exception unless the service is ready.
 
-        :raises InfrastructureNotReadyError: If the service is not ready.
+        :raises InfrastructureNotReadyError: If :attr:`ready` is False.
         """
         if not self.ready:
             raise InfrastructureNotReadyError(f"The {self} infrastructure service is not ready.")
@@ -133,20 +168,25 @@ class InfrastructureService(ABC, SmarterHelperMixin):
     # signals
     # --------------------------------------------------------------------------
     def send(self, signal: Signal, **kwargs) -> None:
-        """Send one of the infrastructure signals, with this service's ``service`` and ``provider``."""
+        """
+        Send an infrastructure signal, with the class of the service as its sender.
+
+        :param signal: One of the signals of :mod:`smarter.apps.core.infrastructure.signals`.
+        :param kwargs: The signal's arguments, other than ``service`` and ``provider``, which this method adds.
+        """
         signal.send(sender=self.__class__, service=str(self.service_name), provider=self.provider_name, **kwargs)
 
     def connection_state(self, connected: bool, error: Optional[str] = None) -> bool:
         """
-        Record whether the service is connected to its backend.
+        Record whether the service is connected to its backend, and send a signal if the state changed.
 
-        Sends :data:`~smarter.apps.core.infrastructure.signals.infrastructure_connected` or
-        :data:`~smarter.apps.core.infrastructure.signals.infrastructure_connection_failed` when the
-        state changes, rather than on every check.
+        The signal is :data:`~smarter.apps.core.infrastructure.signals.infrastructure_connected` or
+        :data:`~smarter.apps.core.infrastructure.signals.infrastructure_connection_failed`. A check that confirms the
+        previous state sends nothing.
 
         :param connected: Whether the service is connected.
-        :param error: Why it is not connected.
-        :returns: ``connected``.
+        :param error: The reason that it is not connected, or None.
+        :returns: ``connected``, so that an implementation of :attr:`ready` can return the result directly.
         """
         if connected != self._connected:
             if connected:
@@ -160,12 +200,16 @@ class InfrastructureService(ABC, SmarterHelperMixin):
         self, resource_type: str, resource_name: str, billable: bool = False, **kwargs: Any
     ) -> SmarterDictType:
         """
-        Send the signal that precedes the creation of a resource.
+        Announce that a resource is about to be created.
 
-        Only billable resources have a "creating" signal, so that what costs money can be
-        stopped or audited before it exists.
+        Only a billable resource has a signal at this stage, ``billable_resource_creating``, so that something that
+        costs money is recorded before it exists.
 
-        :returns: The resource's signal arguments, for :meth:`created_resource`.
+        :param resource_type: The resource's type, e.g. ``dns.zone``.
+        :param resource_name: The resource's name, e.g. ``example.com``.
+        :param billable: Whether the provider bills for the resource.
+        :param kwargs: Additional values to include in the result. No signal contains them.
+        :returns: The description of the resource, which the caller passes to :meth:`created_resource`.
         """
         resource = {"resource_type": resource_type, "resource_name": resource_name, "billable": billable, **kwargs}
         if billable:
@@ -176,12 +220,12 @@ class InfrastructureService(ABC, SmarterHelperMixin):
         self, resource: SmarterDictType, resource_id: Optional[str] = None, reconciled: bool = False
     ) -> None:
         """
-        Send the signal that follows the creation of a resource.
+        Announce that a resource was created, which also records it in the ledger.
 
-        :param resource: The resource's signal arguments, from :meth:`creating_resource`.
-        :param resource_id: The provider's id of the resource.
-        :param reconciled: True when the ledger records a resource that already exists, e.g. a node
-            that the cluster's autoscaler added, rather than one that this service created.
+        :param resource: The description that :meth:`creating_resource` returned.
+        :param resource_id: The provider's id of the resource, or None if it has none.
+        :param reconciled: True if the inventory discovered a resource that already exists, e.g. a node that the
+            cluster's autoscaler added, or False if this service created it.
         """
         signal = billable_resource_created if resource["billable"] else resource_created
         self.send(
@@ -196,9 +240,15 @@ class InfrastructureService(ABC, SmarterHelperMixin):
         self, resource_type: str, resource_name: str, resource_id: Optional[str] = None, billable: bool = False
     ) -> SmarterDictType:
         """
-        Send the signal that precedes the destruction of a resource.
+        Announce that a resource is about to be destroyed.
 
-        :returns: The resource's signal arguments, for :meth:`destroyed_resource`.
+        Only a billable resource has a signal at this stage, ``billable_resource_destroying``.
+
+        :param resource_type: The resource's type, e.g. ``dns.zone``.
+        :param resource_name: The resource's name, e.g. ``example.com``.
+        :param resource_id: The provider's id of the resource, or None if it has none.
+        :param billable: Whether the provider bills for the resource.
+        :returns: The description of the resource, which the caller passes to :meth:`destroyed_resource`.
         """
         resource = {
             "resource_type": resource_type,
@@ -217,11 +267,11 @@ class InfrastructureService(ABC, SmarterHelperMixin):
 
     def destroyed_resource(self, resource: SmarterDictType, reconciled: bool = False) -> None:
         """
-        Send the signal that follows the destruction of a resource.
+        Announce that a resource was destroyed, which also records it in the ledger.
 
-        :param resource: The resource's signal arguments, from :meth:`destroying_resource`.
-        :param reconciled: True when the ledger records that a resource no longer exists, rather
-            than that this service destroyed it.
+        :param resource: The description that :meth:`destroying_resource` returned.
+        :param reconciled: True if the inventory found that the resource no longer exists, or False if this service
+            destroyed it.
         """
         signal = billable_resource_destroyed if resource["billable"] else resource_destroyed
         self.send(
@@ -238,18 +288,19 @@ class InfrastructureService(ABC, SmarterHelperMixin):
     @contextmanager
     def operation(self, name: str) -> Generator[None]:
         """
-        Run one of the service's operations, translating its errors.
+        Run a block of code as an operation of the service, and translate its exceptions.
 
-        An infrastructure error passes through. Any other error, e.g. a cloud SDK's, is raised
-        as the service's :attr:`error_class`. Either way,
-        :data:`~smarter.apps.core.infrastructure.signals.infrastructure_operation_failed` is sent.
+        An infrastructure exception is raised again unchanged. Any other exception, such as one of a cloud SDK, is
+        raised as the service's :attr:`error_class`, with the original as its cause. In both cases,
+        :data:`~smarter.apps.core.infrastructure.signals.infrastructure_operation_failed` is sent first.
 
         .. code-block:: python
 
             with self.operation("create_zone"):
                 response = self.client.create_hosted_zone(...)
 
-        :param name: The operation's name, e.g. ``create_zone``.
+        :param name: The name of the operation, for the signal and the error message, e.g. ``create_zone``.
+        :raises SmarterInfrastructureError: If the block fails.
         """
         try:
             yield

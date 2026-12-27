@@ -595,13 +595,17 @@ class LLMClientCustomDomainView(ViewBase):
 
         :param request: The request.
         :param llmclient_id: The id of the LLMClient, which must belong to the user's account.
-        :param customdomain_id: The id of the CustomDomain.
+        :param customdomain_id: The id of the CustomDomain, which must belong to the same account.
         :returns: A redirect to the request's url, or a 409 response if another LLMClient uses the domain.
+        :raises Http404: If the account has no such LLMClient or CustomDomain.
         """
         llmclient = get_visible_or_404(
             LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
         )
-        custom_domain = get_object_or_404(CustomDomain, pk=customdomain_id)
+        # as for a Proxy, only the account's own custom domains, and no other user's private one.
+        custom_domain = get_visible_or_404(
+            CustomDomain, self.request.user, pk=customdomain_id, user_profile__account=self.account
+        )
         # LLMClient.custom_domain is one-to-one, so a domain belongs to at most one LLMClient.
         if LLMClient.objects.filter(custom_domain=custom_domain).exclude(pk=llmclient.pk).exists():
             return JsonResponse(

@@ -1,7 +1,7 @@
 """
-Test the Add New User page's api: :mod:`smarter.apps.core.account.api.web.new_users`.
+Test the Add New User page's API, :mod:`smarter.apps.core.account.api.web.new_users`.
 
-No email is sent: the account contact's welcome email and the infrastructure email service are patched.
+No email is sent, because the account contact's welcome email and the infrastructure email service are patched.
 """
 
 from http import HTTPStatus
@@ -26,7 +26,14 @@ PASSWORD = "Corr3ct-horse-battery"
 
 
 class TestNewUsers(TestAccountMixin):
-    """A superuser, and a staff user of one account, add users to it and to another account."""
+    """
+    Test that staff and superusers add users to an account in bulk, and which rows are refused.
+
+    The page first checks the rows and then adds the users, so :meth:`assert_refused` checks that both requests refuse a
+    row. Staff add users to the accounts that they belong to only, and only a superuser adds a superuser. A row that
+    names an existing user, by both username and email address, adds that user to the account and changes nothing else
+    about them. The staff user is signed in, and the class creates a second account to which they don't belong.
+    """
 
     other_account: Account
     staff_user: User
@@ -102,7 +109,7 @@ class TestNewUsers(TestAccountMixin):
         return [result["status"] for result in self.post(*rows, **kwargs)["results"]]
 
     def assert_refused(self, row: SmarterDictType, message: str, **kwargs):
-        """A row is refused with a message, by the check and by the addition, and nobody is created."""
+        """A row is refused with a message, by the check and by the addition, and no user is created."""
         count = User.objects.count()
         for dry_run in (True, False):
             result = self.post(row, dry_run=dry_run, **kwargs)["results"][0]
@@ -117,7 +124,7 @@ class TestNewUsers(TestAccountMixin):
         assert_console_page(self, url)
 
     def test_options(self):
-        """The page starts with the user's first account, or a link's if they may add users to it, and names no other."""
+        """The page starts with the user's first account, or with a link's account if they may add users to it."""
         self.assertEqual(self.url, "/api/web/account/new-users/")
         options = json.loads(self.client.get(self.url).content)
         self.assertEqual(options["account"]["accountNumber"], self.account.account_number)
@@ -180,7 +187,7 @@ class TestNewUsers(TestAccountMixin):
         self.assertEqual(self.statuses(ada, grace), ["member", "member"])
 
     def test_password_email(self):
-        """Only the new users whose row asks for it are emailed their password, and a check emails nobody."""
+        """Only the new users whose row requests it are sent their password, and a check sends no email."""
         emailed = self.row(password=PASSWORD, sendPasswordEmail=True)
         rows = [emailed, self.row("grace", password=PASSWORD)]
         send_email = self.infrastructure.email.send_email
@@ -211,7 +218,7 @@ class TestNewUsers(TestAccountMixin):
         self.assertEqual(self.statuses(self.row(), accountNumber=other), ["created"])
 
     def test_existing_user_joins_unchanged(self):
-        """Someone who has both the username and the email address joins the account, and is otherwise unchanged."""
+        """A user who has both the username and the email address joins the account, and is otherwise unchanged."""
         row = self.row(password=PASSWORD)
         self.client.force_login(self.admin_user)
         self.assertEqual(self.statuses(row, accountNumber=self.other_account.account_number), ["created"])
@@ -225,7 +232,7 @@ class TestNewUsers(TestAccountMixin):
         self.assertEqual(UserProfile.objects.filter(user=user).count(), 2)
 
     def test_account_admin_and_test_user(self):
-        """A row's account admin and test user are of this account only, for a new user and for one who joins it."""
+        """A row's account admin and test user settings apply to this account only, for new and existing users."""
         plain = self.row("plain")
         admin = self.row("admin", isAccountAdmin=True)
         tester = self.row("tester", isTest=True)
@@ -250,7 +257,7 @@ class TestNewUsers(TestAccountMixin):
         self.assertFalse(profiles[plain["username"]].is_account_admin)
 
     def test_existing_user_role(self):
-        """The page never gives an existing user a role, so it refuses one that they don't have."""
+        """A row that gives an existing user a role that they don't have is refused."""
         row = self.row()
         self.assertEqual(self.statuses(row), ["created"])
         self.assert_refused({**row, "role": "staff"}, "their role can't be changed here")
@@ -260,7 +267,7 @@ class TestNewUsers(TestAccountMixin):
         self.assert_refused(row, "This user is inactive.")
 
     def test_someone_else(self):
-        """A username or an email address that is another user's is refused, and that user is unchanged."""
+        """A username or an email address of another user is refused, and that user is unchanged."""
         row = self.row()
         self.assertEqual(self.statuses(row), ["created"])
         same_username = {**row, "email": f"{self.prefix}_x@example.com"}
@@ -272,7 +279,7 @@ class TestNewUsers(TestAccountMixin):
         self.assertEqual(User.objects.get(username=row["username"]).email, row["email"])
 
     def test_invalid_rows(self):
-        """A row with a missing or invalid value is refused, with why."""
+        """A row with a missing or invalid value is refused, with the reason."""
         self.assert_refused(self.row(lastName=" "), "Enter an email address, a first name and a last name.")
         self.assert_refused(self.row(username=" "), "Enter a username.")
         self.assert_refused(self.row(email="nobody"), "The email address isn't valid.")
@@ -280,7 +287,7 @@ class TestNewUsers(TestAccountMixin):
         self.assert_refused(self.row(password="12345"), "This password is too")
 
     def test_invalid_requests(self):
-        """A body that isn't a request is refused, without its values."""
+        """A body that isn't a valid request is refused, and the response doesn't repeat its values."""
         too_many = [self.row() for _ in range(MAX_NEW_USERS + 1)]
         bodies: list[SmarterDictType] = [{"users": []}, {"users": too_many}, {"language": "xx"}, {"extra": PASSWORD}]
         for overrides in bodies:
@@ -291,7 +298,7 @@ class TestNewUsers(TestAccountMixin):
         self.assertEqual(malformed.status_code, HTTPStatus.BAD_REQUEST)
 
     def test_failures_are_not_explained(self):
-        """A failure of the command gives a fixed message, and neither it nor the log has the user's details."""
+        """A failure of the command returns a fixed message, and the user's details are in neither it nor the log."""
         for error in (CommandError("secret detail"), RuntimeError("secret detail")):
             with (
                 self.subTest(error=type(error).__name__),

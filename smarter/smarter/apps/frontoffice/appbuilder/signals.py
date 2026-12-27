@@ -1,13 +1,31 @@
 """
-Signals that the App Builder app sends throughout the lifecycle of a user's app, from its creation to its removal.
+Events: the signals that App Builder sends throughout the life of an app, from its creation to its removal.
 
-An operation that can fail has three signals: ``_initiated`` when it starts, followed by either ``_succeeded`` or
-``_failed``. Every signal has a ``project_id`` argument, the id of the ``AppProject``, in addition to the arguments
-that its documentation lists. No signal includes the user's private data, such as the contents of a file, the value of
-a Secret, a download link, or the message of an exception, which may quote any of these.
+A Django signal lets one part of a program announce an event, and lets other parts respond to the event, without either
+knowing about the other. For example, the code that saves a file sends :data:`app_file_saved`, and does not need to know
+who responds to it. Two modules respond to App Builder's signals:
 
-The receivers in :mod:`smarter.apps.frontoffice.appbuilder.receivers` log every signal, regenerate the repository of
-an app that is created or renamed, and redraw the architecture diagram of an app whose manifests change.
+- :mod:`~smarter.apps.frontoffice.appbuilder.receivers` logs every signal. It also generates the repository of an app
+  that is created or renamed, and redraws the architecture diagram of an app whose manifests change.
+- :mod:`~smarter.apps.frontoffice.appbuilder.live.receivers` forwards most of the signals to the user's browser, so that
+  the page of the project shows each change immediately.
+
+**The names of the signals**
+
+An operation that can fail has three signals. The signal that ends in ``_initiated`` is sent when the operation starts.
+It is followed by the signal that ends in ``_succeeded``, or by the one that ends in ``_failed``. For example, a worker
+that generates an app's repository sends :data:`app_repository_initiated`, and then :data:`app_repository_succeeded` or
+:data:`app_repository_failed`. A request that is rejected before any work starts has a signal that ends in ``_refused``.
+
+**The arguments of the signals**
+
+Every signal about an app has a ``project_id`` argument, the id of the ``AppProject``. The documentation of each signal
+lists the others. The three signals about the initialization of App Builder itself have no ``project_id``.
+
+No signal includes the contents of a file, the value of a Secret, a download link, or the message of an exception, which
+may quote any of these.
+
+**Responding to a signal**
 
 Example::
 

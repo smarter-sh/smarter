@@ -117,6 +117,12 @@ class TestSamSchemas(ApiV1CliTestBase):
             with self.subTest(kind=kind):
                 Draft202012Validator.check_schema(sam_schema(kind))
 
+    def test_schemas_link_to_the_documentation(self):
+        """Each kind's schema has the url of its page, from smarter-types."""
+        for kind in sam_models():
+            with self.subTest(kind=kind):
+                self.assertEqual(sam_schema(kind)["externalDocs"]["url"], SAMKinds(kind).docs_url)
+
     def test_schemas_are_the_cli_json_schemas(self):
         """A committed schema is exactly the data of the cli's json-schema response."""
         for kind in sam_models():

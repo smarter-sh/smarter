@@ -1,17 +1,29 @@
 """
-The common report engine: the usage reports of any kind of resource, from its journal entries and charges.
+The common report engine: usage reports for any kind of resource, from its journal entries and charges.
 
-LLMClients, Smarter API keys, CustomDomains, Extensions, LLM tools and MCPClients report their usage through it.
-Each of those apps declares only its kind of resource (a :class:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind`,
-in its own ``reports`` package) and mounts the engine's views for it (in its ``api/web/reports`` package). The engine
-does the rest:
+Most Smarter resources need the same three reports: the usage of one resource over time, the history of its requests,
+and a summary of all resources of its kind. The engine builds them, so that an app needs only to declare what counts as
+the usage of its kind of resource. LLMClients, Smarter API keys, CustomDomains, Extensions, plugins, MCPClients,
+Vectorsearches and vectorstores use the engine.
 
-- :mod:`~smarter.apps.core.account.reports.engine.usage`: the kinds, and the three reports built for each: a resource's usage, its
-  history of requests, and the summary of every resource of the kind;
-- :mod:`~smarter.lib.reports.engine.contract`: the reports' JSON, as Pydantic models, and its committed JSON Schema
-  (``resource-usage.schema.json``, ``make resource-usage-contract``);
-- :mod:`~smarter.apps.core.account.reports.engine.resources`: the names of the resources that a charge's locator points to;
-- :mod:`~smarter.apps.core.account.reports.engine.views`: the web api's views, which each app subclasses with its kind.
+**How it works**
 
-A Proxy's and a Provider's reports are not built by the engine: they have reports of their own, sent at month end.
+For example, the ``llmclient`` app adds usage reports of LLMClients in two steps:
+
+1. Its ``reports`` package declares a subclass of
+   :class:`~smarter.apps.core.account.reports.engine.usage.ResourceReportKind`, which states which charges and journal
+   entries are an LLMClient's.
+2. Its ``api/web/reports`` package subclasses the engine's views with that kind, and mounts them.
+
+**What it provides**
+
+- :mod:`~smarter.apps.core.account.reports.engine.usage`: the base classes of the kinds, and the functions that build
+  the three reports.
+- :mod:`~smarter.apps.core.account.reports.engine.views`: the base classes of the web API's views.
+- :mod:`~smarter.apps.core.account.reports.engine.resources`: the names of the resources to which a charge's or a
+  journal entry's record locator refers.
+- :mod:`~smarter.lib.reports.engine.contract`: the reports' JSON, as Pydantic models. ``make resource-usage-contract``
+  exports their JSON Schema, ``resource-usage.schema.json``.
+
+Proxies and Providers have reports of their own, which the engine doesn't build.
 """

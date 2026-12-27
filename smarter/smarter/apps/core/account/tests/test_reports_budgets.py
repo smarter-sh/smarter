@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.account.reports.budgets`: the budget history."""
+"""Test the budget history report, :mod:`smarter.apps.core.account.reports.budgets`."""
 
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
@@ -40,7 +40,15 @@ ATTACHED = datetime(2026, 1, 1, tzinfo=dt_timezone.utc)
 
 
 class TestBudgetHistory(AccountReportsTestBase):
-    """The history of budgets that are attached to the fixtures' users, whose calls were in the autumn of 2026."""
+    """
+    Test the history of budgets: the spending of each past period, and who sees which budget.
+
+    A period's spending adds the open and the aggregated charges since the budget was attached. An hourly budget's
+    history covers the current month only, because older charges are kept by day. The budgets that were exceeded most
+    come first. The class attaches four budgets, of different periods and units, to the users of
+    :class:`~smarter.apps.core.account.tests.account_reports_fixtures.AccountReportsTestBase`, whose calls were in the
+    autumn of 2026.
+    """
 
     budgets: list[Budget]
     monthly: Budget
@@ -78,19 +86,19 @@ class TestBudgetHistory(AccountReportsTestBase):
         return budget
 
     def row(self, report: BudgetHistoryReport, budget: Budget) -> BudgetHistoryRow:
-        """A budget's row of a report."""
+        """Return a budget's row of a report."""
         for row in report.budgets:
             if row.budget_id == budget.pk:
                 return row
         raise AssertionError(f"{budget.name} isn't in the report")
 
     def ids(self, report: BudgetHistoryReport) -> set[int]:
-        """The test's budgets that a report has."""
+        """Return the ids of the test's budgets that a report has."""
         ids = {budget.pk for budget in self.budgets}
         return {row.budget_id for row in report.budgets if row.budget_id in ids}
 
     def test_a_monthly_budget(self):
-        """Its last twelve months, the aggregated and the open charges alike, and those that reached the limit."""
+        """The history has the last twelve months, from aggregated and open charges, and marks the limit reached."""
         row = self.row(build_budget_history(self.user_profile, NOW), self.monthly)
         self.assertEqual((row.resource_kind, row.resource_name), ("UserProfile", self.non_admin_user.username))
         self.assertEqual((row.period, row.unit, row.action), ("month", "cost", "block"))
@@ -116,7 +124,7 @@ class TestBudgetHistory(AccountReportsTestBase):
         self.assertEqual(row.periodic_limit, 1000.0)
 
     def test_an_hourly_budget(self):
-        """An hour's spending; no hour is from before this month, whose usage is kept by day."""
+        """The history has the spending of each hour, and no hour from before this month, whose usage is kept by day."""
         report = build_budget_history(self.user_profile, datetime(2026, 11, 2, 12, 45, tzinfo=dt_timezone.utc))
         row = self.row(report, self.hourly)
         self.assertEqual(len(row.periods), BUDGET_HISTORY_PERIODS)
@@ -179,7 +187,7 @@ class TestBudgetHistory(AccountReportsTestBase):
         self.assertEqual((row.resource_kind, row.resource_name), ("SmarterAuthToken", self.api_key.name))
 
     def test_who_sees_which_budgets(self):
-        """A superuser's, an administrator's, a user's own, and another account's."""
+        """A superuser, an account administrator, an ordinary user and an outsider each see their own scope."""
         everyone = build_budget_history(self.user_profile, NOW)
         self.assertEqual(everyone.scope, "all")
         self.assertTrue({budget.pk for budget in (self.monthly, self.hourly, self.total)} <= self.ids(everyone))

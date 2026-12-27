@@ -1,4 +1,4 @@
-Uilities
+Utilities
 =========
 
 .. automodule:: smarter.lib.django.models.utils

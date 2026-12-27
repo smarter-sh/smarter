@@ -1,31 +1,48 @@
 """
-The Account page's api, under the console's account api, ``/api/web/account/account-editor/``.
+The Account page's api: read and change an account, and see what stops working if it no longer uses shared resources.
 
-- ``GET account-editor/``: an account to show and change: the one whose number is ``account``, or else the one that the
-  web console acts as. The page finds the others as the user types, with
+An administrator uses the Account page to keep an account's details correct, and to decide how it takes part in the
+account tree: which account it is under, whose resources it uses, and who may use its own.
+
+**What it provides**
+
+- :class:`AccountEditorView`, ``/api/web/account/account-editor/``: ``GET`` returns an account and which of its values
+  the user may change, and ``POST`` saves it. The page finds other accounts with
   :mod:`smarter.apps.core.account.api.web.administered_accounts`.
-- ``POST account-editor/``: save the account in the body, a :class:`~smarter.apps.core.account.api.web.contract.NewAccount`,
-  whose number says which one it is. Only the values that differ from the account's own are checked and saved, so an
-  old value that wouldn't be accepted today, e.g. ``USA``, doesn't stand in the way of another change.
+- :class:`SharedInUseView`, ``GET /api/web/account/shared-in-use/``: the shared resources that an account uses, which
+  it loses if its ``useSharedResources`` is turned off.
 
-- ``GET shared-in-use/``: what turning an account's ``useSharedResources`` off would unshare, and what uses it.
+**How it works**
 
-Only a staff user or a superuser may call it, and an account is changed only from above:
+For example, a user corrects an account's phone number:
+
+1. The page sends ``GET account-editor/?account=1234-5678-9012``. :func:`account_detail` returns the account's values,
+   and :func:`locked_fields` the names of those that this user may not change, which the page disables.
+2. The page posts the whole account, a :class:`~smarter.apps.core.account.api.web.contract.NewAccount`, to
+   ``account-editor/``. The account number says which account it is.
+3. :func:`save_account` compares it with the saved account, and validates and saves only the values that differ. An
+   old value that wouldn't be accepted today, such as the country ``USA``, therefore doesn't prevent another change.
+
+**Who may change what**
+
+Only a staff user or a superuser may call these endpoints.
 
 - A superuser changes any account.
-- A staff user changes the accounts under one that they belong to. Their own is read-only to them.
+- A staff user changes the accounts under one to which they belong. Their own account is read-only, unless they also
+  belong to one above it.
 
-  - In one that they belong to as well, they change everything but the parent, which decides whose resources its users can
-    read, and whether it is active.
-  - In any other, they change only ``useSharedResources``, which limits the account. The rest isn't theirs to change:
-    with ``shareScope``, for one, they could give themselves its resources.
+  - In an account to which they belong as well, they change everything except the number, the parent, which decides
+    whose resources the account's users can read, and whether it is active.
+  - In any other, they change only ``useSharedResources``, which restricts the account. With ``shareScope``, for
+    example, they could give themselves access to the account's resources.
 
-Nobody changes an account's number, nor the Smarter account's place at the top of the tree.
+- Nobody changes an account's number, or moves the Smarter account, which is the root of the account tree.
 
-An account's ``parent`` and ``shareScope`` follow the rules of :mod:`smarter.apps.core.account.api.web.new_accounts`. A
-staff user may not know of every account above theirs, so the response doesn't name one that they may not open.
+An account's ``parent`` and ``shareScope`` follow the rules of :mod:`smarter.apps.core.account.api.web.new_accounts`.
+A staff user may not know of every account above their own, so a response never names an account that the user may not
+open.
 
-This endpoint is part of Smarter's Django-React integration. See
+These endpoints are part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -84,7 +101,12 @@ from .views import errors_response
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 SHARE_UNCHANGED = "unchanged"
-"""The ``shareScope`` of an account that shares with one that the user couldn't choose: saving it changes nothing."""
+"""
+The ``shareScope`` that stands for a choice that the user couldn't make themselves.
+
+The page receives it instead of an account that the user doesn't administer, and sends it back to leave the account's
+sharing as it is.
+"""
 
 
 def current_account(user: User, account_number: str) -> Optional[Account]:
@@ -93,7 +115,7 @@ def current_account(user: User, account_number: str) -> Optional[Account]:
 
     :param user: The user, who may add users.
     :param account_number: The number of an account, or empty for the one that the web console acts as.
-    :returns: The account, or None if there is none, or the user may not open it, which read the same.
+    :returns: The account. None if it doesn't exist or the user may not open it, which the caller can't tell apart.
     """
     if account_number:
         return accounts_to_open(user).filter(account_number=account_number).first()
@@ -113,7 +135,8 @@ def locked_fields(account: Account, user: User) -> set[str]:
 
     :param account: The account.
     :param user: The user.
-    :returns: The fields' names, as :class:`~smarter.apps.core.account.api.web.contract.NewAccount` has them.
+    :returns: The fields' names, as :class:`~smarter.apps.core.account.api.web.contract.NewAccount` defines them. All
+        of them if the account is read-only to the user.
     """
     if not user.is_superuser:
         everything = set(NewAccount.model_fields)
@@ -130,22 +153,22 @@ def locked_fields(account: Account, user: User) -> set[str]:
 
 def belongs_to(user: User, account: Account) -> bool:
     """
-    Whether a user belongs to an account.
+    Return whether a user belongs to an account.
 
     :param user: The user.
     :param account: The account.
-    :returns: True if they have a profile in it.
+    :returns: True if the user has a profile in the account.
     """
     return UserProfile.objects.filter(user=user, account=account).exists()
 
 
 def note_for(account: Account, user: User) -> str:
     """
-    Say why a user may change little or nothing of an account.
+    Return the explanation that the page shows to a user who may change little or nothing of an account.
 
     :param account: The account.
     :param user: The user.
-    :returns: The reason, in the session's language, or empty.
+    :returns: The explanation, in the user's language. Empty if the user may change the account.
     """
     if user.is_superuser:
         return ""
@@ -166,9 +189,9 @@ def parent_values(account: Account, user: User) -> tuple[str, str]:
 
     :param account: The account.
     :param user: The user.
-    :returns: The parent's number, and what to show instead of it. Both are empty for a top-level account. The number
-        is empty for a parent that the user doesn't belong to, which they couldn't choose. It is named only if they may
-        open it.
+    :returns: The parent's number, and the text to show if the user can't choose that parent. Both are empty for a
+        top-level account. If the user belongs to the parent, the text is empty. If not, the number is empty, and the
+        text names the parent only if the user may open it.
     """
     parent = account.parent
     if parent is None or parent.is_root:
@@ -182,11 +205,12 @@ def parent_values(account: Account, user: User) -> tuple[str, str]:
 
 def share_scope_values(account: Account, user: User) -> tuple[str, str]:
     """
-    Return who an account shares its resources with, as the page shows it.
+    Return which accounts an account shares its resources with, as the page shows it.
 
     :param account: The account.
     :param user: The user.
-    :returns: The ``shareScope``, and what to call it if it is :data:`SHARE_UNCHANGED`, or empty.
+    :returns: The ``shareScope``, and the text that describes it if it is :data:`SHARE_UNCHANGED`. The text is empty
+        otherwise.
     """
     share_scope = account.share_scope
     if share_scope is None:
@@ -209,11 +233,11 @@ def share_scope_values(account: Account, user: User) -> tuple[str, str]:
 
 def account_detail(account: Account, user: User) -> AccountDetail:
     """
-    Return an account, as the page shows it.
+    Return an account, as the page shows it to a user.
 
     :param account: The account.
-    :param user: The user, who may open it.
-    :returns: Its values, and which of them the user may not change.
+    :param user: The user, who may open the account.
+    :returns: The account's values, and which of them the user may not change.
     """
     parent, parent_label = parent_values(account, user)
     share_scope, share_scope_label = share_scope_values(account, user)
@@ -242,12 +266,13 @@ def account_detail(account: Account, user: User) -> AccountDetail:
 
 def resource_in_use(use: SharedInUse, user: User) -> SharedResourceInUse:
     """
-    Return a shared resource in use, with the names that a user may know.
+    Return a shared resource that an account uses, without any name that the user may not know.
 
-    :param use: The resource, and what uses it.
-    :param user: The user. One who isn't a superuser learns the names of what uses it only in their own accounts: an
-        account's resources aren't for those above it to see.
-    :returns: The resource, as the page shows it.
+    :param use: The shared resource, and the resources that use it.
+    :param user: The user. For anyone but a superuser, the resources that use it are named only if they are in one of
+        the user's own accounts, because an account's resources are hidden from the accounts above it. The others are
+        counted.
+    :returns: The shared resource, as the page shows it.
     """
     resource = use.resource
     readable = type(resource).objects.filter(pk=resource.pk).with_read_permission_for(user).exists()  # type: ignore[attr-defined]
@@ -269,9 +294,9 @@ def changed_fields(values: NewAccount, current: NewAccount) -> set[str]:
     """
     Return the fields of an account that a request changes.
 
-    :param values: The request's values.
-    :param current: The account's, as the page shows them.
-    :returns: The fields' names.
+    :param values: The values in the request.
+    :param current: The account's saved values, as :func:`account_detail` returns them.
+    :returns: The names of the fields that differ.
     """
     changed = set()
     for name in NewAccount.model_fields:
@@ -282,12 +307,12 @@ def changed_fields(values: NewAccount, current: NewAccount) -> set[str]:
 
 def check_move(account: Account, parent: Optional[Account]) -> None:
     """
-    Check that an account may be put under another.
+    Check that an account can be moved under another one.
 
     :param account: The account.
-    :param parent: Its new parent, or None for directly under the Smarter account.
-    :raises NewAccountRefusedError: If the parent is the account or under it, or an account under this one shares with
-        an account that would no longer be above it.
+    :param parent: Its new parent, or None to move it directly under the Smarter account.
+    :raises NewAccountRefusedError: If the new parent is the account itself or an account under it, or if an account
+        under this one shares its resources with an account that would no longer be above it.
     """
     new_ancestors: list[int] = []
     if parent is not None:
@@ -307,11 +332,11 @@ def check_move(account: Account, parent: Optional[Account]) -> None:
 
 def check_company_name(company_name: str, account: Account) -> None:
     """
-    Check an account's new company name.
+    Validate an account's new company name.
 
     :param company_name: The company name.
     :param account: The account.
-    :raises NewAccountRefusedError: If it is empty, too long, or another account's.
+    :raises NewAccountRefusedError: If the name is empty or too long, or another account has it.
     """
     if not company_name:
         raise NewAccountRefusedError(_("Enter a company name."))
@@ -325,12 +350,12 @@ def check_company_name(company_name: str, account: Account) -> None:
 
 def change_details(account: Account, values: NewAccount, changed: set[str]) -> None:
     """
-    Check an account's changed details, and set them.
+    Validate the details of an account that changed, such as its address, and set them on the account.
 
     :param account: The account, which isn't saved.
-    :param values: The request's values.
-    :param changed: The names of those that changed.
-    :raises NewAccountRefusedError: If one is too long, or a code that doesn't exist.
+    :param values: The values in the request.
+    :param changed: The names of the fields that changed.
+    :raises NewAccountRefusedError: If a value is too long, or a code such as the country doesn't exist.
     """
     details = {}
     for name in ACCOUNT_DETAIL_FIELDS:
@@ -347,13 +372,14 @@ def change_details(account: Account, values: NewAccount, changed: set[str]) -> N
 
 def change_hierarchy(account: Account, values: NewAccount, changed: set[str], user: User) -> None:
     """
-    Check an account's new parent and sharing, and set them.
+    Validate an account's new parent and sharing, and set them on the account.
 
     :param account: The account, which isn't saved.
-    :param values: The request's values.
-    :param changed: The names of those that changed.
-    :param user: The user.
-    :raises NewAccountRefusedError: If the account can't have that parent, or share with that account.
+    :param values: The values in the request.
+    :param changed: The names of the fields that changed.
+    :param user: The user who changes the account.
+    :raises NewAccountRefusedError: If the account can't have that parent, or can't share its resources with that
+        account.
     """
     if "parent" in changed:
         parent = find_parent(values, user)
@@ -376,10 +402,12 @@ def save_account(account: Account, values: NewAccount, user: User) -> None:
     """
     Save the changes to an account.
 
+    Nothing is saved if one of them is refused.
+
     :param account: The account.
-    :param values: Its new values.
+    :param values: The values in the request.
     :param user: The user, who may open the account.
-    :raises NewAccountRefusedError: If the user may not change one of them, or it is invalid.
+    :raises NewAccountRefusedError: If a value is invalid, or the user may not change it.
     """
     current = account_detail(account, user).account
     changed = changed_fields(values, current)
@@ -407,9 +435,9 @@ def save_account(account: Account, values: NewAccount, user: User) -> None:
 
 def not_found_response() -> http.JsonResponse:
     """
-    The response for an account that the user may not open.
+    Return the response for an account that the user may not open.
 
-    :returns: A 404 that doesn't say whether the account exists.
+    :returns: A ``404`` response, which doesn't reveal whether the account exists.
     """
     message = _("This account doesn't exist, or you don't administer it.")
     return errors_response(message, status=HTTPStatus.NOT_FOUND)
@@ -417,19 +445,29 @@ def not_found_response() -> http.JsonResponse:
 
 class AccountEditorView(SmarterAuthenticatedNeverCachedWebView):
     """
-    An account to show on the Account page (``GET``), and saving it (``POST``).
+    Read an account for the Account page (``GET``), and save the user's changes to it (``POST``).
 
-    Both answer 403 to a user who is neither staff nor a superuser, and 404 for an account that they may not open.
+    Route: ``/api/web/account/account-editor/``. Both need a staff user or a superuser, and answer ``403`` to anyone
+    else. The response is an :class:`~smarter.apps.core.account.api.web.contract.AccountDetail`, which also has the
+    names of the fields that the user may not change. ``GET`` returns the account that the web console acts as, unless
+    the ``account`` query parameter has another number.
+
+    An account that the user may not open is ``404``, exactly as one that doesn't exist. A change that is refused is
+    ``400``, with the reason, and nothing is saved.
     """
 
     http_method_names = ["get", "post"]
 
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return an account.
+        Return an account, and which of its values the user may change.
 
-        :param request: The request, whose ``account`` is its number, or empty for the user's own.
-        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountDetail`, as JSON.
+        :param request: The request, whose ``account`` query parameter is an account number. Without it, the account
+            is the one that the web console acts as.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountDetail`, as JSON; or ``403`` or
+            ``404``.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User) or not may_add_users(user):
@@ -441,10 +479,14 @@ class AccountEditorView(SmarterAuthenticatedNeverCachedWebView):
 
     def post(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Save the account in the body, a :class:`~smarter.apps.core.account.api.web.contract.NewAccount`.
+        Save an account.
 
-        :param request: The request.
-        :returns: The account as it is now, or 400 with why it can't be saved.
+        :param request: The request, whose body is a :class:`~smarter.apps.core.account.api.web.contract.NewAccount`
+            with the account's number.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The saved account, an :class:`~smarter.apps.core.account.api.web.contract.AccountDetail`, as JSON;
+            ``400``, with the reason, if a change is refused; or ``403`` or ``404``.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User) or not may_add_users(user):
@@ -467,20 +509,27 @@ class AccountEditorView(SmarterAuthenticatedNeverCachedWebView):
 
 class SharedInUseView(SmarterAuthenticatedNeverCachedWebView):
     """
-    What turning an account's ``useSharedResources`` off would unshare, which the Account page shows before it is saved.
+    List the shared resources that an account would lose if its ``useSharedResources`` were turned off.
 
-    It answers 403 to a user who is neither staff nor a superuser, and 404 for an account whose setting they may not
-    change.
+    Route: ``GET /api/web/account/shared-in-use/?account=<number>``. The Account page calls it when the user turns the
+    setting off, and shows the result as a warning before they save. It includes what the accounts under this one use,
+    because the setting applies to them as well. Nothing is changed.
+
+    It needs a staff user or a superuser, and answers ``403`` to anyone else. The answer is ``404`` for an account
+    whose ``useSharedResources`` the user may not change.
     """
 
     http_method_names = ["get"]
 
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return the shared resources that an account, and those under it, use.
+        Return the shared resources that an account, and the accounts under it, use.
 
-        :param request: The request, whose ``account`` is the account's number.
-        :returns: A :class:`~smarter.apps.core.account.api.web.contract.SharedResourcesInUse`, as JSON.
+        :param request: The request, whose ``account`` query parameter is the account's number.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.api.web.contract.SharedResourcesInUse`, as JSON; or ``403`` or
+            ``404``.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User) or not may_add_users(user):

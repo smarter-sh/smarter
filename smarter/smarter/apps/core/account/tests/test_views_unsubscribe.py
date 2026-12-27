@@ -10,7 +10,13 @@ from .mixins import TestAccountMixin
 
 
 class TestAccountUnsubscribeView(TestAccountMixin):
-    """Test that a GET only asks, a POST unsubscribes, and a bad token is refused."""
+    """
+    Test the page that a link in an email opens, on which a visitor unsubscribes their address.
+
+    A GET only shows a button, so that a mail client that follows links unsubscribes no one. A POST unsubscribes, also
+    without a CSRF token, as a mail client's one-click unsubscribe sends it. An invalid token is refused. :meth:`setUp`
+    creates a contact and a client that enforces the CSRF check.
+    """
 
     def setUp(self):
         super().setUp()
@@ -48,7 +54,7 @@ class TestAccountUnsubscribeView(TestAccountMixin):
         self.assertNotIn('method="post"', response.content.decode())
 
     def test_address_without_a_contact(self):
-        """Test that an address of no contact, e.g. a non-user's, is told it is unsubscribed."""
+        """The page reports success for an address that has no contact."""
         email = f"test_unsubscribe_nobody_{self.hash_suffix}@example.com"
         response = self.client.post(self.url(unsubscribe_token(email)))
         self.assertEqual(response.status_code, 200)

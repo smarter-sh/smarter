@@ -1,17 +1,29 @@
 """
-The budget history: which budgets were overrun, and when.
+The budget history: which budgets were exceeded, and when.
 
-:func:`build_budget_history` has one row per budget that is attached to a resource
-(:class:`~smarter.apps.core.account.models.ResourceConstraint`), with the resource's spending in each of its last billing
-periods, and which of them reached the limit.
+A budget limits what a resource may spend in a billing period. To decide whether a limit is right, an administrator
+needs to know how often the resource reached it. :func:`build_budget_history` returns one row for each budget that is
+attached to a resource (:class:`~smarter.apps.core.account.models.ResourceConstraint`), with the resource's spending in
+each of its most recent billing periods, and whether that spending reached the limit.
 
-Nothing records a budget's past limits, or its past locks: a row has only when it last warned, and when a limit was
-last reached. So the history is computed from the resource's charges, which are kept for ever
-(:func:`~smarter.apps.core.account.models.charge.get_hourly_actuals`), and each period is compared with the limit as it is
-now. A period from before a limit was raised may have been over then, and not be here.
+**How it works**
 
-Who sees which budgets is :func:`~smarter.apps.core.account.models.budget.is_visible`'s decision, as in the console's list
-of budgets.
+1. :func:`visible_attachments` finds the attached budgets that the user may see.
+2. :func:`hourly_actuals` reads what each budget's resource spent, by hour.
+3. :func:`history_periods` adds the hours up into billing periods, and compares each period with the budget's limit.
+4. :func:`history_row` combines the periods with the budget's limits, its lock, and the resource's name.
+
+**Limits**
+
+- **The history is computed, not recorded.** Smarter stores neither a budget's past limits nor its past locks, only when
+  it last warned and when a limit was last reached. The report therefore derives the history from the resource's
+  charges, which are kept permanently (:func:`~smarter.apps.core.account.models.charge.get_hourly_actuals`), and
+  compares every period with the current limit. If a limit was raised, an earlier period that exceeded the old limit may
+  not be shown as exceeded.
+- **An hourly budget's history starts this month**, because Smarter keeps the usage of earlier months by day.
+
+:func:`~smarter.apps.core.account.models.budget.is_visible` decides who sees which budgets, as it does in the console's
+list of budgets.
 """
 
 from datetime import datetime
@@ -48,10 +60,10 @@ from .scope import usage_scope
 
 def visible_attachments(user_profile: UserProfile) -> list[ResourceConstraint]:
     """
-    The attached budgets that a user may see.
+    Return the attached budgets that a user may see.
 
     :param user_profile: The signed-in user's profile.
-    :returns: Them, with their budgets, by the budget's name and the resource's locator.
+    :returns: The attachments, with their budgets, in order of the budget's name and the resource's record locator.
     """
     constraints = ResourceConstraint.objects.filter(budget__isnull=False).select_related("budget")
     constraints = constraints.order_by("budget__name", "resource_locator")
@@ -64,12 +76,14 @@ def visible_attachments(user_profile: UserProfile) -> list[ResourceConstraint]:
 
 def first_period(constraint: ResourceConstraint, now: datetime) -> datetime:
     """
-    The beginning of the first billing period of an attached budget's history.
+    Return the start of the first billing period in an attached budget's history.
 
     :param constraint: The attached budget.
     :param now: The time of the report.
-    :returns: The beginning of the period that is :data:`BUDGET_HISTORY_PERIODS` periods long ago, or of the one that
-        the budget was attached in, or, for an hourly budget, of this month, if that is later.
+    :returns: The start of the oldest of the last
+        :data:`~smarter.apps.core.account.api.web.reports.contract.BUDGET_HISTORY_PERIODS` periods, or of the period in
+        which the budget took effect, if that is later. An hourly budget's history starts no earlier than the current
+        month.
     """
     period: str = constraint.budget.period  # type: ignore[union-attr]
     current = period_start(period, now)
@@ -85,11 +99,14 @@ def first_period(constraint: ResourceConstraint, now: datetime) -> datetime:
 
 def hourly_actuals(constraints: list[ResourceConstraint], now: datetime) -> dict[int, dict[datetime, Actuals]]:
     """
-    What the resource of each attached budget spent in each hour of its history, in two queries per billing period.
+    Return what the resource of each attached budget spent, by hour.
+
+    The function runs two queries for each distinct billing period, such as ``month``, not for each budget.
 
     :param constraints: The attached budgets.
     :param now: The time of the report.
-    :returns: Each one's actuals by hour, by its id.
+    :returns: The actuals of each budget's resource, by the hour in which they were spent. The outer key is the id of
+        the :class:`~smarter.apps.core.account.models.ResourceConstraint`.
     """
     by_period: dict[str, list[ResourceConstraint]] = {}
     for constraint in constraints:
@@ -106,7 +123,12 @@ def hourly_actuals(constraints: list[ResourceConstraint], now: datetime) -> dict
 
 
 def limit_or_none(limit: Decimal) -> Optional[float]:
-    """A budget's limit as a number, or None for 0, which is no limit."""
+    """
+    Convert a budget's limit to a float.
+
+    :param limit: The limit, where 0 means that there is none.
+    :returns: The limit, or None if there is none.
+    """
     if not limit:
         return None
     return float(limit)
@@ -114,11 +136,11 @@ def limit_or_none(limit: Decimal) -> Optional[float]:
 
 def percent_of(actual: Decimal, limit: Decimal) -> Optional[float]:
     """
-    Spending's share of a limit.
+    Return spending as a percentage of a limit.
 
     :param actual: The spending.
-    :param limit: The limit, 0 for none.
-    :returns: The percentage, to one decimal place, or None for no limit.
+    :param limit: The limit, where 0 means that there is none.
+    :returns: The percentage, rounded to one decimal place, or None if there is no limit.
     """
     if not limit:
         return None
@@ -128,11 +150,11 @@ def percent_of(actual: Decimal, limit: Decimal) -> Optional[float]:
 
 def is_over(actual: Decimal, limit: Decimal) -> bool:
     """
-    Whether spending has reached a limit, as a budget's enforcement decides it.
+    Return whether spending has reached a limit, by the same rule that enforces budgets.
 
     :param actual: The spending.
-    :param limit: The limit, 0 for none.
-    :returns: True if it has.
+    :param limit: The limit, where 0 means that there is none.
+    :returns: True if the spending equals or exceeds the limit, or False if there is no limit.
     """
     if not limit:
         return False
@@ -143,12 +165,14 @@ def history_periods(
     constraint: ResourceConstraint, by_hour: dict[datetime, Actuals], now: datetime
 ) -> list[BudgetHistoryPeriod]:
     """
-    An attached budget's history: the spending of each of its last billing periods.
+    Return the spending against an attached budget in each of its most recent billing periods.
+
+    Spending from before the budget took effect is excluded.
 
     :param constraint: The attached budget.
-    :param by_hour: Its resource's actuals, by hour.
+    :param by_hour: The actuals of the budget's resource, by hour.
     :param now: The time of the report.
-    :returns: The periods, oldest first, ending with the current one.
+    :returns: The periods, oldest first. The last one is the current period.
     """
     budget: Budget = constraint.budget  # type: ignore[assignment]
     current = period_start(budget.period, now)
@@ -177,11 +201,11 @@ def history_periods(
 
 def resource_labels(record_locators: set[str]) -> dict[str, tuple[str, str]]:
     """
-    The kinds and names of the resources that budgets are attached to.
+    Return the kinds and names of the resources that budgets are attached to.
 
     :param record_locators: The resources' record locators.
-    :returns: Each one's kind, the name of its model, and its name. A user's is their username, and a deleted
-        resource's is empty.
+    :returns: The kind and the name of each resource, by record locator. The kind is the name of the resource's model,
+        and the name of a user profile is the username. The name of a deleted resource is empty.
     """
     models = locator_models()
     resources = resolve_resources(record_locators)
@@ -204,10 +228,10 @@ def resource_labels(record_locators: set[str]) -> dict[str, tuple[str, str]]:
 
 def locked_ids(constraints: list[ResourceConstraint]) -> set[int]:
     """
-    The attached budgets that block charges to their resource now.
+    Return the ids of the attached budgets that currently block charges to their resource.
 
     :param constraints: The attached budgets.
-    :returns: The ids of those with a lock that hasn't expired.
+    :returns: The ids of the attachments that have an unexpired lock.
     """
     ids = [constraint.pk for constraint in constraints]
     retval: set[int] = set()
@@ -225,12 +249,12 @@ def history_row(
     now: datetime,
 ) -> BudgetHistoryRow:
     """
-    One row of the budget history.
+    Build one row of the budget history.
 
     :param constraint: The attached budget.
-    :param label: Its resource's kind and name.
-    :param by_hour: Its resource's actuals, by hour.
-    :param is_locked: Whether it blocks charges to the resource.
+    :param label: The kind and the name of the budget's resource, from :func:`resource_labels`.
+    :param by_hour: The actuals of the budget's resource, by hour.
+    :param is_locked: Whether the budget currently blocks charges to the resource.
     :param now: The time of the report.
     :returns: The row.
     """
@@ -277,12 +301,12 @@ def history_row(
 
 def build_budget_history(user_profile: UserProfile, now: Optional[datetime] = None) -> BudgetHistoryReport:
     """
-    The history of every attached budget that a user may see.
+    Build the history of every attached budget that a user may see.
 
     :param user_profile: The signed-in user's profile.
-    :param now: The time of the report; now, by default.
-    :returns: The report. Its rows are those that are over a limit now, then those with the most periods over, then
-        by the budget's and the resource's names.
+    :param now: The time of the report, or None for the current time.
+    :returns: The report. The budgets that currently exceed a limit are first, then those with the most periods that
+        exceeded it, then the others in order of the budget's and the resource's names.
     """
     now = now or timezone.now()
     constraints = visible_attachments(user_profile)

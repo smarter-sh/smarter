@@ -1,17 +1,25 @@
 """
-The clone, rename and delete apis of the web console's resource lists.
+The Clone, Rename and Delete actions on the rows of the web console's resource lists.
 
-Each list page of the console offers Clone, Rename and Delete on its rows, and calls its app's three apis, siblings of
-its list api under ``/api/web/<app label>/`` (see :mod:`smarter.apps.backoffice.api.web`):
+Each list's page offers the three actions on a resource. They call three endpoints of the resource's app, beside its
+list api under ``/api/web/<app>/``: see :mod:`smarter.apps.backoffice.api.web`.
 
-- ``clone/<id>/<new_name>/``, which copies a resource that the user may read to one that they own,
-- ``rename/<id>/<new_name>/``, which renames a resource that the user owns,
-- ``delete/<id>/``, which deletes a resource that the user owns.
+- ``clone/<id>/<new_name>/`` copies a resource that the user may read. The user owns the copy.
+- ``rename/<id>/<new_name>/`` renames a resource that the user may manage.
+- ``delete/<id>/`` deletes a resource that the user may manage, unless another resource uses it.
 
-The three views here hold all of their logic: they find the resource with the user's permission, act on it, invalidate
-the user's cached resources, and answer the list with the resource, or with ``{"error": "..."}`` and a status that
-says what went wrong. An app subclasses each of them once, with a mixin, a subclass of :class:`SmarterListApiActionView`,
-that names its model, its serializer, the url's parameter, and how its cached resources are invalidated, e.g.:
+A user may manage the resources that they own. Staff and account administrators may manage all of those in their
+account, and a superuser every one.
+
+**How it works**
+
+:meth:`SmarterListApiActionView.post` finds the resource among those on which the user may act, performs the action,
+invalidates the user's cached resources, and returns the resource. If the action fails, the response is
+``{"error": "..."}``, with a status that says why.
+
+An app adds the actions with a mixin, a subclass of :class:`SmarterListApiActionView` that names the model, the
+serializer and the URL parameter, and that invalidates the app's own cache. It combines the mixin with each of the
+three views, for example:
 
 .. code-block:: python
 
@@ -24,14 +32,14 @@ that names its model, its serializer, the url's parameter, and how its cached re
             invalidate_all_cached_guardrails_for_user_profile(user_profile=user_profile)
 
     class GuardrailListApiCloneView(GuardrailListApiActionMixin, SmarterListApiCloneView):
-        \"\"\"Clone a Guardrail that the user may read.\"\"\"
+        ...
 
-A resource whose actions differ overrides a hook: :meth:`SmarterListApiCloneView.clone_row`,
+An app whose resources need something else overrides :meth:`SmarterListApiCloneView.clone_row`,
 :meth:`SmarterListApiRenameView.rename_row`, :meth:`SmarterListApiDeleteView.delete_row` or
-:meth:`SmarterListApiActionView.serialize`. A hook refuses an action, with a message written for the user, by raising
-:class:`SmarterListActionRefusedError`.
+:meth:`SmarterListApiActionView.serialize`. The first three can refuse the action, with a message for the user, by
+raising :class:`SmarterListActionRefusedError`.
 
-These views are part of Smarter's Django-React integration: see
+These views are part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -43,6 +51,7 @@ from django.http import HttpRequest, JsonResponse
 from rest_framework import serializers
 
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
+from smarter.apps.core.platform.sam import registry
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
@@ -58,12 +67,16 @@ logger = logging.getSmarterLogger(__name__)
 
 class SmarterListActionRefusedError(Exception):
     """
-    A list action that the resource refuses, e.g. deleting a custom domain that an LLMClient uses.
+    An action on a list's row that can't be performed, such as deleting a Secret that a connection uses.
 
-    The view answers with its message, which is written for the user, and its status.
+    An app raises it in its override of :meth:`SmarterListApiCloneView.clone_row`,
+    :meth:`SmarterListApiRenameView.rename_row` or :meth:`SmarterListApiDeleteView.delete_row`.
+    :meth:`SmarterListApiActionView.post` catches it, and returns ``{"error": message}`` with the status. The console
+    shows the message to the user, so it should say what they can do about it.
 
-    :param message: What the user reads.
-    :param status: The response's status: 400, or e.g. 409 for a name that is taken.
+    :param message: The reason, for the user.
+    :param status: The status of the response: ``400``, unless another one fits better, such as ``409`` for a name
+        that is taken.
     """
 
     def __init__(self, message: str, status: HTTPStatus = HTTPStatus.BAD_REQUEST):
@@ -74,40 +87,56 @@ class SmarterListActionRefusedError(Exception):
 
 class SmarterListApiActionView(SmarterAuthenticatedNeverCachedWebView):
     """
-    The base class of the clone, rename and delete apis of a resource list.
+    The base class of the clone, rename and delete actions of a resource list.
 
-    A subclass of one of the three verbs below sets :attr:`model`, :attr:`serializer_class` and :attr:`id_kwarg`, and
-    overrides :meth:`invalidate_caches` when the app caches the user's resources.
+    It has everything that the three actions share: it finds the resource that the URL names, checks that the user may
+    act on it, and turns a failure into a response. An app doesn't use it as a view. It writes one mixin that inherits
+    from it, and combines the mixin with :class:`SmarterListApiCloneView`, :class:`SmarterListApiRenameView` and
+    :class:`SmarterListApiDeleteView`: see the module's docstring.
+
+    The mixin must set :attr:`model`, :attr:`serializer_class` and :attr:`id_kwarg`. It overrides
+    :meth:`invalidate_caches` if the app caches a user's resources. Without that, the user could still get the old
+    resource from the cache.
+
+    A new name is converted to snake case before it is used, so ``My Guardrail`` becomes ``my_guardrail``.
     """
 
     model: ClassVar[type[models.Model]]
-    """The resource, whose manager has ``with_read_permission_for()`` and ``with_ownership_permission_for()``."""
+    """
+    The resource's model.
+
+    Its manager must have ``with_read_permission_for()`` and ``with_ownership_permission_for()``.
+    """
 
     serializer_class: ClassVar[type[serializers.BaseSerializer]]
-    """The serializer of the list's rows, with which a clone or a renamed resource is returned."""
+    """The serializer of the list's rows, with which a cloned or renamed resource is returned."""
 
     id_kwarg: ClassVar[str]
-    """The url's parameter that holds the resource's id, e.g. ``guardrail_id``."""
+    """The name of the URL parameter that has the resource's id, e.g. ``guardrail_id``."""
 
     lookup_field: ClassVar[str] = "id"
-    """The model's field that the url's id is, e.g. ``key_id`` for an API key."""
+    """The model field that the id in the URL is compared with, e.g. ``key_id`` for an API key."""
 
     kind_label: ClassVar[Optional[str]] = None
-    """The resource's name in messages, e.g. ``Custom domain``.
+    """The name of the kind of resource in messages, e.g. ``Custom domain``.
 
-    Its model's name, by default.
+    None means the model's name.
     """
 
     verb: ClassVar[str]
-    """The action, in messages: ``cloning``, ``renaming`` or ``deleting``."""
+    """The action's name in messages: ``cloning``, ``renaming`` or ``deleting``."""
 
     takes_new_name: ClassVar[bool] = True
-    """Whether the url has a ``new_name``."""
+    """Whether the URL has a ``new_name`` parameter.
+
+    If so, a request without one is refused.
+    """
 
     owner_only: ClassVar[bool] = True
-    """Whether only the resource's owner may act on it.
+    """
+    Whether the user must be allowed to manage the resource, as to rename or delete it.
 
-    Anyone who may read it may clone it.
+    If it is False, the user needs only to be allowed to read the resource, as to clone it.
     """
 
     @property
@@ -122,9 +151,9 @@ class SmarterListApiActionView(SmarterAuthenticatedNeverCachedWebView):
     @property
     def label(self) -> str:
         """
-        Return the resource's name in messages.
+        Return the name of the kind of resource, for messages.
 
-        :returns: :attr:`kind_label`, or the model's name.
+        :returns: :attr:`kind_label`, or the model's name if it is None.
         """
         if self.kind_label:
             return self.kind_label
@@ -132,20 +161,23 @@ class SmarterListApiActionView(SmarterAuthenticatedNeverCachedWebView):
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
         """
-        Invalidate the user's cached resources of this kind, after an action changed them.
+        Invalidate the app's cached resources of the user, after an action changed one.
 
-        The list's cached pages are invalidated by signals (:func:`smarter.lib.django.listview_cache.connect_listview_cache`).
-        This is for the app's own caches, e.g. ``invalidate_all_cached_guardrails_for_user_profile()``.
+        By default, nothing is done.
+
+        An app that caches a user's resources overrides it, for example with
+        ``invalidate_all_cached_guardrails_for_user_profile()``. The list's own cached pages don't need it, because
+        signals invalidate them: see :func:`smarter.lib.django.listview_cache.connect_listview_cache`.
 
         :param user_profile: The user's profile.
         """
 
     def serialize(self, row: models.Model) -> SmarterDictType:
         """
-        Return a resource as the list's rows are.
+        Return a resource in the same form as the rows of the list.
 
         :param row: The resource.
-        :returns: Its serializer's data.
+        :returns: The data of :attr:`serializer_class`.
         """
         serializer = self.serializer_class(row, context={"request": self.request})
         data = dict(serializer.data)
@@ -153,11 +185,11 @@ class SmarterListApiActionView(SmarterAuthenticatedNeverCachedWebView):
 
     def find(self, user_profile: "UserProfile", row_id: str) -> Optional[models.Model]:
         """
-        Return the resource that the url names, if the user may act on it.
+        Return the resource that the URL names, if the user may perform the action on it.
 
         :param user_profile: The user's profile.
-        :param row_id: The url's id.
-        :returns: The resource, or None.
+        :param row_id: The id in the URL.
+        :returns: The resource. None if it doesn't exist, or the user may not perform the action.
         """
         manager = getattr(self.model, "objects")
         if self.owner_only:
@@ -169,24 +201,28 @@ class SmarterListApiActionView(SmarterAuthenticatedNeverCachedWebView):
 
     def act(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> JsonResponse:
         """
-        Do the action, and return the list's answer.
+        Perform the action, and return its response.
+
+        Each of the three actions implements it.
 
         :param user_profile: The user's profile.
         :param row: The resource.
-        :param new_name: The url's new name, in snake case, or empty.
+        :param new_name: The new name from the URL, in snake case. Empty for an action without one.
         :returns: The response.
-        :raises SmarterListActionRefusedError: If the resource refuses it.
+        :raises SmarterListActionRefusedError: If the action can't be performed.
         """
         raise NotImplementedError
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Find the resource that the url names, act on it, and answer with the result or what went wrong.
+        Find the resource that the URL names, and perform the action on it.
 
         :param request: The request.
-        :param kwargs: The url's :attr:`id_kwarg` and, for a clone or a rename, ``new_name``.
-        :returns: The action's answer, 400 if a parameter is missing or the action is refused, 403 without a user
-            profile, 404 if the user may not act on the resource, or 500 on an unexpected error.
+        :param args: Unused.
+        :param kwargs: The URL's parameters: :attr:`id_kwarg` and, for a clone or a rename, ``new_name``.
+        :returns: The action's response; ``400`` if a parameter is missing or the action is refused; ``403`` without a
+            user profile; ``404`` if the resource doesn't exist or the user may not act on it; or ``500`` for an
+            unexpected error.
         """
         user_profile = self.user_profile
         if user_profile is None:
@@ -225,16 +261,25 @@ class SmarterListApiActionView(SmarterAuthenticatedNeverCachedWebView):
 
 
 class SmarterListApiCloneView(SmarterListApiActionView):
-    """Clone a resource that the user may read, to a new one that they own, named ``new_name``."""
+    """
+    Clone a resource: ``POST /api/web/<app>/clone/<id>/<new_name>/``.
+
+    The user may clone any resource that they may read, including one that is shared with them. They own the clone,
+    which is how a user gets a version of a shared resource that they can change. The response is the clone, in the
+    same form as the rows of the list.
+
+    An app inherits from it together with its mixin. By default, the clone is made by the model's ``clone()`` method.
+    An app whose model has none, or whose clone needs more, overrides :meth:`clone_row`.
+    """
 
     verb = "cloning"
     owner_only = False
 
     def clone_row(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> models.Model:
         """
-        Copy a resource.
+        Clone a resource, with its model's ``clone()`` method.
 
-        :param user_profile: The clone's owner.
+        :param user_profile: The owner of the clone.
         :param row: The resource.
         :param new_name: The clone's name.
         :returns: The clone.
@@ -245,12 +290,12 @@ class SmarterListApiCloneView(SmarterListApiActionView):
 
     def act(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> JsonResponse:
         """
-        Clone the resource, and answer with the clone.
+        Clone the resource, and return the clone.
 
-        :param user_profile: The clone's owner.
+        :param user_profile: The owner of the clone.
         :param row: The resource.
         :param new_name: The clone's name.
-        :returns: The clone, as the list's rows are.
+        :returns: The clone, in the same form as the rows of the list.
         """
         clone = self.clone_row(user_profile, row, new_name)
         self.invalidate_caches(user_profile)
@@ -259,28 +304,38 @@ class SmarterListApiCloneView(SmarterListApiActionView):
 
 
 class SmarterListApiRenameView(SmarterListApiActionView):
-    """Rename a resource that the user owns to ``new_name``."""
+    """
+    Rename a resource: ``POST /api/web/<app>/rename/<id>/<new_name>/``.
+
+    Only a user who may manage the resource can rename it: its owner, staff and administrators of its account, and
+    superusers. For anyone else, the response is ``404``, even if they may read the resource. The response is the
+    renamed resource, in the same form as the rows of the list.
+
+    An app inherits from it together with its mixin. By default, the model's ``rename()`` method does the work. An app
+    overrides :meth:`rename_row` to do it another way.
+    """
 
     verb = "renaming"
 
     def rename_row(self, row: models.Model, new_name: str) -> None:
         """
-        Rename a resource.
+        Rename a resource, with its model's ``rename()`` method.
 
         :param row: The resource.
         :param new_name: Its new name.
-        :raises SmarterListActionRefusedError: If the resource can't be renamed, e.g. because the name is taken.
+        :raises SmarterListActionRefusedError: If the resource can't be renamed, for example because the name is
+            taken.
         """
         getattr(row, "rename")(new_name=new_name)
 
     def act(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> JsonResponse:
         """
-        Rename the resource, and answer with it.
+        Rename the resource, and return it.
 
         :param user_profile: The user's profile.
         :param row: The resource.
         :param new_name: Its new name.
-        :returns: The resource, as the list's rows are.
+        :returns: The resource, in the same form as the rows of the list.
         """
         self.rename_row(row, new_name)
         self.invalidate_caches(user_profile)
@@ -289,18 +344,87 @@ class SmarterListApiRenameView(SmarterListApiActionView):
 
 
 class SmarterListApiDeleteView(SmarterListApiActionView):
-    """Delete a resource that the user owns."""
+    """
+    Delete a resource: ``POST /api/web/<app>/delete/<id>/``.
+
+    Only a user who may manage the resource can delete it: its owner, staff and administrators of its account, and
+    superusers. For anyone else, the response is ``404``, even if they may read the resource. The response is
+    ``{"message": "..."}``, which confirms the deletion.
+
+    A resource that another one uses can't be deleted, as with ``smarter delete``. The response is then ``400``, and
+    names the resources in the way (:meth:`refuse_if_in_use`). The list's ``can_delete`` follows the same rule, so the
+    console normally doesn't offer the deletion.
+
+    An app inherits from it together with its mixin. It overrides :meth:`delete_row` if a resource can't be deleted for
+    another reason, or if something outside the database must be deleted too.
+    """
 
     verb = "deleting"
     takes_new_name = False
 
-    def delete_row(self, row: models.Model) -> str:
+    def kind_of(self, row: models.Model) -> Optional[str]:
         """
-        Delete a resource.
+        Return a resource's SAM kind: that of the list's serializer, or else the resource's own, as a plugin has.
 
         :param row: The resource.
-        :returns: The message that confirms it.
-        :raises SmarterListActionRefusedError: If the resource can't be deleted, e.g. because another resource uses it.
+        :returns: The kind, e.g. ``Secret``, or None if neither is set.
+        """
+        serializer_meta = getattr(self.serializer_class, "Meta", None)
+        kind = getattr(serializer_meta, "kind", None)
+        if kind is None:
+            kind = getattr(row, "kind", None)
+        return getattr(kind, "value", kind)
+
+    def refuse_if_in_use(self, user_profile: "UserProfile", row: models.Model) -> None:
+        """
+        Refuse to delete a resource that other resources use, because they would break or be deleted with it.
+
+        The ``dependents()`` of the kind's broker finds them, for this view and for ``smarter delete`` alike. The
+        message names those of the user's own account, or all of them for a superuser. It gives only the number of the
+        others, because their names are another account's business.
+
+        :param user_profile: The user's profile.
+        :param row: The resource.
+        :raises SmarterListActionRefusedError: If another resource uses it.
+        """
+        kind = self.kind_of(row)
+        broker_class = registry.get_broker(kind) if kind else None
+        if broker_class is None:
+            logger.warning("no broker for kind %s, so the dependencies of id %s are not checked.", kind, row.pk)
+            return
+
+        names = set()
+        hidden = set()
+        for dependents_kind, dependents in broker_class.dependents(row):
+            for dependent in dependents:
+                # a plugin's row has a kind of its own
+                dependent_kind = dependents_kind or getattr(dependent, "kind", None)
+                dependent_kind = getattr(dependent_kind, "value", dependent_kind)
+                owner = getattr(dependent, "user_profile", None)
+                is_own_account = owner is not None and owner.account_id == user_profile.account_id  # type: ignore
+                if is_own_account or user_profile.user.is_superuser:
+                    names.add(f"{dependent_kind} {getattr(dependent, 'name', dependent.pk)}")
+                else:
+                    hidden.add((dependent_kind, dependent.pk))
+        if not names and not hidden:
+            return
+
+        users = sorted(names)
+        if hidden:
+            users.append(f"{len(hidden)} in other accounts")
+        name = getattr(row, "name", row.pk)
+        raise SmarterListActionRefusedError(
+            f"{self.label} {name} cannot be deleted while other resources use it: {', '.join(users)}. "
+            "Delete them, or remove their references to it, first."
+        )
+
+    def delete_row(self, row: models.Model) -> str:
+        """
+        Delete a resource from the database.
+
+        :param row: The resource.
+        :returns: The message that confirms the deletion.
+        :raises SmarterListActionRefusedError: If the resource can't be deleted.
         """
         row_id = getattr(row, self.lookup_field)
         row.delete()
@@ -309,13 +433,15 @@ class SmarterListApiDeleteView(SmarterListApiActionView):
 
     def act(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> JsonResponse:
         """
-        Delete the resource, and answer with a message.
+        Delete the resource, and return a message that confirms it.
 
         :param user_profile: The user's profile.
         :param row: The resource.
-        :param new_name: Empty.
+        :param new_name: Always empty.
         :returns: ``{"message": "..."}``.
+        :raises SmarterListActionRefusedError: If another resource uses it, or :meth:`delete_row` refuses.
         """
+        self.refuse_if_in_use(user_profile, row)
         message = self.delete_row(row)
         self.invalidate_caches(user_profile)
         return JsonResponse({"message": message}, status=HTTPStatus.OK)

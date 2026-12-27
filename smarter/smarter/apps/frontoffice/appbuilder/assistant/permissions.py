@@ -1,9 +1,35 @@
 """
-The permission rules of a project, as defined in its ``.claude/settings.local.json``.
+Permissions: which of the app's files App Builder may read and change.
 
-Claude Code enforces the same file in a clone of the repository. This module evaluates the ``Read`` and ``Edit`` rules,
-which determine the project files that App Builder may access. The platform itself never runs commands, so the ``Bash``
-rules apply only while a folder is connected (:mod:`smarter.apps.frontoffice.appbuilder.folder.commands`).
+The user decides which of the app's files App Builder may read and change. The user's rules are in one of the project's files,
+``.claude/settings.local.json``, which contains three lists of rules:
+
+- ``allow``: App Builder reads or changes the file without asking.
+- ``ask``: App Builder asks the user for approval first.
+- ``deny``: Smarter rejects the operation.
+
+A rule consists of an operation and a file pattern in ``.gitignore`` syntax. ``Read(skills/**)`` applies to reading any file in the
+``skills`` folder. ``Edit(skills/**)`` applies to creating, changing or deleting any file in the ``skills`` folder.
+
+The format of the rules is Claude Code's. A user who opens the project in Claude Code therefore has the same rules there.
+
+**How it works**
+
+:meth:`Permissions.from_json` parses ``.claude/settings.local.json``. :meth:`Permissions.decide` then takes an operation and the path of
+a file, and returns ``allow``, ``ask`` or ``deny``. If rules from more than one list match the file, ``deny`` takes precedence over
+``ask``, and ``ask`` takes precedence over ``allow``. If no rule matches the file, the decision is ``ask``. For example:
+
+.. code-block:: python
+
+   text = '{"permissions": {"allow": ["Edit(src/**)"], "deny": ["Edit(src/core/secrets/**)"]}}'
+   permissions = Permissions.from_json(text)
+
+   permissions.decide("Edit", "src/frontoffice/llm-clients/clinic-front-desk.yaml")  # "allow"
+   permissions.decide("Edit", "src/core/secrets/clinic.yaml")  # "deny", which takes precedence over "allow"
+   permissions.decide("Edit", "README.md")  # "ask", because no rule matches README.md
+
+``.claude/settings.local.json`` can also contain ``Bash`` rules, which control the commands that App Builder may run on the user's
+computer. :mod:`smarter.apps.frontoffice.appbuilder.folder.commands` evaluates the ``Bash`` rules.
 """
 
 import re
@@ -27,9 +53,20 @@ RULE = re.compile(r"^(\w+)\((.*)\)$")
 
 class PermissionRules(BaseModel):
     """
-    The ``permissions`` object of the settings file.
+    The rules that say what App Builder may do with the app's files, and in the user's folder, without asking the user.
 
-    Claude Code defines further settings, which App Builder ignores.
+    The rules are the ``allow``, ``ask`` and ``deny`` lists in the ``permissions`` object of
+    ``.claude/settings.local.json``, a file that Claude Code reads too. App Builder ignores the other settings that
+    Claude Code defines for the object. While a folder is connected, the CLI also sends the rules on the user's computer
+    with each ``SyncRequest``.
+
+    Each rule names a tool and a pattern, such as ``Edit(skills/**)`` for files or ``Bash(git status*)`` for commands.
+
+    - ``allow``: what App Builder may do without asking.
+    - ``ask``: what needs the user's approval each time. So does anything that no rule matches.
+    - ``deny``: what App Builder may never do, even with the user's approval.
+
+    If several rules match, ``deny`` takes precedence over ``ask``, and ``ask`` over ``allow``.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -40,7 +77,13 @@ class PermissionRules(BaseModel):
 
 
 class PermissionSettings(BaseModel):
-    """The settings file."""
+    """
+    The contents of ``.claude/settings.local.json``, of which App Builder reads only the ``permissions`` object.
+
+    :meth:`Permissions.from_json` parses the file with this model, and keeps the :class:`PermissionRules`. The file also
+    configures Claude Code, so it may contain other settings, such as ``env``, which are ignored rather than rejected. A
+    file without a ``permissions`` object has no rules, and App Builder must then ask the user before each operation.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -69,7 +112,12 @@ def matches(rule: str, tool: FileTool, path: str) -> bool:
 
 @dataclass(frozen=True)
 class Permissions:
-    """The permission rules of a project."""
+    """
+    The permission rules of a project, and the decisions that follow from them.
+
+    If ``.claude/settings.local.json`` is missing or invalid, :meth:`decide` returns ``ask`` for every file, so App Builder has to
+    ask the user for approval each time.
+    """
 
     rules: PermissionRules = field(default_factory=PermissionRules)
 

@@ -89,7 +89,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Lecture 2: Prompt injection.** Direct and indirect injection, jailbreaks, data
        exfiltration through links and images, and why no instruction can make a model reliably
        ignore instructions. :doc:`Guardrails </smarter-resources/smarter-guardrail>` as
-       deterministic controls, and their limits.
+       deterministic controls, and their limits. The strongest control is a decision that the model
+       never makes: ``coffee_bar`` takes an order, and Smarter prices it from a :doc:`Catalog
+       </smarter-resources/smarter-catalog>`.
    * - 4
      - 45
      - **Lab 2: Blue team.** Teams add the built-in guardrails ``prompt_injection_llm_judge_input``,
@@ -103,7 +105,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Lecture 3: Secrets.** How Smarter stores provider and plugin credentials as encrypted
        :doc:`Secrets </smarter-resources/smarter-secret>`, why an API plugin's credentials never
        appear in a prompt, and the ``.env`` file, ``detect-private-key`` and
-       ``detect-aws-credentials`` hooks.
+       ``detect-aws-credentials`` hooks. Better than a stored key is none: a :doc:`FileLibraryPlugin
+       </smarter-resources/llmtool/plugin/file-library>` borrows a role in the customer's AWS
+       account, and its external id answers the confused deputy problem.
    * - 6
      - 45
      - **Lecture 4: Outbound requests and SSRF.** Server-side request forgery, cloud metadata
@@ -305,8 +309,10 @@ properties with an adversarial test suite.
 
 Students build an LLMClient with at least one tool plugin and access to sensitive information (a
 fictional employee directory, for example), then harden it with least-privilege configuration,
-guardrails on input and output, a budget, and a tight system prompt. They write and run an
-adversarial test suite of at least twenty-five attacks and ten legitimate requests.
+guardrails on input and output, a budget, and a tight system prompt. Sensitive data that the
+assistant collects itself goes in a :doc:`Database </smarter-resources/smarter-database>`, so that
+its tools can never alter a table. They write and run an adversarial test suite of at least
+twenty-five attacks and ten legitimate requests.
 
 **What students turn in:**
 

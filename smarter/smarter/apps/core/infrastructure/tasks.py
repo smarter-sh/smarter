@@ -1,10 +1,13 @@
 """
-Celery tasks of the infrastructure app.
+The Celery task of the infrastructure app, which keeps the ledger consistent with the Kubernetes cluster.
 
-- :func:`sync_infrastructure_inventory`: Celery Beat, every few minutes. Discover the platform's
-  Kubernetes cluster, i.e. the cluster, its add-ons, node groups, nodes, volumes, load balancers,
-  ingresses and certificates, and reconcile the ledger with it. See
-  :mod:`smarter.apps.core.infrastructure.services.inventory`.
+Parts of the cluster change without the platform: the autoscaler adds and removes nodes, and cert-manager issues
+certificates. No infrastructure service handles those changes, so no signal records them in the ledger.
+:func:`sync_infrastructure_inventory` closes the gap. Celery Beat schedules it every 15 minutes, on the infrastructure
+queue, whose worker has the permissions to read the cluster.
+
+The work itself is in :mod:`smarter.apps.core.infrastructure.services.inventory`, which ``manage.py
+sync_infrastructure_inventory`` also runs.
 """
 
 from smarter.common.conf import smarter_settings
@@ -26,10 +29,13 @@ logger = logging.getSmarterLogger(
 )
 def sync_infrastructure_inventory() -> dict[str, dict[str, int]]:
     """
-    Discover the platform's Kubernetes cluster, and reconcile the ledger with it.
+    Discover the resources of the platform's Kubernetes cluster, and reconcile the ledger with them.
 
-    :returns: For each resource type that could be listed, the number of resources that exist,
-        and of those recorded as created and destroyed.
+    It only reads the cloud and the cluster. It writes to the database, through the resource signals that
+    :func:`~smarter.apps.core.infrastructure.services.inventory.sync_inventory` sends.
+
+    :returns: For each resource type that could be listed, a dict of three counts: ``found``, the resources that exist,
+        and ``created`` and ``destroyed``, the changes that were recorded in the ledger.
     """
     logger.debug("called")
     return sync_inventory()

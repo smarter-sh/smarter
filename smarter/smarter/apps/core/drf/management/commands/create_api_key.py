@@ -1,35 +1,30 @@
 """
-This module provides a Django management command to create a new API key for a user and account.
+The ``manage.py create_api_key`` command, which creates an API key from the server's command line.
 
-Classes
-========
-Command
-    Implements the logic for the ``manage.py create_api_key`` command.
+Users issue their API keys in the web console. An administrator needs another way when the console isn't an option, for
+example because an installation script needs a key, or because the email with the first administrator's key couldn't be
+sent. The command creates a key for any user, and prints its token.
 
-Command-line Arguments
-=======================
---account_number : str, optional
-    The Smarter account number to which the user belongs. Format: ####-####-####
---username : str, optional
-    The username of the API key owner.
---name : str, optional
-    The API key's name, in snake_case. Refused if the owner already has a key with this name.
-    Defaults to ``<account_number>.<username>`` in snake_case, suffixed with ``_2``, ``_3``, ...
-    when the owner already has a key with that name.
---description : str, optional
-    Optional brief text description for the API key.
+**How it works**
 
-Functionality
-=============
-- Finds the specified user and account using the provided arguments.
-- Creates a new API key (auth token) for the given user profile, with a name that none of the
-  owner's other keys has: a cli command or console page finds a key by its owner and name.
-- Outputs the API key value and relevant information. Warns that the key is only shown once.
-- Displays instructions for associating the API key with an LLMClient.
+For example, an administrator creates a key for the integration of a customer's website::
 
-Usage Example
-=============
-    python manage.py create_api_key --account_number=1234-5678-9012 --username=myuser --description="integration key"
+    python manage.py create_api_key --account_number 1234-5678-9012 --username myuser --description "website chat"
+
+1. The command finds the account, the user, and the user's profile in that account, in which the key will act.
+2. :func:`unused_api_key_name` chooses the key's name, because ``--name`` is omitted. The name is the account number and
+   the username in snake_case, with ``_2``, ``_3`` and so on if the user already has a key with that name.
+3. The key is created, and the command prints its token, and its ``key_id``, with which ``manage.py add_api_key``
+   associates the key with an LLMClient.
+
+**Rules**
+
+- ``--account_number`` or ``--username`` is required. Without a username, the key belongs to an administrator of the
+  account. Without an account number, it belongs to the first profile of the user that is found.
+- A name that the user has already given to a key is refused, because the CLI and the console find a key by its owner
+  and name.
+- The token is printed only once, and can't be recovered. The key never expires, and has neither a scope nor allowed
+  networks.
 """
 
 from typing import Optional
@@ -78,13 +73,23 @@ def unused_api_key_name(user: User, base_name: str) -> str:
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Django manage.py create_user command.
+    """
+    Creates an API key for a user, and prints its token: ``manage.py create_api_key``.
 
-    This command is used to create a new user for an account.
+    An administrator runs it on the server, for example in the platform's container. See the module's docstring for the
+    options, and an example. Anyone who can read the command's output has the key, so don't run it where the output is
+    recorded.
+
+    It ends with a ``CommandError`` if neither ``--account_number`` nor ``--username`` is given, if the account, the
+    user or the user's profile can't be found, or if the user already has a key with the requested name.
     """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the command's options, all of which are optional for the parser.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument(
             "--account_number",
             type=str,
@@ -99,7 +104,13 @@ class Command(SmarterCommand):
         )
 
     def handle(self, *args, **options):
-        """Create the api key."""
+        """
+        Create the API key, and print its token.
+
+        :param args: Unused.
+        :param options: ``account_number``, ``username``, ``description`` and ``name``.
+        :raises CommandError: If the owner can't be determined, or already has an API key with the requested name.
+        """
         self.handle_begin()
 
         account_number = options["account_number"]

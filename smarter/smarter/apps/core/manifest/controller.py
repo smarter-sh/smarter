@@ -1,4 +1,11 @@
-"""Abstract helper class that maps a manifest model's metadata.kindClass to an instance of the correct Python subclass."""
+"""
+The controller: the base class for kinds of manifest that several Python classes implement.
+
+Most kinds need only a broker. The plugins need one more step, because seven kinds, such as ``SqlPlugin`` and
+``StaticPlugin``, share one model of metadata but behave differently. A controller chooses the class that handles a
+given manifest: :class:`AbstractController` defines its interface, and
+:class:`~smarter.apps.backoffice.llmtool.manifest.controller.PluginController` implements it for the plugins.
+"""
 
 import abc
 from collections.abc import Mapping
@@ -12,45 +19,36 @@ from .models import AbstractSAMBase
 
 class AbstractController(abc.ABC, AccountMixin):
     """
-    Abstract base class for mapping a manifest model's ``metadata.kindClass`` to the correct Python object instance.
+    The base class of an object that maps a manifest to the instance of the Python class that handles its kind.
 
-    This controller is designed to facilitate the instantiation and management of objects based on manifest metadata,
-    ensuring that the correct subclass is used for each manifest type. It also provides account and user context
-    through the ``AccountMixin``.
+    Create a subclass's instance for one resource of one user. It provides three related objects:
 
-    :param user_profile: The user profile that owns the controlled resource. Its account and user
-        are the controller's account and user.
-    :param args: Passed on to :class:`~smarter.apps.core.account.mixins.account.AccountMixin`.
-    :param kwargs: Passed on to :class:`~smarter.apps.core.account.mixins.account.AccountMixin`, e.g. ``request``.
+    - :attr:`manifest`: the resource's manifest, as a Pydantic model.
+    - :attr:`map`: the class that handles each kind of manifest.
+    - :attr:`obj`: an instance of the class that :attr:`map` gives for the manifest's kind.
 
-    **Usage Example:**
+    The account, user and user profile come from :class:`~smarter.apps.core.account.mixins.AccountMixin`, and are those
+    of the resource's owner. A subclass that does not implement all three properties cannot be instantiated.
+
+    For example, a subclass for the plugins is used like this:
 
     .. code-block:: python
 
         user_profile = UserProfile.get_cached_object(user=user)
-        controller = MyControllerSubclass(user_profile, request=request)
-
-        # Access manifest, map, and obj properties
-        manifest = controller.manifest
-        mapping = controller.map
-        obj_instance = controller.obj
-
-    .. note::
-
-        This class is abstract and must be subclassed with concrete implementations of the ``manifest``, ``map``, and ``obj`` properties.
-
-    .. warning::
-
-        A subclass that does not implement all of the abstract properties cannot be instantiated.
+        controller = PluginController(user_profile, manifest=manifest)
+        plugin = controller.obj
     """
 
     def __init__(self, user_profile: UserProfile, *args: Any, **kwargs: Any) -> None:
         """
-        Initialize the account context from the user profile, with one AccountMixin initialization.
+        Initialize the controller for a resource's owner.
+
+        ``AccountMixin`` is initialized once, with the owner's account and user from the cache, so that no query is
+        needed.
 
         :param user_profile: The user profile that owns the controlled resource.
-        :param args: Passed on to :class:`~smarter.apps.core.account.mixins.account.AccountMixin`.
-        :param kwargs: Passed on to :class:`~smarter.apps.core.account.mixins.account.AccountMixin`.
+        :param args: Passed to :class:`~smarter.apps.core.account.mixins.AccountMixin`.
+        :param kwargs: Passed to :class:`~smarter.apps.core.account.mixins.AccountMixin`, e.g. ``request``.
         """
         # One AccountMixin initialization. (abc.ABC has no __init__, so super() is AccountMixin.)
         # It used to run twice: once without the user profile, and then again with it, which
@@ -70,17 +68,17 @@ class AbstractController(abc.ABC, AccountMixin):
     @property
     @abc.abstractmethod
     def manifest(self) -> Optional[AbstractSAMBase]:
-        """The Pydantic manifest of the controlled resource, or None if there is none yet; subclasses implement it."""
+        """The resource's manifest, or None if the resource has none yet."""
         raise NotImplementedError
 
     @property
     @abc.abstractmethod
     def map(self) -> Mapping[str, Any]:
-        """The mapping from manifest kinds to the classes that handle them; subclasses implement it."""
+        """The class that handles each kind of manifest, by kind."""
         raise NotImplementedError
 
     @property
     @abc.abstractmethod
     def obj(self) -> Any:
-        """The object that handles the manifest's kind, from :attr:`map`; subclasses implement it."""
+        """The object that handles the manifest, an instance of the class that :attr:`map` gives for its kind."""
         raise NotImplementedError

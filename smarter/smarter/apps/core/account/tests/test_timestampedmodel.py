@@ -1,9 +1,9 @@
 # pylint: disable=wrong-import-position
 """
-Test :class:`smarter.lib.django.models.timestamped_model.TimestampedModel`, through Account.
+Test the base class of Smarter's models, :class:`smarter.lib.django.models.timestamped_model.TimestampedModel`.
 
-TimestampedModel is abstract, and smarter.lib has no models of its own, so its behaviour is tested here, on the
-account app's Account, which every test of this app already has.
+TimestampedModel is abstract, and ``smarter.lib`` has no models of its own, so its behaviour is tested with the account
+app's Account, which every test of this app already has.
 """
 
 import datetime
@@ -26,7 +26,14 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestTimestampedModel(TestAccountMixin):
-    """Test TimestampedModel model."""
+    """
+    Test a model's hashed ids, record locators, cached lookups, validation and text, with Account.
+
+    A hashed id hides the primary key in urls, and a record locator adds the kind to it. An id or a locator that can't
+    be resolved comes from a client, so it is logged as a WARNING and not as an ERROR. Text that reaches the logs masks
+    the company name, and an error names the row but not its values. The model's logger and its validation are patched
+    where a test examines them.
+    """
 
     def test_hash_regex(self):
         """Test that hash_regex returns a compiled regex pattern."""
@@ -61,10 +68,10 @@ class TestTimestampedModel(TestAccountMixin):
 
     def test_find_hash_only_matches_whole_path_segments(self):
         """
-        An r...x substring inside a word, or a segment that doesn't decode, isn't a hashed ID.
+        An r...x substring of a word, or a segment that doesn't decode, isn't a hashed id.
 
-        Regression test for https://github.com/smarter-sh/smarter/issues/924: ``repo-ex`` in
-        ``repo-explorer`` was taken for a hashed id.
+        Regression test for https://github.com/smarter-sh/smarter/issues/924, in which ``repo-ex`` in ``repo-explorer``
+        was read as a hashed id.
         """
         hashed_id = self.account.hashed_id
         for value in (
@@ -175,7 +182,7 @@ class TestTimestampedModel(TestAccountMixin):
         """Test retrieving all model instances with caching."""
 
     def test_str_repr(self):
-        """Test __str__ and __repr__ methods for correct output."""
+        """``str()`` and ``repr()`` identify the row."""
 
         representation = str(self.account)
         self.assertIsInstance(representation, str)

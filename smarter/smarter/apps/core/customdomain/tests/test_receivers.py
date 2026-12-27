@@ -1,8 +1,7 @@
 """
-Test :mod:`smarter.apps.core.customdomain.receivers`, the signal receivers of the customdomain app.
+Test the customdomain app's signal receivers, :mod:`smarter.apps.core.customdomain.receivers`.
 
-Each receiver is called directly, as a signal would call it, without and with the keyword
-arguments that the signals send.
+The tests call each receiver directly, with the keyword arguments that the signals send, and without them.
 """
 
 import inspect
@@ -17,7 +16,7 @@ from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
 
 def signal_kwargs() -> SmarterDictType:
-    """The keyword arguments that the customdomain signals send."""
+    """Return one value for every keyword argument that a customdomain signal sends."""
     return {
         "account_id": 1,
         "custom_domain_id": 1,
@@ -35,7 +34,16 @@ def signal_kwargs() -> SmarterDictType:
 
 
 class TestCustomDomainReceivers(SmarterTestBase):
-    """Test that each receiver handles its signal, with and without the signal's arguments."""
+    """
+    Test that every signal receiver of the customdomain app accepts the arguments of its signal.
+
+    :meth:`handlers` finds the ``handle_*`` receivers, so a new one is tested without a change here. Each is called with
+    every argument and then with none; the second call may raise a TypeError, because some receivers require an argument
+    that their signal always sends.
+
+    A change of verification status must also invalidate the cached Custom Domain list, which the test checks with a
+    patched ``invalidate_listview_cache()``.
+    """
 
     def handlers(self):
         """
@@ -60,14 +68,14 @@ class TestCustomDomainReceivers(SmarterTestBase):
                     pass
 
     def test_model_saved_receivers(self):
-        """Test the post_save receivers of the customdomain models, for a created and an updated instance."""
+        """The ``post_save`` receivers accept a created and an updated instance."""
         for name in ("custom_domain_saved", "custom_domain_dns_saved"):
             for created in (True, False):
                 with self.subTest(receiver=name, created=created):
                     getattr(receivers, name)(sender=None, instance=MagicMock(), created=created)
 
     def test_verification_status_changed_invalidates_the_custom_domain_list(self):
-        """The Custom Domain list shows each domain's status, so a new status invalidates its cached pages."""
+        """A new verification status invalidates the cached pages of the Custom Domain list, which show it."""
         with patch.object(receivers, "invalidate_listview_cache") as invalidate:
             receivers.handle_custom_domain_verification_status_changed(
                 sender=CustomDomain, custom_domain_id=3, verification_status="Verified"
@@ -76,7 +84,12 @@ class TestCustomDomainReceivers(SmarterTestBase):
 
 
 class TestCustomDomainTaskLogging(SmarterTestBase):
-    """Test the lines that the task receivers log for the customdomain tasks: one per signal, at the task's level."""
+    """
+    Test the lines that the receivers log about the verification of a domain.
+
+    A verified domain is logged as INFO, and one that isn't as ERROR, with the reason. The lines are read with a
+    :class:`~smarter.lib.unittest.log_capture.WrappedLoggerCapture` of the receivers' logger.
+    """
 
     def setUp(self):
         super().setUp()

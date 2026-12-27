@@ -1,4 +1,34 @@
-"""Smarter API Manifest - Plugin.spec."""
+"""
+The ``spec`` section of an Account manifest: the group's details, its place in the organization, and what it shares.
+
+An organization is seldom one flat group. A company has departments, and its IT department may maintain connections and
+credentials that every other department uses. The ``spec`` therefore says not only who the account is, but also which
+account is above it, and who may use its resources.
+
+**How it works**
+
+For example, this is the ``spec`` of an IT department that shares its resources with the rest of its company:
+
+.. code-block:: yaml
+
+    spec:
+      config:
+        companyName: Example Company, IT Department
+        country: USA
+        currency: USD
+        parent: "1234-5678-9012"        # the company's account
+        shareScope: "1234-5678-9012"    # every account of the company may read what the department shares
+        useSharedResources: true        # the department may use what others share
+
+1. The models in this module check the form of each value when the manifest is loaded, for example that ``USD`` is a
+   currency.
+2. When it is applied,
+   :meth:`~smarter.apps.core.identity.manifest.brokers.account.identity.AccountBrokerIdentity.account_by_number` finds
+   the accounts that ``parent`` and ``shareScope`` name, and refuses a number that no account has.
+
+:class:`SAMAccountSpecConfig` defines the settings, and :class:`SAMAccountSpec` is the section that contains them.
+:mod:`smarter.apps.core.account.hierarchy.sharing` explains how the tree decides what an account may read.
+"""
 
 import os
 from typing import ClassVar, Optional
@@ -17,7 +47,29 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMAccountSpecConfig(AbstractSAMSpecBase):
-    """Smarter API Account Manifest Account.spec.config."""
+    """
+    The settings of an account: its contact details, its place in the tree of accounts, and what it shares.
+
+    Only ``companyName`` is required, which is the name of whatever the account stands for, such as ``Acme Corp`` or
+    ``Biology 101, Section 2``. ``apply`` copies every setting onto the account, so a value that the manifest omits is
+    replaced by its default.
+
+    **Contact details**: the name, address and telephone number, and the ``country``, ``language``, ``timezone`` and
+    ``currency`` that the account uses. The last four must be valid ISO 3166, BCP 47, IANA and ISO 4217 values.
+
+    **The tree of accounts**
+
+    - ``parent``: the number of the account above this one, such as a department's company. Without it, the account is
+      directly under the Smarter account, which is the root of the tree.
+    - ``shareScope``: the number of this account, or of one above it. Every account from there down may read this
+      account's resources. Without it, the account shares nothing.
+    - ``useSharedResources``: whether this account, and every account under it, may use what accounts elsewhere in the
+      tree share. The Smarter account's resources are always available.
+
+    **Courses**: ``hasStudents`` marks the account of a course, whose users are students. A student has at most one
+    active API key in the account, and receives it by email when an administrator adds them with ``manage.py
+    create_user``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".configuration"
 
@@ -170,7 +222,12 @@ class SAMAccountSpecConfig(AbstractSAMSpecBase):
 
 
 class SAMAccountSpec(AbstractSAMSpecBase):
-    """Smarter API Account Manifest Account.spec."""
+    """
+    The ``spec`` of an Account manifest, which contains only ``config``, the account's settings.
+
+    An account's users are not part of its manifest. Each user has a User manifest, whose ``spec.accounts`` lists the
+    accounts to which the user belongs.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

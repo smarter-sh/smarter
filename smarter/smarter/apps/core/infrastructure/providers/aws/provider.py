@@ -1,22 +1,34 @@
 """
-The AWS cloud provider.
+The AWS cloud provider: the platform's account with Amazon Web Services, and everything that it uses there.
 
-:class:`AWSProvider` replaces ``smarter.common.helpers.aws_helpers.AWSInfrastructureConfig``. It
-authenticates with AWS, with ``smarter_settings``' AWS credentials, and implements:
+:class:`AWSProvider` authenticates with AWS once, and gives the resulting session to the services that need it:
 
-- DNS, with Route53: :class:`~smarter.apps.core.infrastructure.providers.aws.dns.Route53DNSService`.
-- TLS certificates, with ACM:
-  :class:`~smarter.apps.core.infrastructure.providers.aws.certificates.ACMCertificateService`.
-- private object storage, with S3: :class:`~smarter.apps.core.infrastructure.providers.aws.storage.S3StorageService`.
-- operators' own S3 buckets, through roles in their accounts:
-  :class:`~smarter.apps.core.infrastructure.providers.aws.remote_storage.S3RemoteStorageService`.
-- the Kubernetes cluster's kubeconfig, description, add-ons and node groups, with EKS.
+- DNS, with Route53: :class:`~smarter.apps.core.infrastructure.providers.aws.dns.Route53DNSService`;
+- TLS certificates, with Certificate Manager (ACM):
+  :class:`~smarter.apps.core.infrastructure.providers.aws.certificates.ACMCertificateService`;
+- private files, with S3: :class:`~smarter.apps.core.infrastructure.providers.aws.storage.S3StorageService`;
+- the S3 buckets of other organizations, through roles in their accounts:
+  :class:`~smarter.apps.core.infrastructure.providers.aws.remote_storage.S3RemoteStorageService`;
+- the credentials, description, health and resources of the Kubernetes cluster, with EKS:
+  :class:`~smarter.apps.core.infrastructure.providers.aws.helpers.eks.AWSEks`.
 
-Of the AWS services that the old helpers wrapped, only these are used by the platform. API
-Gateway, DynamoDB, IAM, Lambda, RDS and Rekognition were not, and were removed.
+**How it works**
 
-In the unit tests, it refuses to reach AWS, unless ``allow_in_tests`` is True, because the
-Smarter containers' AWS credentials are real.
+For example, the platform creates a DNS record in a pod on EKS:
+
+1. ``infrastructure.dns`` returns the provider's :attr:`AWSProvider.dns`, which is created at this first use.
+2. The DNS service reads :attr:`AWSProvider.ready`. The provider asks AWS's Security Token Service (STS) as whom it is
+   authenticated, and AWS returns the IAM role of the pod. The answer is kept.
+3. The service sends its request to Route53.
+
+If AWS rejects the credentials, the provider is not ready, and the service raises
+:class:`~smarter.apps.core.infrastructure.exceptions.InfrastructureNotReadyError` before it sends anything.
+
+**Rules**
+
+- **The unit tests cannot reach AWS**, because the credentials of the Smarter containers are real.
+  :meth:`AWSProvider.require_live` refuses, unless a test passes ``allow_in_tests=True``.
+- **No exception of the AWS SDK reaches the platform.** The services translate them.
 """
 
 from typing import Optional
@@ -53,9 +65,22 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class AWSProvider(CloudProvider):
     """
-    Amazon Web Services.
+    The platform's account with Amazon Web Services.
 
-    :param allow_in_tests: Allow it to reach AWS in the unit tests, e.g. in a test tagged
+    An operator installs Smarter in an AWS account of their own, and Smarter creates DNS records, saves files and
+    deploys workloads there on the operator's behalf. AWS bills the operator for them. An instance represents that
+    account as seen with one set of credentials, which can be the IAM role of a pod, a profile on a developer's
+    computer, or an access key pair. :class:`~smarter.apps.core.infrastructure.providers.aws.helpers.base.AWSBase` finds
+    them.
+
+    :func:`~smarter.apps.core.infrastructure.providers.get_provider` creates the instance when
+    ``smarter_settings.platform_cloud_provider`` is ``aws``. Nothing is sent to AWS until something reads :attr:`ready`
+    or uses a service, and each service is created when it is first used.
+
+    Code that must use a part of AWS for which there is no service, such as the node groups of self-hosted LLMs, creates
+    its own client from :attr:`session`.
+
+    :param allow_in_tests: True to permit the provider to reach AWS in the unit tests, e.g. in a test with the tag
         :data:`~smarter.tests.runner.INFRASTRUCTURE`.
     """
 
@@ -72,15 +97,19 @@ class AWSProvider(CloudProvider):
 
     def require_live(self) -> None:
         """
-        Refuse to reach AWS from the unit tests, unless allowed.
+        Refuse to reach AWS from the unit tests.
 
-        :raises InfrastructureConfigurationError: In the unit tests, unless allowed.
+        :raises InfrastructureConfigurationError: In the unit tests, unless ``allow_in_tests`` is True.
         """
         refuse_in_unit_tests("AWS", self.allow_in_tests)
 
     @property
     def base(self) -> AWSBase:
-        """The low-level AWS helper that authenticates, created when it is first used."""
+        """
+        The helper that authenticates with AWS, created when it is first used.
+
+        :raises InfrastructureConfigurationError: In the unit tests, unless ``allow_in_tests`` is True.
+        """
         self.require_live()
         if self._base is None:
             self._base = AWSBase()
@@ -89,15 +118,20 @@ class AWSProvider(CloudProvider):
     @property
     def session(self) -> Optional[boto3.Session]:
         """
-        The boto3 session, for AWS-specific backends that need clients of their own.
+        The authenticated boto3 session, for code that needs a client for a part of AWS that has no service here.
 
-        e.g. :class:`~smarter.apps.backoffice.llmhost.services.nodegroups.EKSNodeGroupBackend`.
+        It is None if no session could be established. For an example, see
+        :class:`~smarter.apps.backoffice.llmhost.services.nodegroups.EKSNodeGroupBackend`.
         """
         return self.base.aws_session
 
     @property
     def eks(self) -> AWSEks:
-        """The low-level EKS helper."""
+        """
+        The helper that describes the EKS cluster and creates its credentials, created when it is first used.
+
+        :raises InfrastructureConfigurationError: In the unit tests, unless ``allow_in_tests`` is True.
+        """
         self.require_live()
         if self._eks is None:
             self._eks = AWSEks()
@@ -105,7 +139,12 @@ class AWSProvider(CloudProvider):
 
     @property
     def identity(self) -> Optional[SmarterDictType]:
-        """The AWS caller identity, from STS, or None if AWS is not configured."""
+        """
+        The identity that AWS reports for the platform's credentials, or None if they are not accepted.
+
+        It is also None in the unit tests, unless ``allow_in_tests`` is True. See
+        :attr:`~smarter.apps.core.infrastructure.providers.aws.helpers.base.AWSBase.identity` for its contents.
+        """
         try:
             return self.base.identity
         except InfrastructureConfigurationError:
@@ -114,10 +153,11 @@ class AWSProvider(CloudProvider):
     @property
     def ready(self) -> bool:
         """
-        Whether the provider is authenticated with AWS.
+        Whether AWS accepts the platform's credentials.
 
-        Fetches the caller identity from STS, and records the authentication state, which sends a
-        signal when it changes.
+        The first check asks AWS's Security Token Service (STS), and a successful answer is kept. The result is recorded
+        with :meth:`authentication_state`, which sends a signal when it changes. The value is always False in the unit
+        tests, unless ``allow_in_tests`` is True.
         """
         try:
             self.require_live()
@@ -132,48 +172,57 @@ class AWSProvider(CloudProvider):
 
     @property
     def account_id(self) -> Optional[str]:
-        """The AWS account id of the caller identity, or None if it is not authenticated."""
+        """
+        The number of the platform's AWS account, or None if the provider is not authenticated.
+
+        For example, ``123456789012``.
+        """
         identity = self.identity
         return identity.get("Account") if isinstance(identity, dict) else None
 
     @property
     def sdk_version(self) -> str:
-        """The version of boto3."""
+        """The version of boto3, the AWS SDK for Python."""
         return boto3.__version__
 
     @property
     def dns(self) -> Route53DNSService:
-        """Route53, as the provider's DNS service, created when it is first used."""
+        """Route53, as the platform's DNS service, created when it is first used."""
         if self._dns is None:
             self._dns = Route53DNSService(self)
         return self._dns
 
     @property
     def certificates(self) -> ACMCertificateService:
-        """ACM, as the provider's certificate service, created when it is first used."""
+        """
+        Certificate Manager (ACM), as the platform's certificate service, created when it is first used.
+
+        It creates its validation records in :attr:`dns`.
+        """
         if self._certificates is None:
             self._certificates = ACMCertificateService(self, self.dns)
         return self._certificates
 
     @property
     def storage(self) -> S3StorageService:
-        """S3, as the provider's private object storage, created when it is first used."""
+        """S3, as the platform's private file storage, created when it is first used."""
         if self._storage is None:
             self._storage = S3StorageService(self)
         return self._storage
 
     @property
     def remote_storage(self) -> S3RemoteStorageService:
-        """Operators' own S3 buckets, through roles in their accounts, created when it is first used."""
+        """The access to other organizations' S3 buckets, created when it is first used."""
         if self._remote_storage is None:
             self._remote_storage = S3RemoteStorageService(self)
         return self._remote_storage
 
     def update_kubeconfig(self) -> bool:
         """
-        Write the EKS cluster's kubeconfig, for kubectl.
+        Write the kubeconfig file of the EKS cluster, with which kubectl finds the cluster and authenticates.
 
-        :returns: True if it was written, False if AWS is not ready or it could not be written.
+        :returns: True if the file was written. False if AWS is not ready, the name of the cluster is not configured, or
+            the AWS command failed.
         """
         if not self.ready:
             logger.warning(
@@ -184,10 +233,12 @@ class AWSProvider(CloudProvider):
 
     def get_kubernetes_token(self) -> Optional[tuple[str, float]]:
         """
-        Create a bearer token for the EKS cluster, which kubectl uses instead of ``aws eks get-token``.
+        Create a token for the EKS cluster, which spares kubectl from running ``aws eks get-token`` each time.
 
-        :returns: The token and when it expires, as a :func:`time.time`, or None if AWS is not ready or
-            the token could not be created, for kubectl to use its kubeconfig's credentials.
+        A failure is logged and not raised, because kubectl still works without the token, only more slowly.
+
+        :returns: The token, and the time at which it expires, as :func:`time.time` expresses it. None if AWS is not
+            ready or the token could not be created.
         """
         if not self.ready:
             return None
@@ -201,10 +252,11 @@ class AWSProvider(CloudProvider):
 
     def get_kubernetes_cluster_info(self) -> SmarterDictType:
         """
-        Describe the EKS cluster, e.g. its status and versions, for the status API.
+        Describe the EKS cluster, for the ``smarter status`` command.
 
-        :returns: The cluster's description.
-        :raises InfrastructureNotReadyError: If AWS is not ready.
+        :returns: A dict with the keys ``health``, ``platformVersion``, ``status`` and ``version``.
+        :raises InfrastructureNotReadyError: If AWS is not ready, or the name of the cluster is not configured.
+        :raises SmarterInfrastructureError: If EKS cannot describe the cluster.
         """
         self.require_ready()
         with self.operation("get_kubernetes_cluster_info"):
@@ -212,16 +264,14 @@ class AWSProvider(CloudProvider):
 
     def get_kubernetes_cluster_health(self) -> ClusterHealth:
         """
-        Describe the EKS cluster's health: its control plane, node groups, add-ons and insights.
+        Describe the health of the EKS cluster: its control plane, node groups, add-ons and insights.
 
-        It delegates to :meth:`~smarter.apps.core.infrastructure.providers.aws.helpers.eks.AWSEks.get_cluster_health`,
-        and translates its errors, e.g. a ``ClientError``, into the service's own exception, so that the
-        caller never handles an AWS SDK exception.
+        :meth:`~smarter.apps.core.infrastructure.providers.aws.helpers.eks.AWSEks.get_cluster_health` reads them. This
+        method translates its errors, so that the caller does not have to handle an exception of the AWS SDK. It only
+        reads.
 
-        Side effects: read-only calls to the EKS api. Nothing is changed.
-
-        :returns: The cluster's health. A part that could not be read is named in its ``errors``.
-        :raises InfrastructureNotReadyError: If AWS is not ready.
+        :returns: The health of the cluster. A part that could not be read is named in its ``errors``.
+        :raises InfrastructureNotReadyError: If AWS is not ready, or the name of the cluster is not configured.
         :raises SmarterInfrastructureError: If the cluster itself cannot be described.
         """
         self.require_ready()
@@ -230,10 +280,13 @@ class AWSProvider(CloudProvider):
 
     def get_kubernetes_cluster_resources(self) -> dict[str, list[DiscoveredResource]]:
         """
-        Return the EKS cluster, which is billed by the hour, its add-ons, and its managed node groups.
+        Return the EKS cluster, its add-ons and its managed node groups, for the inventory.
 
-        A node group is not billed: its nodes, EC2 instances, are, and the inventory finds them
-        in the cluster. Nothing is returned if EKS cannot be described.
+        Only the cluster is billable, by the hour. A node group is not billed itself: AWS bills for its nodes, which the
+        inventory finds in the cluster.
+
+        :returns: The resources, by type. The dict is empty if AWS is not ready or the cluster cannot be described, in
+            which case the inventory leaves the ledger unchanged.
         """
         if not self.ready:
             return {}

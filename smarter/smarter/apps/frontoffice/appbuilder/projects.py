@@ -1,8 +1,42 @@
 """
-Find, create, open and delete App Builder projects.
+The life of a project: how a user's app is created, found, opened and deleted.
 
-Projects are private to their owners. Every function that looks up a project requires the user, and returns only
-projects that the user owns.
+A project is one app that a user builds with App Builder. It has a row in the
+:class:`~smarter.apps.frontoffice.appbuilder.models.AppProject` table, its files and records, and one conversation with
+App Builder. The web console, the Smarter CLI and the public API all manage projects through ``projects.py``, so the
+same rules apply everywhere:
+
+- **A project is private to its owner.** Every function that looks up projects requires the user, and returns only the
+  projects that the user owns. For everyone else, superusers included, the project does not exist.
+- **A project has one conversation**, which is exempt from the purge of old prompt history.
+- **Deleting is complete.** When a user deletes a conversation, Smarter also deletes every copy of its messages.
+
+**What it provides**
+
+- **Finding projects**: :func:`projects_of` returns all of a user's projects, and :func:`project_of` returns one of
+  them. :func:`worked_on_at` returns the time at which the user last worked on a project.
+- **Creating and renaming**: :func:`create_project` and :func:`rename_project`.
+- **The conversation**: :func:`open_session` returns the project's chat session, and creates the session the first time.
+  The session belongs to App Builder's LLMClient, which :func:`app_builder_llmclient` returns.
+- **Deleting**: :func:`forget_session` deletes only the conversation, and keeps the app. :func:`delete_project` deletes
+  both.
+
+**How it works**
+
+For example, a user builds an app for a clinic:
+
+1. The user creates a new app. :func:`create_project` saves the project, and sends the ``app_created`` signal. In
+   response, a Celery worker generates the project's files from a template.
+2. The page of the project opens, and :func:`open_session` creates the chat session.
+3. App Builder learns what the app does, and names the project "Clinic Front Desk".
+4. A month later, the user wants to start the conversation afresh. :func:`forget_session` deletes the chat session,
+   together with the notes that App Builder derived from it. The app's files, requirements and decisions remain, and
+   :func:`open_session` creates a new session when the user next opens the project.
+5. The user deletes the project. :func:`delete_project` deletes the files, the records and the conversation, and cancels
+   any unfinished run of App Builder's team.
+
+:func:`delete_project` keeps the resources that the app created on the platform, such as its LLMClient.
+:mod:`~smarter.apps.frontoffice.appbuilder.deboard.removal` deletes those resources.
 """
 
 import datetime

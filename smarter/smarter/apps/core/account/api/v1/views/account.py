@@ -1,5 +1,21 @@
 # pylint: disable=W0707,W0718
-"""Account views for smarter api."""
+"""
+The REST api's accounts, under ``/api/v1/accounts/``: list, read, create, update and delete them.
+
+An :class:`~smarter.apps.core.account.models.Account` is a container for users who belong together: a company, a
+functional area such as Finance, a class section, or any other organizational unit. Its ``company_name`` is the name
+of whatever it stands for. These views let a superuser administer accounts from a script. Everyone else is refused
+with ``403``, by the base classes in :mod:`smarter.apps.core.account.api.v1.views.base`.
+
+- :class:`AccountListView` serves ``GET /api/v1/accounts/``.
+- :class:`AccountView` serves ``GET``, ``POST``, ``PATCH`` and ``DELETE`` at ``/api/v1/accounts/<account_id>/``.
+
+The bodies of the ``GET`` responses are :class:`~smarter.apps.core.account.contract.models.AccountApiAccountDetail`
+models. A successful ``POST``, ``PATCH`` or ``DELETE`` is answered with a redirect.
+
+The web console's Account page doesn't use these views. Its api, which also lets staff users change some accounts, and
+which validates each field, is :mod:`smarter.apps.core.account.api.web.account_editor`.
+"""
 
 from http import HTTPStatus
 from typing import Optional
@@ -34,20 +50,29 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class AccountView(AccountViewBase):
-    """Account view for smarter api.
+    """
+    Read, create, update or delete one account.
 
-    Its ``GET`` returns an :class:`AccountApiAccountDetail`.
+    Route: ``/api/v1/accounts/<account_id>/``, for superusers only. :meth:`get` returns an
+    :class:`~smarter.apps.core.account.contract.models.AccountApiAccountDetail`. The other methods redirect after they
+    succeed, and answer ``400`` with a message for a request that they refuse, or ``500`` for an unexpected error,
+    which is logged.
+
+    :meth:`post` and :meth:`patch` set the model's fields directly from the JSON body.
     """
 
     def get(self, request: Request, account_id: int):
         """
-        Return an Account as json.
+        Return an account as JSON.
+
+        The base class refuses anyone who isn't a superuser before this method runs. If called for another user, it
+        would return the account of the user's own profile, whatever the id.
 
         :param request: The request.
-        :param account_id: The Account's id. Only a superuser may read another Account; anyone else gets
-            the Account of their own UserProfile.
-        :returns: The :class:`AccountApiAccountDetail` of the Account.
-        :raises PermissionDenied: when a non-superuser has no UserProfile.
+        :param account_id: The account's id.
+        :returns: The account, as an :class:`~smarter.apps.core.account.contract.models.AccountApiAccountDetail`.
+        :raises Http404: If the account doesn't exist.
+        :raises PermissionDenied: If the user isn't a superuser and has no user profile.
         """
         logger.debug("called with account_id: %s", account_id)
         if account_id and request.user.is_superuser:  # type: ignore
@@ -61,12 +86,14 @@ class AccountView(AccountViewBase):
     # pylint: disable=W0613
     def post(self, request: Request, account_id: Optional[int] = None):
         """
-        Create an Account from the json dict in the request body.
+        Create an account from the JSON object in the request's body.
 
-        :param request: The request, whose body holds the Account's fields.
-        :param account_id: Unused.
-        :returns: A redirect to the new Account's url, or a 400 response when the body is not a json
-            dict or the Account cannot be created.
+        The account's ``name`` is converted to snake case. Without a ``name``, it is made from the ``account_number``.
+
+        :param request: The request, whose body contains the account's fields.
+        :param account_id: The id in the URL, which is ignored.
+        :returns: A redirect to the request's path followed by the new account's id; ``400`` if the body isn't a JSON
+            object or the account can't be created; or ``500`` for an unexpected error.
         """
         logger.debug("called with data: %s", request.data)
         try:
@@ -97,14 +124,14 @@ class AccountView(AccountViewBase):
 
     def patch(self, request: Request, account_id: int):
         """
-        Update an Account's fields from the json dict in the request body, and save it.
+        Update an account's fields from the JSON object in the request's body, and save it.
 
-        Keys that are not attributes of the Account are ignored.
+        Keys that aren't attributes of the account are ignored.
 
-        :param request: The request, whose body holds the fields to change.
-        :param account_id: The Account's id.
-        :returns: The response: 404 when the Account does not exist, 400 when the body or the new values
-            are not valid.
+        :param request: The request, whose body contains the fields to change.
+        :param account_id: The account's id.
+        :returns: A redirect to the account's URL; ``404`` if the account doesn't exist; ``400`` if the body isn't a
+            JSON object or a value is refused; or ``500`` for an unexpected error.
         """
         logger.debug("called for account_id: %s", account_id)
         account: Account
@@ -146,12 +173,13 @@ class AccountView(AccountViewBase):
 
     def delete(self, request, account_id: int):
         """
-        Delete an Account.
+        Delete an account.
 
         :param request: The request.
-        :param account_id: The Account's id.
-        :returns: A redirect to ``/``, or a 500 response when the delete fails.
-        :raises Http404: when the Account does not exist.
+        :param account_id: The account's id.
+        :returns: A redirect to ``/``; ``400`` if the account can't be deleted, for example because a protected row
+            refers to it; or ``500`` for an unexpected error.
+        :raises Http404: If the account doesn't exist.
         """
         logger.debug("called with account_id: %s", account_id)
         account: Account
@@ -173,15 +201,22 @@ class AccountView(AccountViewBase):
 
 
 class AccountListView(ContractListMixin, AccountListViewBase):
-    """Account list view for smarter api: :class:`AccountApiAccountDetail` models."""
+    """
+    List every account on the platform.
+
+    Route: ``GET /api/v1/accounts/``, for superusers only. The response is a JSON list of
+    :class:`~smarter.apps.core.account.contract.models.AccountApiAccountDetail` models, which
+    :class:`~smarter.apps.core.platform.api.contract.ContractListMixin` builds from the rows of :meth:`get_queryset`.
+    The list isn't paginated.
+    """
 
     contract_model = AccountApiAccountDetail
 
     def get_queryset(self):
         """
-        Return every Account for a superuser, and none for anyone else.
+        Return every account for a superuser, and none for anyone else.
 
-        :returns: The queryset.
+        :returns: The accounts.
         """
         logger.debug("called")
         if self.is_superuser():

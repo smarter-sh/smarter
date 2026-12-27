@@ -20,7 +20,12 @@ KEPT = datetime(2000, 2, 1, tzinfo=timezone.utc)
 
 
 class TestPruneJournalEntriesTask(TestJournalQueuedTasksMixin):
-    """Test that the task deletes the entries older than the retention, and returns how many."""
+    """
+    Test that the scheduled task deletes the expired journal entries, and returns their number.
+
+    Celery Beat refers to the task by name, so the name must not change. The test patches the retention and the clock,
+    and calls the task directly, which runs it in this process.
+    """
 
     def entry(self, created_at: datetime) -> SAMJournal:
         """A journal entry created at the given time, which is deleted after the test."""

@@ -1,5 +1,30 @@
 # pylint: disable=W0212
-"""Admin configuration for the customdomain app."""
+"""
+The Django admin pages of custom domains and their DNS records, for the staff who support an account's domains.
+
+When an application doesn't answer at ``support.example.com``, somebody has to find out why. Was the domain
+registered? Is it verified, and if not, which step is incomplete? Which DNS records did Smarter create for it? The
+admin answers these questions from the database, without access to the web console of the domain's owner or to the DNS
+provider.
+
+**What it provides**
+
+- :class:`CustomDomainAdmin` lists the custom domains, with every column of the model, including
+  ``verification_status`` and ``verification_message``. Its search covers the resource name, the domain name, the id
+  of the DNS zone and the owner's username.
+- :class:`CustomDomainDNSAdmin` lists Smarter's copies of the DNS records. It is read-only, because a row only
+  describes a record, and changing it would not change DNS.
+
+**Rules**
+
+- Staff see the custom domains that they have ownership permission for, and the DNS records of those domains.
+  Superusers see all of them.
+- Only superusers can add a custom domain here. Users create one with a manifest.
+- Saving a custom domain here changes only its row. It neither registers nor verifies the domain. In particular,
+  setting ``verification_status`` to Verified doesn't deploy the resources that use the domain, because the admin
+  doesn't send :data:`~smarter.apps.core.customdomain.signals.custom_domain_verified`.
+- A custom domain that an LLMClient or a Proxy uses cannot be deleted. The confirmation page names the resources.
+"""
 
 from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
@@ -12,10 +37,11 @@ from .models import CustomDomain, CustomDomainDNS
 
 class CustomDomainAdmin(SmarterCustomerModelAdmin):
     """
-    CustomDomain model admin.
+    The admin page of custom domains.
 
-    A CustomDomain is owned, so :class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin` shows staff
-    those of their own account. Deleting one goes through its broker, which refuses while a resource, e.g. an LLMClient, uses it.
+    A CustomDomain is an owned resource, so :class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin`
+    shows staff the domains of their own account, and superusers all of them. Deleting a domain goes through its
+    broker, which refuses while a resource, such as an LLMClient or a Proxy, uses the domain.
     """
 
     model = CustomDomain
@@ -30,11 +56,13 @@ class CustomDomainAdmin(SmarterCustomerModelAdmin):
 
 class CustomDomainDNSAdmin(SmarterCustomerModelAdmin):
     """
-    CustomDomainDNS model admin, read-only.
+    The admin page of custom domains' DNS records, which is read-only.
 
-    Each row records a DNS record of a CustomDomain's hosted zone, which the platform writes when it registers
-    the domain. Adding, changing or deleting a row here would not change the record in DNS, so the rows are
-    read-only. Visibility is determined by ownership of the CustomDomain, and role.
+    Each row records a DNS record in a custom domain's zone. The platform writes the rows when it creates the records.
+    Adding, changing or deleting a row in the admin would not affect DNS, so all three are disabled.
+
+    A DNS record has no owner of its own. A user sees the records of the custom domains that they have ownership
+    permission for (:meth:`get_queryset`).
     """
 
     model = CustomDomainDNS
@@ -59,7 +87,7 @@ class CustomDomainDNSAdmin(SmarterCustomerModelAdmin):
 
     def has_add_permission(self, request, obj=None) -> bool:
         """
-        Never add a DNS record in the admin: the platform writes them, and DNS wouldn't change.
+        Disable adding rows: a row that is added here would describe a record that does not exist in DNS.
 
         :param request: The admin request.
         :param obj: Unused.
@@ -69,20 +97,20 @@ class CustomDomainDNSAdmin(SmarterCustomerModelAdmin):
 
     def has_change_permission(self, request, obj=None) -> bool:
         """
-        Never change a DNS record in the admin: DNS wouldn't change.
+        Disable changing rows: the change would not be made in DNS.
 
         :param request: The admin request.
-        :param obj: The row, or None.
+        :param obj: The row, or None for the list.
         :returns: False.
         """
         return False
 
     def has_delete_permission(self, request, obj=None) -> bool:
         """
-        Never delete a DNS record in the admin: the record would stay in DNS, with no row to track it.
+        Disable deleting rows: the record would remain in DNS, with no row to track it.
 
         :param request: The admin request.
-        :param obj: The row, or None.
+        :param obj: The row, or None for the list.
         :returns: False.
         """
         return False

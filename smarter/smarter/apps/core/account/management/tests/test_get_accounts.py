@@ -8,6 +8,13 @@ from .base import CommandTestBase
 
 
 class TestGetAccounts(CommandTestBase):
+    """
+    Test that the command prints the accounts, all of them or those that match a regular expression.
+
+    An invalid regular expression is an error. The command prints a list of dicts, so the test patches ``print()`` to
+    read it.
+    """
+
     def test_all_and_filtered(self):
         with patch("builtins.print") as mock_print:
             self.run_command("get_accounts")

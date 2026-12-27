@@ -1,8 +1,8 @@
 """
 Test the aggregate_charges management command.
 
-aggregate_charges() rolls up, and then deletes, every Charge in the database,
-so each test runs inside a transaction that is rolled back.
+The command aggregates, and then deletes, every Charge in the database, so the test runs inside a transaction that is
+rolled back.
 """
 
 from django.db import transaction
@@ -13,7 +13,12 @@ from .base import CommandTestBase
 
 
 class TestAggregateCharges(CommandTestBase):
-    """Test manage.py aggregate_charges."""
+    """
+    Test that ``manage.py aggregate_charges`` replaces a resource's charges with one row of their totals.
+
+    The test creates two charges, runs the command, reads the result, and rolls the transaction back, so that the
+    database's other charges are unaffected.
+    """
 
     def test_aggregate_charges(self):
         resource_locator = f"test://aggregate_charges/{self.hash_suffix}"

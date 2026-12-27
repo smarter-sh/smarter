@@ -1,4 +1,4 @@
-"""Test the regions that the Add New Account page suggests: :mod:`smarter.apps.core.account.api.web.regions`."""
+"""Test the regions that the Add New Account page suggests, :mod:`smarter.apps.core.account.api.web.regions`."""
 
 from http import HTTPStatus
 
@@ -13,7 +13,12 @@ from smarter.lib import json
 
 
 class TestRegions(TestAccountMixin):
-    """The regions of a country, for those who may add accounts."""
+    """
+    Test the list of a country's regions, and that only staff can request it.
+
+    Regions are sorted by name, each with its code. A country without regions, or an unknown country code, has an empty
+    list. The admin user is signed in.
+    """
 
     def setUp(self):
         super().setUp()

@@ -1,7 +1,20 @@
 """
-Open the conversation of an App Builder project, for the web console's API and the public API (ADR-057, decision 3).
+Opening a conversation: what a client needs in order to continue the conversation of a project.
 
-The conversation is a chat session of App Builder's own LLMClient. Its prompts go through the chat API.
+Each project has one conversation between the user and App Builder. The conversation is a chat session of App Builder's
+own LLMClient, so prompts go through the chat API of the LLMClient, like the prompts of every other LLMClient. A client,
+such as the web console or an extension of VS Code, first needs to know which LLMClient and which chat session belong to
+the project (ADR-057, decision 3).
+
+**How it works**
+
+:func:`open_chat` finds App Builder's LLMClient, creates the project's chat session if the project has none, and returns
+a :class:`ProjectChat`. The web console's API and the public API both call :func:`open_chat` when a client opens a
+project. The client then sends the user's prompts to :attr:`ProjectChat.api_path`, with :attr:`ProjectChat.session_key`.
+
+App Builder also writes in the conversation without a prompt from the user, for example to report that its team has
+finished. The client compares :attr:`ProjectChat.history_key` with the previous value, and reads the conversation again
+if the value has changed.
 """
 
 from dataclasses import dataclass
@@ -28,7 +41,13 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 @dataclass(frozen=True)
 class ProjectChat:
-    """The state of a project's conversation."""
+    """
+    The state of a project's conversation at the time when a client opens the project.
+
+    :func:`open_chat` creates a :class:`ProjectChat` for each request. ``api_path`` and ``session_key`` identify the
+    conversation. ``history_key`` and ``is_reporting`` tell the client whether App Builder has written, or is writing,
+    without a prompt from the user.
+    """
 
     llmclient: LLMClient
     """App Builder's LLMClient."""

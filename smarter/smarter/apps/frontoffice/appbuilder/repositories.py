@@ -1,11 +1,42 @@
 """
-Generate a project's repository with smarter-cookiecutter (ADR-052).
+Generating the repository: how a new project gets its first files.
 
-From its creation, a project has the files of a real repository: ``CLAUDE.md``, the Agent Skills in ``skills/``, the
-permission rules for AI agents, ``docs/Design.md`` and the directories of ``src/``. App Builder works from these files,
-just as Claude Code does in a clone, and the user receives the same files on connecting a folder.
+From the start, a project has the files of a real git repository. Smarter generates the files from smarter-cookiecutter,
+a template that is a repository of its own (ADR-052):
 
-The template is pinned to a release, because its hooks are Python code that is executed in the worker.
+- **Instructions for AI agents**: ``CLAUDE.md``, and the Agent Skills in ``skills/``. App Builder follows these
+  instructions, and so does Claude Code if the user continues the work there.
+  :mod:`~smarter.apps.frontoffice.appbuilder.assistant.guidance` explains how App Builder uses them.
+- **Permission rules**, which determine what an AI agent may do in the repository.
+- **The app's own files**: ``docs/Design.md``, and the directories of ``src/`` for the manifests.
+
+A user who connects a folder on their computer receives the same files.
+
+**How it works**
+
+A Celery task, in :mod:`~smarter.apps.frontoffice.appbuilder.tasks.repositories`, calls the two main functions of this
+module:
+
+1. :func:`answers_of` determines the values of the template's variables, such as the app's name.
+2. :func:`generate_files` runs Cookiecutter with those values in a temporary folder, and returns the text of each file.
+   The task then saves the files in the database.
+
+For example, an app named "Clinic front desk" gets these values:
+
+.. code-block:: python
+
+   slug_of("Clinic front desk")  # "clinic-front-desk", the name of the repository
+   prefix_of("Clinic front desk")  # "clinic_front_desk", the prefix of the names of the app's resources
+
+**Security**
+
+Cookiecutter executes code in the worker, in two ways, and Smarter restricts both:
+
+- **The template's hooks are Python programs.** ``smarter_settings.app_appbuilder_template_version`` pins the template
+  to one release, so a later change to the template cannot run code on the platform.
+- **Cookiecutter evaluates each value as a Jinja template.** A malicious app name could contain a Jinja expression.
+  :func:`plain_answer` removes the braces with which every Jinja expression begins, so ``{{ clinic }}`` becomes
+  ``clinic``.
 """
 
 import tempfile

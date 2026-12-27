@@ -1,13 +1,37 @@
 """
-The guidance that App Builder follows: the project's ``CLAUDE.md``, skills and permission rules (ADR-052).
+Guidance: how App Builder knows the right way to build an app.
 
-These are the same files that Claude Code uses in a clone of the project's repository. Every system prompt includes
-``CLAUDE.md`` and a list of the skills, which the LLM opens with a tool. The catalogue of SAM kinds is the exception: it
-is included in full, because every design begins with it, and an LLM cannot be relied on to open it.
+Assume that the LLM knows nothing about how to design and build a Smarter app. Smarter teaches the LLM with a set of instructions, which
+Smarter generates from a template when the user creates a project (ADR-052). The instructions are part of the project's files:
 
-``CLAUDE.md`` and the skills are used only while they are unchanged since the pinned template generated them, so that
-files from another source cannot instruct App Builder. The caller of :meth:`Guidance.from_files` is responsible for this
-selection.
+- **The rules**, in ``CLAUDE.md``, say how to work on the project.
+- **The skills**, in the ``skills`` folder, each say how to do one kind of work. For example, the ``smarter-app-architecture`` skill
+  says how to design an app.
+- **The permission rules**, in ``.claude/settings.local.json``, say which files App Builder may read and change.
+  :mod:`~smarter.apps.frontoffice.appbuilder.assistant.permissions` evaluates the permission rules.
+
+Claude Code reads ``CLAUDE.md``, the skills and the permission rules too, so a user can continue to work on the app in Claude Code, with
+the same instructions.
+
+**How it works**
+
+:meth:`Guidance.from_files` finds the instructions among the project's files. :meth:`Guidance.instructions` then injects the following
+into the system prompt, the instructions that the LLM gets with every message:
+
+- **All of** ``CLAUDE.md``.
+- **The name and description of each skill.** The description says when to use the skill. The LLM reads the rest of a skill with the
+  ``smarter_app_open_skill`` tool, when it needs the skill.
+- **All of the** ``smarter-app-kinds`` **skill**, which says which kind of SAM resource to use for which purpose. App Builder needs the
+  ``smarter-app-kinds`` skill for every app, because every app consists of SAM resources.
+
+**Security**
+
+App Builder obeys ``CLAUDE.md`` and the skills, so an attacker who could change ``CLAUDE.md`` or a skill could control App Builder.
+Smarter therefore gives the LLM only the versions that Smarter generated. If anyone changes ``CLAUDE.md`` or a skill, App Builder
+continues to follow the generated version, which Smarter keeps in ``AppFile.generated_content``. The system prompt names each changed file,
+and App Builder can read the changed file as information about the project. The user may change the permission rules, and Smarter always uses
+the user's version.
+``ProjectContext.from_project()``, in ``context.py``, selects the files that Smarter passes to :meth:`Guidance.from_files`.
 """
 
 from dataclasses import dataclass, field
@@ -31,7 +55,12 @@ NOT_READY = (
 
 @dataclass(frozen=True)
 class Skill:
-    """An Agent Skill of the project."""
+    """
+    One of the project's skills, which contains the instructions for one kind of work.
+
+    Smarter injects the skill's ``name`` and ``description`` into the system prompt. The LLM reads the skill's ``content`` with the
+    ``smarter_app_open_skill`` tool.
+    """
 
     name: str
     description: str
@@ -72,7 +101,13 @@ def read_skill(content: str) -> Skill:
 
 @dataclass(frozen=True)
 class Guidance:
-    """The guidance of a project."""
+    """
+    The project's ``CLAUDE.md``, skills and permission rules.
+
+    When a user creates a project, a Celery worker generates the project's files, including ``CLAUDE.md``, the skills and the
+    permission rules. :attr:`is_ready` is False until the Celery worker finishes. In the meantime, :meth:`instructions` tells the LLM
+    to continue the interview with the user and the design of the app.
+    """
 
     claude_md: str = ""
     skills: dict[str, Skill] = field(default_factory=dict)
@@ -83,8 +118,8 @@ class Guidance:
         """
         Extract the guidance from a project's files.
 
-        :param files: The text of each trusted file, keyed by its path. These are the files that are unchanged since the
-            template generated them, and the permission rules, which the user may edit.
+        :param files: The text of each trusted file, keyed by its path. This is the text that the template generated, and
+            the permission rules, which the user may edit.
         :returns: The guidance.
         """
         skills = {}
@@ -101,7 +136,7 @@ class Guidance:
     @property
     def is_ready(self) -> bool:
         """Whether the project's repository has been generated."""
-        return bool(self.claude_md)
+        return bool(self.claude_md or self.skills)
 
     def instructions(self) -> str:
         """
@@ -113,15 +148,19 @@ class Guidance:
         if not self.is_ready:
             return f"## The project's guidance\n\n{NOT_READY}"
         lines = [f"- `{skill.name}`: {skill.description}" for skill in self.skills.values()]
-        parts = [
-            "## The project's guidance, which you defer to",
-            f"This is the project's {GUIDANCE_PATH}. It binds you, as it binds every AI agent that works in the "
-            "repository: read what it tells you to read before you design or write, and follow it over what you remember. "
-            "Its commands run on the person's own computer: with your tool while their folder is connected, or else by "
-            "the person.",
-            f'<file path="{GUIDANCE_PATH}">\n{self.claude_md}\n</file>',
-            "### Your skills\n\nOpen one with your tool before the work that it is about:\n\n" + "\n".join(lines),
-        ]
+        parts = ["## The project's guidance, which you defer to"]
+        # a project whose CLAUDE.md was changed before Smarter kept the template's text has the skills only.
+        if self.claude_md:
+            parts.append(
+                f"This is the project's {GUIDANCE_PATH}. It binds you, as it binds every AI agent that works in the "
+                "repository: read what it tells you to read before you design or write, and follow it over what you remember. "
+                "Its commands run on the person's own computer: with your tool while their folder is connected, or else by "
+                "the person."
+            )
+            parts.append(f'<file path="{GUIDANCE_PATH}">\n{self.claude_md}\n</file>')
+        parts.append(
+            "### Your skills\n\nOpen one with your tool before the work that it is about:\n\n" + "\n".join(lines)
+        )
         catalogue = self.skills.get(KINDS_SKILL)
         if catalogue is not None:
             parts.append(

@@ -1,42 +1,47 @@
 """
-Middleware that authenticates api requests with a Smarter api key, using SmarterTokenAuthentication.
+Token authentication middleware: how Smarter finds out which program sent an API request.
 
-This module provides middleware for authenticating API requests using Knox tokens and the
-SmarterTokenAuthentication backend. It supports both synchronous and asynchronous request handling,
-performs early API endpoint filtering, validates token lifetimes, and integrates with Django signals
-for authentication events. Structured logging is used throughout for observability, and the middleware
-is compatible with Django's MiddlewareMixin.
+A person signs in to the web console once, and a session cookie identifies them from then on. A program, such as the
+``smarter`` command line or a company's website, has no session. It sends its API key with every request, in a header:
 
-Features
---------
-- Early API endpoint filtering to minimize unnecessary authentication checks
-- Knox token authentication for secure API access
-- Token lifetime validation against configurable maximum age
-- Structured logging for authentication events and errors
-- Signal dispatching for authentication request, success, and failure
-- Async-compatible middleware behavior for modern Django deployments
+.. code-block:: text
 
-Classes
--------
-- :class:`SmarterTokenAuthenticationMiddleware`
+    Authorization: Token <the API key's token>
 
-Signals
--------
-- ``smarter_token_authentication_request``: Emitted when a token authentication attempt is made.
-- ``smarter_token_authentication_success``: Emitted on successful authentication.
-- ``smarter_token_authentication_failure``: Emitted on authentication failure.
+The middleware reads the header before Django calls a view. If the key is valid, the request belongs to the key's owner,
+and the view needs no knowledge of API keys. If it isn't, the client receives an error at once, and the view never runs.
 
-Exceptions
-----------
-- ``SmarterTokenAuthenticationError``: Raised on authentication errors.
+**How it works**
 
-Dependencies
-------------
-- Django
-- Django REST Framework
-- Knox
-- asgiref
-- smarter.common, smarter.lib, and related internal modules
+For example, a user runs ``smarter get llmclients``, and :meth:`SmarterTokenAuthenticationMiddleware.process_request`
+handles the request:
+
+1. It reads the token from the header. Most requests, such as those for the console's pages, have none, and continue to
+   the next middleware without further work. So does a request whose URL isn't an API's.
+2. It authenticates the token with
+   :class:`~smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication`, which finds the key whose
+   digest matches, and checks that it is active, hasn't expired, and may be used from the client's address.
+3. It logs a warning if the key is older than :data:`~smarter.apps.core.drf.const.SMARTER_API_KEY_MAX_LIFETIME_DAYS`.
+4. It makes the key's owner the user of the request, and passes the request on.
+
+**What happens to a key that isn't accepted**
+
+- An invalid, inactive or expired key: the response is ``401``.
+- A valid key that is used from outside its allowed networks: the response is ``403``.
+- A key that may call only one resource: the request continues without a user. The middleware doesn't know which
+  resource the request is for, so the view decides. For example, a Proxy accepts a key that is scoped to it.
+
+The error responses are recorded in the Smarter Journal.
+
+**Rules**
+
+- The middleware does nothing while the ``ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH`` waffle switch is off. The switch is on
+  by default.
+- It sends the ``smarter_token_authentication_request``, ``smarter_token_authentication_success`` and
+  ``smarter_token_authentication_failure`` signals of :mod:`smarter.apps.core.platform.api.signals`. They and the log
+  contain only the masked token.
+- It works in both synchronous and asynchronous deployments. In the latter, the authentication runs in a thread, because
+  it queries the database.
 """
 
 from __future__ import annotations
@@ -94,26 +99,42 @@ else:
 
 
 class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
-    """Middleware for token authentication using SmarterTokenAuthentication."""
+    """
+    Makes the owner of an API key the user of the API requests that the key sends.
+
+    Django creates one instance when a process starts, because the class is listed in the ``MIDDLEWARE`` setting, after
+    Django's own ``AuthenticationMiddleware``. The instance handles every request of the process, so it keeps nothing
+    about any of them.
+
+    The owner is the user for the current request only. No session is created, and the user's ``last_login`` doesn't
+    change: see :meth:`attach_user`.
+
+    Start with :meth:`process_request`, which makes the decisions. The other methods are its steps:
+    :meth:`extract_token`, :meth:`authenticate_request`, :meth:`validate_token_lifetime`, :meth:`attach_user` and
+    :meth:`handle_authentication_failure`. The module's docstring follows a request through them.
+    """
 
     sync_capable = True
     async_capable = True
 
     @property
     def formatted_class_name(self) -> str:
-        """The middleware's dotted class name, formatted for log messages."""
+        """
+        Return the middleware's dotted class name, formatted for log messages.
+
+        :returns: The formatted name.
+        """
         class_name = f"{__name__}.{self.__class__.__name__}"
         return self.formatted_text(class_name)
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Handle a request: authenticate it in sync mode, or hand it to ``__acall__()`` in async mode.
+        Handle a request, in synchronous or asynchronous mode.
 
-        Requests for paths that deserve amnesty, e.g. health checks, skip
-        authentication.
+        In synchronous mode, a request for a path that deserves amnesty, such as a health check, isn't authenticated.
 
         :param request: The request.
-        :returns: The response, or in async mode a coroutine that returns it.
+        :returns: The response, or in asynchronous mode a coroutine that returns it.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -127,7 +148,7 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Handle a request in async mode, running ``process_request()`` in a thread.
+        Handle a request in asynchronous mode, running :meth:`process_request` in a thread.
 
         :param request: The request.
         :returns: The response.
@@ -141,18 +162,19 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
 
     def process_request(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Authenticate an api request that carries a token in its ``Authorization`` header.
+        Authenticate an API request that has a token in its ``Authorization`` header, and pass it on.
 
-        Non-api requests, requests that are already authenticated, and requests without a token
-        pass through, and so does a request whose key is scoped to one resource (see
-        :class:`~smarter.apps.core.platform.api.token_authentication.SmarterScopedKeyRefused`). A valid token's user becomes the request's user, for this request only, and
-        the authentication request and success signals are sent. It does nothing unless the ``ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH`` waffle
-        switch is active.
+        A request passes through unchanged if the middleware's waffle switch is off, if it is already authenticated or
+        has no token, or if its URL isn't an API's. The request of a key that is scoped to one resource passes through
+        without a user, so that the view can decide: see
+        :class:`~smarter.apps.core.platform.api.token_authentication.SmarterScopedKeyRefused`.
 
-        :param request: The request.
-        :returns: The next handler's response (a coroutine in async mode), or a 401 journaled error
-            response if the token fails.
-        :raises ValueError: If the request's url can't be built.
+        For any other token, the authentication request signal is sent, and then the success or failure signal.
+
+        :param request: The request. A valid token's owner becomes its user.
+        :returns: The next handler's response, which is a coroutine in asynchronous mode. If the token is refused, a
+            journaled error response: ``403`` for an address outside the key's allowed networks, and otherwise ``401``.
+        :raises ValueError: If the request's URL can't be built.
         """
         if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH):
             return self.get_response(request)
@@ -381,13 +403,14 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         auth_obj: SmarterAuthToken,
     ) -> None:
         """
-        Log a warning when a token is older than ``smarter_api_key_max_lifetime_days``.
+        Log a warning if an API key is older than the recommended maximum age.
 
-        The token is not rejected; only a warning is logged.
+        The key isn't refused.
 
-        :param user: The authenticated user, for the log message.
-        :param auth_obj: The authenticated token. Any other object with a ``digest`` is looked up
-            by its digest.
+        The maximum is :data:`~smarter.apps.core.drf.const.SMARTER_API_KEY_MAX_LIFETIME_DAYS`.
+
+        :param user: The authenticated user, whose id is logged.
+        :param auth_obj: The API key. Any other object that has a ``digest`` is looked up by it.
         """
         digest = getattr(auth_obj, "digest", None)
 
@@ -427,13 +450,16 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         status: HTTPStatus = HTTPStatus.UNAUTHORIZED,
     ) -> SmarterJournaledJsonErrorResponse:
         """
-        Send the authentication failure signal, and return a journaled error response, 401 by default.
+        Send the authentication failure signal, and return the journaled error response.
+
+        The client learns only that authentication failed, not why, except if a valid key was refused because of its
+        address.
 
         :param request: The request.
-        :param token: The masked token.
+        :param token: The masked token, for the signal and the log.
         :param exc: The authentication error.
-        :param status: The response's status: 403 for a key refused at its address.
-        :returns: The :class:`SmarterJournaledJsonErrorResponse`.
+        :param status: The status of the response: ``403`` for a refused address, and otherwise ``401``.
+        :returns: The error response.
         """
         smarter_token_authentication_failure.send(
             sender=self.__class__,

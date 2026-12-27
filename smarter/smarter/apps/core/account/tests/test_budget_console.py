@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test the Budget web console: the list view, its API, the delete API and the detail view."""
+"""Test the Budget pages of the web console: the list view, its API, the delete API and the detail view."""
 
 from decimal import Decimal
 
@@ -29,7 +29,13 @@ def web_url(name: str, **kwargs) -> str:
 
 
 class TestBudgetConsole(TestAccountMixin):
-    """Test the Budget web console views."""
+    """
+    Test which budgets the web console shows a user, and who may delete one.
+
+    A user sees the budgets that are attached to them, with their spending, and only a superuser sees every budget or
+    deletes one. :meth:`setUp` attaches one budget to the non-admin user, charges the user, and creates a second budget
+    that is attached to nothing.
+    """
 
     def setUp(self):
         super().setUp()
@@ -61,13 +67,13 @@ class TestBudgetConsole(TestAccountMixin):
         return [budget["name"] for budget in response.json()["objects"]]
 
     def test_list_view(self):
-        """Test that the list page is the single-page console's, at /budget/."""
+        """The list page at ``/budget/`` is the single-page console's."""
         self.assertEqual(url(BudgetReverseNames.listview), "/budget/")
         self.client.force_login(self.non_admin_user)
         assert_console_page(self, url(BudgetReverseNames.listview))
 
     def test_web_api_paths(self):
-        """Test that the list page's endpoints are in the web console's api."""
+        """The list page's endpoints are in the web console's API."""
         self.assertEqual(web_url(WebNames.budget_listview), "/api/web/account/budget/listview/")
         self.assertEqual(web_url(WebNames.budget_delete, budget_id=1), "/api/web/account/budget/delete/1/")
 
@@ -105,11 +111,7 @@ class TestBudgetConsole(TestAccountMixin):
         self.assertFalse(Budget.objects.filter(pk=self.other.pk).exists())
 
     def test_detail_view(self):
-        """
-        Test the manifest page: the console's, whose resource api reads the user's budgets only.
-
-        It returns the manifest of a budget attached to the user, and hides the others.
-        """
+        """The detail page is the console's, and its API returns the manifests of the user's own budgets only."""
         self.client.force_login(self.non_admin_user)
         assert_no_resource(self, self.other.record_locator)
         detail = resource_detail_json(self, self.budget.record_locator)

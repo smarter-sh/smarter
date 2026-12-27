@@ -39,8 +39,9 @@ its DNS record, certificate and Kubernetes `ingress
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/k8s/ingress.yaml.tpl>`__,
 and serving a self-hosted model creates an EKS `node group
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/nodegroups.py>`__
-of GPU nodes. All of it goes through one facade, with Route53 and Certificate Manager in
-production and an `in-memory provider
+of GPU nodes. A :doc:`FileLibraryPlugin </smarter-resources/llmtool/plugin/file-library>` reads
+files in *another* organization's AWS account, through a role that its owner creates. All of it goes
+through one facade, with Route53 and Certificate Manager in production and an `in-memory provider
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/memory.py>`__
 in tests, so the same code runs in both.
 
@@ -48,9 +49,9 @@ in tests, so the same code runs in both.
 Terraform lifecycle; the Terraform language; state, remote state and locking; modules, their
 interfaces and composition; reading a real stack and mapping its dependencies; Terragrunt and
 environments; networking with VPCs, subnets, NAT and security groups; Kubernetes on AWS, with node
-groups, add-ons, storage and network policies; identity, roles for service accounts and least
-privilege; testing and CI with ``fmt``, ``validate``, ``tflint``, Checkov and ``terraform test``;
-pricing a plan; and infrastructure managed by the application itself.
+groups, add-ons, storage and network policies; identity, roles for service accounts, access across
+AWS accounts and least privilege; testing and CI with ``fmt``, ``validate``, ``tflint``, Checkov and
+``terraform test``; pricing a plan; and infrastructure managed by the application itself.
 
 **Look at.**
 

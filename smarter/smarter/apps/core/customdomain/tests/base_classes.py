@@ -1,7 +1,9 @@
 """
-Base classes for the customdomain app's tests.
+Provide the mixin that keeps the customdomain app's Celery tasks from running during tests.
 
-:class:`TestCustomDomainQueuedTasksMixin` keeps every customdomain task from reaching a worker, for a whole test class.
+:class:`TestCustomDomainQueuedTasksMixin` is used by the tests of this app and of any app whose code registers, verifies
+or deletes a custom domain, e.g. those of an LLMClient's deployment. :func:`queued_customdomain_tasks` returns the tasks
+that it must cover.
 """
 
 from unittest.mock import MagicMock
@@ -22,8 +24,7 @@ def queued_customdomain_tasks() -> dict[str, Task]:
     """
     Return every Celery task that :mod:`smarter.apps.core.customdomain.tasks.queue` queues, by its function's name.
 
-    ``queue.py`` is the one place that queues a customdomain task (ADR-030, rule 10), so the tasks it holds are every
-    task that anything queues.
+    Only ``queue.py`` may queue a customdomain task (ADR-030, rule 10), so its tasks are all that can be queued.
 
     :returns: The tasks, e.g. ``{"verify_custom_domain": verify_custom_domain, ...}``.
     """
@@ -35,24 +36,26 @@ class TestCustomDomainQueuedTasksMixin(SmarterTestBase):
     """
     Keep every customdomain task from reaching a worker, for a whole test class (ADR-030, rule 10).
 
-    Celery isn't eager in tests: ``.delay()`` or ``.apply_async()`` sends a task to a real worker, which holds real
-    credentials. This mixin patches both, on every task that :mod:`smarter.apps.core.customdomain.tasks.queue` holds, from
-    ``setUpClass`` to ``tearDownClass``, with :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`, so
-    whatever the code under test queues, including in a fixture that a class creates or deletes, e.g. a CustomDomain
-    whose deployment queues a task, is recorded rather than sent.
+    The app's tasks register, verify and clean up domains, and so change real DNS zones and a real cluster. Celery isn't
+    eager in tests: a task that the code under test queues goes to a real worker, which holds real credentials. Even
+    deleting a test's own CustomDomain queues a task, if the domain has a DNS zone.
 
-    :attr:`customdomain_tasks` holds a stand-in for each task, by its function's name, whose ``delay`` and
-    ``apply_async`` record the calls, and which :meth:`setUp` resets before each test:
+    From ``setUpClass`` to ``tearDownClass`` the mixin therefore patches ``delay`` and ``apply_async`` of every task in
+    :mod:`smarter.apps.core.customdomain.tasks.queue`, with
+    :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`, so that a call is recorded and not sent.
+    :attr:`customdomain_tasks` maps each task's function name to its mock, which :meth:`setUp` resets before each test.
+
+    :meth:`customdomain_calls` returns the arguments with which a task was queued:
 
     .. code-block:: python
 
-        self.customdomain_calls("register_custom_domain")
+        self.customdomain_calls("register_custom_domain")  # [{"account_id": 7, "domain_name": "example.com"}]
 
-    A test that wants a task to run calls the task's function, which runs it in the test's process.
+    To run a task, a test calls its function, which runs in the test's process.
 
-    List it last among a test class's bases, e.g. ``class Test(TestAccountMixin, TestCustomDomainQueuedTasksMixin)``, so
-    that it comes just before :class:`SmarterTestBase`: it is set up before any fixture is created, and torn down
-    after every fixture is deleted.
+    List the mixin last among a test class's bases, e.g. ``class Test(TestAccountMixin,
+    TestCustomDomainQueuedTasksMixin)``, so that it comes just before :class:`SmarterTestBase`. It is then set up before
+    any fixture is created, and torn down after every fixture is deleted.
     """
 
     customdomain_tasks: dict[str, MagicMock]
@@ -72,19 +75,19 @@ class TestCustomDomainQueuedTasksMixin(SmarterTestBase):
             cls._customdomain_tasks_patcher.stop()
 
     def setUp(self):
-        """Forget the calls that the class's fixtures, or an earlier test, queued."""
+        """Discard the calls that the class's fixtures, or an earlier test, queued."""
         super().setUp()
         self.forget_customdomain_tasks()
 
     def forget_customdomain_tasks(self) -> None:
-        """Forget every call recorded so far, e.g. those that a test's own fixture queued, before what it tests."""
+        """Discard every recorded call, e.g. those that a test's own fixture queued before the code under test runs."""
         self._customdomain_tasks_patcher.forget()
 
     def customdomain_calls(self, name: str) -> list[SmarterDictType]:
         """
-        Return the keyword arguments of each time a task was queued, whether with ``delay`` or ``apply_async``.
+        Return the keyword arguments of each call that queued a task, whether with ``delay`` or ``apply_async``.
 
-        :param name: The task's function's name, e.g. ``verify_custom_domain``.
+        :param name: The name of the task's function, e.g. ``verify_custom_domain``.
         :returns: The arguments of each call, in order, e.g. ``[{"hosted_zone_id": "Z1", ...}]``.
         """
         calls = queued_calls(self.customdomain_tasks[name])

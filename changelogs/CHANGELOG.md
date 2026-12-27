@@ -6,6 +6,42 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.14.1](https://github.com/smarter-sh/smarter/compare/v1.14.0...v1.14.1) (2026-12-27)
+
+### Bug Fixes
+
+* **account:** keep a deactivated user from reactivating themselves ([f45d672](https://github.com/smarter-sh/smarter/commit/f45d67216f60ab9485fad3a8c1a51a8ce7e2bced))
+* **account:** refuse to delete resources in use from the console ([0c3f7a2](https://github.com/smarter-sh/smarter/commit/0c3f7a214b622da8cde8a1e1834bbd7589816cf9))
+* **api:** regenerate openapi.json for App Builder's permission rules ([6980b7a](https://github.com/smarter-sh/smarter/commit/6980b7a1e03d763f295abd5b56a02a086b2950a8))
+* **common:** mask short secrets entirely ([874bbc6](https://github.com/smarter-sh/smarter/commit/874bbc6c71ee8123935d19fb64c863c7985ff288))
+* **console:** install web console 1.17.3 ([169eeeb](https://github.com/smarter-sh/smarter/commit/169eeeb284d2909b000c1ba7707f14b81ab71480))
+* **csrf:** trust an LLMClient's origin for its own request only ([c5a0c50](https://github.com/smarter-sh/smarter/commit/c5a0c50e191acfef98e6203be1e096f2f5b0af2c))
+* **customdomain:** exit with an error when a command fails ([6161ff9](https://github.com/smarter-sh/smarter/commit/6161ff9e9d638657c20a2aff04490ea63b5d70cd))
+* **customdomain:** keep the certificate issuer that a clone uses ([b36a019](https://github.com/smarter-sh/smarter/commit/b36a0196a1ea93a720788ac4e40328eb1e745908))
+* **docs:** stop the docs build at the first page that crashes ([b5c3a29](https://github.com/smarter-sh/smarter/commit/b5c3a297554cb3094fce8b303f494d1d9f48abbf))
+* **drf:** do not list other API keys in the debug log ([7400881](https://github.com/smarter-sh/smarter/commit/7400881762c6273ad50003bd25f84017e9b71346))
+* **drf:** keep API keys private, and return a cloned key's token ([8d7732d](https://github.com/smarter-sh/smarter/commit/8d7732d2cd789b99a4f0e727b2469a0c97b90d8a))
+* **drf:** keep the stack trace out of apply error messages ([3720bdf](https://github.com/smarter-sh/smarter/commit/3720bdf07e6138d2b844181e8b10b10e83b0b8d3))
+* **drf:** remove unusable fields from the API key admin page ([7c3c98b](https://github.com/smarter-sh/smarter/commit/7c3c98b9f0e98a745cdd87152e70081b50d24df0))
+* **drf:** show the token of an API key created by manifest once ([4fb3693](https://github.com/smarter-sh/smarter/commit/4fb3693b9f4c16bf6d4ec6b2a5b76e488be0b09c))
+* **infrastructure:** keep the AWS account id out of the log ([5e2819e](https://github.com/smarter-sh/smarter/commit/5e2819eed099c47e3ed7bbff6a97c834367150d1))
+* **journal:** return entries of any thing from the REST API ([86740a0](https://github.com/smarter-sh/smarter/commit/86740a0af7eee2bf01193d8d68ea4dc5dbf39fd9))
+* **llmclient:** attach only the account's own custom domains ([4e65a0c](https://github.com/smarter-sh/smarter/commit/4e65a0c9f06848d53c530c93c654084c63c0683d))
+* **logging:** keep usernames out of the log ([22e5419](https://github.com/smarter-sh/smarter/commit/22e541932eb04574ab9f4a3015597cb426f1cba0))
+* **manifest:** do not quote a manifest in YAML error messages ([4729098](https://github.com/smarter-sh/smarter/commit/472909843b7186f702435ed9d59a1dabcc176eb8))
+* **platform:** link account emails to the platform's own host ([4af7f47](https://github.com/smarter-sh/smarter/commit/4af7f47d818cbcf85e86a528b7d88812f055ac34))
+* **repo:** use what SAMKinds knows, and unblock an edited CLAUDE.md ([33eb758](https://github.com/smarter-sh/smarter/commit/33eb7589133079e849ae5091b75b504e191ffa54))
+* **secret:** keep the credential when its masked text is applied ([c2150ad](https://github.com/smarter-sh/smarter/commit/c2150ada65f5efbcf63037b159a9a0e5747c2347))
+* **secret:** let the admin add and change the value of a Secret ([4e5174b](https://github.com/smarter-sh/smarter/commit/4e5174b118cd9d879502c5d24e0ea7da7e9da942))
+* **secret:** tie the admin page of a secret to its own user ([61e1fec](https://github.com/smarter-sh/smarter/commit/61e1fec9a1b95465943ce04ad7507e19d6117cca))
+* **settings:** skip the container diagnostics when not on Linux ([608d6bd](https://github.com/smarter-sh/smarter/commit/608d6bd603e4a376441e63c26602a005a8434239))
+
+### Refactoring
+
+* **account:** split three model modules into packages ([7da06f6](https://github.com/smarter-sh/smarter/commit/7da06f6ba5a27a1b379f5da2d9ed6e5e20a0634c))
+* **manifest:** split the abstract broker into a package ([9f67397](https://github.com/smarter-sh/smarter/commit/9f67397835377bbcb7856b73a77fe992f82f763a))
+* **platform:** remove the unused get_user_from_request ([b62dddd](https://github.com/smarter-sh/smarter/commit/b62dddd0e8b71eb4c6eb987f09b1eda9e3fa724c))
+
 ## [1.14.0](https://github.com/smarter-sh/smarter/compare/v1.13.0...v1.14.0) (2026-12-26)
 
 ### ⚠ BREAKING CHANGES

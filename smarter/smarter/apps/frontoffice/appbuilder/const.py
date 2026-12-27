@@ -1,4 +1,15 @@
-"""Constants of the App Builder app."""
+"""
+Shared names and limits: the constants that more than one module of the App Builder app uses.
+
+The constants are of three kinds:
+
+- **The names of App Builder's own resources**, such as :data:`APP_BUILDER_LLMCLIENT_NAME`. ``manage.py
+  initialize_app_builder`` creates the resources from the manifests in :data:`MANIFESTS_FOLDER`, and the rest of the app
+  finds the resources by these names. A name therefore has to match the ``metadata.name`` of its manifest.
+- **The paths of files in an app's repository**, such as :data:`DESIGN_PATH`. The smarter-cookiecutter template
+  determines the paths.
+- **Limits**, such as :data:`MAXIMUM_FILE_LENGTH`.
+"""
 
 import os
 

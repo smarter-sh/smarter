@@ -1,4 +1,14 @@
-"""Discover the platform's Kubernetes cluster, and reconcile the ledger of infrastructure resources with it."""
+"""
+The ``sync_infrastructure_inventory`` command: reconcile the ledger with the Kubernetes cluster immediately.
+
+A Celery task does the same every 15 minutes (:mod:`smarter.apps.core.infrastructure.tasks`). ``manage.py
+initialize_platform`` runs this command so that a new platform's ledger is complete at once, and an operator can run it
+to see the result of the reconciliation.
+
+.. code-block:: console
+
+    python manage.py sync_infrastructure_inventory
+"""
 
 from smarter.apps.core.infrastructure.services.inventory import (
     KUBERNETES_SOURCES,
@@ -9,7 +19,13 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py sync_infrastructure_inventory command."""
+    """
+    Discover the resources of the platform's Kubernetes cluster, record them in the ledger, and print the counts.
+
+    The command only reads the cloud and the cluster. It has no options. If nothing can be listed, e.g. because no
+    cluster is configured, it prints a warning and still succeeds: the ledger is left unchanged rather than emptied. An
+    error of the reconciliation itself, such as a failure of the database, is reported and raised.
+    """
 
     help = (
         "Discover the platform's Kubernetes cluster: the cluster, its add-ons, node groups, nodes, volumes, "
@@ -19,13 +35,12 @@ class Command(SmarterCommand):
 
     def summary(self, resource_type: str, counts: dict[str, int]) -> str:
         """
-        Describe one resource type's reconciliation.
+        Describe the reconciliation of one resource type.
 
-        The inventory creates and destroys nothing: ``created`` counts resources that it found and
-        recorded in the ledger for the first time, e.g. a node that the autoscaler added, and
-        ``destroyed`` counts those that it found gone. Namespaced types name the namespace,
-        because resources of other namespaces, e.g. a shared ingress controller's load
-        balancer, are not counted.
+        The counts are changes to the ledger, not to the infrastructure. ``created`` counts the resources that were
+        recorded for the first time, e.g. a node that the autoscaler added, and ``destroyed`` those that no longer
+        exist. For a namespaced type, the description names the namespace, because the resources of other namespaces,
+        such as the load balancer of a shared ingress controller, are not counted.
 
         :param resource_type: The resource type, e.g. ``kubernetes.node``.
         :param counts: The counts that :func:`sync_inventory` returned for the type.
@@ -40,11 +55,11 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Sync the ledger with the infrastructure that exists, and print a summary line per resource type.
+        Reconcile the ledger with the cluster, and print a line for each resource type.
 
         :param args: Unused.
         :param options: Unused.
-        :raises Exception: Whatever :func:`sync_inventory` raises, after reporting the failure.
+        :raises Exception: The exception of :func:`sync_inventory`, after the failure is reported.
         """
         self.handle_begin()
         try:

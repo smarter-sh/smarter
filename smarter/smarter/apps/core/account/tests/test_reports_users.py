@@ -1,4 +1,9 @@
-"""Test :mod:`smarter.apps.core.account.reports.users`: the user list, banded by account, and a user's detail."""
+"""
+Test the usage report of an account's users, :mod:`smarter.apps.core.account.reports.users`.
+
+It covers the list of users, grouped by account, the suggestions of its Account filter, and one user's detail. The users
+and their usage come from :class:`~smarter.apps.core.account.tests.account_reports_fixtures.AccountReportsTestBase`.
+"""
 
 from datetime import date
 
@@ -38,7 +43,12 @@ from .account_reports_fixtures import (
 
 
 class TestVisibility(AccountReportsTestBase):
-    """Whom each user may see."""
+    """
+    Test which users each role sees in the report.
+
+    A superuser sees everyone, an account administrator the users of their account, and any other user only themselves.
+    The detail of a user who isn't visible isn't found.
+    """
 
     def test_a_superuser_sees_everyone(self):
         profiles = visible_profiles(self.user_profile, "all")
@@ -70,7 +80,12 @@ class TestVisibility(AccountReportsTestBase):
 
 
 class TestHelpers(AccountReportsTestBase):
-    """The small helpers."""
+    """
+    Test the functions that format a user's full name and add up usage.
+
+    A user who has only one of the names has that one as the full name. The totals are the sum of the actuals that were
+    added.
+    """
 
     def test_full_name(self):
         self.non_admin_user.refresh_from_db()
@@ -94,10 +109,15 @@ class TestHelpers(AccountReportsTestBase):
 
 
 class TestUsersReport(AccountReportsTestBase):
-    """The user list, banded by account."""
+    """
+    Test the list of users with their lifetime usage, grouped into one band per account.
+
+    Each band has the subtotals of its users, and the report the totals of its bands. A superuser may filter the bands
+    by a part of an account's company name. An ordinary user's list is only themselves.
+    """
 
     def test_an_administrators_list(self):
-        """Their account's users, in one band, by username, with each one's lifetime usage and subtotals."""
+        """The list has one band, of the account's users by username, with their lifetime usage and subtotals."""
         report = build_users_report(self.staff_user_profile, AccountUsersQuery())
         self.assertEqual(report.scope, "account")
         self.assertIsNone(report.account)
@@ -129,7 +149,7 @@ class TestUsersReport(AccountReportsTestBase):
         self.assertEqual(report.totals, band.totals)
 
     def test_the_bands_foot(self):
-        """Each band's users add up to its subtotals, and the bands to the report's totals."""
+        """The users of each band add up to its subtotals, and the bands to the report's totals."""
         query = AccountUsersQuery(account="TestAccount_")
         report = build_users_report(self.user_profile, query)
         requests = 0
@@ -178,7 +198,12 @@ class TestUsersReport(AccountReportsTestBase):
 
 
 class TestAccountChoices(AccountReportsTestBase):
-    """The Account filter's suggestions."""
+    """
+    Test the accounts that the Account filter suggests.
+
+    A superuser is offered every account whose company name contains the text, and an administrator only their own
+    account. The number of suggestions is limited.
+    """
 
     def test_a_superusers_choices(self):
         """Any account whose company name contains the text, ignoring case and surrounding spaces."""
@@ -190,7 +215,7 @@ class TestAccountChoices(AccountReportsTestBase):
         self.assertEqual(choices.accounts[0].account_number, self.other_account.account_number)
 
     def test_an_administrators_choices(self):
-        """Only their own account, whatever they type."""
+        """An administrator is offered only their own account, whatever the text."""
         choices = build_account_choices(self.staff_user_profile, AccountChoicesQuery(q="TestAccount"))
         account_ids = [choice.account_id for choice in choices.accounts]
         self.assertEqual(account_ids, [self.account.pk])
@@ -208,10 +233,15 @@ class TestAccountChoices(AccountReportsTestBase):
 
 
 class TestUserDetail(AccountReportsTestBase):
-    """A user's detail."""
+    """
+    Test one user's detail: their identity, their usage by month and in total, and the resources that they own.
+
+    The usage covers a range of dates, by default the last twelve months, and always starts with a whole month. An API
+    key is listed without its id, which is the digest of its token.
+    """
 
     def test_the_non_admins_detail(self):
-        """Who they are, their usage by month, their lifetime usage, and the resources that they own."""
+        """The detail has the user, their usage by month, their lifetime usage, and the resources that they own."""
         query = UserDetailQuery(start=date(2026, 9, 1), end=date(2026, 11, 30))
         report = build_user_detail(self.staff_user_profile, self.non_admin_user_profile, query)
         self.assertEqual(report.scope, "account")
@@ -244,7 +274,7 @@ class TestUserDetail(AccountReportsTestBase):
         self.assertEqual(secret.total_tokens, 452)
 
     def test_an_api_key_has_no_id(self):
-        """An API key's primary key is its token's digest, which is never sent."""
+        """The primary key of an API key is its token's digest, so the detail leaves it out."""
         query = UserDetailQuery.model_validate(AUTUMN)
         report = build_user_detail(self.staff_user_profile, self.staff_user_profile, query)
         api_keys = [resource for resource in report.resources if resource.kind == "SmarterAuthToken"]
@@ -288,7 +318,11 @@ class TestUserDetail(AccountReportsTestBase):
 
 
 class TestOwnedResourceModels(AccountReportsTestBase):
-    """The models of the resources that a user may own."""
+    """
+    Test the list of models whose rows a user may own, from which a user's detail reads their resources.
+
+    The list is read from the installed models, so the test needs no resource.
+    """
 
     def test_models(self):
         models = owned_resource_models()

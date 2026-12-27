@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 726" width="1200" height="726" role="img" aria-labelledby="t d">
-<title id="t">23 free course designs, ready to teach</title>
-<desc id="d">20 micro courses in four subjects. For everyone: Prompt engineering, AI applications, AI governance, AI economics. Software development: Back end, Front end, Full stack, API design, Extensions, AI features. Engineering practice: Secure software, Software quality, Documentation, Architecture, Agentic coding, Open source. Platform operations: Docker, Kubernetes, Infrastructure as code, Self-hosted models. Three master classes of 18 hours: Django, AI application development, Python with agentic AI. Every design includes schedules, graded assignments, rubrics, capstone projects, reading lists.</desc>
+<title id="t">24 free course designs, ready to teach</title>
+<desc id="d">20 micro courses in four subjects. For everyone: Prompt engineering, AI applications, AI governance, AI economics. Software development: Back end, Front end, Full stack, API design, Extensions, AI features. Engineering practice: Secure software, Software quality, Documentation, Architecture, Agentic coding, Open source. Platform operations: Docker, Kubernetes, Infrastructure as code, Self-hosted models. Four master classes of 18 hours: Django, AI application development, Python with agentic AI, AI application security. Every design includes schedules, graded assignments, rubrics, capstone projects, reading lists.</desc>
 <rect width="1200" height="726" fill="#FFFFFF"/>
-<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">23 free course designs, ready to teach</text>
+<text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">24 free course designs, ready to teach</text>
 <rect x="0" y="66" width="288" height="376" rx="14" fill="#F3F6FA"/>
 <path d="M0,150 v-70 a14,14 0 0 1 14,-14 h260 a14,14 0 0 1 14,14 v70 z" fill="#F7931E"/>
 <text x="22" y="103" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22.5" font-weight="700" fill="#FFFFFF" text-anchor="start">For everyone</text>
@@ -62,12 +62,14 @@
 <rect x="0" y="458" width="1200" height="142" rx="14" fill="#1C2A4A"/>
 <text x="30" y="498" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="start">Master classes</text>
 <text x="222" y="498" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="start">18 hours each, for experienced developers</text>
-<rect x="30" y="520" width="369" height="56" rx="10" fill="#34456C"/>
-<text x="214.5" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">Django</text>
-<rect x="415" y="520" width="370" height="56" rx="10" fill="#34456C"/>
-<text x="600.0" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">AI application development</text>
-<rect x="801" y="520" width="369" height="56" rx="10" fill="#34456C"/>
-<text x="985.5" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">Python with agentic AI</text>
+<rect x="30" y="520" width="150" height="56" rx="10" fill="#34456C"/>
+<text x="105.0" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">Django</text>
+<rect x="196" y="520" width="330" height="56" rx="10" fill="#34456C"/>
+<text x="361.0" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">AI application development</text>
+<rect x="542" y="520" width="306" height="56" rx="10" fill="#34456C"/>
+<text x="695.0" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">Python with agentic AI</text>
+<rect x="864" y="520" width="306" height="56" rx="10" fill="#34456C"/>
+<text x="1017.0" y="555" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">AI application security</text>
 <text x="600" y="640" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#5B6478" text-anchor="middle">Every design includes</text>
 <rect x="134" y="660" width="133" height="46" rx="23" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="2.5"/>
 <text x="200" y="690" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="600" fill="#1C2A4A" text-anchor="middle">Schedules</text>

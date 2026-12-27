@@ -11,7 +11,13 @@ from smarter.lib.unittest.receivers import ReceiversTestMixin
 
 
 class TestJournalReceivers(ReceiversTestMixin, SmarterTestBase):
-    """Call each receiver of the journal with mock arguments."""
+    """
+    Test that every signal receiver of the journal runs without an error, and logs no request or response.
+
+    :class:`~smarter.lib.unittest.receivers.ReceiversTestMixin` finds the receivers and calls each with mock arguments.
+    The documents of an entry that couldn't be saved hold credentials, so the test of that receiver reads the patched
+    error logger.
+    """
 
     receivers_module = receivers
 

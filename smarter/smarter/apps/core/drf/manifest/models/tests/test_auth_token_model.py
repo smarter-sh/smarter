@@ -1,4 +1,4 @@
-"""Test SAMSmarterAuthToken model class."""
+"""Test the manifest model of an API key, :mod:`smarter.apps.core.drf.manifest.models.auth_token.model`."""
 
 from django.utils import timezone
 from pydantic import ValidationError
@@ -20,7 +20,13 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestSAMSmarterAuthToken(SmarterTestBase):
-    """Test SAMSmarterAuthToken model class."""
+    """
+    Test which parts of an API key's manifest are required.
+
+    A person who writes a manifest provides the metadata and the spec. The status is read-only: ``describe()`` adds it,
+    e.g. with the time that the key was last used, so a manifest without one must be valid. :meth:`setUp` creates a
+    valid metadata, spec and status, which the tests combine.
+    """
 
     def setUp(self):
         super().setUp()

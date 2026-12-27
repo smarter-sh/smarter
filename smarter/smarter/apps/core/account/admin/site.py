@@ -1,72 +1,48 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,W0613
 """
-Custom Django admin site and model admin classes, which every app's admin uses.
+The Django admin site of the platform, and the base classes that decide who may see and change each row in it.
 
-This module rebuilds the Django admin site with fine-grained, role-based
-access control. Instead of using Django's default ``AdminSite``, a
-:class:`RestrictedAdminSite` instance is registered. Django lets only active
-``is_staff`` users into the site, so it is a tool for the platform's
-superusers and for each account's staff. Everyone else uses the web console.
-The site enforces these tiers across all registered models:
+Django's default admin site shows any staff user whatever their Django permissions allow, and doesn't know about
+accounts. On Smarter, a staff user administers one or more accounts and must not see the data of others. This module
+therefore provides its own site, and model admin classes that check the owner of each row. Every app registers its
+models with them. Django admits only active ``is_staff`` users to the site, so everyone else uses the web console.
 
-- **Superuser**: every row of every model, with add, change and delete.
-- **Staff (account admin)**: the rows of their own account, of the models
-  registered with :class:`SmarterCustomerModelAdmin` or
-  :class:`SmarterStaffOnlyModelAdmin`. They may change and delete the rows
-  they have ownership permission for, and add none.
+**Who may do what**
+
+- **Superusers**: view, add, change and delete the rows of every model, unless a model's admin is read-only.
+- **Staff**: view the rows of their own accounts, in models registered with :class:`SmarterCustomerModelAdmin` or
+  :class:`SmarterStaffOnlyModelAdmin`. They may change and delete the rows that they have ownership permission for, and
+  add none.
 - **Anyone else**: no access.
 
-Module-level helpers
---------------------
-:func:`smarter_admin_user`
-    Returns the request's authenticated ``User``, or None.
+**Model admin classes**
 
-:func:`smarter_is_staff`
-    Returns ``True`` if the requesting user is a staff member or superuser.
+- :class:`SmarterModelAdminMixin`: the behavior that every Smarter model admin shares. It deletes a SAM resource with
+  its broker, exports manifests, and keeps lists and forms fast on large tables.
+- :class:`SmarterCustomerModelAdmin`: limits staff to the rows of their own accounts.
+- :class:`SmarterStaffOnlyModelAdmin`: the same, and checks at every step that the user is staff.
+- :class:`SmarterSuperUserOnlyModelAdmin`: limits every operation to superusers.
+- :class:`SmarterAutoModelAdmin` and :func:`smarter_auto_model_admin`: a superuser-only admin that is built from a
+  model's fields, for models without an admin of their own.
+- :class:`LogEntryAdmin`: the read-only audit log of the admin itself, which this module registers.
 
-:func:`smarter_has_ud_permission`
-    Returns ``True`` if the requesting user may update or delete the given
-    object, based on ownership and account association.
+**Example**
 
-:func:`smarter_scoped_queryset`
-    Limits a queryset of owned resources to those the user has ownership
-    permission for.
+An app limits a model of owned resources to the staff of each account as follows::
 
-Model admin classes
--------------------
-:class:`SmarterModelAdminMixin`
-    What every Smarter model admin does: deletes a SAM resource with its
-    broker, exports SAM resources as manifests, and keeps its lists and forms
-    fast on large tables.
+    class GuardrailAdmin(SmarterCustomerModelAdmin):
+        list_display = ("name", "user_profile", "updated_at")
 
-:class:`SmarterCustomerModelAdmin`
-    Shows staff the rows of their own account; change and delete need
-    ownership permission.
+    smarter_restricted_admin_site.register(Guardrail, GuardrailAdmin)
 
-:class:`SmarterStaffOnlyModelAdmin`
-    The same, and checks that the user is staff at every step.
+The list's rows then come from :func:`smarter_scoped_queryset`, and each change or delete is checked with
+:func:`smarter_has_ud_permission`.
 
-:class:`SmarterSuperUserOnlyModelAdmin`
-    Restricts all operations to superusers only.
+**Rules**
 
-:class:`SmarterAutoModelAdmin` and :func:`smarter_auto_model_admin`
-    A superuser-only admin whose list, filters and search are built from the
-    model's fields, for the models that have no admin of their own.
-
-Admin site
-----------
-:class:`RestrictedAdminSite`
-    Custom :class:`~django.contrib.admin.AdminSite` whose header names the
-    current user's role and the version.
-
-:data:`smarter_restricted_admin_site`
-    The singleton :class:`RestrictedAdminSite` instance used throughout the
-    project (``name="restricted_admin_site"``).
-
-Registered models
------------------
-- Django's :class:`~django.contrib.admin.models.LogEntry`, the admin's own
-  audit log: registered with :class:`LogEntryAdmin` (superuser-only, read-only).
+- Register models on :data:`smarter_restricted_admin_site`, not on Django's ``admin.site``.
+- A model that has no owner of its own, such as a child of a resource, isn't limited automatically. Its admin overrides
+  ``get_queryset()``.
 """
 
 from typing import Optional
@@ -98,23 +74,26 @@ from smarter.lib import logging
 logger = logging.getSmarterLogger(__name__)
 
 SITE_HEADER = "Smarter Admin Console v" + __version__
-"""The admin console's header, before the user's role."""
+"""The first part of the admin's page header.
+
+:meth:`RestrictedAdminSite.each_context` adds the user's role to it.
+"""
 
 RAW_ID_MODELS: tuple[type[models.Model], ...] = (User, UserProfile, Account)
 """
-The related models whose foreign keys a form shows as an id with a lookup, not a dropdown.
+The models to which a form shows a foreign key as an id with a lookup, instead of a dropdown.
 
-Each of these tables grows with the platform's users, and a dropdown would render every row.
+Their tables grow with the number of the platform's users, and a dropdown would render every row.
 """
 
 DELETE_ERRORS_ATTRIBUTE = "smarter_admin_delete_errors"
-"""The request attribute in which :meth:`SmarterModelAdminMixin.delete_model` keeps why a delete failed."""
+"""The request attribute in which :meth:`SmarterModelAdminMixin.delete_model` stores why a deletion failed."""
 
 AUTO_LIST_DISPLAY_LIMIT = 8
-"""The most columns that :class:`SmarterAutoModelAdmin` lists."""
+"""The maximum number of columns in the list of a :class:`SmarterAutoModelAdmin`."""
 
 OWNED_RESOURCE_SEARCH_FIELDS = ("name", "description", "user_profile__user__username")
-"""What the list of an owned resource searches, unless its admin names its own ``search_fields``."""
+"""The fields that the list of an owned resource searches, unless its admin defines its own ``search_fields``."""
 
 UNSEARCHABLE_FIELD_NAMES = frozenset(
     ("password", "secret", "token", "salt", "code", "handle", "session_key", "digest", "sha256", "version")
@@ -148,11 +127,10 @@ def smarter_admin_user(request: HttpRequest) -> Optional[User]:
 
 def smarter_is_staff(request: HttpRequest) -> bool:
     """
-    Helper method to determine if the user is a staff member.
+    Return whether the request's user is staff or a superuser.
 
-    param request: HttpRequest object containing user information
-    rtype: bool
-    return: True if the user is a staff member, False otherwise
+    :param request: The admin request.
+    :returns: True for an authenticated user who is staff or a superuser.
     """
     user = get_resolved_user(request.user)  # type: ignore
     if not isinstance(user, User):
@@ -166,12 +144,15 @@ def smarter_is_staff(request: HttpRequest) -> bool:
 
 def smarter_has_ud_permission(request: HttpRequest, obj=None) -> bool:
     """
-    Helper method to determine if the user has permission to Update or Delete (UD) an object based on ownership and account association.
+    Return whether the request's user may update or delete an object.
 
-    param request: HttpRequest object containing user information
-    param obj: The object for which update/delete permission is being checked (optional)
-    rtype: bool
-    return: True if the user has update/delete permission for the object, False otherwise
+    A superuser may change any object. Anyone else needs ownership permission for it, which only a resource with an
+    owner (:class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel`) can give, so only superusers may
+    change accounts, users and user profiles. If the check itself fails, the error is logged and the answer is False.
+
+    :param request: The admin request.
+    :param obj: The object, or None for the list as a whole, which only a superuser may change.
+    :returns: True if the user may update and delete the object.
     """
     # First check if the user is authenticated
     if not hasattr(request, "user") or not request.user.is_authenticated:
@@ -200,14 +181,14 @@ def smarter_scoped_queryset(queryset: QuerySet, user: Optional[User]) -> QuerySe
     """
     Return the rows of a queryset that a user may see in the admin.
 
-    A superuser sees every row. Of a model of owned resources, another user sees those they have ownership
-    permission for: a staff user, those of their own account. The rows of any other model are returned as they
-    are, and the model's admin scopes them in its own ``get_queryset()``, e.g. by the ownership of a parent
+    A superuser sees every row. In a model of owned resources, any other user sees the rows that they have ownership
+    permission for, which for a staff user are those of their own account. Rows of any other model are returned
+    unfiltered, and the model's admin must limit them in its own ``get_queryset()``, e.g. by the owner of a parent
     resource.
 
     :param queryset: The model admin's queryset.
-    :param user: The request's user, or None.
-    :returns: The rows the user may see.
+    :param user: The request's user, or None, who sees no rows.
+    :returns: The rows that the user may see.
     """
     if user is None:
         return queryset.none()
@@ -312,26 +293,27 @@ def smarter_admin_role(request: HttpRequest) -> str:
 
 class SmarterModelAdminMixin(admin.ModelAdmin):
     """
-    What every Smarter model admin does, whatever its permission tier.
+    The behavior that every Smarter model admin shares, whatever its permissions.
 
-    - **Deletes a SAM resource with its broker**, as ``smarter delete`` does. The delete page lists the
-      resources that depend on it as protected, so the admin refuses the delete, as the broker would. A delete
-      that the page allows is done by the broker, which invalidates the resource's caches and journals the
-      delete. Rows of other models are deleted as Django deletes them.
-    - **Exports SAM resources as manifests**: the list's *Export the selected resources as manifests* action
-      downloads each one's manifest, as ``smarter describe`` returns it, with a Secret's value redacted.
-    - **Searches every list of owned resources**, by name, description and owner, unless its admin names
-      its own ``search_fields``.
-    - **Keeps its lists and forms fast on large tables**: a list joins the foreign keys that it shows,
-      and a form shows a foreign key to a user, user profile or account as an id with a lookup, not a
-      dropdown of every row.
+    :class:`SmarterCustomerModelAdmin` and :class:`SmarterSuperUserOnlyModelAdmin` inherit from it and add the
+    permission checks. An app's model admin inherits from one of those, not from this class.
+
+    - **Deletion with the broker**: a SAM resource is deleted as ``smarter delete`` does it, so that its caches are
+      invalidated and the deletion is journaled. The confirmation page lists the resources that depend on it as
+      protected, and refuses the deletion. Rows of other models are deleted as Django deletes them.
+    - **Export as manifests**: the list's *Export the selected resources as manifests* action downloads the manifest of
+      each resource, as ``smarter describe`` returns it, with the value of a Secret redacted.
+    - **Search**: every list of owned resources can be searched by name, description and owner, unless its admin defines
+      ``search_fields``.
+    - **Large tables**: a list joins the foreign keys that it shows, and a form shows a foreign key to a user, user
+      profile or account as an id with a lookup instead of a dropdown of every row.
     """
 
     def smarter_raw_id_field_names(self) -> tuple[str, ...]:
         """
         Return the foreign keys that the admin's forms show as an id with a lookup.
 
-        :returns: The admin's own ``raw_id_fields``, or, if it names none, those of :func:`smarter_raw_id_fields`.
+        :returns: The admin's own ``raw_id_fields``, or those of :func:`smarter_raw_id_fields` if it defines none.
         """
         if self.raw_id_fields:
             return tuple(self.raw_id_fields)
@@ -339,7 +321,7 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         """
-        Show a foreign key to a large table as an id with a lookup, not a dropdown of every row.
+        Return the form field of a foreign key, which for a large table is an id with a lookup instead of a dropdown.
 
         :param db_field: The model's foreign key.
         :param request: The admin request.
@@ -353,7 +335,7 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def formfield_for_manytomany(self, db_field, request, **kwargs):
         """
-        Show a many-to-many field to a large table as ids with a lookup, not a list of every row.
+        Return the form field of a many-to-many field, which for a large table is a list of ids with a lookup.
 
         :param db_field: The model's many-to-many field.
         :param request: The admin request.
@@ -367,9 +349,9 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def get_list_select_related(self, request: HttpRequest):
         """
-        Join the foreign keys that the list shows, unless the admin names its own.
+        Return the foreign keys that the list's query joins: those that it shows, unless the admin defines its own.
 
-        Django joins only the non-null foreign keys of a list by default. A user profile is shown with its user and
+        By default, Django joins only the non-null foreign keys of a list. A user profile is displayed with its user and
         account, so those are joined too.
 
         :param request: The admin request.
@@ -399,11 +381,11 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def get_search_fields(self, request: HttpRequest):
         """
-        Search an owned resource's name, description and owner, unless the admin names its own ``search_fields``.
+        Return the fields that the list searches.
 
         :param request: The admin request.
-        :returns: The admin's own ``search_fields``, :data:`OWNED_RESOURCE_SEARCH_FIELDS` for a model of owned
-            resources, or none.
+        :returns: The admin's own ``search_fields``, or :data:`OWNED_RESOURCE_SEARCH_FIELDS` for a model of owned
+            resources, or an empty tuple.
         """
         if self.search_fields:
             return self.search_fields
@@ -413,7 +395,7 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def get_actions(self, request: HttpRequest, *args, **kwargs):
         """
-        Add the export action to the list of a model whose rows are SAM resources.
+        Return the list's actions, with the export action added for a model whose rows are SAM resources.
 
         :param request: The admin request.
         :param args: Django's other arguments, if any.
@@ -439,11 +421,11 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
     @admin.action(description="Export the selected resources as manifests")
     def export_manifests(self, request: HttpRequest, queryset: QuerySet):
         """
-        Download the selected resources' manifests: one YAML file, or a zip file of several.
+        Return the manifests of the selected resources as a download: one YAML file, or a zip file of several.
 
-        Each manifest is the one that ``smarter describe`` returns to the resource's owner, at
-        ``<account number>/<kind>/<name>.yaml`` in the zip file, as Download My Data writes it. A Secret's
-        value is redacted. A resource that has no manifest is reported, and left out.
+        Each manifest is the one that ``smarter describe`` returns to the resource's owner. In the zip file it is saved
+        as ``<account number>/<kind>/<name>.yaml``, as in Download My Data. The value of a Secret is redacted. A
+        resource without a manifest is left out, and a message on the page names it.
 
         :param request: The admin request.
         :param queryset: The selected rows.
@@ -487,15 +469,15 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def get_deleted_objects(self, objs, request: HttpRequest):
         """
-        List what a delete would delete, and, as protected, the resources that depend on a SAM resource.
+        Return what a deletion would delete, with the resources that depend on a SAM resource listed as protected.
 
-        Django's delete page refuses a delete that has protected objects, so a resource that others depend on
-        can't be deleted in the admin, as ``smarter delete`` refuses it.
+        Django's confirmation page refuses a deletion that has protected objects, so the admin can't delete a resource
+        that others depend on. ``smarter delete`` refuses it too.
 
         :param objs: The rows to delete.
         :param request: The admin request.
-        :returns: Django's deleted objects, model count, permissions needed and protected objects, with each
-            dependent added to the protected objects.
+        :returns: Django's deleted objects, model count, permissions needed and protected objects, with each dependent
+            added to the protected objects.
         """
         deleted_objects, model_count, perms_needed, protected = super().get_deleted_objects(objs, request)
         protected = list(protected)
@@ -511,9 +493,10 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def delete_model(self, request: HttpRequest, obj) -> None:
         """
-        Delete a row: a SAM resource with its broker, any other row as Django does.
+        Delete a row: a SAM resource with its broker, and any other row as Django does.
 
-        Why a broker didn't delete its resource is kept on the request, for :meth:`response_delete`.
+        If the broker doesn't delete the resource, the reason is stored on the request, and :meth:`response_delete`
+        shows it.
 
         :param request: The admin request.
         :param obj: The row.
@@ -530,9 +513,9 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def delete_queryset(self, request: HttpRequest, queryset: QuerySet) -> None:
         """
-        Delete the rows of the list's delete action: each SAM resource with its broker, the others as Django does.
+        Delete the rows selected in the list: each SAM resource with its broker, and the others as Django does.
 
-        A resource that its broker didn't delete is reported.
+        If a broker doesn't delete its resource, a message on the page gives the reason.
 
         :param request: The admin request.
         :param queryset: The selected rows.
@@ -553,7 +536,7 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
     def response_delete(self, request: HttpRequest, obj_display, obj_id):
         """
-        Show the list again after a delete, with why it failed, if its broker didn't delete the resource.
+        Return the response to a deletion, which reports the reason if the broker didn't delete the resource.
 
         :param request: The admin request.
         :param obj_display: The row's string form.
@@ -572,13 +555,20 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
 
 class SmarterCustomerModelAdmin(SmarterModelAdminMixin):
     """
-    The admin of an account's resources: staff see the rows of their own account.
+    The base class of the admin of an account's resources, which limits staff to the rows of their own accounts.
 
-    The admin site lets only staff in. Its list shows the rows of :meth:`get_queryset`: for a model of owned
-    resources, those that the user has ownership permission for, by :func:`smarter_scoped_queryset`. An admin of
-    any other model scopes its rows in its own ``get_queryset()``, e.g. by the ownership of a parent resource. A
-    row may be viewed if it is in the list, and changed or deleted with ownership permission
-    (:func:`smarter_has_ud_permission`). Only superusers add rows.
+    An app inherits from it to let account administrators manage a model's rows in the admin. Superusers have every
+    permission. For staff:
+
+    - **List**: shows the rows of :meth:`get_queryset`. For a model of owned resources, those are the rows that the user
+      has ownership permission for (:func:`smarter_scoped_queryset`). The admin of any other model must override
+      ``get_queryset()``, e.g. to filter by the owner of a parent resource.
+    - **View**: any row in the list.
+    - **Change and delete**: rows that the user has ownership permission for (:func:`smarter_has_ud_permission`).
+    - **Add**: not allowed. Users create resources with manifests or in the web console.
+
+    Use :class:`SmarterStaffOnlyModelAdmin` for sensitive rows, and :class:`SmarterSuperUserOnlyModelAdmin` for data
+    that doesn't belong to an account.
     """
 
     def get_queryset(self, request: HttpRequest):
@@ -594,10 +584,9 @@ class SmarterCustomerModelAdmin(SmarterModelAdminMixin):
 
     def has_module_permission(self, request: HttpRequest) -> bool:
         """
-        Show the app's module to any authenticated user.
+        Return whether the admin's index shows the model: it does for any authenticated user whom the site admits.
 
-        An anonymous visitor, e.g. of the admin's login page, gets False without a warning. Its
-        ``request.user`` is a lazy ``AnonymousUser``, which is expected.
+        An anonymous visitor, e.g. of the admin's login page, gets False without a warning in the log.
 
         :param request: The admin request.
         :returns: True if the request's resolved user is an authenticated User.
@@ -607,11 +596,12 @@ class SmarterCustomerModelAdmin(SmarterModelAdminMixin):
 
     def has_view_permission(self, request: HttpRequest, obj=None):
         """
-        Let a user view the list, whose rows :meth:`get_queryset` scopes, and each row in it.
+        Return whether the user may view the list, or a row of it.
 
         :param request: The admin request.
         :param obj: The row, or None for the list.
-        :returns: True for a superuser; for another authenticated user, True for the list, and for a row of it.
+        :returns: True for a superuser. For any other authenticated user, True for the list, and for a row that is in
+            it.
         """
         user = smarter_admin_user(request)
         if user is None:
@@ -625,9 +615,7 @@ class SmarterCustomerModelAdmin(SmarterModelAdminMixin):
 
     def has_add_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Let superusers add rows, and no one else: resources are created with manifests.
-
-        An anonymous user gets False without a warning.
+        Return whether the user may add a row: only a superuser may, because resources are created with manifests.
 
         :param request: The admin request.
         :param obj: The parent row of an inline, or None.
@@ -640,7 +628,7 @@ class SmarterCustomerModelAdmin(SmarterModelAdminMixin):
 
     def has_change_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Let a user change a row they have ownership permission for.
+        Return whether the user may change a row, which requires ownership permission.
 
         :param request: The admin request.
         :param obj: The row, or None for the list, which only a superuser may change.
@@ -650,7 +638,7 @@ class SmarterCustomerModelAdmin(SmarterModelAdminMixin):
 
     def has_delete_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Let a user delete a row they have ownership permission for.
+        Return whether the user may delete a row, which requires ownership permission.
 
         :param request: The admin request.
         :param obj: The row, or None for the list's delete action, which only a superuser may use.
@@ -661,19 +649,25 @@ class SmarterCustomerModelAdmin(SmarterModelAdminMixin):
 
 class SmarterStaffOnlyModelAdmin(SmarterCustomerModelAdmin):
     """
-    :class:`SmarterCustomerModelAdmin`, which also checks that the user is staff at every step.
+    The base class of the admin of sensitive account data, which checks at every step that the user is staff.
 
-    The admin site already lets only staff in. This checks it again, for the models whose rows only an
-    account's administrators should ever see, e.g. its contacts and its api keys.
+    It gives the same access as :class:`SmarterCustomerModelAdmin`. The admin site already admits only staff, and this
+    class checks it again, so that a mistake in the site's own check wouldn't expose the data. Use it for models whose
+    rows only an account's administrators may see, such as account contacts and api keys.
     """
 
     def has_module_permission(self, request: HttpRequest) -> bool:
-        """Override the default module permission logic to restrict access to staff users and superusers only."""
+        """
+        Return whether the admin's index shows the model: it does for staff and superusers.
+
+        :param request: The admin request.
+        :returns: The result of :func:`smarter_is_staff`.
+        """
         return smarter_is_staff(request)
 
     def has_view_permission(self, request: HttpRequest, obj=None):
         """
-        Let staff view the list, whose rows :meth:`get_queryset` scopes, and each row in it.
+        Return whether a staff user may view the list, or a row of it.
 
         :param request: The admin request.
         :param obj: The row, or None for the list.
@@ -685,11 +679,11 @@ class SmarterStaffOnlyModelAdmin(SmarterCustomerModelAdmin):
 
     def has_change_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Let staff change a row they have ownership permission for.
+        Return whether a staff user may change a row, which requires ownership permission.
 
         :param request: The admin request.
-        :param obj: The object, or None for the model as a whole.
-        :returns: True if the user has the permission.
+        :param obj: The row, or None for the list, which only a superuser may change.
+        :returns: True if the user is staff and has the permission.
         """
         if not smarter_is_staff(request):
             return False
@@ -697,11 +691,11 @@ class SmarterStaffOnlyModelAdmin(SmarterCustomerModelAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Let staff delete a row they have ownership permission for.
+        Return whether a staff user may delete a row, which requires ownership permission.
 
         :param request: The admin request.
-        :param obj: The object, or None for the model as a whole.
-        :returns: True if the user has the permission.
+        :param obj: The row, or None for the list's delete action, which only a superuser may use.
+        :returns: True if the user is staff and has the permission.
         """
         if not smarter_is_staff(request):
             return False
@@ -709,21 +703,33 @@ class SmarterStaffOnlyModelAdmin(SmarterCustomerModelAdmin):
 
 
 class SmarterSuperUserOnlyModelAdmin(SmarterModelAdminMixin):
-    """Customized Django Admin console model class that restricts module access to superusers only."""
+    """
+    The base class of the admin of platform-wide data, which only superusers may open.
+
+    An app inherits from it for a model whose rows belong to no account, such as LLM prices, or can't be matched with
+    one, such as charges, which have only a resource locator. A superuser may view, add, change and delete every row,
+    and any other user is refused each of these. To make a model read-only, a subclass also overrides the add, change
+    and delete permissions, as :class:`LogEntryAdmin` does.
+    """
 
     def has_module_permission(self, request: HttpRequest) -> bool:
-        """Override the default module permission logic to restrict access to superusers only."""
+        """
+        Return whether the admin's index shows the model: it does only for superusers.
+
+        :param request: The admin request.
+        :returns: True for an authenticated superuser.
+        """
         if not request.user.is_authenticated:
             return False
         return request.user.is_superuser  # type: ignore
 
     def has_view_permission(self, request: HttpRequest, obj=None):
         """
-        Override the default view permission logic to restrict access to superusers only.
+        Return whether the user may view the list, or a row of it: only a superuser may.
 
         :param request: The admin request.
-        :param obj: The object, or None for the model as a whole.
-        :returns: True if the user has the permission.
+        :param obj: The row, or None for the list. It doesn't affect the result.
+        :returns: True for a superuser.
         """
         user = get_resolved_user(request.user)  # type: ignore
         if not isinstance(user, User):
@@ -733,11 +739,11 @@ class SmarterSuperUserOnlyModelAdmin(SmarterModelAdminMixin):
 
     def has_add_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Override the default add permission logic to restrict access to superusers only.
+        Return whether the user may add a row: only a superuser may.
 
         :param request: The admin request.
-        :param obj: The object, or None for the model as a whole.
-        :returns: True if the user has the permission.
+        :param obj: The parent row of an inline, or None. It doesn't affect the result.
+        :returns: True for a superuser.
         """
         user = get_resolved_user(request.user)  # type: ignore
         if not isinstance(user, User):
@@ -747,11 +753,11 @@ class SmarterSuperUserOnlyModelAdmin(SmarterModelAdminMixin):
 
     def has_change_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Override the default change permission logic to restrict access to superusers only.
+        Return whether the user may change a row: only a superuser may.
 
         :param request: The admin request.
-        :param obj: The object, or None for the model as a whole.
-        :returns: True if the user has the permission.
+        :param obj: The row, or None for the list. It doesn't affect the result.
+        :returns: True for a superuser.
         """
         user = get_resolved_user(request.user)  # type: ignore
         if not isinstance(user, User):
@@ -761,11 +767,11 @@ class SmarterSuperUserOnlyModelAdmin(SmarterModelAdminMixin):
 
     def has_delete_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Override the default delete permission logic to restrict access to superusers only.
+        Return whether the user may delete a row: only a superuser may.
 
         :param request: The admin request.
-        :param obj: The object, or None for the model as a whole.
-        :returns: True if the user has the permission.
+        :param obj: The row, or None for the list's delete action. It doesn't affect the result.
+        :returns: True for a superuser.
         """
         user = get_resolved_user(request.user)  # type: ignore
         if not isinstance(user, User):
@@ -776,20 +782,21 @@ class SmarterSuperUserOnlyModelAdmin(SmarterModelAdminMixin):
 
 class SmarterAutoModelAdmin(SmarterSuperUserOnlyModelAdmin):
     """
-    A superuser-only admin whose list is built from its model's fields, by :func:`smarter_auto_model_admin`.
+    The base class of the superuser-only admins that :func:`smarter_auto_model_admin` builds from a model's fields.
 
-    :mod:`smarter.urls.console` registers one for each model that has no admin of its own, e.g. a third-party
-    app's.
+    :mod:`smarter.urls.console` registers one for each model that has no admin of its own, e.g. a third-party app's, so
+    that a superuser can inspect every table. The class adds nothing to :class:`SmarterSuperUserOnlyModelAdmin`. It
+    distinguishes the generated admins from those that an app defines.
     """
 
 
 def smarter_auto_search_field(field: models.Field) -> Optional[str]:
     """
-    Return what a list searches for one of its model's fields, or None.
+    Return the search field of a model field in a generated admin, or None if the list doesn't search the field.
 
     A short text field without choices is searched, unless it holds a credential, a hash or a version (see
-    :data:`UNSEARCHABLE_FIELD_NAMES` and :data:`UNSEARCHABLE_FIELD_SUFFIXES`). A foreign key is searched by the
-    related row's ``name``, or its ``username``, if it has one.
+    :data:`UNSEARCHABLE_FIELD_NAMES` and :data:`UNSEARCHABLE_FIELD_SUFFIXES`). A foreign key is searched by the related
+    row's ``name``, or else by its ``username``, if it has either.
 
     :param field: A concrete field of the model.
     :returns: The search field, e.g. ``title`` or ``user__username``, or None.
@@ -862,13 +869,23 @@ def smarter_auto_model_admin(model: type[models.Model]) -> type[SmarterAutoModel
 
 
 class RestrictedAdminSite(admin.AdminSite):
-    """Custom admin site that restricts access to certain apps and models and modifies the admin console header title."""
+    """
+    The admin site that serves the platform's admin pages, whose header shows the version and the user's role.
+
+    The project has one instance, :data:`smarter_restricted_admin_site`, on which every app registers its models. The
+    site itself inherits Django's rule that only active staff may sign in. The restrictions by account come from the
+    model admin classes of this module, so a model that is registered with Django's plain ``ModelAdmin`` isn't limited
+    to the user's account.
+
+    Concurrent requests share the instance. :meth:`each_context` therefore computes the header for each request and
+    never stores it on the site.
+    """
 
     site_header = SITE_HEADER
 
     def has_all_permission(self, request):
         """
-        Whether the request's user is authenticated.
+        Return whether the request's user is authenticated.
 
         :param request: The admin request.
         :returns: True if the user is authenticated.
@@ -877,10 +894,10 @@ class RestrictedAdminSite(admin.AdminSite):
 
     def each_context(self, request: HttpRequest):
         """
-        Return the admin's template context, whose header names the request's user's role.
+        Return the template context of an admin page, whose header includes the role of the request's user.
 
-        The header is computed for each request and put in its context, never kept on the site: the site is one
-        object, which concurrent requests share.
+        The header is computed for each request and stored in the request's context only, because concurrent requests
+        share the site object.
 
         :param request: The admin request.
         :returns: The template context of every admin page.
@@ -897,10 +914,13 @@ smarter_restricted_admin_site = RestrictedAdminSite(name="restricted_admin_site"
 
 class LogEntryAdmin(SmarterSuperUserOnlyModelAdmin):
     """
-    The admin's own audit log, Django's :class:`~django.contrib.admin.models.LogEntry`, read-only, for superusers.
+    The read-only admin page of Django's :class:`~django.contrib.admin.models.LogEntry`, the admin's audit log.
 
-    Django writes an entry for each add, change and delete made in the admin: who, when, which row and what
-    changed. Changes made with manifests are journaled in the Smarter Journal instead.
+    Django writes an entry for each row that is added, changed or deleted in the admin: who did it, when, to which row,
+    and what changed. Superusers search the log to find out who changed a row. Changes made with manifests aren't in it,
+    because the Smarter Journal records those.
+
+    Entries can't be added, changed or deleted here, because the log is an audit trail.
     """
 
     list_display = ["action_time", "user", "content_type", "object_repr", "action_flag", "change_message"]
@@ -911,17 +931,17 @@ class LogEntryAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         """
-        Make every field read-only.
+        Return every field of the model, so that the whole form is read-only.
 
         :param request: The admin request.
         :param obj: The entry, or None.
-        :returns: Every field's name.
+        :returns: The names of the fields.
         """
         return [field.name for field in LogEntry._meta.fields]  # pylint: disable=protected-access
 
     def has_add_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Never add an entry by hand: Django writes them.
+        Return False: Django writes the entries.
 
         :param request: The admin request.
         :param obj: Unused.
@@ -931,7 +951,7 @@ class LogEntryAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def has_change_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Never change an entry: the log is an audit trail.
+        Return False: the log is an audit trail, so an entry can't be changed.
 
         :param request: The admin request.
         :param obj: The entry, or None.
@@ -941,7 +961,7 @@ class LogEntryAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Never delete an entry: the log is an audit trail.
+        Return False: the log is an audit trail, so an entry can't be deleted.
 
         :param request: The admin request.
         :param obj: The entry, or None.

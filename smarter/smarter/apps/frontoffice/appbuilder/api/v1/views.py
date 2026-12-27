@@ -1,10 +1,29 @@
 """
-Views of App Builder's public API (ADR-057).
+The endpoints of the public API: how other programs read and change a user's projects (ADR-057).
 
-Each request is authenticated with an API key, and acts on behalf of the key's user. A project is private to its owner: for
-any other user, a superuser included, the response is ``404``, exactly as for a project that does not exist. The
-conversation itself uses the chat API of App Builder's LLMClient. Errors have Django REST framework's
-``{"detail": ...}`` body.
+Each view authenticates the API key, validates the request, and calls the App Builder module that does the work. The web
+console's API calls the same modules, so both APIs follow the same rules.
+
+**How it works**
+
+For example, a user continues to work on the clinic's app in VS Code:
+
+1. The Smarter extension requests the list of the user's projects from :class:`AppBuilderProjectsV1ApiView`.
+2. The user chooses the clinic's app, and :class:`AppBuilderProjectV1ApiView` returns the state of the project.
+3. The extension sends the user's prompts to the chat API of App Builder's LLMClient. The ``chat`` field of the project
+   contains the path of the chat API and the key of the session.
+4. App Builder writes a manifest, and :class:`AppBuilderEventsV1ApiView` notifies the extension, which then requests the
+   project again.
+5. The user applies the app, and :class:`AppBuilderApplyV1ApiView` returns the outcome of each manifest.
+
+**Privacy**
+
+Each request acts on behalf of the API key's user. A project is private to its owner: for any other user, a superuser
+included, the response is ``404``, exactly as for a project that does not exist.
+
+**Errors**
+
+The body of an error is ``{"detail": ...}``, as is usual for Django REST framework.
 """
 
 from http import HTTPStatus
@@ -58,21 +77,40 @@ RequestModel = TypeVar("RequestModel", bound=AppBuilderModel)
 
 
 class AppBuilderUnavailableError(APIException):
-    """Raised when the platform cannot answer now, e.g. because App Builder has not been initialized."""
+    """
+    Raised when the platform cannot answer now.
+
+    The response has the status ``503``.
+
+    Either App Builder has not been initialized on this platform, or the server has reached its limit of open event
+    streams.
+    """
 
     status_code = HTTPStatus.SERVICE_UNAVAILABLE
     default_code = "unavailable"
 
 
 class AppBuilderConflictError(APIException):
-    """Raised when the state of the project does not allow the operation."""
+    """
+    Raised when the state of the project does not allow the operation.
+
+    The response has the status ``409``.
+
+    For example, the client cancels the team's run, and the team has no active run.
+    """
 
     status_code = HTTPStatus.CONFLICT
     default_code = "conflict"
 
 
 class AppBuilderV1ApiView(APIView):
-    """Base class of the views, which authenticates the API key and finds the user's project."""
+    """
+    Base class of the views, which provides what every endpoint needs.
+
+    - :meth:`owner` returns the API key's user.
+    - :meth:`project` returns the user's project, or raises ``NotFound``.
+    - :meth:`body` validates the body of the request.
+    """
 
     authentication_classes = (SmarterTokenAuthentication,)
     permission_classes = (SmarterAuthenticatedPermissionClass,)
@@ -122,7 +160,16 @@ class AppBuilderV1ApiView(APIView):
 
 
 class AppBuilderProjectsV1ApiView(AppBuilderV1ApiView):
-    """The user's projects: ``/api/v1/app-builder/``."""
+    """
+    The list of the user's projects: ``/api/v1/app-builder/``.
+
+    ``GET`` returns an :class:`~smarter.apps.frontoffice.appbuilder.api.v1.contract.AppBuilderApiProject` for each
+    project that the API key's user owns, and the one that the user worked on last comes first.
+
+    ``POST`` creates a project, in the account that the API key belongs to. If a superuser's key belongs to an account
+    that the superuser is not a member of, the project belongs to the superuser's own default profile. The new project
+    has no conversation until a client opens it.
+    """
 
     def get(self, request: Request) -> Response:
         """
@@ -162,7 +209,16 @@ class AppBuilderProjectsV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderProjectV1ApiView(AppBuilderV1ApiView):
-    """One project: ``GET /api/v1/app-builder/<hashed_id>/``."""
+    """
+    One project: ``GET /api/v1/app-builder/<hashed_id>/``.
+
+    A client calls this endpoint to open a project. The response is an
+    :class:`~smarter.apps.frontoffice.appbuilder.api.v1.contract.AppBuilderApiProjectDetail`, with the state of the
+    project's conversation, files, manifests, Secrets, folder and team.
+
+    Although it is a ``GET``, the first request creates the project's chat session, because a client cannot continue the
+    conversation without one. The response is ``503`` if ``manage.py initialize_app_builder`` has not been run.
+    """
 
     def get(self, request: Request, hashed_id: str) -> Response:
         """
@@ -183,7 +239,15 @@ class AppBuilderProjectV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderRenameV1ApiView(AppBuilderV1ApiView):
-    """Rename a project: ``POST /api/v1/app-builder/<hashed_id>/rename/``."""
+    """
+    Rename a project: ``POST /api/v1/app-builder/<hashed_id>/rename/``.
+
+    The body is an :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppProjectNameRequest`, whose name must
+    not be empty. The response is the renamed project.
+
+    A Celery worker then generates the project's repository again, because its files contain the name. A repository that
+    already has manifests keeps its files.
+    """
 
     def post(self, request: Request, hashed_id: str) -> Response:
         """
@@ -203,7 +267,16 @@ class AppBuilderRenameV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderFileV1ApiView(AppBuilderV1ApiView):
-    """Read a file: ``GET /api/v1/app-builder/<hashed_id>/file/?path=<path>``."""
+    """
+    Read a file: ``GET /api/v1/app-builder/<hashed_id>/file/?path=<path>``.
+
+    The response is an :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppFileContent`, or ``404`` if the
+    project has no such file or the file was deleted. The path is only looked up among the project's own files, so it
+    cannot refer to a file on the server.
+
+    The text is the project's copy. If a folder on the user's computer is connected, it may contain a more recent
+    version.
+    """
 
     def get(self, request: Request, hashed_id: str) -> Response:
         """
@@ -223,7 +296,16 @@ class AppBuilderFileV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderSecretsV1ApiView(AppBuilderV1ApiView):
-    """Save a Secret: ``POST /api/v1/app-builder/<hashed_id>/secrets/``."""
+    """
+    Save the value of a Secret: ``POST /api/v1/app-builder/<hashed_id>/secrets/``.
+
+    A client calls this endpoint when the user enters a password or a key that the app needs. The value is encrypted,
+    and is saved in a Secret that the user owns. It does not enter the conversation, and neither a response nor a log
+    contains it.
+
+    The response is ``404`` if App Builder has not requested a Secret of this name, so the endpoint cannot be used to
+    create or to overwrite any other Secret of the user.
+    """
 
     def post(self, request: Request, hashed_id: str) -> Response:
         """
@@ -247,7 +329,16 @@ class AppBuilderSecretsV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderApplyV1ApiView(AppBuilderV1ApiView):
-    """Apply manifests: ``POST /api/v1/app-builder/<hashed_id>/apply/``."""
+    """
+    Apply manifests: ``POST /api/v1/app-builder/<hashed_id>/apply/``.
+
+    The body lists the paths of the manifests that the user agreed to apply.
+    :func:`~smarter.apps.frontoffice.appbuilder.applies.apply_project` applies them as the project's owner, in the
+    project's account.
+
+    The status of the response is ``200`` even if manifests failed. The client must check the outcome of each manifest
+    in the :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppApplyResult`.
+    """
 
     def post(self, request: Request, hashed_id: str) -> Response:
         """
@@ -264,7 +355,13 @@ class AppBuilderApplyV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderTeamCancelV1ApiView(AppBuilderV1ApiView):
-    """Cancel the team's run: ``POST /api/v1/app-builder/<hashed_id>/team/cancel/``."""
+    """
+    Cancel the team's run: ``POST /api/v1/app-builder/<hashed_id>/team/cancel/``.
+
+    The user can stop App Builder's team at any time while it builds the app in the background. The project keeps the
+    files that the team has already written. The response is the cancelled run, or ``409`` if the team has no active
+    run, for example because it finished in the meantime.
+    """
 
     def post(self, request: Request, hashed_id: str) -> Response:
         """
@@ -283,7 +380,17 @@ class AppBuilderTeamCancelV1ApiView(AppBuilderV1ApiView):
 
 
 class AppBuilderEventsV1ApiView(AppBuilderV1ApiView):
-    """Stream a project's events: ``GET /api/v1/app-builder/<hashed_id>/events/``."""
+    """
+    Stream a project's events: ``GET /api/v1/app-builder/<hashed_id>/events/``.
+
+    The connection remains open, and delivers an :class:`~smarter.apps.frontoffice.appbuilder.live.contract.AppEvent`
+    for each change to the project, in the format of server-sent events. An event only names the part of the project
+    that changed, and the client then requests that part. :mod:`smarter.apps.frontoffice.appbuilder.live` explains the
+    events.
+
+    The server limits the number of open streams. When it has reached the limit, the response is ``503``, and the client
+    tries again later.
+    """
 
     def perform_content_negotiation(self, request: Request, force: bool = False) -> tuple[BaseRenderer, str]:
         """

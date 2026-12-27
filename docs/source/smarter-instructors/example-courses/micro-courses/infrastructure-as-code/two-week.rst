@@ -94,8 +94,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        and the ``alpha``, ``local`` and ``prod`` environments.
    * - 2
      - Lecture 5 (30 min)
-     - **Security and cost.** Private networks, security groups, IAM roles for service accounts,
-       network policies, and pricing a plan. :doc:`/smarter-platform/installation/production-deployment`.
+     - **Security and cost.** Private networks, security groups, IAM roles for service accounts, a
+       cross-account role with an external id, network policies, and pricing a plan.
+       :doc:`/smarter-platform/installation/production-deployment`.
    * - 2
      - Lecture 6 (30 min)
      - **Infrastructure in the application, and teamwork.** Smarter's infrastructure service

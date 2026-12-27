@@ -1,13 +1,33 @@
 # pylint: disable=W0718
 """
-Smarter API CustomDomain Manifest handler.
+The CustomDomain broker: how the ``smarter`` CLI's commands act on a custom domain.
 
-A CustomDomain is a domain name that serves a customer's resources, e.g. its LLMClients, from the
-customer's own brand. ``apply`` creates the Smarter resource; ``deploy`` registers the domain
-with AWS: a Route53 hosted zone, which the
-:func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain` Celery task creates. Once
-the domain is delegated to the zone, its verification creates its certificate issuer, which issues each host on
-the domain its own TLS certificate.
+A CustomDomain is a domain that an organization delegates to Smarter, so that its LLMClients and Proxies have hosts
+under its own name. The organization describes it with a manifest, and :class:`SAMCustomDomainBroker` carries out the
+CLI's commands on it.
+
+**How it works**
+
+For example, a company wants its LLMClient ``support`` to answer at ``support.example.com``, and describes the domain
+``example.com`` in a manifest:
+
+1. ``smarter apply`` sends the manifest. :meth:`SAMCustomDomainBroker.apply` creates the
+   :class:`~smarter.apps.core.customdomain.models.CustomDomain`. Nothing changes in DNS yet.
+2. ``smarter deploy`` registers the domain. :meth:`SAMCustomDomainBroker.deploy` queues the
+   :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain` task, which creates the
+   domain's DNS zone, an AWS Route53 hosted zone.
+3. ``smarter describe`` returns the manifest with its ``status``, whose ``verificationMessage`` lists the NS records
+   that the company must add to the DNS settings of the root domain.
+4. Once the domain is delegated, its verification creates its certificate issuer, which issues a TLS certificate for
+   each host on the domain. The company attaches the domain to the LLMClient with the REST API, ``POST
+   /api/v1/llm-clients/<id>/customdomains/<id>``. A Proxy names the domain in its manifest's ``spec.customDomain``
+   instead.
+
+**Rules**
+
+- The domain name of a registered CustomDomain cannot be changed.
+- A CustomDomain cannot be deleted while an LLMClient or a Proxy uses it.
+- Smarter never deletes a DNS zone, so ``undeploy`` is not implemented, and ``delete`` leaves the zone in place.
 """
 
 import datetime
@@ -69,24 +89,50 @@ MAX_RESULTS = 1000
 
 
 class SAMCustomDomainBrokerError(SAMBrokerError):
-    """Base exception for Smarter API CustomDomain Broker handling."""
+    """
+    Raised when a command on a CustomDomain manifest fails for a reason that is specific to the kind.
+
+    :class:`SAMCustomDomainBroker` raises it, for example, if a manifest changes the domain name of a registered
+    domain, or if the database rejects a change. It carries the command and the kind, from which the CLI's API builds
+    an error response.
+
+    The more general failures, such as a resource that does not exist, have exceptions of their own in
+    :mod:`smarter.lib.manifest.broker`.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """Return the error message prefix for CustomDomain broker errors."""
+        """
+        Return the heading of this error's message.
+
+        :returns: ``Smarter API CustomDomain Manifest Broker Error``.
+        """
         return "Smarter API CustomDomain Manifest Broker Error"
 
 
 class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
     """
-    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` CustomDomain manifests.
+    Carries out the ``smarter`` CLI's commands on custom domains, such as registering ``example.com``.
 
-    The broker converts between CustomDomain manifests and the
-    :class:`~smarter.apps.core.customdomain.models.CustomDomain` Django ORM model, and implements
-    the ``smarter`` CLI commands for CustomDomains: ``apply``, ``describe``, ``get``, ``delete``,
-    ``deploy`` and ``example_manifest``. ``deploy`` registers the domain with AWS Route53.
-    ``undeploy`` is not implemented: Smarter does not delete hosted zones.
-    An LLMClient uses a CustomDomain with its ``spec.customDomain``.
+    A broker stands between the manifest that a person writes and the rows and cloud resources that Smarter keeps.
+    Every kind of Smarter resource has one, so that the same few commands work on all of them. For a custom domain,
+    the difference between the commands matters: ``apply`` only records which domain the organization wants to use,
+    whereas ``deploy`` creates a DNS zone, which is a billable cloud resource.
+
+    The CLI's API creates a broker for each request. The broker converts between the manifest, a
+    :class:`~smarter.apps.core.customdomain.manifest.models.custom_domain.model.SAMCustomDomain`, and the
+    :class:`~smarter.apps.core.customdomain.models.CustomDomain` row, with :meth:`manifest_to_django_orm` and
+    :meth:`django_orm_to_manifest_dict`.
+
+    **Commands**
+
+    - :meth:`apply` creates or updates the user's own CustomDomain.
+    - :meth:`deploy` registers the domain with AWS Route53, in a Celery task.
+    - :meth:`get` lists the CustomDomains that the user may read, and :meth:`describe` returns the manifest of one.
+    - :meth:`delete` deletes the user's own CustomDomain, unless another resource uses it.
+    - :meth:`example_manifest` returns an example.
+    - :meth:`logs` returns empty logs, because a CustomDomain has none.
+    - :meth:`prompt` and :meth:`undeploy` are not implemented.
     """
 
     _manifest: Optional[SAMCustomDomain] = None
@@ -107,12 +153,22 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     @property
     def SerializerClass(self) -> Type[ModelSerializer]:
-        """The Django ORM model serializer class for the CustomDomain."""
+        """
+        Return the serializer of the items that :meth:`get` returns.
+
+        :returns: :class:`~smarter.apps.core.customdomain.serializers.CustomDomainListSerializer`.
+        """
         return CustomDomainListSerializer
 
     @property
     def ready(self) -> bool:
-        """A broker is ready if it has a manifest, or an account."""
+        """
+        Whether the broker can process a command: it has a valid request, and either a manifest or an account.
+
+        The first time that the broker is ready, this sends the app's ``broker_ready`` signal.
+
+        :returns: True if the broker is ready.
+        """
         if self._ready:
             return self._ready
         if not super().ready:
@@ -124,9 +180,13 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     @property
     def custom_domain(self) -> Optional[CustomDomain]:
-        """The user's CustomDomain with the broker's name, if it exists.
+        """
+        Return the user's own CustomDomain that has the broker's name.
 
-        It is never created here: :meth:`apply` does that.
+        The property never creates a CustomDomain, which :meth:`apply` does. It does not find one that is only shared
+        with the user.
+
+        :returns: The CustomDomain, or None if it does not exist, or the broker has no user profile or name.
         """
         if self._custom_domain:
             return self._custom_domain
@@ -137,8 +197,9 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the manifest into a dict of Django ORM CustomDomain fields.
+        Convert the manifest into the field values of a CustomDomain row.
 
+        :returns: The values, keyed by field name, including the owner and the domain name.
         :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         if not self.manifest:
@@ -148,7 +209,12 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
         return retval
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
-        """Convert the CustomDomain into a manifest dict, with its status."""
+        """
+        Convert the CustomDomain into a manifest, including its status and DNS records.
+
+        :returns: The manifest, as a dict, or None if the CustomDomain does not exist.
+        :raises SAMBrokerNotReadyError: If the broker has no account or user profile.
+        """
         if not self.account or not self.user_profile:
             raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
@@ -191,17 +257,31 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """The class name, for logging."""
+        """
+        Return the class name and the id of this instance, formatted for a log message.
+
+        :returns: The formatted name.
+        """
         return self.formatted_text(f"{SAMCustomDomainBroker.__name__}[{id(self)}]")
 
     @property
     def kind(self) -> str:
-        """The manifest kind: CustomDomain."""
+        """
+        Return the kind of manifest that the broker processes.
+
+        :returns: ``CustomDomain``.
+        """
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMCustomDomain]:
-        """The CustomDomain manifest, as a Pydantic model, from the client's manifest data."""
+        """
+        Return the manifest that the client sent, validated.
+
+        :returns: The manifest, or None if the request contains none.
+        :raises SAMCustomDomainBrokerError: If the cached manifest is not a ``SAMCustomDomain``.
+        :raises pydantic.ValidationError: If the manifest is invalid.
+        """
         if self._manifest:
             if not isinstance(self._manifest, SAMCustomDomain):
                 raise SAMCustomDomainBrokerError("Cached manifest is not a SAMCustomDomain instance", thing=self.kind)
@@ -214,7 +294,11 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
     # Smarter manifest abstract method implementations
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Invalidate the cached CustomDomain, and the user's cached CustomDomain lists."""
+        """
+        Invalidate the cached CustomDomain, and the user's cached list of CustomDomains.
+
+        The base class then sends the ``cache_invalidate`` signal, for the caches of other apps.
+        """
         if self.custom_domain:
             CustomDomain.get_cached_object(pk=self.custom_domain.pk, invalidate=True)
         if self.user_profile:
@@ -222,15 +306,30 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
         return super().cache_invalidations()
 
     ORMMetaModelClass = CustomDomain
-    """The Django ORM model that holds the resource's name and owner: :class:`CustomDomain`."""
+    """
+    The Django model in which the broker looks up a custom domain by its name and owner.
+
+    It is the same model as :attr:`ORMModelClass`, because a custom domain is stored in a single table.
+    """
 
     @property
     def ORMModelClass(self) -> Type[CustomDomain]:
-        """The ORM model of the CustomDomain: :class:`~smarter.apps.core.customdomain.models.CustomDomain`."""
+        """
+        Return the Django model that stores the manifest's ``spec``.
+
+        :returns: :class:`~smarter.apps.core.customdomain.models.CustomDomain`.
+        """
         return CustomDomain
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an example CustomDomain manifest."""
+        """
+        Return an example of a CustomDomain manifest, with the status of a domain that is being verified.
+
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :returns: The response, whose data is the manifest.
+        """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         meta_data = SAMCustomDomainMetadata(
             name="example_custom_domain",
@@ -262,7 +361,18 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
         return self.json_response_ok(command=command, data=model.model_dump())
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the CustomDomains that the user may read, optionally filtered by name."""
+        """
+        Return the CustomDomains that the user may read, sorted by name.
+
+        At most :data:`MAX_RESULTS` are returned.
+
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: The query parameters: an optional ``name``, which selects one CustomDomain, and an optional
+            annotation selector.
+        :returns: The response, whose data contains the CustomDomains, and the titles of their columns.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        """
         command = SmarterJournalCliCommands(self.get.__name__)
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -294,15 +404,22 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Create or update the CustomDomain from the manifest.
+        Create or update the user's CustomDomain from the manifest.
 
-        The domain name of a CustomDomain that is registered, i.e. that has an AWS Route53
-        hosted zone, cannot be changed.
+        Applying does not register the domain: see :meth:`deploy`. Once a domain is registered, i.e. has an AWS
+        Route53 hosted zone, its domain name cannot be changed.
 
         .. note::
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+            The tags are saved separately, because a ``TaggableManager`` can be set only on a saved row.
+
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :returns: The response, whose data identifies the CustomDomain.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMCustomDomainBrokerError: If the manifest changes the domain name of a registered domain, or the
+            CustomDomain cannot be saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
@@ -343,18 +460,30 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not supported: a CustomDomain cannot be prompted.
+        Refuse the command: a CustomDomain cannot be prompted.
 
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the CustomDomain as a manifest, with its status."""
+        """
+        Return the manifest of a CustomDomain, with its status.
+
+        The user's own CustomDomain takes precedence over one of the same name that is shared with the user.
+
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :returns: The response, whose data is the manifest.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If the user may read no CustomDomain of the name.
+        :raises SAMCustomDomainBrokerError: If the CustomDomain cannot be converted into a manifest.
+        """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
@@ -371,16 +500,14 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     @classmethod
     def dependents(cls, instance: CustomDomain) -> SAMDependents:
-        """Return the LLMClient and the Proxies that use a CustomDomain.
+        """
+        Return the LLMClient and the Proxies that use a CustomDomain.
 
-        LLMClient.custom_domain cascades deletes, so a CustomDomain cannot be deleted while
-        an LLMClient uses it. A Proxy would lose its custom host, so it cannot be deleted while
-        a Proxy uses it either.
+        They prevent its deletion. ``LLMClient.custom_domain`` cascades, so deleting the domain would delete the
+        LLMClient too, and a Proxy would lose its custom host.
 
         :param instance: The CustomDomain.
-        :type instance: CustomDomain
-        :return: The LLMClient and the Proxies whose ``custom_domain`` is the CustomDomain.
-        :rtype: SAMDependents
+        :returns: The kinds, LLMClient and Proxy, each with the rows that use the domain.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.proxy.models import Proxy
@@ -394,30 +521,38 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     @classmethod
     def references(cls, instance: CustomDomain) -> SAMDependents:
-        """Return the resources that a Custom Domain uses: none.
+        """
+        Return the resources that a CustomDomain uses, of which there are none.
 
-        :param instance: The Custom Domain.
-        :type instance: CustomDomain
-        :return: An empty list.
-        :rtype: SAMDependents
+        :param instance: The CustomDomain.
+        :returns: An empty list.
         """
         return []
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return a broker for the LLMClient and each Proxy that use this CustomDomain.
+        """
+        Return a broker for the LLMClient and for each Proxy that use this CustomDomain.
 
-        A CustomDomain cannot be deleted while an LLMClient or a Proxy uses it: see :meth:`dependents`.
+        The CustomDomain cannot be deleted while there are any: see :meth:`dependents`.
 
-        :return: A broker for the LLMClient and each Proxy whose ``custom_domain`` is this CustomDomain.
-        :rtype: List[SAMDependency]
+        :returns: The brokers, or an empty list if nothing uses the CustomDomain.
         """
         return self.dependency_brokers_for(self.custom_domain)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete the CustomDomain.
+        """
+        Delete the user's CustomDomain.
 
-        Refused while an LLMClient uses it. Its AWS Route53 hosted zone, if any, is not deleted.
+        Its ClusterIssuer is deleted afterwards, by a Celery task. Its AWS Route53 hosted zone is not deleted.
+
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :returns: The response, whose data is empty.
+        :raises SAMBrokerNotFoundError: If the user owns no CustomDomain of the name.
+        :raises SAMBrokerDependenciesError: If an LLMClient or a Proxy uses the CustomDomain.
+        :raises SAMCustomDomainBrokerError: If the CustomDomain cannot be deleted.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.custom_domain:
@@ -435,10 +570,18 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Register the CustomDomain with AWS: queue the register_custom_domain Celery task, which creates its Route53 hosted zone.
+        Register the CustomDomain with AWS, by queueing the ``register_custom_domain`` Celery task.
 
-        The domain is verified once its NS records, reported in ``status.dnsRecords``, are added to the root
-        domain's DNS settings.
+        The task creates the domain's Route53 hosted zone, and starts its verification. The domain is verified once
+        the zone's NS records, which ``status.verificationMessage`` lists, are added to the DNS settings of the root
+        domain.
+
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :returns: The response, with a message that the registration has started.
+        :raises SAMBrokerNotFoundError: If the user owns no CustomDomain of the name.
+        :raises SAMBrokerNotReadyError: If the broker has no account.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.customdomain.tasks.queue import (
@@ -458,12 +601,12 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not supported: Smarter does not delete a CustomDomain's hosted zone.
+        Refuse the command: Smarter does not delete a CustomDomain's hosted zone.
 
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError(

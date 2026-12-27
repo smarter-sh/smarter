@@ -228,7 +228,7 @@ def mask_string(string: Union[str, bytes], mask_char: str = "*", mask_length: in
     :param mask_char: The character to use for masking. Default is ``'*'``.
     :type mask_char: str, optional
 
-    :param mask_length: The number of characters at the end of the string to leave unmasked. Must be non-negative and less than or equal to the length of the string.
+    :param mask_length: The number of characters at the end of the string to leave unmasked. Must be non-negative.
     :type mask_length: int, optional
 
     :param string_length: The total length of the returned masked string. If the original string is shorter, the result will be truncated or padded accordingly.
@@ -238,11 +238,12 @@ def mask_string(string: Union[str, bytes], mask_char: str = "*", mask_length: in
     :rtype: str
 
     :raises TypeError: If ``string`` is not a string or bytes.
-    :raises ValueError: If ``mask_length`` or ``string_length`` are negative, or if ``mask_length`` exceeds the length of the string.
+    :raises ValueError: If ``mask_length`` or ``string_length`` is negative.
 
     .. note::
 
-        - If the input string is shorter than ``mask_length``, the original string is returned.
+        - A string shorter than twice ``mask_length`` is masked entirely, as ``string_length`` mask characters.
+          Its last characters would reveal most of it, and its length would make it easier to guess.
         - If ``mask_length`` is greater than ``string_length``, it is reduced to ``string_length``.
 
     **Example usage:**
@@ -261,7 +262,7 @@ def mask_string(string: Union[str, bytes], mask_char: str = "*", mask_length: in
 
         # Mask a short string
         masked = mask_string("abc", mask_length=4)
-        print(masked)  # Output: abc
+        print(masked)  # Output: ************
     """
     logger.debug("called")
     warnings.warn(
@@ -272,24 +273,21 @@ def mask_string(string: Union[str, bytes], mask_char: str = "*", mask_length: in
     if not isinstance(string, str):
         logger.warning("Input is not a string or bytes: %s", type(string))
         return str(string)
-    if len(string) <= mask_length:
+    if not string:
         return string
     if mask_length < 0:
         raise ValueError("mask_length must be greater than or equal to 0")
     if string_length < 0:
         raise ValueError("string_length must be greater than or equal to 0")
-    if mask_length > len(string):
-        raise ValueError("mask_length must be less than or equal to the length of the string")
+    if len(string) < 2 * mask_length:
+        return mask_char * string_length
     if string_length > len(string):
         string_length = len(string)
     if mask_length > string_length:
         mask_length = string_length
 
-    masked_string = (
-        f"{f'{mask_char}' * (len(string) - mask_length)}{string[-mask_length:]}"
-        if len(string) > mask_length
-        else string
-    )
+    visible_from = len(string) - mask_length
+    masked_string = mask_char * visible_from + string[visible_from:]
     masked_string = masked_string[-string_length:] if len(masked_string) > string_length else masked_string
     return masked_string
 

@@ -118,8 +118,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        ``kubernetes_cert_manager``.
    * - 3
      - Lecture 9
-     - **Identity and secrets.** IAM roles, roles for service accounts, least privilege, and
-       secrets in Terraform.
+     - **Identity and secrets.** IAM roles, roles for service accounts, least privilege, and secrets
+       in Terraform. Trusting another AWS account: the role that a :doc:`FileLibraryPlugin
+       </smarter-resources/llmtool/plugin/file-library>` assumes, and the external id that prevents
+       the confused deputy problem.
    * - 3
      - Live session 3
      - Review of Assignment 2. Optional live apply of the ``vpc`` module in a sandbox account,
@@ -307,8 +309,9 @@ infrastructure repository and its environments.
 
 Students add a module to their fork of ``smarter-infrastructure``, wired into the Terragrunt stack
 for each environment. Suitable examples: an encrypted backup bucket with lifecycle rules and an IAM
-role for a Kubernetes service account; budget alarms per environment; or VPC flow logs with a
-retention policy.
+role for a Kubernetes service account; budget alarms per environment; VPC flow logs with a retention
+policy; or a private bucket of documents with the read-only, cross-account role that a
+:doc:`FileLibraryPlugin </smarter-resources/llmtool/plugin/file-library>` assumes.
 
 **What students turn in:**
 

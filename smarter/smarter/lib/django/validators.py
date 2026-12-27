@@ -502,7 +502,7 @@ class SmarterValidator:
             SmarterValidator.validate_username("valid_username")  # returns "valid_username"
             SmarterValidator.validate_username("invalid username") # raises SmarterValueError
         """
-        logger.debug("%s", username)
+        logger.debug("checking a username")
         if not re.match(r"^[a-zA-Z0-9_.-]+$", username):
             raise SmarterValueError(f"Invalid username {username}")
         return username
@@ -965,12 +965,12 @@ class SmarterValidator:
             SmarterValidator.is_valid_username("valid_username")  # returns True
             SmarterValidator.is_valid_username("invalid username") # returns False
         """
-        logger.debug("%s", username)
+        logger.debug("checking a username")
         try:
             SmarterValidator.validate_username(username)
             return True
         except SmarterValueError:
-            logger.debug("invalid %s", username)
+            logger.debug("the username is invalid")
             return False
 
     @staticmethod

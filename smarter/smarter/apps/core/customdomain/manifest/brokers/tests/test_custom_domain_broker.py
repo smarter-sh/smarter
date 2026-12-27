@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test SAMCustomDomainBroker."""
+"""Test the CustomDomain broker, :mod:`smarter.apps.core.customdomain.manifest.brokers.custom_domain`."""
 
 import os
 
@@ -42,7 +42,16 @@ DOMAIN_NAME = "test-custom-domain-broker.example.com"
 class TestSmarterCustomDomainBroker(
     TestSAMBrokerBaseClass, TestLLMClientQueuedTasksMixin, TestCustomDomainQueuedTasksMixin
 ):
-    """Test the Smarter SAMCustomDomainBroker."""
+    """
+    Test SAMCustomDomainBroker's commands, and the rules that protect a domain that is registered or in use.
+
+    A manifest can change the domain name only until the domain is registered, i.e. has a DNS zone. A CustomDomain that
+    an LLMClient or a Proxy uses can't be deleted: the LLMClient would be deleted with it, and the Proxy would lose its
+    custom host. ``deploy()`` only queues the registration, and ``undeploy()`` isn't implemented.
+
+    The broker is initialized from ``data/custom_domain.yaml``, or from the manifest text given to :meth:`new_broker`.
+    The CustomDomains are real rows, and the tasks that would change DNS are recorded, not sent.
+    """
 
     @classmethod
     def tearDownClass(cls):
@@ -64,7 +73,7 @@ class TestSmarterCustomDomainBroker(
         return super().broker  # type: ignore
 
     def new_broker(self, manifest: str = "") -> SAMCustomDomainBroker:
-        """Return a new broker for the manifest in ./data, or for the given manifest text."""
+        """Return a new broker for the manifest in ``data/custom_domain.yaml``, or for the given manifest text."""
         if not manifest:
             with open(self.get_data_full_filepath("custom_domain.yaml"), encoding="utf-8") as f:
                 manifest = f.read()
@@ -74,7 +83,7 @@ class TestSmarterCustomDomainBroker(
         return CustomDomain.objects.get(user_profile=self.user_profile, name=CUSTOM_DOMAIN_NAME)
 
     def use_in_llmclient(self, name: str = "test_custom_domain_dependency") -> LLMClient:
-        """Return a new LLMClient that uses the CustomDomain."""
+        """Create an LLMClient that uses the CustomDomain, which is deleted after the test."""
         llmclient = LLMClient.objects.create(name=name, user_profile=self.user_profile)
         self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
         # update(), rather than save(), which sends llmclient signals.
@@ -83,7 +92,7 @@ class TestSmarterCustomDomainBroker(
         return llmclient
 
     def test_broker_initialization(self):
-        """Test the broker's kind and model classes, and that it creates nothing lazily."""
+        """The broker reads its manifest and knows its classes, but creates no CustomDomain before ``apply()``."""
         self.assertTrue(self.ready)
         self.assertEqual(self.broker.kind, "CustomDomain")
         self.assertIs(self.broker.ORMModelClass, CustomDomain)
@@ -104,7 +113,7 @@ class TestSmarterCustomDomainBroker(
             _ = self.new_broker(manifest).manifest
 
     def test_apply(self):
-        """Apply() creates the CustomDomain, owned by the user."""
+        """``apply()`` creates the CustomDomain, owned by the user."""
         response = self.broker.apply(self.request, **self.kwargs)
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
         custom_domain = self.custom_domain()
@@ -115,7 +124,7 @@ class TestSmarterCustomDomainBroker(
         self.assertEqual(custom_domain.aws_hosted_zone_id, "")
 
     def test_apply_updates(self):
-        """Apply() updates an existing CustomDomain, including its domain name while it is not registered."""
+        """``apply()`` updates an existing CustomDomain, including its domain name if it isn't registered."""
         self.broker.apply(self.request, **self.kwargs)
         manifest = open(self.get_data_full_filepath("custom_domain.yaml"), encoding="utf-8").read()
         self.new_broker(manifest.replace(DOMAIN_NAME, "renamed-" + DOMAIN_NAME)).apply(self.request, **self.kwargs)
@@ -131,7 +140,7 @@ class TestSmarterCustomDomainBroker(
         self.assertEqual(self.custom_domain().domain_name, DOMAIN_NAME)
 
     def test_describe(self):
-        """Describe() returns the manifest, with the hosted zone and DNS records in its status."""
+        """``describe()`` returns the manifest, with the hosted zone and the DNS records in its status."""
         self.broker.apply(self.request, **self.kwargs)
         custom_domain = self.custom_domain()
         CustomDomain.objects.filter(pk=custom_domain.pk).update(aws_hosted_zone_id="ZTEST")
@@ -170,7 +179,7 @@ class TestSmarterCustomDomainBroker(
             self.new_broker().delete(self.request, **self.kwargs)
 
     def test_dependencies(self):
-        """Dependencies() returns a broker for the LLMClient that uses the CustomDomain."""
+        """``dependencies()`` returns a broker for the LLMClient that uses the CustomDomain."""
         self.broker.apply(self.request, **self.kwargs)
         self.assertEqual(self.new_broker().dependencies(), [])
         llmclient = self.use_in_llmclient()
@@ -180,7 +189,7 @@ class TestSmarterCustomDomainBroker(
         self.assertEqual(dependencies[0].name, llmclient.name)
 
     def test_delete_refused_while_used(self):
-        """Delete() refuses to delete a CustomDomain that an LLMClient uses, which would cascade to the LLMClient."""
+        """``delete()`` refuses a CustomDomain that an LLMClient uses, because the LLMClient would be deleted too."""
         self.broker.apply(self.request, **self.kwargs)
         llmclient = self.use_in_llmclient()
         with self.assertRaises(SAMBrokerDependenciesError) as context:
@@ -192,7 +201,7 @@ class TestSmarterCustomDomainBroker(
         self.assertEqual(dependencies, [{"kind": "LLMClient", "name": llmclient.name}])
 
     def test_delete_refused_while_a_proxy_uses_it(self):
-        """Delete() refuses to delete a CustomDomain that a Proxy uses, which would lose its custom host."""
+        """``delete()`` refuses a CustomDomain that a Proxy uses, because the Proxy would lose its custom host."""
         self.broker.apply(self.request, **self.kwargs)
         provider = Provider.objects.filter(name="openai").first()
         assert provider is not None
@@ -207,7 +216,7 @@ class TestSmarterCustomDomainBroker(
         self.assertIn(f"Proxy {proxy.name}", str(context.exception))
 
     def test_deploy(self):
-        """Deploy() queues the register_custom_domain task, which registers the domain with AWS."""
+        """``deploy()`` queues the ``register_custom_domain`` task, which registers the domain with AWS."""
         self.broker.apply(self.request, **self.kwargs)
         response = self.new_broker().deploy(self.request, **self.kwargs)
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
@@ -221,7 +230,7 @@ class TestSmarterCustomDomainBroker(
         self.customdomain_tasks["register_custom_domain"].apply_async.assert_not_called()
 
     def test_not_implemented(self):
-        """Undeploy and prompt are not implemented."""
+        """``undeploy()`` and ``prompt()`` are not implemented."""
         for method in (self.broker.undeploy, self.broker.prompt):
             with (
                 self.subTest(method=method.__name__),

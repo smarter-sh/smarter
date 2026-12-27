@@ -1,9 +1,27 @@
 """
-List the Smarter Extensions that are available to the user's app, for inclusion in every system prompt (ADR-052).
+Installed Extensions: how App Builder learns which additional tools this platform offers.
 
-An app uses an Extension for a capability that no SAM kind provides, such as ``weather`` for a forecast. The platform's
-operator decides which Extensions to install, so the list is read from the platform rather than from the project's
-guidance.
+A Smarter Extension is a Python package that adds tools to Smarter, such as a tool that returns the weather forecast. An LLMClient can
+use the tools of any Extension that is installed on its platform. The operator of each platform chooses which Extensions to install,
+so the list of Extensions differs from platform to platform. App Builder needs the list for its own platform, so that it plans only
+with Extensions that exist there (ADR-052).
+
+**How it works**
+
+:func:`extensions_text` reads the installed Extensions from the database, and lists the Extensions that the user's account may use.
+``ProjectContext.instructions()``, in ``context.py``, injects the list into the system prompt, the instructions that the LLM gets with
+every message. For example:
+
+.. code-block:: text
+
+   - `weather`: The weather forecast for any city.
+   - `translate`: Translates text. (Turned off: the platform's operator must turn it on first.)
+
+Each line begins with the Extension's slug, e.g. ``weather``. To give an LLMClient the tools of an Extension, App Builder adds the slug
+to ``spec.extensions`` in the LLMClient's manifest.
+
+The list includes the Extensions that the operator has turned off, so that App Builder can tell the user to ask the operator to turn
+one on.
 """
 
 from typing import Optional

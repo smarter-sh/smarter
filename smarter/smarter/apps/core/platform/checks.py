@@ -1,8 +1,19 @@
 """
-Django system checks of the platform's plumbing.
+The system check that every service of the platform is provided by an app.
 
-- ``smarter.E002``: a platform service has no provider, because no app's AppConfig provides it
-  (:mod:`smarter.apps.core.platform.services`). The core app that calls it fails when it does.
+The core apps call some functions of the higher apps through a registry (:mod:`smarter.apps.core.platform.services`),
+because they can't import them. Python can't notice that such a function is missing until somebody needs it. An
+administrator would find out when they try to delete a resource, for example. This check finds it when a developer runs
+``manage.py check``, or starts the development server, which runs the same checks.
+
+**What it provides**
+
+- ``smarter.E002`` is the error for a service that no app provides. The remedy is to add the function to the
+  ``services`` of the configuration of the app that has it.
+
+**Where the rest is**
+
+- The checks of the kinds of manifest and their feature flags are in :mod:`smarter.apps.core.platform.sam.checks`.
 """
 
 from typing import Any
@@ -39,6 +50,7 @@ def check_platform_services(app_configs: Any = None, **kwargs: Any) -> list[Chec
     Report each platform service that no app provides.
 
     :param app_configs: The apps to check, or None for all of them. Ignored: the check is about the whole platform.
+    :param kwargs: Django's other arguments, unused.
     :returns: The errors.
     """
     return missing_service_errors()

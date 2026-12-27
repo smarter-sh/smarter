@@ -1,4 +1,4 @@
-"""Tests of smarter.apps.core.platform.sam.kinds: the SAM kinds' icons, and the platform's copy of SAMKinds."""
+"""Test the icons of the SAM kinds, and the source of the platform's SAMKinds."""
 
 import re
 from pathlib import Path
@@ -17,7 +17,12 @@ KEEN_ICONS_CSS = Path(PYTHON_ROOT) / "smarter" / "static" / "assets" / "plugins"
 
 
 class TestSAMKindsIcon(SmarterTestBase):
-    """Test sam_kind_icon(), and the icons of SAM_KIND_ICONS."""
+    """
+    Test that each SAM kind has an icon of its own that the web console can display.
+
+    ``sam_kind_icon()`` accepts a member or its value, in any case, and returns the default for any other kind. An icon
+    that the console's stylesheet doesn't define would be blank, so the tests search the stylesheet for each.
+    """
 
     def test_every_kind_has_an_icon_of_its_own(self):
         """Every SAM kind has an icon, and no two kinds share one."""
@@ -43,7 +48,11 @@ class TestSAMKindsIcon(SmarterTestBase):
 
 
 class TestSAMKindsSource(SmarterTestBase):
-    """SAMKinds is smarter-types' own class, which smarter-types tests, apply order included."""
+    """
+    Test that the platform uses the SAMKinds of smarter-types, rather than define its own.
+
+    The Smarter Python SDK shares that class. Its values and apply order are tested in smarter-types.
+    """
 
     def test_samkinds_is_from_smarter_types(self):
         """The platform re-exports smarter-types' SAMKinds, rather than defining its own."""

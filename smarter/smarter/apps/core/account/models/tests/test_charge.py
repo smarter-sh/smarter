@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test Charge model."""
+"""Test the Charge model, the totals that are read from charges, and their aggregation."""
 
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -29,7 +29,11 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestCharge(TestAccountMixin):
-    """Test Charge model."""
+    """
+    Test creating, reading, changing and deleting a Charge.
+
+    The charge is for a Provider that the class creates, whose record locator it stores.
+    """
 
     provider: Provider
 
@@ -51,7 +55,7 @@ class TestCharge(TestAccountMixin):
         logger.debug("Tear down complete.")
 
     def test_crud(self):
-        """Test that we can do all crud operations."""
+        """A charge is created, changed and deleted, and has the values that it was last saved with."""
 
         resource_locator = self.provider.record_locator
         charge = Charge.objects.create(
@@ -87,10 +91,15 @@ class TestCharge(TestAccountMixin):
 
 
 class TestGetDailyActuals(TestAccountMixin):
-    """Test get_daily_actuals(): several resources' spending by day, aggregated or not."""
+    """
+    Test get_daily_actuals(), which returns the spending of several resources by day.
+
+    A day's total adds the charges that aren't aggregated yet to the aggregated hours of that day. The test creates one
+    of each for a resource with a made-up record locator, and compares it with a resource without charges.
+    """
 
     def test_open_and_aggregated_charges_by_day(self):
-        """A day's actuals add its open charges and its aggregated hours; other resources are apart."""
+        """A day's actuals add its open charges and its aggregated hours, for each resource separately."""
         first = f"widget-{self.hash_suffix}a"
         second = f"widget-{self.hash_suffix}b"
         now = timezone.localtime(timezone.now())
@@ -129,10 +138,15 @@ class TestGetDailyActuals(TestAccountMixin):
 
 
 class TestGetLifetimeActuals(TestAccountMixin):
-    """Test get_lifetime_actuals(): several resources' spending since they existed, aggregated or not."""
+    """
+    Test get_lifetime_actuals(), which returns the whole spending of several resources.
+
+    A resource's total adds the charges that aren't aggregated yet to every aggregated row, whatever its age. The
+    resources have made-up record locators.
+    """
 
     def test_open_and_aggregated_charges(self):
-        """A resource's actuals add its open charges and every aggregated hour, however old; others are apart."""
+        """A resource's actuals add its open charges and every aggregated hour, for each resource separately."""
         first = f"widget-{self.hash_suffix}c"
         second = f"widget-{self.hash_suffix}d"
         charge = Charge.objects.create(
@@ -168,7 +182,12 @@ class TestGetLifetimeActuals(TestAccountMixin):
 
 
 class TestGetLastCharged(TestAccountMixin):
-    """Test get_last_charged(): when several resources were last charged, aggregated or not."""
+    """
+    Test get_last_charged(), which returns when each of several resources was last charged.
+
+    The time comes from the charges that aren't aggregated yet and from the aggregated hours, whichever is later. The
+    resources have made-up record locators.
+    """
 
     def test_open_and_aggregated_charges(self):
         """An open charge's time, or an aggregated hour's start, whichever is later; an uncharged resource is absent."""
@@ -208,14 +227,15 @@ class TestGetLastCharged(TestAccountMixin):
 
 class TestAggregateJournaledCharges(TestAccountMixin):
     """
-    Test aggregate_charges() with the charges of journaled requests, which it keeps, and of others, which it deletes.
+    Test that aggregate_charges() keeps the charges of journaled requests, and deletes the others.
 
-    aggregate_charges() rolls up every Charge in the database, so each test runs inside a transaction that is
-    rolled back.
+    A kept charge is marked as aggregated, so that the totals count it once, and a later run doesn't aggregate it again.
+    The function aggregates every Charge in the database, so each test runs inside a transaction that is rolled back.
+    :meth:`create_charges` charges a resource, with or without a journal key.
     """
 
     def create_charges(self, resource_locator: str, journal_key: Optional[str], count: int) -> None:
-        """Charge a resource for ``count`` requests, as create_charge() does, with or without a journal key."""
+        """Charge a resource for ``count`` requests, as ``create_charge()`` does, with or without a journal key."""
         for _ in range(count):
             create_charge(
                 resource_locator=resource_locator,
@@ -254,7 +274,7 @@ class TestAggregateJournaledCharges(TestAccountMixin):
                 transaction.set_rollback(True)
 
     def test_actuals_count_a_kept_charge_once(self):
-        """Get_actuals() and get_daily_actuals() count a kept charge in its aggregate, not again by itself."""
+        """``get_actuals()`` and ``get_daily_actuals()`` count a kept charge in its aggregate only."""
         resource_locator = self.user_profile.record_locator
         start = timezone.now() - timedelta(days=1)
         with transaction.atomic():

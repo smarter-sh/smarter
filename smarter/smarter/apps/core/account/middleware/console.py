@@ -1,10 +1,12 @@
 """
-Middleware of the account app.
+Middleware that applies the choices a signed-in user made in the web console to each request.
 
-- :class:`SmarterUserProfileSelectionMiddleware` applies the UserProfile that a signed-in user chose for
-  their web console session. See :mod:`smarter.apps.core.account.session.profile_selection`.
-- :class:`SmarterLocaleMiddleware` restores the language that a signed-in user chose, when their browser
-  has no language cookie. See :mod:`smarter.apps.core.account.session.language`.
+- :class:`SmarterUserProfileSelectionMiddleware`: the user profile, for a user who belongs to several accounts. See
+  :mod:`smarter.apps.core.account.session.profile_selection`.
+- :class:`SmarterLocaleMiddleware`: the language, if the browser has no language cookie. See
+  :mod:`smarter.apps.core.account.session.language`.
+
+Neither applies to a request that authenticates with an api key, because such a request has no browser session.
 """
 
 from __future__ import annotations
@@ -31,15 +33,20 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SmarterUserProfileSelectionMiddleware(SmarterMiddlewareMixin):
     """
-    Sets :data:`~smarter.apps.core.account.session.profile_selection.selected_user_profile_id` for each request.
+    Middleware that applies the user profile which a user chose in the web console to each of their requests.
 
-    The id is the one that the user menu's **Change Profile** item stored in the session, under
-    :data:`~smarter.apps.core.account.session.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`, or ``None``.
-    A request that authenticates with an api key, in its ``Authorization: Token ...`` header, gets
-    ``None``: an api key acts as its own user, whatever a browser session chose.
+    A person can belong to several accounts, such as a student who takes two courses, and works in one at a time. They
+    choose it with **Change Profile** in the user menu, which stores the profile's id in the session. For each request,
+    this middleware copies the id into
+    :data:`~smarter.apps.core.account.session.profile_selection.selected_user_profile_id`, and resets it afterwards.
+    Without a choice, the value is None.
 
-    It must come after ``SessionMiddleware``. It doesn't read ``request.user``: the functions that
-    honor the choice check that the chosen profile belongs to the user that they resolve.
+    It leaves two kinds of requests alone. An api key acts as its own user, so a request with an ``Authorization: Token
+    ...`` header ignores what a browser session chose. Paths that need no session, such as health checks, are also
+    skipped.
+
+    The class must come after ``SessionMiddleware`` in ``settings.MIDDLEWARE``. It doesn't check that the profile
+    belongs to the user, because it doesn't read ``request.user``. The functions that use the id check it.
     """
 
     sync_capable = True
@@ -78,31 +85,27 @@ class SmarterUserProfileSelectionMiddleware(SmarterMiddlewareMixin):
 
     @property
     def formatted_class_name(self) -> str:
-        """The class name, with the instance id, formatted for log messages."""
+        """Return the class name and the instance id, formatted for log messages."""
         class_name = f"{__name__}.{self.__class__.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @staticmethod
     def has_api_token(request: HttpRequest) -> bool:
         """
-        Whether the request authenticates with an api key.
+        Return whether a request authenticates with an api key.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
-        :return: True if its ``Authorization`` header is ``Token ...``.
-        :rtype: bool
+        :returns: True if its ``Authorization`` header starts with ``Token``.
         """
         headers = getattr(request, "headers", None)
         return bool(headers is not None and headers.get("Authorization", "").startswith("Token "))
 
     def as_profile_id(self, value: object) -> int | None:
         """
-        The session's value as a UserProfile id.
+        Return the session's value as a user profile id.
 
-        :param value: What the session holds under the session key.
-        :type value: object
-        :return: The id, or None for a missing or malformed value.
-        :rtype: int | None
+        :param value: The value that the session holds under the session key.
+        :returns: The id, or None if the value is missing or malformed. A malformed value is logged.
         """
         if value is None:
             return None
@@ -114,25 +117,31 @@ class SmarterUserProfileSelectionMiddleware(SmarterMiddlewareMixin):
 
 
 RESTORED_LANGUAGE_ATTRIBUTE = "smarter_restored_language"
-"""The request attribute that holds the language that SmarterLocaleMiddleware restored, for its response."""
+"""The request attribute in which :class:`SmarterLocaleMiddleware` stores the language that it restored."""
 
 
 class SmarterLocaleMiddleware(LocaleMiddleware):
     """
-    Django's ``LocaleMiddleware``, which also restores a signed-in user's chosen language.
+    Django's ``LocaleMiddleware``, extended to restore the language that a signed-in user chose earlier.
 
-    Django activates the language of the language cookie, or else the best match for the browser's
-    ``Accept-Language`` header. When a signed-in user's browser has no language cookie, e.g. on another
-    device, or after the cookie was cleared, this activates the language that they last chose in the
-    language menu, :func:`~smarter.apps.core.account.session.language.chosen_console_language`, and sets the cookie
-    again on the response, so that the lookup happens once. A request that authenticates with an api
-    key is left to Django: it has no browser, and so no cookie.
+    Django takes the language from the language cookie, or else from the browser's ``Accept-Language`` header. On
+    another device, or after the cookies were cleared, a user would therefore lose the language that they chose. In that
+    case this middleware reads it from the user's profile
+    (:func:`~smarter.apps.core.account.session.language.chosen_console_language`), activates it, and sets the cookie on
+    the response, so that the profile is read only once.
 
-    It must come after ``AuthenticationMiddleware``, whose ``request.user`` it reads, and before
+    A request with an api key is left to Django, because it has no browser to keep a cookie.
+
+    The class must come after ``AuthenticationMiddleware``, because it reads ``request.user``, and before
     ``CommonMiddleware``.
     """
 
     def process_request(self, request: HttpRequest) -> None:
+        """
+        Activate the language of a request, restoring the user's own choice if the browser has no language cookie.
+
+        :param request: The request, whose ``LANGUAGE_CODE`` is set.
+        """
         super().process_request(request)
         if settings.LANGUAGE_COOKIE_NAME in request.COOKIES:
             return
@@ -150,6 +159,15 @@ class SmarterLocaleMiddleware(LocaleMiddleware):
         logger.debug("restored language %s for user %s", code, user.pk)
 
     def process_response(self, request: HttpRequest, response: HttpResponseBase) -> HttpResponseBase:
+        """
+        Set the language cookie on the response, if :meth:`process_request` restored the user's language.
+
+        The cookie has the same settings as the one that Django's ``set_language`` view sets.
+
+        :param request: The request.
+        :param response: The response.
+        :returns: The response.
+        """
         code = getattr(request, RESTORED_LANGUAGE_ATTRIBUTE, None)
         if code:
             # the cookie that django.views.i18n.set_language sets, with the same settings.

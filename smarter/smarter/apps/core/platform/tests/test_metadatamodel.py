@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test MetaDataModel model."""
+"""Test MetaDataModel's tags and its cached lookups by primary key and name."""
 
 from logging import ERROR
 from unittest.mock import patch
@@ -18,10 +18,15 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestMetaDataModel(TestAccountMixin):
-    """Test MetaDataModel model."""
+    """
+    Test that MetaDataModel's cached lookups find a row, and never return it under an old name.
+
+    MetaDataModel is abstract, so the tests use Account, a subclass. Two rows may share a name, renaming a row
+    invalidates the cached lookup of its old name, and the unfiltered list isn't cached.
+    """
 
     def test_tags_list(self):
-        """Test that tags_list returns a list of tags from the comma-separated string."""
+        """``tags_list`` returns the names of the row's tags."""
 
         tags = [tag.name for tag in self.account.tags.all()]
 
@@ -29,11 +34,7 @@ class TestMetaDataModel(TestAccountMixin):
             self.assertIn(tag, tags)
 
     def test_get_cached_object(self):
-        """
-        Test retrieving a model instance by primary key with caching.
-
-        Using Account as a proxy for MetaDataModel since it's a subclass and has the necessary methods.
-        """
+        """A row is found by primary key and by name, whether or not the cache is invalidated first."""
 
         cached_account = Account.get_cached_object(pk=self.account.pk, invalidate=True)  # type: ignore
         self.assertIsInstance(cached_account, Account)
@@ -52,7 +53,7 @@ class TestMetaDataModel(TestAccountMixin):
         self.assertEqual(cached_account.pk, self.account.pk)  # type: ignore
 
     def test_get_cached_objects(self):
-        """Test retrieving all model instances with caching."""
+        """The list of all rows includes the test account, whether or not the cache is invalidated first."""
 
         cached_accounts = Account.get_cached_objects(invalidate=True)  # type: ignore
         self.assertIsInstance(cached_accounts, QuerySet)
@@ -91,7 +92,7 @@ class TestMetaDataModel(TestAccountMixin):
         self.assertEqual(Account.get_cached_object(name=new_name).pk, account.pk)  # type: ignore
 
     def test_the_unfiltered_list_is_not_cached(self):
-        """The unfiltered list reads the database, so a new row is in it at once."""
+        """The unfiltered list reads the database, so a new row is in it immediately."""
         with patch("smarter.lib.django.models.timestamped_model.cache_results") as cache_results:
             accounts = Account.get_cached_objects()  # type: ignore
         cache_results.assert_not_called()

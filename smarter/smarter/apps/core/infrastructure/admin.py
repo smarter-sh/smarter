@@ -1,4 +1,9 @@
-"""Admin of the infrastructure app: the ledger of cloud resources, for superusers, read-only."""
+"""
+The Django admin of the infrastructure app: a read-only view of the ledger of cloud resources, for superusers.
+
+The module registers :class:`InfrastructureResourceAdmin` with Smarter's restricted admin site. The web console has a
+page for the same data, which :mod:`smarter.apps.core.infrastructure.views.listview` serves.
+"""
 
 from smarter.apps.core.account.admin.site import (
     SmarterSuperUserOnlyModelAdmin,
@@ -9,9 +14,13 @@ from .models import InfrastructureResource
 
 
 class InfrastructureResourceAdmin(SmarterSuperUserOnlyModelAdmin):
-    """The ledger of cloud resources.
+    """
+    The admin page of the ledger of cloud resources.
 
-    The infrastructure signals' receivers write it, so it is read-only.
+    The page shows the rows of :class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`. A superuser
+    uses it to filter and search the ledger, for example to list the active billable resources. The page is read-only:
+    the receivers of the infrastructure signals write the ledger, and a row that was added, changed or deleted here
+    would no longer describe the cloud. All three permissions are therefore denied, to superusers too.
     """
 
     list_display = [
@@ -31,30 +40,30 @@ class InfrastructureResourceAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def has_add_permission(self, request, obj=None) -> bool:
         """
-        Never allow adding a ledger row in the admin: the infrastructure services record them.
+        Deny adding a row: only the receivers of the infrastructure signals record resources.
 
         :param request: The admin request.
-        :param obj: The object, if any.
+        :param obj: The object, or None.
         :returns: False.
         """
         return False
 
     def has_change_permission(self, request, obj=None) -> bool:
         """
-        Never allow changing a ledger row in the admin: the ledger is read-only.
+        Deny changing a row, because the ledger is read-only.
 
         :param request: The admin request.
-        :param obj: The object, if any.
+        :param obj: The object, or None for the model as a whole.
         :returns: False.
         """
         return False
 
     def has_delete_permission(self, request, obj=None) -> bool:
         """
-        Never allow deleting a ledger row in the admin: the cloud resource would stay, with nothing to track it.
+        Deny deleting a row: the cloud resource would continue to exist, with no record of it.
 
         :param request: The admin request.
-        :param obj: The object, if any.
+        :param obj: The object, or None for the model as a whole.
         :returns: False.
         """
         return False

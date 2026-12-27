@@ -1,14 +1,20 @@
 """
-Email with AWS Simple Email Service's HTTPS api.
+Email on AWS, with Simple Email Service (SES): the alternative to an SMTP server.
 
-:class:`SESEmailService` implements :class:`~smarter.apps.core.infrastructure.services.email.EmailService`
-with SES's ``SendRawEmail``, on port 443, with the pod's own IAM role. It holds no password, and it
-reaches SES through the egress proxy like any other AWS call, so the platform's pods need no SMTP port
-(ADR-038, decision 2, issue #1085). It is chosen by ``smarter_settings.subsystem_email_backend``
-``ses``; see :func:`~smarter.apps.core.infrastructure.services.email.get_email`.
+An SMTP server requires a password, which must be stored and replaced, and a network port of its own. SES accepts email
+through an ordinary HTTPS request that is authenticated with the IAM role of the pod. The platform's pods then hold no
+email password, and can reach SES in the same way as the rest of AWS, through the egress proxy (ADR-038, decision 2,
+issue #1085).
 
-Each pod that sends email needs ``ses:SendRawEmail`` on its IAM role, and the From address's domain
-must be a verified SES identity, as for SMTP.
+The operator selects it with ``SMARTER_SUBSYSTEM_EMAIL_BACKEND=ses``, and
+:func:`~smarter.apps.core.infrastructure.services.email.get_email` then creates :class:`SESEmailService`. The code that
+sends email does not change.
+
+**What SES requires**
+
+- The domain of the sender's address, ``SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL``, must be a verified identity in SES.
+- The IAM role of each pod that sends email needs the permission ``ses:SendRawEmail``.
+- The platform's cloud provider must be ``aws``, which supplies the session (:func:`default_ses_client`).
 """
 
 from email.mime.multipart import MIMEMultipart
@@ -32,10 +38,10 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def default_ses_client() -> Any:
     """
-    The boto3 SES client, from the AWS provider's session, in ``smarter_settings.aws_region``.
+    Create the boto3 client of SES, from the session of the platform's cloud provider.
 
-    :returns: The client.
-    :raises EmailServiceError: If the platform's cloud provider isn't AWS, or AWS isn't configured.
+    :returns: The client, for the region ``smarter_settings.aws_region``.
+    :raises EmailServiceError: If the cloud provider is not AWS, or AWS does not accept its credentials.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.infrastructure.services import infrastructure
@@ -53,13 +59,21 @@ def default_ses_client() -> Any:
 
 class SESEmailService(EmailService):
     """
-    Email, with AWS Simple Email Service's HTTPS api.
+    The platform's outgoing email, delivered by Amazon.
 
-    In the unit tests, nothing is sent, unless ``allow_in_tests`` is True, so that tests never email real
-    people.
+    The activation of an account, the reset of a password and the monthly report all become an email that SES sends to
+    the recipient. The base class, :class:`~smarter.apps.core.infrastructure.services.email.EmailService`, builds the
+    message. This class only transfers it.
 
-    :param allow_in_tests: Send email in the unit tests.
-    :param client_factory: Returns the boto3 SES client, e.g. a fake. :func:`default_ses_client` by default.
+    :func:`~smarter.apps.core.infrastructure.services.email.get_email` creates the service when
+    ``smarter_settings.subsystem_email_backend`` is ``ses``. It is ready when the sender's address and the AWS region
+    are configured. A missing permission, or a sender that is not verified, is found only when an email is sent.
+
+    In the unit tests the service is never ready, so that a test cannot email a real person, unless ``allow_in_tests``
+    is True.
+
+    :param allow_in_tests: True to send email in the unit tests, normally with a fake client.
+    :param client_factory: A function that returns the boto3 client of SES. The default is :func:`default_ses_client`.
     """
 
     def __init__(
@@ -73,9 +87,11 @@ class SESEmailService(EmailService):
     @property
     def ready(self) -> bool:
         """
-        Whether SES is configured: a From address and an AWS region.
+        Whether the sender's address and the AWS region are configured.
 
-        Always False in the unit tests, unless ``allow_in_tests``.
+        SES itself is not contacted.
+
+        The value is always False in the unit tests, unless ``allow_in_tests`` is True.
         """
         if running_unit_tests() and not self.allow_in_tests:
             return False
@@ -83,17 +99,19 @@ class SESEmailService(EmailService):
 
     @property
     def client(self) -> Any:
-        """The boto3 SES client, created when it is first used."""
+        """The boto3 client of SES, created when it is first used."""
         if self._client is None:
             self._client = self.client_factory()
         return self._client
 
     def log_not_sent(self, subject: str, to: Union[str, List[str]]) -> None:
         """
-        Log an email that was not sent, with what SES needs.
+        Log an email that was not sent because SES is not configured, with instructions to configure it.
 
-        In the unit tests, where email is never sent, a one-line warning is logged instead. The recipients
-        are logged masked.
+        In the unit tests, where no email is ever sent, a one-line warning is logged instead. The recipients are masked.
+
+        :param subject: The subject of the email.
+        :param to: The recipients.
         """
         if running_unit_tests() and not self.allow_in_tests:
             super().log_not_sent(subject, to)
@@ -113,6 +131,15 @@ class SESEmailService(EmailService):
         )
 
     def _deliver(self, message: MIMEMultipart, recipients: list[str], bcc: list[str]) -> None:
+        """
+        Send a message with the ``SendRawEmail`` operation of SES.
+
+        :param message: The complete message.
+        :param recipients: The addresses in the message's ``To`` header.
+        :param bcc: The addresses of the blind copies, which the message itself does not contain.
+        :raises EmailServiceError: If no sender is configured, SES refuses the message, or SES cannot be reached. The
+            exception contains only the error code of SES, because its explanation can contain addresses.
+        """
         if not smarter_settings.subsystem_smtp_from_email:
             raise EmailServiceError("smtp_from_email is not configured")
         try:

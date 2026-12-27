@@ -1,7 +1,7 @@
 """
-Test the Account page's api: :mod:`smarter.apps.core.account.api.web.account_editor`.
+Test the Account page's API, :mod:`smarter.apps.core.account.api.web.account_editor`.
 
-No email is sent: the account contact's welcome email is patched.
+No email is sent, because the account contact's welcome email is patched.
 """
 
 from http import HTTPStatus
@@ -24,10 +24,20 @@ from smarter.tests.resource_views import assert_console_page
 
 class TestAccountEditor(TestAccountMixin):
     """
-    The team is under the department, which is under the company, and the stranger is another company.
+    Test who may open and change an account on the Account page, and which changes are refused.
 
-    ``staff_user`` belongs to the team and to the department above it. ``own_user`` belongs to the team alone, and
-    ``company_user`` to the company alone.
+    A staff user changes an account that they belong to if they also belong to one above it. Staff of an account above
+    who don't belong to it change only whether it uses shared resources, and only superusers change an account's parent
+    or whether it is active. A refused change saves nothing. For each test, :meth:`setUp` creates a company, a
+    department under it and a team under the department, and a separate company, the stranger. Three staff users belong
+    to them:
+
+    - ``staff_user``: to the department and to the team below it;
+    - ``own_user``: to the team only;
+    - ``company_user``: to the company only.
+
+    :meth:`save` opens an account and posts it back with changes, as the page does, and :meth:`assert_refused` checks
+    that a change was refused and nothing was saved.
     """
 
     staff_user: User
@@ -121,7 +131,7 @@ class TestAccountEditor(TestAccountMixin):
         self.assertNotIn(str(self.department.company_name), text)
 
     def test_staff_do_not_change_their_own_account(self):
-        """Not even with a request that the page doesn't send."""
+        """The API refuses the change even though the page never sends such a request."""
         self.client.force_login(self.own_user)
         for changes in ({"city": "Seattle"}, {"shareScope": "self"}, {"useSharedResources": False}):
             self.assert_refused(self.team, "You can't change some of these values.", **changes)
@@ -129,7 +139,7 @@ class TestAccountEditor(TestAccountMixin):
         self.get(self.department, status=HTTPStatus.NOT_FOUND)
 
     def test_staff_of_an_account_far_above(self):
-        """They see the accounts under theirs, and change only whether those use shared resources."""
+        """They see the accounts below theirs, and change only whether those use shared resources."""
         self.client.force_login(self.company_user)
         for account in (self.department, self.team):
             detail = self.get(account)
@@ -238,7 +248,7 @@ class TestAccountEditor(TestAccountMixin):
             self.assert_refused(self.team, "The account could not be saved.", city="Seattle")
 
     def test_sharing_that_the_user_did_not_choose(self):
-        """Staff see who the account shares with, without an account's name that they don't know."""
+        """Staff see that the account shares with an account, but not its name if they don't belong to it."""
         for share_scope, label in (
             (self.company, "Accounts above this one, which you don't administer"),
             (self.root, "Every account on the platform"),
@@ -297,7 +307,7 @@ class TestAccountEditor(TestAccountMixin):
         self.assert_refused(self.department, f"{self.prefix} Team", parent=str(self.stranger.account_number))
 
     def test_the_smarter_account(self):
-        """Nobody moves the root of the tree, or changes its sharing."""
+        """The root of the tree can't be moved, and its sharing can't be changed."""
         self.client.force_login(self.admin_user)
         detail = self.get(self.root)
         locked = ["accountNumber", "isActive", "parent", "shareScope", "useSharedResources"]

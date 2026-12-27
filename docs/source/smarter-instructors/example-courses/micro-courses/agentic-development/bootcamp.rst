@@ -85,7 +85,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Lecture 2: How you ask.** Outcomes, not steps; giving the evidence for narrow problems;
        saying what "done" means; and the pattern-first workflow. A walk through the body of the
        `ImageSearchPlugin commit
-       <https://github.com/smarter-sh/smarter/commit/1da6bccc3847f0d06e1b801496cbb838cffb0dab>`__ as
+       <https://github.com/smarter-sh/smarter/commit/95df72167b55913fc42236905c8bcc175e752cda>`__ as
        an example of a broad, well-bounded task done end to end.
        :doc:`/smarter-framework/developer-reference/agentic-development`.
    * - 4
@@ -101,8 +101,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - 45
      - **Lecture 4: Skills.** How Agent Skills work, when they load, what belongs in a skill and
        what belongs in the code, and how Smarter's skills grew from repeated mistakes: the
-       caching rules added by `commit eeb7a7a19
-       <https://github.com/smarter-sh/smarter/commit/eeb7a7a19bccd08c0b341feecf3ca444875a1f48>`__,
+       caching rules added by `commit 572130cfb
+       <https://github.com/smarter-sh/smarter/commit/572130cfbce2bf556a233f64ba5bb4c665700098>`__,
        the zsh word-splitting trap behind ``sync-changed-files.sh``, and the same format reused
        as a product feature in the :doc:`SkillPlugin </smarter-resources/llmtool/plugin/skill>`.
    * - 7

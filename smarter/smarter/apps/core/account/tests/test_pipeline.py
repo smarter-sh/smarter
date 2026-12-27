@@ -1,7 +1,7 @@
 """
-Test the social auth pipeline and middleware, :mod:`smarter.apps.core.account.auth.pipeline`.
+Test the pipeline and the middleware of social sign-in, :mod:`smarter.apps.core.account.auth.pipeline`.
 
-The profile image is never fetched: requests.head is mocked.
+No profile image is fetched, because ``requests.head`` is patched.
 """
 
 import asyncio
@@ -27,7 +27,13 @@ IMAGE = "https://example.com/picture.png"
 
 
 class TestPipeline(TestAccountMixin):
-    """Test create_user(), user_details() and redirect_inactive_account()."""
+    """
+    Test the pipeline's steps: create_user(), user_details() and redirect_inactive_account().
+
+    A new user is created inactive, with a profile in the Smarter account and the language of the request. A provider
+    may leave out the names or the image, and an image that can't be fetched changes nothing. An inactive user is
+    redirected. The tests call the steps directly, as python-social-auth does.
+    """
 
     def setUp(self):
         super().setUp()
@@ -65,7 +71,7 @@ class TestPipeline(TestAccountMixin):
         self.assertEqual(UserProfile.objects.get(user=result["user"]).language, "pt-br")
 
     def test_create_user_without_names(self):
-        """Test that a user is created when the provider doesn't send their names, as GitHub often doesn't."""
+        """A user is created if the provider sends no names, as GitHub often doesn't."""
         username = "test_pipeline_unnamed_user"
         self.addCleanup(User.objects.filter(username=username).delete)
         strategy = MagicMock()
@@ -97,7 +103,7 @@ class TestPipeline(TestAccountMixin):
         self.assertEqual(UserProfile.objects.get(pk=self.non_admin_user_profile.pk).profile_image_url, IMAGE)
 
     def test_user_details_github_avatar(self):
-        """Test that GitHub's avatar_url is stored, as Google's and LinkedIn's picture is, and the console shows it."""
+        """GitHub's ``avatar_url`` is stored like the ``picture`` of Google and LinkedIn, and the console shows it."""
         user = self.non_admin_user
         UserProfile.objects.filter(pk=self.non_admin_user_profile.pk).update(profile_image_url=None)
         self.addCleanup(get_cached_avatar_url, user_id=user.id, invalidate=True)
@@ -133,7 +139,12 @@ class TestPipeline(TestAccountMixin):
 
 
 class TestSmarterSocialAuthExceptionMiddleware(TestAccountMixin):
-    """Test that an already associated social account is redirected, and the middleware passes requests through."""
+    """
+    Test that a social account that already belongs to another user is redirected to a page that explains it.
+
+    Every other request passes through the middleware, synchronous or asynchronous. The parent class's
+    ``process_exception()`` is patched.
+    """
 
     def test_call(self):
         middleware = pipeline.SmarterSocialAuthExceptionMiddleware(lambda request: HttpResponse("ok"))

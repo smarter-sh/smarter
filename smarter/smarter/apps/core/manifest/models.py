@@ -1,4 +1,35 @@
-"""Pydantic models for Smarter API Manifests."""
+"""
+The manifest's models: the Pydantic base classes of a Smarter Application Manifest (SAM) and its sections.
+
+Every manifest has the same outer structure, whatever its kind: an ``apiVersion``, a ``kind``, ``metadata``, a ``spec``
+and a read-only ``status``. The classes in this module define that structure and the rules that all kinds share, such
+as what a valid name is. Each kind inherits them, and adds its own fields, mostly to the ``spec``.
+
+**What it provides**
+
+- **The document**: :class:`AbstractSAMBase`, the whole manifest.
+- **Its sections**: :class:`AbstractSAMMetadataBase`, :class:`AbstractSAMSpecBase` and :class:`AbstractSAMStatusBase`.
+  :class:`AbstractSAMOwnedSpecBase` is the spec of a kind whose resources can be shared, and :class:`SAMDependency` is
+  an item of the status.
+- **The common base**: :class:`SmarterBasePydanticModel`, from which all of them inherit. Its instances are immutable.
+- **Client manifests**: :func:`client_manifest_validation` and :func:`is_client_manifest`, which tell a validator
+  whether the manifest came from a client.
+
+**How it works**
+
+For example, a user applies the manifest of a Guardrail:
+
+1. The kind's broker, a subclass of :class:`~smarter.apps.core.manifest.broker.AbstractBroker`, passes the parsed YAML
+   to ``SAMGuardrail.model_validate()``. ``SAMGuardrail`` is the Guardrail's subclass of :class:`AbstractSAMBase`.
+2. The validators in this module check the ``apiVersion`` and the ``metadata``. They convert a name such as
+   ``My Guardrail`` to ``my_guardrail``, and the annotations to a map of strings. The Guardrail's own model checks the
+   ``spec``.
+3. If a value is invalid, a validator raises :class:`~smarter.lib.manifest.exceptions.SAMValidationError`, or Pydantic
+   its own ``ValidationError``, and the client receives the message as its error.
+
+``describe`` works in the opposite direction. The broker builds the same model from the database, with a ``status``, and
+returns it as the manifest.
+"""
 
 import abc
 import datetime
@@ -44,18 +75,14 @@ _CLIENT_MANIFEST: ContextVar[bool] = ContextVar("smarter_client_manifest", defau
 @contextmanager
 def client_manifest_validation() -> Generator[None]:
     """
-    Validate, inside this context, a manifest that a client sent, e.g. to apply or validate it.
+    Validate a manifest that a client sent, as opposed to one that Smarter built from its database.
 
-    Brokers validate a client's manifest inside it. Models that they build from the database are
-    validated outside of it. Validators that check something outside of the manifest, such as that a
-    url is available, run only inside it (see :func:`is_client_manifest`), so that describing a
-    resource never depends on the network.
+    Some validators check something outside the manifest, for example that an image's URL responds. Those checks are
+    appropriate when a client applies or validates a manifest, but describing an existing resource must never depend on
+    the network. The validators therefore run them only inside this context, which :func:`is_client_manifest` detects.
 
-    A context variable is used rather than Pydantic's validation context, because
-    :class:`SmarterBasePydanticModel` overrides ``__init__``, through which Pydantic validates nested
-    models without the validation context.
-
-    Example:
+    The state is a context variable rather than Pydantic's validation context, because :class:`SmarterBasePydanticModel`
+    overrides ``__init__``, through which Pydantic validates nested models without the validation context.
 
     .. code-block:: python
 
@@ -71,7 +98,7 @@ def client_manifest_validation() -> Generator[None]:
 
 def is_client_manifest() -> bool:
     """
-    Whether the manifest that is being validated is one that a client sent.
+    Return whether the manifest that is being validated was sent by a client.
 
     :returns: True inside :func:`client_manifest_validation`.
     """
@@ -79,7 +106,18 @@ def is_client_manifest() -> bool:
 
 
 class SmarterBasePydanticModel(BaseModel, SmarterHelperMixin):
-    """Smarter API Base Pydantic Model."""
+    """
+    The base class of every model in a manifest: the manifest itself, and each of its sections.
+
+    An instance is created when Smarter validates a client's manifest, or builds one from the database to describe a
+    resource. It gives every model the same behavior:
+
+    - **Models are immutable.** To change one, create a copy.
+    - **An empty value is null.** The strings ``"None"`` and ``""`` are replaced by null before validation, in each
+      field.
+    - **A model can have an owner.** ``user`` and ``user_profile`` may be passed when a model is created. They are not
+      fields, so they never appear in a manifest or in its JSON Schema.
+    """
 
     _user: Optional[User] = PrivateAttr(default=None)
     _user_profile: Optional[UserProfile] = PrivateAttr(default=None)
@@ -94,9 +132,9 @@ class SmarterBasePydanticModel(BaseModel, SmarterHelperMixin):
         """
         Initialize the model, with an optional owner that is kept in private attributes.
 
-        :param data: The model's fields, and optionally ``user_profile`` or ``user``, which are not fields.
-            A user profile sets both :attr:`user_profile` and :attr:`user`. A user without a user profile
-            sets them only if the user is authenticated, from the user's cached user profile.
+        :param data: The model's fields, and optionally ``user_profile`` or ``user``, which are not fields. A user
+            profile sets both :attr:`user_profile` and :attr:`user`. A user without a user profile sets them only if the
+            user is authenticated, from the user's cached user profile.
         """
         user_profile = data.pop("user_profile", None)
         user = data.pop("user", None)
@@ -129,43 +167,41 @@ class SmarterBasePydanticModel(BaseModel, SmarterHelperMixin):
     @property
     def user(self) -> Optional[User]:
         """
-        Get the user associated with this manifest, if any.
+        The owner's user, or None if the model was created without an owner.
 
-        :returns: The user of the model's user profile, or None.
+        :returns: The user of :attr:`user_profile`.
         """
         return self._user
 
     @property
     def user_profile(self) -> Optional[UserProfile]:
         """
-        Get the user profile associated with this manifest, if any.
+        The owner's user profile, or None if the model was created without an owner.
 
-        :returns: The user profile that the model was initialized with, or the authenticated user's, or None.
+        :returns: The user profile that was passed when the model was created, or the one of the authenticated user.
         """
         return self._user_profile
 
 
 class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
     """
-    Abstract base class for manifest metadata in the Smarter API.
+    The ``metadata`` of a manifest: what identifies and describes the resource, whatever its kind.
 
-    This class defines the required structure and validation logic for metadata associated with
-    Smarter API manifests. It is designed to be subclassed by concrete manifest metadata classes,
-    which may extend or customize the metadata fields as needed for specific resource types.
+    Every manifest that a client applies has this section, and ``describe`` returns it. The name identifies the resource
+    among those of its kind and owner, so applying a manifest with a new name creates another resource instead of
+    renaming the first one. Most kinds use these fields unchanged.
 
-    The ``AbstractSAMMetadataBase`` enforces strong typing and validation for core metadata fields,
-    such as resource name, description, version, tags, and annotations. It ensures that all metadata
-    adheres to expected formats and constraints, promoting consistency and reliability across all
-    manifest definitions.
+    A name that is not in snake case is converted rather than rejected. For example, ``My Guardrail`` becomes
+    ``my_guardrail``, which is the name to use afterwards.
 
-    Subclasses should inherit from this class to implement metadata for their specific manifest
-    types. This approach encourages code reuse, enforces validation, and provides a unified
-    interface for working with manifest metadata throughout the Smarter API ecosystem.
+    **Fields**
 
-    .. note::
-
-        This class is abstract and should not be instantiated directly. Instead, create subclasses
-        that define any additional fields or validation required for your manifest's metadata.
+    - ``name``: at most 50 characters, in snake case.
+    - ``description``: the purpose of the resource. A blank one becomes null.
+    - ``version``: the author's own version of the manifest, e.g. ``1.0.0``. Smarter requires a semantic version, but
+      does not compare versions.
+    - ``tags``: labels for categorizing and finding resources.
+    - ``annotations``: key-value pairs that integrations attach to the resource, e.g. ``acme.com/crm-account-id``.
     """
 
     name: str = Field(..., description="The camelCase name of the manifest resource")
@@ -196,17 +232,14 @@ class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
     @classmethod
     def validate_name(cls, v) -> str:
         """
-        Validates the ``name`` field for a manifest.
+        Validate the ``name``, and convert it to snake case if necessary.
 
-        Ensures the value is a non-empty string of at most 50 characters, without characters that are
-        not URL friendly. A name that is not URL friendly, or not in snake_case, is converted, with a
-        warning.
+        A name that is not URL-friendly, or not in snake case, is converted, and a warning is logged.
 
-        :param v: The value of the ``name`` field to validate.
-        :type v: str
-        :raises smarter.lib.manifest.exceptions.SAMValidationError: If the value is not a string, is empty,
-            is longer than 50 characters, or has characters that are not URL friendly.
-        :return: The validated, and possibly converted, ``name``.
+        :param v: The name.
+        :returns: The name, converted if necessary.
+        :raises smarter.lib.manifest.exceptions.SAMValidationError: If the value is not a string, is empty, is longer
+            than 50 characters, or contains characters that cannot be made URL-friendly.
         """
         if not isinstance(v, str):
             raise SAMValidationError(f"Manifest 'name' must be a string, got {type(v)}.")
@@ -244,14 +277,10 @@ class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
     @classmethod
     def validate_description(cls, v) -> Optional[str]:
         """
-        Validates the ``description`` field for a manifest.
+        Strip the whitespace around the ``description``.
 
-        A string is stripped of its whitespace. A missing or blank description is None: it is
-        not an error.
-
-        :param v: The value of the ``description`` field to validate.
-        :type v: str
-        :return: The stripped ``description`` string, or None if it is missing, blank, or not a string.
+        :param v: The description.
+        :returns: The stripped description, or None if it is missing, blank, or not a string. None of these is an error.
         """
         if not isinstance(v, str):
             return None
@@ -264,15 +293,11 @@ class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
     @classmethod
     def validate_version(cls, v) -> Optional[str]:
         """
-        Validates the ``version`` field for a manifest.
+        Validate that the ``version`` is a semantic version, e.g. ``1.0.0-alpha``.
 
-        A version follows semantic versioning rules. A missing or empty version is None: it is not
-        an error.
-
-        :param v: The value of the ``version`` field to validate.
-        :type v: str
-        :raises smarter.lib.manifest.exceptions.SAMValidationError: If the version is not a semantic version.
-        :return: The validated ``version`` string, or None if it is missing or empty.
+        :param v: The version.
+        :returns: The version, or None if it is missing or empty, which is not an error.
+        :raises smarter.lib.manifest.exceptions.SAMValidationError: If the value is not a semantic version.
         """
         if v in [None, ""]:
             return None
@@ -286,15 +311,11 @@ class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
     @classmethod
     def validate_tags(cls, v) -> Optional[List[str]]:
         """
-        Validates the ``tags`` field for a manifest.
+        Validate that each of the ``tags`` contains only URL-friendly characters.
 
-        This method ensures that each tag in the ``tags`` list adheres to URL-friendly character
-        rules. If any tag is invalid, a ``SAMValidationError`` is raised.
-
-        :param v: The value of the ``tags`` field to validate.
-        :type v: Optional[List[str]]
-        :raises smarter.lib.manifest.exceptions.SAMValidationError: If any tag is invalid.
-        :return: The validated list of tags.
+        :param v: The tags.
+        :returns: The tags, as strings without surrounding whitespace, or None if there are none.
+        :raises smarter.lib.manifest.exceptions.SAMValidationError: If a tag contains other characters.
         """
         if v is None:
             return v
@@ -311,15 +332,14 @@ class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
     @classmethod
     def normalize_annotations(cls, v) -> Optional[dict[str, str]]:
         """
-        Validate the ``annotations`` field, and return it as a map of strings to strings.
+        Validate the ``annotations``, and convert them to a map of strings to strings.
 
-        Accepts a map, the list of one-key maps of older manifests, or either as a JSON string. See
+        The value may be a map, the list of one-key maps of older manifests, or either of them as a JSON string. See
         :func:`smarter.apps.core.annotation.validation.normalize_annotations`.
 
-        :param v: The value of the ``annotations`` field.
-        :type v: AnnotationsInput
-        :raises smarter.lib.manifest.exceptions.SAMValidationError: If a key or value is invalid.
-        :return: The annotations.
+        :param v: The annotations.
+        :returns: The annotations, or None if there are none.
+        :raises smarter.lib.manifest.exceptions.SAMValidationError: If a key or a value is invalid.
         """
         if v is None:
             return v
@@ -330,18 +350,28 @@ class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
 
 
 class AbstractSAMSpecBase(SmarterBasePydanticModel, abc.ABC):
-    """Pydantic Spec base class.
+    """
+    The ``spec`` of a manifest: the state that the author wants the resource to have.
 
-    Expected to be subclassed by specific manifest classes.
+    Each kind has its own subclass with the fields that configure it, such as the ``strategy`` of a Guardrail. The base
+    class defines no fields. ``apply`` makes the resource match the spec, and ``describe`` returns the resource's
+    current configuration in the same form, so the result can be applied again.
+
+    A kind whose resources can be shared inherits ``AbstractSAMOwnedSpecBase`` instead.
     """
 
 
 class AbstractSAMOwnedSpecBase(AbstractSAMSpecBase, abc.ABC):
     """
-    The manifest spec of a resource that a user owns, and may share.
+    The ``spec`` of a resource that belongs to a user, who may share it with others.
 
-    It is the spec of the kinds whose model is a
-    :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel` with a ``sharing`` field.
+    It adds ``sharing`` to the spec, and is the base class for the kinds whose resources other people may use, such as a
+    Guardrail or an LLMClient.
+
+    **Fields**
+
+    - ``sharing``: ``private`` or ``shared``. Applying a manifest without it makes the resource private, even if the
+      resource was shared before. The resources of the Smarter account are the exception, whose default is ``shared``.
     """
 
     sharing: Optional[SAMSharing] = Field(
@@ -357,7 +387,21 @@ class AbstractSAMOwnedSpecBase(AbstractSAMSpecBase, abc.ABC):
 
 
 class SAMDependency(SmarterBasePydanticModel):
-    """A resource that depends on the resource that a manifest describes."""
+    """
+    A resource that uses the described resource, and prevents its deletion.
+
+    ``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the
+    LLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains
+    the dependency ``{"kind": "LLMClient", "name": "support_bot"}``. The Guardrail can be deleted once the LLMClient no
+    longer lists it, or is deleted.
+
+    The list includes only the resources that the caller may read. Deleting can therefore fail although the list is
+    empty, because a resource in another account uses this one.
+
+    **Fields**
+
+    - ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.
+    """
 
     kind: str = Field(
         ...,
@@ -371,9 +415,17 @@ class SAMDependency(SmarterBasePydanticModel):
 
 
 class AbstractSAMStatusBase(SmarterBasePydanticModel, abc.ABC):
-    """Pydantic Status base class.
+    """
+    The ``status`` of a manifest: what Smarter reports about an existing resource.
 
-    Expected to be subclassed by specific manifest classes.
+    ``describe`` returns it, and it is read-only: a ``status`` in a manifest that a client applies is ignored. Each kind
+    has its own subclass, which adds what is particular to it, such as the events of a Guardrail.
+
+    **Fields**
+
+    - ``recordLocator``: the resource's identifier across Smarter's reports and logs.
+    - ``created`` and ``modified``: when the resource was created, and when it last changed.
+    - ``dependencies``: the resources that use this one, which prevent its deletion. See ``SAMDependency``.
     """
 
     recordLocator: str = Field(
@@ -402,27 +454,32 @@ class AbstractSAMStatusBase(SmarterBasePydanticModel, abc.ABC):
 
 class AbstractSAMBase(SmarterBasePydanticModel, abc.ABC):
     """
-    Abstract base class for all Smarter API Manifest (SAM) models.
+    A Smarter Application Manifest (SAM): the declaration of one resource, such as an LLMClient or a Secret.
 
-    This class serves as the foundational Pydantic model for representing Smarter API manifests.
-    It is intended to be subclassed by concrete manifest classes that define specific resource types
-    within the Smarter API ecosystem.
+    A user writes a manifest as YAML and applies it with ``smarter apply``, and ``smarter describe`` returns the
+    manifest of an existing resource. Each kind has its own subclass, with the ``metadata``, ``spec`` and ``status`` of
+    that kind. For example:
 
-    The ``AbstractSAMBase`` class provides a strongly-typed structure for manifest data, ensuring
-    that all manifests adhere to a consistent schema and validation logic. It includes built-in
-    validation for core manifest fields and supports structured access to manifest data.
+    .. code-block:: yaml
 
-    Subclasses should implement or extend this class to define the specific data and behaviors
-    required for their respective manifest types. This design promotes code reuse, type safety,
-    and robust validation across all Smarter API manifests.
+        apiVersion: smarter.sh/v1
+        kind: Guardrail
+        metadata:
+          name: redact_card_numbers
+          description: Redacts credit card numbers from the user's message.
+          version: 1.0.0
+        spec:
+          config:
+            stage: input
+            ...
 
-    The class also provides methods for validating manifest data and for representing the manifest
-    as a string for debugging or logging purposes.
+    **Fields**
 
-    .. note::
-
-        Do not instantiate this class directly. Instead, create subclasses that define the
-        required fields and any additional validation or methods specific to your manifest type.
+    - ``apiVersion``: the version of the manifest's format, ``smarter.sh/v1``.
+    - ``kind``: the kind of resource, e.g. ``Guardrail``.
+    - ``metadata``: the resource's name, description, version, tags and annotations.
+    - ``spec``: the configuration that the author wants.
+    - ``status``: what Smarter reports about the resource. It is read-only, and absent from a manifest that is applied.
     """
 
     apiVersion: str = Field(
@@ -444,16 +501,12 @@ class AbstractSAMBase(SmarterBasePydanticModel, abc.ABC):
     @classmethod
     def validate_apiVersion(cls, v) -> str:
         """
-        Validates the ``apiVersion`` field for a manifest.
+        Validate that the ``apiVersion`` is one that Smarter supports.
 
-        This method ensures that the ``apiVersion`` attribute is present and matches one of the
-        supported API versions defined in ``SmarterApiVersions``. If the value is missing or invalid,
-        a ``SAMValidationError`` is raised.
-
-        :param v: The value of the ``apiVersion`` field to validate.
-        :type v: str
-        :raises smarter.lib.manifest.exceptions.SAMValidationError: If the value is missing or not a supported version.
-        :return: The validated ``apiVersion`` string.
+        :param v: The API version.
+        :returns: The API version.
+        :raises smarter.lib.manifest.exceptions.SAMValidationError: If the value is missing, or is not in
+            ``SmarterApiVersions``.
         """
         if v in [None, ""]:
             raise SAMValidationError("Missing required manifest key: apiVersion")
@@ -465,16 +518,10 @@ class AbstractSAMBase(SmarterBasePydanticModel, abc.ABC):
     @classmethod
     def validate_metadata(cls, v) -> AbstractSAMMetadataBase:
         """
-        Validates the ``metadata`` field for a manifest.
+        Ensure that the ``metadata`` is a model.
 
-        This method ensures that the ``metadata`` attribute is an instance of
-        :class:`AbstractSAMMetadataBase`. If a dictionary is provided, it will be coerced
-        into an ``AbstractSAMMetadataBase`` object. This guarantees that the manifest metadata
-        is always properly structured and validated.
-
-        :param v: The value of the ``metadata`` field to validate.
-        :type v: dict or AbstractSAMMetadataBase
-        :return: The validated ``metadata`` object.
+        :param v: The metadata, as a model or a dict.
+        :returns: The metadata, as an :class:`AbstractSAMMetadataBase`.
         """
         if isinstance(v, dict):
             return AbstractSAMMetadataBase(**v)

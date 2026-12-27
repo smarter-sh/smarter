@@ -1,5 +1,22 @@
 # pylint: disable=C0115,W0212
-"""Account admin."""
+"""
+Django admin classes of the account app: accounts, contacts, users, budgets, charges, prices and data exports.
+
+Operators use these pages to inspect and correct the platform's account data. Each class describes the list and the form
+of one model, and is registered on :data:`~smarter.apps.core.account.admin.site.smarter_restricted_admin_site` at the
+end of this module. The base classes, which decide who may see and change which rows, are in
+:mod:`smarter.apps.core.account.admin.site`.
+
+**Who sees what**
+
+- **Accounts, contacts and users**: a superuser sees every row, and a staff user sees those of their own accounts.
+- **All other models**: superusers only. Budgets, constraints, locks, charges and prices have no owner that a staff user
+  could be matched with.
+
+Charges, aggregated charges and data exports are records that the platform writes, so their fields are read-only.
+
+:func:`smarter_filter_queryset_for_user_profile` limits a queryset to the rows that a user's role allows.
+"""
 
 from typing import Optional
 
@@ -40,9 +57,9 @@ logger = logging.getSmarterLogger(__name__)
 
 def _user_role_name(user_profile: UserProfile) -> str:
     """
-    Name the role of a user profile's user, for logging.
+    Return the name of the role of a user profile's user, for logging.
 
-    :param user_profile: The user profile whose user's role is named.
+    :param user_profile: The user profile.
     :returns: ``"superuser"``, ``"staff"`` or ``"customer"``.
     """
     if user_profile.user.is_superuser:
@@ -58,7 +75,7 @@ def _filter_queryset_for_staff(
     user_profile_filter: Optional[str],
 ) -> QuerySet:
     """
-    Filter a queryset for a staff user: the objects that the user's profile owns.
+    Return the rows of a queryset that a staff user's profile owns.
 
     :param user_profile: The staff user's profile.
     :param qs: The queryset to filter.
@@ -83,7 +100,7 @@ def _filter_queryset_for_staff(
 
 def _owned_queryset(user_profile: UserProfile, qs: QuerySet, user_profile_filter: str) -> QuerySet:
     """
-    Select the objects of a queryset that a user's profile owns.
+    Return the rows of a queryset that a user profile owns.
 
     :param user_profile: The user's profile.
     :param qs: The queryset to filter.
@@ -110,7 +127,7 @@ def _shared_queryset(
     user_profile_filter: str,
 ) -> QuerySet:
     """
-    Select the objects of a queryset that are shared with a user: those that the account's admin owns.
+    Return the rows of a queryset that are shared with a user: those that the account's administrator owns.
 
     :param user_profile: The user's profile.
     :param admin_profile: The user profile of the account's admin.
@@ -138,7 +155,7 @@ def _filter_queryset_for_customer(
     user_profile_filter: Optional[str],
 ) -> QuerySet:
     """
-    Filter a queryset for a customer: the objects the user owns, plus those that the account's admin owns.
+    Return the rows of a queryset that a customer may see: their own, and those that the account's administrator owns.
 
     :param user_profile: The customer's profile.
     :param qs: The queryset to filter.
@@ -192,16 +209,28 @@ def smarter_filter_queryset_for_user_profile(
     user_profile_filter: Optional[str] = "user_profile",
 ) -> QuerySet:
     """
-    Helper method to filter a queryset based on the user's role and ownership of the objects in the queryset.
+    Return the rows of a queryset that a user may see, according to the user's role.
 
-    Queryset is assumed to have a user_profile field that is a foreign key to the UserProfile model.
-
-    FIX NOTE: refactor this to use SmarterQuerySetWithPermissions()
+    - **Superuser**: every row.
+    - **Staff**: the rows that the user's own profile owns. Rows of other users of the same account are not included.
+    - **Customer**, any other user: the rows that the user's profile owns, and those that the account's administrator
+      owns, which are shared with the account.
+    - **No profile**: no rows.
 
     .. warning::
 
-        This function only works for models that inherit from
-        smarter.apps.core.account.models.MetaDataWithOwnershipModel
+        Except for a superuser, this function works only for models that inherit from
+        :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel`, whose ``user_profile`` field holds the
+        owner. For another model, the filter's ``FieldError`` is logged and the result is empty.
+
+    FIX NOTE: refactor this to use SmarterQuerySetWithPermissions().
+
+    :param user_profile: The profile of the user who sent the request, or None.
+    :param qs: The queryset to filter.
+    :param account_filter: The name of the field that holds the row's account, to limit a customer's rows to their
+        account as well, or None.
+    :param user_profile_filter: The name of the field that holds the owner's user profile.
+    :returns: The rows that the user may see.
     """
     # 1.) no user_profile, no queryset. This is checked first: the logging below reads user_profile.user.
     if not user_profile:
@@ -236,7 +265,19 @@ def smarter_filter_queryset_for_user_profile(
 
 # @admin.register(Account)
 class AccountAdmin(SmarterStaffOnlyModelAdmin):
-    """Account model admin."""
+    """
+    The admin page of :class:`~smarter.apps.core.account.models.Account`: the organizational units on the platform.
+
+    An account is a container for people and their resources. It can stand for a company, a functional area such as
+    marketing, a section of a course, or any other organizational unit.
+
+    Superusers list and edit every account and may add one. A staff user sees only the accounts that they belong to, and
+    can view them but not change or delete them, because
+    :func:`~smarter.apps.core.account.admin.site.smarter_has_ud_permission` refuses changes to accounts by anybody but a
+    superuser.
+
+    The account number of an existing account is read-only, because record locators, URLs and api clients refer to it.
+    """
 
     model = Account
 
@@ -249,11 +290,13 @@ class AccountAdmin(SmarterStaffOnlyModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         """
-        Make an existing account's number read-only, for superusers too: it never changes.
+        Return the read-only fields, which include the account number of an existing account.
+
+        The number is read-only for superusers too, because it never changes.
 
         :param request: The admin request.
         :param obj: The account, or None for a new one, which may be given a number.
-        :returns: The fields' names.
+        :returns: The names of the fields.
         """
         readonly_fields = super().get_readonly_fields(request, obj)
         if obj is None:
@@ -262,10 +305,10 @@ class AccountAdmin(SmarterStaffOnlyModelAdmin):
 
     def get_queryset(self, request: HttpRequest):
         """
-        Return every account for a superuser, and a staff user's own accounts for them.
+        Return the accounts that the request's user may see.
 
         :param request: The admin request.
-        :returns: The accounts.
+        :returns: Every account for a superuser, and the accounts that a staff user belongs to.
         """
         qs = super().get_queryset(request)
         user = smarter_admin_user(request)
@@ -278,7 +321,15 @@ class AccountAdmin(SmarterStaffOnlyModelAdmin):
 
 # @admin.register(AccountContact)
 class AccountContactAdmin(SmarterStaffOnlyModelAdmin):
-    """AccountContact model admin."""
+    """
+    The admin page of :class:`~smarter.apps.core.account.models.AccountContact`: who receives email about an account.
+
+    Superusers list and edit every contact. A staff user sees the contacts of the accounts that they belong to, and can
+    view them but not change them, because an account contact isn't an owned resource that ownership permission could be
+    checked for.
+
+    Saving a new contact here sends the welcome email to its address, as creating one anywhere else does.
+    """
 
     model = AccountContact
     search_fields = ("first_name", "last_name", "email", "account__company_name")
@@ -291,10 +342,10 @@ class AccountContactAdmin(SmarterStaffOnlyModelAdmin):
 
     def get_queryset(self, request: HttpRequest):
         """
-        Return every contact for a superuser, and the contacts of a staff user's own accounts for them.
+        Return the contacts that the request's user may see.
 
         :param request: The admin request.
-        :returns: The contacts.
+        :returns: Every contact for a superuser, and the contacts of the accounts that a staff user belongs to.
         """
         qs = super().get_queryset(request)
         user = smarter_admin_user(request)
@@ -306,7 +357,16 @@ class AccountContactAdmin(SmarterStaffOnlyModelAdmin):
 
 
 class ResourceConstraintInline(admin.TabularInline):
-    """The resources that a budget is attached to."""
+    """
+    The table of a budget's resources on the budget's admin page.
+
+    :class:`BudgetAdmin` includes it, so that an operator can attach a budget to resources and detach it while editing
+    the budget. Each row is one :class:`~smarter.apps.core.account.models.ResourceConstraint`, which identifies the
+    resource by its resource locator.
+
+    ``warned_at`` and ``exceeded_at`` are read-only: the platform sets them when the resource's spending reaches the
+    budget's warning threshold and its limit.
+    """
 
     model = ResourceConstraint
     extra = 0
@@ -315,7 +375,14 @@ class ResourceConstraintInline(admin.TabularInline):
 
 
 class BudgetAdmin(SmarterSuperUserOnlyModelAdmin):
-    """Budget model admin."""
+    """
+    The admin page of :class:`~smarter.apps.core.account.models.Budget`: spending limits that apply to resources.
+
+    A budget might allow each student of a course $10 per month, or a department's LLMClient a total of $500.
+
+    Only superusers may open it, because they define the platform's budgets. The form includes the budget's resources
+    (:class:`ResourceConstraintInline`), so a budget and the resources that it limits are edited together.
+    """
 
     model = Budget
     search_fields = ("name", "description")
@@ -338,7 +405,7 @@ class BudgetAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def get_queryset(self, request: HttpRequest):
         """
-        Return the rows that the request's user may see in the admin.
+        Return the budgets that the request's user may see.
 
         :param request: The admin request.
         :returns: The queryset, filtered by :func:`smarter_filter_queryset_for_user_profile`.
@@ -352,7 +419,13 @@ class BudgetAdmin(SmarterSuperUserOnlyModelAdmin):
 
 
 class ResourceConstraintAdmin(SmarterSuperUserOnlyModelAdmin):
-    """ResourceConstraint model admin."""
+    """
+    The admin page of :class:`~smarter.apps.core.account.models.ResourceConstraint`: which budget limits which resource.
+
+    Only superusers may open it. The list spans all budgets, so an operator can search for a resource locator to find
+    the budgets that apply to a resource, and see when each last issued a warning or was exceeded. :class:`BudgetAdmin`
+    shows the same rows, one budget at a time.
+    """
 
     model = ResourceConstraint
 
@@ -366,7 +439,7 @@ class ResourceConstraintAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def get_queryset(self, request: HttpRequest):
         """
-        Return the rows that the request's user may see in the admin.
+        Return the resource constraints that the request's user may see.
 
         :param request: The admin request.
         :returns: The queryset, filtered by :func:`smarter_filter_queryset_for_user_profile`.
@@ -381,9 +454,14 @@ class ResourceConstraintAdmin(SmarterSuperUserOnlyModelAdmin):
 
 class DataExportAdmin(SmarterSuperUserOnlyModelAdmin):
     """
-    DataExport model admin: who downloaded their data, and when.
+    The admin page of :class:`~smarter.apps.core.account.models.DataExport`: who downloaded their data, and when.
 
-    Read-only, because the Celery task :func:`smarter.apps.core.account.tasks.data_exports.create_data_export` writes it.
+    Only superusers may open it. They use it to see whether a user's Download My Data succeeded, at which step it
+    failed, and how many manifests it contained.
+
+    Every field is read-only and no row can be added, because
+    :func:`smarter.apps.core.account.tasks.data_exports.create_data_export` writes the rows. A superuser can still
+    delete a row.
     """
 
     model = DataExport
@@ -395,27 +473,33 @@ class DataExportAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         """
-        Make every field read-only.
+        Return every field of the model, so that the whole form is read-only.
 
         :param request: The admin request.
         :param obj: The export, or None.
-        :returns: Every field's name.
+        :returns: The names of the fields.
         """
         return [field.name for field in self.model._meta.fields]  # pylint: disable=protected-access
 
     def has_add_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Refuse to add exports in the admin: users start them from the user menu.
+        Return False: users start exports from the user menu, not in the admin.
 
         :param request: The admin request.
-        :param obj: The object, unused, as in the base class.
+        :param obj: Unused, as in the base class.
         :returns: False.
         """
         return False
 
 
 class ResourceLockAdmin(SmarterSuperUserOnlyModelAdmin):
-    """ResourceLock model admin."""
+    """
+    The admin page of :class:`~smarter.apps.core.account.models.ResourceLock`: resources that a budget has blocked.
+
+    The platform locks a resource when its spending exceeds a budget whose action is to lock it. Only superusers may
+    open the page. They search it for a resource locator to find out why a resource is refused, from ``reason`` and
+    ``resource_constraint``, and until when, from ``expiration_date``.
+    """
 
     model = ResourceLock
 
@@ -428,7 +512,7 @@ class ResourceLockAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def get_queryset(self, request: HttpRequest):
         """
-        Return the rows that the request's user may see in the admin.
+        Return the resource locks that the request's user may see.
 
         :param request: The admin request.
         :returns: The queryset, filtered by :func:`smarter_filter_queryset_for_user_profile`.
@@ -443,28 +527,34 @@ class ResourceLockAdmin(SmarterSuperUserOnlyModelAdmin):
 
 class ChargeAdmin(SmarterSuperUserOnlyModelAdmin):
     """
-    Charge model admin, read-only.
+    The read-only admin page of :class:`~smarter.apps.core.account.models.Charge`: charges for the use of resources.
 
-    A charge has a resource locator, not an owner, so it can't be scoped to an account: only superusers see
-    charges here. An account's users see theirs in the web console.
+    A charge records the tokens and the cost of one use of one resource. A prompt to an LLMClient, for example,
+    creates a charge to the LLMClient, one to the Provider, one to the user who is billed, and one to that user's
+    account.
+
+    Only superusers may open it. A charge has a resource locator instead of an owner, so the admin can't limit the list
+    to a staff user's account. An account's users see their own charges in the web console.
+
+    Charges can't be added, changed or deleted here, because bills and budgets are calculated from them.
     """
 
     model = Charge
 
     def get_readonly_fields(self, request, obj=None):
         """
-        Make every field read-only: rows are written by the platform, never in the admin.
+        Return every field of the model, so that the whole form is read-only.
 
         :param request: The admin request.
-        :param obj: The row being viewed, or None.
-        :returns: The names of all of the model's fields.
+        :param obj: The charge, or None.
+        :returns: The names of the fields.
         """
         # pylint: disable=protected-access
         return [field.name for field in self.model._meta.fields]
 
     def has_add_permission(self, request, obj=None):
         """
-        Refuse to add rows in the admin.
+        Return False: the platform records charges, not an operator.
 
         :param request: The admin request.
         :param obj: Unused.
@@ -474,20 +564,20 @@ class ChargeAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         """
-        Refuse to change rows in the admin.
+        Return False: a charge is not changed after it is recorded.
 
         :param request: The admin request.
-        :param obj: The row, or None.
+        :param obj: The charge, or None.
         :returns: False.
         """
         return False
 
     def has_delete_permission(self, request, obj=None):
         """
-        Refuse to delete rows in the admin.
+        Return False: a charge can't be deleted in the admin.
 
         :param request: The admin request.
-        :param obj: The row, or None.
+        :param obj: The charge, or None.
         :returns: False.
         """
         return False
@@ -508,10 +598,13 @@ class ChargeAdmin(SmarterSuperUserOnlyModelAdmin):
 
 class LLMPricesAdmin(SmarterSuperUserOnlyModelAdmin):
     """
-    LLMPrices model admin, for superusers: the platform's prices are the same for every account.
+    The admin page of :class:`~smarter.apps.core.account.models.LLMPrices`: what the platform charges for tokens.
 
-    Only an operator sets the prices, here: a model without a price costs nothing. A price that a person
-    changes here becomes theirs (:attr:`LLMPriceSource.HUMAN`).
+    Only superusers may open it, because the prices are the same for every account. This page is where an operator sets
+    them. A model without a price costs nothing, so check the list after adding a provider or a model.
+
+    A price that an operator changes here is marked as set by a person (:attr:`LLMPriceSource.HUMAN
+    <smarter.apps.core.account.models.LLMPriceSource.HUMAN>`), unless the operator also chooses another source.
     """
 
     model = LLMPrices
@@ -536,12 +629,14 @@ class LLMPricesAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def save_model(self, request, obj, form, change):
         """
-        Save a price, as a person's when its price changed, unless the person also chose its source.
+        Save a price, and mark it as set by a person if the operator changed the amount.
+
+        The source is left as the operator chose it if they changed the source too.
 
         :param request: The admin request.
         :param obj: The price.
         :param form: The admin form.
-        :param change: True when the price already existed.
+        :param change: True if the price already existed.
         """
         price_fields = {"price", "input_price", "output_price"}
         changed_fields = set(form.changed_data)
@@ -552,24 +647,32 @@ class LLMPricesAdmin(SmarterSuperUserOnlyModelAdmin):
 
 
 class AggregatedChargesAdmin(SmarterSuperUserOnlyModelAdmin):
-    """AggregatedCharges model admin, read-only, for superusers, as :class:`ChargeAdmin` is."""
+    """
+    The read-only admin page of :class:`~smarter.apps.core.account.models.AggregatedCharges`: charges by hour.
+
+    A scheduled task adds up each resource's charges by hour and charge type, and later combines the hours of earlier
+    months into days. Budgets and the dashboard read the totals. Only superusers may open the page, for the same reason
+    as :class:`ChargeAdmin`: a total has a resource locator instead of an owner.
+
+    The totals can't be added, changed or deleted here, because the platform calculates them.
+    """
 
     model = AggregatedCharges
 
     def get_readonly_fields(self, request, obj=None):
         """
-        Make every field read-only: rows are written by the platform, never in the admin.
+        Return every field of the model, so that the whole form is read-only.
 
         :param request: The admin request.
-        :param obj: The row being viewed, or None.
-        :returns: The names of all of the model's fields.
+        :param obj: The total, or None.
+        :returns: The names of the fields.
         """
         # pylint: disable=protected-access
         return [field.name for field in self.model._meta.fields]
 
     def has_add_permission(self, request, obj=None):
         """
-        Refuse to add rows in the admin.
+        Return False: the platform calculates the totals.
 
         :param request: The admin request.
         :param obj: Unused.
@@ -579,20 +682,20 @@ class AggregatedChargesAdmin(SmarterSuperUserOnlyModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         """
-        Refuse to change rows in the admin.
+        Return False: a total can't be changed in the admin.
 
         :param request: The admin request.
-        :param obj: The row, or None.
+        :param obj: The total, or None.
         :returns: False.
         """
         return False
 
     def has_delete_permission(self, request, obj=None):
         """
-        Refuse to delete rows in the admin.
+        Return False: a total can't be deleted in the admin.
 
         :param request: The admin request.
-        :param obj: The row, or None.
+        :param obj: The total, or None.
         :returns: False.
         """
         return False
@@ -616,11 +719,17 @@ class AggregatedChargesAdmin(SmarterSuperUserOnlyModelAdmin):
 
 class RestrictedUserAdmin(UserAdmin):
     """
-    Custom User admin that restricts access to users based on their account.
+    The admin page of :class:`~django.contrib.auth.models.User`, limited to the users of a staff user's account.
 
-    - Superusers can see and edit all users
-    - Staff users can see and edit users within their own account.
-    - Non-staff users cannot see or edit any users.
+    It replaces Django's own user admin, which would let every staff user see all of the platform's users.
+
+    - **Superusers** see, edit and delete every user.
+    - **Staff** may edit the users of their own account, but not their username, ``is_staff`` or ``is_superuser``. They
+      can't delete a user.
+    - **Anyone else** has no access.
+
+    Users can't be added here. ``manage.py create_user`` and the web console's Add New User page also create the user's
+    profile and send the welcome email, which this form would not do.
     """
 
     list_display = (
@@ -637,16 +746,21 @@ class RestrictedUserAdmin(UserAdmin):
     )
 
     def has_add_permission(self, request) -> bool:
-        """Force all adds to the manage.py command, because this adds UserProfile and sends the welcome email."""
+        """
+        Return False: ``manage.py create_user`` adds users, with their profile and the welcome email.
+
+        :param request: The admin request.
+        :returns: False.
+        """
         return False
 
     def has_delete_permission(self, request, obj=None) -> bool:
         """
-        Prevent deletion for non-superusers.
+        Return whether the request's user may delete users: only a superuser may.
 
         :param request: The admin request.
-        :param obj: The User to delete, or None.
-        :returns: True only for an authenticated superuser.
+        :param obj: The user to delete, or None.
+        :returns: True for an authenticated superuser.
         """
         if not hasattr(request, "user") or not request.user.is_authenticated:
             return False
@@ -659,10 +773,10 @@ class RestrictedUserAdmin(UserAdmin):
 
     def has_change_permission(self, request, obj=None) -> bool:
         """
-        Allow change permissions for superusers and to staff users if they are changing a user within their own account.
+        Return whether the request's user may change a user: a superuser may, and staff may within their own account.
 
         :param request: The admin request.
-        :param obj: The User to change, or None. A staff user without an obj may not change anything.
+        :param obj: The user to change, or None for the list, which only a superuser may change.
         :returns: True for a superuser, or for a staff user whose account is ``obj``'s account.
         """
         if not hasattr(request, "user"):
@@ -680,10 +794,10 @@ class RestrictedUserAdmin(UserAdmin):
 
     def _staff_user_shares_account(self, staff_user: User, obj: Optional[User]) -> bool:
         """
-        Decide whether a staff user and the User being changed belong to the same account.
+        Return whether a staff user and the user being changed belong to the same account.
 
-        :param staff_user: The staff user who makes the request.
-        :param obj: The User to change, or None.
+        :param staff_user: The staff user who sent the request.
+        :param obj: The user to change, or None.
         :returns: True if both users have a profile and the profiles' accounts are the same.
         """
         try:
@@ -703,7 +817,7 @@ class RestrictedUserAdmin(UserAdmin):
 
     def has_module_permission(self, request: HttpRequest) -> bool:
         """
-        Show the Users module to staff users only.
+        Return whether the admin's index shows the Users page: it does for staff and superusers.
 
         :param request: The admin request.
         :returns: True if :func:`~smarter.apps.core.account.admin.site.smarter_is_staff` accepts the request.
@@ -712,14 +826,25 @@ class RestrictedUserAdmin(UserAdmin):
 
     @admin.display(description="Account")
     def profile_account(self, obj) -> Optional[Account]:
-        """Custom method to display the account associated with the user's profile."""
+        """
+        Return the account that the list's Account column shows for a user.
+
+        :param obj: The user.
+        :returns: The account of the user's profile, or None if the user has no profile.
+        """
         userprofile = UserProfile.get_cached_object(user=obj)
         if userprofile:
             return userprofile.account
         return None
 
     def get_queryset(self, request):
-        """Customize the queryset based on whether the user is_staff or is_superuser."""
+        """
+        Return the users that the request's user may see.
+
+        :param request: The admin request.
+        :returns: Every user for a superuser, the users of the same account for a staff user, and no users for anyone
+            else.
+        """
         qs = super().get_queryset(request)
         user = get_resolved_user(request.user)
         if not smarter_is_staff(request):  # type: ignore
@@ -740,12 +865,12 @@ class RestrictedUserAdmin(UserAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         """
-        Return the fields that the request user may not change.
+        Return the fields that the request's user may not change.
 
         :param request: The admin request.
-        :param obj: The User being viewed, or None.
-        :returns: For a superuser, the username and dates; for a staff user, also ``is_superuser`` and
-            ``is_staff``; for anyone else, every field.
+        :param obj: The user being viewed, or None.
+        :returns: For a superuser, the username and dates; for a staff user, also ``is_superuser`` and ``is_staff``; for
+            anyone else, every field.
         """
         user = get_resolved_user(request.user)
         if not user:
@@ -760,10 +885,12 @@ class RestrictedUserAdmin(UserAdmin):
 
 class RestrictedUserProfileAdmin(SmarterSuperUserOnlyModelAdmin):
     """
-    Custom UserProfile admin that restricts access to users based on their account.
+    The admin page of :class:`~smarter.apps.core.account.models.UserProfile`: which user belongs to which account.
 
-    - Superusers can see and edit all user_profiles
-    - Anyone else cannot see or edit any user_profiles.
+    A user profile is one person's membership of one account, such as a student's place in a course. It owns the
+    resources that the person creates there, so an incorrect change can give a user access to another account's
+    resources. Only superusers may open the page. :meth:`get_queryset` checks this again and returns no rows to anyone
+    else.
     """
 
     model = UserProfile
@@ -775,7 +902,7 @@ class RestrictedUserProfileAdmin(SmarterSuperUserOnlyModelAdmin):
     # permission is limited to superusers.
     def get_queryset(self, request: HttpRequest):
         """
-        Return every UserProfile for a superuser, and none for anyone else.
+        Return every user profile for a superuser, and no rows for anyone else.
 
         :param request: The admin request.
         :returns: The queryset.

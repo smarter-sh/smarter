@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test User."""
+"""Test an Account together with the profile of an existing user."""
 
 from smarter.apps.core.account.models import Account, UserProfile
 
@@ -8,10 +8,14 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 
 
 class TestAccount(TestAccountMixin):
-    """Test Account model."""
+    """
+    Test that an existing user is given a profile in a new account, and that an account can be changed.
+
+    The user is the test account's non-admin user. ``test_account`` tests the same operations with a user of its own.
+    """
 
     def test_create(self):
-        """Test that we can create an account."""
+        """A UserProfile connects the non-admin user to a second account."""
 
         account = Account.objects.create(
             name=self.hash_suffix + "Test Company".lower().replace(" ", "_").replace("-", "_")
@@ -39,7 +43,7 @@ class TestAccount(TestAccountMixin):
         account.delete()
 
     def test_update(self):
-        """Test that we can update an account."""
+        """A change of company name is saved, and the other fields keep their values."""
 
         account = Account.objects.create(
             name=self.hash_suffix + "Test Company".lower().replace(" ", "_").replace("-", "_")

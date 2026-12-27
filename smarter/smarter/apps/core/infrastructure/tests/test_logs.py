@@ -1,8 +1,7 @@
 """
 Test :mod:`smarter.apps.core.infrastructure.services.logs`.
 
-Nothing reaches Loki: the Loki service's ``requests.get`` is a fake, and the other tests use the
-in-memory log service.
+Nothing reaches Loki: the Loki service's ``requests.get`` is a mock, and the other tests use the in-memory log service.
 """
 
 import re
@@ -46,14 +45,29 @@ NOW = datetime.now(timezone.utc)
 
 
 def line(text: str, minutes_ago: int = 1, component: str = "smarter", pod: str = "smarter-abc") -> LogLine:
-    """A log line, written some minutes ago."""
+    """
+    Return a log line that was written some minutes ago.
+
+    :param text: The text of the line.
+    :param minutes_ago: The age of the line.
+    :param component: The component that wrote it, which is also the container's name.
+    :param pod: The pod that wrote it.
+    :returns: The line.
+    """
     return LogLine(
         timestamp=NOW - timedelta(minutes=minutes_ago), component=component, pod=pod, container=component, line=text
     )
 
 
 def response(body=None, status_code: int = 200, text: str = "") -> MagicMock:
-    """A fake requests.Response, whose json() is ``body``."""
+    """
+    Return a fake ``requests.Response``.
+
+    :param body: The decoded JSON, or an exception for ``json()`` to raise.
+    :param status_code: The HTTP status.
+    :param text: The body as text.
+    :returns: The response.
+    """
     fake = MagicMock(status_code=status_code, text=text)
     if isinstance(body, Exception):
         fake.json.side_effect = body
@@ -63,7 +77,13 @@ def response(body=None, status_code: int = 200, text: str = "") -> MagicMock:
 
 
 class TestParseLevel(InfrastructureTestBase):
-    """Test parse_level() on each format that the platform's pods write."""
+    """
+    Test how the severity of a log line is recognized.
+
+    The platform's pods write several formats: those of the app, the web server, the Celery workers and MariaDB. The
+    function finds the level in each of them, but only at the start of the line, because the message itself can contain
+    a word such as ``ERROR``. A line without a level, e.g. of a traceback, has none.
+    """
 
     def test_formats(self):
         cases = {
@@ -81,13 +101,19 @@ class TestParseLevel(InfrastructureTestBase):
             self.assertEqual(parse_level(text), level, text)
 
     def test_only_the_head_is_read(self):
-        """A message that mentions ERROR late in an INFO line is INFO."""
+        """An INFO line whose message contains the word ERROR has the level INFO."""
         self.assertEqual(parse_level("[x] - INFO - p - " + "x" * 200 + " ERROR"), LogLevel.INFO)
         self.assertEqual(line("[x] - ERROR - p - boom").level, LogLevel.ERROR)
 
 
 class TestEscaping(InfrastructureTestBase):
-    """Test re2_escape() and logql_string()."""
+    """
+    Test the functions that make a value safe to use in a LogQL query.
+
+    A search text can come from an LLM's tool call, so it must match only literally, and must not be able to change the
+    query. ``re2_escape()`` escapes the characters of a regular expression, and ``logql_string()`` escapes quotes and
+    backslashes.
+    """
 
     def test_re2_escape(self):
         self.assertEqual(re2_escape("a.b (c) d-e"), r"a\.b \(c\) d\-e")
@@ -100,7 +126,13 @@ class TestEscaping(InfrastructureTestBase):
 
 
 class TestLogQuery(InfrastructureTestBase):
-    """Test LogQuery's validation and its LogQL."""
+    """
+    Test the structured query with which the platform searches its logs.
+
+    The query is converted to LogQL, Loki's query language, with every value escaped. Its period is limited to the time
+    for which logs are kept, and times without a time zone are in UTC. Invalid names, patterns, limits and periods are
+    refused.
+    """
 
     def test_last(self):
         query = LogQuery.last(timedelta(hours=1))
@@ -162,7 +194,12 @@ class TestLogQuery(InfrastructureTestBase):
 
 
 class TestConfigureLogs(InfrastructureTestBase):
-    """Test configure_logs(), get_logs() and infrastructure.logs."""
+    """
+    Test which log service the platform uses, and how a test replaces it.
+
+    By default the service reads from Loki, and is created once. ``configure_logs()`` installs another service, which
+    the platform then uses through ``infrastructure.logs``.
+    """
 
     def test_default_is_loki(self):
         configure_logs(None)
@@ -176,7 +213,13 @@ class TestConfigureLogs(InfrastructureTestBase):
 
 
 class TestInMemoryLogService(InfrastructureTestBase):
-    """Test InMemoryLogService."""
+    """
+    Test the in-memory log service with which other tests replace Loki.
+
+    It must select lines as Loki does: by period, component, pod, text, pattern and level, with the latest first by
+    default. It also records the queries that it receives. ``setUp()`` adds lines of two components, one of them ten
+    hours old.
+    """
 
     def setUp(self):
         super().setUp()
@@ -229,7 +272,14 @@ class TestInMemoryLogService(InfrastructureTestBase):
 
 
 class TestLokiLogService(InfrastructureTestBase):
-    """Test LokiLogService, with requests.get faked."""
+    """
+    Test how the platform reads its logs from Loki's HTTP API.
+
+    Lines from different streams are merged in the order of their times. An unreachable server, an HTTP error and an
+    invalid response all raise the platform's own exception. In the unit tests the service refuses to send a request
+    unless it is allowed to. ``setUp()`` replaces ``requests.get`` with a mock, ``self.get``, and patches the settings
+    with a test URL.
+    """
 
     def setUp(self):
         super().setUp()
@@ -317,7 +367,12 @@ class TestLokiLogService(InfrastructureTestBase):
 
 
 class TestNanoseconds(InfrastructureTestBase):
-    """Test the conversions to and from Loki's timestamps."""
+    """
+    Test the conversion of times to and from Loki's format.
+
+    Loki represents a time as a string that contains the nanoseconds since 1970. A time that is converted to this format
+    and back is unchanged.
+    """
 
     def test_round_trip(self):
         when = datetime(2026, 11, 2, 14, 0, 0, tzinfo=timezone.utc)

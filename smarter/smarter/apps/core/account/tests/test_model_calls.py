@@ -1,4 +1,8 @@
-"""Test :mod:`smarter.apps.core.account.billing.model_calls`, which journals and charges a resource's own LLM provider calls."""
+"""
+Test the journaling and charging of a resource's own calls to an LLM provider.
+
+The functions are in :mod:`smarter.apps.core.account.billing.model_calls`.
+"""
 
 from typing import Optional
 from unittest.mock import patch
@@ -15,10 +19,16 @@ QUEUE_CREATE_CHARGE = "smarter.apps.core.account.tasks.queue.queue_create_charge
 
 
 class TestModelCalls(SmarterTestBase):
-    """Test the journal entry and the charges of one call, with the queue functions patched."""
+    """
+    Test the journal entry and the charges of one call to an LLM provider.
+
+    Each payer is charged with the key of the call's journal entry, by which the reports connect the two. While the
+    journal is off, no entry is queued, and a failure to queue one never fails the call. The functions that queue the
+    entry and the charges are patched, and :meth:`journal` journals one example call.
+    """
 
     def journal(self) -> Optional[str]:
-        """Journal one call."""
+        """Journal one example call, and return the entry's key."""
         usage = model_calls.token_usage_document(40, 6, 46)
         return model_calls.journal_model_call(
             sender=self.journal,
@@ -56,7 +66,7 @@ class TestModelCalls(SmarterTestBase):
         self.assertEqual(record.command, SmarterJournalCliCommands.PROMPT.value)
 
     def test_journal_failure(self):
-        """A failure to queue the entry is reported with the signal, and never raised."""
+        """A failure to queue the entry is reported with a signal, and never raised."""
         with (
             patch.object(model_calls, "journal_is_enabled", return_value=True),
             patch.object(model_calls, "queue_journal_entry", side_effect=RuntimeError("no broker")),
@@ -66,7 +76,7 @@ class TestModelCalls(SmarterTestBase):
         failed.send.assert_called_once()
 
     def test_charge(self):
-        """Each payer is charged with the journal entry's key, though charging the first one fails."""
+        """Each payer is charged with the journal entry's key, even if charging the first one fails."""
         with (
             patch(QUEUE_CREATE_CHARGE, side_effect=[RuntimeError("no broker"), None]) as queue,
             patch.object(model_calls, "logger") as logger,

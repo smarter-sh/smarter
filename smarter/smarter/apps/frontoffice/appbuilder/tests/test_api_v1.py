@@ -31,7 +31,16 @@ MANIFEST_PATH = "src/backoffice/guardrails/clinic.yaml"
 
 
 class ApiKeyMixin(OpenApiResponseMixin, TestAppProjectBase):
-    """Send requests with API keys, and check each response against the OpenAPI document."""
+    """
+    Send requests with API keys, and check each response against the OpenAPI document.
+
+    ``setUpClass`` creates two keys: one of the ordinary user, who owns the projects, and one of the account's
+    superuser. :meth:`request` sends a request with the first key, unless a test passes another one. :meth:`answer` also
+    checks the status, and validates the JSON against the schema that the document has for the endpoint, so a response
+    that the document doesn't describe fails the test.
+
+    The test's own LLMClient stands in for App Builder's.
+    """
 
     token: str
     admin_token: str
@@ -91,7 +100,21 @@ class ApiKeyMixin(OpenApiResponseMixin, TestAppProjectBase):
 
 
 class TestAppBuilderV1Api(ApiKeyMixin):
-    """Test the API as the owner of a project, and as everybody else."""
+    """
+    Test the public API as the owner of a project, and as other users.
+
+    The tests follow a program that creates, opens and renames a project, reads its files, saves a Secret and applies a
+    manifest. They prove these rules:
+
+    - Every response conforms to the OpenAPI document, including the errors.
+    - A project of another user is answered like one that doesn't exist, also to a superuser. A browser session, or a
+      key that is restricted to one resource, opens nothing.
+    - The value of a Secret is in no response, error or log.
+    - The API answers ``503`` if App Builder has no LLMClient, or if the server has too many open event streams.
+
+    :meth:`test_apply` applies a real Guardrail, and :meth:`test_a_connected_folder` saves a connection in the stack's
+    Redis.
+    """
 
     def test_create_open_and_rename(self):
         """A program creates a project, finds the chat of its conversation, and renames it."""
@@ -250,7 +273,12 @@ class TestAppBuilderV1Api(ApiKeyMixin):
 
 
 class TestAppBuilderV1Team(ApiKeyMixin, TestAppBuilderTeamBase):
-    """Test the team's run."""
+    """
+    Test the team's run through the public API.
+
+    A client sees the run in the project's detail, and cancels it. A second request to cancel is a conflict, because the
+    team no longer has an active run. The run exists only in the database: no worker executes it.
+    """
 
     def test_cancel(self):
         run = self.started()

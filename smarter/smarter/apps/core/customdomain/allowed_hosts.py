@@ -1,15 +1,25 @@
 """
-Django's ``ALLOWED_HOSTS``, with the hosts of the verified custom domains.
+Allowed hosts: how Django accepts requests to the hosts of verified custom domains.
 
-Django refuses a request whose host is not in ``ALLOWED_HOSTS``, with a 400, before any of Smarter's own
-middleware sees it: django-hosts' middleware, the first, calls ``request.get_host()``. The hosts of the
-resources that are served on a custom domain, e.g. a Proxy's ``openai.llm.example.com`` or an LLMClient's
-``support.example.com``, change as custom domains are verified, so they can't be listed in the settings.
-:class:`SmarterAllowedHosts` adds them: every host under a verified custom domain passes Django's check, and
-:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` then accepts only the hosts
-that a resource answers.
+Django answers ``400`` to a request whose host is not in the ``ALLOWED_HOSTS`` setting. The check runs before any of
+Smarter's own middleware, because the first middleware, that of django-hosts, calls ``request.get_host()``. The hosts
+of the resources that serve on a custom domain, such as a Proxy's ``openai.llm.example.com`` or an LLMClient's
+``support.example.com``, change whenever a domain is verified, so a fixed setting cannot list them.
 
-This module is imported by the settings, so it imports the CustomDomain model only once the apps are ready.
+**How it works**
+
+The settings assign a :class:`SmarterAllowedHosts` to ``ALLOWED_HOSTS``. Django iterates it for each request, and
+receives the platform's own hosts, followed by the patterns that :func:`verified_custom_domain_patterns` returns. For
+example, once ``llm.example.com`` is verified, the pattern ``.llm.example.com`` accepts ``openai.llm.example.com``.
+
+**Security**
+
+A pattern accepts every host under a verified domain, whether or not a resource serves on it.
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` then rejects the hosts that
+no resource serves.
+
+The settings import this module before Django's apps are loaded, so it imports the CustomDomain model only when a
+request needs it.
 """
 
 from collections.abc import Iterator
@@ -24,10 +34,13 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def verified_custom_domain_patterns() -> list[str]:
     """
-    The ``ALLOWED_HOSTS`` patterns of the verified custom domains: ``.<domain>``, which allows every host under it.
+    Return the ``ALLOWED_HOSTS`` patterns of the verified custom domains.
 
-    :returns: The patterns, e.g. ``[".llm.example.com"]``, or an empty list before the apps are ready, or if
-        the domains cannot be read, e.g. before the database is migrated.
+    A pattern begins with a dot, e.g. ``.example.com``, and matches the domain and every host under it. An error is
+    logged as a warning rather than raised, because an exception here would fail every request to the platform.
+
+    :returns: The patterns, e.g. ``[".llm.example.com"]``. The list is empty before the apps are ready, or if the
+        domains cannot be read, e.g. because the database has not been migrated.
     """
     if not apps.ready:
         return []
@@ -48,10 +61,13 @@ def verified_custom_domain_patterns() -> list[str]:
 
 class SmarterAllowedHosts(list):
     """
-    The platform's allowed hosts, which the list holds, and, when it is iterated, those of the verified custom domains.
+    The value of Django's ``ALLOWED_HOSTS`` setting, which includes the hosts of verified custom domains.
 
-    Django iterates ``ALLOWED_HOSTS`` to validate a request's host, so each request reads the verified
-    domains, from the cache. The list itself, e.g. its length, is only the platform's hosts.
+    The settings create one instance, from the platform's own hosts. Django iterates it to validate the host of each
+    request, and the iteration also yields the pattern of each verified custom domain, which is read from the cache.
+
+    Only iteration includes the custom domains. Every other operation of the list, such as ``len()`` or indexing,
+    covers the platform's own hosts alone.
     """
 
     def __iter__(self) -> Iterator[str]:

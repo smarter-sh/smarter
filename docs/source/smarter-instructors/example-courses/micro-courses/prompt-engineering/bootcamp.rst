@@ -5,8 +5,8 @@ An eight-hour classroom bootcamp in prompt engineering, for students who need no
 experience. Students build, test and brand an AI assistant by editing a YAML manifest, and leave
 with a working application that they designed for a real audience. Everything students build is a
 Smarter :doc:`LLMClient </smarter-resources/smarter-llmclient>` manifest, the same YAML that runs in
-production, and they start from the nineteen built-in LLMClients that ship with every installation:
-the one-line `simple
+production, and they start from the twenty-six built-in LLMClients that ship with every
+installation: the one-line `simple
 <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-simple.yaml>`__
 assistant, and `customer_support
 <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-customer-support.yaml>`__,
@@ -124,12 +124,16 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        in the case study `Guardrails: Can You Trust the Model?
        <https://smarter.sh/case-studies/guardrails>`__: a keyword guardrail stops an injection and
        misses the same request respelled. Its first discussion question asks why a prompt obeyed 99
-       times in 100 isn't good enough.
+       times in 100 isn't good enough. The same limit applies to procedure. A prompt that gives a
+       quiz lets the model decide each score, while an :doc:`Interview
+       </smarter-resources/smarter-interview>` keeps the steps, the answers and the points out of
+       its hands, as ``prompt_coach`` shows.
    * - 9
      - 45
      - **Lab 4: Break it, then fix it.** Swap assistants with a neighbor, try to make theirs go off
        topic or reveal its instructions, and report what worked. Fix your own with a better prompt
-       or a guardrail. Ungraded.
+       or a guardrail. Then take the quiz that ``prompt_coach`` gives, and try to argue your way to
+       a better mark. Ungraded.
    * - 10
      - 45
      - **Lecture 6: Designing for a real audience.** Interviewing a client, writing example
@@ -265,7 +269,9 @@ justify its design.
 
 Students interview a real client, such as a campus office, a student club or a local business, for
 15 minutes, then build an LLMClient for them with at least one plugin, at least one guardrail and
-custom styles.
+custom styles. If part of the client's job follows fixed steps, such as a booking or a sign-up form,
+it
+belongs in an :doc:`Interview </smarter-resources/smarter-interview>`.
 
 **What students turn in:**
 

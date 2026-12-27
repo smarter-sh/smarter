@@ -42,8 +42,8 @@ def approvers_for(llmclient: "LLMClient", requested_by: Optional[User]) -> list[
 
     They are the active users of the LLMClient's account whom its manifest's ``spec.config.approval.approvers`` names,
     or else its admins, by ``UserProfile.is_account_admin`` or ``User.is_staff``, as
-    :meth:`~smarter.apps.core.account.models.UserProfile.admin_for_account` finds them, except the person whose prompt
-    made the request.
+    :meth:`~smarter.apps.core.account.models.user_profile.lookups.UserProfileLookups.admin_for_account` finds them,
+    except the person whose prompt made the request.
 
     :param llmclient: The LLMClient.
     :param requested_by: The signed-in user who was chatting, or None for an anonymous visitor.

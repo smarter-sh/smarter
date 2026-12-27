@@ -1,10 +1,23 @@
 # pylint: disable=W0613
 """
-Views of the React Infrastructure Resource list in the Smarter web console.
+The Infrastructure Resource list: how the web console shows the ledger of cloud resources to superusers.
 
-The ledger, :class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`, describes the
-platform's cloud infrastructure and what it costs, so it is for superusers only. It is written
-by the infrastructure signals' receivers, so the list is read-only.
+The ledger, :class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`, describes the platform's cloud
+infrastructure and what is billed, which concerns only the platform's operators. The list is read-only, because the
+receivers of the infrastructure signals maintain the ledger.
+
+**How it works**
+
+For example, a superuser opens ``/infrastructure/`` and selects "billable only":
+
+1. :class:`InfrastructureResourceListView` serves the page, and the console renders the list.
+2. The list sends a POST request to :class:`InfrastructureResourceListApiView`, with the body ``{"status": "active",
+   "billableOnly": true, "page": 1}``.
+3. :func:`filter_resources` selects the matching rows, and the view returns one page of them.
+4. The response also contains the counts of the entire ledger, from :func:`summary`, and the values that the filters
+   offer, from :func:`choices`. The filters do not affect either.
+
+A value of the request that is not valid is ignored, or replaced by its default. It does not cause an error.
 """
 
 from http import HTTPStatus
@@ -39,7 +52,12 @@ FORBIDDEN = "Only superusers may see the platform's infrastructure resources."
 
 
 def summary() -> dict[str, int]:
-    """Counts of the ledger's resources: in total, active, active and billable, and destroyed."""
+    """
+    Count the resources of the entire ledger.
+
+    :returns: Four counts: ``total``, ``active``, ``activeBillable`` (active resources that the provider bills for) and
+        ``destroyed``.
+    """
     active = Q(status=InfrastructureResource.Status.ACTIVE)
     return InfrastructureResource.objects.aggregate(
         total=Count("id"),
@@ -51,11 +69,14 @@ def summary() -> dict[str, int]:
 
 def filter_resources(body: SmarterDictType) -> QuerySet[InfrastructureResource]:
     """
-    The ledger's resources that match the list's filters, newest first.
+    Return the ledger's resources that match the filters of a request, newest first.
 
-    :param body: The list's request, whose filters are optional: ``status``, ``active``,
-        ``destroyed`` or ``all``; ``billableOnly``; ``provider``; ``resourceType``, e.g.
-        ``kubernetes.node``; and ``text``, which the resource's name, type, id or service contains.
+    :param body: The body of the request. Every filter is optional, and one with an invalid value is ignored:
+
+        - ``status``: ``active`` or ``destroyed``. Any other value, such as ``all``, selects both.
+        - ``billableOnly``: True to select only the resources that the provider bills for.
+        - ``provider`` and ``resourceType``: exact values, e.g. ``aws`` and ``kubernetes.node``.
+        - ``text``: text that the resource's name, type, id or service must contain, in upper or lower case.
     :returns: The matching resources.
     """
     qs = InfrastructureResource.objects.order_by("-created_at", "-id")
@@ -81,7 +102,11 @@ def filter_resources(body: SmarterDictType) -> QuerySet[InfrastructureResource]:
 
 
 def choices() -> dict[str, list[str]]:
-    """The providers and resource types of the whole ledger, for the list's filters."""
+    """
+    Return the values that the list's filters offer: the providers and resource types in the entire ledger.
+
+    :returns: The distinct values, sorted, as ``providers`` and ``resourceTypes``.
+    """
 
     def distinct(field: str) -> list[str]:
         return list(InfrastructureResource.objects.order_by(field).values_list(field, flat=True).distinct())
@@ -91,13 +116,13 @@ def choices() -> dict[str, list[str]]:
 
 def positive_int(value: Any, default: int, maximum: Optional[int] = None) -> int:
     """
-    An integer of the request, from 1 up to ``maximum``, if any, or else ``default``.
+    Return a number from a request, or a default if the value is not valid.
 
-    :param value: The request's value, of any type.
-    :param default: The value to use when ``value`` is not an integer from 1 up to ``maximum``.
-        A boolean is not an integer here.
-    :param maximum: The largest value allowed, or None for no limit.
-    :returns: ``value``, or ``default``.
+    :param value: The value in the request, of any type.
+    :param default: The number to return if ``value`` is not an integer from 1 to ``maximum``. A boolean is not accepted
+        as an integer.
+    :param maximum: The largest number accepted, or None for no limit.
+    :returns: ``value`` or ``default``. A value above the maximum is replaced by the default, not by the maximum.
     """
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         return default
@@ -108,21 +133,26 @@ def positive_int(value: Any, default: int, maximum: Optional[int] = None) -> int
 
 class InfrastructureResourceListView(ConsoleAppView):
     """
-    The Infrastructure Resource list page, ``/infrastructure/``, which the single-page console serves (ADR-035).
+    The page of the Infrastructure Resource list, ``/infrastructure/``, in the single-page web console (ADR-035).
 
-    The console renders ``@smarter/infrastructure-resource-list``'s list at the page's path for a superuser, and shows
-    anyone else that the page is not found; the list calls :class:`InfrastructureResourceListApiView`, which answers
-    403 Forbidden to a user who is not a superuser.
+    The view serves the console, which renders the list of ``@smarter/infrastructure-resource-list`` for a superuser,
+    and a "not found" page for anyone else. The page contains no data: the list requests it from
+    :class:`InfrastructureResourceListApiView`, which verifies the user again.
     """
 
 
 @method_decorator(login_required, name="dispatch")
 class InfrastructureResourceListApiView(SmarterNeverCachedWebView):
     """
-    A page of the ledger's resources that match the list's filters, newest first, and a summary of all of them.
+    The endpoint of the Infrastructure Resource list, ``POST /api/web/infrastructure/listview/``.
 
-    The request's JSON body may have the filters of :func:`filter_resources`, and ``page``, from
-    1, and ``pageSize``, up to :data:`MAX_PAGE_SIZE`. A page past the last is the last.
+    It returns one page of the ledger's resources that match the filters, newest first, together with the counts of the
+    entire ledger and the values that the filters offer. Only a superuser may call it. Any other signed-in user receives
+    403 Forbidden, and an anonymous user is redirected to the login page.
+
+    **Request.** The JSON body is optional. It can contain the filters of :func:`filter_resources`, and ``page``, which
+    starts at 1, and ``pageSize``, whose maximum is :data:`MAX_PAGE_SIZE`. A page number after the last page returns the
+    last page.
 
     **Response**::
 
@@ -136,10 +166,14 @@ class InfrastructureResourceListApiView(SmarterNeverCachedWebView):
 
     def post(self, request: ASGIRequest, *args, **kwargs) -> JsonResponse:
         """
-        Return a page of the ledger's resources that match the filters in the JSON body, and a summary.
+        Return a page of the ledger's resources that match the filters in the JSON body.
 
-        :param request: The request, whose JSON body has the filters, ``page`` and ``pageSize``.
-        :returns: The JSON response described above, or 403 Forbidden for a user who is not a superuser.
+        A body that is not a JSON object is treated as empty.
+
+        :param request: The request.
+        :param args: Additional positional arguments, which are ignored.
+        :param kwargs: Additional keyword arguments, which are ignored.
+        :returns: The response that the class documents, or 403 Forbidden if the user is not a superuser.
         """
         if not request.user.is_superuser:  # type: ignore[union-attr]
             return JsonResponse({"error": FORBIDDEN}, status=HTTPStatus.FORBIDDEN)

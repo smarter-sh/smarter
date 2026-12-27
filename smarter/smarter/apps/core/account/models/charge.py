@@ -1,38 +1,34 @@
 """
-Account Charge Model and Constants
-==================================
+Charges: what each use of a resource cost, and the totals that budgets, reports and dashboards read.
 
-This module defines the :class:`Charge` model for tracking periodic billing events associated with user profiles.
-It also provides constants for charge types and providers, and emits a signal when a new charge is created.
+LLM providers bill for every token, and an organization has to know who and what spent the money: which student, which
+LLMClient, which API key. Smarter therefore writes a charge for each resource that takes part in a call, like the lines
+of an itemized bill. Every figure that Smarter reports about spending, and every budget that it enforces, is a sum of
+these charges.
 
-Classes & Constants
--------------------
+**What it provides**
 
-- :class:`Charge`: Represents a single billing event for a user profile, including provider, charge type, token usage, and references.
-- :data:`ChargeTypes`: List of available charge types (completion, plugin, tool, compute).
-- :class:`Actuals`, :func:`get_actuals`: what a resource has actually spent in a period of time;
-  :func:`get_daily_actuals` and :func:`get_lifetime_actuals`, the same for several resources at once.
+- :class:`Charge`: one use of one resource, with its tokens and its cost in USD. :class:`ChargeTypes` lists what a use
+  can be, e.g. a completion or a tool call.
+- :class:`AggregatedCharges`: the charges of one resource in one hour, added up. :func:`aggregate_charges` creates them.
+- :class:`Actuals`: the total spending of a resource in a period. :func:`get_actuals` returns it for one resource, and
+  :func:`get_daily_actuals`, :func:`get_hourly_actuals` and :func:`get_lifetime_actuals` for several at once.
+- :func:`get_last_charged`: when each of several resources was last used.
 
-Key Features
-------------
+**How it works**
 
-- Tracks provider, charge type, token usage, and references for each billing event.
-- Emits a signal (`new_charge_created`) when a new charge is created for downstream processing.
-- Integrates with Smarter logging and signal systems.
+1. A prompt to an LLMClient ends. The harness queues one charge for each resource that took part in it, such as the
+   LLMClient, its Provider and the user's UserProfile.
+2. The Celery task ``create_charge`` prices the tokens with :class:`~smarter.apps.core.account.models.LLMPrices`, and
+   saves the charges. Each save sends ``new_charge_created``, whose receiver evaluates the resource's budgets.
+3. Every hour, :func:`aggregate_charges` adds the new charges up into AggregatedCharges.
 
-Example
--------
+**Rules**
 
-.. code-block:: python
-
-    from smarter.apps.core.account.models import Charge
-
-    charge = Charge.objects.create(
-        charge_type="completion",
-        prompt_tokens=100,
-        completion_tokens=200,
-        total_tokens=300,
-    )
+- Read totals with the ``get_*`` functions, which combine both tables. Adding up the rows of one table gives a wrong
+  total: aggregated charges are missing from the first, or the last hour from the second.
+- The charges of one request are not added together. Each resource's charge carries the full cost of the request.
+- The cost is fixed when the charge is created. A later change of a model's price doesn't alter it.
 """
 
 from dataclasses import dataclass
@@ -62,17 +58,15 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class ChargeTypes(SmarterEnumAbstract):
     """
-    Charge types enumeration.
+    What a charge is for, stored in ``Charge.charge_type``.
 
-    This enumeration defines the different types of charges that can be associated with user profiles.
-    Each charge type corresponds to a specific billing event, such as prompt completion, plugin usage, or tool usage.
+    The code that spends chooses the type when it queues the charge. Together with the provider and the model, it finds
+    the price in :class:`~smarter.apps.core.account.models.LLMPrices`, and the usage reports select their rows by it.
 
-    The charge types are:
-
-    - ``PROMPT_COMPLETION``: a prompt completion charge.
-    - ``PLUGIN``: a plugin charge.
-    - ``TOOL``: a tool charge.
-    - ``COMPUTE``: an hour of infrastructure, e.g. the nodes of an LLMHostCompute. It has no tokens.
+    - ``PROMPT_COMPLETION``: an LLM's answer to a prompt, whether through an LLMClient or a Proxy.
+    - ``PLUGIN``: a call of a plugin by an LLM.
+    - ``TOOL``: a call of any other tool, e.g. of an MCPClient or a Vectorstore.
+    - ``COMPUTE``: an hour of infrastructure, e.g. the nodes of an LLMHostCompute. It has a cost, but no tokens.
     - ``MEDIA``: an image, a recording or a transcription that a media model made for an LLMClient.
     - ``COMPACTION``: the summary of a long conversation's older turns, which an LLMClient's requests send in their
       place. See :mod:`smarter.apps.backoffice.harness.base.compaction`.
@@ -98,32 +92,59 @@ CHARGE_TYPES = [
 
 class Charge(TimestampedModel):
     """
-    Charge model for tracking periodic account billing events.
+    One line of an itemized bill: what a single use of a resource consumed, and what it cost.
 
-    A signal is emitted when a new charge is created, enabling downstream billing and analytics workflows.
+    Whenever Smarter spends money on somebody's behalf, it records a charge. A charge might be for:
 
-    Represents a single billing event for a resource.
+    - an LLM's answer to a prompt, priced by its tokens;
+    - a call of a plugin or of another tool that the LLM decided to use;
+    - an image or a recording that a media model produced;
+    - an hour of the servers that run a self-hosted LLM, which has a cost but no tokens.
 
-    :param resource_locator: String. The TimestampedModel.resource_locator of the resource that this charge is associated with.
-    :param charge_type: String. The type of charge (e.g., completion, plugin, tool).
-    :param prompt_tokens: Integer. Number of prompt tokens used.
-    :param completion_tokens: Integer. Number of completion tokens used.
-    :param total_tokens: Integer. Total tokens used.
-    :param total_cost: Decimal. The cost in USD, priced when the charge was made.
-    :param model: String. The LLM that was called, or empty.
-    :param journal_key: String, optional. The key of the journal entry of the request that made the charge. The
-        usage reports of Providers and Proxies join a request's charges, and its journal entry, by it.
-    :param aggregated_at: Datetime, optional. When the charge was aggregated, if it is kept after that.
+    **One request, several charges**
 
-    **Example usage**::
+    The same answer usually concerns several parties, and each of them needs its own bill. For a prompt to an
+    LLMClient, Smarter creates one charge for each of these:
 
-        charge = Charge.objects.create(
-            resource_locator=resource_locator,
-            charge_type="completion",
+    - the LLMClient that answered, and the Provider whose model it called;
+    - the person who is billed, and their account. That is the owner of the LLMClient, whoever sent the prompt, except
+      in the web console's workbench, where it is the person who is prompting;
+    - the Smarter API key that authenticated the request, if there was one.
+
+    Each party can then have its own budget and usage report. It also means that adding up the charges of different
+    resources counts the same money more than once: always add up the charges of one resource.
+
+    The Celery task ``create_charge`` creates the charges after a call to an LLM or a tool, and an hourly task creates
+    those of an LLMHostCompute.
+
+    Most charges are short-lived. :func:`aggregate_charges` adds them to :class:`AggregatedCharges` every hour, and then
+    deletes those without a ``journal_key``.
+
+    **Fields**
+
+    - ``resource_locator``: the record locator of the charged resource, e.g. ``llmclient-rc2x``.
+    - ``charge_type``: a value of :class:`ChargeTypes`.
+    - ``prompt_tokens``, ``completion_tokens`` and ``total_tokens``: the tokens. They are 0 for compute.
+    - ``total_cost``: the cost in USD, priced when the charge was created. It is 0 for a model without a price.
+    - ``model``: the LLM that was called, or an empty string, e.g. for compute.
+    - ``journal_key``: the key of the request's journal entry, which all of the request's charges share. The usage
+      reports of Providers and Proxies join a request's charges and its journal entry by it. It is null while the
+      journal is off.
+    - ``aggregated_at``: when the charge was added to AggregatedCharges, if it was kept. Leave out the charges that have
+      it when you also add up AggregatedCharges, or they are counted twice.
+
+    **Example**::
+
+        Charge.objects.create(
+            resource_locator=llmclient.record_locator,
+            charge_type=ChargeTypes.PROMPT_COMPLETION.value,
             prompt_tokens=100,
             completion_tokens=200,
             total_tokens=300,
+            total_cost=Decimal("0.00013500"),
         )
+
+    Saving a new charge evaluates the budgets of the resource, and can lock it.
     """
 
     resource_locator = models.CharField(
@@ -182,14 +203,31 @@ class Charge(TimestampedModel):
 
 class AggregatedCharges(TimestampedModel):
     """
-    AggregatedCharges model for tracking aggregated account billing events.
+    A subtotal of a resource's charges: what it spent on one type of charge in one hour or on one day.
 
-    Represents aggregated billing data for a specific time period.
+    A busy platform creates a :class:`Charge` for every resource in every request, which is far more detail than
+    anybody needs a month later. Once an hour, :func:`aggregate_charges` adds the new charges up into rows of this
+    model, as a bookkeeper enters the day's total in a ledger rather than every receipt. For example, a class
+    section's 1,200 prompts between 10:00 and 11:00 become one row for its LLMClient, with 1,200 in ``records``, and
+    the sums of their tokens and cost.
 
-    :param year: Integer. The year of the aggregated data.
-    :param month: Integer. The month of the aggregated data.
-    :param day: Integer. The day of the aggregated data.
-    :param hour: Integer. The hour of the aggregated data.
+    The rows are never deleted, so they are the permanent record of what a resource has spent, long after its
+    individual charges are gone. Budgets, invoices to a department and the usage charts of the web console all depend
+    on them.
+
+    **Fields**
+
+    - ``year``, ``month``, ``day`` and ``hour``: when the charges were made, in the platform's time zone. ``created_at``
+      is when they were aggregated, which is later.
+    - ``resource_locator`` and ``charge_type``: as in :class:`Charge`.
+    - ``records``: how many charges the row adds up.
+    - ``prompt_tokens``, ``completion_tokens``, ``total_tokens`` and ``total_cost``: their sums. The cost is in USD.
+
+    The rows of this month have the precision of an hour. Those of earlier months are combined into one row per day,
+    whose ``hour`` is 0, so a report of an earlier month can't show hours. An hour of this month can have several rows,
+    because the task may run more than once in it.
+
+    Read them with :func:`get_actuals` and the functions like it, which add the charges that aren't aggregated yet.
     """
 
     # pylint: disable=C0115
@@ -221,13 +259,23 @@ class AggregatedCharges(TimestampedModel):
 @transaction.atomic
 def aggregate_charges() -> int:
     """
-    Aggregates charges and creates corresponding AggregatedCharges entries.
+    Add the new charges up by the hour, and combine the hours of earlier months into days.
 
-    Runs hourly from Celery Beat.
+    The Celery Beat task ``aggregate_records`` calls it hourly, and ``manage.py aggregate_charges`` calls it on demand.
+    Everything happens in one transaction.
+
+    A charge that has a ``journal_key`` is kept for the usage reports, and marked with ``aggregated_at``. Any other
+    charge is deleted once it is aggregated. Charges that are created during the run are left for the next one.
+
+    :returns: The number of charges that were aggregated.
     """
 
     def aggregate_open_charges():
-        """Aggregates open charges and creates corresponding AggregatedCharges entries."""
+        """
+        Create the hourly AggregatedCharges of the charges that aren't aggregated yet.
+
+        :returns: The number of charges that were aggregated.
+        """
         # only the charges that exist now. Charges that Celery workers create while this runs
         # are aggregated next time, rather than deleted without having been aggregated.
         last_id = Charge.objects.aggregate(last_id=Max("id"))["last_id"]
@@ -289,11 +337,11 @@ def aggregate_charges() -> int:
 
     def aggregate_month_end_charges():
         """
-        Roll the hours of every month before this one up into days.
+        Combine the hourly rows of every month before this one into one row per day.
 
-        The day of a row is its ``year``, ``month`` and ``day``, when its charges were made, not its ``created_at``,
-        when it was aggregated: a rolled-up day is itself created in the next month. A day that is rolled up already,
-        one row at hour 0, is left as it is, so running this again changes nothing.
+        A row's day is its ``year``, ``month`` and ``day``, when its charges were made. Its ``created_at`` can be in a
+        later month, because a day that is combined is itself a new row. A day that already has a single row at hour 0
+        is left as it is, so running this again changes nothing.
         """
         today = timezone.localtime(timezone.now())
         before_this_month = Q(year__lt=today.year) | Q(year=today.year, month__lt=today.month)
@@ -341,14 +389,38 @@ def aggregate_charges() -> int:
 
 
 def _hour_key(when: datetime) -> int:
-    """The year, month, day and hour of a datetime as one sortable integer, e.g. 2026100113."""
+    """
+    Return the local year, month, day and hour of a time as one sortable integer, e.g. ``2026100113``.
+
+    :param when: The time.
+    :returns: The integer.
+    """
     when = timezone.localtime(when)
     return when.year * 1000000 + when.month * 10000 + when.day * 100 + when.hour
 
 
 @dataclass
 class Actuals:
-    """What a resource has actually spent in a period of time."""
+    """
+    What a resource actually spent in a period of time, in tokens and in USD.
+
+    :func:`get_actuals` and the functions like it create one for each resource, or for each resource and period. The
+    budgets compare it to their limits, and the API key pages, the reports and the token usage chart display it.
+
+    A new instance is all zeros, which is also the result for a resource that spent nothing. :meth:`add` then adds the
+    sums of one query, so that charges and :class:`AggregatedCharges` end up in the same totals.
+
+    **Fields**
+
+    - ``records``: the number of charges, i.e. how often the resource was used.
+    - ``prompt_tokens``, ``completion_tokens`` and ``total_tokens``: the tokens.
+    - ``total_cost``: the cost in USD. Calls to a model without a price add 0.
+
+    **Example**::
+
+        actuals = get_actuals(llmclient.record_locator, start=timezone.now() - timedelta(days=7))
+        actuals.total_cost  # Decimal("4.20")
+    """
 
     records: int = 0
     prompt_tokens: int = 0
@@ -357,7 +429,11 @@ class Actuals:
     total_cost: Decimal = Decimal("0")
 
     def add(self, row: SmarterDictType) -> None:
-        """Add an aggregate row of Charge or AggregatedCharges sums."""
+        """
+        Add the sums of a query to these totals.
+
+        :param row: The result of a query with the sums of :func:`actuals_sums`. A missing or null sum counts as 0.
+        """
         self.records += row.get("records") or 0
         self.prompt_tokens += row.get("prompt_tokens") or 0
         self.completion_tokens += row.get("completion_tokens") or 0
@@ -367,10 +443,12 @@ class Actuals:
 
 def actuals_sums() -> SmarterDictType:
     """
-    The sums of charges that :meth:`Actuals.add` adds.
+    Return the sums that :meth:`Actuals.add` reads, as arguments for ``aggregate()`` or ``annotate()``.
 
-    :returns: For ``aggregate()`` and ``annotate()`` of :class:`Charge`, each of whose rows is one record. Those of
-        :class:`AggregatedCharges` hold many, so their ``records`` is set to ``Sum("records")``.
+    They fit :class:`Charge`, where each row is one record. A row of :class:`AggregatedCharges` stands for many, so for
+    that model the caller replaces ``records`` with ``Sum("records")``.
+
+    :returns: The aggregate expressions by name.
     """
     retval: SmarterDictType = {
         "records": Count("id"),
@@ -384,16 +462,16 @@ def actuals_sums() -> SmarterDictType:
 
 def get_actuals(resource_locator: str, start: Optional[datetime] = None, end: Optional[datetime] = None) -> Actuals:
     """
-    What a resource has spent from start up to end, from its charges whether aggregated or not.
+    Return what a resource spent in a period, from its charges and its aggregated charges.
 
-    AggregatedCharges have the precision of an hour, so an hour is counted if it begins at or
-    after start, and before end. Charges of a previous month are rolled up into days.
+    An aggregated hour counts if it begins within the period, from the hour of ``start``. Charges of earlier months are
+    aggregated by the day, so a period that begins or ends within such a day is only as precise as a day. A charge that
+    is kept after it is aggregated counts once.
 
-    A charge that is kept after it is aggregated (``aggregated_at``) is counted once, in its aggregate.
-
-    :param resource_locator: The TimestampedModel.record_locator of the resource.
-    :param start: The beginning of the period. None means the beginning of time.
+    :param resource_locator: The record locator of the resource.
+    :param start: The beginning of the period. None means from the first charge.
     :param end: The end of the period, exclusive. None means now.
+    :returns: The spending. It is all zeros if there are no charges.
     """
     end = end or timezone.now()
     retval = Actuals()
@@ -419,16 +497,15 @@ def get_actuals(resource_locator: str, start: Optional[datetime] = None, end: Op
 
 def get_daily_actuals(resource_locators: list[str], start: datetime) -> dict[str, dict[date, Actuals]]:
     """
-    What each of several resources has spent on each day from start until now, in two queries.
+    Return what each of several resources spent on each day of a period that ends now, in two queries.
 
-    As :func:`get_actuals`, it counts charges whether they are aggregated or not. Days are the
-    local days of ``TIME_ZONE``, as the aggregates' are, and an aggregated hour counts from its
-    day on or after start's.
+    It counts charges in the same way as :func:`get_actuals`. Days are those of ``TIME_ZONE``. The first day's
+    aggregated charges count from its midnight, even if ``start`` is later in the day.
 
-    :param resource_locators: The record locators of the resources, e.g. API keys'.
+    :param resource_locators: The record locators of the resources, e.g. of API keys.
     :param start: The beginning of the period.
-    :returns: Each resource's actuals by day, for the days with charges. A resource without any
-        has an empty dict.
+    :returns: For each resource, the spending by day. Days without charges are left out, and a resource without any has
+        an empty dict.
     """
     retval: dict[str, dict[date, Actuals]] = {}
     for resource_locator in resource_locators:
@@ -463,16 +540,15 @@ def get_daily_actuals(resource_locators: list[str], start: datetime) -> dict[str
 
 def get_hourly_actuals(resource_locators: list[str], start: datetime) -> dict[str, dict[datetime, Actuals]]:
     """
-    What each of several resources has spent in each hour from start until now, in two queries.
+    Return what each of several resources spent in each hour of a period that ends now, in two queries.
 
-    As :func:`get_actuals`, it counts charges whether they are aggregated or not, and an aggregated hour counts if it
-    begins at or after start's. Hours are those of ``TIME_ZONE``, as the aggregates' are. The usage of a month before
-    this one is kept by day, at its midnight, not by hour.
+    It counts charges in the same way as :func:`get_actuals`. Hours are those of ``TIME_ZONE``. The charges of earlier
+    months are aggregated by the day, and appear in the hour of the day's midnight.
 
     :param resource_locators: The record locators of the resources.
     :param start: The beginning of the period.
-    :returns: Each resource's actuals by the hour's beginning, for the hours with charges. A resource without any has
-        an empty dict.
+    :returns: For each resource, the spending by the beginning of the hour. Hours without charges are left out, and a
+        resource without any has an empty dict.
     """
     retval: dict[str, dict[datetime, Actuals]] = {}
     for resource_locator in resource_locators:
@@ -512,14 +588,12 @@ def get_hourly_actuals(resource_locators: list[str], start: datetime) -> dict[st
 
 def get_lifetime_actuals(resource_locators: list[str]) -> dict[str, Actuals]:
     """
-    What each of several resources has spent since it existed, in two queries.
+    Return what each of several resources has spent since it was created, in two queries.
 
-    As :func:`get_actuals` with no start and no end: a resource's open charges, and every hour of its
-    :class:`AggregatedCharges`, which are kept for ever. A charge that is kept after it is aggregated is counted
-    once, in its aggregate.
+    It gives the same result as :func:`get_actuals` without a start or an end.
 
-    :param resource_locators: The record locators of the resources, e.g. user profiles'.
-    :returns: Each resource's actuals. A resource without any charge has empty actuals.
+    :param resource_locators: The record locators of the resources, e.g. of user profiles.
+    :returns: The spending of each resource. It is all zeros for a resource without charges.
     """
     retval: dict[str, Actuals] = {}
     for resource_locator in resource_locators:
@@ -541,13 +615,13 @@ def get_lifetime_actuals(resource_locators: list[str]) -> dict[str, Actuals]:
 
 def get_last_charged(resource_locators: list[str]) -> dict[str, datetime]:
     """
-    When each of several resources was last charged, in two queries.
+    Return when each of several resources was last charged, in two queries.
 
-    An open charge has its time; an aggregated hour, whose charges may have been deleted, counts as its start, in
-    ``TIME_ZONE``, as the aggregates are kept.
+    A charge that still exists has an exact time. One that was deleted after it was aggregated has the beginning of its
+    hour, or of its day in an earlier month.
 
-    :param resource_locators: The record locators of the resources, e.g. accounts'.
-    :returns: Each charged resource's latest charge. A resource that was never charged isn't in it.
+    :param resource_locators: The record locators of the resources, e.g. of accounts.
+    :returns: The time of each resource's latest charge. A resource that was never charged is left out.
     """
     retval: dict[str, datetime] = {}
     if not resource_locators:

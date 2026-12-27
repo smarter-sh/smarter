@@ -1,11 +1,11 @@
 """
-URL configuration of App Builder's web console pages.
+The URLs of App Builder's pages in the web console.
 
-- ``/app-builder/``: the user's projects.
-- ``/app-builder/<hashed_id>/``: a single project.
+- ``/app-builder/``: the list of the user's projects.
+- ``/app-builder/<hashed_id>/``: the page of one project, where the user talks with App Builder.
 
-The pages are mounted when ``smarter_settings.app_appbuilder_enable`` is true. The API that they call is served under
-``/api/web/appbuilder/`` (:mod:`smarter.apps.frontoffice.appbuilder.api.web.urls`).
+Smarter mounts the URLs only if ``smarter_settings.app_appbuilder_enable`` is true. The pages load their data from the
+API at ``/api/web/appbuilder/``, whose URLs are in :mod:`smarter.apps.frontoffice.appbuilder.api.web.urls`.
 """
 
 from django.urls import path
@@ -19,7 +19,12 @@ app_name = namespace
 
 
 class AppBuilderReverseNames:
-    """Reverse view names of App Builder's console pages."""
+    """
+    The names of the URL patterns of App Builder's pages.
+
+    Code that needs the URL of a page passes one of the names to :func:`~smarter.lib.django.shortcuts.reverse`, together
+    with ``namespace``, instead of writing the path itself.
+    """
 
     namespace = namespace
 

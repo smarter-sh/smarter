@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test RBAC methods from MetaDataWithOwnershipModelManager class."""
+"""Test which resources each kind of user may read and manage, with MetaDataWithOwnershipModelManager."""
 
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import Account, User, UserProfile
@@ -19,17 +19,18 @@ logger = logging.getSmarterLogger(__name__)
 
 class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
     """
-    Test RBAC methods from MetaDataWithOwnershipModelManager class.
+    Test the manager's permission querysets, for four users of three accounts.
 
-    Test 4 kinds of users from 3 different accounts:
+    The users are:
 
-    1. Smarter admin user (superuser, staff, belongs to Smarter account)
-    2. Admin user (staff, belongs to Account 1)
-    3. Non-admin user (does not have staff status, belongs to Account 1)
-    4. Other non-admin user (does not have staff status, belongs to Account 2)
+    1. the Smarter admin: a superuser and staff, who belongs to the Smarter account;
+    2. the admin user: staff of account 1, who isn't a superuser in this class;
+    3. the non-admin user: an ordinary user of account 1;
+    4. the other non-admin user: an ordinary user of account 2.
 
-    The read permission is tested on the generic queryset, with Secret's rows: Secret's own
-    queryset narrows it, because a Secret holds a credential. See
+    The class creates a Secret for each of them, and each test compares the rows that a user gets with the expected
+    ones. The read permission is tested on the generic queryset, with Secret's rows. Secret's own queryset is narrower,
+    because a Secret holds a credential: see
     ``smarter.apps.core.secret.tests.test_secret_orm.TestSecretQuerySetPermissions``.
     """
 
@@ -103,7 +104,7 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         return SmarterQuerySetWithPermissions(Secret)
 
     def test_with_read_permission_for_smarter_admin_user(self):
-        """Test that with_read_permission_for() returns the correct secrets for the smarter admin user."""
+        """``with_read_permission_for()`` returns the secrets that the Smarter admin may read."""
 
         secrets = self.generic().with_read_permission_for(smarter_cached_objects.smarter_admin_user_profile.user)  # type: ignore
         # yes
@@ -121,7 +122,7 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         )
 
     def test_with_ownership_permission_for_smarter_admin_user(self):
-        """Test that with_ownership_permission_for() returns the correct secrets for the smarter admin user."""
+        """``with_ownership_permission_for()`` returns the secrets that the Smarter admin may manage."""
 
         secrets = Secret.objects.with_ownership_permission_for(smarter_cached_objects.smarter_admin_user_profile.user)  # type: ignore
         # yes
@@ -145,7 +146,7 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         )
 
     def test_with_read_permission_for_admin_user(self):
-        """Test that with_read_permission_for() returns the correct secrets for the admin user."""
+        """``with_read_permission_for()`` returns the secrets that the admin user may read."""
 
         secrets = self.generic().with_read_permission_for(self.admin_user)
         # yes
@@ -161,7 +162,7 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         )
 
     def test_with_ownership_permission_for_admin_user(self):
-        """Test that with_ownership_permission_for() returns the correct secrets for the admin user."""
+        """``with_ownership_permission_for()`` returns the secrets that the admin user may manage."""
 
         secrets = Secret.objects.with_ownership_permission_for(self.admin_user)
         # yes
@@ -183,7 +184,7 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         )
 
     def test_with_read_permission_for_non_admin_user(self):
-        """Test that with_read_permission_for() returns the correct secrets for the non-admin user."""
+        """``with_read_permission_for()`` returns the secrets that the non-admin user may read."""
 
         secrets = self.generic().with_read_permission_for(self.non_admin_user)
         # yes
@@ -201,7 +202,7 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         )
 
     def test_with_ownership_permission_for_non_admin_user(self):
-        """Test that with_ownership_permission_for() returns the correct secrets for the non-admin user."""
+        """``with_ownership_permission_for()`` returns the secrets that the non-admin user may manage."""
 
         secrets = Secret.objects.with_ownership_permission_for(self.non_admin_user)
         # yes
@@ -225,7 +226,7 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         )
 
     def test_with_read_permission_for_other_non_admin_user(self):
-        """Test that with_read_permission_for() returns the correct secrets for the othernon-admin user."""
+        """``with_read_permission_for()`` returns the secrets that the other non-admin user may read."""
 
         secrets = self.generic().with_read_permission_for(self.other_non_admin_user)
         # yes
@@ -249,7 +250,7 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         )
 
     def test_with_ownership_permission_for_other_non_admin_user(self):
-        """Test that with_ownership_permission_for() returns the correct secrets for the other non-admin user."""
+        """``with_ownership_permission_for()`` returns the secrets that the other non-admin user may manage."""
 
         secrets = Secret.objects.with_ownership_permission_for(self.other_non_admin_user)
         # yes

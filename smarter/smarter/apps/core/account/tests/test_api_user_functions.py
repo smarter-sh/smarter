@@ -1,8 +1,8 @@
 """
-Test the functions of the user api view, :mod:`smarter.apps.core.account.api.v1.views.user`, for each role.
+Test the functions of the REST API's user views for each role, :mod:`smarter.apps.core.account.api.v1.views.user`.
 
-The view itself is limited to superusers by SmarterAdminAPIView, so the functions are called
-directly, to test their branches for staff users and customers too.
+SmarterAdminAPIView limits the views to superusers, so the tests call the functions directly to reach the rules for
+staff and ordinary users too.
 """
 
 from http import HTTPStatus
@@ -20,7 +20,13 @@ from .mixins import TestAccountMixin
 
 
 class TestUserApiFunctions(TestAccountMixin):
-    """Test get_user(), create_user(), update_user(), delete_user() and their helpers."""
+    """
+    Test get_user(), create_user(), update_user(), delete_user() and their helpers, for each role.
+
+    A superuser may manage any user, staff the users of their account, and an ordinary user only themselves. A request
+    can't create a superuser, and an ordinary user can't become one. An invalid body or an unknown user is refused. The
+    class makes a second user of the test account a staff user, and :meth:`request` builds a request with a JSON body.
+    """
 
     staff_user: User
     staff_user_profile: UserProfile
@@ -91,7 +97,7 @@ class TestUserApiFunctions(TestAccountMixin):
         )
 
     def test_get_user(self):
-        """Test that a superuser gets any user, staff a user of their account, and a customer only themself."""
+        """A superuser gets any user, staff a user of their account, and an ordinary user only themselves."""
         get = user_api.get_user
         self.assertEqual(get(self.request(self.non_admin_user)).data["username"], self.non_admin_user.username)
         self.assertEqual(
@@ -150,7 +156,7 @@ class TestUserApiFunctions(TestAccountMixin):
         )
 
     def test_permissions_are_enforced(self):
-        """Test that a customer may not update or delete another user, and may not make themself a superuser."""
+        """An ordinary user can't update or delete another user, or make themselves a superuser."""
         response = user_api.update_user(
             self.request(self.non_admin_user, "patch", {"first_name": "X"}), self.staff_user.id
         )

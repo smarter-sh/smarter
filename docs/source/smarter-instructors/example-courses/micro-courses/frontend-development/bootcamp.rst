@@ -117,10 +117,12 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Lecture 6: Quality and performance.** ESLint and Prettier, bundle size, rendering
        performance, and a tour of the ``smarter.sh-chat`` package: the chatscope UI kit,
        Markdown with math and diagrams, Server-Sent Events for a prompt's progress, branding from
-       ``spec.config.styles``, and accessibility. Pre-reading: "The second line: the reply is
-       untrusted HTML" in the case study `Guardrails: Can You Trust the Model?
-       <https://smarter.sh/case-studies/guardrails>`__, on how the chat renders a model's reply
-       safely, from "Raw HTML is text" to "DOMPurify runs last, over everything".
+       ``spec.config.styles``, the ``ContentChoice`` and ``Cart`` components that draw an
+       :doc:`Interview </smarter-resources/smarter-interview>`'s questions and an order, and
+       accessibility. Pre-reading: "The second line: the reply is untrusted HTML" in the case study
+       `Guardrails: Can You Trust the Model? <https://smarter.sh/case-studies/guardrails>`__, on how
+       the chat renders a model's reply safely, from "Raw HTML is text" to "DOMPurify runs last,
+       over everything".
    * - 11
      - 30
      - **Capstone kickoff.** Students choose a capstone, create a branch, and sketch their

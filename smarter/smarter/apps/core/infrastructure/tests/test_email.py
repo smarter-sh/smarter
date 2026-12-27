@@ -33,6 +33,12 @@ MODULE = "smarter.apps.core.infrastructure.services.email"
 
 
 def smtp_settings(**overrides) -> MagicMock:
+    """
+    Return fake settings for the ``smtp`` backend, completely configured.
+
+    :param overrides: The settings to change, by name.
+    :returns: The settings.
+    """
     settings = MagicMock(
         smtp_is_configured=True,
         subsystem_smtp_from_email="smarter@example.com",
@@ -49,7 +55,12 @@ def smtp_settings(**overrides) -> MagicMock:
 
 
 class TestValidateMailList(InfrastructureTestBase):
-    """Test EmailService.validate_mail_list()."""
+    """
+    Test how the recipients of an email are validated.
+
+    Invalid addresses are removed, and the result is None if none remain. A removed address is logged, but masked,
+    because a mistyped address can still identify a person.
+    """
 
     def test_valid_and_invalid(self):
         self.assertEqual(EmailService.validate_mail_list("a@example.com"), ["a@example.com"])
@@ -67,7 +78,12 @@ class TestValidateMailList(InfrastructureTestBase):
 
 
 class TestMaskedRecipients(InfrastructureTestBase):
-    """Test masked_recipients(), which masks the addresses that are logged."""
+    """
+    Test the function that masks email addresses for the log.
+
+    An address keeps its first letter and its domain, e.g. ``j****@example.com``, which is enough to investigate a
+    problem without revealing the person. The function accepts one address, a collection of them, or None.
+    """
 
     def test_masked_recipients(self):
         self.assertEqual(masked_recipients("jane@example.com"), ["j****@example.com"])
@@ -81,7 +97,13 @@ class TestMaskedRecipients(InfrastructureTestBase):
 
 
 class TestInMemoryEmailService(InfrastructureTestBase):
-    """Test send_email(), with the in-memory email service."""
+    """
+    Test the behavior that all email services share, with the one that keeps its messages in memory.
+
+    Email never breaks its caller: an email that cannot be sent returns False, and a signal reports the error. Only a
+    request to exit the process is raised. The log contains only masked addresses. The tests examine the messages in the
+    service's ``outbox``, and set its ``fail`` attribute to simulate a failed delivery.
+    """
 
     def setUp(self):
         super().setUp()
@@ -97,7 +119,7 @@ class TestInMemoryEmailService(InfrastructureTestBase):
         self.assertEqual(self.sent(events, email_sent)[0]["recipients"], ["a@example.com"])
 
     def test_sent_email_is_logged_masked(self):
-        """The recipients' addresses are logged masked, by the email_sent receiver, and the signal still carries them in full."""
+        """The recipients are masked in the log, but complete in the ``email_sent`` signal."""
         events = self.capture(email_sent)
         logs = WrappedLoggerCapture(self, receivers.logger)
         self.assertTrue(self.email.send_email("Hello", "Hi", "jane@example.com"))
@@ -143,7 +165,7 @@ class TestInMemoryEmailService(InfrastructureTestBase):
         self.assertIn("multipart/alternative", self.email.outbox[0].headers["Content-Type"])
 
     def test_headers(self):
-        """Test that more headers, e.g. List-Unsubscribe, reach the message."""
+        """Additional headers, e.g. ``List-Unsubscribe``, are added to the message."""
         headers = {
             "List-Unsubscribe": "<https://example.com/u/>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -177,7 +199,7 @@ class TestInMemoryEmailService(InfrastructureTestBase):
         self.assertEqual(email.outbox, [])
 
     def test_failure_is_not_raised(self):
-        """A failure to deliver is announced, and logged, rather than raised."""
+        """A failed delivery is reported by a signal, and is not raised."""
         events = self.capture(email_failed)
         self.email.fail = "mailbox full"
         self.assertFalse(self.email.send_email("Hello", "Hi", "a@example.com"))
@@ -190,7 +212,14 @@ class TestInMemoryEmailService(InfrastructureTestBase):
 
 
 class TestSMTPEmailService(InfrastructureTestBase):
-    """Test SMTPEmailService, with a fake SMTP class."""
+    """
+    Test the delivery of email with an SMTP server.
+
+    The service encrypts the connection if TLS is configured, logs in, and sends the message to each recipient. The
+    admin's blind copy is an additional recipient that does not appear in the message. Without a complete configuration
+    nothing is sent, and the log explains how to configure it. ``setUp()`` replaces the SMTP class with a mock, whose
+    connection is ``self.server``, and each test patches the settings.
+    """
 
     def setUp(self):
         super().setUp()
@@ -222,7 +251,7 @@ class TestSMTPEmailService(InfrastructureTestBase):
         self.assertIn("dGhlIHdob2xlIGxvZw==", message)  # base64 of the log
 
     def test_without_admin_bcc(self):
-        """An email with a secret, e.g. a password reset link, has no blind copy."""
+        """An email that contains a secret, e.g. a password reset link, has no blind copy."""
         with patch(f"{MODULE}.smarter_settings", smtp_settings()):
             self.assertTrue(self.email.send_email("Reset", "secret link", "a@example.com", bcc_admin=False))
         self.assertEqual(self.server.sendmail.call_args.args[1], ["a@example.com"])
@@ -256,7 +285,7 @@ class TestSMTPEmailService(InfrastructureTestBase):
         self.smtp_class.assert_not_called()
 
     def test_not_configured_logs_instructions(self):
-        """Each email that is not sent, because SMTP is not configured, logs how to configure it."""
+        """Without an SMTP configuration, each email that is not sent logs how to configure it, unless it is quiet."""
         with (
             patch(f"{MODULE}.smarter_settings", smtp_settings(smtp_is_configured=False)),
             patch(f"{MODULE}.logger") as logger,
@@ -273,7 +302,7 @@ class TestSMTPEmailService(InfrastructureTestBase):
         self.assertIn("SMARTER_SUBSYSTEM_SMTP_PASSWORD", banner)
 
     def test_nothing_is_sent_from_unit_tests(self):
-        """By default, SMTP is not ready in the unit tests, so that tests never email real people."""
+        """By default, SMTP is not ready in the unit tests, so that no test sends email to a real person."""
         email = SMTPEmailService(smtp_class=self.smtp_class)
         with patch(f"{MODULE}.smarter_settings", smtp_settings()):
             self.assertFalse(email.ready)
@@ -281,7 +310,7 @@ class TestSMTPEmailService(InfrastructureTestBase):
         self.smtp_class.assert_not_called()
 
     def test_unit_tests_log_one_line(self):
-        """In the unit tests, where email is never sent, an email that is not sent logs a one-line warning."""
+        """In the unit tests, an email that is not sent logs one warning, instead of the instructions."""
         email = SMTPEmailService(smtp_class=self.smtp_class)
         with patch(f"{MODULE}.smarter_settings", smtp_settings()), patch(f"{MODULE}.logger") as logger:
             email.send_email("Hello", "Hi", "a@example.com")
@@ -290,7 +319,12 @@ class TestSMTPEmailService(InfrastructureTestBase):
 
 
 class TestDefaultEmailService(InfrastructureTestBase):
-    """Test that smarter_settings.subsystem_email_backend chooses the email service."""
+    """
+    Test that the operator's setting selects how email is delivered.
+
+    ``smarter_settings.subsystem_email_backend`` is ``smtp`` for an SMTP server, or ``ses`` for the API of AWS Simple
+    Email Service. The settings are patched.
+    """
 
     def test_smtp(self):
         with patch(f"{MODULE}.smarter_settings", smtp_settings(subsystem_email_backend="smtp")):
@@ -304,7 +338,12 @@ class TestDefaultEmailService(InfrastructureTestBase):
 
 
 class TestAdminBcc(InfrastructureTestBase):
-    """Test the blind copy to the platform's admin."""
+    """
+    Test the blind copy with which the platform's admin receives the email that the platform sends.
+
+    The admin gets no second copy of an email that is already addressed to them, and no copy of one that contains a
+    secret. An admin address that is missing or invalid is ignored. The settings are patched.
+    """
 
     def test_admin_bcc(self):
         for email_admin, recipients, expected in (
@@ -329,6 +368,13 @@ class TestAdminBcc(InfrastructureTestBase):
 
 
 class TestConfigureEmail(InfrastructureTestBase):
+    """
+    Test that a test can replace the platform's email service, and restore it.
+
+    By default the service uses SMTP, and is created once. ``configure_email()`` installs another one, which the rest of
+    the platform then uses through ``infrastructure.email``, and ``configure_email(None)`` restores the default.
+    """
+
     def test_default_and_configured(self):
         self.assertIsInstance(get_email(), SMTPEmailService)
         self.assertIs(get_email(), get_email())

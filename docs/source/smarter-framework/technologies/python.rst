@@ -1,8 +1,13 @@
 Python
 =========
 
-With only a few exceptions, Smarter Framework is implemented in Python. There are certain conventions and
-best practices that we've adopted, and want to impress upon future contributors to the project.
+Smarter's backend is written in Python 3.14. This page lists the tools that keep its code consistent, the packages that
+provide its type hints, and where its dependencies are declared. Contributors need to know three things:
+
+- **Style is automated.** The repository's pre-commit hooks format, lint and type-check each change, and a pull request
+  must pass them.
+- **Type hints are expected** throughout, and mypy checks them.
+- **Dependencies are declared** in ``smarter/requirements/in``, in one file per environment.
 
 Coding Style
 --------------

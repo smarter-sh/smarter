@@ -1,4 +1,4 @@
-"""Test the dev preview view of the email that brings a student their API key."""
+"""Test the preview of the email that sends a student their API key, :mod:`smarter.apps.core.drf.views.email`."""
 
 from django.http import HttpResponse
 from django.test import RequestFactory
@@ -8,7 +8,13 @@ from smarter.apps.core.drf.views.email import EmailApiKeyView
 
 
 class TestEmailApiKeyView(TestAccountMixin):
-    """Test the preview of the email that brings a student their API key."""
+    """
+    Test that the preview of a student's API key email renders with a fictitious key.
+
+    A student of a course receives their API key by email. A developer who changes the email's template opens the
+    preview in a browser, instead of sending an email or creating a real key. The test calls the view directly, as the
+    account's admin, and checks the greeting and the example command.
+    """
 
     def test_made_up_key(self):
         request = RequestFactory().get("/authtoken/email/api-key/jane/")

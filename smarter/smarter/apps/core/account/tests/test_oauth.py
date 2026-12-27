@@ -1,5 +1,5 @@
 # pylint: disable=W0613
-"""Test smarter.apps.core.account.auth.oauth: whether the console offers sign-in with Google and with GitHub."""
+"""Test whether the console offers sign-in with Google and GitHub, :mod:`smarter.apps.core.account.auth.oauth`."""
 
 from unittest.mock import patch
 
@@ -12,7 +12,12 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestOAuthProviders(SmarterTestBase):
-    """Each provider is offered only with the switch, its key and secret, and one of its backends."""
+    """
+    Test that a provider is offered only if its key, its secret and one of its backends are configured.
+
+    A key or a secret that still has the placeholder value counts as missing. Each case is tested for Google and for
+    GitHub. The settings and the switch are patched, and the switch is on.
+    """
 
     @patch("smarter.apps.core.account.auth.oauth.logger")
     @patch("smarter.apps.core.account.auth.oauth.smarter_settings")

@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Base class for testing classes derived from AbstractBroker."""
+"""The base class of the SAM broker tests, which provides a manifest, an authenticated request and a broker."""
 
 import os
 from http import HTTPStatus
@@ -27,7 +27,37 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestSAMBrokerBaseClass(TestAccountMixin):
-    """Test the Smarter SAMUserBroker."""
+    """
+    Provide what a test of a SAM broker needs: a manifest, a request that carries it, and the broker.
+
+    Each kind's broker test inherits from this class. It adds the following to the account and users of
+    :class:`~smarter.apps.core.account.tests.mixins.TestAccountMixin`:
+
+    - ``token_record`` and ``token_key``: an API key of the account's admin, created once per class, which
+      authenticates :attr:`request`;
+    - :attr:`manifest_data`: the test's manifest, as a dict;
+    - :attr:`request`: a request with the API key in its ``Authorization`` header and the manifest in its body;
+    - :attr:`broker`: a broker that is initialized from the request and the manifest;
+    - the ``validate_*`` methods, which check the structure of a broker's responses.
+
+    The properties are created on first use. :meth:`setUp` and :meth:`tearDown` reset them, so each test has its own.
+
+    **Setting up a subclass**
+
+    A subclass overrides :meth:`setUp`, calls ``super().setUp()``, then sets the broker's class, the directory of the
+    test module, and the manifest, which is a file in that directory's ``data`` folder:
+
+    .. code-block:: python
+
+        def setUp(self):
+            super().setUp()
+            self._broker_class = SAMSecretBroker
+            self._here = os.path.abspath(os.path.dirname(__file__))
+            self._manifest_filespec = self.get_data_full_filepath("secret.yaml")
+
+    A subclass may also override :attr:`broker` and :attr:`SAMBrokerClass`, to narrow their types, and :attr:`kwargs`,
+    to pass the name of its own resource to the broker's commands.
+    """
 
     _here: str
     _request: HttpRequest
@@ -40,7 +70,7 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
 
     @classmethod
     def setUpClass(cls):
-        """Class-level setup."""
+        """Create the account and users, then the API key that authenticates the tests' requests."""
         super().setUpClass()
         cls.token_record, cls.token_key = SmarterAuthToken.objects.create(
             user_profile=cls.user_profile,
@@ -61,7 +91,7 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
 
     @classmethod
     def tearDownClass(cls):
-        """Class-level teardown."""
+        """Delete the API key, ignoring any error, then the account and users."""
         title = " end "
         msg = "*" * ((cls.line_width - len(title)) // 2) + title + "*" * ((cls.line_width - len(title)) // 2)
         logger.debug(msg)
@@ -73,7 +103,7 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
         super().tearDownClass()
 
     def setUp(self):
-        """Test-level setup."""
+        """Reset the broker, request and manifest, which the subclass then configures."""
         super().setUp()
         self._here = None  # type: ignore
         self._broker = None  # type: ignore
@@ -97,7 +127,12 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
 
     @property
     def kwargs(self) -> SmarterDictType:
-        """Return default kwargs for broker methods."""
+        """
+        Return the keyword arguments to call the broker's commands with.
+
+        :returns: The ``name`` argument, which is the admin user's username unless a subclass overrides it.
+        :raises RuntimeError: If the test is not ready.
+        """
         if not self.ready:
             raise RuntimeError(f"{self.formatted_class_name}.kwargs accessed before ready state")
         return {
@@ -106,28 +141,40 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
 
     @property
     def here(self) -> str:
-        """Return the directory path of this test file."""
+        """
+        Return the directory of the subclass's test module.
+
+        :raises NotImplementedError: If the subclass did not set ``_here``.
+        """
         if not self._here:
             raise NotImplementedError("Subclasses must set _here")
         return self._here
 
     @property
     def manifest_filespec(self) -> str:
-        """Return the manifest file path for this test."""
+        """
+        Return the path of the test's manifest file.
+
+        :raises NotImplementedError: If the subclass did not set ``_manifest_filespec``.
+        """
         if not self._manifest_filespec:
             raise NotImplementedError("Subclasses must set _manifest_filespec")
         return self._manifest_filespec
 
     @property
     def SAMBrokerClass(self) -> Type[AbstractBroker]:
-        """Return the broker class for this test."""
+        """
+        Return the class of the broker under test.
+
+        :raises NotImplementedError: If the subclass did not set ``_broker_class`` to a class.
+        """
         if not self._broker_class:
             raise NotImplementedError("Subclasses must set _broker_class")
         return self._broker_class
 
     @property
     def manifest_data(self) -> SmarterDictType:
-        """Return this test's manifest, read from :attr:`manifest_filespec` once, as a dict."""
+        """Return the test's manifest as a dict, which is read from :attr:`manifest_filespec` on first use."""
         if self._manifest_data:
             return self._manifest_data
 
@@ -142,9 +189,9 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
     @property
     def request(self) -> HttpRequest:
         """
-        Return a basic authenticated HttpRequest with a valid SAMUser yaml manifest in the body.
+        Return a request with the API key in its ``Authorization`` header and the manifest, as YAML, in its body.
 
-        Ensures user.is_authenticated is True.
+        The request has no ``user``: the broker authenticates it with the API key.
         """
         if self._request:
             return self._request
@@ -180,7 +227,7 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
 
     @property
     def broker(self) -> AbstractBroker:
-        """Return the SAMBroker for this test based on a default initialization scenario using a request object containing a valid SAM manifest in the body and the same manifest, as a dict."""
+        """Return the broker under test, initialized on first use from :attr:`request` and :attr:`manifest_data`."""
         if not self._broker:
             self._broker = self.SAMBrokerClass(
                 request=self.request,
@@ -190,7 +237,12 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
 
     @property
     def ready(self) -> bool:
-        """Return True if the broker is ready."""
+        """
+        Return True if the account, manifest, request and broker are all available.
+
+        :returns: False if :class:`~smarter.apps.core.account.tests.mixins.TestAccountMixin` is not ready.
+        :raises RuntimeError: If one of the others is missing, or the request's user is not authenticated.
+        """
         if not super().ready:
             return False
         if self._here is None:
@@ -215,10 +267,10 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
 
     def get_data_full_filepath(self, filename: str) -> str:
         """
-        Return the full file path for a data file in the 'data' subdirectory.
+        Return the path of a file in the ``data`` folder of the subclass's test module.
 
-        :param filename: The name of the data file.
-        :return: The full file path as a string.
+        :param filename: The file's name, e.g. ``secret.yaml``.
+        :returns: The file's full path.
         """
         return os.path.join(self.here, "data", filename)
 
@@ -227,46 +279,25 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
         response: SmarterJournaledJsonResponse,
     ) -> bool:
         """
-        Validate that the response is a SmarterJournaledJsonResponse.
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure:
+        Assert that a broker's response is a journaled JSON response with status 200, whose content is a JSON object.
+
+        The content is the envelope of every broker response:
+
+        .. code-block:: json
+
             {
-            "data": {
-                "ready": true,
-                "url": "http://testserver/unknown/",
-                "session_key": "c277c2d892843f3459f8d65924efa23932823f86d4b5e56d33ef2276c095c65f",
-                "auth_header": null,
-                "api_token": null,
-                "data": {
-                "apiVersion": "smarter.sh/v1",
-                "kind": "User",
-                "metadata": {
-                    "description": "an example user manifest for the Smarter API User",
-                    "name": "example_user",
-                    "username": "example_user",
-                    "version": "1.0.0",
-                    "tags": [],
-                    "annotations": []
-                },
-                "spec": {
-                    "config": {
-                    "email": "joe@mail.com",
-                    "firstName": "John",
-                    "isActive": true,
-                    "isStaff": false,
-                    "lastName": "Doe"
-                    }
-                }
-                },
-                "message": "User test_admin_user_90599131136f4e98 applied successfully",
+                "data": {},
+                "message": "User example_user applied successfully",
                 "api": "smarter.sh/v1",
                 "thing": "User",
-                "metadata": {
-                "command": "apply"
-                }
-            }
+                "metadata": {"command": "apply"}
             }
 
+        Only the type, status and JSON are asserted here. :meth:`validate_example_manifest`, :meth:`validate_get` and
+        :meth:`validate_apply` check the ``data`` of their commands.
+
         :param response: The response to validate.
+        :returns: True. A failed check raises ``AssertionError``.
         """
 
         # Validate that the response is a SmarterJournaledJsonResponse
@@ -297,7 +328,12 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
         self,
         response: SmarterJournaledJsonResponse,
     ) -> bool:
-        """Validate that the response is a SmarterJournaledJsonResponse containing a properly structured SAM manifest dict."""
+        """
+        Assert that the response's ``data`` is a manifest, with an apiVersion, kind, metadata and spec.
+
+        :param response: The response of the broker's ``example_manifest()``.
+        :returns: True. A failed check raises ``AssertionError``.
+        """
 
         # Validate that the response is a properly
         # structured SAM manifest dict
@@ -325,7 +361,12 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
         return True
 
     def validate_get(self, response: SmarterJournaledJsonResponse) -> bool:
-        """Validate that the response is a SmarterJournaledJsonResponse containing a properly structured SAM manifest dict."""
+        """
+        Assert that the response's ``data`` holds a list of resources, with its ``titles`` and ``items``.
+
+        :param response: The response of the broker's ``get()``.
+        :returns: True. A failed check raises ``AssertionError``.
+        """
         response_json: SmarterDictType = json.loads(response.content.decode("utf-8"))
         self.assertIsInstance(response_json, dict)
         response_data = response_json.get(SCLIResponseGet.DATA.value)
@@ -345,10 +386,13 @@ class TestSAMBrokerBaseClass(TestAccountMixin):
         response: SmarterJournaledJsonResponse,
     ) -> bool:
         """
-        Validate the response of an apply: the applied resource's api version, kind and name.
+        Assert that the response's ``data`` is the applied resource's identity: its api version, kind and name.
 
-        Apply returns only the resource's identity, never the broker's internals, e.g. its
-        request, authentication or cache key. See :class:`SAMBrokerCommandResult`.
+        ``apply()`` returns only the resource's identity, never the broker's internals, e.g. its request, authentication
+        or cache key. See :class:`~smarter.lib.manifest.broker.result.SAMBrokerCommandResult`.
+
+        :param response: The response of the broker's ``apply()``.
+        :returns: True. A failed check raises ``AssertionError``.
         """
         response_json: SmarterDictType = json.loads(response.content.decode("utf-8"))
         self.assertIsInstance(response_json, dict)

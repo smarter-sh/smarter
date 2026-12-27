@@ -133,8 +133,18 @@ class TestUtils(SmarterTestBase):
         self.assertEqual(masked, "#####ord")
 
     def test_mask_string_short(self):
-        masked = mask_string("abc", mask_length=4)
-        self.assertEqual(masked, "abc")
+        """A string of which the last characters would be all or most is masked entirely, and so is its length."""
+        for short in ("a", "abc", "abcd", "abcde", "abcdefg"):
+            with self.subTest(short=short):
+                self.assertEqual(mask_string(short, mask_length=4), "*" * 12)
+        self.assertEqual(mask_string("abcdefgh", mask_length=4), "****efgh")
+
+    def test_mask_string_empty(self):
+        self.assertEqual(mask_string(""), "")
+
+    def test_mask_string_shows_nothing(self):
+        """A mask_length of 0 leaves no character visible."""
+        self.assertEqual(mask_string("secret", mask_length=0), "******")
 
     def test_mask_string_bytes(self):
         masked = mask_string(b"secret", mask_length=2)

@@ -13,6 +13,7 @@ from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.apps.core.platform.sam.apps import kind_is_enabled
 from smarter.common.exceptions import SmarterValueError
+from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.manifest.parsing import parse_manifest
@@ -165,7 +166,7 @@ class Command(SmarterCommand):
             "handle called with filespec=%s, manifest=%s, username=%s",
             self.filespec,
             loggable_manifest(self.manifest),
-            username,
+            mask_email(username),
         )
 
         user_profile = self.get_user_profile(username, options.get("account_number"))

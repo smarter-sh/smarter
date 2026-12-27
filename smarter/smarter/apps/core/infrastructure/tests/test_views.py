@@ -1,4 +1,4 @@
-"""Test the Infrastructure Resource web console: the list view, and its API."""
+"""Test the web console's page for infrastructure resources, and its API."""
 
 from django.test import Client
 from django.urls import reverse
@@ -16,15 +16,34 @@ from smarter.tests.resource_views import assert_console_page
 
 
 def url(name: str) -> str:
+    """
+    Return the path of a page of the infrastructure app.
+
+    :param name: The name of the URL pattern, without its namespace.
+    :returns: The path.
+    """
     return reverse(f"{InfrastructureReverseNames.namespace}:{name}")
 
 
 def web_url(name: str) -> str:
+    """
+    Return the path of an endpoint of the infrastructure app's web console API.
+
+    :param name: The name of the URL pattern, without its namespace.
+    :returns: The path.
+    """
     return reverse(f"{InfrastructureApiWebReverseNames.namespace}:{name}")
 
 
 class TestInfrastructureResourceConsole(TestAccountMixin):
-    """Test that superusers, and only superusers, see the ledger of cloud resources."""
+    """
+    Test the console page on which superusers see the cloud resources that the platform has created.
+
+    The page shows the ledger, which can be filtered, searched and paginated, with a summary of its totals. The API
+    refuses everyone who is not a superuser. ``setUp()`` records two resources of the provider ``test``: an active DNS
+    zone, which is billable, and a DNS record, which has been destroyed. Most tests filter by that provider, because the
+    ledger can contain other rows.
+    """
 
     def setUp(self):
         super().setUp()
@@ -51,16 +70,16 @@ class TestInfrastructureResourceConsole(TestAccountMixin):
         super().tearDown()
 
     def test_list_view(self):
-        """The list page is the single-page console's; the session api's tests check that its sidebar link is a superuser's."""
+        """The path of the list serves the single-page console."""
         self.client.force_login(self.admin_user)
         assert_console_page(self, url(InfrastructureReverseNames.listview))
 
     def test_web_api_paths(self):
-        """Test that the list page's endpoint is in the web console's api."""
+        """The list's endpoint is part of the web console's API."""
         self.assertEqual(web_url(InfrastructureApiWebReverseNames.listview), "/api/web/infrastructure/listview/")
 
     def test_list_view_is_for_superusers(self):
-        """The console shows the page to superusers only, and the list api refuses anyone else."""
+        """The list API refuses a user who is not a superuser."""
         self.client.force_login(self.non_admin_user)
         response = self.client.post(
             web_url(InfrastructureApiWebReverseNames.listview), data="{}", content_type="application/json"
@@ -84,6 +103,12 @@ class TestInfrastructureResourceConsole(TestAccountMixin):
         self.assertIsNotNone(ours[0]["destroyedAt"])
 
     def post(self, body) -> SmarterDictType:
+        """
+        Post a request to the list API, and check that it succeeds.
+
+        :param body: The filters and the page, as a dict, or a raw body as a string.
+        :returns: The decoded response.
+        """
         response = self.client.post(
             web_url(InfrastructureApiWebReverseNames.listview),
             data=body if isinstance(body, str) else json.dumps(body),
@@ -93,7 +118,7 @@ class TestInfrastructureResourceConsole(TestAccountMixin):
         return response.json()
 
     def test_list_api_filters(self):
-        """The list API filters the whole ledger, by status, billable, provider, type and text."""
+        """The list API filters the whole ledger by status, billable, provider, type and text."""
         self.client.force_login(self.admin_user)
         mine = {"provider": "test"}
         cases: tuple[tuple[SmarterDictType, list[str]], ...] = (
@@ -114,7 +139,7 @@ class TestInfrastructureResourceConsole(TestAccountMixin):
         self.assertEqual(self.post({"provider": "nobody"})["objects"], [])
 
     def test_list_api_choices(self):
-        """The providers and types of the whole ledger, whatever the filters, for the dropdowns."""
+        """The choices for the filters are the providers and types of the whole ledger, whatever the current filters."""
         self.client.force_login(self.admin_user)
         data = self.post({"provider": "nobody"})
         self.assertIn("test", data["choices"]["providers"])

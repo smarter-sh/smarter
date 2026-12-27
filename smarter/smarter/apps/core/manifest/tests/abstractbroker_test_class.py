@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""Smarter API User Manifest handler."""
+"""SAMTestBroker, the concrete broker with which the tests exercise the abstract ``AbstractBroker``."""
 
 from typing import List, Optional, Type
 
@@ -36,7 +36,12 @@ MAX_RESULTS = 1000
 
 
 class SAMUserBrokerError(SAMBrokerError):
-    """Base exception for Smarter API User Broker handling."""
+    """
+    The error that :class:`SAMTestBroker` raises when it has no manifest or user to convert.
+
+    It is this module's own class, despite its name: the error of the real User broker is
+    ``smarter.apps.core.identity.manifest.brokers.user.SAMUserBrokerError``.
+    """
 
     @property
     def get_formatted_err_message(self):
@@ -44,7 +49,13 @@ class SAMUserBrokerError(SAMBrokerError):
 
 
 class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
-    """Test class for unit tests of the abstract broker class."""
+    """
+    A minimal concrete broker, whose commands defer to :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+
+    ``AbstractBroker`` can't be instantiated, so its tests instantiate this class. The broker borrows the StaticPlugin's
+    kind, manifest model and Django models. It implements the abstract properties and the conversions between the
+    manifest and the ORM; its commands, e.g. :meth:`apply` and :meth:`get`, call the abstract class's own.
+    """
 
     # override the base abstract manifest model with the User model
     # TODO: We shouldn't be using an implementation of the actual
@@ -65,7 +76,11 @@ class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         return super().apply(request, *args, **kwargs)
 
     def manifest_to_django_orm(self) -> SmarterDictType:
-        """Transform the Smarter API User manifest into a Django ORM model."""
+        """
+        Return the manifest's spec as a dict with snake_case keys.
+
+        :raises SAMUserBrokerError: If the broker has no manifest.
+        """
         if self.manifest is None:
             raise SAMUserBrokerError("No manifest set for the broker")
         config_dump = self.manifest.spec.model_dump()
@@ -75,9 +90,9 @@ class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     @camel_case()
     def django_orm_to_manifest_dict(self) -> SmarterDictType:
         """
-        Transform the Django ORM model into a Pydantic readable.
+        Return a manifest dict, with camelCase keys, that describes the broker's user.
 
-        Smarter API User manifest dict.
+        :raises SAMUserBrokerError: If the broker has no user.
         """
         if not self.user:
             raise SAMUserBrokerError("No user set for the broker")
@@ -119,12 +134,7 @@ class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     @property
     def orm_instance(self) -> Optional[PluginDataBase]:
-        """
-        Return the Django ORM model instance for the broker.
-
-        :return: The Django ORM model instance for the broker.
-        :rtype: Optional[TimestampedModel]
-        """
+        """Return the plugin data of :attr:`plugin_meta`, or None if the database has none."""
         if self._orm_instance:
             return self._orm_instance
 
@@ -152,34 +162,11 @@ class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     @property
     def plugin_meta(self) -> Optional[PluginMeta]:
         """
-        Retrieve the `PluginMeta` ORM instance associated with this broker.
+        Return the :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta` with the broker's name and user profile.
 
-        This property returns the plugin metadata object for the current plugin, resolving it by `name` and `account` if not already cached. If the metadata cannot be found, `None` is returned.
+        The row is cached after it is first found.
 
-        :return: The `PluginMeta` instance for this broker, or `None` if unavailable.
-        :rtype: Optional[PluginMeta]
-
-        .. note::
-
-            The metadata is cached after the first successful lookup for efficient repeated access.
-
-        .. warning::
-
-            If the plugin metadata does not exist in the database, no exception is raised; `None` is returned.
-
-        .. seealso::
-
-            :class:`PluginMeta`
-            :meth:`SAMPluginBaseBroker.plugin`
-            :meth:`SAMPluginBaseBroker.plugin_data`
-
-        **Example usage**::
-
-            meta = broker.plugin_meta
-            if meta:
-                print(meta.name, meta.account)
-            else:
-                print("No plugin metadata found.")
+        :returns: The row, or None if the broker has no name or account, or no such row exists.
         """
         if self._plugin_meta:
             return self._plugin_meta
@@ -211,11 +198,7 @@ class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     @property
     def formatted_class_name(self) -> str:
-        """
-        Returns the formatted class name for logging purposes.
-
-        This is used to provide a more readable class name in logs.
-        """
+        """Return the class's module, name and instance id, formatted for log messages."""
         class_name = f"{__name__}.{self.__class__.__name__}()[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -228,12 +211,9 @@ class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     @property
     def manifest(self) -> Optional[SAMStaticPlugin]:
         """
-        SAMPluginCommon() is a Pydantic model that is used to represent the Smarter API User manifest.
+        Return the manifest as a ``SAMStaticPlugin``, which is built from the manifest data on first use.
 
-        The Pydantic model is initialized with the client's manifest data, which is generally passed to the
-        model constructor as **data. However, this top-level manifest model has to be explicitly initialized,
-        whereas its child models are automatically cascade-initialized by the Pydantic model, implicitly passing
-        **data to each child's constructor.
+        :returns: The model, or None if the broker has no manifest data.
         """
         if self._manifest:
             return self._manifest

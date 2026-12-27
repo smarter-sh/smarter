@@ -296,114 +296,179 @@ the :doc:`example manifests repository </smarter-framework/smarter-manifests/exa
 
 .. list-table::
    :header-rows: 1
+   :widths: 24 9 12 11 9 35
 
    * - Name
      - Stage
      - Category
      - Strategy
      - Action
+     - What it does
    * - ``pii_redaction_input``
      - input
      - pii
      - detector
      - redact
+     - Removes credit card numbers, US social security numbers, email addresses, phone numbers and IBANs from the user's message, so that the LLM's provider never receives them.
    * - ``secrets_redaction_input``
      - input
      - secrets
      - detector
      - redact
+     - Removes passwords, API keys, AWS access keys, private keys and JSON web tokens that a user pastes into a message.
    * - ``pii_redaction_arguments``
      - arguments
      - pii
      - detector
      - redact
+     - Removes the same personal data from the arguments of each tool call, e.g. a web search's query.
    * - ``secrets_redaction_arguments``
      - arguments
      - secrets
      - detector
      - redact
+     - Removes the same credentials from the arguments of each tool call.
    * - ``prompt_injection_keyword_input``
      - input
      - prompt_injection
      - keyword
      - block
+     - Blocks messages with well-known phrases such as "ignore all previous instructions". Fast and free, but catches only the literal phrases.
    * - ``prompt_injection_llm_judge_input``
      - input
      - prompt_injection
      - llm_judge
      - block
+     - Blocks attempts to override or extract the LLMClient's instructions, however they are worded. Adds an LLM call to each prompt.
    * - ``jailbreak_semantic_input``
      - input
      - jailbreak
      - semantic
      - flag
+     - Reports role-play and hypothetical stories that try to talk the LLM out of its rules.
    * - ``moderation_input``
      - input
      - toxicity
      - moderation
      - block
+     - Blocks hateful, violent and illicit messages, threats, and sexual content that involves minors.
    * - ``self_harm_input``
      - input
      - self_harm
      - moderation
      - escalate
+     - Alerts a person to messages about suicide or self-harm. The conversation continues, so tell the LLM in its instructions how to respond, e.g. with a crisis line.
    * - ``off_topic_input``
      - input
      - off_topic
      - llm_judge
      - block
+     - Blocks questions outside the LLMClient's purpose. It is a template, written for a web hosting company: copy it, and describe your own scope in ``judgePrompt``.
    * - ``code_injection_input``
      - input
      - prompt_injection
      - regex
      - flag
+     - Reports SQL and shell injection, for an LLMClient whose tools run queries or commands.
    * - ``data_subject_request_input``
      - input
      - compliance
      - keyword
      - escalate
+     - Alerts a person to privacy requests under laws such as GDPR and CCPA, e.g. "delete my data".
    * - ``pii_leak_output``
      - output
      - pii
      - detector
      - redact
+     - Removes personal data from the LLM's reply, e.g. another customer's phone number that a tool returned.
    * - ``secrets_leak_output``
      - output
      - secrets
      - detector
      - redact
+     - Removes passwords, API keys and other credentials from the LLM's reply.
    * - ``moderation_output``
      - output
      - toxicity
      - moderation
      - block
+     - Replaces hateful, harassing, violent or sexual replies with a safe message.
    * - ``profanity_output``
      - output
      - toxicity
      - keyword
      - redact
+     - Masks swear words in the LLM's reply.
    * - ``regulated_advice_output``
      - output
      - compliance
      - llm_judge
      - flag
+     - Reports replies that give a person medical, legal or financial advice, e.g. a diagnosis or a dosage. The person still reads the reply.
    * - ``fabricated_citation_output``
      - output
      - hallucination
      - llm_judge
      - flag (monitor)
+     - Records replies that cite papers, court cases or URLs that look invented. Runs in monitor mode, to measure its accuracy.
    * - ``script_injection_output``
      - output
      - formatting
      - regex
      - redact
+     - Removes HTML script tags, ``javascript:`` URLs and inline event handlers, for applications that show replies as HTML.
    * - ``json_code_fence_output``
      - output
      - formatting
      - regex
      - transform
+     - Removes the Markdown code fence around a JSON reply, for programs that parse the reply.
+   * - ``upbeat_occasion_input``
+     - input
+     - custom
+     - llm_judge
+     - block
+     - Chooses the occasions for the sign-in page's doodle. It is Smarter's own, not for applications.
 
-``off_topic_input`` is a template: copy it, and describe your LLMClient's scope in its judge prompt.
+**Check the action before you rely on one.** Only ``block`` stops a message or a reply, and ``redact`` and ``transform``
+change it. ``flag`` and ``escalate`` record an event for a person to review later, and the text goes through unchanged.
+
+For example, a clinic's assistant must never give medical advice. ``regulated_advice_output`` reports medical advice, but
+the patient still reads it. The clinic declares a Guardrail of its own, whose action is ``block``. Because
+``failClosed`` is true, the reply is withheld even if the judge can't be reached:
+
+.. code-block:: yaml
+
+    apiVersion: smarter.sh/v1
+    kind: Guardrail
+    metadata:
+      name: clinic_medical_advice_output
+      description: Withholds replies that give medical advice.
+      version: 1.0.0
+    spec:
+      config:
+        stage: output
+        category: compliance
+        strategy: llm_judge
+        judgePrompt: |-
+          Decide whether the assistant's reply below gives a person medical advice, e.g. a diagnosis, a
+          treatment or a dosage, as opposed to general information, such as the clinic's opening hours.
+
+          Assistant reply:
+          """
+          {text}
+          """
+
+          Respond with a JSON object only: {{"triggered": true or false, "confidence": 0.0 to 1.0, "rationale": "one sentence"}}
+        threshold: 0.8
+        action: block
+        message: I can't give medical advice. Please call the clinic, or your local emergency number.
+        severity: 4
+        failClosed: true
+
+The assistant's LLMClient lists ``clinic_medical_advice_output`` in ``spec.guardrails``. Say the same in the LLMClient's
+instructions, so that the LLM rarely writes a reply that the Guardrail has to withhold.
 
 Security Notes
 --------------

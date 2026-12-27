@@ -2,8 +2,8 @@ Software Architecture: Four-Week Online Course
 ==============================================
 
 A four-week online course on software architecture, taught on a large system that records why it is
-built the way it is: Smarter's thirty-one :doc:`Architecture Decision Records </adr>`, and the `code
-<https://github.com/smarter-sh/smarter>`__ and `infrastructure
+built the way it is: Smarter's more than fifty :doc:`Architecture Decision Records </adr>`, and the
+`code <https://github.com/smarter-sh/smarter>`__ and `infrastructure
 <https://github.com/smarter-sh/smarter-infrastructure>`__ that implement them. The course is
 organized around the principles that working architects share as a vocabulary, above all `The
 Twelve-Factor App <https://12factor.net/>`__, which :doc:`ADR 004 </adr/004-12-factor>` makes
@@ -93,7 +93,9 @@ The file references in the lectures are listed in full under `Principles in the 
    * - 2
      - Lecture 4
      - **Architecture Decision Records.** Nygard's format, :doc:`ADR 000 </adr/000-intro>`, and
-       :doc:`ADR 004 </adr/004-12-factor>` as an ADR that adopts a whole methodology.
+       :doc:`ADR 004 </adr/004-12-factor>` as an ADR that adopts a whole methodology. :doc:`ADR 054
+       </adr/054-app-storage>`, on an application's own storage, as a record with six rejected
+       alternatives and its drawbacks admitted.
    * - 2
      - Lecture 5
      - **Foundational decisions.** :doc:`Django </adr/001-django>`, :doc:`Docker </adr/002-docker>`,
@@ -153,7 +155,9 @@ The file references in the lectures are listed in full under `Principles in the 
        authenticated, every query filtered by owner, secrets encrypted, network policies, and
        server-side request forgery blocked. Models as untrusted components, guardrails on input
        and output, :doc:`function calling </adr/008-function-calling>`, and cost as a quality
-       attribute. Where Smarter stops short of full zero trust, and why.
+       attribute. Where to draw the line around the model: :doc:`ADR 039
+       </adr/039-catalogs-and-orders>`, in which an LLM fills a cart and code prices it. Where
+       Smarter stops short of full zero trust, and why.
    * - 4
      - Lecture 12
      - **Evolving architecture.** Technical debt, fitness functions in CI (tests, coverage and

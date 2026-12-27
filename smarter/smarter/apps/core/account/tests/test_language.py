@@ -1,4 +1,8 @@
-"""Test :mod:`smarter.apps.core.account.session.language` and SmarterLocaleMiddleware, which remember a user's language."""
+"""
+Test how the console stores and applies a user's choice of language.
+
+The module covers :mod:`smarter.apps.core.account.session.language` and SmarterLocaleMiddleware.
+"""
 
 from http import HTTPStatus
 
@@ -21,7 +25,13 @@ from .mixins import TestAccountMixin
 
 
 class TestConsoleLanguage(TestAccountMixin):
-    """The language menu's choice is kept in the user's profiles, and restored where the cookie is missing."""
+    """
+    Test that a choice in the language menu is saved in the user's profiles, and restored on another device.
+
+    The browser's cookie takes precedence over the profile, and the profile over the browser's own language. A visitor's
+    choice is in the cookie only, and a request with an API key never gets a profile's language. :meth:`setUp` clears
+    the non-admin user's choice, and :meth:`middleware_response` runs a request through the middleware.
+    """
 
     def setUp(self):
         super().setUp()
@@ -30,7 +40,7 @@ class TestConsoleLanguage(TestAccountMixin):
         self.addCleanup(translation.deactivate)
 
     def forget_language(self):
-        """Make the non-admin user a user who has never chosen a language."""
+        """Clear the non-admin user's choice of language, as if they had never made one."""
         UserProfile.objects.filter(user=self.non_admin_user).update(
             console_language="", language=settings.LANGUAGE_CODE
         )
@@ -103,7 +113,7 @@ class TestConsoleLanguage(TestAccountMixin):
         return middleware(request)  # type: ignore[return-value]
 
     def test_the_cookie_wins_over_the_profile(self):
-        """The browser's cookie is the choice on this device: the profile isn't read."""
+        """The cookie is the choice on this device, so the profile isn't read."""
         remember_console_language(self.non_admin_user.pk, "es")
         request = RequestFactory().get("/dashboard/")
         request.COOKIES[settings.LANGUAGE_COOKIE_NAME] = "fr"

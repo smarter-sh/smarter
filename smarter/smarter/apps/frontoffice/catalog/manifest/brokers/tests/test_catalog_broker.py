@@ -169,7 +169,9 @@ class TestSmarterCatalogBroker(TestSAMBrokerBaseClass, TestCatalogQueuedTasksMix
         self.broker.apply(self.request, **self.kwargs)
         catalog = self.catalog()
         self.assertFalse(SAMCatalogBroker.has_dependents(catalog))
-        self.assertEqual(SAMCatalogBroker.references(catalog), [])
+        # this Catalog's items are in its manifest, so it is loaded from no Plugin and no MCPClient.
+        for _, rows in SAMCatalogBroker.references(catalog):
+            self.assertEqual(list(rows), [])
         self.assertEqual(self.broker_for(self.manifest_text()).dependencies(), [])
         response = self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))

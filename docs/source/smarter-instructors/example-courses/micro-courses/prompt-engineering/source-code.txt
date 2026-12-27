@@ -25,7 +25,7 @@ Prompts and Settings
        format, refusals, a skill for on-brand replies, a plugin that reads web pages, and four
        input guardrails.
      - `llmclient-customer-support.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-customer-support.yaml>`__
-   * - Seventeen more examples
+   * - The other examples
      - Built-in LLMClients for weather, mathematics, dates, data analysis, research, ticket
        triage, workplace writing, programming and others, each a worked example of a different
        prompting job.
@@ -73,6 +73,12 @@ Knowledge and Tools
        ImageSearchPlugin that lets the model show real pictures instead of inventing urls.
      - `websearch-research-assistant.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/plugins/websearch/websearch-research-assistant.yaml>`__,
        `image-search.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/plugins/image-search/image-search.yaml>`__
+   * - Files to hand over
+     - A FileLibraryPlugin finds a document or picture and gives the person a link to it, so that a
+       study tutor hands out the real syllabus. Stackademy's files need an installation with an S3
+       bucket. :doc:`/smarter-resources/llmtool/plugin/file-library`.
+     - `stackademy-course-files.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/plugins/files/stackademy-course-files.yaml>`__,
+       `stackademy-study-tutor.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-study-tutor.yaml>`__
    * - Official extensions
      - A calculator, a date calculator and a weather tool, installable Smarter Extensions that any
        LLMClient can list under ``spec.extensions``.
@@ -94,6 +100,18 @@ Safety, Cost and Evidence
        before the model sees it.
      - `off-topic-input.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/guardrails/off-topic-input.yaml>`__,
        `example-manifests/guardrails/ <https://github.com/smarter-sh/example-manifests/tree/main/smarter/guardrails>`__
+   * - Quizzes and other conversations with rules
+     - An Interview's manifest declares each step, what follows it, the right answers and the
+       points. Smarter asks, scores and decides what comes next, and the model grades only the
+       answers written in the student's own words, against a rubric.
+       :doc:`/smarter-resources/smarter-interview`.
+     - `prompt-engineering-quiz.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/interviews/prompt-engineering-quiz.yaml>`__,
+       `stackademy-prompt-coach.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-prompt-coach.yaml>`__
+   * - Orders
+     - An order's cart is filled by the model and priced by Smarter from a Catalog, so no prompt can
+       change a price. :doc:`/smarter-resources/smarter-catalog`.
+     - `llmclient-coffee-bar.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-coffee-bar.yaml>`__,
+       `coffee-order.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/interviews/coffee-order.yaml>`__
    * - The workbench Console
      - Beside the chat, the Console shows the LLMClient's configuration, every request sent to
        the model, every tool call, which plugins were selected, and the server's logs.

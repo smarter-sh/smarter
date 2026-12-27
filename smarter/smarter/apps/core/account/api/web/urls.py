@@ -1,21 +1,19 @@
 """
-URL configuration for the Account app's endpoints in the web console's api.
+The URLs of the account app's endpoints in the web console's api, mounted at ``/api/web/account/``.
 
-These are mounted at ``/api/web/account/``. The Budget list page's React app calls the ones under
-``/api/web/account/budget/``, the
-Account and Users pages ``/api/web/account/account-editor/``, ``/api/web/account/shared-in-use/``,
-``/api/web/account/sharing-map/``, ``/api/web/account/user-editor/``,
-``/api/web/account/user-accounts/``, ``/api/web/account/user-permission-map/`` and
-``/api/web/account/find-users/``, the pages that add accounts and users ``/api/web/account/new-accounts/`` and
-``/api/web/account/new-users/``, all four ``/api/web/account/administered-accounts/`` and
-``/api/web/account/regions/``, and the
-single-page console calls the others, which sign in and out, sign
-up, activate an account and reset a password. See :mod:`smarter.apps.backoffice.api.web`, :mod:`smarter.apps.core.account.views.budget.listview`
-and :mod:`smarter.apps.core.account.api.web.views`.
+- **Signing in**: ``login/``, ``logout/``, ``register/``, ``activate/``, ``activation-resend/``,
+  ``password-reset-request/`` and ``password-reset/``. See :mod:`smarter.apps.core.account.api.web.views`.
+- **The user menu**: ``profile-image/``, ``data-export/`` and ``user-profiles/``.
+- **The Account page**: ``account-editor/``, ``shared-in-use/`` and ``sharing-map/``. The Add New Account page also
+  calls ``sharing-map/``, and has ``new-accounts/`` and ``regions/`` of its own.
+- **The Users page**: ``user-editor/``, ``user-accounts/``, ``user-permission-map/`` and ``find-users/``. The Add New
+  User page has ``new-users/``.
+- **All of these account and user pages**: ``administered-accounts/``, which finds accounts as the user types.
+- **The Budget list page**: ``budget/listview/`` and ``budget/delete/``. See
+  :mod:`smarter.apps.core.account.views.budget.listview`.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The endpoints are part of Smarter's Django-React integration: the web console calls them with the browser's Django
+session and CSRF token. See :mod:`smarter.apps.backoffice.api.web`, and
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -67,12 +65,12 @@ app_name = namespace
 
 class AccountApiWebReverseNames:
     """
-    Reverse view names for the Account app's endpoints in the web console's api.
+    The names of the URL patterns of the account app's endpoints in the web console's api.
 
-    The ``budget_`` names are the Budget list page's endpoints.
+    Code that needs the URL of an endpoint passes one of these names to :func:`~smarter.lib.django.shortcuts.reverse`,
+    together with ``namespace``, instead of writing the path itself. Each name is derived from its view's class name.
+    The names that start with ``budget_`` are the Budget list page's endpoints.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

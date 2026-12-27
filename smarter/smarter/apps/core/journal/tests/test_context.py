@@ -21,7 +21,13 @@ PROXY_LOCATOR = "proxy-rMTAwMDAwMgx"
 
 
 class TestJournalContext(SmarterTestBase):
-    """Test that a journal context chooses a key only while the journal is on, and restores the outer one."""
+    """
+    Test the journal key and resource that code reads while it handles a request.
+
+    ``journal_context()`` gives the request's journal entry and its charges the same key, but only while the
+    ``ENABLE_JOURNAL`` switch is on. Contexts can be nested, and each restores the outer one when it ends, also after an
+    exception. :meth:`journal_on` and :meth:`journal_off` patch the switch for one test.
+    """
 
     def journal_on(self) -> None:
         """Turn the ENABLE_JOURNAL switch on, for this test."""

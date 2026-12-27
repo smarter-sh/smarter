@@ -1,8 +1,8 @@
 """
-Test manage.py email_job_log.
+Test the command ``manage.py email_job_log``.
 
-No email is sent, and nothing is posted to Slack: the tests use the in-memory email and Slack
-services. Nothing is saved to S3: the default file storage is replaced with an in-memory one.
+No email is sent, and nothing is posted to Slack: the tests use the in-memory email and Slack services. Nothing is saved
+to S3: the default file storage is replaced with an in-memory one.
 """
 
 import os
@@ -38,7 +38,13 @@ MODULE = "smarter.apps.core.infrastructure.management.commands.email_job_log"
 
 
 class TestRedact(InfrastructureTestBase):
-    """Test redact() and secret_values()."""
+    """
+    Test that credentials are removed from a job's log before anyone receives it.
+
+    The values of the environment variables whose names suggest a credential, such as a password or an API key, are
+    replaced. Very short values are kept, because they would also match ordinary text. The tests add variables to the
+    environment.
+    """
 
     def test_redacts_credentials(self):
         env = {
@@ -58,7 +64,12 @@ class TestRedact(InfrastructureTestBase):
 
 
 class TestSavePublic(InfrastructureTestBase):
-    """Test save_public()."""
+    """
+    Test how a log that is too large for an email is saved to the platform's public storage.
+
+    Anyone who has the link can read the file, so its name contains a random part that cannot be guessed. The returned
+    URL is always absolute, because it is sent in an email. The default file storage is replaced with an in-memory one.
+    """
 
     def setUp(self):
         super().setUp()
@@ -77,7 +88,7 @@ class TestSavePublic(InfrastructureTestBase):
             self.assertEqual(f.read(), b"log")
 
     def test_relative_url(self):
-        """FileSystemStorage, without AWS, returns a relative url, which is made absolute."""
+        """A relative URL, which file storage without AWS returns, is made absolute."""
         self.storage = InMemoryStorage(base_url="/media/")
         with patch(f"{MODULE}.default_storage", self.storage):
             url = save_public("job.txt", b"log")
@@ -85,7 +96,14 @@ class TestSavePublic(InfrastructureTestBase):
 
 
 class TestEmailJobLogCommand(InfrastructureTestBase):
-    """Test manage.py email_job_log."""
+    """
+    Test the email with which an operator receives the outcome and the log of a Kubernetes Job.
+
+    The Helm chart's Jobs run the command last. The subject contains the outcome, and the redacted log is attached. If
+    the log is too large, the email links to a saved copy, or contains the last lines if it cannot be saved. The command
+    succeeds even if the email fails, so that it never changes the outcome of the Job. ``setUp()`` creates a temporary
+    log file, and installs an in-memory email service and an in-memory file storage.
+    """
 
     def setUp(self):
         super().setUp()
@@ -102,6 +120,12 @@ class TestEmailJobLogCommand(InfrastructureTestBase):
         self.addCleanup(self.log.unlink, missing_ok=True)
 
     def call(self, **options) -> str:
+        """
+        Run the command for the temporary log file.
+
+        :param options: The command's options, e.g. ``job`` and ``status``.
+        :returns: The command's output.
+        """
         stdout = StringIO()
         call_command("email_job_log", file=str(self.log), stdout=stdout, **options)
         return stdout.getvalue()
@@ -167,7 +191,7 @@ class TestEmailJobLogCommand(InfrastructureTestBase):
         self.assertIn(REDACTED, content)
 
     def test_too_large_and_not_saved(self):
-        """If the log can be neither attached nor saved, the body carries its last lines."""
+        """If the log can be neither attached nor saved, the email contains its last lines."""
         self.log.write_text("\n".join(f"line {i}" for i in range(10)), encoding="utf-8")
         with patch(f"{MODULE}.save_public", side_effect=OSError("access denied")):
             self.call(max_attachment_bytes=10, lines=3)
@@ -186,7 +210,7 @@ class TestEmailJobLogCommand(InfrastructureTestBase):
         self.assertEqual(sent.attachments, [])
 
     def test_summary(self):
-        """The summary file's text, redacted and escaped, is shown above the note about the log."""
+        """The text of the summary file, redacted and escaped, is shown above the note about the log."""
         self.log.write_text("OK\n", encoding="utf-8")
         summary = self.log.with_suffix(".summary")
         self.addCleanup(summary.unlink, missing_ok=True)
@@ -199,7 +223,7 @@ class TestEmailJobLogCommand(InfrastructureTestBase):
         self.assertLess(body.index("<pre>"), body.index("is attached as"))
 
     def test_missing_or_empty_summary(self):
-        """A failed job may write no summary: the email is sent without one."""
+        """The email is sent without a summary if the job wrote none, as a failed job may."""
         self.log.write_text("FAILED\n", encoding="utf-8")
         summary = self.log.with_suffix(".summary")
         self.addCleanup(summary.unlink, missing_ok=True)
@@ -220,7 +244,13 @@ class TestEmailJobLogCommand(InfrastructureTestBase):
 
 
 class TestSlackHelpers(InfrastructureTestBase):
-    """Test slack_tail() and slack_code_block()."""
+    """
+    Test the functions that prepare a log for a Slack message.
+
+    Slack limits the length of a message, so ``slack_tail()`` selects the last lines that fit, and counts the characters
+    after Slack's escaping, which makes some of them longer. ``slack_code_block()`` escapes a text, and prevents
+    backticks in it from ending the block.
+    """
 
     def test_tail_fits(self):
         log = [f"line {i}" for i in range(1000)]
@@ -243,7 +273,14 @@ class TestSlackHelpers(InfrastructureTestBase):
 
 
 class TestEmailJobLogSlack(InfrastructureTestBase):
-    """Test manage.py email_job_log --slack-channel."""
+    """
+    Test the Slack message with which a channel receives the outcome and the log of a Kubernetes Job.
+
+    With ``--slack-channel``, the command posts the outcome, and uploads the log to the message's thread. If the upload
+    fails, the thread gets the last lines instead, and a link if the log was saved. A failure in Slack affects neither
+    the email nor the command. ``setUp()`` creates a temporary log file, and installs in-memory email, Slack and file
+    storage. Failures of Slack are simulated with the ``errors`` of the in-memory service.
+    """
 
     def setUp(self):
         super().setUp()
@@ -262,6 +299,12 @@ class TestEmailJobLogSlack(InfrastructureTestBase):
         self.log.write_text("--- python manage.py migrate\nOK <done>\n", encoding="utf-8")
 
     def call(self, **options) -> str:
+        """
+        Run the command for the temporary log file.
+
+        :param options: The command's options, e.g. ``slack_channel``.
+        :returns: The command's output.
+        """
         stdout = StringIO()
         call_command("email_job_log", file=str(self.log), stdout=stdout, **options)
         return stdout.getvalue()
@@ -271,7 +314,7 @@ class TestEmailJobLogSlack(InfrastructureTestBase):
         self.assertEqual((self.slack.messages, self.slack.files), ([], []))
 
     def test_success(self):
-        """The outcome is posted, and the log, as the email attaches it, is uploaded into its thread."""
+        """The outcome is posted, and the file that the email attaches is uploaded to the message's thread."""
         output = self.call(job="smarter-job-init", slack_channel="#smarter")
         self.assertIn("Posted the outcome and the log to Slack #smarter.", output)
         self.assertEqual(len(self.slack.messages), 1)
@@ -288,7 +331,7 @@ class TestEmailJobLogSlack(InfrastructureTestBase):
         self.assertEqual((uploaded.channel_id, uploaded.thread_ts), (message.channel_id, message.ts))
 
     def test_failure_with_summary(self):
-        """A failed job is posted with :x:, and the summary, redacted and escaped, in a code block."""
+        """A failed job is posted with ``:x:``, and with its summary, redacted and escaped, in a code block."""
         summary = self.log.with_suffix(".summary")
         self.addCleanup(summary.unlink, missing_ok=True)
         summary.write_text("Backup file: smarter.tar.gz <12 MiB>\nkey s3cr3t-value\n", encoding="utf-8")
@@ -304,7 +347,7 @@ class TestEmailJobLogSlack(InfrastructureTestBase):
         self.assertEqual(content, f"FAILED: <!channel> {REDACTED}\n")
 
     def test_upload_fails(self):
-        """Without files:write, the thread gets the log's last lines instead."""
+        """If the bot may not upload files, the thread gets the last lines of the log instead."""
         self.slack.errors["files.getUploadURLExternal"] = "missing_scope"
         self.log.write_text("\n".join(f"line <{i}>" for i in range(2000)), encoding="utf-8")
         output = self.call(slack_channel="smarter")
@@ -319,7 +362,7 @@ class TestEmailJobLogSlack(InfrastructureTestBase):
         self.assertLess(len(reply.text), 4000)
 
     def test_upload_fails_with_public_log(self):
-        """A log that was saved to public storage is linked from the reply."""
+        """If the upload fails, the reply links to a log that was saved to public storage."""
         self.slack.errors["files.completeUploadExternal"] = "not_in_channel"
         self.call(max_attachment_bytes=10, slack_channel="smarter")
         reply = self.slack.messages[1].text
@@ -340,7 +383,7 @@ class TestEmailJobLogSlack(InfrastructureTestBase):
         self.assertEqual(self.slack.files, [])
 
     def test_missing_log(self):
-        """A log that can't be read is reported in the message, and nothing is uploaded."""
+        """The message reports a log that cannot be read, and nothing is uploaded."""
         self.log.unlink()
         output = self.call(slack_channel="smarter")
         self.assertIn("Posted the outcome to Slack #smarter.", output)
@@ -356,7 +399,7 @@ class TestEmailJobLogSlack(InfrastructureTestBase):
         self.assertEqual(len(self.email.outbox), 1)
 
     def test_slack_errors_do_not_change_the_outcome(self):
-        """The command never fails, whatever Slack or email do."""
+        """The command succeeds even if both the email and Slack fail."""
         self.email.fail = "SMTP is down"
         with (
             patch.object(self.slack, "post_message", side_effect=RuntimeError("bug")),

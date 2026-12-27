@@ -1,37 +1,35 @@
 """
-Django management command to send the Slack invitation email to someone, now.
+The ``send_slack_invitation_email`` command: invites one person to Smarter's Slack workspace immediately.
 
-This module defines the ``send_slack_invitation_email`` management command for the Smarter platform.
-The Celery Beat task ``smarter.apps.core.account.tasks.send_slack_invitation_emails`` sends the email to
-every account contact two days after their welcome email. This command sends it ad hoc, to a user,
-an account contact, or anyone else.
+The Celery Beat task :func:`~smarter.apps.core.account.tasks.contacts.send_slack_invitation_emails` sends this email to
+every account contact two days after their welcome email. An operator uses this command to send it at another time, to a
+user, to an account contact, or to an address that Smarter doesn't know.
 
-Features
---------
-- Sends the HTML Slack invitation email to a user, by username or email address.
-- Sends it to an email address that belongs to no user or account contact. Nothing is recorded
-  for such an address.
-- Records the time in ``AccountContact.slack_invited_at`` of every contact with the address, so
-  that the Celery Beat task doesn't send it again.
-- Refuses an address that was already invited, unless ``--force`` is given, and always refuses an
-  address that unsubscribed.
+**Command line**
 
-Command-line Options
----------------------
-- ``--username``: The username of the user.
-- ``--email``: The email address, of a user, an account contact or anyone else.
-- ``--first_name``: The first name in the greeting. Defaults to the user's or contact's first name.
-- ``--language``: The language of the email, one of ``settings.LANGUAGES``, e.g. ``es``.
-  Defaults to the user's preferred language (``UserProfile.language``), or English.
-- ``--force``: Send it to an address that was already invited.
+::
 
-Typical Usage
--------------
+    python manage.py send_slack_invitation_email (--username=<username> | --email=<email>)
+        [--first_name=<name>] [--language=<code>] [--force]
 
-.. code-block:: console
+- ``--username``: the username of a user.
+- ``--email``: the email address of a user, an account contact, or anybody else.
+- ``--first_name``: the first name in the greeting. The default is that of the contact or the user.
+- ``--language``: the language of the email, one of the codes of ``settings.LANGUAGES``, such as ``es``. The default is
+  the user's preferred language (``UserProfile.language``), or English.
+- ``--force``: send the email even if the address was already invited.
+
+For example::
 
     python manage.py send_slack_invitation_email --username jdoe
     python manage.py send_slack_invitation_email --email jane@example.com --first_name Jane --language es
+
+**Rules**
+
+- The command records the time in ``AccountContact.slack_invited_at`` of every contact with the address, so that the
+  Celery Beat task doesn't send the email again. For an address without a contact, it records nothing.
+- An address that was already invited is refused, unless ``--force`` is given.
+- An address that has unsubscribed is always refused.
 """
 
 from typing import Optional
@@ -54,10 +52,20 @@ from smarter.lib.django.management.base import SmarterCommand
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Send the html Slack invitation email to a user, an account contact, or any email address."""
+    """
+    Implements ``manage.py send_slack_invitation_email``, which sends the Slack invitation to one address.
+
+    :meth:`handle` checks that the address has neither unsubscribed nor been invited, and sends the email. If the
+    address has a contact and no ``--first_name`` was given, the contact sends the email and records the time. Otherwise
+    the command does both itself.
+    """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Define the command's options.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("--username", type=str, help="The username")
         parser.add_argument("--email", type=str, help="The email address, of a user or of anyone else")
         parser.add_argument("--first_name", type=str, help="The first name in the greeting")
@@ -77,14 +85,20 @@ class Command(SmarterCommand):
         Return the preferred language of the user with an email address.
 
         :param email: The email address.
-        :returns: The user's ``UserProfile.language``, or ``settings.LANGUAGE_CODE`` for an address
-            that is no user's.
+        :returns: The user's ``UserProfile.language``, or ``settings.LANGUAGE_CODE`` if no user has the address.
         """
         language = UserProfile.objects.filter(user__email__iexact=email).values_list("language", flat=True).first()
         return language or settings.LANGUAGE_CODE
 
     def handle(self, *args, **options):
-        """Send the Slack invitation email."""
+        """
+        Send the Slack invitation email.
+
+        :param args: Unused.
+        :param options: The parsed command-line options.
+        :raises CommandError: If no email address is given, the user does not exist, the address has unsubscribed or was
+            already invited, or the email could not be sent.
+        """
         self.handle_begin()
 
         username: Optional[str] = options.get("username")

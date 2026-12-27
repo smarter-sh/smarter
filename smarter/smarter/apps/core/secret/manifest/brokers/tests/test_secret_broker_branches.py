@@ -17,7 +17,14 @@ from smarter.lib.manifest.broker import SAMBrokerNotFoundError, SAMBrokerNotRead
 
 
 class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
-    """Test the SAMSecretBroker branches that the happy-path broker tests don't reach."""
+    """
+    Test SAMSecretBroker's permissions, its isolation of the platform's Secrets, and its error handling.
+
+    Any user may apply and delete Secrets of their own, but the broker never finds, lists or returns a Secret of the
+    platform account. To reach the error branches, :meth:`admin_broker` replaces the broker's user, Secret and
+    transformer; :meth:`fake_transformer` provides a mock SecretTransformer that is not ready, or whose ``create()`` or
+    ``save()`` fails.
+    """
 
     def setUp(self):
         super().setUp()
@@ -40,7 +47,7 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
         return mock
 
     def patch_base_name(self, value) -> PropertyMock:
-        """Patch AbstractBroker.name, which SAMSecretBroker.name calls first."""
+        """Patch ``AbstractBroker.name``, which ``SAMSecretBroker.name`` calls first."""
         patcher = patch.object(AbstractBroker, "name", new_callable=PropertyMock, return_value=value)
         mock = patcher.start()
         self.addCleanup(patcher.stop)

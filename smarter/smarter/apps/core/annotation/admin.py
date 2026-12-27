@@ -1,4 +1,15 @@
-"""Django admin of Smarter annotations."""
+"""
+The Django admin page of annotations, where the platform's operators inspect and correct them.
+
+An annotation connects a Smarter resource to a record in another system, such as an LLMClient to a customer in a CRM
+system. When such a connection is wrong, the cause can be on either side. This page shows what Smarter has stored, for
+every account and every kind of resource. For example, an operator can search for ``A-10042`` to see each resource that
+is connected to that customer, or filter by the prefix ``acme.com`` to see everything that one integration has written.
+
+:class:`AnnotationAdmin` defines the page. Only superusers can open it, because it spans all accounts. Users change the
+annotations of their own resources in a manifest instead, which also calls the annotation handlers. An edit on this
+page doesn't.
+"""
 
 from smarter.apps.core.account.admin.site import (
     SmarterSuperUserOnlyModelAdmin,
@@ -10,9 +21,15 @@ from .models import Annotation
 
 class AnnotationAdmin(SmarterSuperUserOnlyModelAdmin):
     """
-    Annotations, searchable by key and value.
+    The Django admin page that lists every annotation on the platform, whatever kind of resource it belongs to.
 
-    An annotation belongs to whichever resource it points at, of any account, so only superusers see them.
+    Only superusers can open it, because the list includes the annotations of every account. It can be searched by key
+    and value, and filtered by the kind of resource and by the key's prefix, which identifies the integration that owns
+    the annotation.
+
+    A change that is made here takes effect immediately for whoever reads the annotation, but doesn't call the
+    annotation handlers. Only changes that are made through the resource, such as applying a manifest, do. See
+    :mod:`smarter.apps.core.annotation.handlers`.
     """
 
     list_display = ("key", "value", "content_type", "object_id", "updated_at")

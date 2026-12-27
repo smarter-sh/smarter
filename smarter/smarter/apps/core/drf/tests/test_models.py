@@ -1,4 +1,4 @@
-"""Test SmarterAuthToken, SmarterAuthTokenManager class."""
+"""Test who may have an API key and what the key may do, :mod:`smarter.apps.core.drf.models`."""
 
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -20,7 +20,18 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestSmarterAuthTokenModels(SmarterTestBase):
-    """Test the SmarterAuthToken class."""
+    """
+    Test the rules of an API key: its owner, name, activation, use, resource scope and allowed networks.
+
+    An API key is the password of a program, and acts as its owner in one of the owner's accounts. Anyone may have one,
+    but a key can't act in an account that its owner doesn't belong to, and a student has one active key per course. A
+    key may be limited to one resource or to certain networks, and a clone has the same limits as its original.
+    ``last_used_at`` is written only if the stored time is older than :data:`LAST_USED_RESOLUTION`, so that not every
+    request writes to the database.
+
+    :meth:`setUp` creates an account, an admin and an active key. The tests of ``last_used_at`` patch the clock and
+    ``save()``.
+    """
 
     def setUp(self):
         super().setUp()
@@ -44,7 +55,7 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
         super().tearDownClass()
 
     def test_any_user_may_have_a_key(self):
-        """A key may belong to a user who administers nothing, and acts in one of their own accounts only."""
+        """A user who administers nothing may have a key, but only with a profile of their own."""
         user, _, user_profile = mortal_user_factory(account=self.account)
         self.addCleanup(user.delete)
         api_key, _ = SmarterAuthToken.objects.create(user=user, user_profile=user_profile, name="mortal_key")
@@ -55,7 +66,7 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
             SmarterAuthToken.objects.create(user=user, name="mortal_key_3")
 
     def test_a_student_has_one_active_key(self):
-        """In a course's account, a key that becomes active deletes the user's others there, and nobody else's."""
+        """A student's key that becomes active deletes their others in the course, but not in other accounts."""
         course = Account.objects.create(company_name=f"test_course_{self.hash_suffix}", has_students=True)
         self.addCleanup(course.delete)
         user, _, other_profile = mortal_user_factory(account=self.account)
@@ -89,14 +100,14 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
         self.assertEqual(names(), {"elsewhere", "elsewhere_too", "third"})
 
     def test_save_converts_name_to_snake_case(self):
-        """Test that a name is stored in snake_case, as get and describe both report it."""
+        """Test that a name is stored in snake_case, so that ``get`` and ``describe`` report the same one."""
         self.auth_token.name = "Smarter-Admin Key"
         self.auth_token.save()
         self.auth_token.refresh_from_db()
         self.assertEqual(self.auth_token.name, "smarter_admin_key")
 
     def test_migration_converts_existing_names(self):
-        """Test that the 0004 data migration converts the names that were saved before save() did."""
+        """Test that migration 0004 converts the names that were saved before ``save()`` did so."""
         # pylint: disable=import-outside-toplevel
         from importlib import import_module
 
@@ -241,7 +252,7 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
         self.assertFalse(self.auth_token.allows("proxy-efgh"))
 
     def test_clone_keeps_the_resource_scope(self):
-        """Cloning a scoped key never widens what the clone may call."""
+        """A clone of a key that is limited to one resource is limited to the same one."""
         self.auth_token.resource_scope = "proxy-abcd"
         self.auth_token.save()
         clone = self.auth_token.clone(new_name="scoped_clone")
@@ -251,7 +262,7 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
             clone.delete()
 
     def test_allowed_networks(self):
-        """A key's networks are saved in their canonical form, and allow only their addresses; none allows all."""
+        """Networks are saved in canonical form, and only their addresses are allowed; without any, all are."""
         self.assertTrue(self.auth_token.allows_address("13.32.0.7"))
         self.assertTrue(self.auth_token.allows_address(None))
         self.auth_token.allowed_networks = ["8.8.4.7/24", "2001:4860::/32"]
@@ -270,7 +281,7 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
             self.auth_token.save()
 
     def test_clone_keeps_the_allowed_networks(self):
-        """Cloning a key never widens where the clone may be used from."""
+        """A clone of a key that is limited to certain networks is limited to the same ones."""
         self.auth_token.allowed_networks = ["8.8.4.0/24"]
         self.auth_token.save()
         clone = self.auth_token.clone(new_name="networks_clone")
@@ -280,7 +291,7 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
             clone.delete()
 
     def test_deleting_a_key_detaches_its_budgets(self):
-        """A deleted key's budgets are detached from it."""
+        """Deleting a key detaches its budgets."""
         # pylint: disable=C0415
         from smarter.apps.core.account.models import Budget, ResourceConstraint
 

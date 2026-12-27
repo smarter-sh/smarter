@@ -1,18 +1,21 @@
 """
-The one place that queues the customdomain app's Celery tasks.
+Queueing: the functions through which all other code starts the customdomain app's Celery tasks.
 
-Every task of the app is queued by a function of this module, never by ``<task>.delay()`` or
-``<task>.apply_async()`` anywhere else: not by the custom-domain broker, the management commands or other apps,
-and not by the tasks themselves when one continues another, or checks again later (issue #1098). So this module is
-where to look for what queues a task, and the one place that a test patches so that nothing reaches a real worker,
-which holds real credentials.
+Each task has a ``queue_*`` function in this module. The manifest broker, the signal receivers, the management
+commands and the tasks themselves all call that function, and never the task's own ``delay()`` or ``apply_async()``
+(issue #1098). The module is therefore the one place that shows what starts a task, and the one place that a test must
+patch to prevent a task from reaching a real worker, which holds real cloud credentials.
 
-Each function queues its task once the current transaction commits, so that a task never runs before the row it
-reads is committed, and a request that rolls back queues nothing. Outside a transaction, e.g. in a management
-command or in a worker, the task is queued at once. A function whose task checks again later takes a
-``countdown``, the seconds to wait before it runs.
+**Rules**
 
-The task modules import this module inside the function that queues, because this module imports each of them.
+- **A task is queued when the current transaction commits.** A task never runs before the row that it reads is
+  committed, and a request that is rolled back queues nothing. Outside a transaction, as in a management command or a
+  worker, the task is queued immediately.
+- **A task that must wait queues itself again.** It passes a ``countdown``, in seconds, instead of sleeping, so it
+  does not occupy a worker while DNS changes propagate.
+
+This module imports the module of every task. A task module must therefore import this one inside the function that
+queues, to avoid a circular import.
 """
 
 from typing import Optional
@@ -27,11 +30,10 @@ from .verify_custom_domain import verify_custom_domain
 
 def queue_register_custom_domain(account_id: int, domain_name: str) -> None:
     """
-    Queue :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain`,.
+    Queue ``register_custom_domain``, which registers a custom domain in the cloud provider's DNS.
 
-    which registers a custom domain in the cloud's DNS.
-
-    The custom-domain broker's ``deploy`` calls it.
+    The ``deploy`` command of the custom domain broker calls it. See
+    :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain`.
 
     :param account_id: The id of the account that owns the domain.
     :param domain_name: The domain, e.g. ``example.com``.
@@ -49,17 +51,18 @@ def queue_verify_custom_domain(
     countdown: float = 0,
 ) -> None:
     """
-    Queue :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain`, which checks a custom domain's NS records.
+    Queue ``verify_custom_domain``, which checks whether a custom domain is delegated to Smarter.
 
-    :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain` calls it once the domain
-    is registered, ``manage.py verify_custom_domain`` calls it, and the task, to check again later.
+    Three callers use it: :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain`,
+    after it registers the domain; ``manage.py verify_custom_domain``; and the task itself, to check again later. See
+    :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain`.
 
-    :param hosted_zone_id: The id of the domain's hosted zone.
-    :param sleep_interval: Seconds between two checks, or None for the task's default.
-    :param max_attempts: How many checks before it gives up, or None for the task's default.
-    :param attempt: How many checks came before.
-    :param task_id: The id of the first check's task, for the log.
-    :param countdown: Seconds to wait before it runs, or 0 to run as soon as a worker is free.
+    :param hosted_zone_id: The id of the domain's DNS zone.
+    :param sleep_interval: The interval between two checks, in seconds, or None for the task's default.
+    :param max_attempts: The maximum number of checks, or None for the task's default.
+    :param attempt: The number of checks that were already made.
+    :param task_id: The id of the first check's Celery task, which identifies all of the checks in the log.
+    :param countdown: The delay before the task runs, in seconds. With 0, it runs as soon as a worker is free.
     """
     kwargs = {
         "hosted_zone_id": hosted_zone_id,
@@ -81,17 +84,18 @@ def queue_create_custom_domain_dns_record(  # pylint: disable=too-many-arguments
     countdown: float,
 ) -> None:
     """
-    Queue :func:`~smarter.apps.core.customdomain.tasks.create_custom_domain_dns_record.create_custom_domain_dns_record`, to wait for a record again.
+    Queue ``create_custom_domain_dns_record`` again, to wait for a new DNS record to appear in its zone.
 
-    The task calls it while the cloud's DNS hasn't confirmed the record yet.
+    The task calls it until the cloud provider's DNS confirms the record. See
+    :func:`~smarter.apps.core.customdomain.tasks.create_custom_domain_dns_record.create_custom_domain_dns_record`.
 
-    :param custom_domain_id: The id of the custom domain whose zone holds the record.
+    :param custom_domain_id: The id of the custom domain whose zone contains the record.
     :param record_name: The record's name.
     :param record_type: The record's type, e.g. ``CNAME``.
     :param record_value: The record's value.
     :param record_ttl: The record's TTL, in seconds.
-    :param attempt: Which try this is.
-    :param countdown: Seconds to wait before it runs.
+    :param attempt: The number of this attempt, counting from 1.
+    :param countdown: The delay before the task runs, in seconds.
     """
     kwargs = {
         "custom_domain_id": custom_domain_id,
@@ -106,11 +110,12 @@ def queue_create_custom_domain_dns_record(  # pylint: disable=too-many-arguments
 
 def queue_delete_cluster_issuer(domain_name: str) -> None:
     """
-    Queue :func:`~smarter.apps.core.customdomain.tasks.delete_cluster_issuer.delete_cluster_issuer`, which deletes a custom domain's ClusterIssuer.
+    Queue ``delete_cluster_issuer``, which deletes a custom domain's ClusterIssuer from the cluster.
 
-    The receiver of a custom domain's deletion calls it.
+    The ``post_delete`` receiver of CustomDomain calls it. See
+    :func:`~smarter.apps.core.customdomain.tasks.delete_cluster_issuer.delete_cluster_issuer`.
 
-    :param domain_name: The custom domain that was deleted, e.g. ``example.com``.
+    :param domain_name: The name of the deleted custom domain, e.g. ``example.com``.
     """
     kwargs = {"domain_name": domain_name}
     transaction.on_commit(lambda: delete_cluster_issuer.apply_async(kwargs=kwargs))

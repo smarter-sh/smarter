@@ -1,5 +1,29 @@
 # pylint: disable=W0707,W0718,W0613
-"""User views for smarter api."""
+"""
+The REST api's users, under ``/api/v1/accounts/users/``: list, read, create, update and delete them.
+
+A user is a person or a program that signs in to Smarter. A user belongs to an account through a
+:class:`~smarter.apps.core.account.models.UserProfile`, so creating a user here also creates a profile, in the account
+of the caller, and deleting a user deletes both.
+
+**What it provides**
+
+- :class:`UserListView` serves ``/api/v1/accounts/users/``.
+- :class:`UserView` serves ``/api/v1/accounts/users/<user_id>/``, and delegates each HTTP method to a function:
+  :func:`get_user`, :func:`create_user`, :func:`update_user` or :func:`delete_user`.
+- :func:`eval_permissions` decides whether the caller may change a given user.
+
+**Rules**
+
+- The views admit only superusers, and refuse anyone else with ``403``. The functions also implement narrower rules
+  for staff and ordinary users, which take effect only when a function is called directly, as the tests do.
+- A request body can set only the fields in :data:`USER_CREATE_FIELDS` and :data:`USER_UPDATE_FIELDS`. It can't, for
+  example, make someone a superuser, or replace a password hash.
+- Request bodies are never logged, because they may contain a password.
+
+The bodies of the ``GET`` responses are :class:`~smarter.apps.core.account.contract.models.AccountApiUserDetail`
+models. To create many users at once, see :mod:`smarter.apps.core.account.api.v1.views.batch_create_users`.
+"""
 
 from http import HTTPStatus
 from typing import Optional, Union
@@ -42,10 +66,11 @@ USER_UPDATE_FIELDS = ("username", "email", "first_name", "last_name", "is_active
 
 def validate_request_body(request: Request):
     """
-    Check that the request body is a json dict with a ``username`` and a ``password``.
+    Check that the request's body is a JSON object with a ``username`` and a ``password``.
 
     :param request: The request.
-    :returns: None if the body is valid, else a 400 :class:`JsonResponse` that explains why not.
+    :returns: None if the body is valid; otherwise a ``400`` :class:`~django.http.JsonResponse` with the reason, or a
+        ``500`` one for an unexpected error.
     """
     # do a cursory check of the request data. The body has the new user's password, so it isn't logged.
     logger.debug("request body of %d bytes", len(request.body))
@@ -78,15 +103,16 @@ def validate_request_body(request: Request):
 
 def eval_permissions(request, user_to_update: User, user_to_update_profile: Optional[UserProfile] = None):
     """
-    Check that the request user may modify a user.
+    Check that the request's user may change or delete a given user.
 
-    A superuser may modify anyone. Anyone else needs a UserProfile, and may only modify users of
-    their own Account; a non-staff user may only modify themself.
+    A superuser may change anyone. Any other user needs a user profile, and may change only users of their own
+    account. One who isn't staff may change only themselves.
 
     :param request: The request.
-    :param user_to_update: The User to modify.
-    :param user_to_update_profile: The UserProfile of ``user_to_update``, if it has one.
-    :returns: None if the request user may modify the user, else a 401 :class:`JsonResponse`.
+    :param user_to_update: The user to change or delete.
+    :param user_to_update_profile: The profile of ``user_to_update``, or None if they have none. The account isn't
+        compared without one.
+    :returns: None if the request's user may do it, or a ``401`` :class:`~django.http.JsonResponse`.
     """
     logger.debug("request: %s", request)
     user = get_resolved_user(request.user)
@@ -118,12 +144,12 @@ def eval_permissions(request, user_to_update: User, user_to_update_profile: Opti
 
 def get_user_for_operation(request, user_id: int) -> tuple[User, UserProfile] | JsonResponse:
     """
-    Look up a User and its UserProfile by the User's id.
+    Return a user and their profile, by the user's id.
 
-    :param request: The request, whose user must be a :class:`User`.
-    :param user_id: The User's id.
-    :returns: The User and its UserProfile, or a 401 or 400 :class:`JsonResponse` when the request
-        user is not a User, or the User or its UserProfile does not exist.
+    :param request: The request, whose user must be a :class:`~smarter.apps.core.account.models.User`.
+    :param user_id: The user's id.
+    :returns: The user and their profile; a ``401`` response if the request's user isn't a ``User``; or a ``400``
+        response if the user or their profile doesn't exist.
     """
 
     if not isinstance(request.user, User):
@@ -145,12 +171,10 @@ def get_user_for_operation(request, user_id: int) -> tuple[User, UserProfile] | 
 
 def user_response(user) -> Response:
     """
-    The response of a user: its :class:`AccountApiUserDetail`.
+    Return the response that represents a user.
 
-    :param user: The user.
-    :type user: django.contrib.auth.models.User
-    :returns: The response.
-    :rtype: rest_framework.response.Response
+    :param user: The user, a :class:`~smarter.apps.core.account.models.User`.
+    :returns: An :class:`~smarter.apps.core.account.contract.models.AccountApiUserDetail`, as JSON.
     """
     return Response(AccountApiUserDetail.from_model(user).model_dump(mode="json"), status=HTTPStatus.OK.value)
 
@@ -158,14 +182,15 @@ def user_response(user) -> Response:
 # pylint: disable=too-many-return-statements
 def get_user(request, user_id: Optional[int] = None):
     """
-    Get a user's json representation, an :class:`AccountApiUserDetail`, by id.
+    Return a user as JSON, by id.
 
-    A superuser may get any user, a staff user the users of their own Account, and anyone else only
-    themself.
+    A superuser may read any user, a staff user the users of their own account, and anyone else only themselves.
 
     :param request: The request.
-    :param user_id: The User's id, or None for the request user.
-    :returns: The user's json response, or a 401 or 404 :class:`JsonResponse`.
+    :param user_id: The user's id, or None for the request's own user.
+    :returns: The user, as an :class:`~smarter.apps.core.account.contract.models.AccountApiUserDetail`; ``404`` if a
+        superuser or staff user names one that doesn't exist or isn't in their account; or ``401`` if the request's
+        user can't be resolved or may not read another user.
     """
     logger.debug("user_id: %s, request: %s", user_id, request)
     if user_id is None:
@@ -206,7 +231,16 @@ def get_user(request, user_id: Optional[int] = None):
 
 
 def create_user(request: Request):
-    """Create an account from a json representation in the body of the request."""
+    """
+    Create a user, and their profile in the caller's account, from the JSON object in the request's body.
+
+    Only the fields in :data:`USER_CREATE_FIELDS` are read. Both rows are saved in one transaction.
+
+    :param request: The request, whose body needs at least a ``username`` and a ``password``.
+    :returns: A redirect to the request's path followed by the new user's id; ``401`` if the caller is neither staff
+        nor a superuser, or belongs to no account; ``400`` for an invalid body, or a username that is taken; or
+        ``500`` for an unexpected error.
+    """
     logger.debug("request: %s", request)
     data: SmarterDictType
 
@@ -256,14 +290,15 @@ def create_user(request: Request):
 
 def update_user(request: Request, user_id: int):
     """
-    Update a user from a json representation in the body of the request.
+    Update a user from the JSON object in the request's body.
 
-    Only the fields in ``USER_UPDATE_FIELDS`` are changed, and the request user needs the
-    permissions that :func:`eval_permissions` checks.
+    Only the fields in :data:`USER_UPDATE_FIELDS` are changed, so this function can't change a password or a role. The
+    caller needs the permissions that :func:`eval_permissions` checks.
 
-    :param request: The request, whose body is a json dict of the fields to change.
-    :param user_id: The User's id.
-    :returns: The response: the updated user, or an error :class:`JsonResponse`.
+    :param request: The request, whose body contains the fields to change.
+    :param user_id: The user's id.
+    :returns: A redirect to the user's URL; ``400`` for an invalid body, a refused value, or a user who doesn't exist;
+        ``401`` if the caller may not change the user; or ``500`` for an unexpected error.
     """
     logger.debug("user_id: %s, request: %s", user_id, request)
 
@@ -298,13 +333,13 @@ def update_user(request: Request, user_id: int):
 
 def _parse_update_body(request: Request) -> Union[SmarterDictType, JsonResponse]:
     """
-    Read the json dict of fields to change from the body of an update request.
+    Parse the JSON object of fields to change from the body of an update request.
 
-    This is a partial update: the body needn't have the username and password that
-    validate_request_body() requires.
+    An update is partial, so the body needn't have the username and password that :func:`validate_request_body`
+    requires.
 
-    :param request: The request, whose body is a json dict.
-    :returns: The dict of fields, or a 400 :class:`JsonResponse` if the body is not a json dict.
+    :param request: The request.
+    :returns: The fields, or a ``400`` :class:`~django.http.JsonResponse` if the body isn't a JSON object.
     """
     try:
         data = json.loads(request.body)
@@ -324,11 +359,12 @@ def _parse_update_body(request: Request) -> Union[SmarterDictType, JsonResponse]
 
 def _save_user_update(user_to_update: User, data: SmarterDictType) -> Optional[JsonResponse]:
     """
-    Set the fields in ``USER_UPDATE_FIELDS`` from ``data`` on a user, and save it.
+    Set a user's fields from the body of an update request, and save the user.
 
-    :param user_to_update: The User to change.
-    :param data: The fields to change. Keys outside ``USER_UPDATE_FIELDS`` are ignored.
-    :returns: None on success, or a 400 or 500 :class:`JsonResponse`.
+    :param user_to_update: The user to change.
+    :param data: The fields to change. Keys that aren't in :data:`USER_UPDATE_FIELDS` are ignored.
+    :returns: None on success; a ``400`` :class:`~django.http.JsonResponse` for a refused value; or a ``500`` one for
+        an unexpected error.
     """
     try:
         for key, value in data.items():
@@ -353,11 +389,15 @@ def _save_user_update(user_to_update: User, data: SmarterDictType) -> Optional[J
 
 def delete_user(request: Request, user_id: Optional[int] = None):
     """
-    Delete a user and its UserProfile, in one transaction.
+    Delete a user and their profile, in one transaction.
+
+    The caller needs the permissions that :func:`eval_permissions` checks.
 
     :param request: The request.
-    :param user_id: The User's id, or None for the request user.
-    :returns: A redirect to the parent url, or a 404, 401 or 500 :class:`JsonResponse`.
+    :param user_id: The user's id, or None for the request's own user.
+    :returns: A redirect to the list's URL; ``404`` if the user doesn't exist; ``401`` if the caller is anonymous or
+        may not delete the user; ``400`` if the deletion is refused, for example because a protected row refers to the
+        user; or ``500`` for an unexpected error.
     """
     logger.debug("user_id: %s, request: %s", user_id, request)
     user: Union[User, AnonymousUser]
@@ -401,14 +441,22 @@ def delete_user(request: Request, user_id: Optional[int] = None):
 
 
 class UserView(AccountViewBase):
-    """User view for smarter api."""
+    """
+    Read, create, update or delete one user.
+
+    Route: ``/api/v1/accounts/users/<user_id>/``, for superusers only. Each method calls the function of this module
+    that does the work: :func:`get_user`, :func:`create_user`, :func:`update_user` or :func:`delete_user`. It then
+    sends the ``api_request_completed`` signal, which the base class sends as well when it finalizes the response.
+
+    :meth:`post` creates a user in the caller's own account, and ignores the id in the URL.
+    """
 
     def get(self, request, user_id: int):
         """
-        Return a user as json, and send ``api_request_completed``.
+        Return a user as JSON, and send ``api_request_completed``.
 
         :param request: The request.
-        :param user_id: The User's id.
+        :param user_id: The user's id.
         :returns: The response of :func:`get_user`.
         """
         response = get_user(request, user_id)
@@ -417,10 +465,10 @@ class UserView(AccountViewBase):
 
     def post(self, request, user_id: Optional[int] = None):
         """
-        Create a user from the request body, and send ``api_request_completed``.
+        Create a user from the request's body, and send ``api_request_completed``.
 
         :param request: The request.
-        :param user_id: Unused.
+        :param user_id: The id in the URL, which is ignored.
         :returns: The response of :func:`create_user`.
         """
         response = create_user(request)
@@ -429,10 +477,10 @@ class UserView(AccountViewBase):
 
     def patch(self, request, user_id: int):
         """
-        Update a user from the request body, and send ``api_request_completed``.
+        Update a user from the request's body, and send ``api_request_completed``.
 
         :param request: The request.
-        :param user_id: The User's id.
+        :param user_id: The user's id.
         :returns: The response of :func:`update_user`.
         """
         response = update_user(request, user_id)
@@ -444,7 +492,7 @@ class UserView(AccountViewBase):
         Delete a user, and send ``api_request_completed``.
 
         :param request: The request.
-        :param user_id: The User's id.
+        :param user_id: The user's id.
         :returns: The response of :func:`delete_user`.
         """
         response = delete_user(request, user_id)
@@ -453,7 +501,9 @@ class UserView(AccountViewBase):
 
     def handle_exception(self, exc):
         """
-        Answer an Http404 with a json 404 response, and leave any other exception to DRF.
+        Convert an ``Http404`` into a JSON ``404`` response, and pass any other exception to DRF.
+
+        An exception other than ``Http404`` is logged at ERROR first.
 
         :param exc: The exception that the view raised.
         :returns: The response.
@@ -466,31 +516,41 @@ class UserView(AccountViewBase):
 
 
 class UserListView(AccountListViewBase):
-    """User list view for smarter api."""
+    """
+    List the users.
+
+    Route: ``/api/v1/accounts/users/``, for superusers only. The response is a JSON list of
+    :class:`~smarter.apps.core.account.contract.models.AccountApiUserDetail` models. It covers every user on the
+    platform, and isn't paginated.
+
+    ``POST`` returns the same list as ``GET``. It doesn't create a user: see :class:`UserView`.
+    """
 
     serializer_class = UserSerializer
 
     def setup(self, request: HttpRequest, *args, **kwargs):
         """
-        Setup the view.
+        Set up the view as the base class does, then log the request's URL and user at DEBUG.
 
-        This is called by Django before dispatch() and is used to
-        initialize attributes that require the request object.
+        :param request: Django's request.
+        :param args: Passed to the base class.
+        :param kwargs: Passed to the base class.
         """
         super().setup(request, *args, **kwargs)
         logger.debug(
             "request: %s, user: %s, user_profile: %s is_authenticated: %s",
             smarter_build_absolute_uri(self.request),
-            self.request.user.username if self.request.user else "Anonymous",  # type: ignore[assignment]
+            self.request.user,
             self.user_profile,
             is_authenticated_request(self.request),
         )
 
     def get_queryset(self):
         """
-        Return every User for a superuser, else the Users of the request user's Accounts.
+        Return every user for a superuser, or the users of the caller's accounts for anyone else.
 
-        :returns: The queryset, or an error :class:`Response` when the user or its UserProfile is not found.
+        :returns: The users; or a ``401`` or ``404`` :class:`~rest_framework.response.Response` if the caller can't be
+            resolved, which :meth:`get_list` returns as it is.
         """
         logger.debug("request: %s", self.request)
         user = get_resolved_user(self.request.user)
@@ -515,7 +575,13 @@ class UserListView(AccountListViewBase):
             return Response({"error": "User not found"}, status=HTTPStatus.NOT_FOUND.value)
 
     def get_list(self, request: Request):
-        """Get a list of all users the requesting user has access to, as :class:`AccountApiUserDetail` models."""
+        """
+        Return the users that the caller may read, as JSON.
+
+        :param request: The request.
+        :returns: A list of :class:`~smarter.apps.core.account.contract.models.AccountApiUserDetail` models, or the
+            error response of :meth:`get_queryset`.
+        """
         logger.debug("request: %s", request)
         queryset = self.get_queryset()
         if isinstance(queryset, Response):
@@ -524,11 +590,27 @@ class UserListView(AccountListViewBase):
         return Response(users, status=HTTPStatus.OK.value)
 
     def get(self, request: Request, *args, **kwargs):
-        """Handle GET requests to retrieve the list of users."""
+        """
+        Return the list of users.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The response of :meth:`get_list`.
+        """
         logger.debug("request: %s", request)
         return self.get_list(request)
 
     def post(self, request, *args, **kwargs):
-        """Handle POST requests to create a new user."""
+        """
+        Return the list of users, exactly as :meth:`get` does.
+
+        The request's body is ignored.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The response of :meth:`get_list`.
+        """
         logger.debug("request: %s", request)
         return self.get_list(request)

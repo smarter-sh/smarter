@@ -76,7 +76,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 1
      - Lecture 2 (30 min)
      - **Instructions versus controls.** System prompts as requests; guardrails as enforcement.
-       Prompt injection demonstrated.
+       Prompt injection demonstrated. An :doc:`Interview </smarter-resources/smarter-interview>`,
+       such as ``help_desk``'s triage, as a procedure that treats everyone alike.
    * - 1
      - Lecture 3 (30 min)
      - **The guardrail toolbox.** Stages, strategies, modes and actions. A tour of the example
@@ -100,7 +101,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Lecture 5 (30 min)
      - **Audit and accountability.** The :doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` and
        :doc:`Prompt </smarter-resources/smarter-prompt>` records, and what auditors and regulators
-       ask for.
+       ask for. An attestation (`acceptable_ai_use_attestation
+       <https://github.com/smarter-sh/example-manifests/blob/main/smarter/interviews/acceptable-ai-use-attestation.yaml>`__)
+       as evidence of who accepted which version of a policy, and a :doc:`Database
+       </smarter-resources/smarter-database>`'s required end date as a retention decision.
    * - 2
      - Lecture 6 (30 min)
      - **What software cannot do.** Fairness, explainability, human oversight, incident response,
@@ -160,7 +164,8 @@ Assignment 2: Policy to Controls
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Students write a one-page acceptable use policy for a fictional organization, implement it with
-guardrail and budget manifests, and map each clause to a control or to a non-technical measure.
+guardrail and budget manifests, put the clauses that only a person can keep into an attestation
+Interview, and map each clause to a control, a signed statement or another measure.
 
 **Turn in:** the policy, the manifests, evidence of each control working, and the mapping table.
 
@@ -242,7 +247,8 @@ RMF and, where relevant, the EU AI Act.
 
 - A four-page governance document: scope, roles, policy, risk register, oversight, monitoring and
   incident response.
-- The guardrail and budget manifests, with evidence of each control working.
+- The guardrail and budget manifests and the attestation Interview, with evidence of each control
+  working.
 - A mapping table to the AI RMF functions and categories.
 - A five-minute presentation to a "board" (the class).
 

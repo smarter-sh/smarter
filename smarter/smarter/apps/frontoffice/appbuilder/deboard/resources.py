@@ -1,7 +1,19 @@
 """
-Find the platform resources that belong to an app.
+Ownership: which resources on the platform belong to an app.
 
-A resource belongs to an app if the app applied its manifest, even if the manifest was later modified or deleted.
+Exporting an app and removing an app both begin with the same question: which resources did this app create? A user may
+have many resources that have nothing to do with the app, and Smarter must neither export nor delete those.
+
+**How it works**
+
+A resource belongs to an app if the app applied the resource's manifest. App Builder records this in
+``AppFile.applied_digest``, and keeps the record even if the user later edits or deletes the manifest.
+
+- :func:`applied_files` returns the manifests that the app has applied.
+- :func:`app_resources` returns the resources of those manifests that still exist, and that the user still owns.
+- :func:`stored_data` selects the Databases and FileStores from them, because these hold the app's data.
+- :func:`stored_names` returns the names of the Databases and FileStores, such as ``Database clinic``. The ``removal``
+  module compares them with the names in the archive that the user downloaded.
 """
 
 from dataclasses import dataclass
@@ -15,7 +27,12 @@ from smarter.apps.frontoffice.appbuilder.models import AppFile, AppProject
 
 @dataclass(frozen=True)
 class AppResource:
-    """A resource that an app created, and the manifest that declares it."""
+    """
+    A resource that an app created, together with the manifest that declares it.
+
+    :func:`app_resources` creates one :class:`AppResource` for each resource that still exists. ``file`` is the
+    manifest, which may have been edited or deleted since, and ``resource`` is the resource's row in the database.
+    """
 
     file: AppFile
     resource: MetaDataWithOwnershipModel

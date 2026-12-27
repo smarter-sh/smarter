@@ -113,18 +113,18 @@ full: each body explains what was wrong, what changed, and how it was tested.
      - A complete new resource kind, built by Claude Code in a live class demonstration: plugin,
        Pydantic manifest models, broker, migrations, sample manifests, React fixes, docs and
        tests, merged in pull request #775.
-     - `commit 1da6bccc3 <https://github.com/smarter-sh/smarter/commit/1da6bccc3847f0d06e1b801496cbb838cffb0dab>`__,
+     - `commit 95df72167 <https://github.com/smarter-sh/smarter/commit/95df72167b55913fc42236905c8bcc175e752cda>`__,
        `llmtool/plugin/image/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/image/>`__,
        `PR #775 <https://github.com/smarter-sh/smarter/pull/775>`__
    * - A mistake turned into a skill
      - A fix for caching design mistakes in plugins and the MCP client, which also added the
        caching rules to the entry skill so that the same mistake is not made again.
-     - `commit eeb7a7a19 <https://github.com/smarter-sh/smarter/commit/eeb7a7a19bccd08c0b341feecf3ca444875a1f48>`__,
+     - `commit 572130cfb <https://github.com/smarter-sh/smarter/commit/572130cfbce2bf556a233f64ba5bb4c665700098>`__,
        `cache_results/decorators.py <https://github.com/smarter-sh/cache-results/blob/main/src/cache_results/decorators.py>`__
    * - A convention turned into a skill
      - A codebase-wide refactor that replaced improper uses of ``Any`` with typed aliases, and
        added the ``smarter-python-typing`` skill that keeps it that way.
-     - `commit bcd679acd <https://github.com/smarter-sh/smarter/commit/bcd679acdd4859faa70aa7defcc20386ce14bd3e>`__
+     - `commit 9f352b27c <https://github.com/smarter-sh/smarter/commit/9f352b27c26a6d5eeefe1d741a37ca29b71fc092>`__
    * - Skills as a product feature
      - The same Agent Skills format is a Smarter resource: a
        :doc:`SkillPlugin </smarter-resources/llmtool/plugin/skill>` gives an LLMClient a skill,

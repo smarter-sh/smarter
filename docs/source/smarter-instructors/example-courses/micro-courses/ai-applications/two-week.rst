@@ -3,20 +3,19 @@ Building AI Applications: Two-Week Online Course
 
 A two-week online course on the architecture of AI applications: retrieval, tool calling, structured
 data, MCP servers and multi-agent workflows, each a resource declared in a YAML manifest. Students
-work on the resources that ship with every Smarter installation: `nineteen built-in LLMClients
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/llm-clients>`__,
-from the bare ``simple`` assistant to ``research_analyst``, which searches the web through an `Exa
-MCP server
-<https://github.com/smarter-sh/example-manifests/blob/main/smarter/mcp-clients/exa.yaml>`__,
-reads pages and PDFs, and checks its citations with guardrails; `twenty-eight MCP clients
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/mcp-clients>`__
-for services such as GitHub, Notion and Stripe; `Vectorstores
-<https://github.com/smarter-sh/example-manifests/tree/main/smarter/vectorstores>`__
-on Qdrant and Pinecone; and an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>` with
-six coordination strategies. There are six 30-minute recorded lectures and a 90-minute live session
-each week. Week 1 covers knowledge (retrieval and structured data), and week 2 covers action (tools,
-MCP and orchestration). See :doc:`../course-formats` for the format, the grading scale and the
-course policies, and :doc:`../ai-applications` for an overview of the subject.
+work on the resources that ship with every Smarter installation: `twenty-six built-in LLMClients
+<https://github.com/smarter-sh/example-manifests/tree/main/smarter/llm-clients>`__, from the bare
+``simple`` assistant to ``research_analyst``, which searches the web through an `Exa MCP server
+<https://github.com/smarter-sh/example-manifests/blob/main/smarter/mcp-clients/exa.yaml>`__, reads
+pages and PDFs, and checks its citations with guardrails; `twenty-eight MCP clients
+<https://github.com/smarter-sh/example-manifests/tree/main/smarter/mcp-clients>`__ for services such
+as GitHub, Notion and Stripe; `Vectorstores
+<https://github.com/smarter-sh/example-manifests/tree/main/smarter/vectorstores>`__ on Qdrant and
+Pinecone; and an :doc:`Orchestrator </smarter-resources/smarter-orchestrator>` with five coordination
+strategies. There are six 30-minute recorded lectures and a 90-minute live session each week. Week 1
+covers knowledge (retrieval and structured data), and week 2 covers action (tools, MCP and
+orchestration). See :doc:`../course-formats` for the format, the grading scale and the course
+policies, and :doc:`../ai-applications` for an overview of the subject.
 
 At a Glance
 -----------
@@ -73,8 +72,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Content
    * - 1
      - Lecture 1 (30 min)
-     - **Anatomy of an AI application.** Model, instructions, knowledge, tools, guardrails and
-       orchestration as Smarter resources. A tour from ``simple`` to ``research_analyst``.
+     - **Anatomy of an AI application.** Model, instructions, knowledge, data, tools, guardrails and
+       orchestration as Smarter resources. A tour from ``simple`` to ``research_analyst``, then
+       ``stackademy_enrollment``, which takes an order whose prices the model can't change.
    * - 1
      - Lecture 2 (30 min)
      - **Retrieval.** Embeddings, similarity search, chunking and citations, without mathematics.
@@ -88,10 +88,12 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        and a SkillPlugin teaches the model a schema so that it writes SQL for a person to review
        (the ``data_analyst`` LLMClient). A :doc:`Connection </smarter-resources/smarter-connection>`
        with a read-only database user, its password in a :doc:`Secret
-       </smarter-resources/smarter-secret>`, and how wrong answers still happen.
-       Pre-reading: the case study `Stackademy Online Coding Academy
-       <https://smarter.sh/case-studies/stackademy>`__, whose "Lab 1: Talk to Stanley" asks the
-       same questions of a SQL Plugin advisor and an API Plugin advisor.
+       </smarter-resources/smarter-secret>`, and how wrong answers still happen. Data that the
+       application collects itself, such as bookings, goes in a :doc:`Database
+       </smarter-resources/smarter-database>`, whose two logins let the model's tools change rows
+       and never a table. Pre-reading: the case study `Stackademy Online Coding Academy
+       <https://smarter.sh/case-studies/stackademy>`__, whose "Lab 1: Talk to Stanley" asks the same
+       questions of a SQL Plugin advisor and an API Plugin advisor.
    * - 1
      - Live session 1 (90 min)
      - Live build of a teaching assistant over a syllabus. In groups, students find questions that
@@ -115,9 +117,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        manifest.
    * - 2
      - Lecture 6 (30 min)
-     - **Orchestration and production.** Workflows versus agents, the
-       :doc:`Orchestrator </smarter-resources/smarter-orchestrator>`, guardrails, budgets and
-       evaluation.
+     - **Orchestration and production.** Who decides the next step: rules, in an :doc:`Interview
+       </smarter-resources/smarter-interview>` that takes an order or a booking; a workflow, in an
+       :doc:`Orchestrator </smarter-resources/smarter-orchestrator>`; or the model, as an agent.
+       Then guardrails, budgets and evaluation.
    * - 2
      - Live session 2 (90 min)
      - Capstone presentations (about 5 minutes each, with 2 minutes of questions), then a
@@ -249,7 +252,9 @@ a defined user, and show that it is accurate and safe.
 
 Students design an assistant for a real or realistic user, such as a new employee onboarding
 assistant, a club treasurer's helper, or a course advisor. It must use retrieval and at least one
-of a SQL Plugin, an API Plugin or an MCP client, and at least one guardrail.
+of a SQL Plugin, an API Plugin or an MCP client, and at least one guardrail. A job with fixed steps,
+such as signing up a new member, may use an :doc:`Interview </smarter-resources/smarter-interview>`
+for them.
 
 **What students turn in:**
 

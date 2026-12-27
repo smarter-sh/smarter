@@ -1,4 +1,4 @@
-"""Test the AccountMixin branches that test_mixins.py doesn't: lazy lookups, immutability, ordering and api tokens."""
+"""Test the cases of AccountMixin that test_mixins.py doesn't: lazy lookups, immutability, ordering and API keys."""
 
 from unittest.mock import PropertyMock, patch
 
@@ -10,7 +10,12 @@ from .mixins import TestAccountMixin
 
 
 class TestAccountMixinMore(TestAccountMixin):
-    """Test AccountMixin."""
+    """
+    Test that AccountMixin looks up a missing value when it is first read, and never changes one that is set.
+
+    The tests set the mixin's private attributes to choose what is missing. They also cover ``init()``, the comparison
+    of two mixins, and authentication with a real API key.
+    """
 
     def test_lazy_account_and_profile_from_user(self):
         """Test that the account and user profile are looked up from the user, when first read."""
@@ -58,7 +63,7 @@ class TestAccountMixinMore(TestAccountMixin):
         self.assertEqual(mixin.user_profile, self.non_admin_user_profile)
 
     def test_init(self):
-        """Test init(), which sets whichever of the user profile, the user and account, the user or the account it is given."""
+        """``init()`` sets the values that it is given: a user profile, a user and an account, or either one alone."""
         for kwargs, expected in (
             ({"user_profile": self.user_profile}, self.user_profile),
             ({"user": self.non_admin_user, "account": self.account}, self.non_admin_user_profile),
@@ -82,7 +87,7 @@ class TestAccountMixinMore(TestAccountMixin):
         self.assertIs(admin.__eq__("not a mixin"), NotImplemented)
 
     def test_authenticate(self):
-        """Test that a valid api token authenticates its user, and an invalid one doesn't."""
+        """A valid API key authenticates its user, and an invalid one doesn't."""
         token, key = SmarterAuthToken.objects.create(  # type: ignore[misc]
             user_profile=self.user_profile, name="test_mixins_more", user=self.admin_user
         )
@@ -95,7 +100,13 @@ class TestAccountMixinMore(TestAccountMixin):
 
 
 class TestAccountMixinLookupErrors(TestAccountMixin):
-    """Test how AccountMixin's lazy lookups of the account, user and user profile handle errors."""
+    """
+    Test that AccountMixin's account, user and user profile are None if looking one up fails.
+
+    The value may not exist, not be unique, or raise an unexpected error; the cached lookups are patched to produce each
+    case. The class also covers ``am_ready``, which is False rather than an error if the check fails.
+    :meth:`mixin_with_user` returns a mixin that has a user and nothing else.
+    """
 
     MODULE = "smarter.apps.core.account.mixins.account"
 
@@ -154,7 +165,7 @@ class TestAccountMixinLookupErrors(TestAccountMixin):
         self.assertEqual(mixin._user, self.non_admin_user)  # pylint: disable=protected-access
 
     def test_am_ready_when_not_ready_or_failing(self):
-        """Am_ready is False when the superclass isn't ready, or when checking raises."""
+        """``am_ready`` is False if the superclass isn't ready, or if the check raises."""
         base_class = AccountMixin.__mro__[1]
         mixin = AccountMixin()
         with patch.object(base_class, "ready", new_callable=PropertyMock, return_value=False):

@@ -28,7 +28,7 @@ both of its goals equal weight:
 2. **Teaching AI.** Smarter is a complete platform for teaching AI. Companies
    use it to train and retrain employees; universities (the University of
    British Columbia among them), bootcamps and workshop leaders use it to teach
-   students, with 23 ready-to-teach courses, from prompt engineering to tool
+   students, with 24 ready-to-teach courses, from prompt engineering to tool
    calling over private data. It is a real production platform, not a teaching
    toy, so learners build working AI applications from the first hour, on
    software they can later use at work. See `docs/source/smarter-instructor.rst`
@@ -376,7 +376,7 @@ and only inside functions.
   instance method, because `self` would be part of the key. Classmethods and
   `async` functions are fine. A function defined inside a method that subclasses
   inherit keeps a `class_name: str = cls.__name__` parameter (see
-  `get_cached_object()` in `metadata_with_ownership.py`): its qualified name
+  `get_cached_object()` in `metadata_with_ownership/lookups.py`): its qualified name
   names the class that defines it, so it is the same for every subclass.
 - **Never pass a secret as an argument.** Arguments become the cache key and are
   logged on hits and misses when verbose cache logging is on. The normal pattern is an
