@@ -146,7 +146,7 @@ Kind
 
 Every command that takes a ``<kind>`` accepts each kind of resource that a
 manifest can declare, such as ``llmclient``, ``guardrail``, ``secret``,
-``plugin`` or ``vectorstore``. ``smarter resources`` lists them all, and
+``staticplugin`` or ``vectorstore``. ``smarter resources`` lists them all, and
 ``smarter get --help`` shows their command names.
 
 Broker Model
