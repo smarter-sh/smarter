@@ -28,9 +28,9 @@ the following:
 **Rules**
 
 - ``settings.CSRF_TRUSTED_ORIGINS`` is never changed. Each request gets a new list.
-- One middleware instance serves all requests, so what is learned about a request is stored on the request. The
-  exception is the origin lists that Django's code reads from the instance: they are replaced during Django's check and
-  restored immediately afterwards.
+- One middleware instance serves all requests, some of them at the same time, so nothing about a request is stored on
+  it. What is learned about a request is stored on the request. Django's code reads the trusted origins from a
+  middleware instance, so each check has an instance of Django's own middleware, with the origins of that request only.
 
 The middleware also renews the CSRF cookie of signed-in users, so that it doesn't expire before their session: see
 :meth:`SmarterCsrfViewMiddleware.renews_csrf_cookie`.
@@ -188,45 +188,6 @@ class SmarterCsrfViewMiddleware(CsrfViewMiddleware, SmarterRequestMixin):
             setattr(request, LLMCLIENT_REQUEST_KIND_ATTRIBUTE, kind)
         return kind
 
-    @cached_property
-    def csrf_trusted_origins_hosts(self) -> list[str]:
-        """
-        Return the hosts of ``CSRF_TRUSTED_ORIGINS``, without a leading wildcard, as Django's code expects them.
-
-        While Django checks a request, :meth:`process_view` replaces the value with the hosts of that request's own
-        list.
-
-        :returns: The trusted hosts, e.g. ``.example.com`` for ``https://*.example.com``.
-        """
-        return [urlparse(origin).netloc.lstrip("*") for origin in settings.CSRF_TRUSTED_ORIGINS]
-
-    @cached_property
-    def allowed_origins_exact(self) -> set[str]:
-        """
-        Return the origins of ``CSRF_TRUSTED_ORIGINS`` that have no wildcard, and must therefore match exactly.
-
-        :returns: The set of exact origins.
-        """
-        return {origin for origin in settings.CSRF_TRUSTED_ORIGINS if "*" not in origin}
-
-    @cached_property
-    def allowed_origin_subdomains(self) -> defaultdict[str, list[str]]:
-        """
-        Return the domains of ``CSRF_TRUSTED_ORIGINS`` whose subdomains are all trusted, by scheme.
-
-        :returns: A dict of scheme to the list of trusted parent domains.
-        """
-        allowed_origin_subdomains = defaultdict(list)
-
-        for origin in settings.CSRF_TRUSTED_ORIGINS:
-            if "*" not in origin:
-                continue
-            parsed = urlparse(origin)
-            domain = parsed.netloc.lstrip("*")
-            allowed_origin_subdomains[parsed.scheme].append(domain)
-
-        return allowed_origin_subdomains
-
     def renews_csrf_cookie(self, request: HttpRequest, response: HttpResponseBase) -> bool:
         """
         Return whether a response should renew the CSRF cookie: a page of the web console, for a signed-in user.
@@ -356,9 +317,9 @@ class SmarterCsrfViewMiddleware(CsrfViewMiddleware, SmarterRequestMixin):
         """
         Run Django's CSRF check with the request's own list of trusted origins.
 
-        Django's code reads the trusted origins from the middleware instance. This method replaces them with those of
-        :meth:`get_dynamic_trusted_origins`, calls Django's ``process_view()``, and restores the originals, even if the
-        check raises an exception.
+        Django's code reads the trusted origins from the middleware instance. This instance serves other requests at the
+        same time, which must not trust this request's origin. The check is therefore made by a new instance of Django's
+        middleware, which has the origins of :meth:`get_dynamic_trusted_origins` and is discarded afterwards.
 
         :param request: The request.
         :param callback: The view function.
@@ -368,30 +329,25 @@ class SmarterCsrfViewMiddleware(CsrfViewMiddleware, SmarterRequestMixin):
         """
         dynamic_origins = self.get_dynamic_trusted_origins(request)
 
-        original_exact = self.allowed_origins_exact
-        original_subdomains = self.allowed_origin_subdomains
-        original_hosts = self.csrf_trusted_origins_hosts
+        trusted_hosts = []
+        exact_origins = set()
+        subdomains = defaultdict(list)
+        for origin in dynamic_origins:
+            parsed = urlparse(origin)
+            # Django expects the host of https://*.example.com as .example.com.
+            host = parsed.netloc.lstrip("*")
+            trusted_hosts.append(host)
+            if "*" in origin:
+                subdomains[parsed.scheme].append(host)
+            else:
+                exact_origins.add(origin)
 
-        try:
-            self.csrf_trusted_origins_hosts = [urlparse(origin).netloc.lstrip("*") for origin in dynamic_origins]
-            self.allowed_origins_exact = {origin for origin in dynamic_origins if "*" not in origin}
-            allowed_subdomains = defaultdict(list)
-            for origin in dynamic_origins:
-                if "*" not in origin:
-                    continue
-                parsed = urlparse(origin)
-                domain = parsed.netloc.lstrip("*")
-                allowed_subdomains[parsed.scheme].append(domain)
-
-            self.allowed_origin_subdomains = allowed_subdomains
-            response = super().process_view(request, callback, callback_args, callback_kwargs)
-
-        finally:
-            self.allowed_origins_exact = original_exact
-            self.allowed_origin_subdomains = original_subdomains
-            self.csrf_trusted_origins_hosts = original_hosts
-
-        return response
+        # these are cached properties of Django's class, so assigning them replaces the values of the settings.
+        checker = CsrfViewMiddleware(self.get_response)
+        checker.csrf_trusted_origins_hosts = trusted_hosts
+        checker.allowed_origins_exact = exact_origins
+        checker.allowed_origin_subdomains = subdomains
+        return checker.process_view(request, callback, callback_args, callback_kwargs)
 
     def _log_csrf_failure(self, request: HttpRequest) -> None:
         """

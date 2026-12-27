@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
-from django.middleware.csrf import CSRF_SECRET_LENGTH
+from django.middleware.csrf import CSRF_SECRET_LENGTH, CsrfViewMiddleware
 from django.test import RequestFactory, override_settings
 
 from smarter.apps.core.account.middleware.csrf import SmarterCsrfViewMiddleware
@@ -40,30 +40,6 @@ class TestSmarterCsrfViewMiddleware(TestAccountMixin):
 
         self.request = HttpRequest()
         self.request.user = self.admin_user
-
-    @patch("smarter.apps.core.account.middleware.csrf.settings")
-    def test_csrf_trusted_origins_hosts(self, mock_settings):
-        mock_settings.CSRF_TRUSTED_ORIGINS = ["https://foo.com", "https://*.bar.com"]
-        setattr(self.middleware, "request", self.request)  # type: ignore
-        hosts = self.middleware.csrf_trusted_origins_hosts
-        self.assertIn("foo.com", hosts)
-        self.assertIn(".bar.com", hosts)
-
-    @patch("smarter.apps.core.account.middleware.csrf.settings")
-    def test_allowed_origins_exact(self, mock_settings):
-        mock_settings.CSRF_TRUSTED_ORIGINS = ["https://foo.com", "https://*.bar.com"]
-        setattr(self.middleware, "request", self.request)  # type: ignore
-        allowed = self.middleware.allowed_origins_exact
-        self.assertIn("https://foo.com", allowed)
-        self.assertNotIn("https://*.bar.com", allowed)
-
-    @patch("smarter.apps.core.account.middleware.csrf.settings")
-    def test_allowed_origin_subdomains(self, mock_settings):
-        mock_settings.CSRF_TRUSTED_ORIGINS = ["https://foo.com", "https://*.bar.com"]
-        setattr(self.middleware, "request", self.request)  # type: ignore
-        allowed = self.middleware.allowed_origin_subdomains
-        self.assertIn("https", allowed)
-        self.assertIn(".bar.com", allowed["https"])
 
     @override_settings(ALLOWED_HOSTS=["example.com"])
     @patch("smarter.apps.core.account.middleware.csrf.settings")
@@ -128,6 +104,40 @@ class TestSmarterCsrfViewMiddleware(TestAccountMixin):
         self.assertIsNotNone(response)
         assert response is not None
         self.assertEqual(response.status_code, 403)
+
+    @override_settings(ALLOWED_HOSTS=["example.com"], CSRF_TRUSTED_ORIGINS=["https://*.trusted.com"])
+    @patch("smarter.apps.core.account.middleware.csrf.smarter_settings")
+    @patch("smarter.apps.core.account.middleware.csrf.waffle")
+    def test_a_trusted_origin_is_trusted_for_its_own_request_only(self, mock_waffle, mock_smarter_settings):
+        """While an LLMClient's request is checked, the middleware that serves the other requests doesn't trust it."""
+        mock_waffle.switch_is_active.return_value = True
+        mock_smarter_settings.environment = "prod"
+        mock_smarter_settings.platform_internal_ip_prefixes = []
+        origin = "https://support.example.org"
+        origins = ["https://*.trusted.com", origin]
+        checked: list[CsrfViewMiddleware] = []
+        shared_origins: list[set[str]] = []
+        django_check = CsrfViewMiddleware.process_view
+
+        def check(checker, *args):
+            """Record what is trusted during Django's check, and then make the check."""
+            checked.append(checker)
+            shared_origins.append(set(self.middleware.allowed_origins_exact))
+            return django_check(checker, *args)
+
+        request = RequestFactory().post("/", HTTP_HOST="example.com", HTTP_ORIGIN=origin)
+        request.user = self.admin_user
+        with (
+            patch.object(SmarterCsrfViewMiddleware, "llmclient_request_kind", return_value=(False, False)),
+            patch.object(SmarterCsrfViewMiddleware, "get_dynamic_trusted_origins", return_value=origins),
+            patch.object(CsrfViewMiddleware, "process_view", autospec=True, side_effect=check),
+        ):
+            self.middleware.process_view(request, self.get_response, (), {})
+        self.assertEqual(checked[0].allowed_origins_exact, {origin})
+        self.assertEqual(checked[0].allowed_origin_subdomains, {"https": [".trusted.com"]})
+        self.assertEqual(checked[0].csrf_trusted_origins_hosts, [".trusted.com", "support.example.org"])
+        self.assertEqual(shared_origins, [set()])
+        self.assertEqual(self.middleware.allowed_origins_exact, set())
 
     def test_llmclient_request_kind_reads_the_request(self):
         """Each request is classified by its own url, and the result is stored on the request."""
