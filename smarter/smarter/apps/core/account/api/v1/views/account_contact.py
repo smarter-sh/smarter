@@ -16,7 +16,6 @@ who isn't a superuser with ``403``, so in practice the views cover the contacts 
 from http import HTTPStatus
 from typing import Optional
 
-from django.db import transaction
 from django.db.models import QuerySet
 from django.http import (
     HttpResponseBadRequest,
@@ -75,10 +74,7 @@ class AccountContactView(AccountViewBase):
 
     Route: ``/api/v1/accounts/contacts/<account_contact_id>/``, for superusers only. :meth:`get` returns an
     :class:`~smarter.apps.core.account.contract.models.AccountApiContact`. :meth:`patch` answers ``400``, because
-    contacts follow the users of the account.
-
-    :meth:`delete` removes two contacts, not one: the contact in the URL, and the contact that the caller has in the
-    same account.
+    contacts follow the users of the account. :meth:`delete` deletes the contact in the URL.
     """
 
     serializer_class = AccountContactSerializer
@@ -118,36 +114,19 @@ class AccountContactView(AccountViewBase):
 
     def delete(self, request, account_contact_id: int):
         """
-        Delete an account contact, and the caller's own contact in the same account, in one transaction.
-
-        The caller's own contact is the one in the same account that has the caller's email address. If there is none,
-        nothing is deleted.
+        Delete an account contact.
 
         :param request: The request.
         :param account_contact_id: The contact's id.
-        :returns: A redirect to the list's URL; ``404`` if the caller has no contact in the account; ``400`` if the
-            database or a business rule refuses the deletion; or ``500`` for an unexpected error.
+        :returns: A redirect to the list's URL; ``400`` if the database or a business rule refuses the
+            deletion; or ``500`` for an unexpected error.
         :raises Http404: If the contact doesn't exist, or the user may not read it.
         """
         contacts = readable_contacts(request, self.user_profile)
         self.account_contact = get_object_or_404(contacts, pk=account_contact_id)
-        user_email = getattr(request.user, "email", None)
 
         try:
-            with transaction.atomic():
-                user_contact = AccountContact.objects.filter(
-                    account=self.account_contact.account, email=user_email
-                ).first()
-                if user_contact is None:
-                    return JsonResponse(
-                        {"error": "The request user has no AccountContact in this account."},
-                        status=HTTPStatus.NOT_FOUND,
-                    )
-                # delete() clears the pk, so compare the rows first.
-                same_contact = user_contact.pk == self.account_contact.pk
-                self.account_contact.delete()
-                if not same_contact:
-                    user_contact.delete()
+            self.account_contact.delete()
         except CLIENT_ERROR_TYPES as e:
             logger.warning("refused: %s", e)
             message = client_error_message(e, "The resource could not be deleted.")

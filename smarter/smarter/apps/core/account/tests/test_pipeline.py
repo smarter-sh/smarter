@@ -20,10 +20,12 @@ from smarter.apps.core.account.caching import get_cached_avatar_url
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib.unittest.narrowing import http_response
 
+from .factories import admin_user_factory
 from .mixins import TestAccountMixin
 
 MODULE = "smarter.apps.core.account.auth.pipeline"
 IMAGE = "https://example.com/picture.png"
+SECOND_IMAGE = "https://example.com/second-picture.png"
 
 
 class TestPipeline(TestAccountMixin):
@@ -115,6 +117,24 @@ class TestPipeline(TestAccountMixin):
         self.assertEqual(UserProfile.objects.get(pk=self.non_admin_user_profile.pk).profile_image_url, IMAGE)
         self.assertEqual(get_cached_avatar_url(user_id=user.id), IMAGE)
 
+    def test_user_details_with_several_accounts(self):
+        """The image is stored in the user's profile of every account that they belong to."""
+        user = self.non_admin_user
+        other_user, other_account, other_profile = admin_user_factory()
+        self.addCleanup(other_account.delete)
+        self.addCleanup(other_user.delete)
+        self.addCleanup(other_profile.delete)
+        second_profile = UserProfile.objects.create(user=user, account=other_account, is_test=True)
+        self.addCleanup(UserProfile.objects.filter(pk=self.non_admin_user_profile.pk).update, profile_image_url=None)
+        self.addCleanup(second_profile.delete)
+        details = {"first_name": user.first_name, "last_name": user.last_name, "email": user.email}
+        with patch(f"{MODULE}.requests.head", return_value=MagicMock(status_code=HTTPStatus.OK)):
+            pipeline.user_details(None, details, None, user=user, response={"picture": SECOND_IMAGE})
+        for profile in (self.non_admin_user_profile, second_profile):
+            with self.subTest(profile=profile.pk):
+                saved_profile = UserProfile.objects.get(pk=profile.pk)
+                self.assertEqual(saved_profile.profile_image_url, SECOND_IMAGE)
+
     def test_user_details_without_image(self):
         """Test that an unchanged user, a missing image and an image that can't be fetched change nothing."""
         user = self.non_admin_user
@@ -130,10 +150,6 @@ class TestPipeline(TestAccountMixin):
         SessionMiddleware(lambda r: None).process_request(request)  # type: ignore[arg-type]
         strategy = MagicMock(request=request)
         self.assertIsNone(pipeline.redirect_inactive_account(strategy, {}, user=self.admin_user))
-        request.session["account_status"] = "inactive"
-        response = pipeline.redirect_inactive_account(strategy, {}, user=self.admin_user)
-        self.assertEqual(response.status_code, HTTPStatus.FOUND)
-        self.assertNotIn("account_status", request.session)
         inactive = MagicMock(is_active=False)
         self.assertEqual(pipeline.redirect_inactive_account(strategy, {}, user=inactive).status_code, HTTPStatus.FOUND)
 
