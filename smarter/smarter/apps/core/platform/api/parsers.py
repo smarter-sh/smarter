@@ -10,6 +10,7 @@ from rest_framework.exceptions import ParseError
 from rest_framework.parsers import BaseParser
 
 from smarter.lib import logging
+from smarter.lib.manifest.parsing import yaml_error_summary
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -29,7 +30,7 @@ class YAMLParser(BaseParser):
     body.
 
     The body of a request may contain a credential, as the manifest of a Secret does, so only the type of the parsed
-    data is logged. For a body that can't be parsed, the YAML library's message is logged too, at DEBUG.
+    data is logged. For a body that can't be parsed, the kind of error and its position are logged, at DEBUG.
     """
 
     media_type = "application/x-yaml"
@@ -48,9 +49,8 @@ class YAMLParser(BaseParser):
             data = stream.read().decode("utf-8")
             retval = yaml.load(data, Loader=YAML_LOADER)  # nosec B506 - a safe loader
         except (ValueError, yaml.YAMLError) as exc:
-            # the parser's own message stays in the log: it describes the parser's internals, and
-            # quotes the body, which the client already has.
-            logger.debug("YAML parse error: %s", exc)
+            # the parser's own message quotes the body, which may contain a credential.
+            logger.debug("YAML parse error: %s", yaml_error_summary(exc))
             raise ParseError("YAML parse error - the request body is not valid UTF-8 YAML.") from exc
         logger.debug("parsed a YAML body of type %s", type(retval).__name__)
         return retval

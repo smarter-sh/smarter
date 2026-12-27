@@ -15,6 +15,7 @@ which Pydantic rejects ("unable to parse raw data as a unicode string"). Text th
 is read as YAML.
 """
 
+import re
 from typing import Union
 
 import yaml
@@ -23,6 +24,34 @@ from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
 from .exceptions import SAMValidationError
+
+
+def yaml_error_summary(error: Exception) -> str:
+    """
+    Return where a YAML text could not be parsed, and why, without quoting the text.
+
+    e.g. ``line 7, column 10: ScannerError: found undefined alias``.
+
+    A manifest can contain a credential, as a Secret's does, and an error message is written to the log. PyYAML's own
+    message quotes the line that it could not parse. Its description of the problem can quote a word of the line,
+    e.g. a password that starts with an asterisk, which YAML reads as an alias. The description is therefore cut at its
+    first quotation mark.
+
+    :param error: The error that PyYAML raised, or a ValueError that it raised for a value, e.g. an impossible date.
+    :returns: The summary, in one line.
+    """
+    summary = type(error).__name__
+    problem = getattr(error, "problem", None)
+    if isinstance(problem, str):
+        # the text before the first quotation mark, single or double.
+        description = re.split("['\"]", problem)[0].strip()
+        if description:
+            summary = f"{summary}: {description}"
+    mark = getattr(error, "problem_mark", None)
+    if mark is None:
+        return summary
+    # PyYAML counts lines and columns from 0.
+    return f"line {mark.line + 1}, column {mark.column + 1}: {summary}"
 
 
 def parse_manifest(manifest: Union[str, SmarterDictType]) -> SmarterDictType:
@@ -49,7 +78,7 @@ def parse_manifest(manifest: Union[str, SmarterDictType]) -> SmarterDictType:
         try:
             data = yaml.safe_load(manifest)
         except yaml.YAMLError as e:
-            raise SAMValidationError(f"The manifest is not valid YAML or JSON: {e}") from e
+            raise SAMValidationError(f"The manifest is not valid YAML or JSON: {yaml_error_summary(e)}") from e
     if not isinstance(data, dict):
         raise SAMValidationError(
             f"A manifest must be a YAML object with apiVersion, kind, metadata and spec, not a {type(data).__name__}."

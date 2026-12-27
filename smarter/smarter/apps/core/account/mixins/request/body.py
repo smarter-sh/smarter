@@ -26,6 +26,7 @@ from rest_framework.exceptions import ParseError
 from rest_framework.request import Request as RestFrameworkRequest
 
 from smarter.lib import json, logging
+from smarter.lib.manifest.parsing import yaml_error_summary
 from smarter.lib.typing import SmarterDictType
 
 from .routes import SmarterRequestRoutesMixin
@@ -185,11 +186,8 @@ class SmarterRequestBodyMixin(SmarterRequestRoutesMixin):
         except yaml.YAMLError as e:
             # a body may be a Secret manifest or a password, so only its size and where it failed are
             # logged: str(e) quotes the line it failed on.
-            mark = getattr(e, "problem_mark", None)
             logger.error(
-                "failed to parse a request body of %d bytes: %s at line %s, column %s",
+                "failed to parse a request body of %d bytes: %s",
                 len(body_str),
-                getattr(e, "problem", None) or type(e).__name__,
-                mark.line + 1 if mark else None,
-                mark.column + 1 if mark else None,
+                yaml_error_summary(e),
             )

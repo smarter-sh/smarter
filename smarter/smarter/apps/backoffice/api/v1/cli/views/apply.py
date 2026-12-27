@@ -14,6 +14,7 @@ from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.manifest.parsing import yaml_error_summary
 
 from .base import APIV1CLIViewBadRequestError, APIV1CLIViewError, CliBaseApiView
 
@@ -62,7 +63,7 @@ class ApiV1CliApplyApiView(CliBaseApiView):
         try:
             parsed = yaml.safe_load(body)
         except yaml.YAMLError as e:
-            raise APIV1CLIViewManifestMalFormedError(f"The manifest is not valid YAML: {e}") from e
+            raise APIV1CLIViewManifestMalFormedError(f"The manifest is not valid YAML: {yaml_error_summary(e)}") from e
         if not isinstance(parsed, dict):
             raise APIV1CLIViewManifestMalFormedError(
                 f"The manifest must be a YAML object with apiVersion, kind, metadata and spec, not a {type(parsed).__name__}."

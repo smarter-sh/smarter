@@ -1,6 +1,7 @@
 """Test the parser of YAML requests, :mod:`smarter.apps.core.platform.api.parsers`."""
 
 from io import BytesIO
+from unittest.mock import patch
 
 from rest_framework.exceptions import ParseError
 
@@ -37,6 +38,17 @@ class TestYAMLParser(SmarterTestBase):
         # the parser's own message, which describes its internals, is not returned to the client.
         self.assertNotIn("unclosed", str(ctx.exception))
         self.assertNotIn("line", str(ctx.exception))
+
+    def test_the_log_does_not_quote_the_body(self):
+        """The body may be a Secret's manifest, so neither its line nor a word of it is logged."""
+        for value in ("*hunter2", "!hunter2 x", "[hunter2", "'hunter2"):
+            with self.subTest(value=value), patch("smarter.apps.core.platform.api.parsers.logger") as mock_logger:
+                body = f"spec:\n  config:\n    value: {value}\n".encode()
+                with self.assertRaises(ParseError):
+                    self.parser.parse(BytesIO(body))
+                logged = str(mock_logger.method_calls)
+                self.assertIn("line ", logged)
+                self.assertNotIn("hunter2", logged)
 
     def test_parse_value_error(self):
         # Simulate a ValueError by patching stream.read to raise ValueError
