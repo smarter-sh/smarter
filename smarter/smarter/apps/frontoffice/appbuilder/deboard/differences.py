@@ -65,7 +65,23 @@ PLATFORM_FIELDS = frozenset({"deployed"})
 
 
 class AppDifference(AppBuilderModel):
-    """A difference between a manifest and its resource."""
+    """
+    One manifest that doesn't match its resource on the platform, and in what way.
+
+    Smarter compares every manifest of the app with the platform when it builds the archive with which a user takes the
+    app elsewhere. The archive contains the manifests and not the resources, so each difference is something that the
+    user would lose or be surprised by. The README of the archive lists the differences, and so does the page, from the
+    ``differences`` of an ``AppDeboard``.
+
+    **Fields**
+
+    - ``state``: ``new`` if the manifest was never applied, ``modified`` if it changed since, and ``deleted`` if it is
+      gone while its resource still exists. ``missing`` if the resource no longer exists under this name, ``changed`` if
+      the resource was changed on the platform, and ``unknown`` if Smarter could not compare the two.
+    - ``path``, ``kind`` and ``name``: the manifest's path in the project, and the kind and name of its resource.
+    - ``fields``: for ``changed``, the paths of the fields whose values differ, such as
+      ``spec.config.prompt.appWelcomeMessage``. The values are never included. The list is empty for every other state.
+    """
 
     state: DifferenceState
     path: str = Field(..., description="The manifest's path in the app's repository.")

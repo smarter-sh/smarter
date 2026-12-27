@@ -47,7 +47,14 @@ GitCommand = Literal["commit", "push", "pull"]
 
 @dataclass(frozen=True)
 class GitOutcome:
-    """The outcome of one of the page's git commands, which :func:`run_git` returns and the page displays."""
+    """
+    The outcome of one of the page's git commands: whether it succeeded, why it did not, and what git printed.
+
+    :func:`run_git` returns a :class:`GitOutcome`, and the web console's API converts it to an
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppGitResult` for the page. A commit consists of two
+    command lines, and ``output`` contains the output of both. If :func:`problem_of` finds a problem beforehand, git
+    does not run, and ``output`` is empty.
+    """
 
     succeeded: bool
     message: str = ""

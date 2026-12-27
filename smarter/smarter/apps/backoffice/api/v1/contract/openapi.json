@@ -961,7 +961,7 @@
       },
       "AppApplyItem": {
         "additionalProperties": false,
-        "description": "The outcome of applying a single manifest.",
+        "description": "The outcome of one manifest that the user asked Smarter to apply: applied, skipped or failed, and why.\n\nThe response to a request to apply manifests contains one ``AppApplyItem`` for each manifest. The page shows them as\na list, so that the user knows which of the app's resources are on the platform.\n\n**Fields**\n\n- ``path``, ``kind`` and ``name``: the manifest's path in the project, and the kind and name of its resource.\n- ``status``: ``applied``, ``skipped`` or ``failed``. A manifest is also ``skipped`` if another one that was\n  selected with it would replace a resource that the app didn't create. ``message`` is then empty, and the message\n  of the other manifest explains the conflict.\n- ``message``: why the manifest was skipped or failed.\n- ``url``: the workbench page on which the user can try the resource, if it is an LLMClient. It is empty for every\n  other kind.",
         "properties": {
           "kind": {
             "title": "Kind",
@@ -1008,7 +1008,7 @@
       },
       "AppApplyRequest": {
         "additionalProperties": false,
-        "description": "The request body for applying a selection of the app's manifests.",
+        "description": "The body of a request to apply manifests: the paths of those that the user selected.\n\nApplying a manifest creates or updates its resource on the platform, as the project's owner. The order of the paths\ndoesn't matter, because Smarter applies the manifests in the order of their dependencies. A path that the project no\nlonger has is ignored.\n\nIf any of the manifests would replace a resource that the app didn't create, Smarter applies none of them. The\nresponse is an ``AppApplyResult``.",
         "properties": {
           "manifests": {
             "description": "The paths of the manifests that the person agreed to apply, in any order.",
@@ -1029,7 +1029,7 @@
       },
       "AppApplyResult": {
         "additionalProperties": false,
-        "description": "The response to a request to apply manifests.",
+        "description": "The response to a request to apply manifests, with the outcome of each manifest.\n\nThe status of the response is ``200`` even if manifests failed, so a client must check the ``status`` of each item\nin ``results``. The items are in the order in which Smarter applied the manifests. ``results`` is empty if the\nproject has none of the requested manifests.",
         "properties": {
           "results": {
             "description": "In the order in which they were applied.",
@@ -1048,7 +1048,7 @@
       },
       "AppBuilderApiChat": {
         "additionalProperties": false,
-        "description": "The project's conversation, which a client continues with the chat API.",
+        "description": "The project's conversation with App Builder, which a client continues through the chat API.\n\nEvery project has one conversation, which is a chat session of App Builder's own LLMClient. A client sends the\nuser's prompts to ``api_path`` with ``session_key``, exactly as it does for any other LLMClient. The session is\ncreated when the project is first opened.\n\nApp Builder also writes without a prompt from the user, for example to report that its team has finished. A client\ncompares ``history_key`` with the value that it had before, and reads the conversation again if it has changed.\n``is_reporting`` is true while App Builder writes such a message.",
         "properties": {
           "apiPath": {
             "description": "The path of the chat API of App Builder's LLMClient, e.g. /api/v1/llm-clients/rMTAwx/. Append config/ or prompt/ to it, and authenticate with the same API key.",
@@ -1082,7 +1082,7 @@
       },
       "AppBuilderApiFolder": {
         "additionalProperties": false,
-        "description": "The folder on the user's computer that smarter app connect connects to the project.",
+        "description": "The folder on the user's computer that ``smarter app connect`` keeps synchronized with the project.\n\nWhile the command runs, a change in the folder reaches the project within seconds, and a change in the project\nreaches the folder. A client that works in the folder, such as an extension of an editor, uses the\n``AppBuilderApiFolder`` to find out whether that is the case.\n\n**Fields**\n\n- ``is_connected``: whether the command is running now.\n- ``name``: the name of the folder that was connected last, which remains after it is disconnected.\n- ``computer``: the name of the computer, or empty while no folder is connected.\n- ``conflicts``: the paths of the files that changed on both sides. Smarter changes neither version until the user\n  has told App Builder which one to keep.",
         "properties": {
           "computer": {
             "description": "The name of the computer, or empty while no folder is connected.",
@@ -1118,7 +1118,7 @@
       },
       "AppBuilderApiManifest": {
         "additionalProperties": false,
-        "description": "A manifest of the app, with its status relative to the resource on the platform.",
+        "description": "A manifest of the app, and how it compares with the resource on the platform.\n\nA manifest declares one resource, such as an LLMClient or a Database. The resource changes only when the user\napplies the manifest, so ``state`` tells a client which manifests to offer for applying. The text is not included:\nread the file at ``path``.\n\n**Fields**\n\n- ``id``: the id of the manifest's file, which is the ``file_id`` of an event about the manifest.\n- ``kind`` and ``name``: the SAM kind and the name of the resource.\n- ``state``: ``new``, ``modified``, ``applied`` or ``deleted``. A ``deleted`` manifest is listed only while its\n  resource is still on the platform.\n- ``error``: why the last attempt to apply the manifest failed. It is empty if it succeeded, or if the manifest has\n  changed since.",
         "properties": {
           "error": {
             "description": "Why the last attempt to apply it failed, or empty.",
@@ -1169,7 +1169,7 @@
       },
       "AppBuilderApiProject": {
         "additionalProperties": false,
-        "description": "An App Builder project.",
+        "description": "A project: one app that a user builds with App Builder.\n\nThe API returns an ``AppBuilderApiProject`` for each project in the list, and when a client creates or renames one.\n``AppBuilderApiProjectDetail`` also contains it. A project is private to its owner, so a client sees only the\nprojects of the user whose API key it sends.\n\n**Fields**\n\n- ``id``: the hashed id, which every other URL of the API contains.\n- ``status``: how far the app is: ``designing``, ``new``, ``modified`` or ``applied``. It is ``modified`` as soon as\n  anything in the app differs from the platform, also if only some of its manifests were applied.\n- ``worked_on_at``: the time by which the list is sorted, latest first. Unlike ``updated_at``, it takes the messages\n  of the conversation into account.\n- ``console_path``: the project's page in the web console, relative to the platform's address. Open it for the user,\n  or show it as a link.",
         "properties": {
           "consolePath": {
             "description": "The path of the project's page in the platform's web console.",
@@ -1234,7 +1234,7 @@
       },
       "AppBuilderApiProjectDetail": {
         "additionalProperties": false,
-        "description": "An App Builder project, with the state of its conversation, files, Secrets, folder and team.",
+        "description": "One project with everything that a client needs to show it: the conversation, the files and the state of the app.\n\nA client requests it when the user opens the project, and again after an event reports a change. The first request\nfor a new project also creates its chat session. The texts of the files are not included, and are read one at a\ntime.\n\n**Fields**\n\n- ``design_path``: the path of the design document. ``files`` contains it once Smarter has generated the project's\n  repository.\n- ``files``: every file of the repository. A manifest that was deleted remains in the list while its resource is\n  still on the platform.\n- ``manifests``: the manifests among those files, with their state and the last error.\n- ``secrets``: the passwords and keys that the app needs, and whether the user has saved each of them. Never a\n  value.\n- ``team``: the last run of the team that builds the app in the background, or null if there was none.",
         "properties": {
           "chat": {
             "$ref": "#/components/schemas/AppBuilderApiChat"
@@ -1389,7 +1389,7 @@
       },
       "AppFileContent": {
         "additionalProperties": false,
-        "description": "A file in the app's repository, including its contents.",
+        "description": "The text of one file of the app's repository, as the project has it now.\n\n``path`` repeats the path of the request. ``content`` is the whole text of the file. If a folder on the user's\ncomputer is connected to the project, the folder may contain a more recent version that has not been synchronized\nyet.",
         "properties": {
           "content": {
             "title": "Content",
@@ -1409,7 +1409,7 @@
       },
       "AppFileItem": {
         "additionalProperties": false,
-        "description": "A file in the app's repository, as it appears in the page's file tree.",
+        "description": "A file of the app's repository, as an entry in the page's file tree.\n\nAn ``AppFileItem`` contains the path but not the text, because the list includes every file of the project. The page\nrequests the text when the user opens the file, and receives an ``AppFileContent``.\n\n**Fields**\n\n- ``id``: the file's id, which is the ``file_id`` of an ``AppEvent`` about the file.\n- ``path``: the path from the root of the repository. The page builds the folders of the tree from the paths.\n- ``state``: for a manifest, how it compares with its resource on the platform, with the values of\n  ``AppManifestItem``. It is null for any other file. A deleted manifest remains in the list while its resource is\n  still on the platform.",
         "properties": {
           "id": {
             "description": "Its id, which an AppEvent names.",
@@ -1450,7 +1450,7 @@
       },
       "AppProjectNameRequest": {
         "additionalProperties": false,
-        "description": "The request body for creating or renaming a project.",
+        "description": "The body of a request to create or to rename a project.\n\n``name`` is the app's name, of at most 100 characters. It may be empty when a project is created: the project then\ngets a default name, and App Builder chooses a better one once it knows what the app does. A request to rename a\nproject requires a name.",
         "properties": {
           "name": {
             "default": "",
@@ -1465,7 +1465,7 @@
       },
       "AppSecretItem": {
         "additionalProperties": false,
-        "description": "A Secret that the app requires.\n\nThe value of the Secret is never included.",
+        "description": "A Secret that the app requires, such as the password of a database, and whether the user has saved its value.\n\nApp Builder requests a Secret by its name during the conversation, and the app's manifests refer to it by the same\nname. The page shows a form for each Secret that is not saved yet. No response ever contains the value.\n\n**Fields**\n\n- ``name``: the name of the Secret, such as ``clinic_db_password``.\n- ``description``: what the Secret is for, and where the user finds the value.\n- ``is_saved``: whether the user has a Secret of this name. It is also true if they created the Secret elsewhere,\n  before App Builder requested it.",
         "properties": {
           "description": {
             "description": "What it is for, and where the person finds it.",
@@ -1492,7 +1492,7 @@
       },
       "AppSecretRequest": {
         "additionalProperties": false,
-        "description": "The request body for saving the value of a Secret.",
+        "description": "The body of a request to save the value of a Secret that App Builder requested.\n\nSmarter encrypts the value, and saves it in a Secret that the user owns. If the user already has a Secret of this\nname, the new value replaces the old one. The value is never logged, returned or sent to an LLM.\n\n**Fields**\n\n- ``name``: the name of an ``AppSecretItem``. The response is ``404`` for a Secret that App Builder didn't request.\n- ``secret``: the value. Smarter removes whitespace around it, which is easily copied along with a key, and rejects\n  a value that is only whitespace.",
         "properties": {
           "name": {
             "maxLength": 50,
@@ -1518,7 +1518,7 @@
       },
       "AppTeamRun": {
         "additionalProperties": false,
-        "description": "The most recent run of App Builder's team, which works in the background.",
+        "description": "The most recent run of App Builder's team, a group of LLMClients that build the app in the background.\n\nApp Builder starts a run when the user agrees to have the team build all of the app, or a large change to it. The\nrun continues while the user talks with App Builder or closes the page. A project has at most one unfinished run at\na time.\n\n**Fields**\n\n- ``status``: ``pending`` until a worker begins, then ``running``. It is ``waiting`` while the team waits for the\n  user's answer to ``question``. The other values are final: ``succeeded``, ``failed``, ``cancelled`` and\n  ``max_iterations_exceeded``.\n- ``steps``: the plan. It is empty until the planner has written it.\n- ``question``: what the team needs to know from the user. The user answers in the chat, and App Builder passes the\n  answer on.\n- ``error``: why the run failed, or empty.\n- ``started_at`` and ``completed_at``: null until the run has started or ended.\n\nA run that was cancelled or that failed leaves the files that the team had already written in the project.",
         "properties": {
           "completedAt": {
             "anyOf": [
@@ -1594,7 +1594,7 @@
       },
       "AppTeamStep": {
         "additionalProperties": false,
-        "description": "A step in the team's plan.",
+        "description": "One step in the plan of App Builder's team: a piece of work that one member of the team does.\n\nThe planner divides the team's objective into steps. The page lists them in the order of the plan, as the ``steps``\nof an ``AppTeamRun``, so that the user can follow the progress. The text that a member writes in a step is not\nincluded.\n\n**Fields**\n\n- ``key``: identifies the step within its plan.\n- ``member``: the member that does the step, such as ``writer`` or ``researcher``.\n- ``status``: ``planned``, ``running``, ``succeeded``, ``failed`` or ``cancelled``.\n- ``seconds``: how long the step took. It is null until the step has finished.",
         "properties": {
           "key": {
             "description": "The step's own name in the plan.",
@@ -3018,7 +3018,7 @@
       },
       "ConnectRequest": {
         "additionalProperties": false,
-        "description": "A request to connect a folder to a project.",
+        "description": "The first request of ``smarter app connect``, which connects a folder to a project.\n\nThe platform answers with a ``ConnectResponse``. If the project is already connected to a folder, this one takes its\nplace, and the next request from the other folder is rejected with the code ``replaced``.\n\n**Fields**\n\n- ``contract_version``: the version of this contract that the CLI implements. If the platform's version differs, the\n  request is rejected with the code ``update_cli``.\n- ``client_version``: the release of the CLI, for information only.\n- ``folder_id``: a random id that the CLI creates once and stores in the folder. It lets the platform recognize a\n  folder that was connected before, even if the user has renamed it.\n- ``folder_name``: the folder's own name, without the path that leads to it.\n- ``computer``: the name of the computer, which the web console displays.",
         "properties": {
           "clientVersion": {
             "description": "The cli's own version.",
@@ -3071,7 +3071,7 @@
       },
       "ConnectResponse": {
         "additionalProperties": false,
-        "description": "Confirmation that the folder is connected, replacing any previous connection of the project.",
+        "description": "Confirmation that the folder is connected, with the id that every later request must contain.\n\n**Fields**\n\n- ``connection_id``: identifies this connection. It changes each time a folder is connected, so that the platform\n  can reject the requests of a connection that was replaced.\n- ``project_name``: the app's name, which the CLI can show to the user.\n- ``files``: the number of files in the project, which the first synchronization compares with the folder.\n- ``is_new_folder``: true if this folder is not the one that was connected last. The platform then treats a file\n  that is missing in the folder as one to write there, not as one that the user deleted.",
         "properties": {
           "connectionId": {
             "title": "Connectionid",
@@ -3103,7 +3103,7 @@
       },
       "ConnectedRequest": {
         "additionalProperties": false,
-        "description": "Base class of the requests of a connected CLI, which also identify the connection.",
+        "description": "A request from a CLI that is connected, which identifies the connection as well as the project.\n\nThe CLI sends it as it is to ask for the next operation, and to disconnect. ``SyncRequest`` and ``ResultRequest``\nadd their own fields.\n\n``connection_id`` comes from the ``ConnectResponse``. A connection expires if the CLI sends no request for 75\nseconds. The platform then rejects the request with the code ``expired``, and with ``replaced`` if another folder\nwas connected in the meantime.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -4560,7 +4560,7 @@
       },
       "FileToDelete": {
         "additionalProperties": false,
-        "description": "A file that the CLI must delete from the folder.",
+        "description": "A file that the CLI must delete from the folder, because it was deleted from the project.\n\nThe CLI deletes the file at ``path`` only if it still has the digest in ``expected_digest``, so that a change that\nthe user makes in the meantime isn't lost.",
         "properties": {
           "expectedDigest": {
             "description": "Delete it only if the file has this digest.",
@@ -4581,7 +4581,7 @@
       },
       "FileToWrite": {
         "additionalProperties": false,
-        "description": "A file that the CLI must write to the folder.",
+        "description": "A file that the CLI must create or replace in the folder, because the project has a newer version.\n\nThe user may change the file while the response is on its way. The CLI therefore writes ``content`` only if the file\nin the folder still has the digest in ``expected_digest``. If ``expected_digest`` is empty, the file must not exist\nyet. Otherwise, the CLI leaves the file alone, and the next ``SyncRequest`` reports the user's change.",
         "properties": {
           "content": {
             "maxLength": 60000,
@@ -4610,7 +4610,7 @@
       },
       "FolderAccepted": {
         "additionalProperties": false,
-        "description": "An acknowledgement of a request that returns no data.",
+        "description": "Confirmation that the platform has processed a request for which it has nothing to return.\n\nIt is the answer to a ``ResultRequest``, and to the request that disconnects the folder. ``accepted`` is always\ntrue: a request that is rejected gets a ``FolderError`` instead.",
         "properties": {
           "accepted": {
             "const": true,
@@ -4624,7 +4624,7 @@
       },
       "FolderError": {
         "additionalProperties": false,
-        "description": "The response to a request that was rejected.",
+        "description": "The answer to a request that the platform rejected, with a reason for the user and a code for the CLI.\n\n``error`` is a sentence that the CLI can show to the user. ``code`` tells the CLI what to do, and the HTTP status\ndepends on it:\n\n- ``invalid`` (400): the request doesn't conform to this contract. ``error`` names the fields, and not their values.\n- ``not_found`` (404): the user has no such project. The answer is the same if the project belongs to somebody else.\n- ``expired`` (409): the CLI sent no request for too long. It can connect the folder again.\n- ``replaced`` (409): another folder was connected to the project, so this one must stop.\n- ``update_cli`` (426): the CLI implements another version of this contract than the platform. The user must update\n  it.",
         "properties": {
           "code": {
             "description": "invalid: the request is wrong. not_found: the person has no such project. expired: this folder was gone for too long: connect it again. replaced: another folder was connected since. update_cli: the cli is too old.",
@@ -4652,7 +4652,7 @@
       },
       "FolderFile": {
         "additionalProperties": false,
-        "description": "A file and its text.",
+        "description": "A file's path and its whole text, as the CLI and the platform send files to each other.\n\nIn a ``SyncRequest``, a ``FolderFile`` is a file whose text the platform asked for. ``FileToWrite`` extends it for\nthe other direction. ``path`` is relative to the folder and uses forward slashes. ``content`` is text: a file that\nis too long, or that isn't text, is not synchronized.",
         "properties": {
           "content": {
             "maxLength": 60000,
@@ -4675,7 +4675,7 @@
       },
       "GitChange": {
         "additionalProperties": false,
-        "description": "A file that differs from the last commit.",
+        "description": "A file in the connected folder that differs from the last commit.\n\nThe CLI reads the changes from ``git status``, and sends them in the ``git`` field of each ``SyncRequest``. The web\nconsole lists them beside its Commit button. ``path`` is the file's path in the folder. ``code`` is git's own status\nfor the file, such as ``M`` for a modified file or ``??`` for one that git doesn't track.",
         "properties": {
           "code": {
             "description": "git's own two letters for it, e.g. M, A, D or ??.",
@@ -4698,7 +4698,7 @@
       },
       "GitState": {
         "additionalProperties": false,
-        "description": "The state of the folder's git repository.",
+        "description": "The state of the git repository in the connected folder, as the CLI last reported it.\n\nThe CLI sends a ``GitState`` with each ``SyncRequest``. The platform cannot access the repository itself, so it\nrelies on the last report to tell the user and App Builder what is left to commit, push or pull. Every field has a\ndefault, which stands for a folder without a repository.\n\n**Fields**\n\n- ``branch``: the current branch, or empty.\n- ``remote``: the URL of the remote repository. The CLI removes any credentials from it. It is empty if there is no\n  remote.\n- ``ahead`` and ``behind``: the number of commits that are not pushed, and not pulled.\n- ``has_commits``: whether the repository has any commits.\n- ``changes``: the files that differ from the last commit.",
         "properties": {
           "ahead": {
             "default": 0,
@@ -9655,7 +9655,7 @@
       },
       "NextResponse": {
         "additionalProperties": false,
-        "description": "The next operation, or null if there is none yet, in which case the CLI polls again.",
+        "description": "The next operation for the CLI to perform, or null if App Builder needs nothing at the moment.\n\nThe CLI asks for the next operation with a ``ConnectedRequest``. The platform delays its answer until there is an\noperation, for up to 24 seconds. If ``operation`` is null, the CLI sends the request again at once, which also keeps\nthe connection from expiring.",
         "properties": {
           "operation": {
             "anyOf": [
@@ -9676,7 +9676,7 @@
       },
       "Operation": {
         "additionalProperties": false,
-        "description": "An operation for the CLI to perform in the folder.",
+        "description": "Something that App Builder needs done in the folder: read, write or delete a file, or run a command.\n\nThe platform cannot reach the user's computer, so the CLI receives the ``Operation`` in a ``NextResponse``, performs\nit, and sends the outcome in a ``ResultRequest``. The CLI evaluates the permission rules on the user's computer\nbefore it does anything, and its decision is final.\n\n**Fields**\n\n- ``id``: identifies the operation, and is the ``operation_id`` of the result.\n- ``kind``: ``read``, ``write``, ``delete`` or ``bash``. It determines which other fields apply: ``path`` for the\n  first three, ``content`` for ``write``, and ``command`` for ``bash``.\n- ``expected_digest``: protects the user's changes to a file. If the file in the folder has another digest, the CLI\n  changes nothing, and the status of the result is ``changed``. An empty string means that the file must not exist,\n  and null that the CLI doesn't check.\n- ``is_approved``: whether the user has already approved the operation. If the rules require approval and it is\n  false, the status of the result is ``ask``.\n- ``is_always``: whether the user approved it for good. The CLI then adds a rule that allows exactly this command.\n- ``timeout_seconds``: how long a command may run before the CLI stops it.",
         "properties": {
           "command": {
             "default": "",
@@ -9752,7 +9752,7 @@
       },
       "OperationResult": {
         "additionalProperties": false,
-        "description": "The outcome of an operation.",
+        "description": "The outcome of an operation that the CLI performed, or refused to perform.\n\nApp Builder's LLM reads the result, and decides what to do next.\n\n**Fields**\n\n- ``status``: ``done`` if the operation was performed. ``ask`` or ``denied`` if the permission rules prevented it,\n  ``refused`` if the CLI never performs such an operation, ``changed`` if the file is not as App Builder last read\n  it, ``timeout`` if the command took too long, and ``failed`` for any other error.\n- ``message``: the reason, for every status except ``done``.\n- ``content``: the file's text, for ``read``, or the file's current text if the status is ``changed``.\n- ``exit_code`` and ``output``: the command's exit code, and what it printed. A command that ran and failed has the\n  status ``done`` and an exit code other than 0.",
         "properties": {
           "content": {
             "anyOf": [
@@ -10379,7 +10379,7 @@
         "type": "string"
       },
       "PermissionRules": {
-        "description": "The ``allow``, ``ask`` and ``deny`` lists of rules, in the ``permissions`` object of ``.claude/settings.local.json``.\n\nApp Builder ignores the other settings that Claude Code defines for the ``permissions`` object.",
+        "description": "The rules that say what App Builder may do with the app's files, and in the user's folder, without asking the user.\n\nThe rules are the ``allow``, ``ask`` and ``deny`` lists in the ``permissions`` object of\n``.claude/settings.local.json``, a file that Claude Code reads too. App Builder ignores the other settings that\nClaude Code defines for the object. While a folder is connected, the CLI also sends the rules on the user's computer\nwith each ``SyncRequest``.\n\nEach rule names a tool and a pattern, such as ``Edit(skills/**)`` for files or ``Bash(git status*)`` for commands.\n\n- ``allow``: what App Builder may do without asking.\n- ``ask``: what needs the user's approval each time. So does anything that no rule matches.\n- ``deny``: what App Builder may never do, even with the user's approval.\n\nIf several rules match, ``deny`` takes precedence over ``ask``, and ``ask`` over ``allow``.",
         "properties": {
           "allow": {
             "items": {
@@ -16013,7 +16013,7 @@
       },
       "ResultRequest": {
         "additionalProperties": false,
-        "description": "A request that submits the result of an operation.",
+        "description": "The request with which the CLI returns the result of an operation.\n\n``operation_id`` is the ``id`` of the ``Operation``, by which the platform finds the App Builder tool that waits for\nthe ``result``. The CLI should send it as soon as the operation has ended, because App Builder stops waiting a few\nseconds after the operation's own time limit. The platform answers with a ``FolderAccepted``.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -30005,7 +30005,7 @@
       },
       "SyncRequest": {
         "additionalProperties": false,
-        "description": "The current state of the folder.",
+        "description": "A report of what is in the folder, with which the CLI and the platform find out what has changed.\n\nThe CLI sends a ``SyncRequest`` when something in the folder changes, and otherwise about every 20 seconds. It\ncontains the digest of each file rather than the text, so most reports are small. The platform compares the digests\nwith the project, and answers with a ``SyncResponse``, which may ask for the text of some files. The CLI sends those\nin ``contents`` of its next ``SyncRequest``.\n\n**Fields**\n\n- ``files``: the SHA-256 digest of each file, by its path. A file that the project has and that is missing here\n  counts as deleted by the user.\n- ``skipped``: the files that neither side may change, so that the platform doesn't mistake them for deleted ones.\n- ``contents``: the texts that the previous response asked for. The platform ignores a text that no longer matches\n  its digest in ``files``.\n- ``rules``: the permission rules on the user's computer, from which the platform determines whether App Builder\n  must ask the user before it runs a command.\n- ``git``: the state of the folder's git repository.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -30063,7 +30063,7 @@
       },
       "SyncResponse": {
         "additionalProperties": false,
-        "description": "The changes that the CLI must make to the folder, and the files that it must send.",
+        "description": "What the CLI must do so that the folder and the project have the same files.\n\nAll of the lists are empty if the two are already identical, as they usually are.\n\n**Fields**\n\n- ``write`` and ``delete``: the files that changed in the project, which the CLI writes to the folder or deletes\n  from it.\n- ``send``: the paths of files that changed in the folder. The CLI sends their texts in the ``contents`` of its next\n  ``SyncRequest``.\n- ``conflicts``: the paths of files that changed on both sides. The CLI must leave these alone. App Builder asks the\n  user which version to keep, and resolves the conflict with an ``Operation``.",
         "properties": {
           "conflicts": {
             "description": "The paths of the files that changed on both sides, which App Builder asks the person about.",

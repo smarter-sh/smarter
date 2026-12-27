@@ -24,14 +24,30 @@ PATH = "src/backoffice/guardrails/dosage.yaml"
 
 
 class TestAppBuilderReceiversArguments(ReceiversTestMixin, TestAppBuilderQueuedTasksMixin):
-    """Call each receiver with mock arguments."""
+    """
+    Call each of App Builder's receivers with mock arguments, to prove that it runs without an error.
+
+    :class:`~smarter.lib.unittest.receivers.ReceiversTestMixin` finds the receivers in the module, so a new receiver is
+    tested automatically. It omits ``app_manifests_changed_receiver``, which draws a real project's diagram.
+    :class:`TestAppBuilderSignals` tests that one.
+    """
 
     receivers_module = receivers
     skip = ("app_manifests_changed_receiver",)
 
 
 class TestAppBuilderSignals(TestAppProjectBase):
-    """Test that App Builder sends a signal for each event, and that the receivers log it."""
+    """
+    Test that App Builder sends a signal for each event, and that the receivers log it without private data.
+
+    An operator reads the log to reconstruct what happened to an app. The tests create, rename and delete real projects,
+    and check the order and the wording of the log entries. Two tests examine the declared signals: each is sent
+    somewhere and has a receiver, and each operation that can start can also succeed or fail.
+
+    :meth:`setUp` captures the receivers' log. :meth:`story` returns the entries about one app, and fails the test if
+    the log contains the word ``private``, which the tests use in names, texts and errors. Generating a repository and
+    running git are mocked.
+    """
 
     def setUp(self):
         super().setUp()

@@ -25,7 +25,17 @@ ADR = "docs/source/adr/054-app-storage.rst"
 
 
 class TestReferences(SmarterTestBase):
-    """Test the references, with the files that the Dockerfile copied into the image that runs the tests."""
+    """
+    Test how App Builder finds and reads Smarter's own skills, ADRs, documentation and source code.
+
+    App Builder's knowledge of Smarter comes from these files, so the tests read the real ones, which the Dockerfile
+    copied into the image. They prove that every prompt lists each ADR, each skill and the page of each SAM kind, that a
+    search finds the right page for a user's own words, that a long file can be read completely in parts, and that each
+    kind has a valid example manifest.
+
+    Access is limited to the listed folders. A path that leads to credentials, settings or another Python package raises
+    :class:`~smarter.apps.frontoffice.appbuilder.assistant.references.UnknownReferenceError`.
+    """
 
     def test_every_prompt_lists_each_adr_and_skill(self):
         """An ADR or a skill that is added to the repository reaches App Builder without any other change."""

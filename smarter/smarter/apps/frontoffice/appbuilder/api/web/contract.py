@@ -99,7 +99,22 @@ AppProjectStatus = Literal["designing", "new", "modified", "applied"]
 
 
 class AppProjectItem(AppBuilderModel):
-    """A project, as it appears in the App Builder page."""
+    """
+    A project as App Builder's page identifies it: its id, its name, what the app does, and when it last changed.
+
+    The API returns an ``AppProjectItem`` when the user creates or renames a project, or deletes the project's
+    conversation. It is also the ``project`` field of an ``AppProjectDetail``. The list of projects uses
+    ``AppProjectRow``, which adds the status of the app.
+
+    **Fields**
+
+    - ``id``: the hashed id, which every URL of the project contains.
+    - ``description``: a sentence or two that App Builder writes once it knows what the app does. Until then it is
+      empty.
+    - ``updated_at`` and ``worked_on_at``: ``updated_at`` is the time of the last change to the project itself.
+      ``worked_on_at`` also takes the conversation into account: it is the time of the last message, if that is later.
+      The response to a request that creates or renames a project leaves the conversation out of account.
+    """
 
     id: str = Field(..., description="The project's hashed id, by which the api and the page's url name it.")
     name: str
@@ -129,7 +144,20 @@ class AppProjectItem(AppBuilderModel):
 
 
 class AppProjectRow(AppProjectItem):
-    """A project, as a row in the list of the user's apps."""
+    """
+    A project as a row in the list of the user's apps, which shows how much of the app is on the platform.
+
+    The list needs the status of every app at once, so the API derives it from the app's manifests and sends no
+    manifest. An ``AppProjectRow`` has every field of ``AppProjectItem``, and three more.
+
+    **Fields**
+
+    - ``manifests``: the number of manifests that the app has. Deleted manifests are not counted.
+    - ``applied_manifests``: how many of those are on the platform exactly as they are in the project.
+    - ``status``: ``designing`` if the app has no manifests yet, ``new`` if none was ever applied, ``applied`` if the
+      platform has all of them as they are now, and otherwise ``modified``. An app is also ``modified`` if only some of
+      its manifests were applied, or if a manifest was deleted while its resource is still on the platform.
+    """
 
     manifests: int = Field(..., description="How many manifests the app has.")
     applied_manifests: int = Field(..., description="How many of them are on the platform as they are now.")
@@ -178,13 +206,33 @@ def project_rows(projects: Iterable[AppProject]) -> list[AppProjectRow]:
 
 
 class AppProjectPage(AppBuilderModel):
-    """The authenticated user's projects, ordered by most recent activity."""
+    """
+    The list of the signed-in user's projects, which the App Builder page displays first.
+
+    ``objects`` contains every project that the user owns, in all of their accounts, and the one that they worked on
+    last comes first. It is empty if the user has none. Projects of other users are never included, not even for a
+    superuser.
+    """
 
     objects: list[AppProjectRow]
 
 
 class AppRecordItem(AppBuilderModel):
-    """An active requirement, decision or note recorded in the project."""
+    """
+    A requirement, a decision or a note that App Builder recorded about the app, and that still applies.
+
+    App Builder records what it learns during the conversation, so that it neither forgets a requirement nor asks about
+    it again. The page shows the records as part of an ``AppProjectDetail``. A record that App Builder has withdrawn is
+    not included.
+
+    **Fields**
+
+    - ``key``: a short code, such as ``3f2a91bc``, that identifies the record within its project.
+    - ``kind``: ``requirement`` for something that the app must do, ``decision`` for a choice about its design, or
+      ``note`` for a conclusion that App Builder reached itself.
+    - ``text``: the requirement, decision or note, such as "It never gives medical advice."
+    - ``reason``: why, in the user's own terms, or empty if App Builder recorded no reason.
+    """
 
     key: str
     kind: AppRecordKind
@@ -208,7 +256,21 @@ class AppRecordItem(AppBuilderModel):
 
 
 class AppManifestItem(AppBuilderModel):
-    """A manifest of the app, with its status relative to the resource on the platform."""
+    """
+    A manifest of the app, with its text, and whether the platform has the resource as the manifest describes it.
+
+    A manifest is a YAML file that declares one resource, such as an LLMClient. Writing the manifest changes nothing on
+    the platform until the user applies it, so the two can differ. ``state`` says whether they do.
+
+    **Fields**
+
+    - ``id``: the id of the manifest's file, which is the ``file_id`` of an ``AppEvent`` about the manifest.
+    - ``kind`` and ``name``: the SAM kind and the name of the resource, which together identify it on the platform.
+    - ``state``: ``new``, ``modified``, ``applied`` or ``deleted``. A ``deleted`` manifest is listed only while its
+      resource is still on the platform.
+    - ``error``: the reason that the last attempt to apply the manifest failed. It is empty if the attempt succeeded, or
+      if the manifest has changed since.
+    """
 
     id: int = Field(..., description="Its file's id, which an AppEvent names.")
     path: str = Field(..., description="Its path in the app's repository.")
@@ -245,7 +307,16 @@ class AppManifestItem(AppBuilderModel):
 
 
 class AppApplyRequest(AppBuilderModel):
-    """The request body for applying a selection of the app's manifests."""
+    """
+    The body of a request to apply manifests: the paths of those that the user selected.
+
+    Applying a manifest creates or updates its resource on the platform, as the project's owner. The order of the paths
+    doesn't matter, because Smarter applies the manifests in the order of their dependencies. A path that the project no
+    longer has is ignored.
+
+    If any of the manifests would replace a resource that the app didn't create, Smarter applies none of them. The
+    response is an ``AppApplyResult``.
+    """
 
     manifests: list[str] = Field(
         ...,
@@ -256,7 +327,22 @@ class AppApplyRequest(AppBuilderModel):
 
 
 class AppApplyItem(AppBuilderModel):
-    """The outcome of applying a single manifest."""
+    """
+    The outcome of one manifest that the user asked Smarter to apply: applied, skipped or failed, and why.
+
+    The response to a request to apply manifests contains one ``AppApplyItem`` for each manifest. The page shows them as
+    a list, so that the user knows which of the app's resources are on the platform.
+
+    **Fields**
+
+    - ``path``, ``kind`` and ``name``: the manifest's path in the project, and the kind and name of its resource.
+    - ``status``: ``applied``, ``skipped`` or ``failed``. A manifest is also ``skipped`` if another one that was
+      selected with it would replace a resource that the app didn't create. ``message`` is then empty, and the message
+      of the other manifest explains the conflict.
+    - ``message``: why the manifest was skipped or failed.
+    - ``url``: the workbench page on which the user can try the resource, if it is an LLMClient. It is empty for every
+      other kind.
+    """
 
     path: str
     kind: str
@@ -277,13 +363,32 @@ class AppApplyItem(AppBuilderModel):
 
 
 class AppApplyResult(AppBuilderModel):
-    """The response to a request to apply manifests."""
+    """
+    The response to a request to apply manifests, with the outcome of each manifest.
+
+    The status of the response is ``200`` even if manifests failed, so a client must check the ``status`` of each item
+    in ``results``. The items are in the order in which Smarter applied the manifests. ``results`` is empty if the
+    project has none of the requested manifests.
+    """
 
     results: list[AppApplyItem] = Field(..., description="In the order in which they were applied.")
 
 
 class AppFileItem(AppBuilderModel):
-    """A file in the app's repository, as it appears in the page's file tree."""
+    """
+    A file of the app's repository, as an entry in the page's file tree.
+
+    An ``AppFileItem`` contains the path but not the text, because the list includes every file of the project. The page
+    requests the text when the user opens the file, and receives an ``AppFileContent``.
+
+    **Fields**
+
+    - ``id``: the file's id, which is the ``file_id`` of an ``AppEvent`` about the file.
+    - ``path``: the path from the root of the repository. The page builds the folders of the tree from the paths.
+    - ``state``: for a manifest, how it compares with its resource on the platform, with the values of
+      ``AppManifestItem``. It is null for any other file. A deleted manifest remains in the list while its resource is
+      still on the platform.
+    """
 
     id: int = Field(..., description="Its id, which an AppEvent names.")
     path: str = Field(..., description="Its path in the app's repository, e.g. docs/Design.md.")
@@ -293,22 +398,42 @@ class AppFileItem(AppBuilderModel):
 
 
 class AppFileRequest(AppBuilderModel):
-    """The request body for reading one of the app's files."""
+    """
+    The body of a request to read one file of the app's repository.
+
+    ``path`` is the path of an ``AppFileItem``, such as ``docs/Design.md``. The response is an ``AppFileContent``, or
+    ``404`` if the project has no such file or the file was deleted.
+    """
 
     path: str = Field(..., min_length=1, max_length=MAXIMUM_PATH_LENGTH)
 
 
 class AppFileContent(AppBuilderModel):
-    """A file in the app's repository, including its contents."""
+    """
+    The text of one file of the app's repository, as the project has it now.
+
+    ``path`` repeats the path of the request. ``content`` is the whole text of the file. If a folder on the user's
+    computer is connected to the project, the folder may contain a more recent version that has not been synchronized
+    yet.
+    """
 
     path: str
     content: str
 
 
 class AppSecretItem(AppBuilderModel):
-    """A Secret that the app requires.
+    """
+    A Secret that the app requires, such as the password of a database, and whether the user has saved its value.
 
-    The value of the Secret is never included.
+    App Builder requests a Secret by its name during the conversation, and the app's manifests refer to it by the same
+    name. The page shows a form for each Secret that is not saved yet. No response ever contains the value.
+
+    **Fields**
+
+    - ``name``: the name of the Secret, such as ``clinic_db_password``.
+    - ``description``: what the Secret is for, and where the user finds the value.
+    - ``is_saved``: whether the user has a Secret of this name. It is also true if they created the Secret elsewhere,
+      before App Builder requested it.
     """
 
     name: str
@@ -317,7 +442,18 @@ class AppSecretItem(AppBuilderModel):
 
 
 class AppSecretRequest(AppBuilderModel):
-    """The request body for saving the value of a Secret."""
+    """
+    The body of a request to save the value of a Secret that App Builder requested.
+
+    Smarter encrypts the value, and saves it in a Secret that the user owns. If the user already has a Secret of this
+    name, the new value replaces the old one. The value is never logged, returned or sent to an LLM.
+
+    **Fields**
+
+    - ``name``: the name of an ``AppSecretItem``. The response is ``404`` for a Secret that App Builder didn't request.
+    - ``secret``: the value. Smarter removes whitespace around it, which is easily copied along with a key, and rejects
+      a value that is only whitespace.
+    """
 
     name: str = Field(..., max_length=MAXIMUM_SECRET_NAME_LENGTH)
     # named "secret" because the platform redacts any field with this name when it logs a request body.
@@ -325,7 +461,23 @@ class AppSecretRequest(AppBuilderModel):
 
 
 class AppLlm(AppBuilderModel):
-    """The LLM that powers App Builder's chat, which is configured once for the whole platform."""
+    """
+    The LLM that answers in App Builder's chat, and whom to contact about it.
+
+    The platform's operator chooses one provider and one model for App Builder, and every user of the platform gets the
+    same. The page shows them, so that the user knows which LLM reads the conversation. ``AppChat`` contains the
+    ``AppLlm``.
+
+    **Fields**
+
+    - ``provider`` and ``model``: the name of the Provider, such as ``openai``, and of its model.
+    - ``provider_owner``: the username of the owner of the Provider that answers this user, or empty if the user has no
+      active Provider of this name.
+    - ``manifest_url``: the page on which the provider and the model can be changed. It is empty for a user who may not
+      change them, and the contact fields then tell the user whom to ask.
+    - ``contact_name``, ``contact_email`` and ``contact_url``: the platform's technical contact. ``contact_url`` is
+      empty if the platform has no contact page.
+    """
 
     provider: str = Field(..., description="The Provider's name, e.g. openai.")
     provider_owner: str = Field(
@@ -366,7 +518,25 @@ class AppLlm(AppBuilderModel):
 
 
 class AppChat(AppBuilderModel):
-    """The configuration that Smarter Chat requires to resume the project's conversation."""
+    """
+    What the page's chat needs in order to continue the project's conversation.
+
+    Each project has one conversation, which is a chat session of App Builder's LLMClient. The page sends the user's
+    prompts to ``api_url`` with ``session_key``, as it would for any other LLMClient. ``AppProjectDetail`` contains the
+    ``AppChat``.
+
+    App Builder also writes without a prompt from the user, for example when its team has finished. ``history_key`` and
+    ``is_reporting`` let the page notice this.
+
+    **Fields**
+
+    - ``api_url``: the path of the chat API of App Builder's LLMClient.
+    - ``session_key``: the key of the project's chat session. It changes if the user deletes the conversation.
+    - ``llm``: the provider and the model that answer.
+    - ``history_key``: a number that changes when App Builder or its team has added to the conversation without a prompt
+      from the user. If it differs from the previous one, the page reads the conversation again.
+    - ``is_reporting``: whether App Builder is writing such a message now.
+    """
 
     api_url: str = Field(..., description="The path of the chat api of App Builder's LLMClient.")
     session_key: str = Field(..., description="The key of the project's own chat session.")
@@ -380,7 +550,20 @@ class AppChat(AppBuilderModel):
 
 
 class AppTeamStep(AppBuilderModel):
-    """A step in the team's plan."""
+    """
+    One step in the plan of App Builder's team: a piece of work that one member of the team does.
+
+    The planner divides the team's objective into steps. The page lists them in the order of the plan, as the ``steps``
+    of an ``AppTeamRun``, so that the user can follow the progress. The text that a member writes in a step is not
+    included.
+
+    **Fields**
+
+    - ``key``: identifies the step within its plan.
+    - ``member``: the member that does the step, such as ``writer`` or ``researcher``.
+    - ``status``: ``planned``, ``running``, ``succeeded``, ``failed`` or ``cancelled``.
+    - ``seconds``: how long the step took. It is null until the step has finished.
+    """
 
     key: str = Field(..., description="The step's own name in the plan.")
     title: str = Field(..., description="What it does, in a few words.")
@@ -390,7 +573,26 @@ class AppTeamStep(AppBuilderModel):
 
 
 class AppTeamRun(AppBuilderModel):
-    """The most recent run of App Builder's team, which works in the background."""
+    """
+    The most recent run of App Builder's team, a group of LLMClients that build the app in the background.
+
+    App Builder starts a run when the user agrees to have the team build all of the app, or a large change to it. The
+    run continues while the user talks with App Builder or closes the page. A project has at most one unfinished run at
+    a time.
+
+    **Fields**
+
+    - ``status``: ``pending`` until a worker begins, then ``running``. It is ``waiting`` while the team waits for the
+      user's answer to ``question``. The other values are final: ``succeeded``, ``failed``, ``cancelled`` and
+      ``max_iterations_exceeded``.
+    - ``steps``: the plan. It is empty until the planner has written it.
+    - ``question``: what the team needs to know from the user. The user answers in the chat, and App Builder passes the
+      answer on.
+    - ``error``: why the run failed, or empty.
+    - ``started_at`` and ``completed_at``: null until the run has started or ended.
+
+    A run that was cancelled or that failed leaves the files that the team had already written in the project.
+    """
 
     id: int
     status: OrchestratorApiRunStatus
@@ -425,14 +627,41 @@ class AppTeamRun(AppBuilderModel):
 
 
 class AppGitChange(AppBuilderModel):
-    """A file in the connected folder that has uncommitted changes."""
+    """
+    A file in the connected folder that differs from the last commit.
+
+    The page lists the changes, so that the user sees what a commit will contain: Commit always includes all of them.
+    ``path`` is the file's path in the folder. ``code`` is the status that ``git status`` reports for the file, for
+    example ``M`` for a modified file, ``D`` for a deleted one, or ``??`` for one that git doesn't track yet.
+    """
 
     path: str
     code: str = Field(..., description="git's own letters for it, e.g. M, A, D or ??.")
 
 
 class AppFolder(AppBuilderModel):
-    """The state of the folder on the user's computer that is connected to the project."""
+    """
+    The folder on the user's computer that is connected to the project, and the state of its git repository.
+
+    The user connects a folder by running ``smarter app connect`` on their computer. While the command runs, Smarter
+    keeps the folder and the project synchronized. The page shows the commands that the user must run, and the state of
+    the folder once it is connected.
+
+    **Fields**
+
+    - ``is_connected``: whether the command is running now. While it is false, ``computer``, ``branch``, ``changes`` and
+      ``conflicts`` are empty, and ``ahead`` and ``behind`` are 0.
+    - ``name``: the name of the folder that was connected last. It remains after the folder is disconnected.
+    - ``connect_command``, ``configure_command`` and ``check_command``: the commands that connect a folder, save an API
+      key on the computer, and show whose key was saved. The user replaces the placeholder in ``configure_command`` with
+      a key.
+    - ``branch``, ``has_remote`` and ``has_commits``: the current branch, whether the repository has a remote, and
+      whether it has any commits.
+    - ``ahead`` and ``behind``: the number of commits to push, and to pull.
+    - ``changes``: the files that differ from the last commit.
+    - ``conflicts``: the paths of files that changed both in the folder and in the project. Smarter changes neither
+      version until the user has told App Builder which one to keep.
+    """
 
     is_connected: bool = Field(..., description="Whether smarter app connect runs there now.")
     name: str = Field(..., description="The folder's name, or that of the last one, or empty if there never was one.")
@@ -489,7 +718,19 @@ def connect_command(project: AppProject) -> str:
 
 
 class AppGitRequest(AppBuilderModel):
-    """The request body for running a git command in the connected folder."""
+    """
+    The body of a request to commit, push or pull in the connected folder.
+
+    The Smarter CLI runs git on the user's computer, so the response is ``409`` while no folder is connected. The
+    request counts as the user's approval of the command. A rule on the user's computer that denies the command still
+    prevents it.
+
+    **Fields**
+
+    - ``command``: ``commit``, which includes every change in the folder, ``push``, or ``pull``, which only
+      fast-forwards: it fails if the local and the remote branch have diverged.
+    - ``message``: what the commit is about. It is required for ``commit``, and ignored for the other commands.
+    """
 
     command: GitCommand
     message: str = Field(default="", max_length=1_000, description="What the commit is about.")
@@ -508,7 +749,18 @@ class AppGitRequest(AppBuilderModel):
 
 
 class AppGitResult(AppBuilderModel):
-    """The outcome of a git command."""
+    """
+    The outcome of a git command that the user started from the page.
+
+    The status of the response is ``200`` even if git failed, so a client must check ``succeeded``.
+
+    **Fields**
+
+    - ``succeeded``: whether the whole command succeeded.
+    - ``message``: why it did not, in the user's language, for example that nothing has changed since the last commit.
+      It is empty if the command succeeded.
+    - ``output``: what git printed. It is empty if Smarter found the problem before it ran git.
+    """
 
     succeeded: bool
     message: str = Field(..., description="Why it didn't succeed, or empty.")
@@ -516,7 +768,28 @@ class AppGitResult(AppBuilderModel):
 
 
 class AppProjectDetail(AppBuilderModel):
-    """A project in full, with its conversation, its files and everything that App Builder has recorded."""
+    """
+    Everything that the page of one project displays when it opens, except the architecture.
+
+    The page requests an ``AppProjectDetail`` when the user opens a project, and again after an ``AppEvent`` reports a
+    change. The first request for a new project also creates the chat session. The live architecture has an endpoint of
+    its own, which returns an ``AppArchitecture``.
+
+    **Fields**
+
+    - ``project`` and ``chat``: the project, and what the chat needs to continue the conversation.
+    - ``design_path`` and ``design``: the path and the text of the design document. ``design`` is empty until App
+      Builder writes the document, although the repository already contains a placeholder from the template.
+    - ``records``: the requirements, decisions and notes that still apply.
+    - ``files`` and ``manifests``: every file of the repository without its text, and the manifests with theirs.
+    - ``architecture_path``: the path of the diagram in the repository. The page displays the live architecture in its
+      place.
+    - ``secrets``: the Secrets that the app needs, without their values.
+    - ``folder``: the folder on the user's computer.
+    - ``team``: the last run of App Builder's team, or null if there was none.
+    - ``explains_git``: whether to introduce git and GitHub to the user. It is false if the user recently created
+      another app.
+    """
 
     project: AppProjectItem
     chat: AppChat
@@ -609,7 +882,30 @@ def secret_items(project: AppProject) -> list[AppSecretItem]:
 
 
 class AppDeboard(AppBuilderModel):
-    """The status of the archive with which a user exports an app from Smarter."""
+    """
+    The state of the archive with which a user takes their app out of Smarter.
+
+    The archive is a zip file that contains the app's repository, a dump of each Database, and the files of each
+    FileStore. A worker builds it in the background, and the page requests the ``AppDeboard`` to show the progress. The
+    user must have downloaded an archive before they can remove the app from the platform.
+
+    **Fields**
+
+    - ``status``: ``none`` if the user has not requested an archive, or it has expired. Then ``waiting``, ``running``,
+      and ``ready`` or ``failed``.
+    - ``step``: what the worker is doing: ``comparing``, ``databases``, ``files`` or ``saving``. It is empty before and
+      after.
+    - ``problem``: why the archive failed, if the user can correct the cause. It is empty for any other failure.
+    - ``made_at``: when the copy began. The archive lacks whatever was saved later.
+    - ``has_link``: whether the archive can be downloaded. The link expires an hour after the archive is ready, and the
+      user then prepares a new one.
+    - ``is_downloaded``: whether the user has downloaded it.
+    - ``differences``: where the manifests and the resources on the platform don't match.
+    - ``databases``, ``file_stores`` and ``left_out``: the Databases and FileStores whose data is in the archive, and
+      those that hold no data. Each name includes the kind, such as ``Database clinic``.
+
+    The link itself is not included, because it gives access to all of the app's data. See ``AppDeboardDownload``.
+    """
 
     status: Literal["none", "waiting", "running", "ready", "failed"]
     step: PackStep = Field(..., description="What the worker is doing, or empty.")
@@ -653,25 +949,52 @@ class AppDeboard(AppBuilderModel):
 
 
 class AppDeboardDownload(AppBuilderModel):
-    """The link for downloading the archive."""
+    """
+    The link from which the user downloads the archive of their app.
+
+    The API returns an ``AppDeboardDownload`` when the user clicks Download, and records that they have the archive,
+    after which they may remove the app. If the archive is not ready, or its link has expired, the response is ``409``.
+
+    ``url`` needs no authentication, and gives access to all of the app's data. Treat it as a password: don't log or
+    share it. It expires an hour after the archive was finished.
+    """
 
     url: str
 
 
 class AppRemovalResult(AppBuilderModel):
-    """The outcome of removing an app's resources from the platform."""
+    """
+    The response to a request to remove an app from the platform, with the outcome of each resource.
+
+    Removing an app deletes the resources that the app created, and keeps the project, its files and its conversation.
+    ``results`` contains an ``AppRemovedItem`` for each resource, and is empty if the app has none on the platform.
+
+    The status of the response is ``200`` even if a resource was kept, so a client must check the ``status`` of each
+    item. If the user has not downloaded the app's current data, the response is ``409``, and nothing is deleted.
+    """
 
     results: list[AppRemovedItem]
 
 
 class AppProjectNameRequest(AppBuilderModel):
-    """The request body for creating or renaming a project."""
+    """
+    The body of a request to create or to rename a project.
+
+    ``name`` is the app's name, of at most 100 characters. It may be empty when a project is created: the project then
+    gets a default name, and App Builder chooses a better one once it knows what the app does. A request to rename a
+    project requires a name.
+    """
 
     name: str = Field(default="", max_length=MAXIMUM_NAME_LENGTH, description="The app's name.")
 
 
 class AppProjectDeleted(AppBuilderModel):
-    """The response to a request to delete a project."""
+    """
+    Confirmation that a project was deleted, together with its files and its conversation.
+
+    ``id`` is the hashed id that the project had, with which the page removes it from its list. The resources that the
+    app created on the platform still exist: the user removes the app first if they want those deleted too.
+    """
 
     id: str
 

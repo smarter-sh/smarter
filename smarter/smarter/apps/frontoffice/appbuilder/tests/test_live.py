@@ -35,7 +35,16 @@ PATH = "src/frontoffice/llm-clients/private-name.yaml"
 
 
 class EventsMixin:
-    """Collect the events that a test publishes, in place of Redis."""
+    """
+    Collect the events that a test publishes, in place of Redis.
+
+    Call :meth:`collect` once the fixtures exist, because creating them publishes events too. It patches the function
+    that publishes an event, and adds each event to :attr:`published`. :meth:`events` returns the kind and status of
+    each event of one project, and clears the list.
+
+    Publishing an event that contains the word ``private`` fails the test. The tests use this word in names, paths and
+    errors, to prove that events reveal nothing that a user wrote.
+    """
 
     published: list[tuple[str, AppEvent]]
 
@@ -62,7 +71,16 @@ class EventsMixin:
 
 
 class TestAppEvents(EventsMixin, TestAppProjectBase):
-    """Test which signals produce events."""
+    """
+    Test which of App Builder's signals reach the page as events, and when.
+
+    The page requests data again when an event arrives, so an event is published only after the transaction commits, and
+    a transaction that is rolled back publishes none. Each event carries a kind, a status and at most a file's id,
+    whatever else the signal contains. A change to an LLMClient reaches the projects that have its manifest. App
+    Builder's own messages are announced, and the user's prompts are not.
+
+    :meth:`setUp` creates a project, and then starts to collect its events with :class:`EventsMixin`.
+    """
 
     def setUp(self):
         super().setUp()
@@ -133,7 +151,15 @@ class TestAppEvents(EventsMixin, TestAppProjectBase):
 
 
 class TestTeamEvents(EventsMixin, TestAppBuilderTeamBase):
-    """Test the events of App Builder's team."""
+    """
+    Test the events with which the page follows App Builder's team while it works.
+
+    A change to the run or its plan produces a ``team`` event. A member's tool call produces an ``activity`` event that
+    names the member and the category of work, such as ``writing``, and leaves out the tool's name and arguments. The
+    runs of other Orchestrators and App Builder's own tool calls produce no event.
+
+    No worker executes the run. The tests save the plan and send the Orchestrator's signals themselves.
+    """
 
     def test_a_run_and_its_plan(self):
         run = self.started()
@@ -170,7 +196,17 @@ class TestTeamEvents(EventsMixin, TestAppBuilderTeamBase):
 
 
 class TestAppEventsApi(TestAppProjectBase):
-    """Test who may open the stream, with the browser session."""
+    """
+    Test who may open the stream of a project's events, and that a signal arrives there.
+
+    Only the project's owner may open it. Any other user gets ``404``, including a superuser of the same account, and a
+    visitor without a session gets ``401``.
+
+    :meth:`get` opens the stream with the browser session of a user.
+    :func:`~smarter.lib.django.http.event_stream.watch_for_shutdown` is replaced by a mock.
+    ``test_a_signal_reaches_the_page`` sends signals for two projects through the stack's Redis, and reads one event,
+    that of the project whose stream is open.
+    """
 
     def setUp(self):
         super().setUp()

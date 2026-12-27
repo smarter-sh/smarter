@@ -23,7 +23,21 @@ SQL = "CREATE TABLE visits (id INT PRIMARY KEY);"
 
 
 class TestDatabaseTools(TestAppProjectBase, TestStorageBase):
-    """Test that App Builder runs scripts in the database of its app."""
+    """
+    Test that App Builder runs scripts in the database of its app.
+
+    ``setUp`` creates a real database on the MariaDB server of the Docker stack, and a project with the manifest that
+    declares it. There is no Celery worker: when a tool waits for one, :meth:`work` runs the scripts in the test's own
+    process instead of sleeping.
+
+    The tests prove these rules:
+
+    - The user approves each script, except one that Smarter will refuse because its database doesn't exist. Such a
+      script doesn't run later either, even if the database is created in the meantime.
+    - A script that ran is saved in the app's repository, and can't be changed. One that failed can be replaced.
+    - A tool that waits too long reports that the script has not finished, and doesn't fail.
+    - The project's permission rules, and a connected folder that can't be written, prevent the script from running.
+    """
 
     def setUp(self):
         super().setUp()

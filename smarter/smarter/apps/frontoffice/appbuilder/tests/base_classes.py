@@ -90,7 +90,18 @@ class TestAppBuilderQueuedTasksMixin(SmarterTestBase):
 
 
 class TestAppProjectBase(TestAccountMixin, TestAppBuilderQueuedTasksMixin):
-    """Provide projects of the account's ordinary user, and an LLMClient in place of App Builder's own."""
+    """
+    Provide projects of the account's ordinary user, and an LLMClient in place of App Builder's own.
+
+    A project is private to its owner, and the tests must show that not even an administrator can open it.
+    :meth:`new_project` therefore creates each project for the ordinary user, and the account's superuser serves as
+    somebody else.
+
+    :attr:`llmclient` belongs to the superuser, and stands in for the LLMClient that ``manage.py
+    initialize_app_builder`` creates, which a test database may not have. :meth:`new_project` opens the project's chat
+    session with it, and deletes the project and the session after the test. Celery tasks are recorded, and not sent to
+    a worker.
+    """
 
     llmclient: LLMClient
 
@@ -124,7 +135,20 @@ WRITER_TOOLS = [tools_module.READ_FILE, tools_module.WRITE_MANIFEST, tools_modul
 
 
 class TestAppBuilderTeamBase(TestAppProjectBase, TestOrchestratorQueuedTasksMixin):
-    """Provide a project whose app is built by App Builder's team."""
+    """
+    Provide a project whose app is built by App Builder's team.
+
+    ``setUpClass`` creates an Orchestrator with the team's name, and two members: a planner, and a writer that has the
+    :data:`WRITER_TOOLS`. ``setUp`` makes :func:`~smarter.apps.frontoffice.appbuilder.team.team_orchestrator` return
+    this Orchestrator, and creates a project with a design document, without which the team does not start.
+
+    No worker executes a run and no LLM is called, because the tasks of App Builder and of the Orchestrator are recorded
+    instead of sent. The methods do what a worker would do:
+
+    - :meth:`tools` returns App Builder's tools for the project.
+    - :meth:`started` starts the team with the ``smarter_app_start_team`` tool, and marks its run as running.
+    - :meth:`step_of` adds a running step to a run, which the writer carries out in a conversation of its own.
+    """
 
     members: list[LLMClient]
     orchestrator: Orchestrator

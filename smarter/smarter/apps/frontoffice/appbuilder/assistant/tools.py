@@ -217,7 +217,14 @@ class ExampleManifestsArguments(ToolArguments):
 
 
 class PathArguments(ToolArguments):
-    """The base class of the argument models of tools that operate on a project file."""
+    """
+    The base class of the argument models of tools that operate on a project file.
+
+    No tool uses :class:`PathArguments` itself. :class:`ReadFileArguments`, :class:`DeleteManifestArguments` and
+    :class:`KeepVersionArguments` inherit ``path``, so the LLM reads the same description of the field in each. Pydantic
+    does not add the docstring of a base class to the JSON Schema of a subclass, so the LLM does not receive this
+    docstring.
+    """
 
     path: str = Field(description="The file's path in the project, e.g. src/frontoffice/README.md.")
 

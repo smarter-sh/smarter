@@ -68,7 +68,20 @@ def schema_has(schema: SmarterDictType, part: SmarterDictType, keys: list[str]) 
 
 
 class TestArchitecture(TestAppProjectBase):
-    """Test that the repository's diagram and the page display the same tree, which the manifests determine."""
+    """
+    Test that the repository's diagram and the page display the same tree, which the manifests determine.
+
+    The tests save manifests with the function that a Celery worker runs, which also draws the diagram. :meth:`texts`
+    reads the names in the diagram, and :meth:`live` requests the tree that the page displays. They prove these rules:
+
+    - A resource is beneath each resource that uses it, and one that nothing uses is beneath the app.
+    - Resources that refer to each other appear without an endless tree, and a tree that grows too large is cut.
+    - Every reference that the tree follows is a field of the kind's schema, and none of them contains a credential.
+    - The diagram is drawn again when a manifest or the app's name changes.
+    - The status of a deployment comes from the database, and never from the cluster.
+
+    The project's name contains ``<`` and ``>``, which the diagram must escape to be valid XML.
+    """
 
     def setUp(self):
         super().setUp()

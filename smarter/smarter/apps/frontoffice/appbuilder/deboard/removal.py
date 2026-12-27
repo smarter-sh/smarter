@@ -55,7 +55,24 @@ class RemovalRefusedError(Exception):
 
 
 class AppRemovedItem(AppBuilderModel):
-    """The outcome of deleting a resource."""
+    """
+    The outcome of deleting one of an app's resources: whether Smarter deleted it or kept it, and why.
+
+    When a user removes an app from Smarter, ``delete_resources()`` creates one ``AppRemovedItem`` for each resource
+    that the app created on the platform, such as an LLMClient, a Guardrail or a Database. The web console receives them
+    as the ``results`` of an ``AppRemovalResult``, in the response to the request that removed the app.
+
+    A resource can be kept even though the request succeeded, because its broker refuses to delete a resource that
+    another resource still uses. For example, a second LLMClient may still use the clinic's Guardrail.
+
+    **Fields**
+
+    - ``path``: the path, within the app's project, of the manifest that describes the resource.
+    - ``kind`` and ``name``: the resource's SAM kind and name, which together identify it to the user.
+    - ``status``: ``deleted``, or ``kept`` if the broker refused. A kept resource still exists and still works, and the
+      user can try to remove the app again.
+    - ``message``: the broker's reason for refusing. It is empty when ``status`` is ``deleted``.
+    """
 
     path: str
     kind: str

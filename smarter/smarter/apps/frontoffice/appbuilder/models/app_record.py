@@ -40,16 +40,26 @@ class AppRecord(TimestampedModel):
     """
 
     class Kind(models.TextChoices):
-        """The type of a record: a requirement, a decision, or one of App Builder's own notes."""
+        """
+        The type of a record, which determines where the record appears and how long it is kept.
+
+        App Builder's LLM chooses the type when it records something. A ``REQUIREMENT`` is something that the app must
+        do, and a ``DECISION`` is a choice about its design. Both belong to the app, and remain when the user deletes
+        the conversation. A ``NOTE`` is App Builder's own conclusion from the conversation, and is deleted together with
+        it.
+        """
 
         REQUIREMENT = "requirement", "Requirement"
         DECISION = "decision", "Decision"
         NOTE = "note", "Note"
 
     class Status(models.TextChoices):
-        """Whether a record is still in effect.
+        """
+        Whether a record still applies.
 
-        Prompts include only the active records.
+        A record is ``ACTIVE`` until App Builder's LLM withdraws it, for example because the user has changed their
+        mind. A ``WITHDRAWN`` record remains in the database with its ``withdrawn_reason``, and neither the prompts nor
+        the page include it.
         """
 
         ACTIVE = "active", "Active"

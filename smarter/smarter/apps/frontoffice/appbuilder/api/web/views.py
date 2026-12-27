@@ -192,7 +192,14 @@ class AppBuilderApiView(SmarterAuthenticatedWebView):
 
 
 class AppProjectListApiView(AppBuilderApiView):
-    """The user's projects: ``POST /api/web/appbuilder/projects/``."""
+    """
+    The list of the user's projects: ``POST /api/web/appbuilder/projects/``.
+
+    App Builder's first page requests the list. The response is an
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppProjectPage`, with every project that the signed-in
+    user owns and the status of each app. The project that the user worked on last comes first. A superuser sees only
+    their own projects, like everybody else.
+    """
 
     def answer(self, request: HttpRequest, user: User) -> JsonResponse:
         """
@@ -207,7 +214,16 @@ class AppProjectListApiView(AppBuilderApiView):
 
 
 class AppProjectCreateApiView(AppBuilderApiView):
-    """Create a project: ``POST /api/web/appbuilder/projects/create/``."""
+    """
+    Create a project: ``POST /api/web/appbuilder/projects/create/``.
+
+    The page sends this request when the user starts a new app. The body is an
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppProjectNameRequest`, whose name may be empty. The
+    project belongs to the signed-in user, in the account that they selected in the console.
+
+    The response is the new project, with the status ``201``. A Celery worker then generates the project's files, and
+    :class:`AppProjectDetailApiView` starts the conversation when the page opens the project.
+    """
 
     def answer(self, request: HttpRequest, user: User) -> JsonResponse:
         """
@@ -229,8 +245,12 @@ class AppProjectDetailApiView(AppBuilderApiView):
     """
     One project: ``POST /api/web/appbuilder/projects/<hashed_id>/``.
 
-    The response contains everything that the page of the project displays, except its architecture. The first request
-    also creates the project's chat session.
+    The page sends this request when the user opens a project, and to refresh what it displays. The response is an
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppProjectDetail`, which contains everything on the
+    page except the architecture (:class:`AppArchitectureApiView`).
+
+    The first request also creates the project's chat session. The response is ``503`` if ``manage.py
+    initialize_app_builder`` has not been run on this platform.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -256,7 +276,15 @@ class AppProjectDetailApiView(AppBuilderApiView):
 
 
 class AppProjectRenameApiView(AppBuilderApiView):
-    """Rename a project: ``POST /api/web/appbuilder/projects/<hashed_id>/rename/``."""
+    """
+    Rename a project: ``POST /api/web/appbuilder/projects/<hashed_id>/rename/``.
+
+    The body is an :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppProjectNameRequest`, and the
+    response is the renamed project. An empty name is rejected with ``400``, unlike when a project is created.
+
+    A Celery worker then generates the project's repository again, because its files contain the name. A repository that
+    already has manifests keeps its files.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -274,7 +302,14 @@ class AppProjectRenameApiView(AppBuilderApiView):
 
 
 class AppFileApiView(AppBuilderApiView):
-    """Read one of a project's files: ``POST /api/web/appbuilder/projects/<hashed_id>/file/``."""
+    """
+    Read one of a project's files: ``POST /api/web/appbuilder/projects/<hashed_id>/file/``.
+
+    The page sends this request when the user opens a file in the file tree, which contains only the paths. The response
+    is the :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppFileContent`, or ``404`` if the project has
+    no such file or the file was deleted. The path is only looked up among the project's own files, so it cannot refer
+    to a file on the server.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -300,8 +335,10 @@ class AppArchitectureApiView(AppBuilderApiView):
     """
     The architecture of an app: ``POST /api/web/appbuilder/projects/<hashed_id>/architecture/``.
 
-    The response contains the tree of the app's resources and their infrastructure, with the status of each on the
-    platform.
+    The page displays the response, an :class:`~smarter.apps.frontoffice.appbuilder.architecture.tree.AppArchitecture`,
+    in place of the diagram in the app's repository. It is the tree of the app's resources and their infrastructure,
+    with the status of each on the platform. The page requests the tree again when an event reports that it has changed,
+    for example while an LLMClient is being deployed.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -361,7 +398,12 @@ class AppSecretSaveApiView(AppBuilderApiView):
     """
     Save a Secret's value: ``POST /api/web/appbuilder/projects/<hashed_id>/secrets/save/``.
 
-    App Builder must have requested the Secret. The value is saved encrypted, and is never returned or logged.
+    The page sends this request when the user enters a password or a key in the form that App Builder requested. The
+    value is encrypted, and is saved in a Secret that the user owns. It is never returned, logged or sent to an LLM, so
+    App Builder learns only that the Secret exists.
+
+    The response is ``404`` if App Builder has not requested a Secret of this name, so the endpoint cannot overwrite any
+    other Secret of the user.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -394,7 +436,12 @@ class AppApplyApiView(AppBuilderApiView):
     """
     Apply an app's manifests: ``POST /api/web/appbuilder/projects/<hashed_id>/apply/``.
 
-    The response contains the outcome of each manifest, including those that failed.
+    The page sends this request when the user selects manifests in the dialog of the Apply button.
+    :func:`~smarter.apps.frontoffice.appbuilder.applies.apply_project` applies them as the user, without a conversation.
+
+    The status of the response is ``200`` even if manifests failed. The
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppApplyResult` contains the outcome of each one,
+    which the page displays.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -420,7 +467,12 @@ class AppGitApiView(AppBuilderApiView):
     """
     Commit, push or pull in the user's folder: ``POST /api/web/appbuilder/projects/<hashed_id>/git/``.
 
-    The Smarter CLI runs git on the user's computer, so the folder must be connected.
+    The page sends this request when the user clicks Commit, Push or Pull. The Smarter CLI runs git on the user's
+    computer, so the response is ``409`` while no folder is connected. The request does not return until git has
+    finished.
+
+    The status of the response is ``200`` even if git failed. The
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppGitResult` contains the reason and git's output.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -445,7 +497,15 @@ class AppGitApiView(AppBuilderApiView):
 
 
 class AppDeboardApiView(AppBuilderApiView):
-    """The status of an app's archive: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/``."""
+    """
+    The state of an app's archive: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/``.
+
+    The page requests the state to display the progress while a Celery worker builds the archive, and to determine
+    whether the user may download it or remove the app. The response is an
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppDeboard`, whose status is ``none`` if the user has
+    not requested an archive or the archive has expired. It never contains the download link, which only
+    :class:`AppDeboardDownloadApiView` returns.
+    """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
         """
@@ -462,7 +522,11 @@ class AppDeboardPrepareApiView(AppBuilderApiView):
     """
     Request a new archive of an app: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/prepare/``.
 
-    A Celery worker builds the archive. If one is already in progress, the view returns its status instead.
+    The view queues the Celery task that builds the archive, and returns at once with the status ``202``. The page then
+    follows the progress with :class:`AppDeboardApiView`.
+
+    A project has one archive at a time. If one is already in progress, the view queues nothing, and returns the state
+    of that one. A finished archive is replaced, and the user must download the new one before they can remove the app.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -483,7 +547,12 @@ class AppDeboardDownloadApiView(AppBuilderApiView):
     """
     The link that downloads an app's archive: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/download/``.
 
-    The view also records the download, after which the user may remove the app.
+    The page sends this request when the user clicks Download. The view records that the user has downloaded the
+    archive, which :class:`AppRemoveApiView` requires, and returns the link. Smarter cannot verify that the download
+    completed.
+
+    The response is ``409`` if there is no finished archive, or if the link has expired. The user then prepares a new
+    archive.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -506,7 +575,13 @@ class AppRemoveApiView(AppBuilderApiView):
     """
     Remove an app from Smarter: ``POST /api/web/appbuilder/projects/<hashed_id>/deboard/remove/``.
 
-    The view deletes the resources that the app created on the platform, and keeps the project.
+    :func:`~smarter.apps.frontoffice.appbuilder.deboard.removal.remove_app` deletes the resources that the app created
+    on the platform, as the user, and keeps the project. :class:`AppProjectDeleteApiView` deletes the project itself.
+
+    The response is ``409``, and nothing is deleted, if the user has not downloaded an archive that accounts for all of
+    the app's data. The status is ``200`` even if a resource was kept because something else uses it. The
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppRemovalResult` contains the outcome of each
+    resource.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -530,7 +605,10 @@ class AppTeamCancelApiView(AppBuilderApiView):
     """
     Cancel the team's run: ``POST /api/web/appbuilder/projects/<hashed_id>/team/cancel/``.
 
-    The project keeps the files that the team has written.
+    The user can stop App Builder's team at any time while it builds the app in the background. The project keeps the
+    files that the team has already written. The response is the cancelled
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppTeamRun`, or ``409`` if the team has no active run,
+    for example because it finished in the meantime.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -551,7 +629,12 @@ class AppSessionForgetApiView(AppBuilderApiView):
     """
     Delete a project's conversation: ``POST /api/web/appbuilder/projects/<hashed_id>/forget/``.
 
+    The user starts afresh with the same app. The view permanently deletes the messages, every copy of them in the
+    platform's history, and the notes that App Builder derived from them. It also cancels an unfinished run of the team.
     The project keeps its files, requirements and decisions.
+
+    The page then opens the project again, which starts a new conversation. A project without a conversation is left as
+    it is.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:
@@ -570,7 +653,11 @@ class AppProjectDeleteApiView(AppBuilderApiView):
     """
     Delete a project and its conversation: ``POST /api/web/appbuilder/projects/<hashed_id>/delete/``.
 
-    The resources that the app created on the platform are kept. :class:`AppRemoveApiView` deletes those.
+    The view permanently deletes the project's files, records and messages, and cancels an unfinished run of the team.
+    The response contains the id of the deleted project, so that the page can remove it from the list.
+
+    The resources that the app created on the platform are kept, and continue to work. :class:`AppRemoveApiView` deletes
+    those, and must be called first, because it needs the project.
     """
 
     def answer_project(self, request: HttpRequest, project: AppProject) -> JsonResponse:

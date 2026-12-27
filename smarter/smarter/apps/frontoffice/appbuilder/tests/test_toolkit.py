@@ -58,7 +58,17 @@ def context(design: str = "") -> ProjectContext:
 
 
 class TestAppBuilderToolkit(TestAppBuilderQueuedTasksMixin):
-    """Test what each tool changes, queues and refuses."""
+    """
+    Test what each of App Builder's tools changes, which task it queues, and what it rejects.
+
+    The LLM may send invalid arguments. The tests prove that such a call changes nothing, queues nothing, and returns a
+    message that says what to correct. They also prove that a tool sees the changes that earlier tools of the same
+    prompt made, before a worker has saved them, and that applying manifests and running a database script wait for the
+    user's approval.
+
+    The project exists only in memory, created by :func:`context`. The Celery tasks are replaced by stand-ins, and
+    :meth:`queued` returns the arguments of each call to one.
+    """
 
     def queued(self, task: str) -> list[tuple]:
         """The arguments of each time a task was queued."""
@@ -201,7 +211,13 @@ class TestAppBuilderToolkit(TestAppBuilderQueuedTasksMixin):
 
 
 class TestListApps(TestAppProjectBase):
-    """Test what the LLM learns about the user's other apps, from which it identifies the one that they mean."""
+    """
+    Test what the LLM learns about the user's other apps, from which it identifies the one that they mean.
+
+    An app may have no description yet, so the list then contains the beginning of the user's first message. The test
+    creates an app with a description, one with only a conversation, an empty one, and one of another user. It checks
+    that the list contains the first three, links to the app's page, and marks the app of the current conversation.
+    """
 
     def test_lists_the_persons_apps(self):
         described = self.new_project("Clinic assistant")
@@ -238,7 +254,16 @@ class TestListApps(TestAppProjectBase):
 
 
 class TestToolkitLoader(TestAppProjectBase):
-    """Test which LLMClients receive the tools, and what the prompt includes about the project."""
+    """
+    Test which prompts receive App Builder's tools, and what the LLM is told about the project.
+
+    The tools change a user's project, so only its owner receives them, in that project's own session. Another user, a
+    superuser included, an anonymous visitor, a model without support for tools, and a prompt of any other LLMClient
+    receive none. The instructions contain the project's design and its active records.
+
+    :meth:`load` loads the toolkit as a given user, with a mock harness, and with the test's LLMClient in place of App
+    Builder's.
+    """
 
     def load(
         self, user: Optional[User], prompt, model: str = "gpt-test"

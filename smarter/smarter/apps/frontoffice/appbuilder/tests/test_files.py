@@ -54,7 +54,22 @@ PATH = "src/backoffice/guardrails/clinic-secrets.yaml"
 
 
 class TestFileTools(TestAppProjectBase):
-    """Test the tools that work on a project's files."""
+    """
+    Test the tools that work on a project's files.
+
+    :meth:`ready_project` creates a project with the files that a worker would have generated from the template:
+    ``CLAUDE.md``, a skill, the permission rules and the design document. :meth:`toolkit` then loads the tools as a
+    prompt of the project does. The tests prove these rules:
+
+    - Every prompt contains the template's ``CLAUDE.md`` and the list of skills. A file that the user changed is
+      described to the LLM, and never instructs it.
+    - The permission rules determine whether a tool runs, asks the user, or is refused.
+    - A manifest that isn't valid is not saved, and the LLM learns what to correct.
+    - App Builder requests a Secret by name, and never receives the value.
+    - Applying never replaces a resource of another user, and replaces one of the user's own only with their agreement.
+
+    The tests apply real Guardrails. Celery tasks are recorded, and not sent to a worker.
+    """
 
     def setUp(self):
         super().setUp()

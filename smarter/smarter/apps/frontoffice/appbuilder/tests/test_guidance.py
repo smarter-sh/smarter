@@ -12,7 +12,13 @@ SKILL = "---\nname: clinic-development\ndescription: Any change to Clinic: Front
 
 
 class TestGuidance(SmarterTestBase):
-    """Test how the skills are read."""
+    """
+    Test that App Builder reads a project's skills whatever the app is called.
+
+    The header of a skill is written like YAML and contains the app's name. A name with a colon, such as ``Clinic: Front
+    Desk``, makes the header invalid as YAML, and a strict parser would then stop every prompt of that project. The
+    tests pass such a skill as text, and check that its whole description is read and listed in the prompt.
+    """
 
     def test_a_description_that_is_not_yaml(self):
         """A colon in a description is part of it."""

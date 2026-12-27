@@ -53,9 +53,20 @@ RULE = re.compile(r"^(\w+)\((.*)\)$")
 
 class PermissionRules(BaseModel):
     """
-    The ``allow``, ``ask`` and ``deny`` lists of rules, in the ``permissions`` object of ``.claude/settings.local.json``.
+    The rules that say what App Builder may do with the app's files, and in the user's folder, without asking the user.
 
-    App Builder ignores the other settings that Claude Code defines for the ``permissions`` object.
+    The rules are the ``allow``, ``ask`` and ``deny`` lists in the ``permissions`` object of
+    ``.claude/settings.local.json``, a file that Claude Code reads too. App Builder ignores the other settings that
+    Claude Code defines for the object. While a folder is connected, the CLI also sends the rules on the user's computer
+    with each ``SyncRequest``.
+
+    Each rule names a tool and a pattern, such as ``Edit(skills/**)`` for files or ``Bash(git status*)`` for commands.
+
+    - ``allow``: what App Builder may do without asking.
+    - ``ask``: what needs the user's approval each time. So does anything that no rule matches.
+    - ``deny``: what App Builder may never do, even with the user's approval.
+
+    If several rules match, ``deny`` takes precedence over ``ask``, and ``ask`` over ``allow``.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -66,7 +77,13 @@ class PermissionRules(BaseModel):
 
 
 class PermissionSettings(BaseModel):
-    """The contents of ``.claude/settings.local.json``, of which App Builder reads only the ``permissions`` object."""
+    """
+    The contents of ``.claude/settings.local.json``, of which App Builder reads only the ``permissions`` object.
+
+    :meth:`Permissions.from_json` parses the file with this model, and keeps the :class:`PermissionRules`. The file also
+    configures Claude Code, so it may contain other settings, such as ``env``, which are ignored rather than rejected. A
+    file without a ``permissions`` object has no rules, and App Builder must then ask the user before each operation.
+    """
 
     model_config = ConfigDict(extra="ignore")
 

@@ -52,7 +52,23 @@ from smarter.apps.frontoffice.appbuilder.urls import AppBuilderReverseNames
 
 
 class AppBuilderApiProject(AppBuilderModel):
-    """An App Builder project."""
+    """
+    A project: one app that a user builds with App Builder.
+
+    The API returns an ``AppBuilderApiProject`` for each project in the list, and when a client creates or renames one.
+    ``AppBuilderApiProjectDetail`` also contains it. A project is private to its owner, so a client sees only the
+    projects of the user whose API key it sends.
+
+    **Fields**
+
+    - ``id``: the hashed id, which every other URL of the API contains.
+    - ``status``: how far the app is: ``designing``, ``new``, ``modified`` or ``applied``. It is ``modified`` as soon as
+      anything in the app differs from the platform, also if only some of its manifests were applied.
+    - ``worked_on_at``: the time by which the list is sorted, latest first. Unlike ``updated_at``, it takes the messages
+      of the conversation into account.
+    - ``console_path``: the project's page in the web console, relative to the platform's address. Open it for the user,
+      or show it as a link.
+    """
 
     id: str = Field(..., description="The project's hashed id.")
     name: str
@@ -101,7 +117,17 @@ class AppBuilderApiProject(AppBuilderModel):
 
 
 class AppBuilderApiChat(AppBuilderModel):
-    """The project's conversation, which a client continues with the chat API."""
+    """
+    The project's conversation with App Builder, which a client continues through the chat API.
+
+    Every project has one conversation, which is a chat session of App Builder's own LLMClient. A client sends the
+    user's prompts to ``api_path`` with ``session_key``, exactly as it does for any other LLMClient. The session is
+    created when the project is first opened.
+
+    App Builder also writes without a prompt from the user, for example to report that its team has finished. A client
+    compares ``history_key`` with the value that it had before, and reads the conversation again if it has changed.
+    ``is_reporting`` is true while App Builder writes such a message.
+    """
 
     api_path: str = Field(
         ...,
@@ -120,7 +146,22 @@ class AppBuilderApiChat(AppBuilderModel):
 
 
 class AppBuilderApiManifest(AppBuilderModel):
-    """A manifest of the app, with its status relative to the resource on the platform."""
+    """
+    A manifest of the app, and how it compares with the resource on the platform.
+
+    A manifest declares one resource, such as an LLMClient or a Database. The resource changes only when the user
+    applies the manifest, so ``state`` tells a client which manifests to offer for applying. The text is not included:
+    read the file at ``path``.
+
+    **Fields**
+
+    - ``id``: the id of the manifest's file, which is the ``file_id`` of an event about the manifest.
+    - ``kind`` and ``name``: the SAM kind and the name of the resource.
+    - ``state``: ``new``, ``modified``, ``applied`` or ``deleted``. A ``deleted`` manifest is listed only while its
+      resource is still on the platform.
+    - ``error``: why the last attempt to apply the manifest failed. It is empty if it succeeded, or if the manifest has
+      changed since.
+    """
 
     id: int = Field(..., description="The id of its file, to which an event refers.")
     path: str = Field(..., description="Its path in the app's repository.")
@@ -135,7 +176,21 @@ class AppBuilderApiManifest(AppBuilderModel):
 
 
 class AppBuilderApiFolder(AppBuilderModel):
-    """The folder on the user's computer that smarter app connect connects to the project."""
+    """
+    The folder on the user's computer that ``smarter app connect`` keeps synchronized with the project.
+
+    While the command runs, a change in the folder reaches the project within seconds, and a change in the project
+    reaches the folder. A client that works in the folder, such as an extension of an editor, uses the
+    ``AppBuilderApiFolder`` to find out whether that is the case.
+
+    **Fields**
+
+    - ``is_connected``: whether the command is running now.
+    - ``name``: the name of the folder that was connected last, which remains after it is disconnected.
+    - ``computer``: the name of the computer, or empty while no folder is connected.
+    - ``conflicts``: the paths of the files that changed on both sides. Smarter changes neither version until the user
+      has told App Builder which one to keep.
+    """
 
     is_connected: bool
     name: str = Field(..., description="The name of the folder that was connected last, or empty if there was none.")
@@ -162,7 +217,24 @@ class AppBuilderApiFolder(AppBuilderModel):
 
 
 class AppBuilderApiProjectDetail(AppBuilderModel):
-    """An App Builder project, with the state of its conversation, files, Secrets, folder and team."""
+    """
+    One project with everything that a client needs to show it: the conversation, the files and the state of the app.
+
+    A client requests it when the user opens the project, and again after an event reports a change. The first request
+    for a new project also creates its chat session. The texts of the files are not included, and are read one at a
+    time.
+
+    **Fields**
+
+    - ``design_path``: the path of the design document. ``files`` contains it once Smarter has generated the project's
+      repository.
+    - ``files``: every file of the repository. A manifest that was deleted remains in the list while its resource is
+      still on the platform.
+    - ``manifests``: the manifests among those files, with their state and the last error.
+    - ``secrets``: the passwords and keys that the app needs, and whether the user has saved each of them. Never a
+      value.
+    - ``team``: the last run of the team that builds the app in the background, or null if there was none.
+    """
 
     project: AppBuilderApiProject
     chat: AppBuilderApiChat

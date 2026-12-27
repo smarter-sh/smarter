@@ -85,7 +85,10 @@ class AppliedManifest:
     """
     The outcome of applying one manifest: applied, skipped or failed, and the reason.
 
-    :func:`apply_manifests` yields one :class:`AppliedManifest` for each manifest.
+    :func:`apply_manifests` yields one :class:`AppliedManifest` for each manifest, as soon as its outcome is known.
+    :class:`~smarter.apps.frontoffice.appbuilder.assistant.files.FileTools` then records the outcome in the project, and
+    converts it to a :class:`~smarter.apps.frontoffice.appbuilder.assistant.base.ManifestResult`, which adds the
+    resource's kind and name.
     """
 
     path: str

@@ -41,7 +41,25 @@ from .base_classes import GUARDRAIL, TestAppProjectBase
 
 
 class TestAppBuilderApi(TestAppProjectBase):
-    """Test the API with the browser session of an ordinary user."""
+    """
+    Test the API of App Builder's page with the browser session of an ordinary user.
+
+    :meth:`post` sends a request as the page does, and the tests parse the responses with the models of the contract.
+    They prove these rules:
+
+    - The page can create, open, rename and delete a project, delete its conversation, read its files and apply its
+      manifests.
+    - The status of an app in the list follows from the states of its manifests.
+    - Applying never replaces a resource that the app didn't create, and then applies none of the other manifests
+      either.
+    - A project of another user is answered with ``404``, also to a superuser, and a visitor without a session gets
+      ``401``.
+    - The value of a Secret is saved encrypted, and is in no response or log.
+    - Only a user who may change App Builder's LLMClient gets the link to its manifest.
+
+    The class also checks that the committed JSON Schema matches the contract. If that test fails, run ``make
+    app-builder-contract``. The test's own LLMClient stands in for App Builder's.
+    """
 
     client: Client
 

@@ -63,6 +63,10 @@ class HistoryMatch(BaseModel):
     """
     A message that matches a search: its text, its author, and its position in the conversation.
 
+    :func:`search_thread` creates one :class:`HistoryMatch` for each of the best matches, and the
+    ``smarter_app_search_history`` tool returns them to the LLM. ``role`` is ``user`` or ``assistant``. ``text`` is an
+    excerpt if the message is longer than :data:`EXCERPT_LENGTH`.
+
     If two messages contradict each other, the LLM compares their positions to determine which message is more recent.
     """
 

@@ -52,7 +52,17 @@ def write_template(root: Path) -> None:
 
 
 class TestRepositories(TestAppProjectBase):
-    """Test which files are generated, and which are kept when the repository is generated again."""
+    """
+    Test which files are generated for a project, and which are kept when they are generated again.
+
+    Renaming an app generates its files again, and the user's work must survive that. A file that was changed keeps its
+    text, App Builder continues to follow the template's version of ``CLAUDE.md`` and the skills, and an app with a
+    manifest is left as it is. Cookiecutter evaluates its input as Jinja templates, so the tests also prove that an
+    app's name and description are never executed.
+
+    :meth:`setUpClass` replaces smarter-cookiecutter with a small template from :func:`write_template`, in a temporary
+    folder. Cookiecutter itself runs for real. :meth:`paths` returns the project's files.
+    """
 
     folder: tempfile.TemporaryDirectory
 

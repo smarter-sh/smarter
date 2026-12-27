@@ -63,9 +63,14 @@ class TextArguments(BaseModel):
 
 class ManifestResult(BaseModel):
     """
-    The outcome of applying one manifest, in the result that the ``smarter_app_apply`` tool returns to the LLM.
+    The outcome of applying one manifest: applied, skipped or failed, and the reason.
 
-    If the manifest creates or updates an LLMClient, ``url`` is the workbench page where the user can test the LLMClient.
+    The ``smarter_app_apply`` tool returns a :class:`ManifestResult` for each manifest to the LLM, which corrects a
+    manifest that failed. The Apply button of the page uses the same class, and the web console's API converts it to an
+    :class:`~smarter.apps.frontoffice.appbuilder.api.web.contract.AppApplyItem`.
+
+    ``message`` is the reason that the manifest was skipped or failed. If the manifest creates or updates an LLMClient,
+    ``url`` is the workbench page where the user can test the LLMClient.
     """
 
     path: str

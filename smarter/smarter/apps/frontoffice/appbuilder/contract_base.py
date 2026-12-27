@@ -14,7 +14,18 @@ from smarter.lib.typing import SmarterDictType
 
 
 class AppBuilderModel(BaseModel):
-    """Base class of the API contract models, which serializes to camelCase JSON and rejects undefined fields."""
+    """
+    The base class of every model in App Builder's API contracts, which defines how the models convert to and from JSON.
+
+    - **Names**: Python uses ``session_key``, and the JSON uses ``sessionKey``. Input is accepted under either name.
+    - **Undefined fields**: a request with a field that the model does not define is invalid, so that a client learns of
+      a misspelled name.
+    - **Complete responses**: a response contains every field, including those that have their default value. The JSON
+      Schema therefore marks all of them as required.
+
+    A subclass only declares its fields. Pydantic adds the subclass's docstring to the JSON Schema that API clients
+    read. Views call :meth:`to_json` to obtain the body of a response.
+    """
 
     model_config = ConfigDict(
         extra="forbid",

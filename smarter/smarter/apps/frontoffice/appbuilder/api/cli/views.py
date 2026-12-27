@@ -282,7 +282,14 @@ class AppNextApiView(ConnectedApiView[ConnectedRequest]):
 
 
 class AppResultApiView(ConnectedApiView[ResultRequest]):
-    """Receive the result of an operation, and deliver it to the App Builder tool that is waiting for it."""
+    """
+    Receive the result of an operation that the CLI performed in the folder.
+
+    The CLI sends this request after each operation that it received from :class:`AppNextApiView`. The view stores the
+    result under the id of the operation, where the App Builder tool that requested the operation is waiting for it. A
+    result that arrives after the tool has stopped waiting is never read, and expires. The request also keeps the
+    connection from expiring.
+    """
 
     request_model = ResultRequest
 
@@ -306,7 +313,12 @@ class AppDisconnectApiView(ConnectedApiView[ConnectedRequest]):
     """
     Close the connection between the folder and the project.
 
-    The folder and the project both keep their files.
+    The CLI sends this request when the user stops ``smarter app connect``. From then on, the web console shows the
+    folder as disconnected, and App Builder no longer has the tools that work in the folder. Operations that the CLI has
+    not received yet are discarded.
+
+    The folder and the project both keep their files, and the user can connect the folder again. If the CLI stops
+    without sending the request, the connection expires by itself.
     """
 
     request_model = ConnectedRequest
