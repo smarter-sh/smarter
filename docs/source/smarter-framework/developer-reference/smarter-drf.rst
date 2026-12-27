@@ -27,7 +27,6 @@ These are additions alone: DRF itself is used unmodified, so its own documentati
     smarter-drf/signals
     smarter-drf/student-keys
     smarter-drf/tasks
-    smarter-drf/templatetags
     smarter-drf/throttling
     smarter-drf/token-authentication
     smarter-drf/urls

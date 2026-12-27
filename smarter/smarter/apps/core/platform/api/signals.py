@@ -13,9 +13,9 @@ The code that checks a key only announces what happened, and any app can listen 
 
 **Rules**
 
-- Two senders use them: :class:`~smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication`, and
-  the middleware :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware`, which calls it. One
-  request may therefore send the same signal twice, with a different ``sender``.
+- :class:`~smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication` is their only sender. The
+  middleware :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` calls it, and REST
+  framework then reuses its result, so a request sends each signal once.
 - The key in a signal is always masked.
 """
 
@@ -55,7 +55,7 @@ The key is unknown, inactive, expired or limited to one resource, or was used fr
 networks.
 
 Arguments:
-    user (User): The key's user, or an anonymous user if the key is unknown or the middleware sends the signal.
+    user (User): The key's user, or an anonymous user if the key is unknown.
     token (str): The masked key.
     error (Exception): The authentication error.
 

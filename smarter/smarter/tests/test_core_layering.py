@@ -1,7 +1,5 @@
 """
-The repository's guard of the core apps' layers: everything is built on the account app, and the account app on nothing.
-
-above it.
+The repository's guard of the core apps' layers: an app imports nothing from a layer above its own.
 
 The core apps form five layers, and an app imports only from its own layer and the layers below it:
 

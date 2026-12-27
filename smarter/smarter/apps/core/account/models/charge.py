@@ -150,7 +150,7 @@ class Charge(TimestampedModel):
     resource_locator = models.CharField(
         max_length=255,
         db_index=True,
-        help_text="The TimestampedModel.resource_locator of the resource that this charge is associated with.",
+        help_text="The TimestampedModel.record_locator of the resource that this charge is associated with.",
     )
     charge_type = models.CharField(
         max_length=20,
@@ -242,7 +242,7 @@ class AggregatedCharges(TimestampedModel):
     resource_locator = models.CharField(
         max_length=255,
         db_index=True,
-        help_text="The TimestampedModel.resource_locator of the resource that this charge is associated with.",
+        help_text="The TimestampedModel.record_locator of the resource that this charge is associated with.",
     )
     charge_type = models.CharField(
         max_length=20,

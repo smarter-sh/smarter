@@ -37,9 +37,9 @@ The error responses are recorded in the Smarter Journal.
 
 - The middleware does nothing while the ``ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH`` waffle switch is off. The switch is on
   by default.
-- It sends the ``smarter_token_authentication_request``, ``smarter_token_authentication_success`` and
-  ``smarter_token_authentication_failure`` signals of :mod:`smarter.apps.core.platform.api.signals`. They and the log
-  contain only the masked token.
+- :class:`~smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication`, which it calls, sends the
+  signals of :mod:`smarter.apps.core.platform.api.signals`, once per request. They and the log contain only the masked
+  token.
 - It works in both synchronous and asynchronous deployments. In the latter, the authentication runs in a thread, because
   it queries the database.
 """
@@ -62,11 +62,6 @@ from rest_framework.exceptions import AuthenticationFailed
 from smarter.apps.core.account.models import User
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonErrorResponse
-from smarter.apps.core.platform.api.signals import (
-    smarter_token_authentication_failure,
-    smarter_token_authentication_request,
-    smarter_token_authentication_success,
-)
 from smarter.apps.core.platform.api.token_authentication import (
     SmarterAddressRefused,
     SmarterAnonymousUser,
@@ -169,7 +164,8 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         without a user, so that the view can decide: see
         :class:`~smarter.apps.core.platform.api.token_authentication.SmarterScopedKeyRefused`.
 
-        For any other token, the authentication request signal is sent, and then the success or failure signal.
+        :class:`~smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication` checks any other token, and
+        sends the signals of :mod:`smarter.apps.core.platform.api.signals`.
 
         :param request: The request. A valid token's owner becomes its user.
         :returns: The next handler's response, which is a coroutine in asynchronous mode. If the token is refused, a
@@ -207,23 +203,11 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
 
         masked_token = mask_string(string=token)
 
-        smarter_token_authentication_request.send(
-            sender=self.__class__,
-            token=masked_token,
-            url=url,
-        )
-
         try:
 
             user, auth_obj = self.authenticate_request(request)
             self.validate_token_lifetime(user=user, auth_obj=auth_obj)
             self.attach_user(request, user)
-
-            smarter_token_authentication_success.send(
-                sender=self.__class__,
-                user=request.user,
-                token=masked_token,
-            )
 
             logger.debug("authenticated user_id=%s", request.user.pk)
 
@@ -450,24 +434,17 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         status: HTTPStatus = HTTPStatus.UNAUTHORIZED,
     ) -> SmarterJournaledJsonErrorResponse:
         """
-        Send the authentication failure signal, and return the journaled error response.
+        Log a refused token, and return the journaled error response.
 
         The client learns only that authentication failed, not why, except if a valid key was refused because of its
         address.
 
         :param request: The request.
-        :param token: The masked token, for the signal and the log.
+        :param token: The masked token, for the log.
         :param exc: The authentication error.
         :param status: The status of the response: ``403`` for a refused address, and otherwise ``401``.
         :returns: The error response.
         """
-        smarter_token_authentication_failure.send(
-            sender=self.__class__,
-            user=SmarterAnonymousUser(),
-            token=token,
-            error=exc,
-        )
-
         logger.warning(
             "authentication failed token=%s",
             token,
