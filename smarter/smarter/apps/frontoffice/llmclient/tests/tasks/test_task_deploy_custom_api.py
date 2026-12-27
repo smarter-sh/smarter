@@ -9,14 +9,14 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.customdomain.cluster_issuer import cluster_issuer_name
-from smarter.apps.core.customdomain.models import CustomDomain
+from smarter.apps.core.customdomain.models import CustomDomain, CustomDomainDNS
 from smarter.apps.core.customdomain.tasks.verify_custom_domain import (
     verify_custom_domain,
 )
 from smarter.apps.core.customdomain.tests.base_classes import (
     TestCustomDomainQueuedTasksMixin,
 )
-from smarter.apps.core.infrastructure.services.dns import DNSZone
+from smarter.apps.core.infrastructure.services.dns import DNSRecord, DNSZone
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.signals import llmclient_deployed
 from smarter.apps.frontoffice.llmclient.tasks.deploy_custom_api import deploy_custom_api
@@ -54,7 +54,12 @@ class TestDeployCustomApi(TestAccountMixin, TestLLMClientQueuedTasksMixin, TestC
             app_llmclient_tasks_create_dns_record=True, app_llmclient_tasks_create_ingress_manifest=True
         )
         infrastructure = MagicMock()
-        infrastructure.dns.create_domain_a_record.return_value = ({}, True)
+        # the platform's A record, of which each custom host's is a copy, is an alias of the load balancer on AWS.
+        alias = {"DNSName": "balancer.elb.example.com.", "HostedZoneId": "ZBALANCER", "EvaluateTargetHealth": False}
+        infrastructure.dns.create_domain_a_record.side_effect = lambda hostname, **kwargs: (
+            DNSRecord(name=hostname, type="A", alias=alias),
+            True,
+        )
         for target, value in (
             ("is_taskable", MagicMock(return_value=True)),
             ("infrastructure", infrastructure),
@@ -88,6 +93,15 @@ class TestDeployCustomApi(TestAccountMixin, TestLLMClientQueuedTasksMixin, TestC
         self.apply_ingress_manifest.assert_called_once_with(
             custom_host, cluster_issuer=cluster_issuer_name(self.domain_name)
         )
+
+    def test_the_record_is_listed_with_the_custom_domain(self):
+        """The custom host's A record is saved once, however often the llmclient is deployed."""
+        self.verify()
+        custom_host = deploy_custom_api(self.llmclient.pk)
+        deploy_custom_api(self.llmclient.pk)
+        record = CustomDomainDNS.objects.get(custom_domain=self.custom_domain)
+        self.assertEqual((record.record_name, record.record_type), (custom_host, "A"))
+        self.assertEqual(record.record_value, "balancer.elb.example.com")
 
     def test_custom_domain_not_verified(self):
         self.assertIsNone(deploy_custom_api(self.llmclient.pk))

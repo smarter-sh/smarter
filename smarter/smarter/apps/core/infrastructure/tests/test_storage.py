@@ -248,6 +248,9 @@ class TestS3StorageService(InfrastructureTestBase):
         self.assertEqual(query["X-Amz-Expires"], ["86400"])
         self.assertEqual(query["response-content-disposition"], ['attachment; filename="export.zip"'])
 
+        quoted = parse_qs(urlparse(self.storage.presigned_url(KEY, expires_in=60, filename='week "1".zip')).query)
+        self.assertEqual(quoted["response-content-disposition"], ['attachment; filename="week 1.zip"'])
+
         plain = parse_qs(urlparse(self.storage.presigned_url(KEY, expires_in=60)).query)
         self.assertNotIn("response-content-disposition", plain)
 
