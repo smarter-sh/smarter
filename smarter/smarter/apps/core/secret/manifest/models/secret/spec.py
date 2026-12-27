@@ -57,7 +57,7 @@ class SAMSecretSpecConfig(AbstractSAMSpecBase):
 
     - ``value``: the credential, in plain text. Smarter encrypts it before it stores it. In every response, it is
       masked: ``smarter describe`` returns asterisks and the last four characters, which is enough to recognize a key.
-      A value of four characters or fewer is not masked.
+      A value of fewer than eight characters is masked entirely.
     - ``expiration_date``: when the credential expires, as a date or a time. A time without a time zone is in UTC.
       Smarter doesn't delete an expired Secret, or obtain a new credential. A Proxy refuses to use an expired one. If
       the field is omitted for an existing Secret, the stored date is kept.
@@ -100,8 +100,8 @@ class SAMSecretSpecConfig(AbstractSAMSpecBase):
         Mask the credential whenever the model is converted to JSON or a dict, so that no response contains it.
 
         :param v: The credential.
-        :returns: Asterisks and the last four characters of the credential. A credential of four characters or fewer
-            is returned unchanged.
+        :returns: Asterisks and the last four characters of the credential, or only asterisks if it has fewer than
+            eight characters.
         """
         if not v:
             return v
