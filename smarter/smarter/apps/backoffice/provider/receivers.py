@@ -22,6 +22,7 @@ from typing import Optional, Union, cast
 
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from smarter_types import SAMKinds
 
 from smarter.lib import logging
 from smarter.lib.django import waffle
@@ -519,3 +520,5 @@ def handle_provider_billing_failed(sender, provider: Provider, vendor: str, erro
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("Provider", "provider.Provider", "proxy.Proxy", "secret.Secret")
+# the Secret list shows whether a Secret is in use, which depends on this app's resources.
+connect_listview_cache(SAMKinds.SECRET.value, "provider.Provider")

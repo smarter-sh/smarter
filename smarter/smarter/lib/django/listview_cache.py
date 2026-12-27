@@ -84,6 +84,9 @@ def connect_listview_cache(kind: str, *model_labels: str) -> None:
     nests, e.g. an LLMClient's plugins. A many-to-many model is invalidated by ``m2m_changed``
     too, since ``add()`` and ``remove()`` save no row through ``save()``.
 
+    Several apps may connect models to the same list. An app connects only its own models and those of the apps that it
+    is built on, so an app whose resources appear in the list of a lower app calls this function itself.
+
     Each model's proxy models and multi-table children are connected too, since they send their
     signals as themselves. A change made with ``QuerySet.update()`` sends no signal. Call :func:`invalidate_listview_cache`
     after it, if the list shows what it changes.

@@ -45,7 +45,7 @@ import importlib
 from collections.abc import Mapping
 from typing import Optional
 
-from django.apps import AppConfig
+from django.apps import AppConfig, apps
 
 from smarter.common.conf import smarter_settings
 from smarter.common.mixins.helper_mixin import SmarterReadyState
@@ -77,6 +77,8 @@ class SmarterAppConfig(AppConfig):
     - :attr:`enabled_setting`: the setting that turns the app off. A core app has none.
     - :attr:`sam_brokers`: the broker of each kind of manifest that the app defines.
     - :attr:`services`: the functions that the app provides to the core apps.
+    - :attr:`tool_locator_prefixes`: the resources of the app that an LLM can call as a tool.
+    - :attr:`tool_worker_tasks`: the Celery tasks of the app that the tool worker runs.
     - :attr:`ready_modules`: the modules to import at startup, normally the app's signal receivers and signals.
 
     An app that has more to do at startup overrides :meth:`on_ready`, not :meth:`ready`.
@@ -118,6 +120,21 @@ class SmarterAppConfig(AppConfig):
     The dotted path of each function that the app provides to the core apps, by its service's name.
 
     :meth:`ready` registers them. Empty for most apps. See :mod:`smarter.apps.core.platform.services`.
+    """
+
+    tool_locator_prefixes: tuple[str, ...] = ()
+    """
+    The record locator prefixes of the app's resources that an LLM calls as a tool, e.g. ``("mcpclient",)``.
+
+    The usage reports find the charges of tool calls by them: see :func:`all_tool_locator_prefixes`. Empty for most apps.
+    """
+
+    tool_worker_tasks: tuple[str, ...] = ()
+    """
+    The names of the app's Celery tasks that the tool worker, ``smarter-worker-tools``, runs (ADR-038).
+
+    The tool worker runs third parties' code, and registers no other task. Empty for every app but LLMTool. See
+    :mod:`smarter.lib.celery_conf`.
     """
 
     ready_modules: tuple[str, ...] = ("receivers", "signals")
@@ -191,4 +208,18 @@ class SmarterAppConfig(AppConfig):
         log_environment_variables(logger, smarter_settings, group)
 
 
-__all__ = ["SmarterAppConfig"]
+def all_tool_locator_prefixes() -> list[str]:
+    """
+    Return the record locator prefixes of every resource that an LLM can call as a tool.
+
+    :returns: The :attr:`~SmarterAppConfig.tool_locator_prefixes` of every installed app, disabled ones included, so
+        that a report still covers the tools of an app that was disabled later.
+    """
+    retval: list[str] = []
+    for config in apps.get_app_configs():
+        if isinstance(config, SmarterAppConfig):
+            retval.extend(config.tool_locator_prefixes)
+    return retval
+
+
+__all__ = ["SmarterAppConfig", "all_tool_locator_prefixes"]

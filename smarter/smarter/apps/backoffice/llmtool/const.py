@@ -83,5 +83,5 @@ The start of every llmtool task's Celery name, e.g. ``smarter.apps.llmtool.tasks
 
 The tasks were one module, ``tasks.py``, and are now a package. Each task names itself with this prefix and its
 function's name, whatever its module, because Celery Beat's schedule, the tool worker's registry
-(:data:`smarter.lib.celery_conf.TOOL_WORKER_TASKS`) and any message already waiting in Redis use those names.
+(:func:`smarter.lib.celery_conf.tool_worker_tasks`) and any message already waiting in Redis use those names.
 """

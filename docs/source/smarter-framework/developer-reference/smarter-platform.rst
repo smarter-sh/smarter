@@ -79,8 +79,9 @@ A function that a lower app needs from a higher one, e.g. the url of a resource'
 is a service. The higher app provides it in its ``AppConfig``, and the lower app calls it through the service's
 accessor, a function of the registry with the service's own signature, e.g.
 :func:`~smarter.apps.core.platform.services.resolve_secret`, so that mypy checks every call. A service that no app
-provides fails the system check ``smarter.E002``. A lower app that needs a higher app's model, rather than a function,
-looks it up by name with :meth:`django.apps.apps.get_model`.
+provides fails the system check ``smarter.E002``. A lower app that needs the model of a higher app's SAM kind gets it
+from the registry of brokers, with :func:`~smarter.apps.core.platform.sam.registry.get_model`. It never names a higher
+app's model or module in a string, which the guard tests check.
 
 A function that needs nothing from a higher app is no service: it belongs in ``smarter/lib``, where every app may
 import it, as :func:`~smarter.lib.manifest.parsing.manifest_to_yaml` does.

@@ -21,5 +21,7 @@ class MCPClientConfig(SmarterAppConfig):
         SAMKinds.MCP_CLIENT.value: "smarter.apps.backoffice.mcpclient.manifest.brokers.mcpclient.SAMMCPClientBroker",
     }
     """The brokers of the app's SAM kinds: see :mod:`smarter.apps.core.platform.sam.registry`."""
+    tool_locator_prefixes = ("mcpclient",)
+    """The app's resources that an LLM calls as a tool."""
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))
     enabled_setting = "app_mcpclient_enable"

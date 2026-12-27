@@ -2,7 +2,7 @@
 The tool worker's Celery task, which runs a tool call, and the lines it logs (ADR-038).
 
 :func:`run_tool_call` is the only task that the tool worker and the Extension worker register
-(:data:`smarter.lib.celery_conf.TOOL_WORKER_TASKS`). It is sent by
+(:func:`smarter.lib.celery_conf.tool_worker_tasks`). It is sent by
 :func:`smarter.apps.backoffice.llmtool.tasks.queue.queue_run_tool_call`, never with ``.apply_async()`` anywhere else (ADR-030,
 rule 10).
 """

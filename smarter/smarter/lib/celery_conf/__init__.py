@@ -4,7 +4,7 @@ The Smarter platform's Celery app.
 It is configured from the Django settings whose names start with ``CELERY_``, and finds the
 ``tasks`` modules of every installed Django app. Each worker then registers only its own tasks
 (ADR-030, rule 6): the tool worker, ``smarter-worker-tools``, and the Extension worker only
-:data:`TOOL_WORKER_TASKS`, and every other worker only the tasks of the queues it consumes
+:func:`tool_worker_tasks`, and every other worker only the tasks of the queues it consumes
 (:func:`restrict_worker_tasks`).
 """
 
@@ -175,14 +175,40 @@ worker_init.connect(hide_tool_calls_from_logs, weak=False)
 worker_process_init.connect(hide_tool_calls_from_logs, weak=False)
 
 
-TOOL_WORKER_TASKS = ("smarter.apps.llmtool.tasks.run_tool_call",)
-"""The names of the only tasks that the tool worker, ``smarter-worker-tools``, runs (ADR-038)."""
-
-TOOL_WORKER_TASK_PACKAGES = ("smarter.apps.backoffice.llmtool",)
-"""The packages whose ``tasks`` modules the tool worker imports: those of :data:`TOOL_WORKER_TASKS`."""
-
 CELERY_BUILTIN_TASK_PREFIX = "celery."
 """The prefix of Celery's own tasks, e.g. ``celery.chord_unlock``, which every worker keeps."""
+
+
+def declared_tool_worker_tasks() -> dict[str, tuple[str, ...]]:
+    """
+    Return the tasks that each app declares for the tool worker, in ``tool_worker_tasks`` of its app configuration.
+
+    The attribute is defined by :class:`smarter.apps.core.platform.app_config.SmarterAppConfig`. Another
+    application's configuration doesn't have it. Django must be set up first.
+
+    :returns: The names of the tasks, by the app's package. An app that declares none is omitted.
+    """
+    # pylint: disable=import-outside-toplevel
+    from django.apps import apps
+
+    retval: dict[str, tuple[str, ...]] = {}
+    for config in apps.get_app_configs():
+        task_names: tuple[str, ...] = getattr(config, "tool_worker_tasks", ())
+        if task_names:
+            retval[config.name] = task_names
+    return retval
+
+
+def tool_worker_tasks() -> list[str]:
+    """
+    Return the names of the only tasks that the tool worker, ``smarter-worker-tools``, runs (ADR-038).
+
+    :returns: The tasks that the apps declare for it: see :func:`declared_tool_worker_tasks`.
+    """
+    retval: list[str] = []
+    for task_names in declared_tool_worker_tasks().values():
+        retval.extend(task_names)
+    return retval
 
 
 def task_packages() -> list[str]:
@@ -190,7 +216,7 @@ def task_packages() -> list[str]:
     Name the packages whose ``tasks`` modules the Celery app imports.
 
     Every installed Django app's, except in the tool worker (``smarter_settings.database_unavailable``),
-    which imports only :data:`TOOL_WORKER_TASK_PACKAGES`. The tool worker runs third parties' code,
+    which imports only those that declare a task for it. The tool worker runs third parties' code,
     so it imports no more of the platform than it needs. It is called lazily, when the app is
     finalized, after Django is set up.
 
@@ -202,7 +228,7 @@ def task_packages() -> list[str]:
     from smarter.common.conf import smarter_settings
 
     if smarter_settings.database_unavailable:
-        return list(TOOL_WORKER_TASK_PACKAGES)
+        return list(declared_tool_worker_tasks())
     packages = [config.name for config in apps.get_app_configs()]
     return packages
 
@@ -232,7 +258,7 @@ def keep_only_tasks(app: Celery, kept: Sequence[str]) -> list[str]:
 
 def keep_only_tool_worker_tasks(app: Celery) -> list[str]:
     """
-    Remove every task from the app's registry except :data:`TOOL_WORKER_TASKS` and Celery's own.
+    Remove every task from the app's registry except :func:`tool_worker_tasks` and Celery's own.
 
     Django's app loading imports many apps' ``tasks`` modules, through their receivers, whatever
     :func:`task_packages` says, and so registers tasks that deploy LLMClients, write DNS records or
@@ -242,17 +268,20 @@ def keep_only_tool_worker_tasks(app: Celery) -> list[str]:
 
     :param app: The Celery app.
     :returns: The names of the tasks removed, sorted.
-    :raises SmarterConfigurationError: If a task of :data:`TOOL_WORKER_TASKS` isn't registered: the
+    :raises SmarterConfigurationError: If a task of :func:`tool_worker_tasks` isn't registered: the
         worker would run nothing.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.common.exceptions import SmarterConfigurationError
 
     registry = app.tasks
-    for name in TOOL_WORKER_TASKS:
+    task_names = tool_worker_tasks()
+    if not task_names:
+        raise SmarterConfigurationError("No app declares a task for the tool worker.")
+    for name in task_names:
         if name not in registry:
             raise SmarterConfigurationError(f"The tool worker's task {name} is not registered.")
-    removed = keep_only_tasks(app, TOOL_WORKER_TASKS)
+    removed = keep_only_tasks(app, task_names)
     return removed
 
 
@@ -333,7 +362,7 @@ def restrict_worker_tasks(**kwargs) -> None:
     Keep only this worker's own tasks in its registry (ADR-030, rule 6).
 
     The tool worker and the Extension worker (``smarter_settings.database_unavailable``) keep only
-    :data:`TOOL_WORKER_TASKS` (:func:`keep_only_tool_worker_tasks`). Every other worker keeps the tasks of
+    :func:`tool_worker_tasks` (:func:`keep_only_tool_worker_tasks`). Every other worker keeps the tasks of
     the queues it consumes (:func:`keep_only_queue_tasks`), and logs how many it runs.
 
     Connected to ``worker_init``, which the worker sends after it selects its queues, and before it prints

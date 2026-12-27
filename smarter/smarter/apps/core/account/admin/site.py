@@ -211,6 +211,16 @@ def smarter_admin_account_ids(user: User) -> QuerySet:
     return UserProfile.objects.filter(user=user).values("account_id")
 
 
+def smarter_admin_user_ids(user: User) -> QuerySet:
+    """
+    Return the ids of the users of the accounts that a staff user administers.
+
+    :param user: The staff user.
+    :returns: The ids of the users with a profile in any of the accounts, as a subquery.
+    """
+    return UserProfile.objects.filter(account_id__in=smarter_admin_account_ids(user)).values("user_id")
+
+
 def smarter_queryset_contains(queryset: QuerySet, obj) -> bool:
     """
     Return whether an object is a row of a queryset.

@@ -12,6 +12,7 @@ Django Signal Receivers for mcpclient.
 
 from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
+from smarter_types import SAMKinds
 
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import logging
@@ -232,3 +233,5 @@ def handle_mcpclient_resource_read(
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("MCPClient", "mcpclient.MCPClient", "llmclient.LLMClientMCPClients")
+# the Secret list shows whether a Secret is in use, which depends on this app's resources.
+connect_listview_cache(SAMKinds.SECRET.value, "mcpclient.MCPClient")

@@ -34,6 +34,7 @@ from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.drf.caching import (
     invalidate_all_cached_authtokens_for_user_profile,
 )
+from smarter.apps.core.drf.const import API_KEY_LISTVIEW_CACHE_KIND
 from smarter.apps.core.drf.models import SmarterAuthToken as AuthToken
 from smarter.apps.core.drf.models import SmarterAuthTokenTag
 from smarter.apps.core.drf.serializers.authtoken import (
@@ -74,7 +75,7 @@ class AuthTokenListApiView(SmarterListApiView):
 
     model = AuthToken
     serializer_class = AuthTokenSerializer
-    listview_cache_kind = "SmarterAuthToken"
+    listview_cache_kind = API_KEY_LISTVIEW_CACHE_KIND
     sort_fields = SORT_FIELDS
 
     @classmethod

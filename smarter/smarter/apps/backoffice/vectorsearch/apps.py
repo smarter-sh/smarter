@@ -21,5 +21,7 @@ class VectorsearchConfig(SmarterAppConfig):
         SAMKinds.VECTORSEARCH.value: "smarter.apps.backoffice.vectorsearch.manifest.brokers.vectorsearch.SAMVectorsearchBroker",
     }
     """The brokers of the app's SAM kinds: see :mod:`smarter.apps.core.platform.sam.registry`."""
+    tool_locator_prefixes = ("vectorsearch",)
+    """The app's resources that an LLM calls as a tool."""
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))
     enabled_setting = "app_vectorsearch_enable"

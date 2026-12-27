@@ -1,5 +1,5 @@
 """
-The repository's guard of the core apps' layers: an app imports nothing from a layer above its own.
+The repository's guard of the core apps' layers: an app neither imports nor names anything in a layer above its own.
 
 The core apps form five layers, and an app imports only from its own layer and the layers below it:
 
@@ -10,9 +10,9 @@ The core apps form five layers, and an app imports only from its own layer and t
 5. everything else: drf, secret and customdomain, then the back-office apps, then the front-office apps.
 
 When a lower app needs something that a higher one does, the higher app provides it, through the registries in
-:mod:`smarter.apps.core.platform.sam.registry` (the brokers of the SAM kinds) and
-:mod:`smarter.apps.core.platform.services` (any other function), and a lower app looks a higher app's model up by
-name with :meth:`django.apps.apps.get_model`.
+:mod:`smarter.apps.core.platform.sam.registry` (the brokers and models of the SAM kinds) and
+:mod:`smarter.apps.core.platform.services` (any other function). A string that names a higher app's model, e.g.
+``"provider.Provider"``, or a module of one, is a dependency too, and is refused like an import.
 
 The admin site is the one exception. Its rules are the account's, so it lives in
 :mod:`smarter.apps.core.account.admin.site`, and every app registers its models on it, the lower apps included:
@@ -26,6 +26,8 @@ import ast
 from pathlib import Path
 
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .layering import app_labels, is_inside, named_in_strings
 
 APPS_PACKAGE = Path(__file__).resolve().parent.parent / "apps"
 """The ``smarter.apps`` package's directory."""
@@ -119,22 +121,6 @@ def app_modules(app_path: Path) -> list[Path]:
     return retval
 
 
-def is_inside(module: str, packages: tuple[str, ...]) -> bool:
-    """
-    Return whether a dotted module name is one of some packages, or inside one.
-
-    :param module: A module's dotted name, e.g. ``smarter.apps.core.drf.models``.
-    :param packages: Packages' dotted names, e.g. ``("smarter.apps.core.drf",)``.
-    :returns: True if the module is in one of them.
-    """
-    for package in packages:
-        if module == package:
-            return True
-        if module.startswith(package + "."):
-            return True
-    return False
-
-
 def imports_of(app_path: Path, packages: tuple[str, ...]) -> list[str]:
     """
     Return an app's imports of some packages, as ``<file>:<line> <module>``.
@@ -153,6 +139,24 @@ def imports_of(app_path: Path, packages: tuple[str, ...]) -> list[str]:
                 continue
             relative = path.relative_to(APPS_PACKAGE)
             retval.append(f"{relative}:{line} {module}")
+    return retval
+
+
+def names_of(app_path: Path, packages: tuple[str, ...]) -> list[str]:
+    """
+    Return the strings in an app's code that name a model or module of some packages, as ``<file>:<line> <text>``.
+
+    :param app_path: The app's directory.
+    :param packages: The packages to look for.
+    :returns: Each string, by its file and line.
+    """
+    labels = app_labels(packages)
+    retval = []
+    for path in app_modules(app_path):
+        tree = ast.parse(path.read_text(), filename=str(path))
+        relative = path.relative_to(APPS_PACKAGE)
+        for line, text in named_in_strings(tree, packages, labels):
+            retval.append(f"{relative}:{line} {text}")
     return retval
 
 
@@ -187,6 +191,41 @@ class TestCoreLayering(SmarterTestBase):
                 self.assertEqual(
                     found, [], f"The {app} app imports the account app or one above it:\n" + "\n".join(found)
                 )
+
+    def test_no_core_app_names_an_app_above_it(self):
+        """No core app names a model or module of a higher app in a string."""
+        higher_apps: dict[str, tuple[str, ...]] = {
+            "account": ABOVE_ACCOUNT,
+            "manifest": (IDENTITY_APP,) + TOP_LAYER,
+            "identity": TOP_LAYER,
+        }
+        for app in LOWER_APPS:
+            higher_apps[app] = (ACCOUNT_APP,) + ABOVE_ACCOUNT
+        for app in ("customdomain", "drf", "secret"):
+            higher_apps[app] = ("smarter.apps.backoffice", "smarter.apps.frontoffice")
+        for app, packages in higher_apps.items():
+            with self.subTest(app=app):
+                found = names_of(APPS_PACKAGE / "core" / app, packages)
+                self.assertEqual(found, [], f"The {app} app names an app above it:\n" + "\n".join(found))
+
+    def test_a_named_model_or_module_is_found(self):
+        """A model's label, the arguments of ``get_model()`` and a dotted path are found; documentation is not."""
+        source = (
+            '"""Uses provider.Provider."""\n'
+            'connect("Secret", "provider.Provider", "secret.Secret")\n'
+            'model = apps.get_model("provider", "Provider")\n'
+            'PATH = "smarter.apps.backoffice.provider.models"\n'
+            '"""See smarter.apps.backoffice.provider."""\n'
+        )
+        found = named_in_strings(ast.parse(source), ("smarter.apps.backoffice",), {"provider"})
+        expected = [(2, "provider.Provider"), (3, "provider.Provider"), (4, "smarter.apps.backoffice.provider.models")]
+        self.assertEqual(sorted(found), expected)
+
+    def test_app_labels(self):
+        """The labels of a package's installed apps, and of no other."""
+        labels = app_labels(("smarter.apps.backoffice",))
+        self.assertIn("provider", labels)
+        self.assertNotIn("account", labels)
 
     def test_imported_modules_skips_type_checking(self):
         """An import inside ``if TYPE_CHECKING:`` is left out, and one inside a function is found."""

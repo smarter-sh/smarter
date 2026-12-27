@@ -12,8 +12,8 @@ remember this.
 - :func:`handle_auth_token_save` discards the owner's cached keys after a key is saved.
 - :func:`handle_smarter_auth_token_delete` does the same after a key is deleted, and detaches the key's budgets.
 - :func:`log_broker_ready` logs that a manifest broker is ready.
-- The call of ``connect_listview_cache()`` makes the cached pages of the console's API key list stale when a key, one of
-  its tags, or its attachment to an LLMClient changes.
+- The call of ``connect_listview_cache()`` makes the cached pages of the console's API key list stale when a key or one
+  of its tags changes. The LLMClient app does the same for the keys that an LLMClient requires.
 
 **Rules**
 
@@ -31,6 +31,7 @@ from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.listview_cache import connect_listview_cache
 
+from .const import API_KEY_LISTVIEW_CACHE_KIND
 from .models import SmarterAuthToken, invalidate_cached_auth_tokens
 from .signals import broker_ready
 
@@ -102,6 +103,5 @@ def log_broker_ready(sender, broker, **kwargs):
 
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
-connect_listview_cache(
-    "SmarterAuthToken", "drf.SmarterAuthToken", "drf.SmarterAuthTokenTag", "llmclient.LLMClientAPIKey"
-)
+# The LLMClient app connects its own model of the keys that an LLMClient requires.
+connect_listview_cache(API_KEY_LISTVIEW_CACHE_KIND, "drf.SmarterAuthToken", "drf.SmarterAuthTokenTag")

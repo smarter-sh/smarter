@@ -1,20 +1,22 @@
 """
-The repository's guard of smarter.lib: it imports nothing from smarter.apps (issue #1330).
+The repository's guard of smarter.lib: it neither imports nor names anything in smarter.apps (issues #1330, #1357).
 
 smarter.lib is the framework that the apps are built on, so it sits below every app, the core apps included. Code
 that needs an app belongs in the lowest app that owns all of its dependencies, and a lower layer reaches a higher one
-through the registries in :mod:`smarter.apps.core.platform.sam.registry` and :mod:`smarter.apps.core.platform.services`,
-or looks a model up by name with :meth:`django.apps.apps.get_model`.
+through the registries in :mod:`smarter.apps.core.platform.sam.registry` and :mod:`smarter.apps.core.platform.services`.
 
 The rule covers lib's tests too: a test of lib's code uses fixtures that need no app, e.g. Django's own models, and
 a test of an app's code lives in that app. It covers ``if TYPE_CHECKING:`` imports as well, since lib needs none.
-These tests parse the code, so a docstring or a dotted path in a string doesn't count.
+These tests parse the code. A string that names an app's model or module is refused like an import, except in
+documentation and in lib's tests, which name apps to test the functions that take such a name.
 """
 
 import ast
 from pathlib import Path
 
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .layering import app_labels, named_in_strings
 
 LIB_PACKAGE = Path(__file__).resolve().parent.parent / "lib"
 """The ``smarter.lib`` package's directory."""
@@ -109,6 +111,19 @@ class TestLibLayering(SmarterTestBase):
                     relative = path.relative_to(SMARTER_PACKAGE)
                     found.append(f"{relative}:{line} {module}")
         self.assertEqual(found, [], "smarter.lib imports an app:\n" + "\n".join(found))
+
+    def test_lib_names_no_app(self):
+        """No module of smarter.lib names a model or module of an app in a string."""
+        labels = app_labels((APPS_PACKAGE,))
+        found = []
+        for path in sorted(LIB_PACKAGE.rglob("*.py")):
+            relative = path.relative_to(SMARTER_PACKAGE)
+            if "tests" in relative.parts:
+                continue
+            tree = ast.parse(path.read_text(), filename=str(path))
+            for line, text in named_in_strings(tree, (APPS_PACKAGE,), labels):
+                found.append(f"{relative}:{line} {text}")
+        self.assertEqual(found, [], "smarter.lib names an app:\n" + "\n".join(found))
 
     def test_imports_are_found_everywhere(self):
         """An import is found at the top, in a function and under ``if TYPE_CHECKING:``, and a relative one is resolved."""
