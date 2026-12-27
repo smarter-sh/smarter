@@ -1,4 +1,10 @@
-"""The LLM Providers' REST reads, and their models, under ``/api/v1/providers/``."""
+"""
+Describes the operations under ``/api/v1/providers/`` for the OpenAPI document.
+
+A Provider is a service that runs LLMs, e.g. OpenAI. The operations read the active Providers that the user may read,
+and each one's active models. A Provider and its models are read by name, e.g. ``/providers/openai/models/gpt-4o/``,
+where the other resources are read by id.
+"""
 
 from smarter_types import SAMKinds
 
@@ -26,12 +32,11 @@ PROVIDERS = ApiFamily(
 
 def provider_paths() -> dict[str, OpenApiPathItem]:
     """
-    The Providers' REST reads, relative to the server's ``/api/v1``.
+    Return the Providers' REST reads, relative to the server's ``/api/v1``.
 
     A Provider is read by its name.
 
     :returns: The paths, e.g. ``{"/providers/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = PROVIDERS
     resource = family.resource

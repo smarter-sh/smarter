@@ -1,4 +1,16 @@
-"""Smarter API command-line interface Base class API view."""
+"""
+The base class of the cli api's views, and how the cli api turns an exception into an error response.
+
+Every view under ``/api/v1/cli/`` is a :class:`CliBaseApiView`. It authenticates the request, reads the command, the
+kind, the resource's name and the manifest from it, and finds the broker of the kind, so that a view only has to call
+one of the broker's methods. An exception that a view doesn't handle becomes a journaled JSON error response, in these
+steps:
+
+1. :func:`http_status_for_exception` chooses the HTTP status: 4xx if the client is at fault, e.g. for an invalid
+   manifest, or 5xx if the platform is.
+2. :func:`describe_exception` writes the description of the error.
+3. :func:`bug_report_note` adds, for a 500, a note that asks the client to report the bug.
+"""
 
 import re
 import traceback
@@ -70,45 +82,58 @@ BUG_REPORT = (
     f"and/or report to {smarter_settings.repository_url}/issues."
 )
 """
-The note that starts the description of a 500 that the client receives: the error is a bug in the platform.
+The note that asks the client to report a bug, in the response to a request that failed with a 500.
 
 It is sent to the client only, never logged. See :func:`bug_report_note`.
 """
 
 
 class APIV1CLIViewError(SmarterException):
-    """Base class for all APIV1CLIView errors."""
+    """An error of a cli api view.
+
+    It is the base class of the others, and is answered with a 500 by itself.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter api v1 command-line interface error"
 
 
 class SmarterAPIV1CLIViewNotAuthenticatedError(APIV1CLIViewError):
-    """Error class for not authenticated errors."""
+    """The request is not authenticated, e.g. because its API key is invalid.
+
+    It is answered with a 403.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter api v1 command-line interface error: not authenticated"
 
 
 class APIV1CLIViewBadRequestError(APIV1CLIViewError):
-    """Error class for requests that are the client's error, such as an invalid manifest."""
+    """The request is wrong, e.g. its manifest is invalid.
+
+    It is answered with a 400.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter api v1 command-line interface error: bad request"
 
 
 class APIV1CLIViewNotFoundError(APIV1CLIViewError):
-    """Error class for requests for something that does not exist, e.g. the user profile of an api key's user."""
+    """
+    The request is for something that doesn't exist, e.g. the user profile of an API key's user.
+
+    It is answered with a 404.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter api v1 command-line interface error: not found"
 
 
@@ -124,13 +149,24 @@ CLIENT_ERRORS: tuple[Type[BaseException], ...] = (
     SmarterBusinessRuleViolationError,
     APIV1CLIViewBadRequestError,
 )
+"""The exceptions that are the client's fault, e.g. an invalid manifest, and so are answered with a 400."""
+
 MAX_INPUT_LENGTH = 80
+"""The most characters of an invalid value that a validation error's description quotes."""
+
 CLI_COMMAND_PATTERN = re.compile(r"/cli/([^/]+)/")
-"""Finds the command in a cli api url, e.g. ``apply`` in ``/api/v1/cli/apply/``."""
+"""Finds the command in the url of a cli api request, e.g. ``apply`` in ``/api/v1/cli/apply/``."""
 
 
 def exception_chain(e: BaseException) -> list[BaseException]:
-    """The exception, followed by its causes, i.e. ``raise ... from ...``, outermost first."""
+    """
+    Return an exception and its causes, outermost first.
+
+    A cause is the exception after ``from`` in ``raise ... from ...``.
+
+    :param e: The exception.
+    :returns: The exception, its cause, the cause's cause, and so on.
+    """
     retval: list[BaseException] = []
     while e is not None and e not in retval:
         retval.append(e)
@@ -139,12 +175,29 @@ def exception_chain(e: BaseException) -> list[BaseException]:
 
 
 def client_error_in(e: BaseException) -> Optional[BaseException]:
-    """The first client error in the chain of the exception and its causes, or None."""
+    """
+    Return the first of an exception and its causes that is the client's fault.
+
+    :param e: The exception.
+    :returns: The exception that is one of :data:`CLIENT_ERRORS`, or None if there is none.
+    """
     return next((err for err in exception_chain(e) if isinstance(err, CLIENT_ERRORS)), None)
 
 
 def format_validation_error(e: BaseException) -> str:
-    """A readable, one line description of a Pydantic or Django validation error."""
+    """
+    Describe a validation error in one line, for a person to read.
+
+    A Pydantic error is described with the path of each invalid value, what is wrong with it, and the value, cut to
+    :data:`MAX_INPUT_LENGTH` characters:
+
+    .. code-block:: text
+
+        SAMSecret is not valid. metadata.name: Input should be a valid string (got 42)
+
+    :param e: The error. One that isn't a Pydantic or Django validation error is described by its own message.
+    :returns: The description.
+    """
     if isinstance(e, PydanticValidationError):
         problems = []
         for error in e.errors():
@@ -166,11 +219,14 @@ def format_validation_error(e: BaseException) -> str:
 
 def http_status_for_exception(e: BaseException) -> int:
     """
-    The HTTP status of the response to a request that raised the exception.
+    Return the HTTP status of the response to a request that raised an exception.
 
-    Exceptions are matched by class, including their subclasses, so that e.g. a broker's own
-    ``SAM<Kind>BrokerError`` is treated as a ``SAMBrokerError``. A broker error that was raised
-    from an exception that is not the client's error, e.g. a database error, is a 500.
+    Exceptions are matched by class, including their subclasses, so that a broker's own error class is treated as the
+    :class:`~smarter.lib.manifest.broker.SAMBrokerError` that it inherits from. A broker error that was raised from an
+    exception that isn't the client's fault, e.g. a database error, is a 500.
+
+    :param e: The exception.
+    :returns: The status, e.g. 404. It is 500 for any exception that isn't known.
     """
     if isinstance(e, SAMBrokerInternalError):
         return HTTPStatus.INTERNAL_SERVER_ERROR.value
@@ -230,11 +286,15 @@ def session_csrf_failure(request: Request) -> Optional[str]:
 
 def describe_exception(e: BaseException, status: int) -> Optional[str]:
     """
-    The error description that is returned to the client, or None for the exception's own message.
+    Return the description of an error for the client, or None to use the exception's own message.
 
-    A 500 names the exception's class; its bug report note is added to the client's response
-    only (see :func:`bug_report_note`). A client error describes what the client did wrong,
-    including the validation error that caused it, if any.
+    A client error says what the client did wrong, including the validation error that caused it, if any. A 500 names
+    the exception's class. The note that asks for a bug report isn't part of the description: see
+    :func:`bug_report_note`.
+
+    :param e: The exception.
+    :param status: The HTTP status of the response, from :func:`http_status_for_exception`.
+    :returns: The description, or None.
     """
     client_error = client_error_in(e)
     if isinstance(e, (PydanticValidationError, DjangoValidationError)):
@@ -252,13 +312,12 @@ def describe_exception(e: BaseException, status: int) -> Optional[str]:
 
 def bug_report_note(status: int) -> Optional[str]:
     """
-    The note that asks the client for a bug report, for a 500, or None.
+    Return the note that asks the client to report a bug, if the response is a 500.
 
-    It goes to the client only, as the error response's ``client_note``, and never into the log:
-    the log already has the traceback, and Grafana Alloy redacts the support email address in it
-    as personal data (#1144).
+    It goes to the client only, as the error response's ``client_note``, and never into the log: the log already has the
+    traceback, and Grafana Alloy redacts the support email address in it as personal data (#1144).
 
-    :param status: The http status of the error response.
+    :param status: The HTTP status of the error response.
     :returns: :data:`BUG_REPORT` for a 500, otherwise None.
     """
     if status == HTTPStatus.INTERNAL_SERVER_ERROR.value:
@@ -268,32 +327,24 @@ def bug_report_note(status: int) -> Optional[str]:
 
 class CliBaseApiView(APIView, SmarterRequestMixin):
     """
-    Base class for all Smarter API v1 command-line interface (CLI) views.
+    The base class of every view of the cli api, ``/api/v1/cli/<command>/``.
 
-    This class provides common functionality for all `/api/v1/cli` endpoints, including:
+    It does what every command needs before its view runs:
 
-    - Authentication using either Knox TokenAuthentication or Django SessionAuthentication.
-    - Initialization of the :class:`AbstractBroker` instance from the request's manifest.
-    - Resolution of the manifest kind and broker for the YAML manifest document.
-    - Setting the user profile for the request.
+    - It authenticates the request, by its API key (``Authorization: Token <key>``) or by its web console session.
+    - It finds the :attr:`command` in the url, and the :attr:`manifest_kind` and :attr:`manifest_name` in the url, its
+      query parameters or the manifest.
+    - It provides the :attr:`broker` of the kind. The broker is created when the view first reads it, so a command that
+      has no broker, e.g. ``whoami``, never pays for one.
+    - It turns an exception that the view raises into a JSON error response: see :meth:`dispatch`.
 
-    The base class is responsible for as much request "housekeeping" as possible, so that
-    child views can focus on business logic. The following attributes are set up and managed:
+    A view then only calls one of the broker's methods:
 
-    Notes
-    -----
-    - The base class is designed to minimize boilerplate in child views.
-    - Manifest parsing and broker instantiation are implemented lazily.
-    - Authentication is enforced by default, but can be bypassed for internal API requests.
+    .. code-block:: python
 
-    Examples
-    --------
-    Example URL with a manifest name:
-        ``/api/v1/cli/describe/llm-client/<str:name>/``
-
-    Example command extraction:
-        If the URL path is ``/api/v1/cli/apply/``, then the command will be
-        :attr:`SmarterJournalCliCommands.APPLY`.
+        class ApiV1CliLogsApiView(CliBaseApiView):
+            def post(self, request, kind, *args, **kwargs):
+                return self.broker.logs(request=request, kwargs=kwargs)
     """
 
     permission_classes: tuple[type[BasePermission], ...] = (SmarterAuthenticatedPermissionClass,)
@@ -301,17 +352,14 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
 
     def get_permissions(self):
         """
-        Do not require authentication for OPTIONS requests.
+        Return the permission checks of the request: none for an OPTIONS request, or else ``permission_classes``.
 
-        OPTIONS requests are used both for DRF's own metadata introspection
-        and, more importantly, as CORS preflight probes issued by browsers.
-        Preflight requests never carry credentials (no cookies, no
-        Authorization header), so if CORS middleware doesn't intercept them
-        first (e.g. a misconfigured/disallowed origin, or the middleware
-        being disabled), enforcing authentication here causes the preflight
-        itself to fail with a 401. That, in turn, makes the browser abort
-        the real (authenticated) request before it's ever sent, which looks
-        like "I'm logged in but I still get an authentication error".
+        A browser sends an OPTIONS request, a CORS preflight, before a request to another origin, and never sends
+        credentials with it. If the preflight had to be authenticated, it would fail, and the browser would never send
+        the real request, which has credentials. The CORS middleware normally answers the preflight before it gets here,
+        but not if the origin isn't allowed, or the middleware is off.
+
+        :returns: The permission objects.
         """
         if getattr(self, "request", None) is not None and self.request.method == "OPTIONS":
             return []
@@ -320,13 +368,25 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     _BrokerClass: Optional[Type[AbstractBroker]] = None
     _broker: Optional[AbstractBroker] = None
     _manifest_data: Optional[Union[SmarterDictType, str]] = None
-    """The manifest's data, or the raw JSON body until :attr:`manifest_data` parses it."""
+    """The manifest, or the JSON text of it until :attr:`manifest_data` parses it."""
     _manifest_kind: Optional[str] = None
     _manifest_kind_url_parsed: bool = False
     _manifest_name: Optional[str] = None
     _prompt: Optional[str] = None
 
     def __init__(self, *args, **kwargs):
+        """
+        Create the view.
+
+        Any user, account, profile or request among the arguments is given to the request mixin.
+
+        Django creates a view without any of them, and calls :meth:`setup` with the request.
+
+        :param args: The arguments of the view, and of
+            :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`.
+        :param kwargs: The keyword arguments of the view, and optionally ``user``, ``account``, ``user_profile`` and
+            ``request``.
+        """
         super().__init__(*args, **kwargs)
 
         # extract user, account, user_profile, and request from kwargs
@@ -349,10 +409,9 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @property
     def formatted_class_name(self) -> str:
         """
-        Returns the class name in a formatted string along with the name of this mixin.
+        Return the view's class name, as log and error messages show it.
 
-        :return: Formatted class name string
-        :rtype: str
+        :returns: The class name, formatted for a terminal, with the object's id.
         """
         parent_class = super().formatted_class_name
         this_class = f".{CliBaseApiView.__name__}[][{id(self)}]"
@@ -361,13 +420,10 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @property
     def BrokerClass(self) -> Type[AbstractBroker]:
         """
-        Get the broker class for the manifest kind.
+        Return the broker class of the manifest's kind.
 
-        This is used to
-        instantiate a broker for the manifest kind.
-
-        :return: Broker class for the manifest kind
-        :rtype: Type[AbstractBroker]
+        :returns: The class.
+        :raises APIV1CLIViewBadRequestError: If the request names no kind, or one that has no broker.
         """
         if not self._BrokerClass:
             if self.manifest_kind:
@@ -388,15 +444,15 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @property
     def broker(self) -> Optional[AbstractBroker]:
         """
-        Use a loader to try to instantiate a broker.
+        Return the broker of the manifest's kind, created for this request and its user.
 
-        A broker is a class that
-        implements the broker service pattern. It provides a service interface
-        that 'brokers' the http request for the underlying object that provides
-        the object-specific service (create, update, get, delete, etc).
+        The broker performs the command: it creates, reads, updates, deletes or deploys the resource. It is created
+        once.
 
-        :return: Broker instance for the manifest kind
-        :rtype: Optional[AbstractBroker]
+        :returns: The broker, or None if creating it failed for a reason that is not the client's fault, which is
+            logged.
+        :raises APIV1CLIViewBadRequestError: If the request names no kind, or one that has no broker.
+        :raises Exception: One of :data:`CLIENT_ERRORS`, if the manifest is not valid.
         """
         if not self._broker:
             BrokerClass = self.BrokerClass
@@ -454,14 +510,9 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @property
     def manifest_data(self) -> Optional[SmarterDictType]:
         """
-        The raw manifest data from the request body.
+        Return the manifest in the request's body.
 
-        The manifest data is a json object
-        which needs to be rendered into a Pydantic model. The Pydantic model is then
-        used to instantiate a broker for the manifest kind.
-
-        :return: Raw manifest data as a json object
-        :rtype: Optional[dict]
+        :returns: The manifest, as a dictionary that has not been validated, or None if the body has none.
         """
         data = self._manifest_data
         # belt & suspenders: ensure that the manifest data is a json object.
@@ -476,18 +527,12 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @property
     def manifest_name(self) -> Optional[str]:
         """
-        The name of the manifest.
+        Return the name of the resource that the request is about.
 
-        The manifest name is used to identify the resource
-        within a Kind. For example, the manifest name for a LLMClient resource is the
-        name of the llmclient. The manifest name is used to identify the resource
-        within a Kind. The name can be passed from inside the raw manifest data, or
-        it can be passed as part of a url path.
+        It is the ``name`` of the url or of its query parameters, e.g.
+        ``/api/v1/cli/describe/LLMClient/?name=my-client``, or else the manifest's ``metadata.name``.
 
-        Example url path with a name: /api/v1/cli/describe/llm-client/<str:name>/
-
-        :return: The name of the manifest
-        :rtype: Optional[str]
+        :returns: The name, or None if the request has none.
         """
         if not self._manifest_name and self.manifest_data:
             metadata = self.manifest_data.get("metadata")
@@ -498,14 +543,11 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @property
     def manifest_kind(self) -> Optional[str]:
         """
-        The kind of the manifest.
+        Return the kind of resource that the request is about.
 
-        The manifest kind is used to identify the type
-        of resource that the manifest is describing. The kind is used to identify
-        the broker that will be used to broker the http request for the resource.
+        It is the kind in the url, e.g. ``/api/v1/cli/logs/LLMClient/``, or else the manifest's ``kind``.
 
-        :return: The kind of the manifest
-        :rtype: Optional[str]
+        :returns: The kind, or None for a command that has none, e.g. ``whoami``.
         """
         if not self._manifest_kind and self.manifest_data:
             self._manifest_kind = str(self.manifest_data.get("kind", None))
@@ -538,19 +580,13 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @cached_property
     def command(self) -> SmarterJournalCliCommands:
         """
-        Translate the request route into a SmarterJournalCliCommands enum instance.
+        Return the cli command that the url names.
 
-        It is cached until the request changes: setting ``smarter_request`` clears it.
+        ``/api/v1/cli/apply/`` is ``SmarterJournalCliCommands.APPLY``, for example. The value is cached until
+        ``smarter_request`` is set again.
 
-        For example, if the route is '/api/v1/cli/apply/', then the corresponding command will be
-        SmarterJournalCliCommands.APPLY.
-
-        url:
-         - http://testserver/api/v1/cli/logs/LLMClient/?name=TestLLMClient
-         - http://testserver/api/v1/cli/apply
-
-        :return: SmarterJournalCliCommands enum instance
-        :rtype: SmarterJournalCliCommands
+        :returns: The command.
+        :raises APIV1CLIViewError: If the url isn't one of the cli api's.
         """
         match = CLI_COMMAND_PATTERN.search(self.url or "")
         if match:
@@ -562,20 +598,18 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @property
     def cba_ready(self) -> bool:
         """
-        Check if the CliBaseApiView is ready.
+        Return whether this class is ready, for :attr:`ready`, which it always is.
 
-        :return: True if the view is ready, False otherwise
-        :rtype: bool
+        :returns: True.
         """
         return True
 
     @property
     def is_cli_base_api_view_ready_state(self) -> str:
         """
-        Get a string representation of the readiness state of the CliBaseApiView.
+        Return :attr:`cba_ready` as a word, for log messages.
 
-        :return: Readiness state as a string
-        :rtype: str
+        :returns: The word, formatted for a terminal.
         """
         if self.cba_ready:
             return self.formatted_state_ready
@@ -584,10 +618,9 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     @property
     def ready(self) -> bool:
         """
-        Check if the CliBaseApiView and SmarterRequestMixin are ready.
+        Return whether the view has what it needs to handle the request.
 
-        :return: True if both the view and mixin are ready, False otherwise
-        :rtype: bool
+        :returns: True if its request mixin is ready.
         """
         if not self.srm_ready:
             logger.debug("returning False because SmarterRequestMixin is not ready")
@@ -596,13 +629,13 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
 
     def setup(self, request: HttpRequest, *args, **kwargs):
         """
-        Setup the view.
+        Prepare the view for a request, before it is authenticated, and send the ``api_request_initiated`` signal.
 
-        This is called by Django before dispatch() and is used to
-        set up the view for the request. the request is not yet authenticated.
+        Django calls it before :meth:`dispatch`.
 
-        :param request: The HTTP request object
-        :type request: HttpRequest
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's named arguments, e.g. ``kind``.
         """
         super().setup(request, *args, **kwargs)
         SmarterRequestMixin.smarter_request_setup(self, request=request, *args, **kwargs)
@@ -613,61 +646,19 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
 
     def initial(self, request: Request, *args, **kwargs):
         """
-        Perform view initialization after setup and before dispatch.
+        Authenticate the request, and read the kind, the name and the manifest from it.
 
-        This method is called by Django REST Framework (DRF) after the `setup()` method
-        but before the `dispatch()` method. It is the earliest point in the DRF view
-        lifecycle where the request object is fully available and can be used to
-        complete any additional initialization required by the view.
+        Django REST Framework calls it from :meth:`dispatch`, before the view's ``post()`` or ``get()``. The user is
+        known only once the framework has authenticated the request, so the request mixin is given the request again
+        afterwards, if it doesn't have its user yet.
 
-        In DRF, the `initial()` method is responsible for performing tasks such as:
-        - Completing any remaining setup that depends on the request object.
-        - Enforcing authentication and permission checks.
-        - Raising appropriate exceptions if the request is not valid or not authenticated.
-
-        In this implementation, `initial()` ensures that the `SmarterRequestMixin` and
-        any related mixins are fully initialized with the request object. It also
-        performs authentication checks, sets up user and account context, and prepares
-        manifest data or prompt text for downstream processing. If authentication fails,
-        it raises a custom error with detailed logging.
-
-        Parameters
-        ----------
-        request : Request
-            The HTTP request object provided by DRF. This object contains all
-            request data, headers, user information, and other context needed
-            for processing the API call.
-
-        *args
-            Additional positional arguments passed to the view.
-
-        **kwargs
-            Additional keyword arguments passed to the view, often including
-            URL parameters extracted by the router.
-
-        Raises
-        ------
-        SmarterAPIV1CLIViewNotAuthenticatedError
-            If the request is not authenticated and is not an internal API request,
-            this exception is raised to indicate authentication failure.
-
-        SmarterConfigurationError
-            If the request object is not properly set up in the view, this error
-            is raised to indicate a misconfiguration.
-
-        Notes
-        -----
-        - This method is a critical part of the DRF request lifecycle, ensuring that
-          all necessary context and validation is in place before the main handler
-          methods (`get`, `post`, etc.) are called.
-        - Manifest parsing and broker instantiation are deferred (lazy) and only
-          performed when needed by child views.
-        - The method also logs key events and warnings for observability.
-
-        See Also
-        --------
-        https://www.django-rest-framework.org/api-guide/views/#view-initialization
-            DRF documentation on the view initialization process.
+        :param request: The request, as Django REST Framework wraps it.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's named arguments, e.g. ``kind``.
+        :raises SmarterAPIV1CLIViewNotAuthenticatedError: If the request is not authenticated, unless it is an internal
+            one.
+        :raises SmarterConfigurationError: If the request can't be given to the request mixin.
+        :raises SAMBadRequestError: If the url names a kind that has no broker.
         """
         # there are cases where the requests lifecycle begins with a ASGIRequest that is
         # eventually wrapped into a DRF Request object. So we need to ensure that
@@ -824,50 +815,17 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
     # pylint: disable=too-many-return-statements,too-many-branches
     def dispatch(self, request: HttpRequest, *args, **kwargs):
         """
-        Dispatch the request to the appropriate handler method.
+        Handle the request, and answer an exception that the view raises with a JSON error response.
 
-        This method is a core part of the Django REST Framework (DRF) view lifecycle. It is called automatically by DRF when an HTTP request is received and is responsible for routing the request to the correct handler method (such as ``get()``, ``post()``, ``put()``, etc.) based on the HTTP method of the request.
+        It sends the ``api_request_completed`` signal after a success, and ``api_request_failed`` after an exception.
+        The receiver of the second logs the failure. The error response is journaled, and its status and description
+        come from :func:`http_status_for_exception` and :func:`describe_exception`. A request that the platform makes to
+        itself skips the CSRF check.
 
-        In DRF, the ``dispatch()`` method performs several critical functions:
-
-        - It determines which handler method should process the request.
-        - It manages the execution of middleware and mixins.
-        - It handles exceptions that may be raised during request processing.
-        - It returns a DRF ``Response`` object to the client.
-
-        In this base class implementation, the primary objective is to provide robust exception handling for all CLI API views. The method attempts to map known exceptions to appropriate HTTP status codes and, where possible, adds additional context to error messages. This ensures that clients receive meaningful and actionable error responses, even if an unexpected error occurs.
-
-        Ideally, child views should handle their own exceptions and return a ``SmarterJournaledJsonErrorResponse`` or similar structured response. However, this base implementation acts as a safety net, catching any unhandled exceptions and returning a generic error message along with a bug report URL for further trouble shooting.
-
-        Signals are emitted to indicate the completion or failure of API requests, which can be used for logging, auditing, or triggering other side effects.
-
-        Parameters
-        ----------
-        request : HttpRequest
-            The Django request, which DRF wraps in a ``Request`` inside ``dispatch()``.
-
-        *args
-            Additional positional arguments passed to the view.
-
-        **kwargs
-            Additional keyword arguments passed to the view, often including URL parameters.
-
-        Returns
-        -------
-        Response
-            A DRF ``Response`` object representing the result of the request, or an error response if an exception was raised.
-
-        Notes
-        -----
-        - This method is a critical integration point with DRF's request/response lifecycle.
-        - Exception mapping is comprehensive, covering both application-specific and DRF exceptions.
-        - Unhandled exceptions are logged and reported with a generic message and bug report instructions.
-        - Signals are used for observability and integration with other parts of the application.
-
-        See Also
-        --------
-        https://www.django-rest-framework.org/api-guide/views/#view-methods
-            DRF documentation on view methods and the dispatch process.
+        :param request: The Django request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's named arguments, e.g. ``kind``.
+        :returns: The view's response, or the error response.
         """
         if self.is_internal_api_request(request):
             setattr(request, "_dont_enforce_csrf_checks", True)

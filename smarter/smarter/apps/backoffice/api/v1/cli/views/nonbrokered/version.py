@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'version' view."""
+"""
+The cli api's ``version`` command, ``/api/v1/cli/version/``: return the versions of the platform and of the latest cli.
+
+It is what ``smarter version`` calls.
+"""
 
 import platform
 from http import HTTPStatus
@@ -32,13 +36,18 @@ from smarter.common.conf import smarter_settings
 
 
 class ApiV1CliVersionApiView(CliBaseApiView):
-    """Smarter API command-line interface 'version' view."""
+    """
+    Return the versions of the platform, of its main Python packages, and of the latest release of the cli.
+
+    The cli's version is downloaded from GitHub for each request, so the request fails if GitHub can't be reached.
+    """
 
     def cli_version(self):
         """
-        Retrieve the version of the smarter-cli by reading the version file.
+        Return the version of the latest release of the cli, from the ``VERSION`` file of its GitHub repository.
 
-        from the smarter-cli package
+        :returns: The version, e.g. ``0.7.2``.
+        :raises APIV1CLIViewError: If GitHub doesn't return the file.
         """
         url = "https://raw.githubusercontent.com/smarter-sh/smarter-cli/main/VERSION"
         response = requests.get(url, timeout=5)

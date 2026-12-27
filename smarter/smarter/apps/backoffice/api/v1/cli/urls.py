@@ -62,36 +62,21 @@ app_name = namespace
 
 class ApiV1CliReverseViews:
     """
-    Reverse views for the CLI commands.
+    The url names of the cli api, one attribute for each command.
 
-    Provides named references for reversing CLI-related API endpoints.
+    Each name is made from the name of the command's view class, e.g. ``api_v1_cli_deploy_api_view``. Join it to
+    :attr:`namespace` to find the url:
 
-    This class is used for reverse URL resolution in Django, where each attribute
-    corresponds to a CLI command endpoint. The names are derived from the actual
-    API view class names, ensuring consistency and reducing the risk of typos
-    when using Django's URL reversing features.
-
-    All CLI commands available in the Smarter platform are included as attributes
-    of this class. This centralizes the reverse URL names for all CLI endpoints,
-    making it easier to maintain and reference them throughout the codebase.
-
-    Usage
-    -----
-    Use these attributes with Django's ``reverse()`` function or in templates
-    to generate URLs for CLI API endpoints based on the view class names.
-
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
-        url = reverse(ApiV1CliReverseViews.deploy, kwargs={'kind': 'Plugin'})
 
-        str(ApiV1CliReverseViews.deploy)
-        returns 'api_v1_cli_deploy_api_view'
+        name = ApiV1CliReverseViews.namespace + ApiV1CliReverseViews.deploy
+        reverse(name, kwargs={"kind": "LLMClient"})   # "/api/v1/cli/deploy/LLMClient/"
     """
 
     namespace = f"api:v1:{namespace}:"
+    """The start of every url name of the cli api, ``api:v1:cli:``."""
 
     manifest = to_snake_case(ApiV1CliManifestApiView.__name__)
     apply = to_snake_case(ApiV1CliApplyApiView.__name__)

@@ -1,4 +1,13 @@
-"""The vectorstores' REST reads, search, documents and maintenance, under ``/api/v1/vectorstores/``."""
+"""
+Describes the operations under ``/api/v1/vectorstores/`` for the OpenAPI document.
+
+A vectorstore holds documents, split into chunks, that are searched by meaning. Any user who may read a vectorstore may
+call its reads and its search. Only its owner may call the others:
+
+- ``{id}/deploy/`` and ``{id}/undeploy/``: create its database, which is billable infrastructure, or stop serving it;
+- ``{id}/documents/``: add documents, and remove one;
+- ``{id}/snapshots/``: take a snapshot of its data, and restore one.
+"""
 
 from smarter.apps.backoffice.api.v1.contract.models import (
     OpenApiMediaType,
@@ -37,20 +46,16 @@ VECTORSTORES = ApiFamily(
     description="The {plural}' REST reads, search, documents and maintenance. Served only when the platform "
     "enables {plural} (SMARTER_APP_VECTORSTORE_ENABLE).",
 )
-"""The vectorstores' family.
-
-Its resource is its app's name: the descriptions write it in lowercase.
-"""
+"""The vectorstores' family, whose resource is its app's name, because the descriptions write it in lowercase."""
 
 
 def vectorstore_paths() -> dict[str, OpenApiPathItem]:
     """
-    The vectorstores' REST reads and maintenance, relative to the server's ``/api/v1``.
+    Return the vectorstores' REST reads and maintenance, relative to the server's ``/api/v1``.
 
     Reading and searching need read permission. Everything else needs ownership.
 
     :returns: The paths, e.g. ``{"/vectorstores/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = VECTORSTORES
     resource = family.resource

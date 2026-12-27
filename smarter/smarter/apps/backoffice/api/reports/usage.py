@@ -3,19 +3,19 @@ The cli's usage report: its commands over time, who sent them, with which keys, 
 
 Nothing is recorded for the report alone. Every command of the cli (``api/v1/cli``) is a journal entry
 (:class:`~smarter.apps.core.journal.models.SAMJournal`): who sent it, with which Smarter API key, the kind of resource
-(``thing``) and the command, its HTTP status, and the resource that it acted on (``resource_locator``), for the
-commands that act on one. :func:`cli_entries` says which entries are the cli's.
+(``thing``) and the command, its HTTP status, and the resource that it acted on (``resource_locator``), for the commands
+that act on one. :func:`cli_entries` says which entries are the cli's.
 
 The report is built by :func:`build_usage_report`:
 
-- totals and periods: the commands, the failures, and the users, keys and accounts that sent them, per day, week,
-  month or year, with each period's commands by name and its new users;
+- totals and periods: the commands, the failures, and the users, keys and accounts that sent them, per day, week, month
+  or year, with each period's commands by name and its new users;
 - breakdowns: by command, by kind of resource (with each kind's commands), by user, by API key, by account (a
   superuser's), by HTTP status and by failure, and the resources that the commands acted on.
 
 A user sees the commands of their own account only, unless they are a superuser, and only their own, unless they
-administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Periods are in UTC, and a week starts on
-Monday: :mod:`smarter.lib.reports.periods`. The report is not part of any scheduled distribution.
+administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Periods are in UTC, and a week
+starts on Monday: :mod:`smarter.lib.reports.periods`. The report is not part of any scheduled distribution.
 """
 
 from collections.abc import Iterable
@@ -109,12 +109,12 @@ ERRORS = Count("key", filter=Q(status_code__gte=ERROR_STATUS))
 
 def cli_entries() -> QuerySet[SAMJournal]:
     """
-    Every journal entry of the cli's commands.
+    Return every journal entry of the cli's commands.
 
-    They are the entries of :data:`CLI_COMMANDS`, and of the cli's ``prompt``, whose thing is ``Prompt``. An
-    LLMClient's own ``prompt`` entries, and a Proxy's ``passthrough`` ones, are their resources' requests, which their
-    own reports count. The journal doesn't record which client sent a command, so a web console page that sends one
-    of these commands through the same api is counted too.
+    They are the entries of :data:`CLI_COMMANDS`, and of the cli's ``prompt``, whose thing is ``Prompt``. An LLMClient's
+    own ``prompt`` entries, and a Proxy's ``passthrough`` ones, are their resources' requests, which their own reports
+    count. The journal doesn't record which client sent a command, so a web console page that sends one of these
+    commands through the same api is counted too.
 
     :returns: The entries.
     """
@@ -151,7 +151,14 @@ def filtered_entries(
 
 
 def distinct_sums() -> SmarterDictType:
-    """The aggregates of a set of entries: their commands and failures, and their users, keys and anonymous commands."""
+    """
+    Return the aggregates that a report computes over a set of entries, for ``QuerySet.aggregate()`` or ``annotate()``.
+
+    They count the commands, those that failed, the different users and Smarter API keys that sent them, and the
+    commands that no user sent.
+
+    :returns: Django's aggregate expressions, by the name of the figure, e.g. ``requests``.
+    """
     with_user = Q(user_id__isnull=False)
     with_key = ~Q(api_key_locator="")
     retval: SmarterDictType = {
@@ -166,7 +173,7 @@ def distinct_sums() -> SmarterDictType:
 
 def accounts_of(user_ids: Iterable[object]) -> set[int]:
     """
-    The accounts of some users.
+    Return the accounts of some users.
 
     :param user_ids: The users' ids.
     :returns: Their accounts' ids.
@@ -181,7 +188,7 @@ def accounts_of(user_ids: Iterable[object]) -> set[int]:
 
 def report_totals(entries: QuerySet[SAMJournal]) -> CliUsageTotals:
     """
-    The totals of the report's entries.
+    Return the totals of the report's entries.
 
     :param entries: The entries.
     :returns: The totals.
@@ -229,7 +236,7 @@ def new_users_by_period(
     starts: list[date], start: date, end: date, first_used: dict[object, datetime]
 ) -> dict[date, int]:
     """
-    The users whose first command was in each period, and in the range.
+    Return the users whose first command was in each period, and in the range.
 
     :param starts: The periods' first days, oldest first.
     :param start: The range's first day.
@@ -306,7 +313,7 @@ def report_periods(
 
 def report_commands(entries: QuerySet[SAMJournal]) -> list[CliUsageCommand]:
     """
-    Each command name's commands, the most first.
+    Return each command name's commands, the most first.
 
     :param entries: The entries.
     :returns: One row per command name.
@@ -326,7 +333,7 @@ def report_commands(entries: QuerySet[SAMJournal]) -> list[CliUsageCommand]:
 
 def report_kinds(entries: QuerySet[SAMJournal]) -> list[CliUsageKind]:
     """
-    Each kind of resource's commands, the most first, with its commands by name.
+    Return each kind of resource's commands, the most first, with its commands by name.
 
     :param entries: The entries.
     :returns: One row per kind.
@@ -345,7 +352,7 @@ def report_kinds(entries: QuerySet[SAMJournal]) -> list[CliUsageKind]:
 
 def report_users(entries: QuerySet[SAMJournal], first_used: dict[object, datetime]) -> list[CliUsageUser]:
     """
-    Each user's commands, the most first, at most :data:`MAX_ROWS`.
+    Return each user's commands, the most first, at most :data:`MAX_ROWS`.
 
     :param entries: The entries.
     :param first_used: Each user's first command, over all time.
@@ -381,7 +388,7 @@ def report_users(entries: QuerySet[SAMJournal], first_used: dict[object, datetim
 
 def report_api_keys(entries: QuerySet[SAMJournal]) -> list[CliUsageApiKey]:
     """
-    Each Smarter API key's commands, the most first, at most :data:`MAX_ROWS`.
+    Return each Smarter API key's commands, the most first, at most :data:`MAX_ROWS`.
 
     :param entries: The entries.
     :returns: One row per key; the commands without a key are one row, with a null key id.
@@ -412,7 +419,7 @@ def report_api_keys(entries: QuerySet[SAMJournal]) -> list[CliUsageApiKey]:
 
 def report_accounts(entries: QuerySet[SAMJournal]) -> list[CliUsageAccount]:
     """
-    Each account's commands, the most first: the account of each command's user.
+    Return each account's commands, the most first: the account of each command's user.
 
     :param entries: The entries.
     :returns: One row per account; the anonymous commands, and those of a user without an account, are one row, with a
@@ -450,7 +457,7 @@ def report_accounts(entries: QuerySet[SAMJournal]) -> list[CliUsageAccount]:
 
 def report_statuses(entries: QuerySet[SAMJournal]) -> list[CliUsageStatus]:
     """
-    The failed commands of each HTTP status, the most first.
+    Return the failed commands of each HTTP status, the most first.
 
     :param entries: The entries.
     :returns: One row per status.
@@ -465,7 +472,7 @@ def report_statuses(entries: QuerySet[SAMJournal]) -> list[CliUsageStatus]:
 
 def report_failures(entries: QuerySet[SAMJournal]) -> list[CliUsageFailure]:
     """
-    The failed commands of each kind, command and HTTP status, the most first, at most :data:`MAX_ROWS`.
+    Return the failed commands of each kind, command and HTTP status, the most first, at most :data:`MAX_ROWS`.
 
     :param entries: The entries.
     :returns: One row per kind, command and status.
@@ -487,7 +494,7 @@ def report_failures(entries: QuerySet[SAMJournal]) -> list[CliUsageFailure]:
 
 def report_resources(entries: QuerySet[SAMJournal]) -> list[CliUsageResource]:
     """
-    The resources that the commands acted on, the most used first, at most :data:`MAX_ROWS`.
+    Return the resources that the commands acted on, the most used first, at most :data:`MAX_ROWS`.
 
     :param entries: The entries.
     :returns: One row per resource.
@@ -521,7 +528,7 @@ def report_resources(entries: QuerySet[SAMJournal]) -> list[CliUsageResource]:
 
 def scoped_cli_entries(user_profile: UserProfile, scope: UsageScope) -> QuerySet[SAMJournal]:
     """
-    The cli's entries that a user may see, over all time.
+    Return the cli's entries that a user may see, over all time.
 
     :param user_profile: The user's profile.
     :param scope: The user's scope.
@@ -533,7 +540,7 @@ def scoped_cli_entries(user_profile: UserProfile, scope: UsageScope) -> QuerySet
 
 def build_usage_report(user_profile: UserProfile, query: CliUsageQuery) -> CliUsageReport:
     """
-    The cli's usage report, as a user may see it.
+    Return the cli's usage report, as a user may see it.
 
     :param user_profile: The user's profile.
     :param query: The report's range, granularity and filters.

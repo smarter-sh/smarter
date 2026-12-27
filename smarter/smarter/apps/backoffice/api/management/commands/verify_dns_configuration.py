@@ -1,4 +1,9 @@
-"""This module verifies the DNS resources required by the Smarter platform, in the cloud provider's DNS."""
+"""
+``manage.py verify_dns_configuration``: check the platform's DNS zones and records, and create those that are missing.
+
+It works with the cloud provider's DNS service, e.g. AWS Route53, through the platform's infrastructure services, so it
+changes real DNS records. It never overwrites an A record that exists.
+"""
 
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.apps.core.infrastructure.services.dns import DNSRecord
@@ -13,78 +18,45 @@ logger = logging.getSmarterLogger(__name__)
 
 class Command(SmarterCommand):
     """
-    Management command for verifying the DNS resources required by the.
+    Verify the DNS zones and records that the platform needs, in the cloud provider's DNS, e.g. AWS Route53.
 
-    Smarter platform, in the cloud provider's DNS, e.g. AWS Route53. The general
-    structure of DNS for a Smarter installation is as follows:
+    These are the domains of an installation whose root domain is ``example.com`` and whose subdomain is ``platform``.
+    Each one has a zone of its own, which the zone immediately above it delegates to with NS records:
 
-    - example.com
-      The root domain with hosted zone in AWS Route53 in the AWS account. This
-      should have been created independently of this code base. This command
-      will only verify that the Hosted Zone for the root domain exists. If
-      it is missing then the command will fail.
-    - [platform].example.com
-      The platform domain with hosted zone in AWS Route53 in the AWS account
-      and NS records in the root domain hosted zone delegating to it.
-      This should have been created as part of the Terraform infrastructure
-      provisioning for the platform. But if not, this command will create it
-      and add the necessary NS records to the root domain hosted zone.
-    - api.[platform].example.com
-      The API domain for the platform with hosted zone in AWS Route53 in the
-      AWS account and NS records in the platform domain hosted zone delegating to it.
-      This should have been created as part of the Terraform infrastructure
-      provisioning for the platform. But if not, this command will create it and
-      add the necessary NS records to the platform domain hosted zone.
-    - local.example.com
-      The local proxy domain with hosted zone in AWS Route53 in the AWS account
-      and NS records in the root domain hosted zone delegating to it.
-    - api.local.example.com
-      The local API proxy domain with hosted zone in AWS Route53 in the AWS account
-      and NS records in the local proxy domain hosted zone delegating to it.
-    - [alpha].[platform].example.com
-      A non-production platform domain with hosted zone in AWS Route53 in the AWS account
-      and NS records in the platform domain hosted zone delegating to it.
-    - [alpha].api.[platform].example.com
-      A non-production API domain with hosted zone in AWS Route53 in the AWS
-      account and NS records in the API domain hosted zone delegating to it.
+    - ``example.com`` is the root domain. Its zone is created by hand, before Smarter is installed. The command only
+      verifies it, and fails if it is missing.
+    - ``platform.example.com`` is the platform's domain, and ``api.platform.example.com`` is its api's. Terraform
+      normally creates their zones.
+    - ``local.example.com`` and ``api.local.example.com`` are the domains of local development environments.
+    - ``alpha.platform.example.com`` and ``alpha.api.platform.example.com`` are the domains of an environment other than
+      production, e.g. alpha.
 
-    Each domain is delegated from the zone immediately above it. Resolvers ignore NS records for
-    a domain in any zone higher than that, e.g. records for api.[platform].example.com in the
-    example.com zone, because [platform].example.com is itself delegated.
+    The command creates any zone but the root domain's, and any A or NS record, that is missing. A domain is delegated
+    from the zone immediately above it, because resolvers ignore its NS records in a higher zone: records for
+    ``api.platform.example.com`` in the ``example.com`` zone have no effect, since ``platform.example.com`` is itself
+    delegated.
 
-    A child zone's existing A record is never overwritten. One that does not point at the
-    platform's load balancer, e.g. one served by a CDN, is reported, rather than verified. The
-    local proxy domains are the exception: every platform under the root domain shares them, so
-    their A record may point at another platform's load balancer, and is verified.
+    An A record that exists is never overwritten. One that doesn't point at the platform's load balancer, e.g. because a
+    CDN serves the domain, is reported rather than verified. The local domains are the exception: every platform under
+    the root domain shares them, so their A record may point at another platform's load balancer, and is verified.
 
-    **Usage:**
-
-    This command is intended to be run during deployment, or in running installations as part of DNS trouble shooting.
-    It is useful for administrators and DevOps engineers as an automated tool to validate and/or
-    repair DNS infrastructure in AWS Route53 for the Smarter platform.
-
-    **Error Handling and Output:**
-
-    - Raises clear exceptions and outputs descriptive error messages if any required DNS resource is missing or misconfigured.
-    - Fails gracefully if the cloud provider is not configured, or its DNS service is not ready.
-    - Reports the status of each verification and creation step, making it easy to identify and resolve issues.
-
-    .. seealso::
-
-        :py:class:`smarter.apps.core.infrastructure.services.dns.DNSService` - the DNS service used for DNS operations.
+    The command runs on each deployment, and an administrator can run it to diagnose or repair the DNS of an
+    installation. It fails, with a message, if the cloud provider is not configured, or its DNS service is not ready.
+    See :class:`~smarter.apps.core.infrastructure.services.dns.DNSService`.
     """
 
     log_prefix = f"{logging.SmarterFormattedText.text(__name__)}.Command()"
+    """The start of this command's error messages: the module's name, and the class's."""
 
     unchanged_a_record_domains: list[str]
-    """Domains whose existing A record points somewhere other than the platform's load balancer, and was left unchanged."""
+    """The domains whose A record points somewhere other than the platform's load balancer, and was left unchanged."""
 
     def get_any_A_record(self) -> DNSRecord:
         """
-        A records all resolve to the same AWS Classic Load Balancer.
+        Return the first A record found in the zones of the platform's domains.
 
-        This is a simple traversal method to look for and retrieve an A record
-        from the AWS Route53 hosted zone for any of the existing domains.
+        :returns: The record.
+        :raises SmarterConfigurationError: If the DNS service is not ready, or no domain has an A record.
         """
         log_prefix = f"{self.log_prefix}.get_any_A_record()"
         if not infrastructure.dns.ready:
@@ -105,17 +77,16 @@ class Command(SmarterCommand):
         """
         Return the A record of the platform's load balancer, to copy to the platform's other domains.
 
-        This is the A record of the platform domain, e.g. platform.example.com, or, when CloudFront
-        fronts the platform (issue #1301), the record that smarter-infrastructure keeps pointed at
-        the load balancer behind it, origin.platform.example.com
-        (:meth:`~smarter.apps.core.infrastructure.services.dns.DNSService.get_origin_a_record`). The root
-        domain, e.g. example.com, is not necessarily served by the platform: it may be a marketing
-        site behind a CDN. Its A record is used only when the platform domain does not yet have one,
-        e.g. in a new installation.
+        It is the A record of the platform's domain, e.g. ``platform.example.com``. If CloudFront serves the platform
+        (issue #1301), it is the record that smarter-infrastructure keeps pointed at the load balancer behind it,
+        ``origin.platform.example.com``: see
+        :meth:`~smarter.apps.core.infrastructure.services.dns.DNSService.get_origin_a_record`.
 
-        :return: the A record of the platform's load balancer.
-        :rtype: DNSRecord
-        :raises SmarterConfigurationError: if neither the platform domain nor the root domain has an A record.
+        The root domain isn't necessarily served by the platform: it may be a marketing site behind a CDN. Its A record
+        is used only if the platform's domain doesn't have one yet, e.g. in a new installation.
+
+        :returns: The A record.
+        :raises SmarterConfigurationError: If neither the platform's domain nor the root domain has an A record.
         """
         log_prefix = f"{self.log_prefix}.get_load_balancer_a_record()"
         dns = infrastructure.dns
@@ -142,31 +113,18 @@ class Command(SmarterCommand):
         self, child_domain: str, parent_domain: str, a_record: DNSRecord, shared: bool = False
     ) -> bool:
         """
-        Verify the DNS zone for the child domain.
+        Verify a domain's zone, its A record, and its delegation from the zone above it, creating what is missing.
 
-        example: api.platform.example.com
+        An A record that exists is left unchanged, wherever it points.
 
-        - the zone for child_domain should exist.
-        - the zone should contain an A record of the load balancer. An existing A record that points
-          elsewhere, e.g. at a CDN, is left unchanged, and reported.
-        - NS records for the child_domain zone should exist in the parent_domain zone. The parent is
-          the zone immediately above the child: NS records in any zone above that one are ignored by
-          resolvers, because the zone in between is itself delegated.
-
-        :param child_domain: the child domain to verify. example: api.platform.example.com
-        :type child_domain: str
-        :param parent_domain: the parent domain that should have NS records delegating to the child domain. example: platform.example.com
-        :type parent_domain: str
-        :param a_record: an A record to use for verification and creation if needed. This should be an A record alias to the load balancer that serves the Smarter platform.
-        :type a_record: DNSRecord
-        :param shared: True for a domain that every platform under the root domain shares, such as
-            the local proxy domains. Its existing A record belongs to whichever platform created
-            it, so one that points elsewhere is expected, and counts as verified.
-        :type shared: bool
-
-        :return: True if the child domain's A record points at the load balancer, or the domain is shared,
-            False if it points elsewhere and was left unchanged, or if the DNS service is not ready.
-        :rtype: bool
+        :param child_domain: The domain to verify, e.g. ``api.platform.example.com``.
+        :param parent_domain: The domain immediately above it, whose zone holds the NS records that delegate to it, e.g.
+            ``platform.example.com``.
+        :param a_record: The A record of the platform's load balancer, from :meth:`get_load_balancer_a_record`.
+        :param shared: Whether every platform under the root domain shares the domain, as they do the local ones. Its A
+            record belongs to the platform that created it, so one that points elsewhere counts as verified.
+        :returns: True if the domain's A record points at the load balancer, or the domain is shared. False if the
+            record points elsewhere, or the DNS service is not ready.
         """
 
         self.stdout.write(f"{child_domain} is delegated from parent domain {parent_domain}.")
@@ -263,23 +221,17 @@ class Command(SmarterCommand):
         shared: bool = False,
     ) -> None:
         """
-        Verify a child domain, and record the result.
+        Verify a domain, and record the result.
 
-        The child domain is appended to ``verified_domains`` if its A record points at the load
-        balancer, and to :attr:`unchanged_a_record_domains` if it points elsewhere.
+        A verified domain is added to ``verified_domains``. One whose A record points elsewhere is added to
+        :attr:`unchanged_a_record_domains`.
 
-        :param child_domain: the child domain to verify.
-        :type child_domain: str
-        :param parent_domain: the zone immediately above the child domain.
-        :type parent_domain: str
-        :param a_record: the A record of the platform's load balancer.
-        :type a_record: DNSRecord
-        :param verified_domains: the domains verified so far.
-        :type verified_domains: list[str]
-        :param shared: True for a domain that every platform under the root domain shares. See
+        :param child_domain: The domain to verify.
+        :param parent_domain: The domain immediately above it.
+        :param a_record: The A record of the platform's load balancer.
+        :param verified_domains: The domains verified so far, which the method adds to.
+        :param shared: Whether every platform under the root domain shares the domain. See
             :meth:`verify_domain_delegated_from_parent`.
-        :type shared: bool
-        :return: None
         """
         if self.verify_domain_delegated_from_parent(
             child_domain=child_domain, parent_domain=parent_domain, a_record=a_record, shared=shared
@@ -290,14 +242,12 @@ class Command(SmarterCommand):
 
     def verify_root_domain_dns_config(self):
         """
-        Verify the DNS zone for the root domain.
+        Verify the DNS zone of the root domain, e.g. ``example.com``, which this command never creates.
 
-        ie example.com
-        - the zone for the root domain should exist.
-        - the zone should contain an A record of the load balancer.
-        - the zone should contain NS records for the root domain (as is expected for any zone).
+        The zone must exist, and hold an A record for the domain. The NS records that delegate its subdomains are
+        listed, for information. If the DNS service is not ready, the check is skipped, with a warning.
 
-        :return: None
+        :raises SmarterConfigurationError: If the zone, or its A record, doesn't exist.
         """
         log_prefix = f"{self.log_prefix}.verify_root_domain_dns_config()"
         # Look for an A record in the root domain hosted zone
@@ -354,26 +304,15 @@ class Command(SmarterCommand):
 
     def verify_base_dns_config(self) -> list[str]:
         """
-        Verify the DNS zones for domains associated with the.
+        Verify every domain that the platform uses in this environment, starting from the root domain.
 
-        Smarter platform. This includes any of the following domains depending
-        on the configuration and the environment in which this command is
-        being run:
+        The local environment needs only the root domain and the local ones. Any other needs all of those that the
+        class's docstring lists, and those named after the environment only if it isn't production.
 
-        - example.com (root domain)
-        - platform.example.com (platform domain)
-        - api.platform.example.com (api domain)
-        - local.example.com (local proxy domain)
-        - api.local.example.com (local api proxy domain)
-        - alpha.platform.example.com (non-production platform domain)
-        - alpha.api.platform.example.com (non-production api domain)
-
-        Domains whose delegation was verified, but whose existing A record points somewhere other
-        than the platform's load balancer, are not returned. They are listed in
-        :attr:`unchanged_a_record_domains` instead.
-
-        :return: list of verified domains
-        :rtype: list[str]
+        :returns: The domains that were verified. Those whose A record points elsewhere are in
+            :attr:`unchanged_a_record_domains` instead.
+        :raises SmarterConfigurationError: If the DNS service is not ready, or the root domain's zone or A record
+            doesn't exist.
         """
         if not infrastructure.dns.ready:
             raise SmarterConfigurationError(f"{self.log_prefix} the DNS service is not ready. Cannot proceed.")
@@ -482,7 +421,14 @@ class Command(SmarterCommand):
         return verified_domains
 
     def handle(self, *args, **options):
-        """Verify DNS configuration."""
+        """
+        Verify the platform's domains, then list those that were verified and those whose A record points elsewhere.
+
+        A cloud provider that is not configured, or a configuration error, fails the command with a message.
+
+        :param args: Unused.
+        :param options: Unused.
+        """
         self.handle_begin()
 
         if not infrastructure.ready:

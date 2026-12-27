@@ -94,11 +94,10 @@ CHAT_MODELS: tuple[type[BaseModel], ...] = (
 
 def model_schemas() -> tuple[dict[str, OpenApiSchema], dict[str, str]]:
     """
-    The JSON Schemas of the SAM models, the journal contract and the cli's data, as the document's components.
+    Return the JSON Schemas of the SAM models, the journal contract and the cli's data, as the document's components.
 
-    :returns: The schemas, by name, and the name of each SAM kind's schema, by kind. A kind's schema is
-        named after its model, e.g. SAMGuardrail, unless two models share a name.
-    :rtype: tuple[dict[str, OpenApiSchema], dict[str, str]]
+    :returns: The schemas, by name, and the name of each SAM kind's schema, by kind. A kind's schema is named after its
+        model, e.g. SAMGuardrail, unless two models share a name.
     """
     kinds = sam_models()
     models: list[type[BaseModel]] = [
@@ -134,10 +133,9 @@ def model_schemas() -> tuple[dict[str, OpenApiSchema], dict[str, str]]:
 
 def cli_schemas() -> tuple[dict[str, OpenApiSchema], list[str]]:
     """
-    Every schema of the document: the models' schemas, a manifest of any kind, and the responses of the commands.
+    Return every schema of the document: the models' schemas, a manifest of any kind, and the responses of the commands.
 
     :returns: The schemas, by name, and the SAM kinds.
-    :rtype: tuple[dict[str, OpenApiSchema], list[str]]
     """
     schemas, kind_schemas = model_schemas()
     kinds = list(kind_schemas)

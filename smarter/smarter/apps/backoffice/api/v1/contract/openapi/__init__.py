@@ -3,18 +3,18 @@ The OpenAPI 3.1 document of the Smarter api, generated from Pydantic models.
 
 The document covers the apis that the ``smarter`` cli and the SDKs call, family by family:
 
-- the cli api (``/api/v1/cli/``), to apply, get, describe, validate and delete the resources that
-  SAM manifests declare (:mod:`.cli`),
-- the chat api (``/api/v1/llm-clients/{id}/config/``, ``.../prompt/`` and ``.../feedback/``), to chat with an
-  LLMClient, as JSON or as a stream of Server-Sent Events (:mod:`.chat`),
-- the REST api of each resource family, one module each in :mod:`.families`, whose responses are built from each
-  app's contract models, e.g. :mod:`smarter.apps.frontoffice.llmclient.contract.models`. Mostly reads: clients write through
+- the cli api (``/api/v1/cli/``), to apply, get, describe, validate and delete the resources that SAM manifests declare
+  (:mod:`.cli`),
+- the chat api (``/api/v1/llm-clients/{id}/config/``, ``.../prompt/`` and ``.../feedback/``), to chat with an LLMClient,
+  as JSON or as a stream of Server-Sent Events (:mod:`.chat`),
+- the REST api of each resource family, one module each in :mod:`.families`, whose responses are built from each app's
+  contract models, e.g. :mod:`smarter.apps.frontoffice.llmclient.contract.models`. Mostly reads: clients write through
   the cli api's manifests, which the brokers validate.
 
 The package's modules:
 
-- :mod:`.builders`: references, responses, operations and parameters, and :class:`.builders.ApiFamily`, from
-  whose Django app's name each family's tag, operation ids, paths and resource words are derived.
+- :mod:`.builders`: references, responses, operations and parameters, and :class:`.builders.ApiFamily`, from whose
+  Django app's name each family's tag, operation ids, paths and resource words are derived.
 - :mod:`.schemas`: the document's components, from the SAM models of every kind
   (:func:`smarter.apps.backoffice.api.v1.contract.sam.sam_models`), the Smarter Journal api contract
   (:mod:`smarter.apps.core.journal.contract.models`), the Smarter Chat api contract
@@ -23,14 +23,13 @@ The package's modules:
 - :mod:`.routes`: which routes the document covers, and why it leaves out the others.
 - :mod:`.document`: the document, assembled.
 
-A change to any of the models changes the document. ``manage.py export_api_contract`` writes it to
-``openapi.json``, beside this package, and a test fails if the committed file is out of date, or if a
-route of a family in :data:`.routes.DOCUMENTED_URLCONFS` is neither in the document nor in
-:data:`.routes.UNDOCUMENTED_ROUTES`.
+A change to any of the models changes the document. ``manage.py export_api_contract`` writes it to ``openapi.json``,
+beside this package, and a test fails if the committed file is out of date, or if a route of a family in
+:data:`.routes.DOCUMENTED_URLCONFS` is neither in the document nor in :data:`.routes.UNDOCUMENTED_ROUTES`.
 
 Every platform serves this document at ``/api/v1/openapi.json`` (:mod:`smarter.apps.backoffice.api.v1.contract.views`;
-``/docs/openapi.json`` redirects there), and renders it with Scalar at ``/docs/openapi/``. It is the platform's
-only api documentation.
+``/docs/openapi.json`` redirects there), and renders it with Scalar at ``/docs/openapi/``. It is the platform's only api
+documentation.
 """
 
 from .builders import (

@@ -1,4 +1,10 @@
-"""Initialize Waffle flags and switches."""
+"""
+``manage.py initialize_waffle``: create the platform's Waffle switches, and delete those that it no longer uses.
+
+A Waffle switch is a setting that an administrator turns on or off in the Django admin while the platform runs, e.g. to
+log one app's debug messages. ``manage.py initialize_platform`` runs the command, so each deployment brings the switches
+in the database in line with the code.
+"""
 
 from django.core.management import call_command
 from waffle.models import Switch
@@ -12,40 +18,25 @@ from smarter.lib.django.waffle import SmarterWaffleSwitch, SmarterWaffleSwitches
 # pylint: disable=E1101
 class Command(SmarterCommand):
     """
-    Management command to initialize and synchronize Waffle feature switches for the Smarter platform.
+    Make the switches in the database match :class:`~smarter.lib.django.waffle.SmarterWaffleSwitches`.
 
-    This command ensures that all required Waffle switches, as defined by the Smarter application, are present and correctly initialized in the database. It also removes any orphaned switches that are no longer needed, maintaining a clean and consistent feature flag environment.
+    - A switch that is missing is created, with its default state and its description.
+    - A switch that exists keeps its state, which an administrator may have changed. Only its description is updated.
+    - A switch that the code no longer defines is deleted.
+    - In the local environment, ``ENABLE_REACTAPP_DEBUG_MODE`` is turned on.
 
-    **Key Features and Workflow:**
+    .. code-block:: console
 
-    - Iterates through the list of expected switches and creates any that are missing, defaulting them to the "off" state.
-    - Verifies the existence of each switch, providing feedback for each verification or creation.
-    - Identifies and deletes orphaned switches that are present in the database but not defined in the current application configuration.
-    - In local development environments, enables the ``ENABLE_REACTAPP_DEBUG_MODE`` switch for enhanced debugging capabilities.
-    - With ``--reset``, sets every existing switch to its default, discarding changes made in Django admin.
-
-    **Usage:**
-
-    This command is intended to be run during deployment, environment setup, or whenever the set of feature switches may have changed. It helps prevent configuration drift and ensures that feature flags are always in sync with the application’s requirements.
-
-    **Error Handling and Output:**
-
-    - Provides clear console output for each switch that is verified, created, or deleted.
-    - Handles all operations atomically to avoid partial updates or inconsistent states.
-
-    **Intended Audience:**
-
-    Developers, system administrators, and DevOps engineers responsible for managing feature flags and application configuration in Smarter environments. This command is especially useful for onboarding new environments or cleaning up after configuration changes.
-
-    .. seealso::
-
-        :py:class:`waffle.models.Switch` - The Django Waffle model representing feature switches.
-        :py:class:`smarter.lib.django.waffle.SmarterWaffleSwitches` - The class defining all Smarter-specific Waffle switches.
-        :py:data:`smarter.common.conf.settings.smarter_settings` - The Smarter settings module for environment detection.
+        python manage.py initialize_waffle
+        python manage.py initialize_waffle --reset   # also return every switch to its default state
     """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--reset`` option.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument(
             "--reset",
             action="store_true",
@@ -53,15 +44,21 @@ class Command(SmarterCommand):
         )
 
     def handle(self, *args, **options):
-        """Ensure that switches exist.
+        """
+        Create, update and delete the switches, and print what was done to each.
 
-        If not, then create them
+        :param args: Unused.
+        :param options: The parsed options: ``reset``.
         """
         waffle_switches = SmarterWaffleSwitches()
         reset = options.get("reset", False)
 
         def verify_switch(switch_name):
-            """Initialize a switch."""
+            """
+            Create a switch if it is missing, or else update its description and, with ``--reset``, its state.
+
+            :param switch_name: The switch's name.
+            """
             if not Switch.objects.filter(name=switch_name).exists():
                 switch_defaults: SmarterWaffleSwitch = waffle_switches.switches[switch_name]  # type: ignore
                 if switch_defaults.default:

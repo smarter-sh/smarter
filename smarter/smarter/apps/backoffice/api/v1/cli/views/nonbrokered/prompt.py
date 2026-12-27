@@ -1,5 +1,15 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'prompt' view."""
+"""
+The cli api's ``prompt`` command, ``/api/v1/cli/prompt/<name>/``: send a prompt to an LLMClient.
+
+It is what ``smarter chat prompt --llmclient <name> --prompt "<text>"`` calls. A conversation continues from one command
+to the next: the platform remembers, for a day, the session key of each combination of user, LLMClient and computer. The
+cli identifies the computer with the ``uid`` query parameter, and starts a new conversation with ``new_session=true``.
+
+- :class:`ApiV1CliPromptBaseApiView` finds the session key. The ``prompt/config`` command uses it too: see
+  :mod:`~smarter.apps.backoffice.api.v1.cli.views.nonbrokered.prompt_config`.
+- :class:`ApiV1CliPromptApiView` sends the prompt.
+"""
 
 import traceback
 from http import HTTPStatus
@@ -60,22 +70,28 @@ from smarter.lib.typing import SmarterDictType
 # for establishing a lifetime for prompt sessions. we create a session_key, then cache it
 # and reuse it until it eventually expires.
 CACHE_EXPIRATION = 24 * 60 * 60  # 24 hours
+"""The number of seconds that a session key is remembered after its last use: 24 hours."""
 
 
 logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.API_LOGGING])
 
 
 class APIV1CLIChatViewError(APIV1CLIViewError):
-    """APIV1CLIChatViewError exception class."""
+    """A prompt command failed: its request is wrong, or the LLMClient didn't return a usable response."""
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter api v1 cli prompt error"
 
 
 class ApiV1CliPromptBaseApiView(CliBaseApiView):
-    """Smarter API command-line interface 'prompt' view."""
+    """
+    The base class of the ``prompt`` and ``prompt/config`` views: it finds the conversation that the request continues.
+
+    :meth:`initial` looks up the session key that was cached for the user, the LLMClient and the computer (``uid``), and
+    adds it to the request's body, for the view that handles the prompt.
+    """
 
     _cache_key: Optional[str] = None
     _data: Optional[SmarterDictType] = None
@@ -84,7 +100,7 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliPromptBaseApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"
@@ -107,11 +123,11 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
     @property
     def prompt(self) -> Optional[str]:
         """
-        The prompt prompt from the request body.
+        Return the text that the user typed, from the request's body.
 
-        This is a single raw text input
-        from the user. This will need to be added to a message list and sent
-        to the llmclient.
+        :returns: The text. It is None for the ``prompt/config`` command, and empty for a request that only answers a
+            tool call that waits for the user's :attr:`confirmation`.
+        :raises APIV1CLIChatViewError: If the body has neither a prompt nor a confirmation.
         """
         if self.is_config:
             # config views are not expected to have a prompt
@@ -132,10 +148,10 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
     @property
     def confirmation(self) -> Optional[PromptChatApiToolDecision]:
         """
-        The answer to the MCP tool call that the session's last prompt paused for, from the request body, if any.
+        Return the user's answer to the tool call that the conversation's last prompt waits for, if the request has one.
 
         :returns: The decision, or None.
-        :raises APIV1CLIChatViewError: If the request's confirmation is not a decision.
+        :raises APIV1CLIChatViewError: If the request's ``confirmation`` is not a decision.
         """
         value = self.data.get("confirmation") if isinstance(self.data, dict) else None
         if value is None:
@@ -151,9 +167,10 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
     @property
     def new_session(self) -> bool:
         """
-        True if the new_session url parameter was passed and is set to 'true'.
+        Return whether the request starts a new conversation, i.e. its ``new_session`` query parameter is ``true``.
 
-        example: http://localhost:9357/api/v1/cli/prompt/smarter/?new_session=false&uid=mcdaniel
+        :returns: True for a new conversation.
+        :raises APIV1CLIChatViewError: If the parameter is neither ``true`` nor ``false``.
         """
         if not self.params:
             return False
@@ -166,40 +183,30 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
 
     @property
     def name(self) -> Optional[str]:
-        """The name of the LLMClient.
+        """
+        Return the name of the LLMClient, from the url.
 
-        This is passed as a url slug.
+        :returns: The name, or None before :meth:`initial` has run.
         """
         return self._name
 
     def validate(self):
-        """
-        Common validations for the prompt views.
+        """Check the request, at the end of :meth:`initial`.
 
-        This is called before dispatch() and is used to
+        This class checks nothing; a subclass may.
         """
 
     def initial(self, request: Request, *args, **kwargs):
         """
-        Initialize the view.
+        Authenticate the request, and add the conversation's session key to its body.
 
-        This is called by DRF after setup() but before dispatch().
+        The session key is the one that was cached for the user, the LLMClient and the computer. If there is none, it is
+        the request's own, or a new one. With ``new_session=true``, the cached key is deleted, and a new one is made.
 
-        Base dispatch method for the Prompt views. This method will attempt to
-        extract the session_key from the request body. If the session_key is
-        not provided then it will attempt to retrieve it from the cache. If
-        the session_key is retrieved from the cache then it will be added to
-        the request body and passed along to the PromptConfigView.
-
-        This view also extracts the prompt from the request body and sets it.
-
-        - cache_key: the cache key is derived from unique identifiers send by the client
-          in the form of a url parameter named 'uid'. The cache key is used to cache
-          the session_key for Prompt.
-
-        - prompt: the prompt is the raw text of the prompt message that is sent to the
-            llmclient. The prompt is added to the payload of the request body and is
-            distinguished from the manifest text based on the url path.
+        :param request: The request, as Django REST Framework wraps it.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's named arguments: ``name``, the LLMClient's name.
+        :raises APIV1CLIChatViewError: If the request has no ``uid`` parameter, or a prompt's body is empty.
         """
         super().initial(request, *args, **kwargs)
         self._name = kwargs.get(SAMMetadataKeys.NAME.value)
@@ -262,30 +269,16 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
 
 class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
     """
-    Smarter API command-line interface 'prompt' view.
+    Send a prompt to an LLMClient, and return its answer.
 
-    Constructs a prompt message list
-    and returns the Smarter prompt response.
+    The view does in one request what a chat window does in two. It reads the LLMClient's prompt configuration, from
+    :class:`~smarter.apps.backoffice.prompt.views.detailviews.PromptConfigView`, which starts or resumes the
+    conversation. It then posts the messages to the LLMClient's chat api,
+    :class:`~smarter.apps.frontoffice.llmclient.api.v1.views.default.DefaultLLMClientApiView`, in this process. That
+    sends a billable request to the LLM provider.
 
-    This is a passthrough view that generates its response via ???????.
-    ???????.post() is called with an optional session_key added to the
-    json request body. If the session_key is provided then it is used to
-    generate the response. If the session_key is not provided then it
-    will generate a new session_key and return it in the response.
-
-    In either case, the session_key that is returned will be cached for 24 hours
-    using the cache_key property. Note that reused session_keys will be recached
-    indefinitely.
-
-    The cache_key is a combination of the user, the LLMClient's name and a client
-    UID created from the machine mac address and its hostname (see :meth:`cache_key_parts`),
-    so the prompt config view finds the same session key.
-
-    Example kwargs:
-    kwargs: {'new_session': ['false'], 'uid': ['Lawrences-Mac-Studio.local-c6%3A6b%3A2e%3A7a%3A3d%3A6c']}
-
-    example request/response: see the example chat configuration, request and response on
-    docs.smarter.sh, in docs/source/smarter-resources/prompt/.
+    The session key is cached for :data:`CACHE_EXPIRATION` seconds, from each use, so that the next command continues
+    the conversation.
     """
 
     _chat: Optional[Prompt] = None
@@ -294,31 +287,46 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliPromptApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"
 
     @property
     def chat_config(self) -> SmarterDictType:
-        """The prompt configuration dict."""
+        """
+        Return the LLMClient's prompt configuration, which :meth:`handler` loads.
+
+        :returns: The configuration, or an empty dictionary before it is loaded.
+        """
         return self._chat_config
 
     @property
     def llmclient_config(self) -> SmarterDictType:
-        """The llmclient configuration dict."""
+        """
+        Return the part of the prompt configuration that describes the LLMClient.
+
+        :returns: The LLMClient's fields, or an empty dictionary.
+        """
         return self.chat_config.get("llmclient", {})
 
     @property
     def url_llmclient(self) -> Optional[str]:
-        """The url of the llmclient."""
+        """
+        Return the url of the LLMClient.
+
+        :returns: The url, or None if the configuration has none.
+        """
         return self.llmclient_config.get("url_llmclient", None)
 
     @property
     def chat(self) -> Optional[Prompt]:
-        """The Prompt object for the session_key.
+        """
+        Return the conversation of the session key.
 
-        (self.prompt is the prompt text.)
+        :attr:`prompt` is the text of the prompt.
+
+        :returns: The :class:`~smarter.apps.backoffice.prompt.models.Prompt`, or None if the session key has none yet.
         """
         if self._chat:
             return self._chat
@@ -328,7 +336,14 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
     @property
     def messages(self) -> Optional[list[ChatCompletionMessageParam]]:
-        """The message list for the prompt."""
+        """
+        Return the messages to send to the LLMClient, which end with the user's prompt.
+
+        They are the messages of the request's body, if it has any, or else a new list. A new conversation always starts
+        a new list.
+
+        :returns: The messages.
+        """
         if self._messages:
             return self._messages
 
@@ -408,7 +423,16 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         return retval
 
     def chat_request_factory(self, request_body: SmarterDictType) -> HttpRequest:
-        """Create a new request for the llmclient API."""
+        """
+        Create the request to the LLMClient's chat api.
+
+        It has the user, the session and the headers of the cli's own request. It also has the API key that
+        authenticated that request, so that the prompt is charged to the key, and the key's budgets apply.
+
+        :param request_body: The body, from :meth:`chat_request_body_factory`.
+        :returns: The request.
+        :raises SmarterConfigurationError: If the cli's request has no url, or the body isn't a dictionary.
+        """
         if self.parsed_url is None:
             raise SmarterConfigurationError(
                 f"Internal error. The parsed_url is None. This should never happen. url: {self.url}"
@@ -438,7 +462,12 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
     @staticmethod
     def prompt_error_message(chat_response: SmarterDictType) -> str:
-        """The error message of a prompt's error response, e.g. the LLM provider's error message."""
+        """
+        Return the error message of a prompt that failed, e.g. the LLM provider's.
+
+        :param chat_response: The chat api's response, decoded from JSON.
+        :returns: The message, or one that gives the response's status, if it has no message.
+        """
         response_data = chat_response.get(SmarterJournalApiResponseKeys.DATA) or {}
         body = response_data.get("body") if isinstance(response_data, dict) else None
         if isinstance(body, str):
@@ -628,23 +657,21 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
     def validate(self):
         """
-        Validate the request body and url parameters.
+        Check the request's body: it has a prompt, its messages are a list, and its session key is valid.
 
-        Note that we are not necessarily expecting a complete
-        set of messages. The message list + the prompt will be sent to the llmclient, which is responsible
-        for ensuring that the system prompt is included in the request.
+        The messages need not be complete: the LLMClient adds the system message if it is missing.
 
-        example request body:
-        {
-            "session_key": "45089cdcbcbc2ded87da784afd0e368ddece23ca9fb61260cf43c58a708e05e1",
-            "messages": [
-                {
-                "role": "user",
-                "content": "hello world"
-                }
-            ],
-            "prompt": "who's your daddy?"
-        }
+        .. code-block:: json
+
+            {
+              "prompt": "What is the capital of France?",
+              "messages": [
+                {"role": "user", "content": "Hello"}
+              ]
+            }
+
+        :raises APIV1CLIChatViewError: If the prompt is missing, or the messages aren't a list.
+        :raises SmarterValueError: If the session key is not valid.
         """
         super().validate()
         if not self.prompt and not self.is_config:

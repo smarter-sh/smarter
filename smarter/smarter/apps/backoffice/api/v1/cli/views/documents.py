@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'documents' view."""
+"""
+The cli api's ``documents`` command, ``/api/v1/cli/documents/<kind>/?name=<name>``: manage a resource's documents.
+
+Only a Vectorstore has documents.
+"""
 
 from rest_framework.request import Request
 
@@ -12,19 +16,17 @@ logger = logging.getSmarterLogger(__name__)
 
 class ApiV1CliDocumentsApiView(CliBaseApiView):
     """
-    The API endpoint of the 'documents' command of the Smarter command-line interface (CLI).
+    List, add or remove the documents of a Vectorstore.
 
-    It lists, adds or removes the documents of a resource that has them, a Vectorstore: see
-    :meth:`smarter.apps.backoffice.vectorstore.manifest.brokers.vectorstore.SAMVectorstoreBroker.documents`. It is
-    a Smarter Brokered and Journaled operation. Its body is not a manifest, but the documents to add,
-    as multipart/form-data, so the body is never given to the broker as one.
-
-    The response is a JSON object.
+    The request's body is not a manifest, but the documents to add, as ``multipart/form-data``, so it is never given to
+    the broker as a manifest. The broker's method does the rest: see
+    :meth:`~smarter.apps.backoffice.vectorstore.manifest.brokers.vectorstore.SAMVectorstoreBroker.documents`. The
+    response is JSON, and is journaled.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliDocumentsApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"
