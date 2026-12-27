@@ -38,7 +38,6 @@ For example, a user applies a manifest with the name ``website_chat`` and the us
 - Never log a key's ``digest`` or ``token_key``. Log its :func:`loggable_fields` instead.
 """
 
-import traceback
 from typing import List, Optional, Type
 
 from django.db import transaction
@@ -927,8 +926,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
             )
             token.refresh_from_db()
         except Exception as e:
-            tb = traceback.format_exc()
-            raise SAMBrokerError(message=f"Error in {command}: {e}\n{tb}", thing=self.kind, command=command) from e
+            raise SAMBrokerError(message=f"Error in {command}: {e}", thing=self.kind, command=command) from e
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=self.command_result())
 

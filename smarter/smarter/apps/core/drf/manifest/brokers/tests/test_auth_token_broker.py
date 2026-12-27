@@ -605,8 +605,10 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         with patch(
             "smarter.apps.core.drf.manifest.brokers.auth_token.User.objects.get", side_effect=user_model.DoesNotExist
         ):
-            with self.assertRaises(SAMBrokerError):
+            with self.assertRaises(SAMBrokerError) as raised:
                 self.broker.apply(self.request, **self.kwargs)
+        # the message is for the person who applied the manifest, so it has no stack trace.
+        self.assertNotIn("Traceback", str(raised.exception))
 
     def test_staff_cannot_issue_keys_for_superusers(self):
         """A staff user who isn't a superuser can't apply an API key for a superuser."""

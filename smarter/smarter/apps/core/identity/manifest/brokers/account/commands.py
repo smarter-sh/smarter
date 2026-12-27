@@ -21,7 +21,6 @@ response.
 """
 
 import datetime
-import traceback
 from typing import TYPE_CHECKING
 
 from django.core import serializers
@@ -277,8 +276,7 @@ class AccountBrokerCommands(AccountBrokerDependencies):
                 serializers.serialize("json", [brokered_account]),
             )
         except Exception as e:
-            tb = traceback.format_exc()
-            raise SAMBrokerError(message=f"Error in {command}: {e}\n{tb}", thing=self.kind, command=command) from e
+            raise SAMBrokerError(message=f"Error in {command}: {e}", thing=self.kind, command=command) from e
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=self.command_result())
 
