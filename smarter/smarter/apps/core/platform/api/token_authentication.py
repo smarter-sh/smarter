@@ -59,9 +59,7 @@ from django.apps import apps
 from django.contrib.auth.models import AnonymousUser, User
 from django.http import HttpRequest
 from django.utils import timezone
-from knox import crypto
 from knox.auth import TokenAuthentication
-from knox.settings import CONSTANTS
 from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
@@ -511,45 +509,6 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         )
         logger.info("authenticated user_id=%s", user.pk)
         return (user, smarter_auth_token)
-
-    @classmethod
-    def get_user_from_request(cls, request: Request) -> User | SmarterAnonymousUser:
-        """
-        Return the user of the active key in a request's ``Authorization: Token ...`` header.
-
-        It only identifies the user. It checks that the key exists and is active. The key's expiry, scope and allowed
-        networks are checked by :meth:`authenticate`, which is what an endpoint must use to admit a request. This method
-        sends no signals, and leaves ``last_used_at`` unchanged.
-
-        :param request: The request.
-        :returns: The key's user, or a :class:`SmarterAnonymousUser` if the header has no active key.
-        """
-        logger.debug("called with request: %s", request)
-
-        auth_header = request.META.get("HTTP_AUTHORIZATION")
-        if not auth_header or not auth_header.startswith("Token "):
-            logger.warning(
-                "no valid Token authorization header found. Returning SmarterAnonymousUser.",
-            )
-            return SmarterAnonymousUser()
-        token = auth_header.split("Token ")[1].strip()
-        # As knox does: token_key holds only the token's first characters, so the
-        # token is looked up by them, and verified by comparing its hash with the digest.
-        digest = crypto.hash_token(token)
-        for auth_token in smarter_auth_token_model().objects.filter(token_key=token[: CONSTANTS.TOKEN_KEY_LENGTH]):
-            if compare_digest(digest, auth_token.digest) and auth_token.is_active:
-                # never log token_key: it is the first characters of the token itself.
-                logger.debug(
-                    "retrieved user_id=%s for token: %s",
-                    auth_token.user_id,
-                    auth_token.identifier,
-                )
-                return auth_token.user
-        logger.warning(
-            "failed to retrieve an active token for token: %s. Returning SmarterAnonymousUser.",
-            mask_string(token),
-        )
-        return SmarterAnonymousUser()
 
 
 def authenticated_api_key(request: RequestType | None) -> SmarterAuthToken | None:
